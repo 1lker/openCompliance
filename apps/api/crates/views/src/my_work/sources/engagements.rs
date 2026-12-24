@@ -20,7 +20,7 @@ fn items() -> String {
         "SELECT engagement.id AS id,NULL::text AS parent_id,NULL::int AS revision,NULL::text AS check_id,
             NULL::text AS evidence_revision_digest,engagement.title AS title,NULL::text AS detail,
             CASE WHEN engagement.access_ends_on < DATE '9999-12-31' THEN engagement.access_ends_on END AS due_on,
-            NULL::date AS waiting_since,
+            NULL::timestamptz AS waiting_since,
             reviewer.member_id AS owner_member_id,NULL::boolean AS owner_active,
             FALSE AS can_move_due_date
      FROM audit_engagements engagement

@@ -1,14 +1,12 @@
-import { BackLink } from "../ui/layout/BackLink";
 import { evidenceText } from "./messages";
 import { useTranslation } from "react-i18next";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import {
   ApiError,
   downloadConnectorRecord,
@@ -21,8 +19,7 @@ import {
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "../AuditorReview";
 import { FollowUpDraft } from "../check-drafts/FollowUpDraft";
 import ExceptionGovernance from "../check-exceptions/ExceptionGovernance";
-import { FindingSentence } from "./FailingFinding";
-import { failingFinding, restatesTest } from "./checkFinding";
+import { CheckOutcome } from "./CheckOutcome";
 import { controlRecordHref } from "../controls/links";
 import ConnectorRemediation from "../connector-remediation/ConnectorRemediation";
 import { useInfinitePageNumber } from "../data/useInfinitePageNumber";
@@ -38,24 +35,21 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatCount, formatDateTime, formatTime, parseInstant, displayTimeZone } from "../ui/format";
 import { formatDate, i18n } from "../i18n";
+import { testTitle } from "../i18n/testTitles";
 import { Identifier } from "../ui/Identifier";
 import { truncateMiddle } from "../ui/truncate";
 import {
-  Actions, ContentStack, DetailPane, DividerRows, Facts, InlineFacts, ListRow, MachineText, Notice, PageFailure,
-  PaneHeader, PaneColumns, RecordPages, Region, Rows, TimelineEntry,
+  ContentStack, DividerRows, Facts, InlineFacts, ListRow, MachineText, Page, PageFailure, RecordPages, Region, Rows,
+  TimelineEntry,
 } from "../ui/layout";
+import { OutcomeBody, OutcomeSection } from "../ui/layout/OutcomePanel";
 import { InfoDialog } from "../ui/overlay/Dialogs";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { WrittenText } from "../ui/WrittenText";
-import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
-import { providerDisplay } from "../connectors/providerDisplay";
-import { viewForPath } from "../routes/paths";
-import { reasonText, rosterAction } from "../test-catalog/display";
-import { ActionLink } from "../ui/layout/ActionLink";
-import { CheckSourceFacts, OutOfScopeResult } from "./CheckSourceFacts";
+import { reachesSection } from "../workspace-session/capabilities";
+import { CheckSourceFacts, CheckSubject, sourceNoun } from "./CheckSourceFacts";
 import { CreateCheckRedactionDrawer } from "./CreateCheckRedactionDrawer";
 import { rememberReturnFocus } from "./returnFocus";
 import { ObservationDetailText } from "./ObservationDetailText";
@@ -65,6 +59,18 @@ import type { CheckDetailData } from "./useCheckDetailData";
 import { ViewCheckRedactionDrawer } from "./ViewCheckRedactionDrawer";
 import { EmptyState } from "../ui/states";
 import { saveBlob } from "../shared/download";
+
+/** The way back to the checks list, and the check's own name. */
+export function checkCrumbs(checksHref: string, title: string, onLeave?: () => void) {
+  return (
+    <Breadcrumbs label={evidenceText("evidence.checkNavigation")}>
+      <BreadcrumbItem href={checksHref} onClick={(event) => {
+        if (isPlainLinkClick(event)) onLeave?.();
+      }}>{evidenceText("evidence.checks")}</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
+    </Breadcrumbs>
+  );
+}
 
 type ExportAction = "export" | "bundle" | "record";
 
@@ -101,7 +107,7 @@ function LinkedControlsRegion({ query }: { query: CheckDetailData["linkedControl
   if (query.isPending) return null;
   if (query.isError && links.length === 0) {
     return (
-      <Region title={t("evidence.linkedControls")} level={3} headingId="check-linked-controls-heading">
+      <Region title={t("evidence.linkedControls")} level={2} headingId="check-linked-controls-heading">
         <PageFailure
           kind="load"
           title={t("evidence.couldNotLoadLinkedControls")}
@@ -113,7 +119,7 @@ function LinkedControlsRegion({ query }: { query: CheckDetailData["linkedControl
   }
   if (links.length === 0) return null;
   return (
-    <Region title={t("evidence.linkedControls")} level={3} headingId="check-linked-controls-heading">
+    <Region title={t("evidence.linkedControls")} level={2} headingId="check-linked-controls-heading">
       <ContentStack>
         <Rows aria-label={t("evidence.controlsLinkedToThisEvidenceRevision")}>
           {links.map((link) => (
@@ -158,7 +164,7 @@ function CheckRedactionsRegion({
   return (
     <Region
       title={t("evidence.redactedCopies")}
-      level={3}
+      level={2}
       headingId="check-redactions-heading"
       actions={canCreate ? (
         <Button
@@ -256,7 +262,6 @@ export function CheckDetail({
   confirmedReview404,
   detailData,
   headingRef,
-  showBack = true,
   onEvidenceSynced,
   onReviewNotFound,
   onAccessChange,
@@ -269,9 +274,7 @@ export function CheckDetail({
   followUpId?: string | null;
   confirmedReview404?: ConfirmedReview404;
   detailData: CheckDetailData;
-  headingRef: Ref<HTMLHeadingElement>;
-  /** Shows the "Checks" way back above the title; the split hides it while the list is on screen beside the check. */
-  showBack?: boolean;
+  headingRef: RefObject<HTMLHeadingElement | null>;
   onEvidenceSynced?: (evidence: Check) => void;
   onReviewNotFound?: (checkId: string, scope: ReviewNotFoundScope) => void;
   onAccessChange?: (error?: ApiError) => void;
@@ -437,37 +440,6 @@ export function CheckDetail({
     }] : []),
   ];
 
-  const needsAttention = check.status === "failed" || check.status === "insufficient_evidence";
-  // Why the check could not decide, in the words the test and connector pages use, and where it is fixed.
-  const sourceGap = check.status === "insufficient_evidence" && check.source && check.source.coverageReasons.length > 0
-    ? reasonText(check.source.coverageReasons, check.source.unsetSettings, check.source.overlappingSettings)
-    : null;
-  // What failed, in one line: a summary that states the finding, or the observations that did not pass, named rather
-  // than quoted so the banner does not repeat the observations below it.
-  const finding = check.status === "failed" ? failingFinding(check) : undefined;
-  const failedHeadline = finding
-    ? finding.observations.length > 0
-      ? t("evidence.observationsDidNotPass", {
-        count: finding.observations.length,
-        observations: new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(finding.observations),
-      })
-      : finding.text
-    : undefined;
-  const headline = sourceGap ?? failedHeadline ?? check.description;
-  const explanation = sourceGap || (finding && finding.observations.length > 0 && !restatesTest(check))
-    ? check.description
-    : undefined;
-  const noticeText = check.finding ? [headline, explanation].filter(Boolean).join(" ") : explanation;
-  const outOfScope = check.outOfScope;
-  const sourceSetup = check.source ? providerDisplay[check.source.provider].setup : null;
-  const sourceView = sourceSetup?.href ? viewForPath(sourceSetup.href) : undefined;
-  const roster = sourceGap && check.source?.coverageReasons.includes("no_people_roster")
-    ? rosterAction(access ?? undefined) : undefined;
-  const fixesSource = Boolean(
-    sourceGap && access && access.role === "operator" && sourceView && !lacksViewCapability(access, sourceView)
-    && check.source?.coverageReasons.some((reason) =>
-      reason !== "setting_not_set" && reason !== "overlapping_settings" && reason !== "no_people_roster"),
-  );
   const showPromotedException = Boolean(
     access
     && notDemo
@@ -490,87 +462,120 @@ export function CheckDetail({
     && (review.state.review.engagementReviews?.length ?? 0) === 0,
   );
 
-  return (
+  const subjectLabel = check.selfReported ? t("controls-frameworks:subject") : sourceNoun(check.source).label;
+  const overlays = (
     <>
-      <DetailPane id="check-detail" aria-labelledby="selected-check">
-        <PaneHeader
-          wayfinding={showBack ? (
-            <Breadcrumbs label={t("evidence.checkNavigation")}>
-              <BreadcrumbItem isCurrent={false}>
-                <BackLink isFlush label={t("evidence.checks")} href={checksHref} onClick={(event) => {
-                  if (isPlainLinkClick(event)) rememberReturnFocus(check.id);
-                }} />
-              </BreadcrumbItem>
-            </Breadcrumbs>
-          ) : undefined}
-          title={(
-            <Heading level={2} id="selected-check" tabIndex={-1} ref={headingRef}>
-              {check.title}
-            </Heading>
-          )}
-          status={(
-            <>
-              <CheckResultBadge result={check.status} />
-              {hasLegalHold && <LifecycleText kind="retention" state="active_hold" />}
-            </>
-          )}
-          actions={canExport || checkMenuItems.length > 0 ? (
-            <Actions align="end">
-              {canExport && (
-                <Button
-                  label={t("evidence.downloadEvidence")}
-                  variant="secondary"
-                  isLoading={exporting === "export"}
-                  isDisabled={exporting !== undefined}
-                  onClick={() => void downloadEvidence("export")}
-                />
-              )}
-              {checkMenuItems.length > 0 && (
-                <MoreMenu
-                  ref={holdMenuRef}
-                  label={t("evidence.moreCheckActions")}
-                  alignment="end"
-                  isDisabled={exporting !== undefined}
-                  items={checkMenuItems}
-                />
-              )}
-            </Actions>
-          ) : undefined}
-        >
-          {!needsAttention && <WrittenText as="p" color="secondary">{check.description}</WrittenText>}
-          {!needsAttention && outOfScope && <Text as="p"><OutOfScopeResult since={outOfScope.since} /></Text>}
-        </PaneHeader>
+      <InfoDialog
+        isOpen={recordDigest !== null}
+        title={t("evidence.connectorRecordDownloaded")}
+        subtitle={<bdi>{testTitle(check.title)}</bdi>}
+        onClose={() => setRecordDigest(null)}
+      >
+        <Text as="p" color="secondary">
+          {t("evidence.replayTheRecordOfflineWithThisCommand")}
+        </Text>
+        <Identifier
+          isWhole
+          label={t("evidence.verifyCommand")}
+          value={`open-compliance-api verify-connector-check ${EXPORT_FILES.record} ${recordDigest ?? ""}`}
+        />
+        <Facts placement="peek">
+          <MetadataListItem label={t("evidence.file")}>{EXPORT_FILES.record}</MetadataListItem>
+          <MetadataListItem label={t("evidence.sha256")}>
+            <Identifier value={recordDigest ?? ""} label={t("evidence.sha256")} />
+          </MetadataListItem>
+        </Facts>
+      </InfoDialog>
 
-        {needsAttention && (
-          <Notice
-            status={check.status === "failed" ? "error" : "warning"}
-            title={check.finding ? <FindingSentence check={check} /> : headline}
-            description={outOfScope
-              ? <>{noticeText && <>{noticeText} </>}<OutOfScopeResult since={outOfScope.since} /></>
-              : noticeText}
-            action={roster || (fixesSource && sourceSetup?.href) ? (
-              <Actions isFlush>
-                {roster && <ActionLink tone="accent" {...roster} />}
-                {fixesSource && sourceSetup?.href && <ActionLink href={sourceSetup.href} label={sourceSetup.label} />}
-              </Actions>
-            ) : undefined}
-            announcement="none"
-          />
-        )}
+      {access && canPlaceLegalHold && (
+        <PlaceLegalHoldDrawer
+          open={placingHold}
+          onClose={closePlaceHold}
+          access={access}
+          defaultEvidenceClass="connector_receipts"
+          defaultRecordId={check.id}
+          onPlaced={closePlaceHold}
+          onAccessChange={onAccessChange}
+        />
+      )}
 
-        <PaneColumns facts={(
-          <Facts placement="page">
-          <CheckSourceFacts check={check} access={access} omitHealth={fixesSource} omitGaps={sourceGap !== null} />
+      {access && canReadRedactions && canCreateRedactions && revisionDigest !== undefined && (
+        <CreateCheckRedactionDrawer
+          isOpen={creatingRedaction}
+          access={access}
+          checkId={check.id}
+          checkTitle={testTitle(check.title)}
+          revisionDigest={revisionDigest}
+          onClose={() => setCreatingRedaction(false)}
+          onCreated={() => setCreatingRedaction(false)}
+          onAccessChange={onAccessChange}
+        />
+      )}
+
+      {access && canReadRedactions && revisionDigest !== undefined && (
+        <ViewCheckRedactionDrawer
+          access={access}
+          checkId={check.id}
+          checkTitle={testTitle(check.title)}
+          revisionDigest={revisionDigest}
+          redaction={viewingRedaction}
+          onClose={() => setViewingRedaction(null)}
+          onAccessChange={onAccessChange}
+        />
+      )}
+    </>
+  );
+
+  return (
+    <Page
+      type="record"
+      keepsHeaderEmbedded
+      title={testTitle(check.title)}
+      headingRef={headingRef}
+      breadcrumbs={checkCrumbs(checksHref, testTitle(check.title), () => rememberReturnFocus(check.id))}
+      status={(
+        <>
+          <CheckResultBadge result={check.status} />
+          {hasLegalHold && <LifecycleText kind="retention" state="active_hold" />}
+        </>
+      )}
+      secondaryActions={checkMenuItems.length > 0 ? (
+        <MoreMenu
+          ref={holdMenuRef}
+          label={t("evidence.moreCheckActions")}
+          alignment="end"
+          isDisabled={exporting !== undefined}
+          items={checkMenuItems}
+        />
+      ) : undefined}
+      // In the primary place the button stays in sight; a record's secondary buttons fold into the menu.
+      primaryAction={canExport ? (
+        <Button
+          label={t("evidence.downloadEvidence")}
+          variant="secondary"
+          isLoading={exporting === "export"}
+          isDisabled={exporting !== undefined}
+          onClick={() => void downloadEvidence("export")}
+        />
+      ) : undefined}
+      plainFacts
+      leadFacts={[subjectLabel]}
+      facts={(
+        <Facts placement="page">
+          <MetadataListItem label={subjectLabel}><CheckSubject check={check} /></MetadataListItem>
+          <CheckSourceFacts check={check} access={access} omitSubject omitGaps={check.status === "insufficient_evidence"} />
           <MetadataListItem label={t("evidence.checked")}><DateText value={check.checkedAt} withTime /></MetadataListItem>
           {notDemo && effectiveRetentionDueAt && (
             <MetadataListItem label={t("evidence.retentionDue")}>
               <DateText value={effectiveRetentionDueAt} withTime />
             </MetadataListItem>
           )}
-          </Facts>
-        )}
-        >
-
+        </Facts>
+      )}
+      overlays={overlays}
+    >
+      <CheckOutcome check={check} access={access} />
+      <OutcomeBody>
         {showConnectorRemediation && access && onAccessChange && (
           <ConnectorRemediation
             key={`connector-remediation:${access.workspaceId}:${access.memberId}:${check.id}`}
@@ -592,17 +597,9 @@ export function CheckDetail({
           />
         )}
 
-        {/* The rule is the test's own wording, also on the test page: it folds so the observations come first. */}
-        <Collapsible
-          defaultIsOpen={false}
-          trigger={<Text as="span" type="label" weight="semibold" id="rule-heading">{t("evidence.rule")}</Text>}
-        >
-          <Text as="p">{check.rule}</Text>
-        </Collapsible>
-
         <Region
           title={t("evidence.observations")}
-          level={3}
+          level={2}
           headingId="observation-heading"
           meta={check.observations.length > 1 ? formatCount(check.observations.length) : undefined}
         >
@@ -626,22 +623,9 @@ export function CheckDetail({
           )}
         </Region>
 
-        {showPromotedException && access && onAccessChange && review.state.kind === "ready" && (
-          <ExceptionGovernance
-            key={`exception:${JSON.stringify([...sessionScopeKey(access), check.id, review.state.review.evidenceRevisionDigest])}`}
-            access={access}
-            checkId={check.id}
-            checkTitle={check.title}
-            digest={review.state.review.evidenceRevisionDigest}
-            factsPlacement="peek"
-            revalidateSession={review.revalidateSession}
-            onCheckUnavailable={onAccessChange}
-            onSaveRefused={onAccessChange}
-            reloadEvidence={() => review.reloadReview(false)}
-          />
-        )}
-
-        {access && revisionDigest !== undefined && <LinkedControlsRegion query={linkedControls} />}
+        <OutcomeSection title={t("evidence.rule")}>
+          <Text as="p">{check.rule}</Text>
+        </OutcomeSection>
 
         <Collapsible
           defaultIsOpen={false}
@@ -658,8 +642,26 @@ export function CheckDetail({
           </Facts>
         </Collapsible>
 
+        {showPromotedException && access && onAccessChange && review.state.kind === "ready" && (
+          <ExceptionGovernance
+            key={`exception:${JSON.stringify([...sessionScopeKey(access), check.id, review.state.review.evidenceRevisionDigest])}`}
+            access={access}
+            checkId={check.id}
+            checkTitle={testTitle(check.title)}
+            digest={review.state.review.evidenceRevisionDigest}
+            factsPlacement="peek"
+            level={2}
+            revalidateSession={review.revalidateSession}
+            onCheckUnavailable={onAccessChange}
+            onSaveRefused={onAccessChange}
+            reloadEvidence={() => review.reloadReview(false)}
+          />
+        )}
+
+        {access && revisionDigest !== undefined && <LinkedControlsRegion query={linkedControls} />}
+
         {blockers.length > 0 && (
-          <Region title={t("evidence.activeHolders")} level={3} headingId="check-holders-heading">
+          <Region title={t("evidence.activeHolders")} level={2} headingId="check-holders-heading">
             <Rows aria-label={t("evidence.activeHolders")}>
               {blockers.map((blocker) => (
                 <ListRow
@@ -710,67 +712,7 @@ export function CheckDetail({
             onAccessChange={onAccessChange}
           />
         )}
-        </PaneColumns>
-      </DetailPane>
-
-      <InfoDialog
-        isOpen={recordDigest !== null}
-        title={t("evidence.connectorRecordDownloaded")}
-        subtitle={<bdi>{check.title}</bdi>}
-        onClose={() => setRecordDigest(null)}
-      >
-        <Text as="p" color="secondary">
-          {t("evidence.replayTheRecordOfflineWithThisCommand")}
-        </Text>
-        <Identifier
-          isWhole
-          label={t("evidence.verifyCommand")}
-          value={`open-compliance-api verify-connector-check ${EXPORT_FILES.record} ${recordDigest ?? ""}`}
-        />
-        <Facts placement="peek">
-          <MetadataListItem label={t("evidence.file")}>{EXPORT_FILES.record}</MetadataListItem>
-          <MetadataListItem label={t("evidence.sha256")}>
-            <Identifier value={recordDigest ?? ""} label={t("evidence.sha256")} />
-          </MetadataListItem>
-        </Facts>
-      </InfoDialog>
-
-      {access && canPlaceLegalHold && (
-        <PlaceLegalHoldDrawer
-          open={placingHold}
-          onClose={closePlaceHold}
-          access={access}
-          defaultEvidenceClass="connector_receipts"
-          defaultRecordId={check.id}
-          onPlaced={closePlaceHold}
-          onAccessChange={onAccessChange}
-        />
-      )}
-
-      {access && canReadRedactions && canCreateRedactions && revisionDigest !== undefined && (
-        <CreateCheckRedactionDrawer
-          isOpen={creatingRedaction}
-          access={access}
-          checkId={check.id}
-          checkTitle={check.title}
-          revisionDigest={revisionDigest}
-          onClose={() => setCreatingRedaction(false)}
-          onCreated={() => setCreatingRedaction(false)}
-          onAccessChange={onAccessChange}
-        />
-      )}
-
-      {access && canReadRedactions && revisionDigest !== undefined && (
-        <ViewCheckRedactionDrawer
-          access={access}
-          checkId={check.id}
-          checkTitle={check.title}
-          revisionDigest={revisionDigest}
-          redaction={viewingRedaction}
-          onClose={() => setViewingRedaction(null)}
-          onAccessChange={onAccessChange}
-        />
-      )}
-    </>
+      </OutcomeBody>
+    </Page>
   );
 }

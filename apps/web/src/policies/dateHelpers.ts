@@ -2,35 +2,9 @@ import { translate } from "../i18n/policiesRisksChecks";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { isControlDate } from "../controls/transport";
 
-/** Today's calendar date in the user's own local time zone, as `YYYY-MM-DD`. */
-export function localTodayIso(now = new Date()): ISODateString {
-  const year = String(now.getFullYear()).padStart(4, "0");
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}` as ISODateString;
-}
-
 /** Today's calendar date in UTC, as `YYYY-MM-DD`. */
 export function utcTodayIso(now = new Date()): ISODateString {
   return now.toISOString().slice(0, 10) as ISODateString;
-}
-
-/**
- * Converts a picked calendar effective date at the browser-to-server edge for UTC storage:
- * when the user picks their own local today, send UTC today so the revision takes effect
- * immediately in both east-of-UTC and west-of-UTC time zones; any explicit future calendar
- * date is sent verbatim (and never shifted earlier than UTC today).
- */
-export function effectiveDateForServer(picked: ISODateString, now = new Date()): ISODateString {
-  const localToday = localTodayIso(now);
-  const utcToday = utcTodayIso(now);
-  if (picked === localToday) {
-    return utcToday;
-  }
-  if (picked > localToday && picked < utcToday) {
-    return utcToday;
-  }
-  return picked;
 }
 
 /**
@@ -50,29 +24,28 @@ export function defaultPolicyHistoryDates(
 }
 
 /**
- * Validates `Effective from` and optional `Next review` dates for policy approval against a fresh
- * clock, catching past dates (including stale pre-midnight defaults) and west-of-UTC / east-of-UTC
- * review-date collisions before calling the API.
+ * Validates `Effective from` and optional `Next review` dates for policy approval against a fresh clock, catching past
+ * dates (including a default that was today when the form opened). Both are UTC days, as the server compares them and
+ * as their fields say, so the day on screen is the day that is saved.
  */
 export function validatePolicyDecisionDates(
   effectiveFrom: ISODateString | undefined,
   nextReviewOn: ISODateString | undefined,
   now = new Date(),
-): { effectiveFromError?: string; nextReviewOnError?: string; serverEffective?: ISODateString } {
+): { effectiveFromError?: string; nextReviewOnError?: string } {
   if (!effectiveFrom || !isControlDate(effectiveFrom)) {
     return { effectiveFromError: translate("policies.chooseTheDateThisRevisionTakesEffect") };
   }
-  if (effectiveFrom < localTodayIso(now)) {
+  if (effectiveFrom < utcTodayIso(now)) {
     return { effectiveFromError: translate("policies.chooseTodayOrALaterDate") };
   }
-  const serverEffective = effectiveDateForServer(effectiveFrom, now);
   if (nextReviewOn !== undefined) {
     if (!isControlDate(nextReviewOn)) {
       return { nextReviewOnError: translate("policies.invalidNextReview") };
     }
-    if (nextReviewOn <= effectiveFrom || nextReviewOn <= serverEffective) {
+    if (nextReviewOn <= effectiveFrom) {
       return { nextReviewOnError: translate("policies.nextReviewAfterEffectiveDate") };
     }
   }
-  return { serverEffective };
+  return {};
 }

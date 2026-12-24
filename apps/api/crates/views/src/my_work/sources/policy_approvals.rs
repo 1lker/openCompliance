@@ -34,7 +34,7 @@ fn everyone() -> String {
     "SELECT policy.id::text AS id,NULL::text AS parent_id,head.revision AS revision,
             NULL::text AS check_id,NULL::text AS evidence_revision_digest,head.title AS title,
             NULL::text AS detail,NULL::date AS due_on,
-            (submission.submitted_at AT TIME ZONE 'UTC')::date AS waiting_since,
+            submission.submitted_at AS waiting_since,
             NULL::text AS owner_member_id,NULL::boolean AS owner_active,
             FALSE AS can_move_due_date
      FROM program_policies policy

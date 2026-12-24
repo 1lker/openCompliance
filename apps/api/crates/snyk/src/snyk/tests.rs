@@ -134,6 +134,36 @@ async fn zero_secret_leakage_and_catalog_hygiene() {
         crate::connector_contract::Outcome::InsufficientEvidence
     );
 
+    // Neither does an active project whose repository is unknown, live or replayed offline.
+    let mut unplaced = unknown.clone();
+    unplaced.issues.clear();
+    let mut stray = unplaced
+        .projects
+        .iter()
+        .find(|project| project.status == "active")
+        .unwrap()
+        .clone();
+    stray.id = "stray".to_owned();
+    stray.target_id = None;
+    unplaced.projects.push(stray);
+    let result = issues(&unplaced);
+    assert_eq!(
+        result.outcome(),
+        crate::connector_contract::Outcome::InsufficientEvidence
+    );
+    assert!(
+        result
+            .collection()
+            .coverage
+            .reasons()
+            .contains(&crate::connector_contract::CoverageReason::NotStated)
+    );
+    let replayed = portable::export("northwind", &result)
+        .unwrap()
+        .replay_judged(RULES.iter().copied(), &super::rules::JUDGES)
+        .unwrap();
+    assert_eq!(replayed.outcome, result.outcome());
+
     assert_eq!(
         issues(&inputs)
             .failing_resources()
@@ -141,9 +171,9 @@ async fn zero_secret_leakage_and_catalog_hygiene() {
             .map(|item| item.name.as_str())
             .collect::<Vec<_>>(),
         [
-            super::test_support::ISSUE_CRIT_OVERDUE_ID,
-            super::test_support::ISSUE_HIGH_OVERDUE_ID,
-            super::test_support::ISSUE_CRIT_IGNORED_ID
+            "Critical SSRF past remediation deadline",
+            "High open redirect past remediation deadline",
+            "Ignored critical issue recorded in triage trail"
         ]
     );
     inputs

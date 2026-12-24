@@ -1,6 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
@@ -45,13 +45,19 @@ export function SignalChanges({ changes, domains, isMarking, onSeen }: {
     isHeadingNext.current = false;
     document.getElementById(headingId)?.focus();
   });
-  const isUnread = domains.some(hasUnread);
+  const gaps = [
+    domains.some(hasUnread) && t("signalChanges.someUnread"),
+    ...domains.filter((domain) => domain.securityTxtNotCompared)
+      .map(({ domain }) => t("signalChanges.securityTxtNotCompared", { domain })),
+    ...[...new Set(domains.flatMap((domain) => domain.pagesUnread))]
+      .map((page) => <Fragment key={page}>{t("signalChanges.pageUnread")} <SourceAddress url={page} /></Fragment>),
+  ];
   if (shown.length === 0) {
     return (
       <InlineFacts items={[
         since ? <>{t("signalChanges.noneSince")} <DateText value={since} /></> : t("signalChanges.notCompared"),
         since && lastRead && <>{t("signalChanges.lastRead")} <DateText value={lastRead} /></>,
-        isUnread && t("signalChanges.someUnread"),
+        ...gaps,
       ]} />
     );
   }
@@ -71,7 +77,7 @@ export function SignalChanges({ changes, domains, isMarking, onSeen }: {
       <Rows aria-label={t("signalChanges.title")}>
         {shown.map((change) => <ChangeRow key={change.id} change={change} />)}
       </Rows>
-      {isUnread && <Text color="secondary">{t("signalChanges.someUnread")}</Text>}
+      <InlineFacts items={gaps} />
       {shown.length < changes.length && (
         <Button label={t("signalChanges.showAll", { value: formatCount(changes.length) })} variant="ghost"
           onClick={() => { setShowsAll(true); focusHeading(); }} />
@@ -83,6 +89,7 @@ export function SignalChanges({ changes, domains, isMarking, onSeen }: {
 /** Whether the last read left a signal unknown. The server dates breach notices only when it kept older ones. */
 function hasUnread({ signals }: VendorSignalDomain): boolean {
   return !!signals && (signals.website == null || signals.breaches == null || signals.breachesReadAt != null
+    || !!signals.breachesUnreadable
     || signals.tls.state === "unknown" || signals.securityTxt.state === "unknown"
     || signals.email.checks.some((check) => check.outcome === "insufficient_evidence"));
 }
@@ -117,10 +124,15 @@ function ChangeSource({ change }: { change: VendorSignalChange }) {
     return <TextLink type="supporting" href={BREACH_SOURCE} isExternalLink>{BREACH_SOURCE_NAME}</TextLink>;
   }
   if (!change.sourceUrl) return t("signalChanges.publicDns");
-  if (!isHttpsLink(change.sourceUrl)) return change.sourceUrl;
+  return <SourceAddress url={change.sourceUrl} />;
+}
+
+/** A public address without its scheme, as a link when it can be opened. */
+function SourceAddress({ url }: { url: string }) {
+  if (!isHttpsLink(url)) return url;
   return (
-    <TextLink type="supporting" href={change.sourceUrl} isExternalLink>
-      {change.sourceUrl.replace(/^https:\/\//, "").replace(/\/$/, "")}
+    <TextLink type="supporting" href={url} isExternalLink>
+      {url.replace(/^https:\/\//, "").replace(/\/$/, "")}
     </TextLink>
   );
 }

@@ -244,6 +244,9 @@ pub async fn save_mine(
             .await
             .map_err(errors::database_unavailable)?,
     );
+    let before = choices::chosen(&mut tx, &member.workspace_id, &member.member_id)
+        .await
+        .map_err(errors::database_unavailable)?;
     for entry in &input.categories {
         let default =
             lookup(&defaults, entry.category).unwrap_or(choices::product_default(entry.category));
@@ -270,6 +273,9 @@ pub async fn save_mine(
     )
     .await
     .map_err(errors::database_unavailable)?;
+    choices::record_change(&mut tx, &member.workspace_id, &member.member_id, &before)
+        .await
+        .map_err(errors::database_unavailable)?;
     let config = runtime_config(&state, config);
     let response = read_preferences(&mut tx, &config, member).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;

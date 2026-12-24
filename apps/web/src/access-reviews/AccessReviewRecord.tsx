@@ -33,6 +33,7 @@ import { accountLabel } from "./accountText";
 import { DecideAccounts, type AccountAction } from "./DecideAccounts";
 import { FinishedReview, FinishedReviewFacts } from "./FinishedReview";
 import { accessReviewKeys, accessReviewQuery, rememberAccessReview } from "./queries";
+import { formerManagersText, otherDecisionText } from "./reviewSentence";
 import { accessReviewsHref, type AccessReviewRoute } from "./route";
 import { systemLabel } from "./systems";
 import { exportAccessReview, signOffAccessReview, type AccessReviewDetail } from "./transport";
@@ -43,7 +44,11 @@ type Opened = AccountAction | { kind: "sign_off"; read: AccessReviewDetail } | {
 /** What still has to happen once every account is decided. */
 function allDecidedText(ready: boolean, detail: AccessReviewDetail): string {
   if (!ready) return translate("pendingHint");
-  if (detail.lacksSigner) return translate("noSigner");
+  if (detail.lacksSigner) return detail.needsOtherDecision ? otherDecisionText(detail) : translate("noSigner");
+  if (detail.participantSigns) {
+    return [translate(detail.signsAsParticipant ? "signTookPart" : "participantSigns"), formerManagersText(detail)]
+      .filter(Boolean).join(" ");
+  }
   return detail.canSignOff ? translate("signHint") : translate("signerHint");
 }
 
@@ -133,9 +138,9 @@ export default function AccessReviewRecord({
     rememberAccessReview(queryClient, access, next);
     setOpened(null);
   };
-  const stale = () => {
+  const stale = (reason = t("stale")) => {
     setOpened(null);
-    toast.failed(t("stale"));
+    toast.failed(reason);
     void queryClient.invalidateQueries({ queryKey: accessReviewKeys.detail(access, reviewId), exact: true });
   };
 
@@ -157,7 +162,8 @@ export default function AccessReviewRecord({
         control: "access-review",
         workspace: access.workspaceId,
         review: current.review,
-        decisions: current.accounts.map(({ own: _own, ...row }) => row),
+        formerManagers: current.formerManagers,
+        decisions: current.accounts.map(({ own: _own, decideAgain: _decideAgain, ...row }) => row),
       };
       saveBlob(new Blob([JSON.stringify(evidence, null, 2)], { type: "application/json" }), `access-review-${reviewId}.json`);
     } catch (error) {
@@ -183,8 +189,9 @@ export default function AccessReviewRecord({
       },
       (error: unknown) => {
         const code = apiErrorCode(error);
-        if (code === "access_review_signer_is_reviewer") setSignError(t("reviewerCannotSign"));
-        else if (code === "access_review_signer_decided") setSignError(t("deciderCannotSign"));
+        // Somebody who took no part may have joined since the page was read, so what it says is read again.
+        if (code === "access_review_signer_is_reviewer") stale(t("reviewerCannotSign"));
+        else if (code === "access_review_signer_decided") stale(t("deciderCannotSign"));
         else if (code === "access_review_not_ready" || code === "access_review_completed"
           || code === "revision_changed") stale();
         else if (error instanceof ApiError && (error.status === 401 || error.status === 403)) onAccessChange(error);
@@ -288,10 +295,15 @@ export default function AccessReviewRecord({
             cancelLabel={t("cancel")}
             isOpen={opened?.kind === "sign_off"}
             title={t("confirmSign")}
-            description={unlinked.length
-              ? t("unlinked", { accounts: unlinked.map((row) => t("namedAccount", { name: systemLabel(row.provider ?? ""), account: row.account })).join(", ") })
-              : t("locks")}
+            description={[
+              detail.signsAsParticipant && t("signTookPart"),
+              detail.signsAsParticipant && formerManagersText(detail),
+              unlinked.length
+                ? t("unlinked", { accounts: unlinked.map((row) => t("namedAccount", { name: systemLabel(row.provider ?? ""), account: row.account })).join(", ") })
+                : t("locks"),
+            ].filter(Boolean).join(" ")}
             actionLabel={unlinked.length ? t("confirmAccess") : t("sign")}
+            actionVariant="primary"
             isBusy={signing}
             error={signError}
             onClose={() => { if (!signing) setOpened(null); }}

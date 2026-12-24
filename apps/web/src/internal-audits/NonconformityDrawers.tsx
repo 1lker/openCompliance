@@ -43,6 +43,7 @@ import {
   type Severity,
 } from "./types";
 import { TASK_OWNER } from "../shared/ownerEligibility";
+import { type MissingInput, useMissingInput } from "../ui/forms/useMissingInput";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -202,14 +203,14 @@ export function NonconformityFormDrawer({
   }, [controlsQuery.items, nc?.controlId, nc?.controlTitle]);
 
   const titleTooLong = title.trim().length > GOVERNANCE_TITLE_MAX;
-  const missing = (() => {
-    if (!title.trim()) return t("enterATitle");
-    if (titleTooLong) return t("keepTheTitleWithinCharacters", { limit: formatCount(GOVERNANCE_TITLE_MAX) });
-    if (!description.trim()) return t("describeTheCorrectiveAction");
-    if (!ownerMemberId) return t("chooseAnOwner");
-    if (!ISO_DATE.test(dueOn)) return t("chooseADueDate");
+  const missing = ((): MissingInput<string> | null => {
+    if (!title.trim()) return ["title", t("enterATitle")];
+    if (titleTooLong) return ["title", t("keepTheTitleWithinCharacters", { limit: formatCount(GOVERNANCE_TITLE_MAX) })];
+    if (!description.trim()) return ["description", t("describeTheCorrectiveAction")];
+    if (!ownerMemberId) return ["owner", t("chooseAnOwner")];
+    if (!ISO_DATE.test(dueOn)) return ["due", t("chooseADueDate")];
     if (canManageProgram && needsDueReason && !dueReason.trim()) {
-      return t("enterAReasonForOverridingTheDefault");
+      return ["dueReason", t("enterAReasonForOverridingTheDefault")];
     }
     return null;
   })();
@@ -307,6 +308,7 @@ export function NonconformityFormDrawer({
     }
   }
 
+  const { showMissing, missingStatus } = useMissingInput(missing);
   return (
     <FormDrawer
       cancelLabel={t("cancel")}
@@ -319,7 +321,7 @@ export function NonconformityFormDrawer({
       submitLabel={existing ? t("saveRevision") : t("createCorrectiveAction")}
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={missing ?? undefined}
+      onMissing={showMissing}
       error={error || undefined}
     >
       <FormSection title={t("basics")} description={existing || seed?.sourceLabel ? undefined : t("recordTheIssueContainmentRootCauseAnd")}>
@@ -346,11 +348,11 @@ export function NonconformityFormDrawer({
           label={t("title")}
           value={title}
           onChange={setTitle}
-          status={titleTooLong ? { type: "error", message: t("keepTheTitleWithinCharacters", { limit: formatCount(GOVERNANCE_TITLE_MAX) }) } : undefined}
+          status={missingStatus("title") ?? (titleTooLong ? { type: "error", message: t("keepTheTitleWithinCharacters", { limit: formatCount(GOVERNANCE_TITLE_MAX) }) } : undefined)}
           isDisabled={busy}
         />
         <TextArea
-          label={t("description")}
+          label={t("description")} status={missingStatus("description")}
           value={description}
           onChange={setDescription}
           rows={3}
@@ -395,7 +397,7 @@ export function NonconformityFormDrawer({
             <PersonPicker
               access={access}
               role="operator" {...TASK_OWNER}
-              label={t("owner")}
+              label={t("owner")} status={missingStatus("owner")}
               labelTooltip={t("carriesOutTheCorrectiveActionAnotherMember")}
               value={ownerMemberId}
               onChange={setOwnerMemberId}
@@ -405,7 +407,7 @@ export function NonconformityFormDrawer({
               isDisabled={busy}
             />
             <DateField
-              label={t("dueDateUTC")}
+              label={t("dueDateUTC")} status={missingStatus("due")}
               labelTooltip={t("defaultForSeverityDays", { value: SEVERITY_LABELS[severity].toLowerCase(), value2: formatDate(computedDefaultDue), value3: formatCount(REMEDIATION_DEFAULT_DAYS[severity]) })}
               value={toDateValue(dueOn)}
               onChange={(value) => {
@@ -416,7 +418,7 @@ export function NonconformityFormDrawer({
             />
             {(needsDueReason || dueReason.trim() !== "") && (
               <TextArea
-                label={t("reasonForDueDateOverride")}
+                label={t("reasonForDueDateOverride")} status={missingStatus("dueReason")}
                 value={dueReason}
                 onChange={setDueReason}
                 rows={2}
@@ -520,19 +522,12 @@ export function EffectivenessReviewDrawer({
   useEffect(() => () => controllerRef.current?.abort(), []);
 
   const missingCorrectiveAction = outcome === "effective" && !(nc.correctiveAction ?? "").trim();
-  const missing = isSameAsOwner
-    ? t("anotherMemberMustReviewEffectiveness")
-    : !ISO_DATE.test(reviewedOn)
-      ? t("chooseTheReviewDate")
-      : reviewedOn > todayUtcDate()
-        ? t("dateAfterToday")
-        : outcome === null
-          ? t("chooseWhetherTheCorrectiveActionWasEffective")
-          : missingCorrectiveAction
-            ? t("recordACorrectiveActionPlanBeforeClosing")
-            : !notes.trim()
-              ? t("describeTheEvidenceVerifiedDuringThisEffectiveness")
-              : null;
+  const blocked = isSameAsOwner ? t("anotherMemberMustReviewEffectiveness")
+    : missingCorrectiveAction ? t("recordACorrectiveActionPlanBeforeClosing") : undefined;
+  const missing: MissingInput<string> | null = !ISO_DATE.test(reviewedOn) ? ["reviewedOn", t("chooseTheReviewDate")]
+    : reviewedOn > todayUtcDate() ? ["reviewedOn", t("dateAfterToday")]
+      : outcome === null ? ["outcome", t("chooseWhetherTheCorrectiveActionWasEffective")]
+        : !notes.trim() ? ["notes", t("describeTheEvidenceVerifiedDuringThisEffectiveness")] : null;
 
   const isDirty = reviewedOn !== initialReviewedOnRef.current
     || outcome !== null
@@ -591,6 +586,7 @@ export function EffectivenessReviewDrawer({
     }
   }
 
+  const { showMissing, missingStatus } = useMissingInput(missing);
   return (
     <FormDrawer
       cancelLabel={t("cancel")}
@@ -603,7 +599,7 @@ export function EffectivenessReviewDrawer({
       submitLabel={outcome === "effective" ? t("verifyAndClose") : t("recordReview")}
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={missing ?? undefined}
+      onMissing={showMissing} disabledReason={blocked}
       isSubmitDisabled={stale}
       error={stale ? t("shell-home:savedChanges.decideAgain") : error || undefined}
     >
@@ -619,11 +615,11 @@ export function EffectivenessReviewDrawer({
         label={t("reviewedOnUTC")}
         value={toDateValue(reviewedOn)}
         onChange={(value) => setReviewedOn(value ?? "")}
-        status={reviewedOn > todayUtcDate() ? { type: "error", message: t("dateAfterToday") } : undefined}
+        status={missingStatus("reviewedOn") ?? (reviewedOn > todayUtcDate() ? { type: "error", message: t("dateAfterToday") } : undefined)}
         isDisabled={busy || isSameAsOwner}
       />
       <RadioList
-        label={t("outcome")}
+        label={t("outcome")} status={missingStatus("outcome")}
         value={outcome ?? ""}
         onChange={(value) => {
           if (value === "effective" || value === "not_effective") setOutcome(value);
@@ -635,7 +631,7 @@ export function EffectivenessReviewDrawer({
         <RadioListItem label={t("notEffectiveKeepOpen")} value="not_effective" />
       </RadioList>
       <TextArea
-        label={t("effectivenessReviewNotes")}
+        label={t("effectivenessReviewNotes")} status={missingStatus("notes")}
         labelTooltip={t("stateTheObjectiveEvidenceExaminedToVerify")}
         value={notes}
         onChange={setNotes}

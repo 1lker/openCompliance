@@ -90,8 +90,8 @@ pub const MONITORED_CATALOG: CatalogRule = CatalogRule {
         version: MONITORED_RULE_VERSION,
         checks: "Checks that every in-scope code repository is imported into Snyk and that every active project on it was scanned within the operator's freshness window. Reads accessible organizations (GET /orgs), targets including empty targets (GET /orgs/{org_id}/targets?exclude_empty=false), and projects with latest scan metadata (GET /orgs/{org_id}/projects?meta.latest_issue_counts=true&meta.latest_dependency_total=true) via Snyk REST API 2024-10-15.",
         passes_when: "Organization, target, and project listings completed with zero errors, at least one repository is in scope, and every in-scope repository matches a Snyk target with at least one active project and every active project scanned within scan_window_days.",
-        fails_when: "Complete organization and target listings show an in-scope repository with no matching Snyk target, or a matching target with complete project listings has zero projects or only inactive projects.",
-        insufficient_when: "The API token file is unreadable, Snyk refused the token (HTTP 401, including wrong region or non-Enterprise plan), a read permission is missing (HTTP 403), requests were rate-limited (HTTP 429), a listing stopped early or returned invalid data, scan_window_days is unset, zero repositories are in scope, or any active project on an in-scope repository has a missing scan timestamp or was last scanned more than scan_window_days ago.",
+        fails_when: "Complete organization and target listings show an in-scope repository with no matching Snyk target, or a matching target with complete project listings has zero projects or only inactive projects while every active project of its organization names a listed target.",
+        insufficient_when: "The API token file is unreadable, Snyk refused the token (HTTP 401, including wrong region or non-Enterprise plan), a read permission is missing (HTTP 403), requests were rate-limited (HTTP 429), a listing stopped early or returned invalid data, scan_window_days is unset, zero repositories are in scope, an active project names no listed target, or any active project on an in-scope repository has a missing scan timestamp or was last scanned more than scan_window_days ago.",
         ..RuleVersion::BASE
     }],
 };
@@ -105,7 +105,7 @@ pub const SLA_CATALOG: CatalogRule = CatalogRule {
         checks: "Checks that every in-scope repository has recent active Snyk scans and no open critical or high security finding without an active Open Compliance disposition stays open longer than the operator's remediation deadline. Reads organizations (GET /orgs), targets (GET /orgs/{org_id}/targets?exclude_empty=false), projects (GET /orgs/{org_id}/projects), and open issues (GET /orgs/{org_id}/issues?status=open) via Snyk REST API 2024-10-15, filtering client-side to project security issues (excluding license issues) while recording Snyk ignore state as informational context.",
         passes_when: "All organization, target, project, and issue listings completed cleanly, every active project on every in-scope repository was scanned within scan_window_days, and zero open critical or high security findings without an active Open Compliance disposition (accepted or false positive) exceed critical_days or high_days.",
         fails_when: "At least one open critical or high security finding (including findings ignored in Snyk unless accepted or marked false positive in Open Compliance) on an active project of an in-scope repository has been open longer than critical_days or high_days, even when another organization's listing has partial coverage.",
-        insufficient_when: "The API token file is unreadable, Snyk refused the token (HTTP 401), a read permission is missing (HTTP 403, including org.project.snapshot.read on /issues), requests were rate-limited (HTTP 429), pagination stopped early or an issue references an unknown project, any in-scope repository is never scanned or has an active project with a missing or stale scan, scan_window_days is unset, or an open critical or high finding without an active Open Compliance disposition exists while its deadline parameter is unset.",
+        insufficient_when: "The API token file is unreadable, Snyk refused the token (HTTP 401), a read permission is missing (HTTP 403, including org.project.snapshot.read on /issues), requests were rate-limited (HTTP 429), pagination stopped early or an issue references an unknown project, an active project names no listed target, any in-scope repository is never scanned or has an active project with a missing or stale scan, scan_window_days is unset, or an open critical or high finding without an active Open Compliance disposition exists while its deadline parameter is unset.",
         ..RuleVersion::BASE
     }],
 };
@@ -634,12 +634,6 @@ impl Receipt {
         replayed_inputs.parameters = settings.parameters();
         let evaluated = EvaluatedRun::new(replayed_inputs);
         Some((evaluated.receipt.monitored, evaluated.receipt.sla))
-    }
-
-    /// Replays both rules under `settings` and returns their `(monitored, sla)` outcomes.
-    pub fn replay_with_settings(&self, settings: &RuleSettings) -> Option<(Outcome, Outcome)> {
-        let (monitored, sla) = self.replay_assessments_with_settings(settings)?;
-        Some((monitored.outcome, sla.outcome))
     }
 
     /// Combined run-level outcome across both Snyk rules.
@@ -1199,6 +1193,18 @@ impl<'a> IndexedInputs<'a> {
         self.dispositions_by_key.get(&key).copied()
     }
 
+    /// Active projects that name no target, or one absent from the listing. Which repository
+    /// they scan is unknown.
+    fn active_projects_without_target(&self) -> impl Iterator<Item = &'a SnykProject> {
+        self.inputs.projects.iter().filter(|project| {
+            project.status == "active"
+                && !project
+                    .target_id
+                    .as_deref()
+                    .is_some_and(|id| self.targets_by_id.contains_key(id))
+        })
+    }
+
     fn active_open_security_issues(&self) -> impl Iterator<Item = ActiveProjectIssue<'a>> {
         self.inputs.issues.iter().filter_map(|issue| {
             if !is_active_open_security_issue_candidate(issue) {
@@ -1354,6 +1360,15 @@ fn refused_scms_reason(refused_scms: &[String]) -> String {
     )
 }
 
+/// The most projects without a listed target that one result names.
+const MAX_LISTED_UNPLACED_PROJECTS: usize = 10;
+
+fn projects_without_target_reason(count: u32) -> String {
+    format!(
+        "{count} active Snyk project(s) name no listed target, so which repository they scan is unknown."
+    )
+}
+
 fn assess_monitored_with(
     indexed: &IndexedInputs<'_>,
     scan_window_days: Option<u16>,
@@ -1367,6 +1382,12 @@ fn assess_monitored_with(
         &inputs.targets,
     );
     let refused_scms = refused_scms_missing_from(inputs, scope_source);
+    let mut projects_without_target: u32 = 0;
+    let mut orgs_with_unplaced_project: BTreeSet<&str> = BTreeSet::new();
+    for project in indexed.active_projects_without_target() {
+        projects_without_target = projects_without_target.saturating_add(1);
+        orgs_with_unplaced_project.insert(project.org_id.as_str());
+    }
 
     let counts_by_target = issue_counts_by_target(indexed);
     let targets_complete = inputs.targets_complete();
@@ -1375,6 +1396,7 @@ fn assess_monitored_with(
     let mut repositories = Vec::with_capacity(scope_entries.len());
     let mut summary = MonitoredJudgedSummary {
         scope_incomplete: !refused_scms.is_empty(),
+        projects_without_target,
         ..MonitoredJudgedSummary::default()
     };
     let mut monitored_recent: u32 = 0;
@@ -1470,7 +1492,10 @@ fn assess_monitored_with(
                 (RepositoryStanding::NotDecided, detail)
             }
         } else if active_projects == 0 {
-            if targets_complete && all_target_orgs_projects_complete {
+            let may_hold_unplaced_project = matching_targets
+                .iter()
+                .any(|target| orgs_with_unplaced_project.contains(target.org_id.as_str()));
+            if targets_complete && all_target_orgs_projects_complete && !may_hold_unplaced_project {
                 summary.never_scanned = summary.never_scanned.saturating_add(1);
                 never_scanned = never_scanned.saturating_add(1);
                 let detail = if inactive_projects > 0 {
@@ -1487,6 +1512,9 @@ fn assess_monitored_with(
                 not_decided = not_decided.saturating_add(1);
                 let detail = if !all_target_orgs_projects_complete {
                     "Undecided: project listing for this target's organization did not complete."
+                        .to_owned()
+                } else if may_hold_unplaced_project {
+                    "Undecided: an active project in this target's organization names no listed target and may belong to it."
                         .to_owned()
                 } else {
                     "Undecided: organization or target listings were incomplete across accessible organizations."
@@ -1637,6 +1665,12 @@ fn assess_monitored_with(
         (
             Outcome::InsufficientEvidence,
             test_settings::missing_setting_detail(&SCAN_WINDOW_DAYS),
+        )
+    } else if projects_without_target > 0 {
+        coverage = coverage.and(true, CoverageReason::NotStated);
+        (
+            Outcome::InsufficientEvidence,
+            projects_without_target_reason(projects_without_target),
         )
     } else if coverage.state() != CoverageState::Complete {
         (
@@ -1955,6 +1989,12 @@ fn assess_sla_from_monitored(
                 Outcome::InsufficientEvidence,
                 "Snyk returned zero accessible organizations, so remediation deadlines cannot be decided."
                     .to_owned(),
+            )
+        } else if monitored_summary.projects_without_target > 0 {
+            coverage = coverage.and(true, CoverageReason::NotStated);
+            (
+                Outcome::InsufficientEvidence,
+                projects_without_target_reason(monitored_summary.projects_without_target),
             )
         } else {
             (
@@ -2280,6 +2320,9 @@ struct MonitoredJudgedSummary {
     /// repositories.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     scope_incomplete: bool,
+    /// Active projects that name no listed target. Absent from older records.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    projects_without_target: u32,
 }
 
 impl MonitoredJudgedSummary {
@@ -2310,7 +2353,7 @@ impl MonitoredJudgedSummary {
             return Some(ContractOutcome::InsufficientEvidence);
         };
         let window = Duration::try_days(i64::from(days))?;
-        if self.undecided > 0 || self.active_missing_scan > 0 {
+        if self.undecided > 0 || self.active_missing_scan > 0 || self.projects_without_target > 0 {
             return Some(ContractOutcome::InsufficientEvidence);
         }
         if let Some(oldest_scan) = self.oldest_active_project_scan_at
@@ -2559,11 +2602,23 @@ fn error_observations(
     facts
 }
 
-fn resource(kind: &str, id: &str) -> Option<FailingResource> {
+fn resource(kind: &str, id: &str, name: &str) -> Option<FailingResource> {
     if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
         return None;
     }
-    Some(FailingResource::new(format!("{kind}/{id}"), id))
+    Some(FailingResource::named_or_id(
+        format!("{kind}/{id}"),
+        Some(name),
+        id,
+    ))
+}
+
+/// While one exists, the resources a failed check names are not known to be all of them.
+fn has_projects_without_target(inputs: &Inputs) -> bool {
+    IndexedInputs::new(inputs)
+        .active_projects_without_target()
+        .next()
+        .is_some()
 }
 
 fn failed_projects(
@@ -2575,6 +2630,7 @@ fn failed_projects(
         || assessment.stale_scan != 0
         || assessment.not_decided != 0
         || !refused_scms_missing_from(inputs, assessment.scope_source).is_empty()
+        || has_projects_without_target(inputs)
     {
         return None;
     }
@@ -2597,7 +2653,7 @@ fn failed_projects(
                 .as_deref()
                 .is_some_and(|id| targets.contains(id))
         })
-        .map(|project| resource("project", &project.id))
+        .map(|project| resource("project", &project.id, &project.name))
         .collect()
 }
 
@@ -2606,6 +2662,7 @@ fn overdue_issues(inputs: &Inputs, assessment: &SlaAssessment) -> Option<Vec<Fai
         || assessment.coverage != CoverageState::Complete
         || assessment.monitored_recent_repositories != assessment.in_scope_repositories
         || !refused_scms_missing_from(inputs, assessment.scope_source).is_empty()
+        || has_projects_without_target(inputs)
         || assessment
             .open_findings
             .iter()
@@ -2617,7 +2674,7 @@ fn overdue_issues(inputs: &Inputs, assessment: &SlaAssessment) -> Option<Vec<Fai
         .open_findings
         .iter()
         .filter(|finding| finding.overdue)
-        .map(|finding| resource("issue", &finding.id))
+        .map(|finding| resource("issue", &finding.id, &finding.title))
         .collect()
 }
 
@@ -2648,6 +2705,25 @@ pub(crate) fn monitored_result_with_judged(
         source: SOURCE.to_owned(),
         observed_at: finished_at,
     }];
+    let without_target: Vec<&str> = IndexedInputs::new(inputs)
+        .active_projects_without_target()
+        .map(|project| project.name.as_str())
+        .collect();
+    if !without_target.is_empty() {
+        let listed = &without_target[..without_target.len().min(MAX_LISTED_UNPLACED_PROJECTS)];
+        base_facts.push(Observation {
+            key: "projects-without-target".to_owned(),
+            label: "Projects without a listed target".to_owned(),
+            detail: format!(
+                "{} of {} listed here: {}.",
+                listed.len(),
+                without_target.len(),
+                listed.join(", ")
+            ),
+            source: SOURCE.to_owned(),
+            observed_at: finished_at,
+        });
+    }
     base_facts.extend(error_observations(
         inputs,
         false,

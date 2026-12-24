@@ -697,7 +697,7 @@ fn admin_mfa_flag_off_fails_for_single_org_and_provider_tenants() {
     );
     assert_offline_replay_matches(&admin_off);
 
-    // Only provider IDs identify failing accounts and systems, including HR matches.
+    // Accounts and systems are matched by provider ID, including HR matches, and shown by name.
     let mut failed = admin_off.clone();
     failed.users[0].mfa = mfa_off();
     failed.users[1].enable_user_portal_multifactor = Some(false);
@@ -708,7 +708,7 @@ fn admin_mfa_flag_off_fails_for_single_org_and_provider_tenants() {
     let users = results[1].failing_resources();
     assert_eq!(users.len(), 2);
     assert_eq!(users[0].id, "user/usr-marcus");
-    assert_eq!(users[0].name, "usr-marcus");
+    assert_eq!(users[0].name, "marcus@northwind.example");
     assert_eq!(users[1].id, "user/usr-priya");
     assert_eq!(
         results[2].failing_resources()[0].id,
@@ -909,6 +909,34 @@ async fn observe_handles_reset_key_401_and_never_leaks_api_key_to_logs_or_receip
         ]
     );
     assert_offline_replay_matches(&observed.inputs);
+
+    // Someone who left and matches no user stays undecided while an active user has no email
+    // address, and so does a computer whose last contact is dated in the future.
+    let outcome_of = |inputs: &Inputs, rule_id: &str| {
+        Receipt::new(WORKSPACE, inputs.clone())
+            .assessment
+            .outcomes()
+            .into_iter()
+            .find(|(id, _)| *id == rule_id)
+            .unwrap()
+            .1
+    };
+    let mut unclear = observed.inputs.clone();
+    unclear.users[0].email = None;
+    unclear.users[0].suspended = true;
+    assert_eq!(
+        outcome_of(&unclear, LEAVERS_SUSPENDED.id),
+        Outcome::Passed,
+        "a suspended user without an email address leaves nothing open"
+    );
+    unclear.users[0].suspended = false;
+    for system in &mut unclear.systems {
+        system.last_contact = Some(unclear.observed_at + chrono::Duration::hours(1));
+    }
+    for rule in [LEAVERS_SUSPENDED, DISK_ENCRYPTION] {
+        assert_eq!(outcome_of(&unclear, rule.id), Outcome::InsufficientEvidence);
+    }
+    assert_offline_replay_matches(&unclear);
 
     // 2. Reset API key -> HTTP 401 -> KeyRefused, HealthState::Revoked (reason: None),
     //    NO MissingPermission, all scopes None.

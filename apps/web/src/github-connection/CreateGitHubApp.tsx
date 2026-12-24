@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Code } from "@astryxdesign/core/Code";
 import { useClipboard } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -8,7 +9,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import {
   connectorSettingsKey,
   connectorSettingsQueryOptions,
@@ -20,6 +21,7 @@ import { connectorText } from "../connectors/connectorText";
 import { NoEncryptionSecretBanner } from "../connectors/NoEncryptionSecretBanner";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { apiErrorCode } from "../shared/apiError";
+import { saveBlob } from "../shared/download";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
@@ -30,6 +32,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import {
   convertManifest,
   findInstallations,
@@ -44,6 +47,7 @@ import {
   type CreatedApp,
 } from "./appManifest";
 import type { RepositoryScope } from "./repositories";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 const DEFAULT_NAME = "Open Compliance";
 const APP_ID = "OPEN_COMPLIANCE_GITHUB_APP_ID";
@@ -77,14 +81,16 @@ function saveFailure(failure: unknown): string {
 /**
  * The App's details and private key, shown once. The App ID and key are saved to the workspace's GitHub connection,
  * where the server keeps the key encrypted; the App is then installed and its installation ID entered in the page's
- * Connect form. The server settings stay folded below for a server that sets GitHub itself. Closing before the key
- * is saved, downloaded or copied asks first, because the key cannot be shown again.
+ * Connect form. The server settings stay folded below for a server that sets GitHub itself. Until the key
+ * is saved there, or the person says they stored it, closing the panel or leaving it to install the App asks first,
+ * because the key cannot be shown again. A click on download or copy does not count: a browser that asks first
+ * (Safari) or blocks the download leaves no file.
  */
 function CreatedAppDrawer({ app, scope, onClose }: { app: CreatedApp; scope: RepositoryScope; onClose: () => void }) {
   const { t } = useTranslation("evidence-connectors");
   const keyFile = `${app.slug}.private-key.pem`;
-  const [saved, setSaved] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  const [stored, setStored] = useState(false);
+  const [confirming, setConfirming] = useState<"close" | "install">();
   const { copy, isCopied } = useClipboard({ announce: t("providers.github.copiedPrivateKey") });
   const queryClient = useQueryClient();
   const toast = useActionToast();
@@ -104,7 +110,6 @@ function CreatedAppDrawer({ app, scope, onClose }: { app: CreatedApp; scope: Rep
       ]);
     },
     onSuccess: (next) => {
-      setSaved(true);
       rememberInstallUrl(app.htmlUrl);
       queryClient.setQueryData(connectorSettingsKey(access, "github"), next);
       readAgainAfterConnectorReload(queryClient);
@@ -112,19 +117,16 @@ function CreatedAppDrawer({ app, scope, onClose }: { app: CreatedApp; scope: Rep
     },
   });
   function download() {
-    const url = URL.createObjectURL(new Blob([app.privateKey], { type: "application/x-pem-file" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = keyFile;
-    link.click();
-    URL.revokeObjectURL(url);
-    setSaved(true);
-  }
-  function copyKey() {
-    void copy(app.privateKey).then((copied) => { if (copied) setSaved(true); });
+    saveBlob(new Blob([app.privateKey], { type: "application/x-pem-file" }), keyFile);
   }
   const installHref = githubAppInstallUrl(app.htmlUrl);
   const connected = connect.isSuccess;
+  /** GitHub opens in this tab, which ends the panel. A click that opens a new tab or window keeps it. */
+  function askBeforeInstall(event: MouseEvent<HTMLElement>) {
+    if (stored || !isPlainLinkClick(event)) return;
+    event.preventDefault();
+    setConfirming("install");
+  }
   return (
     <>
       <InfoDrawer
@@ -133,12 +135,13 @@ function CreatedAppDrawer({ app, scope, onClose }: { app: CreatedApp; scope: Rep
         subtitle={app.name}
         isOpen
         isBusy={connect.isPending}
-        onClose={() => (saved ? onClose() : setConfirming(true))}
+        onClose={() => (stored || connected ? onClose() : setConfirming("close"))}
         footer={connected ? (
           <Button label={t("providers.github.installTheApp")} variant="primary" href={installHref} />
         ) : (
           <>
-            <Button label={t("providers.github.installTheApp")} variant="secondary" href={installHref} />
+            <Button label={t("providers.github.installTheApp")} variant="secondary" href={installHref}
+              isDisabled={connect.isPending} onClick={askBeforeInstall} />
             <Button label={t("providers.github.saveToTheConnection")} variant="primary"
               isLoading={connect.isPending} onClick={() => connect.mutate()} />
           </>
@@ -164,13 +167,17 @@ function CreatedAppDrawer({ app, scope, onClose }: { app: CreatedApp; scope: Rep
                   <Button
                     label={isCopied ? t("providers.github.keyCopied") : t("providers.github.copyKey")}
                     variant="secondary"
-                    onClick={copyKey}
+                    onClick={() => void copy(app.privateKey)}
                     icon={<Icon icon={isCopied ? "check" : "copy"} size="sm" />}
                   />
                 </Actions>
               </MetadataListItem>
             </Facts>
           </SecretCard>
+          {!connected && (
+            <CheckboxInput label={t("providers.github.iStoredThisPrivateKey")} value={stored} onChange={setStored}
+              isDisabled={connect.isPending} />
+          )}
         </ContentStack>
         <PeekBlock title={t("providers.github.nextSteps")}>
           <TightStack>
@@ -191,16 +198,19 @@ function CreatedAppDrawer({ app, scope, onClose }: { app: CreatedApp; scope: Rep
         </FoldedRows>
       </InfoDrawer>
       <OverlayPresence value={confirming}>
-        <ConfirmDialog
-          onClose={() => setConfirming(false)}
-          title={t("providers.github.closeWithoutTheKey")}
-          description={t("providers.github.thePrivateKeyIsNotSavedAnywhereAnd")}
-          actionLabel={t("providers.github.closeWithoutKey")}
-          onConfirm={() => {
-            setConfirming(false);
-            onClose();
-          }}
-        />
+        {(leaving) => (
+          <ConfirmDialog
+            onClose={() => setConfirming(undefined)}
+            title={t(leaving === "install" ? "providers.github.goToGitHubWithoutTheKey" : "providers.github.closeWithoutTheKey")}
+            description={t("providers.github.thePrivateKeyIsNotSavedAnywhereAnd")}
+            actionLabel={t(leaving === "install" ? "providers.github.continueWithoutKey" : "providers.github.closeWithoutKey")}
+            onConfirm={() => {
+              setConfirming(undefined);
+              if (leaving === "install") window.location.assign(installHref);
+              else onClose();
+            }}
+          />
+        )}
       </OverlayPresence>
     </>
   );
@@ -304,9 +314,6 @@ export function useCreateGitHubApp(
   // GitHub App names are unique across GitHub, so the organization goes in front of the suggested one.
   const suggestedName = validOwner(trimmedOwner) && trimmedOwner !== "" ? `${trimmedOwner} ${DEFAULT_NAME}` : DEFAULT_NAME;
   const trimmedName = nameEdited ? name.trim() : suggestedName;
-  const missing = !validOwner(trimmedOwner)
-    ? t("providers.github.enterTheOrganizationAsItAppearsInIts")
-    : trimmedName === "" ? t("providers.github.enterANameForTheApp") : undefined;
 
   /** Closing the drawer leaves nothing behind: it opens again as it did the first time. */
   function close() {
@@ -351,17 +358,19 @@ export function useCreateGitHubApp(
         />
       )
       : undefined;
+  const { showMissing, missingStatus } = useMissingInput(!validOwner(trimmedOwner) ? ["owner", t("providers.github.enterTheOrganizationAsItAppearsInIts")]
+    : trimmedName === "" ? ["name", t("providers.github.enterANameForTheApp")] : null, editing);
   const overlays = (
     <>
       <OverlayPresence value={editing}>
         <FormDrawer title={t("providers.github.createGitHubApp")}
           onClose={close} onSubmit={() => void submit()} submitLabel={t("providers.github.continueToGitHub")}
-          isSubmitting={busy} isDirty={trimmedOwner !== "" || nameEdited} disabledReason={missing} error={error}>
+          isSubmitting={busy} isDirty={trimmedOwner !== "" || nameEdited} onMissing={showMissing} error={error}>
           {settings.data?.canSaveSecrets === false && <NoEncryptionSecretBanner />}
           <FormSection title={t("providers.common.app")} description={t("providers.github.githubOpensWithThePermissionsFilledInReview")}>
-          <TextInput label={t("providers.common.organization")} isOptional value={owner} onChange={setOwner} isDisabled={busy}
+          <TextInput label={t("providers.common.organization")} status={missingStatus("owner")} isOptional value={owner} onChange={setOwner} isDisabled={busy}
             labelTooltip={t("providers.github.theOrganizationLoginFromGithubComOrganizationLeave")} />
-          <TextInput label={t("providers.github.appName")} value={nameEdited ? name : suggestedName}
+          <TextInput label={t("providers.github.appName")} status={missingStatus("name")} value={nameEdited ? name : suggestedName}
             onChange={(next) => { setNameEdited(true); setName(next); }} isDisabled={busy}
             labelTooltip={t("providers.github.namesAreUniqueOnGitHubSoAddYour")} />
           </FormSection>

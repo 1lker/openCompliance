@@ -208,7 +208,7 @@ export default function AccessReviewList({
           <EmptyState
             headingLevel={2}
             variant="first-use"
-            hint={route.status === "completed" ? t("signedHint") : t("startHint")}
+            hint={route.status === "completed" ? t("signedHint") : t(canStart ? "startHint" : "assignedHint")}
           >
             {route.status === "completed" ? t("noSigned") : t("noOpen")}
           </EmptyState>

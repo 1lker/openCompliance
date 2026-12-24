@@ -26,7 +26,7 @@ import { DueText } from "../ui/status/DueText";
 import { DateText } from "../ui/DateText";
 import { DateField } from "../ui/DateField";
 import { useActionToast, useServerError } from "../ui/feedback";
-import { ContentStack, FilterBar, FilterFooter, InlineRow, TightStack, Tile } from "../ui/layout";
+import { Actions, ContentStack, FilterBar, FilterFooter, InlineRow, TightStack, Tile } from "../ui/layout";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText } from "../ui/status/CoverageText";
 import { Mark } from "../ui/marks/Mark";
@@ -34,9 +34,11 @@ import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { isRoleRestricted } from "../workspace-session/selectors";
+import { accountFileProblem, downloadSampleAccounts } from "./accountFile";
 import { accessReviewKeys } from "./queries";
 import { systems, systemLabel } from "./systems";
 import { availableSystems, INTERVALS, parsePastedAccounts, startAccessReview, type AccessReviewDetail, type AccessReviewSource, type EvidenceInterval } from "./transport";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 type Field = "system" | "accounts" | "sourceNote" | "reviewer" | "dueOn";
 
@@ -122,7 +124,7 @@ export default function StartAccessReviewDrawer({
 
   function refuse(failure?: ApiError) {
     onAuthFailure(failure);
-    onClose();
+    stopUnlessDeferred(onClose);
   }
 
   /** Each picker reports the members it was offered; the form accepts a member any of them returned. */
@@ -218,8 +220,10 @@ export default function StartAccessReviewDrawer({
         } else if (code === "request_id_reused") {
           requestKey.current = undefined;
           setError(t("requestReused"));
-        } else if (source === "csv" && failure instanceof ApiError && [400, 413].includes(failure.status)) {
-          setProblems({ accounts: t("invalidCsv") });
+        } else if (source === "csv" && failure instanceof ApiError && failure.status === 413) {
+          setProblems({ accounts: t("csvLimit") });
+        } else if (source === "csv" && failure instanceof ApiError && accountFileProblem(failure)) {
+          setProblems({ accounts: accountFileProblem(failure)! });
         } else if (failure instanceof ApiError && failure.status === 400) {
           setError(t("invalidReview"));
         } else {
@@ -306,7 +310,7 @@ export default function StartAccessReviewDrawer({
         <FilterBar label={t("searchSystems")} count={providers.length ? t("selectedSystems", {
           count: providers.length, formattedCount: formatCount(providers.length),
         }) : undefined}>
-          <TextInput type="search" startIcon="search" label={t("searchSystems")} isLabelHidden
+          <TextInput type="search" isOptional startIcon="search" label={t("searchSystems")} isLabelHidden
             placeholder={t("searchSystems")} value={systemQuery} onChange={setSystemQuery} isDisabled={busy} />
         </FilterBar>
       )}
@@ -387,12 +391,17 @@ export default function StartAccessReviewDrawer({
         </SegmentedControl>
       )}
       {source === "csv" && (
-        <FileInput
-          label={t("accountList")} accept=".csv,text/csv" value={file} isDisabled={busy}
-          labelTooltip={t("csvHint")}
-          status={status("accounts")}
-          onChange={(next) => { setFile(Array.isArray(next) ? next[0] ?? null : next); setProblems({}); }}
-        />
+        <TightStack>
+          <FileInput
+            label={t("accountList")} accept=".csv,text/csv" value={file} isDisabled={busy}
+            description={t("csvColumns")}
+            status={status("accounts")}
+            onChange={(next) => { setFile(Array.isArray(next) ? next[0] ?? null : next); setProblems({}); }}
+          />
+          <Actions align="start" isFlush>
+            <Button type="button" variant="ghost" label={t("csvSample")} isDisabled={busy} onClick={downloadSampleAccounts} />
+          </Actions>
+        </TightStack>
       )}
       {source === "pasted_list" && (
         <>

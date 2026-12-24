@@ -12,13 +12,13 @@
     "permissions": "アクセス許可"
   },
   "googleWorkspace": {
-    "apis": "OAuthクライアントを作成するGoogle Cloudプロジェクトで、Admin SDK、Cloud Identity、Chrome Policy、Chrome Management、Alert Centerの5つのAPIを有効にします。リンクからまとめて有効にできます。またはPROJECT_IDを置き換えて、これをCloud Shellに貼り付けます。",
+    "apis": "組織のGoogle Cloudプロジェクトで、Admin SDK、Cloud Identity、Chrome Policy、Chrome ManagementのAPIを有効にします。リンクとコマンドでは、任意のAlert Center APIも有効になります。このAPIには別のサービスアカウントが必要です。Cloud Shellでは、先にPROJECT_IDを置き換えます。",
     "enableApis": "5つのAPIを有効にする",
-    "consentScreen": "Google Auth Platformで、対象をInternalにして同意画面を作成します。Data Accessで、この9つの読み取り専用スコープを追加します。",
+    "consentScreen": "Google Auth Platform > Brandingで、表示された場合はGet Startedを選びます。AudienceをInternalに設定します。Data Access > Add or Remove Scopesで、次の9つの読み取り専用スコープを追加します。",
     "openAuthPlatform": "Google Auth Platformを開く",
-    "client": "Clientsで種類がWeb applicationのクライアントを作成します。接続フォームに表示されるリダイレクトアドレスを承認済みのリダイレクトURIに追加し、クライアントIDとシークレットをコピーします。",
+    "client": "Clients > Create Clientに進み、Web applicationを選びます。Authorized redirect URIsでAdd URIを選び、接続フォームのリダイレクト先アドレスを貼り付けます。Createを選び、すぐにクライアントIDとシークレットをコピーします。Googleがシークレットを表示するのは一度だけです。",
     "openClients": "Clientsを開く",
-    "customerId": "特権管理者としてGoogle管理コンソールを開き、アカウント設定 > プロファイルで顧客ID（例: C01234567）をコピーします。",
+    "customerId": "Google管理コンソールでAccount > Account settings > Profileに進み、C01234567のようなCustomer IDをコピーします。Domain settings権限が必要です。",
     "openAdminConsole": "Google管理コンソールを開く",
     "connect": "{{button}}を選び、顧客ID、クライアントID、シークレットを貼り付けて保存します。次にもう一度{{pageButton}}を選び、特権管理者としてアクセスを許可します。"
   },
@@ -28,51 +28,51 @@
     "secret": "Certificates & secretsでクライアントシークレットを作成し、IDではなくValueをすぐにコピーします。表示は一度だけです。またはRSA証明書をアップロードし、秘密鍵を含むPEMを使います。"
   },
   "entra": {
-    "register": "App registrationsで、この組織のみを対象にNew registrationを選びます。Overviewからアプリケーション（クライアント）IDとディレクトリ（テナント）IDをコピーします。",
-    "permissions": "API permissionsで、これらのMicrosoft Graphアプリケーションのアクセス許可を追加します。ほかのチェックを有効にするアクセス許可はガイドに載っています。",
-    "connect": "{{button}}を選び、値を入力して保存します。次に実行して、管理者ごとに確認または除外します。"
+    "register": "Microsoft Entra管理センターでEntra ID > App registrations > New registrationを開きます。アプリに名前を付け、自社テナント用にSingle tenant onlyを選んでRegisterを選びます。OverviewからApplication (client) IDとDirectory (tenant) IDをコピーします。",
+    "permissions": "API permissions > Add a permission > Microsoft Graph > Application permissionsを選びます。管理者のMFAには次の権限を選択します。ほかのチェックには、ガイドに記載されている権限だけを追加します。Add permissionsを選びます。",
+    "connect": "{{button}}を選びます。テナントIDとクライアントIDに加え、シークレットの値、またはPEM証明書とそのRSA秘密鍵を入力します。保存してチェックを実行し、管理者ごとに確認または除外します。"
   },
   "intune": {
-    "register": "App registrationsで、この組織のみを対象にNew registrationを選びます。Overviewからアプリケーション（クライアント）IDとディレクトリ（テナント）IDをコピーします。",
-    "permissions": "API permissionsで、この2つのMicrosoft Graphアプリケーションのアクセス許可を追加します。",
+    "register": "有効なIntuneライセンスがあるテナントと、アプリを登録できるアカウントを使います。Entra ID > App registrations > New registrationでアプリに名前を付け、自社テナント用にSingle tenant onlyを選んでRegisterを選びます。OverviewからApplication (client) IDとDirectory (tenant) IDをコピーします。",
+    "permissions": "API permissions > Add a permission > Microsoft Graph > Application permissionsを選びます。以下の2つの権限を選択し、Add permissionsを選びます。",
     "connect": "{{button}}を選び、値を入力して保存します。"
   },
   "defender": {
-    "register": "App registrationsで、この組織のみを対象に別のアプリを登録します。Overviewからアプリケーション（クライアント）IDとディレクトリ（テナント）IDをコピーします。",
-    "permissions": "API permissionsで、これらのアプリケーションのアクセス許可を追加します。WindowsDefenderATPはAPIs my organization usesにあります。Machine.Read.Allは必須で、ほかはそれぞれ1つのチェックを有効にします。",
+    "register": "アプリを登録できるアカウントを使います。Entra ID > App registrations > New registrationで専用のアプリに名前を付け、自社テナント用にSingle tenant onlyを選んでRegisterを選びます。OverviewからApplication (client) IDとDirectory (tenant) IDをコピーします。",
+    "permissions": "API permissions > Add a permission > APIs my organization uses > WindowsDefenderATP > Application permissionsを選びます。マシンとスキャンにはMachine.Read.All、脆弱性のチェックにはVulnerability.Read.Allを選択します。Add permissionsを選びます。Defender XDRのアラートとインシデントについては、Microsoft Graph > Application permissionsで同じ操作をします。ThreatHunting.Read.Allは、任意の高度な追求（advanced hunting）クエリを使う場合だけ追加します。",
     "connect": "{{button}}を選び、値を入力して保存します。"
   },
   "okta": {
-    "app": "スーパー管理者としてOkta Admin ConsoleでApplications > Create App Integrationに進み、API Servicesを選びます。Client IDをコピーします。",
-    "key": "Client authenticationをPublic key / Private keyにし、Generate new keyで鍵を追加してPEMとしてコピーします。Oktaは一度しか表示しません。DPoPの要件はオフにします。",
+    "app": "Super AdminとしてOkta Admin ConsoleでApplications and Resources > Applications > Create App Integrationを開きます。Integrator Free Plan以外では、Classic experienceを選びます。API Servicesを選んでNextに進み、アプリに名前を付けてSaveを選びます。GeneralからClient IDをコピーします。",
+    "key": "GeneralのClient CredentialsでEdit > Public key/Private keyを選びます。Save keys in Oktaはそのままにします。Add key > Generate new key > PEMを選びます。すぐに秘密鍵をコピーします。Oktaが表示するのは一度だけです。Done、Saveの順に選んで確定します。DPoPの要件が選択されている場合は、選択を外します。",
     "scopes": "Okta API Scopesでこの4つを許可します。ログストリーミングのチェックにはokta.logStreams.readも追加します。",
-    "roles": "Admin rolesでRead-only Administratorと、View roles, resources, and admin assignmentsを持つカスタムロールを割り当てます。",
+    "roles": "Admin Roles > Edit assignmentsで、Read-only Administratorと、View roles, resources, and admin assignmentsを持つカスタムロールを割り当てます。Save Changesを選びます。",
     "connect": "{{button}}を選び、-adminを除いたOktaのアドレス、クライアントID、PEM鍵を入力して保存します。次に実行して、管理者ごとに確認または除外します。"
   },
   "auth0": {
-    "app": "Auth0ダッシュボードでApplications > Create Applicationに進み、Machine to Machine Applicationsを選びます。",
+    "app": "Auth0 DashboardでApplications > Applications > Create Applicationに進みます。アプリに名前を付け、Machine to Machine Applicationsを選んでCreateを選びます。",
     "openDashboard": "Auth0ダッシュボードを開く",
-    "scopes": "Auth0 Management APIに対して、この2つのアクセス許可だけで承認します。",
-    "values": "アプリのSettingsタブでDomain、Client ID、Client Secretをコピーします。カスタムドメインではなく、テナント自身のドメインを使います。",
+    "scopes": "Auth0 Management APIを選びます。Permissionsで以下の2つのスコープだけを選択し、Authorizeを選びます。",
+    "values": "アプリケーションのSettingsタブで、DomainとClient IDをコピーします。Reveal Client Secretを選び、Client Secretをコピーします。テナントのドメインは、https://とパスを付けずに入力します。",
     "connect": "{{button}}を選び、値を入力して保存します。"
   },
   "jumpcloud": {
-    "admin": "JumpCloud Admin PortalでSettings > Administratorsに進み、Read Onlyロールを持ちEnable API accessをオンにした管理者を追加します。",
+    "admin": "Administrator with Billingに、JumpCloud Admin PortalでSettings > Administrators > + Admin > As Newを開いてもらいます。PermissionsでRead Onlyを選び、Enable API accessにチェックを入れます。",
     "openAdminPortal": "JumpCloud Admin Portalを開く",
-    "key": "その管理者でサインインし、左下のアカウントメニュー > My API Keyで鍵を生成します。鍵はjca_で始まり、既定では90日で期限切れになります。",
+    "key": "新しい管理者でサインインします。左下のアカウントメニューからMy API Key > Generate New API Keyを選びます。キー（jca_…）をコピーし、有効期限を控えます。初期値は90日です。",
     "connect": "{{button}}を選び、鍵を貼り付け、組織がEUかインドにある場合はRegionをeuまたはinにして保存します。",
     "finish": "このページでもう一度{{pageButton}}を選びます。マルチテナントの管理者はそこで組織を選びます。"
   },
   "onepassword": {
-    "app": "1Password BusinessまたはEnterpriseでIntegrations > Directory > OAuth Applicationに進み、Client credentialsを選んで、View usersとView audit eventsだけを付与します。",
+    "app": "1Password BusinessまたはEnterpriseで連携を管理する権限が必要です。Users APIは自動プロビジョニングに対応していません。Integrationsを開き、すでに連携がある場合はDirectoryに進みます。OAuth Application > Client credentials > Nextを選びます。",
     "openAdminConsole": "1Passwordを開く",
-    "values": "クライアントIDとシークレットをコピーし（シークレットの表示は一度だけ）、26文字のAccount IDとリージョンのAPIアドレスを控えます。",
+    "values": "アプリケーションに名前を付け、View usersとView audit eventsだけを選んでNextを選びます。クライアントIDとシークレット（表示は一度だけ）をコピーします。26文字のAccount IDと、リージョンのAPIアドレスを控えます。",
     "connect": "{{button}}を選び、値を入力して保存します。"
   },
   "tailscale": {
-    "tailnet": "Tailscale管理コンソールのSettings > Generalで、tailnet名（例: example.com）をコピーします。",
+    "tailnet": "Tailscaleの管理コンソールでSettings > Generalを開き、Tailnet IDをコピーします。表示名やLegacy IDではなく、このIDを使います。",
     "openGeneral": "Settings > Generalを開く",
-    "credential": "Settings > Trust credentialsでCredential > OAuthを選び、Devices: CoreのReadだけを選んで生成します。クライアントIDとシークレットをコピーします。シークレットの表示は一度だけです。",
+    "credential": "Owner、Admin、IT adminのいずれかでSettings > Trust credentialsを開き、Credential > OAuthを選びます。Devices: CoreのReadだけを選択し、Generate credentialを選びます。クライアントIDとシークレットをコピーします。シークレットが表示されるのは一度だけです。",
     "openTrustCredentials": "Trust credentialsを開く",
     "connect": "{{button}}を選び、値を入力して保存します。"
   }

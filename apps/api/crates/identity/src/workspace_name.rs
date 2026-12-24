@@ -56,28 +56,24 @@ pub async fn rename(
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     let display_name = validation::single_line_text(&input.display_name, limits::TITLE_MAX)
         .ok_or_else(errors::invalid)?;
-    let changed = sqlx::query(
-        "UPDATE workspaces SET display_name = $2
-         WHERE id = $1 AND display_name IS DISTINCT FROM $2",
+    // The names before and after stay with the event, so a change can be traced later.
+    sqlx::query(
+        "WITH previous AS (
+             SELECT id, display_name FROM workspaces WHERE id = $1 AND display_name IS DISTINCT FROM $2
+             FOR NO KEY UPDATE
+         ), renamed AS (
+             UPDATE workspaces SET display_name = $2 FROM previous WHERE workspaces.id = previous.id
+         )
+         INSERT INTO access_events (workspace_id, member_id, kind, workspace_name_change)
+         SELECT id, $3, $4, jsonb_build_object('previous', display_name, 'new', $2::text) FROM previous",
     )
     .bind(&member.workspace_id)
     .bind(&display_name)
+    .bind(&member.member_id)
+    .bind(EVENT_NAME_CHANGED)
     .execute(&mut *tx)
     .await
-    .map_err(errors::database_unavailable)?
-    .rows_affected()
-        > 0;
-    if changed {
-        access::event(
-            &mut tx,
-            &member.workspace_id,
-            &member.member_id,
-            EVENT_NAME_CHANGED,
-            None,
-        )
-        .await
-        .map_err(errors::database_unavailable)?;
-    }
+    .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     member.workspace_name = Some(display_name.clone());
     Ok(Json(WorkspaceName {

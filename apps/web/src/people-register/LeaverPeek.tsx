@@ -20,6 +20,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import { formatDate } from "../ui/format";
 import { ContentStack, Facts, InlineFacts, ListRow, PageFailure, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -32,6 +33,7 @@ import { isRouteRestricted } from "../workspace-session/selectors";
 import { meets } from "../workspace-session/capabilities";
 import { PeopleStatus } from "./PeopleStatus";
 import UndoDepartureDialog from "./UndoDepartureDialog";
+import { contactLine } from "./PersonParts";
 import { undoDepartureItem } from "./undoDepartureItem";
 import {
   confirmRemoval,
@@ -44,6 +46,8 @@ import { rememberLeaver } from "./queries";
 import { REFERENCE_MAX } from "./constants";
 import { todayUtc } from "./today";
 import { useProofDocument } from "./useProofDocument";
+import { useMissingInput } from "../ui/forms/useMissingInput";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 
 type Opened = { kind: "confirm"; item: OffboardingItem } | { kind: "withdraw"; item: OffboardingItem };
 
@@ -161,14 +165,16 @@ export default function LeaverPeek({
 
   const fail = (failure: unknown, fallback: string) => {
     if (failure instanceof ControlScopeError || isAuthError(failure)) {
-      setOpened(null);
       onScopeError(failure);
+      closeAfterRefusal(failure, () => setOpened(null));
       return;
     }
     const code = apiErrorCode(failure);
     const task = opened?.item.kind === "checklist";
     if (code === "offboarding_removal_date_invalid") {
       setError(t("leaverPeek.invalidDate"));
+    } else if (code === "offboarding_removal_before_start") {
+      setError(t("leaverPeek.beforeStart"));
     } else if (code === "offboarding_self_confirmation") {
       setError(t(task ? "leaverPeek.ownDeparture" : "leaverPeek.ownRemoval"));
     } else if (code === "offboarding_already_confirmed") {
@@ -211,7 +217,7 @@ export default function LeaverPeek({
     onError: (failure) => fail(failure, t("leaverPeek.couldNotWithdrawTheConfirmationTryAgain")),
   });
 
-  const order: Record<OffboardingItem["state"], number> = { overdue: 0, open: 1, late: 2, on_time: 3 };
+  const order: Record<OffboardingItem["state"], number> = { overdue: 0, open: 1, late: 2, on_time: 3, nothing_to_check: 4 };
   const hasChecklist = record?.items.some((item) => item.kind === "checklist");
   const items = record ? [...record.items].sort((a, b) => order[a.state] - order[b.state]) : [];
   // Connected systems no complete run has listed this person in yet all carry one reason: it is said once above the
@@ -222,11 +228,16 @@ export default function LeaverPeek({
   const canManageMembers = !readOnly && meets(access, "workspace_administration:workspace");
   const canOpenTokens = !readOnly && !isRouteRestricted(access, "api-tokens", false);
 
+  const { showMissing, missingStatus } = useMissingInput(opened?.kind !== "confirm" ? null
+    : !removedOn ? ["day", opened.item.kind === "checklist" ? t("leaverPeek.enterTheCompletionDate") : t("leaverPeek.enterTheDayAccessWasRemoved")]
+      : (opened.item.kind !== "checklist" || opened.item.evidenceRequired) && !reference.trim() ? ["reference", t("leaverPeek.referenceRequired")]
+        : reference.trim().length > REFERENCE_MAX ? ["reference", t("leaverPeek.keepTheReferenceTo300Characters")]
+          : fileProblem ? ["file", fileProblem] : null, opened);
   return (
     <>
       <PeekPanel
         title={record?.person.displayName ?? t("leaverPeek.leaver")}
-        subtitle={record ? [record.person.email, record.person.department].filter(Boolean).join(" · ") || removalText(record) : undefined}
+        subtitle={record ? contactLine(record.person) ?? removalText(record) : undefined}
         isOpen={opened === null}
         wholeTimes
         onClose={onClose}
@@ -357,10 +368,7 @@ export default function LeaverPeek({
             submitLabel={confirmLabel(item)}
             isSubmitting={confirm.isPending}
             isDirty={Boolean(reference.trim() || file)}
-            disabledReason={!removedOn ? item.kind === "checklist" ? t("leaverPeek.enterTheCompletionDate") : t("leaverPeek.enterTheDayAccessWasRemoved")
-              : (item.kind !== "checklist" || item.evidenceRequired) && !reference.trim() ? t("leaverPeek.referenceRequired")
-                : reference.trim().length > REFERENCE_MAX ? t("leaverPeek.keepTheReferenceTo300Characters")
-                  : fileProblem ? t("leaverPeek.chooseASmallerFile") : undefined}
+            onMissing={showMissing}
             error={error || undefined}
           >
             <DateField
@@ -368,8 +376,11 @@ export default function LeaverPeek({
               value={removedOn}
               onChange={setRemovedOn}
               isDisabled={confirm.isPending}
+              status={missingStatus("day") ?? (item.kind !== "checklist" && record && removedOn && removedOn < record.leftOn
+                ? { type: "warning", message: t("leaverPeek.beforeLastDay", { date: formatDate(record.leftOn) }) }
+                : undefined)}
             />
-            <TextInput
+            <TextInput status={missingStatus("reference")}
               label={item.kind === "checklist" && !item.evidenceRequired ? t("leaverPeek.referenceOptional") : t("leaverPeek.reference")}
               labelTooltip={t("leaverPeek.referenceHint")}
               placeholder={t("leaverPeek.forExampleIT1042")}
@@ -379,12 +390,13 @@ export default function LeaverPeek({
             />
             {limits && (
               <FileInput
-                label={t("leaverPeek.proofOptional")}
+                label={t("leaverPeek.proof")}
+                isOptional
                 labelTooltip={t("leaverPeek.proofHint", { size: formatBytes(limits.maxBytes) })}
                 value={file}
                 onChange={(next) => proofFile.setFile(Array.isArray(next) ? next[0] ?? null : next)}
                 accept={acceptedFiles(limits)}
-                status={fileProblem ? { type: "error", message: fileProblem } : undefined}
+                status={missingStatus("file") ?? (fileProblem ? { type: "error", message: fileProblem } : undefined)}
                 isDisabled={confirm.isPending}
               />
             )}

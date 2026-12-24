@@ -510,6 +510,7 @@ export default function InternalAuditsView({
     }
     return (
       <ManagementReviewRecord
+        key={route.reviewId}
         access={access}
         reviewId={route.reviewId}
         pinned={pinnedRead}

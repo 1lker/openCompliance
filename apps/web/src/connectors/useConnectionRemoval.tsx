@@ -39,7 +39,7 @@ export function useConnectionRemoval(access: WorkspaceAccess, provider: Connecto
     onSuccess: (serverConnects) => {
       setConfirmation(null);
       toast.done(t(serverConnects ? "connections.savedRemoved" : "connections.removed", { label }));
-      readAgainNow(client);
+      void readAgainNow(client);
     },
   });
 

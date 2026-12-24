@@ -163,6 +163,15 @@ impl CheckException {
         }
         self
     }
+
+    /// The exception beside a redacted copy of its check: the accepted resources by ID alone,
+    /// because a name can repeat what the copy masks.
+    pub fn without_resource_names(mut self) -> Self {
+        for resource in self.accepted_resources.iter_mut().flatten() {
+            resource.name.clone_from(&resource.id);
+        }
+        self
+    }
 }
 
 impl NamesPeople for CheckException {
@@ -395,6 +404,13 @@ pub struct ExceptionResponse {
     /// approvers only.
     #[schema(required = true)]
     pub(super) partly_accepted: Option<coverage::PartlyAccepted>,
+    /// The first complete passing run of the check's rule and target after this failed run: an
+    /// exception decided on this run covers no failure after it. Operators and approvers only.
+    #[schema(required = true)]
+    pub(super) later_pass: Option<coverage::LaterPass>,
+    /// Whether a remediation task of this check has a passing retest that the exception can link.
+    /// Operators only.
+    pub(super) retest_available: bool,
 }
 
 #[derive(Deserialize)]

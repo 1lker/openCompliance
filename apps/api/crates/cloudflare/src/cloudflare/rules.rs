@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Days, Duration, NaiveDate, Utc};
+use open_compliance_connectors::connector_contract::latest_by_id;
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
@@ -36,14 +37,6 @@ pub(crate) const ZONE_SETTINGS_READ: &str = "Zone Settings Read";
 pub const ZONE_WAF_READ: &str = "Zone WAF Read";
 /// Optional account-scoped read-only permission for Enterprise account-level WAF managed rulesets.
 pub(crate) const ACCOUNT_WAF_READ: &str = "Account WAF Read";
-
-/// The four core read-only permissions the connector uses.
-pub const PERMISSIONS: [&str; 4] = [
-    ACCOUNT_SETTINGS_READ,
-    ZONE_READ,
-    ZONE_SETTINGS_READ,
-    ZONE_WAF_READ,
-];
 
 /// Cloudflare Managed Ruleset ID in the Ruleset Engine (`http_request_firewall_managed` phase).
 pub(crate) const CLOUDFLARE_MANAGED_RULESET_ID: &str = "efb7b8c949ac4650a09736fc376e9aee";
@@ -1151,14 +1144,6 @@ fn group_grants_super_admin(group: &UserGroup) -> bool {
     })
 }
 
-fn latest_by_id<T>(items: &[T], id: impl Fn(&T) -> &str) -> Vec<&T> {
-    let mut map = BTreeMap::new();
-    for item in items {
-        map.insert(id(item), item);
-    }
-    map.into_values().collect()
-}
-
 /// Deduplicates IAM User Groups by `group.id` (keeping the latest page's view) so duplicate group
 /// IDs across pages never fetch `user_group_members` twice or emit duplicate observation keys.
 pub(crate) fn unique_user_groups(groups: &[UserGroup]) -> Vec<&UserGroup> {
@@ -1358,14 +1343,15 @@ fn format_day(value: NaiveDate) -> String {
     value.format("%-d %b %Y").to_string()
 }
 
-/// Use only Cloudflare IDs for both matching and display. A gap or one unusable ID
-/// rules out resource scope for the entire check, even when other failures are known.
+/// Names the failures by Cloudflare ID, which exceptions match, and by what people call each one:
+/// its email or domain, already in the evidence. A gap or one unusable ID rules out resource
+/// scope for the entire check, even when other failures are known.
 fn name_failures<'a>(
     workspace: &str,
     result: CheckResult,
     kind: &str,
     fully_judged: bool,
-    ids: impl Iterator<Item = &'a str>,
+    failures: impl Iterator<Item = (&'a str, Option<&'a str>)>,
 ) -> CheckResult {
     if result.outcome() != ContractOutcome::Failed
         || result.collection().coverage.state() != CoverageState::Complete
@@ -1374,14 +1360,18 @@ fn name_failures<'a>(
         return result;
     }
     let mut resources = Vec::new();
-    for id in ids {
+    for (id, name) in failures {
         if resources.len() == FAILING_RESOURCES_MAX
             || id != id.trim()
             || !super::valid_account_id(id)
         {
             return result;
         }
-        resources.push(FailingResource::new(format!("{kind}/{id}"), id));
+        resources.push(FailingResource::named_or_id(
+            format!("{kind}/{id}"),
+            name,
+            id,
+        ));
     }
     portable::without_unfit_resources(workspace, result.with_failing_resources(Some(resources)))
 }
@@ -1796,7 +1786,8 @@ fn check_admins_2fa(workspace: &str, inputs: &Inputs) -> CheckResult {
         "member",
         unknown_count == 0,
         admins.iter().filter_map(|admin| {
-            (admin.member.two_factor_enabled == Some(false)).then_some(admin.member.id.as_str())
+            (admin.member.two_factor_enabled == Some(false))
+                .then_some((admin.member.id.as_str(), admin.member.primary_email()))
         }),
     )
 }
@@ -2067,7 +2058,7 @@ fn check_all_members_2fa(workspace: &str, inputs: &Inputs) -> CheckResult {
                 key: "members-not-listed".to_owned(),
                 label: "Not listed".to_owned(),
                 detail: format!(
-                    "{} more non-compliant or excluded members are counted above and held in the receipt.",
+                    "{} more members without 2FA or excluded are counted above and held in the receipt.",
                     listed_items.len() - kept
                 ),
                 source: SOURCE.to_owned(),
@@ -2102,7 +2093,7 @@ fn check_all_members_2fa(workspace: &str, inputs: &Inputs) -> CheckResult {
             .all(|member| member.two_factor_enabled.is_some()),
         non_compliant_members
             .iter()
-            .map(|member| member.id.as_str()),
+            .map(|member| (member.id.as_str(), member.primary_email())),
     )
 }
 
@@ -2990,7 +2981,12 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
         leavers
             .iter()
             .filter(|leaver| leaver.standing == LeaverStanding::StillMemberAfterGrace)
-            .flat_map(|leaver| leaver.members.iter().map(|member| member.id.as_str())),
+            .flat_map(|leaver| {
+                leaver
+                    .members
+                    .iter()
+                    .map(|member| (member.id.as_str(), member.primary_email()))
+            }),
     )
 }
 
@@ -3424,6 +3420,11 @@ fn check_zone_setting(
     let evaluated = judged_inputs.outcome(&settings);
     let judged_value = serde_json::to_value(&judged_inputs).unwrap_or_default();
 
+    // Without this reason the result would ask for evidence and never say what is missing.
+    let no_active_zones = inputs.zones_error.is_none() && active_zones == 0;
+    if no_active_zones {
+        coverage = coverage.and(false, CoverageReason::NotInUse);
+    }
     let non_compliant_active = evals
         .iter()
         .filter(|e| e.standing == SettingStanding::NonCompliant)
@@ -3475,7 +3476,7 @@ fn check_zone_setting(
             observed_at,
         });
     }
-    if inputs.zones_error.is_none() && active_zones == 0 {
+    if no_active_zones {
         facts.push(Observation {
             key: "no-active-zones".to_owned(),
             label: "No active zones".to_owned(),
@@ -3526,11 +3527,11 @@ fn check_zone_setting(
                     coverage_reason(error).as_str()
                 ),
                 (SettingStanding::Compliant, None, Some(val)) => format!(
-                    "Zone {} (id {}): {setting_key}={val} (compliant).",
+                    "Zone {} (id {}): {setting_key}={val} (meets the rule).",
                     eval.zone.name, eval.zone.id
                 ),
                 (SettingStanding::NonCompliant, None, Some(val)) => format!(
-                    "Zone {} (id {}): {setting_key}={val} (non-compliant).",
+                    "Zone {} (id {}): {setting_key}={val} (does not meet the rule).",
                     eval.zone.name, eval.zone.id
                 ),
                 (_, None, val) => format!(
@@ -3583,7 +3584,7 @@ fn check_zone_setting(
         evals
             .iter()
             .filter(|eval| eval.standing == SettingStanding::NonCompliant)
-            .map(|eval| eval.zone.id.as_str()),
+            .map(|eval| (eval.zone.id.as_str(), Some(eval.zone.name.as_str()))),
     )
 }
 
@@ -4629,6 +4630,10 @@ fn check_waf_managed_rules_enabled_with_version(
         }
     }
 
+    let no_active_zones = inputs.zones_error.is_none() && active_zones == 0;
+    if no_active_zones {
+        gap_reasons.push(CoverageReason::NotInUse);
+    }
     let observed_any_waf = enforcing_count > 0 || failing_count > 0;
     for reason in gap_reasons {
         coverage = coverage.and(observed_any_waf, reason);
@@ -4687,7 +4692,7 @@ fn check_waf_managed_rules_enabled_with_version(
             observed_at,
         ));
     }
-    if inputs.zones_error.is_none() && active_zones == 0 {
+    if no_active_zones {
         facts.push(Observation {
             key: "no-active-zones".to_owned(),
             label: "No active zones".to_owned(),
@@ -4753,7 +4758,7 @@ fn check_waf_managed_rules_enabled_with_version(
         evals
             .iter()
             .filter(|eval| eval.standing == WafZoneStanding::NotEnforcing)
-            .map(|eval| eval.zone.id.as_str()),
+            .map(|eval| (eval.zone.id.as_str(), Some(eval.zone.name.as_str()))),
     )
 }
 

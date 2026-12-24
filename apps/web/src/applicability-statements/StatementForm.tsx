@@ -1,5 +1,6 @@
 import { formatCount } from "../ui/format";
 import { auditText } from "../i18n/audit-review";
+import { MissingNote } from "../ui/forms/useMissingInput";
 import { useTranslation } from "react-i18next";
 import { TipTextInput } from "../ui/forms/TipTextInput";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -238,11 +239,6 @@ export default function StatementForm({
       ? { type: "error" as const, message: titleLimitMessage() }
       : undefined);
 
-  const disabledReason = trimmedTitle.length === 0
-    ? t("enterATitle")
-    : !titleValid ? titleLimitMessage()
-      : selected.size === 0 ? t("selectAtLeastOneControl") : undefined;
-
   const isDirty = title !== "" || selectionTouched;
 
   return (
@@ -258,7 +254,6 @@ export default function StatementForm({
       isSubmitting={busy}
       isDirty={isDirty}
       error={serverError.shown || undefined}
-      isSubmitDisabled={Boolean(disabledReason)}
       onFormChange={serverError.edited}
       formRef={formRef}
     >
@@ -277,7 +272,7 @@ export default function StatementForm({
         <StatementControlCatalog
           access={access}
           catalog={catalog}
-          footerNote={[disabledReason, revisionNote].filter(Boolean).join(" · ")}
+          footerNote={revisionNote ?? ""}
           selected={selected}
           editingId={editingId}
           activeTab={controlsTab}
@@ -293,6 +288,7 @@ export default function StatementForm({
           onBlurRationale={blurRationale}
           onSelectEditing={setEditingId}
         />
+        <MissingNote status={selected.size === 0 ? fieldStatus(problem, "entries") : undefined} />
         {confirmation && (
           <ConfirmDialog
             title={t("confirmStatementRevisions", { count: changed.length, value: formatCount(changed.length) })}

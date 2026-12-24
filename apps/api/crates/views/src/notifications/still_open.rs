@@ -252,6 +252,7 @@ async fn work_item_open(
         "evidence_request" => {
             return readable(connection, member, RecordKind::EvidenceRequest, id).await;
         }
+        "training" => return training_assigned(connection, member, id).await,
         "remediation_task" => "remediation_tasks",
         "ad_hoc_task" => "ad_hoc_tasks",
         _ => return Ok(false),
@@ -266,6 +267,30 @@ async fn work_item_open(
         "SELECT EXISTS (SELECT 1 FROM {table}
                         WHERE workspace_id=$1 AND id::text=$2 AND owner_member_id=$3)"
     )))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&member.member_id)
+    .fetch_one(connection)
+    .await
+}
+
+/// A training opens for the members it is assigned to, whatever their role. The person is found
+/// first, so the status is worked out for one person and not for everyone the training has.
+async fn training_assigned(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: &str,
+) -> Result<bool, sqlx::Error> {
+    let Ok(id) = id.parse::<i64>() else {
+        return Ok(false);
+    };
+    sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM training_person_status
+             WHERE workspace_id=$1 AND training_id=$2
+               AND person_id=(SELECT id FROM policy_directory_people
+                              WHERE workspace_id=$1 AND member_id=$3))",
+    )
     .bind(&member.workspace_id)
     .bind(id)
     .bind(&member.member_id)

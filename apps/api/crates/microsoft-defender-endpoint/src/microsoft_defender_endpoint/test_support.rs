@@ -22,7 +22,7 @@ use url::Url;
 use super::{
     auth::{DEFENDER_SCOPE, GRAPH_SCOPE},
     client::{PAGE_SIZE, SCAN_HISTORY_PAGE_SIZE},
-    rules::{EXCLUDED_DEVICE_NAMES, MAX_DAYS_SINCE_LAST_SEEN, PARAMETERS},
+    rules::{EXCLUDED_DEVICE_NAMES, PARAMETERS},
 };
 use crate::{
     connector_contract::Provider,
@@ -606,25 +606,6 @@ pub fn confirmed_no_exclusions_settings() -> Settings {
     )
 }
 
-/// Resolved settings with optional custom day window and optional exclusion list (`Some(&[])` sets
-/// `State::None`; `None` leaves `State::Unset`).
-pub fn settings_with(max_days: Option<u16>, excluded: Option<&[&str]>) -> Settings {
-    let mut settings = default_settings();
-    if let Some(days) = max_days {
-        settings = settings.with(MAX_DAYS_SINCE_LAST_SEEN.key, SettingValue::Days { days });
-    }
-    if let Some(names) = excluded {
-        let value = SettingValue::Names {
-            names: names.iter().map(|name| (*name).to_owned()).collect(),
-        };
-        settings = settings.with(
-            EXCLUDED_DEVICE_NAMES.key,
-            EXCLUDED_DEVICE_NAMES.normalized(value),
-        );
-    }
-    settings
-}
-
 /// Writes [`CLIENT_SECRET`] to a temporary file.
 pub fn secret_file() -> (tempfile::TempDir, PathBuf) {
     let directory = tempfile::tempdir().unwrap();
@@ -661,15 +642,6 @@ pub fn rsa_certificate_file() -> (tempfile::TempDir, PathBuf, String) {
     let path = directory.path().join("defender-rsa-cert.pem");
     std::fs::write(&path, &pem).unwrap();
     (directory, path, pem)
-}
-
-/// Generates a fresh P-256 EC private key and self-signed certificate PEM for testing `NotRsaKey`.
-pub fn ec_certificate_pem() -> String {
-    let key = rcgen::KeyPair::generate().unwrap();
-    let params =
-        rcgen::CertificateParams::new(vec!["open-compliance-defender-test".to_owned()]).unwrap();
-    let cert = params.self_signed(&key).unwrap();
-    format!("{}{}", key.serialize_pem(), cert.pem())
 }
 
 fn build_response(page: Page) -> Response {

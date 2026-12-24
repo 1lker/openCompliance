@@ -2368,17 +2368,21 @@ pub(crate) fn evaluate_approval_rule_on_production_branch(
     {
         return result;
     }
-    with_failing_project(result, reading.project_id)
+    with_failing_project(result, reading.project_id, &reading.project_path)
 }
 
-fn with_failing_project(result: CheckResult, project_id: i64) -> CheckResult {
+fn with_failing_project(result: CheckResult, project_id: i64, path: &str) -> CheckResult {
     if project_id <= 0
         || result.outcome() != Outcome::Failed
         || result.collection().coverage != Coverage::complete()
     {
         return result;
     }
-    let project = FailingResource::new(format!("project/{project_id}"), project_id.to_string());
+    let project = FailingResource::named_or_id(
+        format!("project/{project_id}"),
+        Some(path),
+        &project_id.to_string(),
+    );
     portable::without_unfit_resources(
         WORST_CASE_WORKSPACE_ID,
         result.with_failing_resources(Some(vec![project])),
@@ -2541,7 +2545,7 @@ pub(crate) fn evaluate_author_and_committers_cannot_approve(
 
     let result = CheckResult::new(collection, evaluated, vec![observation], description)
         .with_judged(serde_json::to_value(&judged).expect("AuthorCommitterJudged serializes"));
-    with_failing_project(result, reading.project_id)
+    with_failing_project(result, reading.project_id, &reading.project_path)
 }
 
 fn judge_author_and_committers_cannot_approve(judged: &Judged<'_>) -> Option<Outcome> {
@@ -2678,7 +2682,7 @@ pub(crate) fn evaluate_approvals_reset_on_push(reading: &ProjectApprovalsReading
 
     let result = CheckResult::new(collection, evaluated, vec![observation], description)
         .with_judged(serde_json::to_value(&judged).expect("ResetOnPushJudged serializes"));
-    with_failing_project(result, reading.project_id)
+    with_failing_project(result, reading.project_id, &reading.project_path)
 }
 
 fn judge_approvals_reset_on_push(judged: &Judged<'_>) -> Option<Outcome> {

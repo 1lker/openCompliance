@@ -1,17 +1,24 @@
 import { createContext, useContext, useLayoutEffect, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { RecordPropertiesContext, type PropertiesPlacement } from "./Facts";
+import { RecordPropertiesContext } from "./Facts";
 
 export type PageSlotName = "status" | "notice" | "facts";
 
 export type PageSlotsValue = {
   /** Says that a part of the content fills the slot, so `Page` draws its place; returns the release. */
   claim: (name: PageSlotName) => () => void;
-  propertiesPlacement: PropertiesPlacement;
   targets: Record<PageSlotName, HTMLElement | null>;
+  /** Says that the content offers the page's create action, so the header leaves its own out; returns the release. */
+  claimCreateAction: () => () => void;
 };
 
 export const PageSlotsContext = createContext<PageSlotsValue | undefined>(undefined);
+
+/** While `isOffered`, the page's create action stands in the content (an empty register), so the header does not repeat it. */
+export function useOffersCreateAction(isOffered: boolean) {
+  const claim = useContext(PageSlotsContext)?.claimCreateAction;
+  useLayoutEffect(() => (isOffered ? claim?.() : undefined), [claim, isOffered]);
+}
 
 /**
  * Lets a state of a page that is drawn inside `Page` (a shared state many screens return as their content, such as the
@@ -28,7 +35,7 @@ export function PageSlot({ name, children }: { name: PageSlotName; children: Rea
   const target = slots?.targets[name];
   if (!target) return null;
   return createPortal(
-    name === "facts" ? <RecordPropertiesContext.Provider value={slots.propertiesPlacement}>{children}</RecordPropertiesContext.Provider> : children,
+    name === "facts" ? <RecordPropertiesContext.Provider value="peek">{children}</RecordPropertiesContext.Provider> : children,
     target,
   );
 }

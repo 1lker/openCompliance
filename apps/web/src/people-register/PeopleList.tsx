@@ -40,7 +40,7 @@ import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { PeopleStatus } from "./PeopleStatus";
 import { StatusMark } from "../ui/status/StatusMark";
-import { PersonDevices, PersonScreening, PersonStanding, PersonTrainingRecords } from "./PersonParts";
+import { contactLine, PersonDevices, PersonScreening, PersonStanding, PersonTrainingRecords } from "./PersonParts";
 import { peopleKeys, peoplePageQuery } from "./queries";
 import { isPeopleStatus, peopleHref, personRecordHref, type PeopleRoute } from "./route";
 import { PEOPLE_SECTIONS, type PeopleSection, type PersonTaskCounts, type RegisterPerson } from "./transport";
@@ -376,7 +376,7 @@ function PersonPeek({
   return (
     <PeekPanel
       title={person?.displayName ?? t("peopleList.person")}
-      subtitle={person ? [person.email, person.department].filter(Boolean).join(" · ") || sourceLabels[person.source] : undefined}
+      subtitle={person ? contactLine(person) ?? sourceLabels[person.source] : undefined}
       isOpen
       wholeTimes
       onClose={onClose}
@@ -387,6 +387,9 @@ function PersonPeek({
       headerEndContent={person && personActionItems(person, setEditing).length > 0 && (
         <MoreMenu label={t("peopleList.personActions")} alignment="end"
           items={personActionItems(person, setEditing)} />
+      )}
+      footer={!loading && person && (
+        <Button label={t("personRecord.openFullRecord")} variant="secondary" href={personRecordHref(person.id)} />
       )}
     >
       {loading ? (
@@ -437,9 +440,6 @@ function PersonPeek({
             </PeekBlock>
           )}
           <PersonTrainingRecords access={access} personId={person.id} hasEmail={person.email !== null} />
-          <PeekBlock>
-            <ActionLink isFlush href={personRecordHref(person.id)} label={t("personRecord.openFullRecord")} />
-          </PeekBlock>
           <PersonActionDialogs access={access} person={person} action={editing} onClose={() => setEditing(null)} onScopeError={onScopeError} />
         </>
       )}

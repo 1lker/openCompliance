@@ -53,8 +53,6 @@ use crate::{
 pub const RULE_VERSION: &str = "microsoft-defender-endpoint-incidents-handled@1";
 /// Strictly read-only Microsoft Graph application permission required by this rule.
 pub const PERMISSIONS: [&str; 1] = [SECURITY_INCIDENT_READ_ALL_PERMISSION];
-/// Service source value identifying alerts raised by Microsoft Defender for Endpoint.
-pub const MDE_SERVICE_SOURCE: &str = "microsoftDefenderForEndpoint";
 /// Required observation when zero in-scope incidents exist in a clean complete listing.
 pub const ZERO_INCIDENTS_OBSERVATION: &str = "0 in-scope incidents found in the retention window; does not prove incident response plan readiness without exercises";
 
@@ -1774,7 +1772,7 @@ pub fn result(
                         | IncidentStanding::BreachingResolution
                 )
             })
-            .map(|i| ("incident", i.id.as_str())),
+            .map(|i| (("incident", i.id.as_str()), i.display_name.as_deref())),
     )
 }
 

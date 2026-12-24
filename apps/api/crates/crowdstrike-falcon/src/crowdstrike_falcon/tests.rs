@@ -189,6 +189,15 @@ async fn no_client_secret_token_or_secret_path_reaches_logs_debug_receipt_or_rec
     tracing::info!(?config, ?secret, ?token, "logged falcon config");
 
     let (bundle, _) = verify_portable(&config, &collected);
+    assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
+    // A last_seen in the future is unknown, not recent.
+    let mut ahead = collected.receipt.inputs.clone();
+    for host in &mut ahead.hosts {
+        host.last_seen = Some(ahead.observed_at + chrono::Duration::hours(1));
+    }
+    let assessment = rules::assess(&ahead, &settings);
+    assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(assessment.covered, 0);
     let receipt_json = serde_json::to_string(&collected.receipt).unwrap();
     let bundle_json = serde_json::to_string(&bundle).unwrap();
     let config_debug = format!("{config:?}");

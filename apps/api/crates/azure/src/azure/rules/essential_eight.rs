@@ -1117,15 +1117,6 @@ impl EssentialEightSettings {
         self
     }
 
-    pub fn with_no_approved_backup_admins(mut self) -> Self {
-        self.backup_vault_rbac = self.backup_vault_rbac.with_for(
-            PARAMETERS[0].parameters,
-            APPROVED_BACKUP_ADMIN_PRINCIPALS.key,
-            SettingValue::Names { names: Vec::new() },
-        );
-        self
-    }
-
     pub fn with_machine_config_packages(mut self, packages: &[&str]) -> Self {
         self.machine_config = self.machine_config.with_for(
             PARAMETERS[1].parameters,
@@ -1133,46 +1124,6 @@ impl EssentialEightSettings {
             SettingValue::Names {
                 names: packages.iter().map(|pkg| (*pkg).to_owned()).collect(),
             },
-        );
-        self
-    }
-
-    pub fn with_vm_os_support_date_overrides(mut self, overrides: &[&str]) -> Self {
-        self.vm_os = self.vm_os.with_for(
-            PARAMETERS[2].parameters,
-            VM_OS_SUPPORT_DATE_OVERRIDES.key,
-            SettingValue::Names {
-                names: overrides.iter().map(|entry| (*entry).to_owned()).collect(),
-            },
-        );
-        self
-    }
-
-    pub fn with_no_vm_os_support_date_overrides(mut self) -> Self {
-        self.vm_os = self.vm_os.with_for(
-            PARAMETERS[2].parameters,
-            VM_OS_SUPPORT_DATE_OVERRIDES.key,
-            SettingValue::Names { names: Vec::new() },
-        );
-        self
-    }
-
-    pub fn with_vm_os_release_currency_overrides(mut self, overrides: &[&str]) -> Self {
-        self.vm_os_currency = self.vm_os_currency.with_for(
-            PARAMETERS[8].parameters,
-            VM_OS_RELEASE_CURRENCY_OVERRIDES.key,
-            SettingValue::Names {
-                names: overrides.iter().map(|entry| (*entry).to_owned()).collect(),
-            },
-        );
-        self
-    }
-
-    pub fn with_no_vm_os_release_currency_overrides(mut self) -> Self {
-        self.vm_os_currency = self.vm_os_currency.with_for(
-            PARAMETERS[8].parameters,
-            VM_OS_RELEASE_CURRENCY_OVERRIDES.key,
-            SettingValue::Names { names: Vec::new() },
         );
         self
     }
@@ -1246,26 +1197,6 @@ impl EssentialEightSettings {
             PARAMETERS[6].parameters,
             BACKUP_SOFT_DELETE_MIN_DAYS.key,
             SettingValue::Days { days },
-        );
-        self
-    }
-
-    pub fn with_runtime_support_date_overrides(mut self, overrides: &[&str]) -> Self {
-        self.online_runtimes = self.online_runtimes.with_for(
-            PARAMETERS[7].parameters,
-            RUNTIME_SUPPORT_DATE_OVERRIDES.key,
-            SettingValue::Names {
-                names: overrides.iter().map(|entry| (*entry).to_owned()).collect(),
-            },
-        );
-        self
-    }
-
-    pub fn with_no_runtime_support_date_overrides(mut self) -> Self {
-        self.online_runtimes = self.online_runtimes.with_for(
-            PARAMETERS[7].parameters,
-            RUNTIME_SUPPORT_DATE_OVERRIDES.key,
-            SettingValue::Names { names: Vec::new() },
         );
         self
     }

@@ -25,7 +25,7 @@ pub use self::{
         RULE, RULE_ID, RULE_V1, RULE_VERSION, RULE_VERSION_V1, RULES, SCHEMA_VERSION, SCOPES,
         SOURCE,
     },
-    evaluate::{assess, assess_access},
+    evaluate::assess,
     receipt::{AccessRequestReceipt, Receipt},
     result::{access_result, result},
     types::{
@@ -33,7 +33,7 @@ pub use self::{
         ApprovalRecord, ApprovalRule, ApproverEntry, Assessment, ChangelogFetch, Inputs,
         JudgedInputs, LinkedPullRequest, ObservedTicket, Outcome, Parameters, RemoteLinksFetch,
         ReplayError, RuleSettings, SourceError, StatusTransition, TicketResult, TicketStanding,
-        run_health, run_health_all,
+        run_health_all,
     },
 };
 pub(crate) use self::{

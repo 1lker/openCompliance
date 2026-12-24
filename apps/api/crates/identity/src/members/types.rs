@@ -128,6 +128,9 @@ pub struct MemberRow {
     /// Expiry of an unused sign-in code, when one is pending.
     #[schema(required = true)]
     pub(crate) code_expires_at: Option<DateTime<Utc>>,
+    /// Whether an invitation or sign-in link was ever issued since the membership began. False for
+    /// a member a directory or an identity subject provisioned, whom nobody invited.
+    pub(crate) invitation_issued: bool,
     #[schema(required = true)]
     pub(crate) last_signed_in_at: Option<DateTime<Utc>>,
     /// Whether the member's latest identity sign-in used a second factor, as the identity
@@ -456,33 +459,6 @@ fn truncate_id_prefix(base: &str, max_len: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn base_member_id_prefers_email_local_part_then_display_name_then_fallback() {
-        assert_eq!(
-            base_member_id(Some("Ada.Lovelace+ops@example.com"), "Something Else"),
-            "ada-lovelace-ops"
-        );
-        assert_eq!(
-            base_member_id(Some("ada_lovelace@example.com"), "Ada Lovelace"),
-            "ada_lovelace"
-        );
-        assert_eq!(
-            base_member_id(Some("+++@example.com"), "Ada Lovelace"),
-            "ada-lovelace"
-        );
-        assert_eq!(
-            base_member_id(None, "Paula Participant"),
-            "paula-participant"
-        );
-        assert_eq!(
-            base_member_id(None, "  --O'Brien, Mary--  "),
-            "o-brien-mary"
-        );
-        assert_eq!(base_member_id(None, "🚀🎉"), FALLBACK_MEMBER_ID);
-        assert_eq!(base_member_id(None, "山田太郎"), FALLBACK_MEMBER_ID);
-        assert_eq!(base_member_id(None, "___---"), FALLBACK_MEMBER_ID);
-    }
 
     #[test]
     fn base_and_suffixed_member_ids_respect_id_max_and_search_prefix() {

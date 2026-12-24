@@ -437,11 +437,11 @@ async function requestJson(
 export async function listProcessingActivities(
   access: WorkspaceAccess,
   filters: ProcessingActivitiesListFilters,
-  before: string | null,
+  page: number,
   signal: AbortSignal,
 ): Promise<ProcessingActivitiesPage> {
   const params = new URLSearchParams();
-  if (before) params.set("before", before);
+  if (page > 1) params.set("page", String(page));
   if (filters.q?.trim()) params.set("q", filters.q.trim());
   if (filters.role) params.set("role", filters.role);
   if (filters.status) params.set("status", filters.status);

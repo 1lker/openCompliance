@@ -224,6 +224,25 @@ async fn acceptance_passing_failing_missing_roster_unreadable_and_secret_hygiene
     let verified = bundle.replay_judged(RULES, &JUDGES).unwrap();
     assert_eq!(verified.outcome, ContractOutcome::Passed);
 
+    // A check-in dated in the future is unknown, not recent.
+    let mut ahead = passed.receipt.inputs.clone();
+    for device in &mut ahead.devices {
+        device.last_checkin = Some(ahead.observed_at + chrono::Duration::hours(1));
+    }
+    let check = filevault_result(
+        "northwind",
+        &ahead,
+        &super::rules::assess_filevault(&ahead),
+        &settings,
+        passed.started_at,
+    );
+    assert_eq!(check.outcome(), ContractOutcome::InsufficientEvidence);
+    let replayed = portable::export("northwind", &check)
+        .unwrap()
+        .replay_judged(RULES, &JUDGES)
+        .unwrap();
+    assert_eq!(replayed.outcome, check.outcome());
+
     // Ensure token and recovery-key sentinel appear nowhere in receipt, bundle, Debug, or logs.
     let receipt_json = serde_json::to_string(&passed.receipt).unwrap();
     let bundle_json = serde_json::to_string(&bundle).unwrap();
@@ -337,16 +356,16 @@ async fn acceptance_passing_failing_missing_roster_unreadable_and_secret_hygiene
     );
     let resources = check.failing_resources();
     assert_eq!(resources.len(), 4);
-    for id in [
-        MAC_UNENCRYPTED,
-        MAC_KEY_NOT_ESCROWED,
-        MAC_MISSING_REPORT,
-        MAC_MISSING_FROM_ROSTER,
+    for (id, name) in [
+        (MAC_UNENCRYPTED, "Ben's MacBook Air"),
+        (MAC_KEY_NOT_ESCROWED, "Cleo's MacBook Pro"),
+        (MAC_MISSING_REPORT, "Dev's Mac mini"),
+        (MAC_MISSING_FROM_ROSTER, "Orphan Mac"),
     ] {
         assert!(
             resources
                 .iter()
-                .any(|r| r.id == format!("device/{id}") && r.name == id)
+                .any(|r| r.id == format!("device/{id}") && r.name == name)
         );
     }
 

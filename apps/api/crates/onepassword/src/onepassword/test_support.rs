@@ -351,7 +351,6 @@ pub struct RecordedRequest {
 
 #[derive(Default)]
 struct Inner {
-    token_pages: Vec<Page>,
     token_scope: Option<String>,
     token_hits: usize,
     refuse_client: bool,
@@ -384,11 +383,6 @@ impl FakeOnePassword {
                 .unwrap();
         });
         Self { inner, origin }
-    }
-
-    /// Scripts the responses for `POST /v1/oauth/token` in sequence (repeating the last page).
-    pub fn set_token_pages(&self, pages: Vec<Page>) {
-        self.inner.lock().unwrap().token_pages = pages;
     }
 
     /// Rejects all client credentials on `POST /v1/oauth/token` with HTTP 401.
@@ -510,11 +504,6 @@ async fn handle(
 
     if method == Method::POST && uri.path() == "/v1/oauth/token" {
         inner.token_hits += 1;
-        let hit = inner.token_hits;
-        if !inner.token_pages.is_empty() {
-            let page = inner.token_pages[(hit - 1).min(inner.token_pages.len() - 1)].clone();
-            return page.into_response();
-        }
         // Enforce 1Password's strict Basic-auth-only rule: reject dual credentials in body!
         let form: HashMap<String, String> =
             url::form_urlencoded::parse(&body).into_owned().collect();

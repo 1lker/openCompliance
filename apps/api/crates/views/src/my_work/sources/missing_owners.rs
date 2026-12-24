@@ -88,7 +88,7 @@ fn controls_where(extra: &str) -> String {
         "SELECT control.id::text AS id,NULL::text AS parent_id,control.revision AS revision,
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,
                 control.definition->>'title' AS title,NULL::text AS detail,
-                NULL::date AS due_on,NULL::date AS waiting_since,
+                NULL::date AS due_on,NULL::timestamptz AS waiting_since,
                 control.definition->>'ownerMemberId' AS owner_member_id,
                 FALSE AS owner_active,FALSE AS can_move_due_date
          FROM ({controls}) control
@@ -117,7 +117,7 @@ fn risks() -> String {
         "SELECT risk.id::text AS id,NULL::text AS parent_id,COALESCE(latest.revision,1) AS revision,
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,
                 COALESCE(latest.title,risk.title) AS title,NULL::text AS detail,
-                NULL::date AS due_on,NULL::date AS waiting_since,
+                NULL::date AS due_on,NULL::timestamptz AS waiting_since,
                 COALESCE(latest.owner_member_id,risk.owner_member_id) AS owner_member_id,
                 FALSE AS owner_active,FALSE AS can_move_due_date
          FROM program_risks risk
@@ -150,7 +150,7 @@ fn corrective_actions() -> String {
         "SELECT nc.id::text AS id, NULL::text AS parent_id, latest.revision AS revision,
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
                 latest.title AS title, NULL::text AS detail,
-                latest.due_on AS due_on, NULL::date AS waiting_since,
+                latest.due_on AS due_on, NULL::timestamptz AS waiting_since,
                 latest.owner_member_id AS owner_member_id,
                 FALSE AS owner_active, TRUE AS can_move_due_date
          FROM nonconformities nc

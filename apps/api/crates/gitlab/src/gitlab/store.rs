@@ -31,7 +31,7 @@ use crate::{
     connector_contract::{
         CheckResult, CoverageState, Provider,
         health::{self, HealthState},
-        schedule::{INTERVAL_HOURS, LEASE_SECONDS},
+        schedule::{INTERVAL_HOURS, LEASE_SECONDS, UNRECORDED_RETRY_HOURS, may_claim},
         store as contract_store,
     },
     connector_inventory,
@@ -56,6 +56,7 @@ pub(crate) struct StoredConnection {
     pub(crate) lease_until: Option<DateTime<Utc>>,
     pub(crate) claim_fence: i64,
     pub(crate) disconnected_at: Option<DateTime<Utc>>,
+    pub(crate) disconnected_token_digests: Option<Vec<Vec<u8>>>,
     pub(crate) connected_by: Json<PersonRef>,
     pub(crate) connected_at: DateTime<Utc>,
 }
@@ -208,7 +209,7 @@ pub(crate) async fn connection(
         "SELECT c.base_url, c.ca_cert_pem, c.sealed_token, c.token_name, c.token_scopes,
                 c.token_expires_at, c.token_expiry_warning_days, c.interval_hours,
                 c.schedule_enabled, c.next_due_at, c.lease_until, c.claim_fence,
-                c.disconnected_at,
+                c.disconnected_at, c.disconnected_token_digests,
                 {} AS connected_by,
                 c.connected_at
          FROM gitlab_connections c
@@ -358,6 +359,9 @@ pub(crate) async fn save_connection(
              claim_fence = gitlab_connections.claim_fence + 1,
              disconnected_at = NULL,
              disconnected_by_member_id = NULL,
+             disconnected_token_digests = CASE
+                 WHEN gitlab_connections.base_url = EXCLUDED.base_url
+                 THEN gitlab_connections.disconnected_token_digests END,
              connected_by_member_id = EXCLUDED.connected_by_member_id,
              connected_at = statement_timestamp(),
              updated_at = statement_timestamp()
@@ -401,8 +405,28 @@ pub(crate) async fn save_connection(
     Ok(Ok(()))
 }
 
+/// Records the token a disconnected connection's file holds as one of the address it left, when none
+/// was recorded at the disconnect.
+pub(crate) async fn record_left_token(
+    conn: &mut PgConnection,
+    workspace: &str,
+    token_digest: &[u8],
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE gitlab_connections SET disconnected_token_digests = ARRAY[$2]
+         WHERE workspace_id = $1 AND disconnected_at IS NOT NULL
+           AND disconnected_token_digests IS NULL",
+    )
+    .bind(workspace)
+    .bind(token_digest)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// Disconnects an active GitLab connection row (`AND disconnected_at IS NULL`), wiping sealed
-/// secret bytes, stopping schedules, and bumping `claim_fence`. Returns `false` if no active
+/// secret bytes, keeping `token_digests` to recognise the old address's tokens, stopping schedules,
+/// and bumping `claim_fence`. Returns `false` if no active
 /// connection existed. Callers must go through [`super::routes::finish_disconnect`] so central
 /// inventory state, `HealthState::NotConfigured`, and the `"gitlab_disconnected"` event stay
 /// synchronized across both disconnect paths.
@@ -410,10 +434,13 @@ pub(crate) async fn disconnect_by_ids(
     conn: &mut PgConnection,
     workspace: &str,
     member_id: &str,
+    token_digests: Option<&[Vec<u8>]>,
 ) -> Result<bool, sqlx::Error> {
     let updated = sqlx::query(
         "UPDATE gitlab_connections
          SET sealed_token = NULL,
+             disconnected_token_digests = CASE WHEN $3::bytea[] IS NOT NULL THEN ARRAY(
+                 SELECT DISTINCT unnest(COALESCE(disconnected_token_digests, '{}') || $3)) END,
              disconnected_at = statement_timestamp(),
              disconnected_by_member_id = $2,
              schedule_enabled = false,
@@ -425,6 +452,7 @@ pub(crate) async fn disconnect_by_ids(
     )
     .bind(workspace)
     .bind(member_id)
+    .bind(token_digests)
     .execute(&mut *conn)
     .await?
     .rows_affected();
@@ -1359,6 +1387,29 @@ async fn release_lease_matching(pool: &PgPool, workspace: &str, claim: ClaimedLe
     .await;
 }
 
+/// Ends the lease of a run that could not be recorded and makes the next read due within
+/// [`UNRECORDED_RETRY_HOURS`]. A scheduled claim leaves the due time in the past, so without this
+/// the schedule would read GitLab again at every poll for as long as the database refuses the run.
+async fn release_unrecorded_lease(pool: &PgPool, workspace: &str, claim: ClaimedLease) {
+    let _ = sqlx::query(
+        "UPDATE gitlab_connections
+         SET lease_until = NULL,
+             next_due_at = CASE
+                 WHEN NOT schedule_enabled THEN next_due_at
+                 WHEN next_due_at > statement_timestamp()
+                     THEN LEAST(next_due_at, statement_timestamp() + make_interval(hours => $4))
+                 ELSE statement_timestamp() + make_interval(hours => $4) END,
+             updated_at = statement_timestamp()
+         WHERE workspace_id = $1 AND claim_fence = $2 AND lease_until = $3",
+    )
+    .bind(workspace)
+    .bind(claim.claim_fence)
+    .bind(claim.lease_until)
+    .bind(UNRECORDED_RETRY_HOURS)
+    .execute(pool)
+    .await;
+}
+
 /// Runs one GitLab collection pass across all selected projects for `workspace`, enforcing:
 /// - `connector_inventory` disconnect checks before and inside every post-HTTP write transaction,
 /// - `base_url` re-validation under `config.secure()` on every run,
@@ -1449,6 +1500,10 @@ async fn collect_workspace_with_options(
             .await;
             match check {
                 Ok(stored) => (stored, *claim),
+                Err(err @ (RunError::Database | RunError::ServerBusy)) => {
+                    release_unrecorded_lease(pool, workspace, *claim).await;
+                    return Err(err);
+                }
                 Err(err) => {
                     release_lease_matching(pool, workspace, *claim).await;
                     return Err(err);
@@ -1475,8 +1530,12 @@ async fn collect_workspace_with_options(
         claim,
     )
     .await;
-    if result.is_err() {
-        release_lease_matching(pool, workspace, claim).await;
+    match &result {
+        Err(RunError::Database | RunError::ServerBusy) => {
+            release_unrecorded_lease(pool, workspace, claim).await;
+        }
+        Err(_) => release_lease_matching(pool, workspace, claim).await,
+        Ok(_) => {}
     }
     result
 }
@@ -3257,8 +3316,9 @@ pub(crate) async fn run_due_schedules(
     {
         return Ok(0);
     }
-    let claimed: Option<(String, i64, DateTime<Utc>)> = sqlx::query_as(
-        "UPDATE gitlab_connections
+    let claimed: Option<(String, i64, DateTime<Utc>)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "UPDATE gitlab_connections
          SET lease_until = statement_timestamp() + make_interval(secs => $1),
              claim_fence = claim_fence + 1,
              updated_at = statement_timestamp()
@@ -3269,7 +3329,7 @@ pub(crate) async fn run_due_schedules(
                AND schedule_enabled = true
                AND interval_hours IS NOT NULL
                AND (next_due_at IS NULL OR next_due_at <= statement_timestamp())
-               AND (lease_until IS NULL OR lease_until <= statement_timestamp())
+               AND {}
                AND NOT EXISTS (
                    SELECT 1 FROM connector_inventory ci
                    WHERE ci.workspace_id = gitlab_connections.workspace_id
@@ -3281,11 +3341,12 @@ pub(crate) async fn run_due_schedules(
              FOR UPDATE SKIP LOCKED
          )
          RETURNING workspace_id, claim_fence, lease_until",
-    )
-    .bind(f64::from(LEASE_SECONDS))
-    .bind(config.workspace())
-    .fetch_optional(&mut *tx)
-    .await?;
+            may_claim("lease_until")
+        )))
+        .bind(f64::from(LEASE_SECONDS))
+        .bind(config.workspace())
+        .fetch_optional(&mut *tx)
+        .await?;
     tx.commit().await?;
     let Some((workspace_id, claim_fence, lease_until)) = claimed else {
         return Ok(0);

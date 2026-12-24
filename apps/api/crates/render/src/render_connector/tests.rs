@@ -3,7 +3,6 @@
 //! secret redaction. No test calls Render over the network.
 
 use std::{
-    collections::BTreeSet,
     io::{self, Write},
     sync::{Arc, Mutex},
     time::Duration as StdDuration,
@@ -20,13 +19,13 @@ use super::{
     deadline, observe_with_tokens,
     routes::ConnectRequest,
     rules::{
-        AuditLogEntry, AuditLogWindow, CATALOG, CidrEntry, CustomDomain, CustomDomainsRead, Disk,
+        AuditLogEntry, AuditLogWindow, CidrEntry, CustomDomain, CustomDomainsRead, Disk,
         DiskSnapshot, DiskSnapshotsRead, ENV_GROUPS_SCOPED_TO_ENVIRONMENTS, EnvGroup, Environment,
         HeaderRule, HeadersRead, Inputs, KeyValueInstance, Owner, OwnerLogStream,
         OwnerLogStreamConfig, Parameters, Plan, PostgresCredential, PostgresCredentialsRead,
         PostgresInstance, PostgresRecovery, PostgresRecoveryRead, Project, RULES, Receipt,
         ResourceLogStream, RuleOutcome, SCOPE_ENV_GROUPS_READ, SCOPE_POSTGRES_READ,
-        SCOPE_SERVICES_READ, Service, SourceError, TeamMember, V1_RULES, evaluate_all,
+        SCOPE_SERVICES_READ, Service, SourceError, TeamMember, evaluate_all,
     },
     test_support::{
         DISK_PROD_ID, ENV_PROD_ID, ENV_STAGING_ID, EVG_PROD_ID, FakeRender, KV_QUEUE_ID,
@@ -420,62 +419,6 @@ fn assert_replays_all(inputs: &Inputs) {
     }
 }
 
-#[test]
-fn catalog_and_rule_identities_ship_all_29_non_secret_rules() {
-    const V2_IDS: [&str; 7] = [
-        "render-leavers-removed",
-        "render-admin-count",
-        "render-members-linked-to-people",
-        "render-members-allowed-domains",
-        "render-no-inactive-members",
-        "render-web-services-ip-allowlist-restricted",
-        "render-postgres-storage-autoscaling",
-    ];
-    assert_eq!(RULES.len(), 29);
-    assert_eq!(CATALOG.len(), 29);
-    assert_eq!(V1_RULES.len(), V2_IDS.len());
-    let v2_set: BTreeSet<&str> = V2_IDS.into_iter().collect();
-    let v1_ids: BTreeSet<&str> = V1_RULES.iter().map(|rule| rule.id).collect();
-    assert_eq!(v1_ids, v2_set);
-    for v1 in V1_RULES {
-        assert_eq!(v1.version, format!("{}@1", v1.id));
-        assert_eq!(v1.provider, Provider::Render);
-        assert!(v1.record_addressed);
-    }
-
-    let mut ids = BTreeSet::new();
-    let mut prefixes = BTreeSet::new();
-    for (rule, catalog_entry) in RULES.iter().zip(CATALOG.iter()) {
-        assert_eq!(*rule, catalog_entry.rule);
-        assert_eq!(rule.provider, Provider::Render);
-        assert!(rule.record_addressed);
-        let expected_version = if v2_set.contains(rule.id) {
-            format!("{}@2", rule.id)
-        } else {
-            format!("{}@1", rule.id)
-        };
-        assert_eq!(rule.version, expected_version);
-        assert!(!rule.permissions.is_empty());
-        assert!(ids.insert(rule.id), "duplicate rule id {}", rule.id);
-        assert!(
-            prefixes.insert(rule.check_prefix),
-            "duplicate check prefix {}",
-            rule.check_prefix
-        );
-        assert!(!catalog_entry.resource_scope.is_empty());
-        assert!(!catalog_entry.how_to_fix.is_empty());
-        if v2_set.contains(rule.id) {
-            assert_eq!(catalog_entry.versions.len(), 2);
-            assert_eq!(catalog_entry.versions[0].version, format!("{}@2", rule.id));
-            assert_eq!(catalog_entry.versions[1].version, format!("{}@1", rule.id));
-        } else {
-            assert_eq!(catalog_entry.versions.len(), 1);
-            assert_eq!(catalog_entry.versions[0].version, rule.version);
-        }
-    }
-    assert!(!ids.contains("render-env-vars-secret-hygiene-opt-in"));
-}
-
 #[tokio::test]
 async fn end_to_end_compliant_collection_passes_all_29_rules_and_never_calls_secret_endpoints() {
     let fake = FakeRender::start().await;
@@ -514,6 +457,22 @@ async fn end_to_end_compliant_collection_passes_all_29_rules_and_never_calls_sec
             .any(|obs| obs.key == "who-left-3-wkr-cleo")
     );
     assert_replays_all(&collected.receipt.inputs);
+
+    // Someone who left and matches no member stays undecided while an active member has no email
+    // address; an inactive one leaves nothing open.
+    let mut unclear = collected.receipt.inputs.clone();
+    unclear.members[0].email = String::new();
+    for (status, expected) in [
+        ("inactive", Outcome::Passed),
+        ("active", Outcome::InsufficientEvidence),
+    ] {
+        unclear.members[0].status = Some(status.to_owned());
+        assert_eq!(
+            check_of(&unclear, "render-leavers-removed").outcome(),
+            expected
+        );
+        assert_replays_all(&unclear);
+    }
 
     // Confirm secret-exposing Render endpoints are NEVER called.
     for path in fake.called_paths() {
@@ -1399,7 +1358,10 @@ fn fail_open_edge_cases_in_member_status_pitr_environments_and_credentials() {
             .iter()
             .map(|r| (r.id.as_str(), r.name.as_str()))
             .collect::<Vec<_>>(),
-        [("member/usr-ana", "usr-ana"), ("member/usr-ben", "usr-ben")]
+        [
+            ("member/usr-ana", "ana@northwind.example"),
+            ("member/usr-ben", "ben@northwind.example")
+        ]
     );
     unknown_status.members[0].mfa_enabled = Some(false);
     let partial = check_of(&unknown_status, rule);

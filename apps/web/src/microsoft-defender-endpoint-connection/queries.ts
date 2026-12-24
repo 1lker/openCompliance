@@ -4,13 +4,13 @@ import { sessionScopeKey } from "../shared/access";
 import { readCatalog } from "../test-catalog/transport";
 import { loadMicrosoftDefenderEndpointConnection } from "./transport";
 import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
+import { testCatalogKey } from "../test-catalog/queries";
 
 /** Query keys of the Microsoft Defender for Endpoint connection, all scoped to the signed-in session. */
 export const microsoftDefenderEndpointConnectionKeys = {
   connection: (access: WorkspaceAccess) =>
     ["microsoft-defender-endpoint-connection", ...sessionScopeKey(access)] as const,
-  tests: (access: WorkspaceAccess) =>
-    ["microsoft-defender-endpoint-tests", ...sessionScopeKey(access)] as const,
+  tests: testCatalogKey,
 };
 
 /** The Microsoft Defender for Endpoint connection, read again while a run holds the lease. */

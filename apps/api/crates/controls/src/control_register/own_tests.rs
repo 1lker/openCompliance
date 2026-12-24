@@ -62,7 +62,7 @@ pub struct ControlTests {
     get, path = "/api/controls/{id}/tests", operation_id = "listControlTests",
     params(("id" = String, Path, description = "Control ID")),
     responses(
-        (status = 200, description = "The control's own tests with today's result, and its health read with them. A test with no result to count is only numbered, and one already linked to the current revision as a check is left out", body = ControlTests),
+        (status = 200, description = "The control's own tests with today's result, and its health read with them. A test with no result to count is only numbered, and one whose result a check linked to the current revision already gives is left out", body = ControlTests),
         (status = 400, description = "Invalid control ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Control unavailable in this scope", body = ApiError),

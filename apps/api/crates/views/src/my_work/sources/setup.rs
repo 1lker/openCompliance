@@ -131,7 +131,7 @@ fn evidence_items_where(owner_clause: &str) -> String {
                     || COALESCE(' · ' || NULLIF(latest.definition->>'providingRole', ''), '')
                     AS detail,
                 NULL::date AS due_on,
-                NULL::date AS waiting_since,
+                NULL::timestamptz AS waiting_since,
                 c.definition->>'ownerMemberId' AS owner_member_id,
                 EXISTS (
                     SELECT 1 FROM workspace_members owner
@@ -216,7 +216,7 @@ fn policy_items_where(owner_clause: &str) -> String {
                 req.policy_title AS title,
                 c.definition->>'title' AS detail,
                 NULL::date AS due_on,
-                NULL::date AS waiting_since,
+                NULL::timestamptz AS waiting_since,
                 c.definition->>'ownerMemberId' AS owner_member_id,
                 EXISTS (
                     SELECT 1 FROM workspace_members owner
@@ -296,7 +296,7 @@ fn step_items(predicate: &str) -> String {
                 s.title AS title,
                 s.detail AS detail,
                 NULL::date AS due_on,
-                NULL::date AS waiting_since,
+                NULL::timestamptz AS waiting_since,
                 NULL::text AS owner_member_id,
                 NULL::boolean AS owner_active,
                 FALSE AS can_move_due_date

@@ -20,6 +20,7 @@ import { DocumentField } from "./DocumentField";
 import { formatInlineCount } from "./labels";
 import { agreementKinds, knownMembers, memberRoles, stakeholderRoles, type Item, type Section, type SectionName } from "./sections";
 import { dataSharedLabels, type Vendor } from "./transport";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 type Props = {
   section: SectionName;
@@ -86,31 +87,37 @@ export function SectionDrawer({ section, base, index, access, vendor, busy, erro
   const dirty = JSON.stringify(initial) !== JSON.stringify(row);
   const future = "kind" in row && row.signedOn && row.signedOn > new Date().toISOString().slice(0, 10);
   const reversed = "kind" in row && row.signedOn && row.renewalOn && row.renewalOn < row.signedOn;
-  const missing = "kind" in row ? !row.title.trim()
-    : "role" in row ? !row.memberId
-    : !row.name.trim() || ("purpose" in row ? !row.country.trim() || !row.purpose.trim() : !row.description.trim());
-  const labels = "title" in row ? [row.title] : "country" in row ? [row.name, row.country] : "name" in row ? [row.name] : [];
   const limit = t("characterLimit", { number: formatInlineCount(TITLE_MAX) });
   const tooLong = (value: string) => characterCount(value.trim()) > TITLE_MAX;
-  const reason = labels.some(tooLong) ? limit : future ? t("records.future") : reversed ? t("records.reversed") : missing ? t("records.required") : undefined;
+  const required = t("records.required");
+  const { showMissing, missingStatus } = useMissingInput(
+    "kind" in row ? (!row.title.trim() ? ["title", required] : tooLong(row.title) ? ["title", limit]
+      : future ? ["signed", t("records.future")] : reversed ? ["renewal", t("records.reversed")] : null)
+      : "role" in row ? (!row.memberId ? ["member", required] : null)
+        : !row.name.trim() ? ["name", required] : tooLong(row.name) ? ["name", limit]
+          : "purpose" in row ? (!row.purpose.trim() ? ["purpose", required]
+            : !row.country.trim() ? ["country", required] : tooLong(row.country) ? ["country", limit] : null)
+            : !row.description.trim() ? ["description", required] : null,
+  );
   const title = t(`records.${section}.${current ? "edit" : "add"}`);
   const uploading = picker.mode === "upload";
   const unavailable = mode && picker.uploadUnavailable;
-  const text = (label: string, value: string, onChange: (value: string) => void) =>
+  const text = (field: "title" | "name" | "country", label: string, value: string, onChange: (value: string) => void) =>
     <TextInput label={label} value={value} onChange={onChange} isDisabled={busy}
-      status={tooLong(value) ? { type: "error", message: limit } : undefined} />;
+      status={missingStatus(field) ?? (tooLong(value) ? { type: "error", message: limit } : undefined)} />;
 
   return (
     <FormDrawer size="wide" title={mode ? t(uploading ? "uploadFile" : "chooseDocument") : title}
       subtitle={current ? t("records.revision", { name: vendor.name, number: formatInlineCount(base.revision) }) : vendor.name}
       onClose={mode ? () => setMode(undefined) : onClose}
-      isSubmitting={mode ? picker.uploading : busy} isDirty={mode ? picker.isDirty : dirty}
+      isSubmitting={mode ? picker.uploading : busy} isDirty={mode ? picker.isDirty : dirty} isParentDirty={Boolean(mode) && dirty}
       cancelIsBack={Boolean(mode)}
       cancelLabel={mode ? t("back") : t("cancel")}
       submitLabel={unavailable ? undefined : mode ? t(uploading ? "uploadAndUse" : "useThisVersion")
         : current ? t("records.save") : title}
-      isSubmitDisabled={mode ? picker.isSubmitDisabled : !dirty || !!reason}
-      disabledReason={mode ? picker.disabledReason : reason}
+      isSubmitDisabled={mode ? picker.isSubmitDisabled : false}
+      disabledReason={mode ? picker.disabledReason : current && !dirty ? t("changeRequired") : undefined}
+      onMissing={mode ? picker.showMissing : showMissing}
       error={mode ? picker.uploadError ?? undefined : error}
       onSubmit={unavailable ? undefined : mode ? () => void choose() : () => onSave(row, request.current)}>
       {mode ? (
@@ -120,7 +127,7 @@ export function SectionDrawer({ section, base, index, access, vendor, busy, erro
       ) : "kind" in row ? (
         <>
           <FormSection title={t("records.agreement")}>
-            {text(t("records.title"), row.title, title => change({ ...row, title }))}
+            {text("title", t("records.title"), row.title, title => change({ ...row, title }))}
             <Selector label={t("records.kind")} value={row.kind} isDisabled={busy}
               options={agreementKinds.map(value => ({ value, label: t(`records.${value}`) }))}
               onChange={kind => { if (kind) change({ ...row, kind: kind as typeof row.kind }); }} />
@@ -146,26 +153,26 @@ export function SectionDrawer({ section, base, index, access, vendor, busy, erro
             options={available.map(value => ({ value, label: t(`records.${value}`) }))}
             onChange={role => { if (role) change({ ...row, role: role as typeof row.role }); }} />
           {meets(access, "contribution:own_controls") ? (
-            <PersonPicker label={t("records.member")} knownPeople={people} roles={memberRoles} access={access} isRequired isDisabled={busy}
+            <PersonPicker label={t("records.member")} status={missingStatus("member")} knownPeople={people} roles={memberRoles} access={access} isRequired isDisabled={busy}
               onAuthFailure={onAccessChange} value={row.memberId} onChange={memberId => change({ ...row, memberId })} />
           ) : (
-            <PersonPicker label={t("records.member")} isRequired isDisabled={busy}
+            <PersonPicker label={t("records.member")} status={missingStatus("member")} isRequired isDisabled={busy}
               people={people.filter(person => person.active !== false).map(({ id, displayName }) => ({ memberId: id, displayName }))}
               value={row.memberId} onChange={memberId => change({ ...row, memberId })} />
           )}
         </FormSection>
       ) : (
         <FormSection title={t("purpose" in row ? "records.processor" : "service")}>
-          {text(t("name"), row.name, name => change({ ...row, name }))}
+          {text("name", t("name"), row.name, name => change({ ...row, name }))}
           {"purpose" in row ? (
             <>
-              <TextArea label={t("records.purpose")} value={row.purpose} rows={3} maxLength={TEXT_MAX}
+              <TextArea label={t("records.purpose")} status={missingStatus("purpose")} value={row.purpose} rows={3} maxLength={TEXT_MAX}
                 isDisabled={busy} onChange={purpose => change({ ...row, purpose })} />
-              {text(t("country"), row.country, country => change({ ...row, country }))}
+              {text("country", t("country"), row.country, country => change({ ...row, country }))}
             </>
           ) : (
             <>
-              <TextArea label={t("serviceProvided")} value={row.description} rows={3} maxLength={TEXT_MAX}
+              <TextArea label={t("serviceProvided")} status={missingStatus("description")} value={row.description} rows={3} maxLength={TEXT_MAX}
                 isDisabled={busy} onChange={description => change({ ...row, description })} />
               <Selector label={t("dataShared")} value={row.dataShared} isDisabled={busy}
                 options={Object.entries(dataSharedLabels).map(([value, label]) => ({ value, label }))}

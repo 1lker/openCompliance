@@ -1,10 +1,10 @@
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import type { ApiError, Check, WorkspaceAccess } from "../api";
+import { isScopeDecision } from "../connectors/providerDisplay";
 import { useIsNarrow } from "../ui/breakpoints";
 import { Actions, ContentStack, InlineRow, PageFailure } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -114,11 +114,9 @@ export function EvidenceRemediationWorkflow({
 
   return (
     <ContentStack as="section" aria-labelledby="remediation-heading">
-      <Divider />
-
       <InlineRow justify="between" vAlign="center">
         <InlineRow>
-          <Heading level={3} id="remediation-heading">{t("remediation.remediation")}</Heading>
+          <Heading level={2} id="remediation-heading">{t("remediation.remediation")}</Heading>
           {isOperator && isRemediationIncomplete && (
             <CoverageText coverage="history_incomplete" />
           )}
@@ -228,7 +226,7 @@ export function EvidenceRemediationWorkflow({
 
           {canRenderPanels && ready && (
             <ContentStack>
-              {outOfScope && !task && <Text as="p" color="secondary">{t("controls-frameworks:outOfScopeNoFix")}</Text>}
+              {outOfScope && !task && <Text as="p" color="secondary">{t(isScopeDecision(check) ? "controls-frameworks:outOfScopeNoFix" : "controls-frameworks:sourceLeftNoFix")}</Text>}
               <RemediationOwnerPanel
                 task={task}
                 access={access}

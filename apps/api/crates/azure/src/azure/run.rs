@@ -1,7 +1,7 @@
 //! One run: get a short-lived token, read each configured subscription and record one check
 //! per test and subscription, then record the run and connection health.
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgPool};
 
 use super::{
@@ -13,10 +13,13 @@ use super::{
     schedule::{self, Claim, Renewal},
     source::{Arm, Fetch, SourceError},
 };
-use crate::connector_contract::{
-    CheckResult, CoverageReason, Provider,
-    health::{self, HealthChange, HealthState},
-    store,
+use crate::{
+    checks,
+    connector_contract::{
+        CheckResult, CoverageReason, Provider,
+        health::{self, HealthChange, HealthState},
+        store,
+    },
 };
 
 /// How the run ended, for the run record and health.
@@ -389,17 +392,26 @@ async fn finish(
     run_id: i64,
     summary: &Summary,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query(
+    let started_at = sqlx::query_scalar::<_, DateTime<Utc>>(
         "UPDATE azure_runs SET finished_at = statement_timestamp(), subscriptions = $3, complete = $4
-         WHERE workspace_id = $1 AND id = $2",
+         WHERE workspace_id = $1 AND id = $2
+         RETURNING started_at",
     )
     .bind(&config.workspace)
     .bind(run_id)
     .bind(i32::try_from(summary.subscriptions).unwrap_or(i32::MAX))
     .bind(summary.complete())
-    .execute(&mut *tx)
+    .fetch_one(&mut *tx)
     .await?;
     if !summary.disconnected {
+        checks::note_run_targets(
+            &mut *tx,
+            &config.workspace,
+            Provider::Azure,
+            &config.subscriptions,
+            started_at,
+        )
+        .await?;
         health::record_change(
             &mut *tx,
             &config.workspace,

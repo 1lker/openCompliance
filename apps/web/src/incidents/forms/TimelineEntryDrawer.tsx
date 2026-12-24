@@ -39,6 +39,7 @@ import {
   DateTimeField,
   type UtcDateTimeDraft,
 } from "../../ui/DateTimeField";
+import { timelineText } from "../timelineText";
 
 type CorrectionCandidate = Pick<IncidentTimelineEntry, "id" | "summary" | "occurredAt">;
 
@@ -166,7 +167,7 @@ export function TimelineEntryDrawer({
   const correctionOptions = useMemo(
     () => visibleCorrectionEntries.map((entry) => ({
       value: entry.id,
-      label: entry.summary,
+      label: timelineText(entry.summary),
       description: formatDateTime(entry.occurredAt),
     })),
     [visibleCorrectionEntries],

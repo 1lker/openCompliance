@@ -1,6 +1,8 @@
 //! Persist the right to retry, never a usable link. SMTP runs with no transaction open.
 use std::time::Duration;
 
+use open_compliance_core::account_mail;
+
 use super::{
     AppError, AppState, Mailer, PgConnection, PlatformInvitation, access, db, store, unavailable,
 };
@@ -39,14 +41,23 @@ impl Delivery {
 
     pub(super) async fn send(self, state: &AppState, mailer: &Mailer) -> Result<(), AppError> {
         let id = &self.invitation.id;
-        let body = format!(
-            "Use this one-time link to sign in to your workspace.\n\n{}\n\nWorkspace ID: {id}",
-            self.invitation.invitation_link
+        // The administrator has not signed in yet, so the workspace's language is theirs.
+        let language: String =
+            sqlx::query_scalar("SELECT default_language FROM workspaces WHERE id=$1")
+                .bind(id)
+                .fetch_one(&state.pool)
+                .await
+                .map_err(db)?;
+        let words = account_mail::words(&language);
+        let body = account_mail::fill(
+            &words.workspace_body,
+            &[("link", &self.invitation.invitation_link), ("id", id)],
         );
         mailer
             .send(
                 &self.recipient,
-                "Your Open Compliance invitation".into(),
+                account_mail::language(&language),
+                words.workspace_subject.clone(),
                 body,
                 None,
             )
@@ -66,6 +77,13 @@ impl Delivery {
 
 async fn retry(state: &AppState, workspace: &str) -> Result<Option<Delivery>, AppError> {
     let mut tx = state.pool.begin().await.map_err(db)?;
+    // A copy still holds the invitations of the installation it was copied from.
+    if open_compliance_core::installation_identity::is_paused_held(&mut tx)
+        .await
+        .map_err(db)?
+    {
+        return Ok(None);
+    }
     access::require_current_sign_in(&mut tx, &state.access).await?;
     let Some((id, member, recipient, digest)) =
         sqlx::query_as::<_, (String, String, String, Vec<u8>)>(

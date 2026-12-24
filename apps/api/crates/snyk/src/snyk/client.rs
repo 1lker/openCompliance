@@ -16,8 +16,9 @@
 use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::{DateTime, Utc};
+use open_compliance_connectors::http_support::deserialize_optional_timestamp;
 use reqwest::{Client, StatusCode, header};
-use serde::{Deserialize, Deserializer, de};
+use serde::Deserialize;
 use tokio::time::Instant;
 #[cfg(any(test, feature = "test-support"))]
 use url::Host;
@@ -141,27 +142,6 @@ fn extract_next_link(links: Option<JsonApiLinks>) -> Result<Option<String>, Next
         },
         _ => Err(NextLinkError::Invalid),
     }
-}
-
-/// Deserializes an optional RFC 3339 timestamp, treating absent, `null`, and blank strings as
-/// `None` and rejecting invalid strings or unexpected JSON types cleanly.
-fn deserialize_optional_timestamp<'de, D>(
-    deserializer: D,
-) -> Result<Option<DateTime<Utc>>, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    let raw = Option::<String>::deserialize(deserializer)?;
-    let Some(text) = raw else {
-        return Ok(None);
-    };
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
-        return Ok(None);
-    }
-    DateTime::parse_from_rfc3339(trimmed)
-        .map(|dt| Some(dt.with_timezone(&Utc)))
-        .map_err(de::Error::custom)
 }
 
 fn trimmed(value: Option<String>) -> Option<String> {
@@ -729,20 +709,6 @@ impl SnykClient {
             backoff_unit: BACKOFF_UNIT,
             max_response_body_bytes: MAX_RESPONSE_BODY_BYTES,
         })
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn with_page_limit(mut self, page_limit: usize) -> Self {
-        assert!(page_limit > 0 && page_limit <= MAX_PAGE_LIMIT);
-        self.page_limit = page_limit;
-        self
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn with_max_pages(mut self, max_pages: usize) -> Self {
-        assert!(max_pages > 0);
-        self.max_pages = max_pages;
-        self
     }
 
     #[cfg(any(test, feature = "test-support"))]

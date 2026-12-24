@@ -151,6 +151,7 @@ function decodeSignals(value: unknown): DomainSignals {
     readAt: value.readAt,
     website: websiteFindings(value.website),
     breaches: breachNotices(value.breaches),
+    ...(isNonNegativeSafeInteger(value.breachesUnreadable) ? { breachesUnreadable: value.breachesUnreadable } : {}),
     ...(isTimestamp(value.breachesReadAt) ? { breachesReadAt: value.breachesReadAt } : {}),
     email: { state: value.email.state, checks },
     tls: {
@@ -189,6 +190,8 @@ export function decodeVendorPublicSignals(value: unknown): VendorPublicSignals {
       || !isRecord(domain.addedBy)
       || !isNullableTimestamp(domain.nextReadAt)
       || !isNullableTimestamp(domain.comparedSince)
+      || typeof domain.securityTxtNotCompared !== "boolean"
+      || !isStringArray(domain.pagesUnread)
     ) {
       throw new ApiError(500);
     }
@@ -198,6 +201,8 @@ export function decodeVendorPublicSignals(value: unknown): VendorPublicSignals {
       addedBy: person(domain.addedBy),
       nextReadAt: domain.nextReadAt,
       comparedSince: domain.comparedSince,
+      securityTxtNotCompared: domain.securityTxtNotCompared,
+      pagesUnread: domain.pagesUnread,
       signals: domain.signals === null ? null : decodeSignals(domain.signals),
     };
   });

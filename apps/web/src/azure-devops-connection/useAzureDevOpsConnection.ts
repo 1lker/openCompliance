@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
+import { testCatalogKey } from "../test-catalog/queries";
 import { changeSetting, type SettingChange, type TestSetting } from "../test-catalog/settings";
 import type { TestRuleDetail } from "../test-catalog/transport";
 import {
@@ -120,6 +121,8 @@ export function useAzureDevOpsConnection(access: WorkspaceAccess) {
         },
       );
       refreshConnection();
+      // Taking a repository out of scope, or back in, changes which results count.
+      void queryClient.invalidateQueries({ queryKey: testCatalogKey(access), exact: true });
     },
   });
 

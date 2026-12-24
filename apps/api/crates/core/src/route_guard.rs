@@ -36,6 +36,7 @@ use crate::{
     access::{self, Member, Role},
     api_tokens::{self, Scope},
     capabilities::{self, Capability, PRESETS, Reach},
+    config::DueSoonWindow,
     trust_center_site::{
         PageRenderer, PageRequest, Source, Surface, TrustCenterSite, app_page_without_slash,
         is_public_page, requested_host,
@@ -149,6 +150,15 @@ impl Admits {
     /// SQL predicate: the `workspace_members` row `alias` is a member this admits, by the same
     /// matrix as [`Admits::admits`], for a query that asks who may hold or answer a record.
     pub fn member_sql(&self, alias: &str) -> String {
+        self.member_sql_with_grants(
+            alias,
+            &format!("custom_role_grants({alias}.workspace_id, {alias}.custom_role_id)"),
+        )
+    }
+
+    /// The same for a row `alias` that keeps a `role` and `presets` as they once were, with the SQL
+    /// expression `grants` for what its custom role granted then.
+    pub fn member_sql_with_grants(&self, alias: &str, grants: &str) -> String {
         let mut alternatives = Vec::new();
         // Derive the acceptable custom cells from the same matrix as the preset list.
         let holds = |capability: Capability, reach: Reach| {
@@ -173,7 +183,7 @@ impl Admits {
                 presets.join(",")
             )];
             for cell in cells {
-                clauses.push(format!("COALESCE(custom_role_grants({alias}.workspace_id, {alias}.custom_role_id) @> '{cell}'::jsonb, FALSE)"));
+                clauses.push(format!("COALESCE({grants} @> '{cell}'::jsonb, FALSE)"));
             }
             format!("({})", clauses.join(" OR "))
         };
@@ -578,7 +588,7 @@ async fn enforce(
 async fn guarded(
     requirement: Requirement,
     require_active_collection: bool,
-    request: Request,
+    mut request: Request,
     next: Next,
 ) -> Response {
     if refused_as_read_only(&request) {
@@ -600,8 +610,17 @@ async fn guarded(
     if matches!(requirement, Requirement::MembersOrPublicDemo(_)) && state.access.public_demo {
         return next.run(request).await;
     }
-    match access::admit(&state, request.headers(), admission).await {
-        Ok(()) => {
+    let server_window = request.extensions().get::<DueSoonWindow>().copied();
+    match access::admit(&state, request.headers(), admission, server_window).await {
+        Ok(window) => {
+            match window {
+                Some(window) => {
+                    request.extensions_mut().insert(window);
+                }
+                None => {
+                    request.extensions_mut().remove::<DueSoonWindow>();
+                }
+            }
             if require_active_collection {
                 match crate::installation_identity::is_paused(&state.pool).await {
                     Ok(true) => {
@@ -658,7 +677,7 @@ async fn enforce_token(scope: Scope, request: Request, next: Next) -> Response {
                     )
                 {
                     let recorded = async {
-                        let mut conn = state.pool.acquire().await?;
+                        let mut conn = crate::connection_wait::acquire(&state.pool).await?;
                         api_tokens::event(&mut conn, &token, "service_request_refused").await
                     }
                     .await;
@@ -736,6 +755,18 @@ pub struct Endpoint {
     refusal_answer: RefusalAnswer,
 }
 
+/// Puts the guard in front of `router`. Not generic, so the guard's closure is one type for every
+/// handler and the compiler generates the layer's code once instead of once per handler.
+fn behind_guard(
+    router: MethodRouter<AppState>,
+    requirement: Requirement,
+    require_active_collection: bool,
+) -> MethodRouter<AppState> {
+    router.layer(middleware::from_fn(move |request: Request, next: Next| {
+        enforce(requirement, require_active_collection, request, next)
+    }))
+}
+
 fn method<H, T>(
     method: Method,
     requirement: Requirement,
@@ -757,11 +788,11 @@ where
         .expect("Guarded routes use standard methods");
     let handler_name = std::any::type_name::<H>();
     Endpoint {
-        router: routing::on(filter, handler).layer(middleware::from_fn(
-            move |request: Request, next: Next| {
-                enforce(requirement, require_active_collection, request, next)
-            },
-        )),
+        router: behind_guard(
+            routing::on(filter, handler),
+            requirement,
+            require_active_collection,
+        ),
         methods: vec![(method, requirement, require_active_collection, handler_name)],
         refusal_answer: RefusalAnswer::Json,
     }

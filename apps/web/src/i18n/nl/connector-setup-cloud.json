@@ -1,16 +1,16 @@
 {
   "googleCloud": {
-    "openCloudShell": "Open Cloud Shell als Eigenaar (Owner) van het project.",
+    "openCloudShell": "Open Cloud Shell met machtigingen om API’s in te schakelen, aangepaste rollen, serviceaccounts en sleutels te maken en projecttoegang te verlenen. Blokkeert je organisatie sleutels, gebruik dan impersonatie aan de serverkant.",
     "openCloudShellLink": "Cloud Shell openen",
-    "runScript": "Vervang PROJECT_ID op de eerste regel en plak alles in Cloud Shell. Het zet de lees-API's aan, maakt het serviceaccount open-compliance-reader met 8 kijkersrollen en één aangepaste rol (alleen lezen, geen toegang tot gegevens) en downloadt de sleutel als key.json.",
-    "organization": "Voor alle projecten van een organisatie voer je in plaats daarvan het installatiescript uit met --organization.",
-    "connect": "Kies Connect Google Cloud, vul hetzelfde project-ID in, kies key.json en sla op. Verwijder daarna key.json van je computer."
+    "runScript": "Om een nieuw project te verbinden, vervang je PROJECT_ID op de eerste regel en plak je de opdrachten in Cloud Shell. Ze schakelen de basis-API’s in, maken een apart serviceaccount met een aangepaste alleen-lezenrol en downloaden key.json. Schakel in dat project de API’s in van de services die je controleert.",
+    "organization": "Gebruik voor een hele organisatie het installatiescript met --organization en --host-project. Bekijk eerst de rollen, want die zijn ruimer. Security Reviewer geeft ook toegang tot logvermeldingen.",
+    "connect": "Kies „Verbinding maken met Google Cloud”, vul het project- of organisatie-ID in, selecteer key.json en sla op. Wis daarna de kopieën op je computer en in Cloud Shell."
   },
   "oci": {
     "role": "Vraag een IAM-beheerder om een aparte gebruiker te maken in het Default-domein en die alleen aan OCReaders toe te voegen.",
     "policy": "Geef de groep op het hoogste niveau van de tenancy alleen deze leesrechten. De laatste regel geldt ook voor andere diensten met de bewerking GetConfiguration.",
     "key": "Kies bij de API-sleutels van de gebruiker Add API key, genereer een sleutelpaar, download de persoonlijke sleutel veilig en kies Add.",
-    "connect": "Kies OCI koppelen. Kopieer de tenancy- en gebruikers-OCID, regio en vingerafdruk uit het configuratievoorbeeld. Kies het privé-PEM-bestand en sla op.",
+    "connect": "Kies „Verbinding maken met OCI”. Kopieer de tenancy- en gebruikers-OCID, regio en vingerafdruk uit het configuratievoorbeeld. Kies het privé-PEM-bestand en sla op.",
     "scope": "Buckets worden alleen in de gekozen regio gecontroleerd. Stel in de testinstellingen in dagen de maximale sleutelleeftijd en de minimale Audit-bewaartermijn in."
   },
   "aws": {
@@ -18,76 +18,76 @@
     "openCloudShell": "Meld je met die gebruiker aan bij de AWS-console en open CloudShell.",
     "openCloudShellLink": "CloudShell openen",
     "runCommands": "Plak dit in CloudShell. Het maakt de IAM-gebruiker open-compliance-reader met het alleen-lezen beleid SecurityAudit van AWS en één leesrecht op hersteltaken, en toont de account-ID en een nieuwe toegangssleutel. Het stopt bij de eerste fout.",
-    "connect": "Kies Connect AWS. Vul de account-ID, de toegangssleutel-ID, de geheime toegangssleutel en de regio's die je gebruikt in, zoals eu-central-1,us-east-1. Laat de rolvelden leeg en sla op.",
+    "connect": "Kies „Verbinding maken met AWS”. Vul de account-ID, de toegangssleutel-ID, de geheime toegangssleutel en de regio’s die je gebruikt in, zoals eu-central-1,us-east-1. Laat de rolvelden leeg en sla op.",
     "role": "Om in plaats daarvan via een rol in een ander account te lezen, maak je de rol zoals de installatiehandleiding laat zien."
   },
   "azure": {
-    "access": "Je hebt Owner (of User Access Administrator) op de abonnementen nodig. Toestemming voor Microsoft Graph geeft een globale beheerder of beheerder van bevoorrechte rollen.",
+    "access": "Gebruik één tenant. Je hebt machtigingen nodig om apps te registreren en in elk abonnement rollen toe te wijzen (bijvoorbeeld Role Based Access Control Administrator). Een Global Administrator kan in de CLI toestemming geven voor Graph. Een Privileged Role Administrator kan dat in het Microsoft Entra-beheercentrum doen.",
     "openCloudShell": "Open Azure Cloud Shell en kies Bash.",
     "openCloudShellLink": "Cloud Shell openen",
-    "runCommands": "Vervang SUBSCRIPTION_ID op de tweede regel (meerdere ID's met komma's; az account list -o table toont ze) en plak dan alles. Het maakt de app-registratie open-compliance-read-only met Reader op elk abonnement en de alleen-lezen Graph-machtiging User.Read.All, toont de tenant-ID en client-ID en schrijft een nieuw clientgeheim naar het bestand open-compliance-azure-client-secret.",
-    "connect": "Kies Connect Azure. Kopieer de tenant-ID en client-ID uit de uitvoer en het geheim met cat open-compliance-azure-client-secret, vul dezelfde abonnements-ID's in en sla op. Verwijder daarna het bestand."
+    "runCommands": "Vervang SUBSCRIPTION_ID op de tweede regel (meerdere ID’s met komma’s; az account list -o table toont ze) en plak dan alles. Het maakt de app-registratie open-compliance-read-only met Reader op elk abonnement en de alleen-lezen Graph-machtiging User.Read.All, toont de tenant-ID en client-ID en schrijft een nieuw clientgeheim naar het bestand open-compliance-azure-client-secret.",
+    "connect": "Kies „Verbinding maken met Azure”. Kopieer de tenant-ID en client-ID uit de uitvoer en het geheim met cat open-compliance-azure-client-secret, vul dezelfde abonnements-ID’s in en sla op. Wis daarna het bestand."
   },
   "cloudflare": {
-    "access": "Voor een account-API-token heb je de rol Super Administrator op het Cloudflare-account nodig.",
-    "createToken": "Open in het Cloudflare-dashboard Manage account > Account API tokens > Create token > Start from scratch.",
+    "access": "Gebruik een Super Administrator-account of een lid met API Token Provisioning. Je kunt alleen machtigingen geven die je zelf hebt.",
+    "createToken": "Selecteer in het Cloudflare-dashboard je account en ga naar Manage account > Settings > Account settings > Access management > Account API tokens. Kies Create token en daarna onder Permission policies Start from scratch.",
     "openDashboard": "Cloudflare-dashboard openen",
-    "permissions": "Voeg twee beleidsregels toe: Entire Account met Account Settings: Read, en All Domains met Zone: Read, Zone Settings: Read en Zone WAF Rules: Read. Stel een vervaldatum in en maak het token.",
+    "permissions": "Selecteer bij Entire Account Account Settings: Read. Voeg Account WAF: Read alleen toe voor de WAF-controle op accountniveau van Enterprise. Kies Add policy > All Domains en selecteer Zone: Read, Zone Settings: Read en Zone WAF Rules: Read. Stel een vervaldatum in, kies Review token > Create token en kopieer het token. Je ziet het maar één keer.",
     "accountId": "Kopieer de account-ID: druk op Ctrl+K (Cmd+K op een Mac) en kies Copy account ID.",
-    "connect": "Kies Connect Cloudflare, vul de account-ID en het token in en sla op."
+    "connect": "Kies „Verbinding maken met Cloudflare”, vul de account-ID en het token in en sla op."
   },
   "digitalocean": {
-    "createToken": "Schakel in DigitalOcean naar het team dat gelezen wordt en open API > Tokens > Generate New Token.",
+    "createToken": "Schakel in DigitalOcean over naar het team dat je wilt lezen. Open Account > API. Kies op het tabblad Tokens onder Personal access tokens Generate New Token.",
     "openTokens": "API-tokens openen",
-    "scopes": "Stel een vervaldatum in, kies Custom Scopes en vink alleen deze leesscopes aan. Kies nooit Read Only of secret:read: die kunnen geheime waarden lezen.",
-    "connect": "Kies Connect DigitalOcean, plak het token (dop_v1_…) en sla op. Kies daarna op deze pagina nog een keer Connect DigitalOcean."
+    "scopes": "Geef het token een naam en stel de vervaldatum in. Kies Custom Scopes. Welke scopes beschikbaar zijn, hangt af van je rol in het team. Kies alleen de leesscopes hieronder. Sla insights:read of microvm:read over als die niet beschikbaar zijn. Vermijd Read Only en secret:read, want die kunnen geheime waarden tonen.",
+    "connect": "Selecteer Generate Token en kopieer het token (dop_v1_…) zolang het zichtbaar is. Kies „Verbinding maken met DigitalOcean”, plak het token en sla op. Kies daarna op deze pagina nog een keer „Verbinding maken met DigitalOcean”."
   },
   "render": {
-    "createKey": "Open in het Render Dashboard Account Settings > API Keys > Create API Key en kies je werkruimte.",
+    "createKey": "Ga in het Render Dashboard naar Account Settings > API Keys > Create API key. Geef de sleutel een naam en selecteer je workspace.",
     "openApiKeys": "API-sleutels openen",
     "permissions": "Kies Clear all en geef daarna alleen deze rijen Read. Kies nooit de voorinstelling Read only: die kan geheimen lezen.",
-    "plan": "De rij Audit logs vraagt een Admin op een Pro-, Scale- of Enterprise-werkruimte. Laat hem op Hobby weg.",
-    "auditLog": "Optioneel, op Scale of Enterprise: een Org Owner maakt een auditlogsleutel onder Organization Settings > Audit Logs > Audit Log API Keys.",
-    "connect": "Kies Connect Render, plak de API-sleutel (en met een auditlogsleutel ook de organisatie-ID) en sla op. Kies daarna op deze pagina nog een keer Connect Render en de werkruimte."
+    "plan": "Alleen een Admin van een Pro-, Scale- of Enterprise-workspace moet Audit logs selecteren. Sla dit over bij Hobby. Selecteer Generate API key en kopieer de sleutel meteen. Render toont hem maar één keer volledig.",
+    "auditLog": "Optioneel bij Scale of Enterprise. Een Org Owner kan in het workspacemenu de organisatie selecteren en daarna Settings > Audit Logs > Audit Log API Keys > Create API key openen. Kopieer deze aparte sleutel meteen.",
+    "connect": "Kies „Verbinding maken met Render”, plak de API-sleutel (en met een auditlogsleutel ook de organisatie-ID) en sla op. Kies daarna op deze pagina nog een keer „Verbinding maken met Render” en de werkruimte."
   },
   "vercel": {
     "teamId": "Open in Vercel de Settings > General van het team en kopieer Team ID (team_…).",
     "member": "Voeg onder Settings > Members een apart lid toe met de rol Viewer (Pro Viewer op Pro) en aanmelding in twee stappen.",
     "createToken": "Maak, aangemeld als dat lid, onder Account Settings > Tokens een token voor je team met een vervaldatum. Kies bij Scope het team en All Projects, niet één project: een projecttoken kan geen leden, certificaten of teaminstellingen lezen.",
     "openTokens": "Tokens openen",
-    "connect": "Kies Connect Vercel, vul de team-ID en het token in en sla op."
+    "connect": "Kies „Verbinding maken met Vercel”, vul de team-ID en het token in en sla op."
   },
   "netlify": {
     "teamSlug": "Kopieer de teamslug: het deel na /teams/ in het Netlify-adres van je team.",
-    "access": "Gebruik een apart Netlify-account met de rol Owner in het team (een Developer krijgt minder controles).",
-    "createToken": "Maak, aangemeld met dat account, een persoonlijk toegangstoken met een vervaldatum. Netlify heeft geen alleen-lezen token; Open Compliance leest alleen.",
+    "access": "Gebruik voor alle controles een apart Team Owner-account. Developers hebben beperkte toegang. Voor de auditlogboeken van het team is Pro of Enterprise nodig. Vereist je team SSO, meld je dan eerst via SSO aan.",
+    "createToken": "Kies onder Applications > Personal access tokens New access token en vul een naam in. Het token krijgt jouw machtigingen. Open Compliance leest alleen.",
     "openTokens": "Toegangstokens openen",
-    "saml": "Gebruikt het team SAML single sign-on, vink dan op het tokenformulier ook Allow access to my SAML-based Netlify team aan. Kopieer het token (nfp_…).",
-    "connect": "Kies Connect Netlify, vul de teamslug en het token in en sla op."
+    "saml": "Selecteer voor SAML-teams Allow access to my SAML-based Netlify team. Stel een Expiration date in, selecteer Generate token en kopieer het token (nfp_…) voordat je de pagina verlaat.",
+    "connect": "Kies „Verbinding maken met Netlify”, vul de teamslug en het token in en sla op."
   },
   "supabase": {
-    "access": "Het token werkt met je eigen Supabase-rol. Gebruik op Team- en Enterprise-abonnementen een apart lid met de rol Read-Only.",
+    "access": "Gebruik een account dat de organisatie en al haar projecten kan lezen. Een token met beperkte scopes kan je toegang niet uitbreiden.",
     "orgSlug": "Open je organisatie in Supabase en kopieer de slug: het deel na /org/ in het adres.",
     "openDashboard": "Supabase-dashboard openen",
-    "createToken": "Genereer onder Account Settings > Access Tokens een nieuw token voor die organisatie, met een vervaldatum.",
+    "createToken": "Maak onder Access Tokens een token met beperkte scopes voor deze organisatie en al haar projecten. Stel een vervaldatum in.",
     "openTokens": "Toegangstokens openen",
-    "permissions": "Geef alleen deze machtigingen Read only. Geef nooit Read and write of een machtiging op geheimen.",
-    "connect": "Kies Connect Supabase, vul de slug en het token (sbp_…) in en sla op."
+    "permissions": "Begin met de voorinstelling No access. De voorinstelling Read-only bevat ook geheimen. Zet alleen deze negen machtigingen op Read only. Laat Project settings, Logs en alle machtigingen voor geheimen en schrijven uit.",
+    "connect": "Kies „Verbinding maken met Supabase”, vul de slug en het token met beperkte scopes (sbp_fc…) in en sla op."
   },
   "mongodbAtlas": {
     "access": "Je hebt de rol Organization Owner in MongoDB Atlas nodig.",
-    "orgId": "Open in Atlas Organization Settings en kopieer de organisatie-ID van 24 tekens.",
+    "orgId": "Selecteer je organisatie in Atlas. Open Organization Settings > General Settings en kopieer de organisatie-ID van 24 tekens.",
     "openAtlas": "Atlas openen",
-    "serviceAccount": "Maak onder Identity & Access > Applications > Add new > Service Account open-compliance-read-only met alleen Organization Read Only. Kopieer de client-ID en het geheim: Atlas toont het geheim één keer.",
+    "serviceAccount": "Vul onder Identity & Access > Applications > Add new > Service Account open-compliance-read-only en een beschrijving in. Stel Client Secret Expiration in. Selecteer onder Organization Permissions alleen Organization Read Only en klik op Create. Kopieer de client-ID en het geheim. Atlas toont het geheim maar één keer.",
     "accessList": "Vereist je organisatie een IP-toegangslijst voor de Admin API, voeg dan het uitgaande IP-adres van deze server toe aan het serviceaccount.",
-    "connect": "Kies Connect MongoDB Atlas, vul de drie waarden in en sla op. Kies daarna op deze pagina nog een keer Connect MongoDB Atlas."
+    "connect": "Kies „Verbinding maken met MongoDB Atlas”, vul de drie waarden in en sla op. Kies daarna op deze pagina nog een keer „Verbinding maken met MongoDB Atlas”."
   },
   "snowflake": {
     "keyPair": "Maak op je computer een sleutelpaar. De laatste regel toont de openbare sleutel op één regel.",
     "access": "Meld je bij Snowsight aan met een gebruiker met de rol ACCOUNTADMIN.",
     "openSnowsight": "Snowsight openen",
-    "runSql": "Voer deze SQL uit. Vervang COMPUTE_WH door je warehouse en PUBLIC_KEY door de getoonde openbare sleutel. Opnieuw uitvoeren zet de nieuwe sleutel.",
-    "account": "Kopieer de account identifier, zoals myorg-myaccount, via je accountmenu > Account > View account details.",
-    "connect": "Kies Connect Snowflake. Vul de account identifier, gebruiker OPEN_COMPLIANCE_SVC, rol OPEN_COMPLIANCE_READER en het warehouse in, kies open-compliance-snowflake.p8 als privésleutel en sla op. Verwijder daarna beide sleutelbestanden."
+    "runSql": "Voer deze SQL uit met je eigen warehouse in plaats van COMPUTE_WH en de getoonde publieke sleutel in plaats van PUBLIC_KEY. Voer je de SQL opnieuw uit, dan wordt de nieuwe sleutel ingesteld. SECURITY_VIEWER dekt de drie weergaven. Open Compliance controleert ook het lidmaatschap van GOVERNANCE_VIEWER en OBJECT_VIEWER.",
+    "account": "Open in Snowsight de accountkiezer en kies View account details. Kopieer de account-ID, bijvoorbeeld myorg-myaccount.",
+    "connect": "Kies „Verbinding maken met Snowflake”. Vul de account-ID, gebruiker OPEN_COMPLIANCE_SVC, rol OPEN_COMPLIANCE_READER en het warehouse in, kies open-compliance-snowflake.p8 als privésleutel en sla op. Wis daarna beide sleutelbestanden."
   }
 }

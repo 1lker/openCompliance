@@ -14,7 +14,7 @@ use super::{
 use crate::{
     connector_contract::{
         Provider,
-        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
     },
     connector_inventory, test_settings,
 };
@@ -73,13 +73,7 @@ pub async fn run(
     }
     .await;
     if recorded.is_err() {
-        let released = match pool.acquire().await {
-            Ok(mut connection) => release(&mut connection, claim).await,
-            Err(error) => Err(error),
-        };
-        if released.is_err() {
-            tracing::error!("Kandji (Iru) run lease could not be released");
-        }
+        release_unrecorded(pool, Provider::Kandji, &claim.workspace, claim.fence).await;
     }
     recorded
 }

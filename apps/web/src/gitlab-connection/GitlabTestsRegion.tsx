@@ -1,4 +1,5 @@
 import { connectorCount } from "../connectors/connectorText";
+import { isUnreadTarget } from "../test-catalog/display";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { type Coverage } from "../ui/status/CoverageText";
@@ -88,7 +89,14 @@ export function buildGitlabTestRows(
     // A result that no longer counts, such as one of a project taken out of scope, says nothing about the test.
     const counted = entry?.scopes.filter((scope) => !scope.lapsed) ?? [];
     const lapsed = new Set(entry?.scopes.filter((scope) => scope.lapsed).map((scope) => scope.checkId));
-    const runChecks = latestRun?.checks.filter((check) => check.ruleId === ruleId && !lapsed.has(check.checkId)) ?? [];
+    const ruleChecks = latestRun?.checks.filter((check) => check.ruleId === ruleId) ?? [];
+    // A run can record several merge request windows of one project, and the catalogue names only the newest: once
+    // that one lapsed, none of the project's others counts either.
+    const standing = new Set(counted.map((scope) => scope.targetId));
+    const lapsedProjects = new Set(ruleChecks
+      .filter((check) => lapsed.has(check.checkId) && !standing.has(String(check.projectId)))
+      .map((check) => check.projectId));
+    const runChecks = ruleChecks.filter((check) => !lapsed.has(check.checkId) && !lapsedProjects.has(check.projectId));
     const newestScope = latestScope(entry);
     const runTime = latestRun ? timestampMs(latestRun.finishedAt) : Number.NEGATIVE_INFINITY;
     const scopeTime = newestScope ? timestampMs(newestScope.checkedAt) : Number.NEGATIVE_INFINITY;
@@ -111,7 +119,7 @@ export function buildGitlabTestRows(
 
     if (entry && entry.scopes.length > 0 && newestScope) {
       const lead = primaryScope(counted) ?? newestScope;
-      const reasons = [...new Set(counted.flatMap((scope) => scope.coverageReasons))];
+      const reasons = [...new Set(counted.filter((scope) => !isUnreadTarget(scope)).flatMap((scope) => scope.coverageReasons))];
       const unsetSettings = [...new Set(counted.flatMap((scope) => scope.unsetSettings ?? []))];
       return {
         ruleId,
@@ -122,9 +130,9 @@ export function buildGitlabTestRows(
         coverage: worstCoverage(counted.map((scope) => COVERAGE_KINDS[scope.coverage])),
         coverageReasons: reasons,
         unsetSettings,
-        checkedAt: newestScope.checkedAt,
+        checkedAt: entry.scopes.filter((scope) => !isUnreadTarget(scope)).map((scope) => scope.checkedAt).sort().at(-1) ?? null,
         checkId: lead.checkId,
-        projectCount: counted.length,
+        projectCount: counted.filter((scope) => !isUnreadTarget(scope)).length,
       };
     }
 

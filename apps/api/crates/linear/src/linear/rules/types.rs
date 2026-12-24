@@ -909,13 +909,6 @@ impl From<TicketingOverflow> for ReplayError {
     }
 }
 
-/// Derives connection health from one Linear run. HTTP 401 / `AUTHENTICATION_ERROR`, organization
-/// mismatch, and unreadable or rejected tokens always record `HealthState::Revoked` with
-/// `reason: None` — never `MissingPermission`.
-pub fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
-    run_health_all(inputs, None, failure)
-}
-
 /// Derives connection health across both the change-approval and access-request-approval inputs
 /// collected during one Linear run. Configuring only one check while leaving the other unset still
 /// reaches `HealthState::Verified` when the configured check queried cleanly.

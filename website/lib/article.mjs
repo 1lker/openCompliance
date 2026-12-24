@@ -1,6 +1,6 @@
 import { site } from "../site.config.mjs";
 import { detail, faq, icon, markup, raw } from "./html.mjs";
-import { absolute, breadcrumbSchema, ctaBand } from "./layout.mjs";
+import { absolute, breadcrumbSchema, ctaBand, faqSchema, organization } from "./layout.mjs";
 
 const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 function longDate(iso) {
@@ -31,7 +31,6 @@ export function guide(spec) {
   const body = markup`
 <div class="wrap article-head">
   <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span><a href="/frameworks">Frameworks</a><span aria-hidden="true">/</span><span aria-current="page">${eyebrow}</span></nav>
-  <p class="eyebrow">${eyebrow}</p>
   <h1>${raw(h1)}</h1>
   <p class="lead">${raw(lead)}</p>
   <p class="byline">Last reviewed <time datetime="${updated}">${longDate(updated)}</time> · <a href="${site.repo}/edit/main/website/pages/${file}">Suggest an edit</a></p>
@@ -82,7 +81,7 @@ ${ctaBand()}`;
         inLanguage: "en",
         image: `${site.url}/og.png`,
         author: { "@type": "Organization", name: "Open Compliance contributors", url: site.repo },
-        publisher: { "@type": "Organization", name: "Open Compliance", url: site.url, logo: { "@type": "ImageObject", url: `${site.url}/apple-touch-icon.png` } },
+        publisher: organization,
         about: eyebrow,
       },
       breadcrumbSchema([
@@ -90,6 +89,7 @@ ${ctaBand()}`;
         ["Frameworks", "/frameworks"],
         [eyebrow, path],
       ]),
+      ...(questions ? [faqSchema(questions)] : []),
     ],
   };
 }

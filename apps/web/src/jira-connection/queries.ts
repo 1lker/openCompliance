@@ -4,11 +4,12 @@ import { sessionScopeKey } from "../shared/access";
 import { readCatalog } from "../test-catalog/transport";
 import { loadJiraConnection } from "./transport";
 import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
+import { testCatalogKey } from "../test-catalog/queries";
 
 /** Query keys of the Jira Cloud connection, scoped to the signed-in session. */
 export const jiraConnectionKeys = {
   connection: (access: WorkspaceAccess) => ["jira-connection", ...sessionScopeKey(access)] as const,
-  tests: (access: WorkspaceAccess) => ["jira-tests", ...sessionScopeKey(access)] as const,
+  tests: testCatalogKey,
 };
 
 /** The Jira Cloud connection, polled while a run holds the schedule lease so results appear when it ends. */

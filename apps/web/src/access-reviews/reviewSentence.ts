@@ -1,22 +1,45 @@
 import { i18n } from "../i18n";
 import { translate } from "../i18n/accessReviews";
-import { formatCount } from "../ui/format";
+import { formatCount, formatDate } from "../ui/format";
 import { personFact } from "../ui/Person";
 import { listText, systemName } from "./accountText";
 import type { AccessReviewDetail } from "./transport";
 
 /** The most people a sentence names; more are counted. */
 const NAMED_PEOPLE = 3;
+/** The most accounts a sentence names; more are counted. */
+const NAMED_ACCOUNTS = 3;
 
 const counted = (key: string, count: number, values?: Record<string, string>) =>
   translate(key, { count, formattedCount: formatCount(count), ...values });
 
+/** The program managers who could have signed instead of somebody who took part, but lost the role meanwhile. */
+export function formerManagersText({ formerManagers }: AccessReviewDetail): string | null {
+  if (formerManagers.length === 0) return null;
+  return translate("formerManagers", {
+    people: listText(formerManagers.map(({ person, endedAt }) =>
+      translate("formerManager", { person: personFact(person), date: formatDate(endedAt) }))),
+  });
+}
+
+/** Why nobody can sign yet: the accounts that somebody else has to decide too, and who decided them. */
+export function otherDecisionText({ accounts }: AccessReviewDetail): string {
+  const again = accounts.filter((account) => account.decideAgain);
+  const people = listText([...new Map(again.flatMap(({ decidedBy }) => (decidedBy ? [[decidedBy.id, personFact(decidedBy)] as const] : []))).values()]);
+  // One of the accounts is enough when one person decided every account.
+  if (again.length === 0 || again.some((account) => account.isMember || account.serviceAccount || account.decision === "revoke")) return translate("soleDecider");
+  return again.length > NAMED_ACCOUNTS ? counted("decideAgainMany", again.length, { people })
+    : translate("decideAgain", { people, accounts: listText(again.map((account) => account.displayName ?? account.account)) });
+}
+
 /**
  * What a signed-off review came to, in one or two sentences drawn from the accounts the reader may see: who decided,
  * how many accounts, where, and what happened to their access. It counts only those accounts, says when they are not
- * the whole list, and says so when the record does not name who decided.
+ * the whole list, and says so when the record does not name who decided. `note` names a signer who also took part, because
+ * a reader takes the sign-off for independent otherwise.
  */
-export function reviewSentence({ accounts, allAccounts }: AccessReviewDetail): { lead: string; rest?: string } {
+export function reviewSentence(detail: AccessReviewDetail): { lead: string; rest?: string; note?: string } {
+  const { review, accounts, allAccounts } = detail;
   const part = allAccounts ? null : translate("sentencePart");
   if (accounts.length === 0) return { lead: translate("sentenceNoAccounts") };
   const systems = [...new Set(accounts.flatMap((row) => row.provider ?? []))].map(systemName);
@@ -38,5 +61,14 @@ export function reviewSentence({ accounts, allAccounts }: AccessReviewDetail): {
   });
   // Some languages open a part with a small word ("bei 2 wurde…"), which starts the sentence when it comes first.
   const outcome = text.slice(0, 1).toLocaleUpperCase(i18n.language) + text.slice(1);
-  return { lead, rest: part ? `${outcome} ${part}` : outcome };
+  const note = [signerPart(), formerManagersText(detail)].filter(Boolean).join(" ");
+  return { lead, rest: [outcome, part].filter(Boolean).join(" "), ...(note && { note }) };
+
+  function signerPart(): string | null {
+    const signer = review.signedOffBy;
+    if (!review.signerTookPart || !signer) return null;
+    const decided = accounts.filter((row) => row.decidedBy?.id === signer.id).length;
+    return allAccounts && decided > 0 ? counted("sentenceSignerDecided", decided, { person: personFact(signer) })
+      : translate("sentenceSignerTookPart", { person: personFact(signer) });
+  }
 }

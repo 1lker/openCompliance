@@ -6,7 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { controlEventLabels, dueDateChanged } from "../activity/controlEventLabels";
-import { actionLabel } from "../activity/eventLabels";
+import { actionLabel, controlReviewOutcomeText } from "../activity/eventLabels";
 import { DEFAULT_ACTIVITY_FILTERS } from "../activity/filters";
 import { ActivityScopeError, listActivity, policyEventLabels, type ActivityEvent } from "../activity/transport";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -62,6 +62,8 @@ function ActionCell({ event }: { event: ActivityEvent }) {
     ? actionLabel(event)
     : eventLabels.get(event.kind)?.() ?? policyEventLabels.get(event.kind) ?? t("recordedActivity");
   const parts: string[] = [];
+  const outcome = controlReviewOutcomeText(event);
+  if (outcome !== null) parts.push(outcome);
   if (event.controlRevision !== null) parts.push(t("revisionNumber", { value: event.controlRevision }));
   if (event.policyTitle !== null) {
     parts.push(event.policyRevision !== null ? t("revisionOfItem", { value: event.policyTitle, second: event.policyRevision }) : event.policyTitle);

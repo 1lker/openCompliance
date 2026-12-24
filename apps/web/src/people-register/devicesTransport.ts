@@ -24,7 +24,6 @@ export type DevicesPage = {
 };
 export type MyDevices = { devices: PostureDevice[] };
 
-export const DEVICE_FILTERS = ["all", "attention", "not_reported", "meets", "unassigned"] as const satisfies readonly DeviceFilter[];
 const STANDINGS = ["meets", "attention", "not_reported"] as const satisfies readonly DeviceStanding[];
 type Platform = Schemas["DeviceRosterPlatform"];
 const PLATFORMS = ["macos", "windows", "linux", "ios", "ipados", "android", "chromeos", "other"] as const satisfies readonly Platform[];

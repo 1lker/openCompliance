@@ -18,11 +18,28 @@ pub mod portable;
 pub mod schedule;
 pub mod store;
 
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, Utc};
 use open_compliance_core::canonical_json::hex_lower;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
+
+/// One record per ID, ordered by ID. The last occurrence wins, so a record that a paged listing
+/// served twice counts once.
+pub fn latest_by_id<T>(items: &[T], id: impl Fn(&T) -> &str) -> Vec<&T> {
+    let mut latest = BTreeMap::new();
+    for item in items {
+        latest.insert(id(item), item);
+    }
+    latest.into_values().collect()
+}
+
+/// How many `items` match `predicate`, or `None` when the count does not fit the observation field.
+pub fn checked_count<T>(items: &[T], predicate: impl Fn(&T) -> bool) -> Option<u32> {
+    u32::try_from(items.iter().filter(|item| predicate(item)).count()).ok()
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -87,6 +104,59 @@ pub enum Provider {
 }
 
 impl Provider {
+    /// Whether every result this connector records names the one account it reads, or the provider
+    /// itself while no run could tell the account. A result on another target then says that the
+    /// connector reads another account now, and nothing reads the former one again.
+    pub(crate) fn reads_one_account(self) -> bool {
+        matches!(
+            self,
+            Self::GoogleWorkspace
+                | Self::Slack
+                | Self::Entra
+                | Self::Okta
+                | Self::Jumpcloud
+                | Self::Supabase
+                | Self::Vercel
+                | Self::Cloudflare
+                | Self::Netlify
+                | Self::Render
+                | Self::Digitalocean
+                | Self::MongodbAtlas
+                | Self::Intune
+                | Self::JamfPro
+                | Self::Kandji
+                | Self::CrowdstrikeFalcon
+                | Self::MicrosoftDefenderEndpoint
+                | Self::Datadog
+                | Self::Knowbe4
+                | Self::Onepassword
+                | Self::Pagerduty
+                | Self::Bamboohr
+                | Self::Jira
+                | Self::Linear
+                | Self::Snyk
+                | Self::Snowflake
+                | Self::TenableVm
+                | Self::QualysVmdr
+                | Self::Fleet
+                | Self::Personio
+                | Self::Auth0
+                | Self::Tailscale
+                | Self::Sentinelone
+                | Self::Oci
+                | Self::Anthropic
+                | Self::Openai
+                | Self::Clerk
+                | Self::Doppler
+                | Self::Kubernetes
+                | Self::Sentry
+                | Self::Posthog
+                | Self::Notion
+                | Self::Confluence
+                | Self::Zendesk
+        )
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Github => "github",
@@ -549,6 +619,9 @@ pub fn format_when(value: Option<DateTime<Utc>>, absent: &str) -> String {
 /// exception can only accept its whole rule and target.
 pub const FAILING_RESOURCES_MAX: usize = 100;
 
+/// The longest ID or name of a failing resource, in characters.
+const FAILING_RESOURCE_TEXT_MAX: usize = 256;
+
 /// One resource a failed run failed on (a bucket, a function, a user), named so an exception can
 /// accept that resource alone.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
@@ -568,9 +641,22 @@ impl FailingResource {
         }
     }
 
+    /// Named by what people call it, or by `fallback` (its ID at the source) when the source gave
+    /// no name a result can show.
+    pub fn named_or_id(id: impl Into<String>, name: Option<&str>, fallback: &str) -> Self {
+        let name = name
+            .map(str::trim)
+            .filter(|name| Self::fits(name) && !name.chars().any(char::is_control))
+            .unwrap_or(fallback);
+        Self::new(id, name)
+    }
+
+    fn fits(text: &str) -> bool {
+        !text.trim().is_empty() && text.chars().count() <= FAILING_RESOURCE_TEXT_MAX
+    }
+
     fn valid(&self) -> bool {
-        let fits = |text: &str| !text.trim().is_empty() && text.chars().count() <= 256;
-        fits(&self.id) && fits(&self.name)
+        Self::fits(&self.id) && Self::fits(&self.name)
     }
 }
 
@@ -796,6 +882,23 @@ impl CheckResult {
             _ => Vec::new(),
         };
         self
+    }
+
+    /// The same result with its failing resources, and a finding made from them, named by their ID
+    /// at the source, for a record too large to carry the readable names.
+    fn with_failing_resources_by_id(mut self) -> Self {
+        if self.finding == CheckFinding::resources(&self.failing_resources) {
+            self.finding = None;
+        }
+        let by_id = self
+            .failing_resources
+            .iter()
+            .map(|resource| {
+                let name = resource.id.split_once('/').map_or("", |(_, id)| id);
+                FailingResource::named_or_id(&resource.id, Some(name), &resource.id)
+            })
+            .collect();
+        self.with_failing_resources(Some(by_id))
     }
 
     pub fn failing_resources(&self) -> &[FailingResource] {

@@ -337,6 +337,7 @@ export async function getProwlerImportSettings(
   return {
     access: decodedAccess as ProwlerSettingsReply["access"],
     settings: decodeImportSettings(raw.settings, "settingsResponse.settings"),
+    documentStorageAvailable: asBoolean(raw.documentStorageAvailable, "settingsResponse.documentStorageAvailable"),
     supportedVersionRange: asString(raw.supportedVersionRange, "settingsResponse.supportedVersionRange"),
     supportedReleases: decodeSupportedReleases(raw.supportedReleases, "settingsResponse.supportedReleases"),
   };
@@ -361,6 +362,7 @@ export async function updateProwlerImportSettings(
   return {
     access: decodedAccess as ProwlerSettingsReply["access"],
     settings: decodeImportSettings(raw.settings, "updateSettingsResponse.settings"),
+    documentStorageAvailable: asBoolean(raw.documentStorageAvailable, "updateSettingsResponse.documentStorageAvailable"),
     supportedVersionRange: asString(raw.supportedVersionRange, "updateSettingsResponse.supportedVersionRange"),
     supportedReleases: decodeSupportedReleases(raw.supportedReleases, "updateSettingsResponse.supportedReleases"),
   };

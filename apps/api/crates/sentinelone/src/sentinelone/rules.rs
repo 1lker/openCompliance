@@ -11,12 +11,14 @@ use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use open_compliance_connectors::device_roster;
+
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         FailingResource, Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
-        format_when,
+        checked_count, format_when,
         portable::{self, Judge, Judged},
         rebuilt_coverage,
     },
@@ -47,13 +49,13 @@ pub const RULES: [RuleIdentity; 1] = [PROTECTION_RULE];
 pub const PROTECTION_CATALOG: CatalogRule = CatalogRule {
     rule: PROTECTION_RULE,
     resource_scope: "The installed agents of one SentinelOne Management Console that the service user's scope (account or site) can read, excluding decommissioned and uninstalled agents and the operator's excluded machine types.",
-    how_to_fix: "For every endpoint the check lists: set the threat mitigation mode of its policy to Protect, enable the agent again when it is disabled, and confirm the endpoint reports in. When evidence is insufficient, give the service user the Viewer role on the account or site, set the Last active window in this test's Settings section, and run the check again.",
+    how_to_fix: "For every endpoint the check lists: set the threat mitigation mode of its policy to Protect, enable the agent again when it is disabled, and confirm the endpoint reports in. Where a device's last contact is dated in the future, check the clock of the server that runs Open Compliance first, then the device's own clock, and let the device report again. When evidence is insufficient, give the service user the Viewer role on the account or site, set the Last active window in this test's Settings section, and run the check again.",
     versions: &[RuleVersion {
         version: PROTECTION_RULE_VERSION,
         checks: "Reads every agent from GET /web/api/v2.1/agents, page by page, and the operationalState, mitigationMode and lastActiveDate SentinelOne reports for each. Never calls passphrase, threat file, or other secret endpoints.",
         passes_when: "At least one agent is in scope, the agent listing completed, and every agent in scope was active within the operator's window, is not disabled, and runs in Protect mode.",
         fails_when: "Any agent in scope that was active within the operator's window is disabled or runs in Detect mode.",
-        insufficient_when: "The API token file is unreadable, the token was refused (401), the service user lacks the Viewer role (403), requests were rate limited or a page failed, the Last active window is unset, no agent is in scope, or an agent in scope was not active within the window or reports a state this check does not recognize.",
+        insufficient_when: "The API token file is unreadable, the token was refused (401), the service user lacks the Viewer role (403), requests were rate limited or a page failed, the Last active window is unset, no agent is in scope, or an agent in scope was not active within the window, has a last-active time in the future, or reports a state this check does not recognize.",
         ..RuleVersion::BASE
     }],
 };
@@ -471,6 +473,15 @@ fn standing(
             format!("Undecided: operator parameter {LAST_ACTIVE_WINDOW_PARAMETER} is not set."),
         );
     };
+    if agent
+        .last_active
+        .is_some_and(|contact| device_roster::is_future_contact(contact, inputs.observed_at))
+    {
+        return (
+            ProtectionStanding::Stale,
+            device_roster::FUTURE_CONTACT_REASON.to_owned(),
+        );
+    }
     let recent = agent
         .last_active
         .is_some_and(|active| inputs.observed_at - active <= Duration::days(i64::from(days)));
@@ -507,16 +518,6 @@ fn coverage(inputs: &Inputs) -> Coverage {
         coverage = coverage.and(!inputs.agents.is_empty(), coverage_reason(error));
     }
     coverage
-}
-
-fn checked_count<T>(items: &[T], predicate: impl Fn(&T) -> bool) -> Option<u32> {
-    let mut count = 0u32;
-    for item in items {
-        if predicate(item) {
-            count = count.checked_add(1)?;
-        }
-    }
-    Some(count)
 }
 
 pub(crate) fn source_error_reason(error: SourceError) -> String {
@@ -630,7 +631,7 @@ pub fn assess(inputs: &Inputs) -> ProtectionAssessment {
         (
             Outcome::InsufficientEvidence,
             format!(
-                "{undecided} of {in_scope} agents in scope are undecided (not active within the window, or no recognized state)."
+                "{undecided} of {in_scope} agents in scope are undecided (not active within the window, a last-active time in the future, or no recognized state)."
             ),
         )
     } else {
@@ -710,7 +711,8 @@ struct ProtectionJudged {
     /// Agents in scope with a last-active time that are disabled or only detect.
     failing: u32,
     newest_failing_active_at: Option<DateTime<Utc>>,
-    /// Agents that are undecided whatever the window: never active, or no recognized state.
+    /// Agents that are undecided whatever the window: never active, a last-active
+    /// time in the future, or no recognized state.
     undecided: u32,
 }
 
@@ -726,7 +728,10 @@ impl ProtectionJudged {
             if scope(agent, &judged.excluded_machine_types).is_err() {
                 continue;
             }
-            let Some(active) = agent.last_active else {
+            let Some(active) = agent
+                .last_active
+                .filter(|active| !device_roster::is_future_contact(*active, inputs.observed_at))
+            else {
                 judged.undecided = judged.undecided.checked_add(1)?;
                 continue;
             };
@@ -945,7 +950,7 @@ pub fn protection_result(
         .with_settings(settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())
     };
-    let result = fit_check(workspace, listed.len(), keeping);
+    let result = portable::fit_check(workspace, listed.len(), keeping);
     if result.outcome() != ContractOutcome::Failed
         || assessment.coverage != CoverageState::Complete
         || assessment.undecided != 0
@@ -965,27 +970,19 @@ pub fn protection_result(
                 && id
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)))
-            .then(|| FailingResource::new(format!("agent/{id}"), id))
+            .then(|| {
+                FailingResource::named_or_id(
+                    format!("agent/{id}"),
+                    agent
+                        .computer_name
+                        .as_deref()
+                        .or(agent.serial_number.as_deref()),
+                    id,
+                )
+            })
         })
         .collect();
     portable::without_unfit_resources(workspace, result.with_failing_resources(resources))
-}
-
-fn fit_check(workspace: &str, count: usize, keeping: impl Fn(usize) -> CheckResult) -> CheckResult {
-    let whole = keeping(count);
-    if count == 0 || portable::fits(workspace, &whole) {
-        return whole;
-    }
-    let (mut fitting, mut over) = (0, count);
-    while over - fitting > 1 {
-        let middle = fitting + (over - fitting) / 2;
-        if portable::fits(workspace, &keeping(middle)) {
-            fitting = middle;
-        } else {
-            over = middle;
-        }
-    }
-    keeping(fitting)
 }
 
 /// The stored receipt of one SentinelOne run: all observed inputs (no token) and the protection

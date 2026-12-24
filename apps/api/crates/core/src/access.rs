@@ -6,7 +6,8 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     capabilities::{self, Capability, Grant, Preset, Reach},
-    errors,
+    config::DueSoonWindow,
+    due_soon, errors,
     route_guard::{self, Admission},
 };
 use ended::AccessEndedRefusal;
@@ -228,6 +229,13 @@ impl Member {
     /// the whole workspace.
     pub fn contribution_scope(&self) -> Option<&str> {
         (self.reach(Capability::Contribution) != Some(Reach::Workspace))
+            .then_some(self.member_id.as_str())
+    }
+
+    /// The member's own ID when they do not manage the program: of its follow-ups and treatment plan
+    /// items they read and finish only the ones they own. `None` when they manage all of them.
+    pub fn program_work_scope(&self) -> Option<&str> {
+        (self.reach(Capability::ProgramManagement) != Some(Reach::Workspace))
             .then_some(self.member_id.as_str())
     }
 
@@ -494,12 +502,14 @@ fn undeclared() -> AppError {
 
 /// The check `route_guard` applies before a handler runs: private mode, the request origin of a
 /// write (an AI assistant's change has no browser and no origin), a current session under the
-/// sign-in policy, and the route's roles.
+/// sign-in policy, and the route's roles. Answers the due-soon window of the member's workspace,
+/// where `server_window` is the server's.
 pub(crate) async fn admit(
     state: &AppState,
     headers: &HeaderMap,
     admission: Admission,
-) -> Result<(), AppError> {
+    server_window: Option<DueSoonWindow>,
+) -> Result<Option<DueSoonWindow>, AppError> {
     state.access.require_private_mode()?;
     assistant::refuse_write(admission.write)?;
     if admission.write && !assistant::is_change() {
@@ -511,10 +521,12 @@ pub(crate) async fn admit(
     let member = session_member(&mut connection, &state.access, headers)
         .await?
         .ok_or_else(unauthorized)?;
-    if admission.record_refusal && member.workspace_id != DEMO_WORKSPACE {
-        return Ok(());
+    if !admission.record_refusal || member.workspace_id == DEMO_WORKSPACE {
+        admitted(&member, admission)?;
     }
-    admitted(&member, admission)
+    due_soon::window(&mut connection, &member.workspace_id, server_window)
+        .await
+        .map_err(errors::database_unavailable)
 }
 
 /// Resolve the tenant through the same live membership and sign-in checks as the API.

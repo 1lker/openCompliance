@@ -629,13 +629,14 @@ where
     Fut: std::future::Future<Output = ()>,
 {
     let base_url = std::env::var(MAIN_DATABASE).unwrap();
-    ScratchDatabase::run_with_max_connections(&base_url, "oc_do_pause", 6, |pool| async move {
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
-        body(pool).await;
-    })
+    ScratchDatabase::run_with_max_connections(
+        ScratchDatabase::migrated(&base_url, &open_compliance_migrations::MIGRATOR),
+        "oc_do_pause",
+        6,
+        |pool| async move {
+            body(pool).await;
+        },
+    )
     .await;
 }
 

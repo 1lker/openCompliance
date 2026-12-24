@@ -23,7 +23,8 @@ export default defineConfig({
   timeout: process.env.CI ? 60_000 : 30_000,
   // Times show in the viewer's zone (DESIGN.md, dates): the specs assert times as a viewer in UTC reads them, on any
   // machine. A test that checks another zone sets its own `timezoneId`.
-  use: { baseURL: externalOrigin ?? localOrigin, trace: "retain-on-failure", timezoneId: "UTC" },
+  // Recording a trace of every test costs up to a third of the run; run a failing test again with `--trace on`.
+  use: { baseURL: externalOrigin ?? localOrigin, trace: "off", timezoneId: "UTC" },
   // The specs assert exact network read counts. The Vite dev server runs every effect twice under
   // React Strict Mode, so serve the production build, as Compose does for the hosted checks.
   webServer: externalOrigin

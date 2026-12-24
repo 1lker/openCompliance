@@ -27,7 +27,7 @@ fn policies() -> String {
     "SELECT 'policy:' || request.id AS id,request.document_id AS parent_id,request.revision AS revision,
             NULL::text AS check_id,NULL::text AS evidence_revision_digest,request.title AS title,
             NULL::text AS detail,NULL::date AS due_on,
-            (request.requested_at AT TIME ZONE 'UTC')::date AS waiting_since,
+            request.requested_at AS waiting_since,
             request.member_id AS owner_member_id,TRUE AS owner_active,FALSE AS can_move_due_date
      FROM document_signature_requests request
      JOIN program_policies policy
@@ -48,7 +48,7 @@ fn requests() -> String {
     "SELECT 'request:' || request.id AS id,NULL::text AS parent_id,request.revision AS revision,
             NULL::text AS check_id,NULL::text AS evidence_revision_digest,request.title AS title,
             NULL::text AS detail,NULL::date AS due_on,
-            (request.requested_at AT TIME ZONE 'UTC')::date AS waiting_since,
+            request.requested_at AS waiting_since,
             signer.member_id AS owner_member_id,TRUE AS owner_active,FALSE AS can_move_due_date
      FROM signing_requests request
      JOIN signing_recipients signer

@@ -256,7 +256,21 @@ struct RawIncident {
     resolved_at: Option<DateTime<Utc>>,
     #[serde(default, deserialize_with = "null_as_empty_vec")]
     acknowledgements: Vec<RawAcknowledgement>,
+    #[serde(default)]
+    resolve_reason: Option<RawResolveReason>,
 }
+
+/// Why PagerDuty resolved an incident on its own; merging is the only documented reason.
+#[derive(Deserialize)]
+struct RawResolveReason {
+    #[serde(rename = "type", default)]
+    kind: Option<String>,
+    #[serde(default)]
+    incident: Option<RawReference>,
+}
+
+/// The `resolve_reason` type of an incident merged into another one.
+const MERGE_RESOLVE_REASON: &str = "merge_resolve_reason";
 
 #[derive(Deserialize)]
 struct LogEntriesPage {
@@ -499,12 +513,6 @@ impl PagerdutyClient {
             token_origin,
             backoff_unit: BACKOFF_UNIT,
         })
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn with_backoff_unit(mut self, unit: Duration) -> Self {
-        self.backoff_unit = unit;
-        self
     }
 
     /// Obtains an OAuth 2.0 bearer token for the specified scopes.
@@ -1149,6 +1157,13 @@ impl PagerdutyClient {
                                 .collect(),
                             log_acknowledged_at: None,
                             log_resolved_at: None,
+                            merged_into: raw
+                                .resolve_reason
+                                .filter(|reason| {
+                                    reason.kind.as_deref() == Some(MERGE_RESOLVE_REASON)
+                                })
+                                .and_then(|reason| reason.incident)
+                                .map(|target| target.id),
                         }
                     })
                     .collect();

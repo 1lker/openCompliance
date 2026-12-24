@@ -773,7 +773,11 @@ fn failing_resources(assessment: &Assessment) -> Option<Vec<FailingResource>> {
             if !super::collect::valid_okta_id(id) {
                 return None;
             }
-            resources.push(FailingResource::new(format!("okta-user/{id}"), id));
+            resources.push(FailingResource::named_or_id(
+                format!("okta-user/{id}"),
+                account.login.as_deref(),
+                id,
+            ));
         }
     }
     Some(resources)

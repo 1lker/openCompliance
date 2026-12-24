@@ -45,9 +45,11 @@ import { BREACH_SOURCE, BREACH_SOURCE_NAME } from "./constants";
 import type { Vendor } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 const failureMessages: Record<string, string> = {
   get vendor_domain_limit() { return translate("domainLimit", { number: formatInlineCount(MAX_SIGNAL_DOMAINS) }); },
+  get collection_paused() { return translate("collectionPaused"); },
   get vendor_ended() { return translate("endedSignals"); },
   get invalid_request() { return translate("domainExample"); },
 };
@@ -119,7 +121,7 @@ export function VendorSignals({ access, vendor, onAccessChange }: {
   const domains = data.domains;
   const full = domains.length >= MAX_SIGNAL_DOMAINS;
   const addButton = !ended && !full
-    ? <Button label={tVendor("addDomain")} variant={domains.length === 0 ? "primary" : "secondary"} onClick={() => setAdding(true)} />
+    ? <Button label={tVendor("addDomain")} variant="secondary" onClick={() => setAdding(true)} />
     : null;
   const actions = domains.length > 0 && !ended ? (
     <>
@@ -213,6 +215,7 @@ function AddDomainDrawer({ access, vendor, initial, onClose, onAdded, onAccessCh
     },
   });
   const fieldError = touched && value.trim() !== "" && !domain ? tVendor("domainExample") : undefined;
+  const { showMissing, missingStatus } = useMissingInput(value.trim() === "" ? ["domain", tVendor("enterADomain")] : null);
   return (
     <FormDrawer
       title={tVendor("addDomain")}
@@ -226,7 +229,7 @@ function AddDomainDrawer({ access, vendor, initial, onClose, onAdded, onAccessCh
       isSubmitting={add.isPending}
       isDirty={value !== initial}
       error={error}
-      disabledReason={value.trim() === "" ? tVendor("enterADomain") : undefined}
+      onMissing={showMissing}
     >
       <TextInput
         label={tVendor("domainName")}
@@ -234,7 +237,7 @@ function AddDomainDrawer({ access, vendor, initial, onClose, onAdded, onAccessCh
         value={value}
         placeholder={tVendor("domainPlaceholder")}
         isDisabled={add.isPending}
-        status={fieldError ? { type: "error", message: fieldError } : undefined}
+        status={missingStatus("domain") ?? (fieldError ? { type: "error", message: fieldError } : undefined)}
         onChange={(next) => {
           setValue(next);
           setError(undefined);
@@ -352,7 +355,10 @@ function SignalRows({ domain, signals }: { domain: string; signals: DomainSignal
         meta={(
           <InlineFacts items={signals.breaches
             ? [
-              signals.breaches.length === 0 && t("breachesNone"),
+              signals.breaches.length === 0 && !signals.breachesUnreadable && t("breachesNone"),
+              !!signals.breachesUnreadable && t("breachesUnreadable", {
+                count: signals.breachesUnreadable, number: formatCount(signals.breachesUnreadable),
+              }),
               <>{t("source")} <TextLink type="supporting" href={BREACH_SOURCE} isExternalLink>{BREACH_SOURCE_NAME}</TextLink></>,
               signals.breachesReadAt && <>{tVendor("read")} <DateText value={signals.breachesReadAt} withTime /></>,
             ]

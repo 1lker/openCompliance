@@ -15,6 +15,8 @@ import {
   hasActiveEvidenceFilters,
   pageKey,
   parseEvidenceRoute,
+  SHARED_CHECK_DIGEST_PARAM,
+  SHARED_CHECK_ENGAGEMENT_PARAM,
   type EvidenceFilters,
 } from "../../evidence/route";
 import { Page } from "../../ui/layout";
@@ -102,6 +104,8 @@ export default function EvidenceScreen() {
         key={sessionKey}
         access={access}
         requestedCheckId={requestedCheckId}
+        requestedEngagementId={new URLSearchParams(search).get(SHARED_CHECK_ENGAGEMENT_PARAM) ?? undefined}
+        requestedDigest={new URLSearchParams(search).get(SHARED_CHECK_DIGEST_PARAM) ?? undefined}
         onNavigateSearch={onNavigateSearch}
         onAccessChange={onAccessChange}
       />

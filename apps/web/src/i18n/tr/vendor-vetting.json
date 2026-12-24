@@ -20,6 +20,8 @@
   "breaches": "Herkese açık ihlal bildirimleri",
   "breachesNone": "Bu alan adı için listelenen ihlal yok.",
   "breachesUnread": "İhlal kataloğu okunmadı.",
+  "breachesUnreadable_one": "Listelenen {{number}} ihlal okunamadı.",
+  "breachesUnreadable_other": "Listelenen {{number}} ihlal okunamadı.",
   "breachAccounts_one": "{{number}} hesap",
   "breachAccounts_other": "{{number}} hesap",
   "breachUnverified": "kaynak tarafından doğrulanmadı",

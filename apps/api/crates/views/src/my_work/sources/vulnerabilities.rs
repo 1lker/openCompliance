@@ -26,7 +26,7 @@ fn query(extra: &str) -> String {
         "SELECT v.id::text AS id, NULL::text AS parent_id, NULL::int AS revision,
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
                 v.title AS title, NULLIF(btrim(v.external_key), '') AS detail,
-                v.due_date AS due_on, NULL::date AS waiting_since,
+                v.due_date AS due_on, NULL::timestamptz AS waiting_since,
                 v.owner_member_id AS owner_member_id,
                 ({active}) AS owner_active,
                 FALSE AS can_move_due_date
@@ -82,7 +82,7 @@ fn undecided(table: &str, prefix: &str, detail: &str, filter: &str) -> String {
         "SELECT '{prefix}:' || proposal.id AS id, v.id::text AS parent_id, NULL::int AS revision,
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
                 v.title AS title, '{detail}' AS detail, NULL::date AS due_on,
-                (proposal.proposed_at AT TIME ZONE 'UTC')::date AS waiting_since,
+                proposal.proposed_at AS waiting_since,
                 NULL::text AS owner_member_id, NULL::boolean AS owner_active,
                 FALSE AS can_move_due_date
          FROM {table} proposal

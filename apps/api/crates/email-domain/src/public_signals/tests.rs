@@ -69,7 +69,7 @@ async fn a_domain_that_resolves_to_a_private_address_is_never_contacted() {
     assert_eq!(signals.security_txt.problem.as_deref(), refused);
     assert!(signals.website.is_none());
     assert!(signals.breaches.is_none());
-    assert!(!reader.is_public("internal.example").await);
+    assert_eq!(reader.is_public("internal.example").await, Some(false));
     // The breach catalogue was never looked up, so the internal name did not leave for it.
     let asked = asked.lock().unwrap();
     assert!(!asked.is_empty() && asked.iter().all(|host| host == "internal.example"));
@@ -96,6 +96,7 @@ fn reads_a_signed_security_txt_and_ignores_its_armour_and_comments() {
                 "mailto:security@vendor.example".to_owned(),
                 "https://vendor.example/report".to_owned(),
             ],
+            has_hidden_contact: false,
             policy: Some("https://vendor.example/disclosure".to_owned()),
             expires: Some(Utc.with_ymd_and_hms(2027, 6, 30, 23, 0, 0).unwrap()),
         }
@@ -105,6 +106,31 @@ fn reads_a_signed_security_txt_and_ignores_its_armour_and_comments() {
         security_txt::parse("Policy: https://vendor.example/\0").policy,
         None
     );
+    // A contact with a hidden character is not shown, and never passes for one that was removed.
+    let now = Utc.with_ymd_and_hms(2027, 1, 1, 0, 0, 0).unwrap();
+    let hidden = "Contact: mailto:security@\u{202e}vendor.example\n";
+    for (file, problem) in [
+        (
+            format!("{hidden}Expires: 2027-06-30T23:00:00Z"),
+            Some(security_txt::HIDDEN_CONTACT),
+        ),
+        (
+            format!("{hidden}Expires: 2026-06-30T23:00:00Z"),
+            Some("The file has expired."),
+        ),
+        (
+            format!("{hidden}Contact: tel:+1-201-555-0123\nExpires: 2027-06-30T23:00:00Z"),
+            None,
+        ),
+        (
+            "Expires: 2027-06-30T23:00:00Z".to_owned(),
+            Some("The file lists no Contact field."),
+        ),
+    ] {
+        let judged = security_txt::judge(String::new(), security_txt::parse(&file), now);
+        assert_eq!(judged.problem.as_deref(), problem, "{file}");
+        assert_eq!(judged.state == SignalState::Met, problem.is_none());
+    }
     // A date the database could not read back is no expiry at all.
     assert_eq!(
         security_txt::parse("Expires: 9999-12-31T23:59:59-01:00").expires,

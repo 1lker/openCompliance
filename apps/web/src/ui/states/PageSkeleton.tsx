@@ -542,18 +542,40 @@ export function ConnectionSkeletonBody() {
 }
 
 /**
- * Companion skeleton for a connector's own page as the record template draws it (DESIGN.md pattern 18): the facts in
- * the Properties panel (through `PageSlot`, so it is the same inside a page that is already drawn and in the route's
- * pending frame) and the Tests card beside it, so nothing moves when the page settles. Only `PageSkeleton
+ * Companion skeleton for a connector's own page as the record template draws it (DESIGN.md pattern 18): the facts
+ * beside the content (through `PageSlot`, so they are the same inside a page that is already drawn and in the route's
+ * pending frame), then the result panel over its tests, so little moves when the page settles. Only `PageSkeleton
  * kind="connection"` draws it; a region of another page uses `ConnectionSkeletonBody`, which claims no panel.
  */
 function ConnectionPageSkeletonBody() {
   return (
     <>
       <PageSlot name="facts"><PropertiesSkeleton /></PageSlot>
-      <RegionCardSkeleton rows={4} titleWidth="5rem" />
+      <OutcomeSkeletonBody />
     </>
   );
+}
+
+function SettingLines({ count, seed = 0 }: { count: number; seed?: number }) {
+  return (
+    <div className="oc-skeleton-framed-list" data-rows-kind="settings">
+      {Array.from({ length: count }, (_, index) => (
+        <div key={index} className="oc-skeleton-setting">
+          <Line width={rowWidths(index + seed)[1]} />
+          <Line width="min(30%, 7rem)" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Companion skeleton for one group of `SettingRows` that loads on a settings page already drawn. Leave `label` out
+ * where the group beside it already says what is loading.
+ */
+export function SettingRowsSkeleton({ label, rows }: { label?: string; rows: number }) {
+  if (!label) return <div aria-hidden="true" className="oc-skeleton-pulse"><SettingLines count={rows} /></div>;
+  return <PendingBox label={label}><SettingLines count={rows} /></PendingBox>;
 }
 
 /**
@@ -568,14 +590,7 @@ function SettingsSkeletonBody({ rows }: { rows: number }) {
       {groups.map((count, group) => (
         <VStack key={group} gap={3}>
           {group > 0 && <RegionHeadSkeleton width="8.5rem" />}
-          <div className="oc-skeleton-framed-list" data-rows-kind="settings">
-            {Array.from({ length: count }, (_, index) => (
-              <div key={index} className="oc-skeleton-setting">
-                <Line width={rowWidths(index + group)[1]} />
-                <Line width="min(30%, 7rem)" />
-              </div>
-            ))}
-          </div>
+          <SettingLines count={count} seed={group} />
         </VStack>
       ))}
     </VStack>
@@ -851,6 +866,7 @@ export function PageSkeleton({
   settings = "rows",
   tiles = 6,
   hideHeader = false,
+  awaitsAreaTabs = false,
   headerActions,
   hasProperties = true,
   hasOutcome = false,
@@ -879,6 +895,8 @@ export function PageSkeleton({
   /** How many count tiles an `overview` shows. */
   tiles?: number;
   hideHeader?: boolean;
+  /** Whether a settings page will stand under area tabs, so it takes their frame before the area shell mounts. */
+  awaitsAreaTabs?: boolean;
   /**
    * The header actions the screen itself adds once it has loaded (`New policy`, `⋯`), in their order, as placeholders
    * level with the title. Only where the shell draws no action for the view; a record's header has its own.
@@ -981,7 +999,9 @@ export function PageSkeleton({
       toolbar={headerTools === "tabs-count"
         ? <CountToolbarSkeleton />
         : headerTools !== "none" && <RegisterToolbarSkeleton variant={headerTools} filters={filters} hasSearch={hasSearch} />}
+      plainFacts={kind === "connection"}
       hideHeader={hideHeader}
+      awaitsAreaTabs={awaitsAreaTabs}
       actions={pendingActions}
       overlays={overlays}
     >

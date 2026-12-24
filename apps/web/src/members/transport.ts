@@ -34,7 +34,10 @@ export type MemberDirectory = {
 };
 export type MemberChange = { member: MemberRow; accessCode: OneTimeCode | null };
 /** The work a member owns, one group per kind, in the order the API lists them. */
-export type OwnedWork = { memberId: string; groups: OwnedWorkGroup[] };
+export type OtherOwnedKind = components["schemas"]["OtherOwnedKind"];
+/** How many records of a kind that a handover does not move a member owns. */
+export type OtherOwnedWork = components["schemas"]["OtherOwnedWork"];
+export type OwnedWork = { memberId: string; groups: OwnedWorkGroup[]; otherWork: OtherOwnedWork[] };
 /** What a handover moved, what it left with the member, and the member after the change it named (null when none was made). */
 export type HandoverOutcome = { handedOver: HandedOverItem[]; skipped: SkippedHandoverItem[]; member: MemberRow | null };
 /** A role change the member's owned work is checked against before it is saved. */
@@ -105,12 +108,12 @@ function isMemberCursor(value: string) {
   return rest.length === 0 && (rank === "0" || rank === "1" || rank === "2") && isValidId(memberId);
 }
 
-function isRole(value: unknown): value is MemberRole {
+export function isRole(value: unknown): value is MemberRole {
   return typeof value === "string" && value in memberRoles;
 }
 
 /** An operator's presets, each one the matrix knows; absent or empty for an external member. */
-function isPresetList(value: unknown): boolean {
+export function isPresetList(value: unknown): value is MemberPreset[] | undefined {
   return value === undefined
     || (Array.isArray(value) && value.every((preset) => typeof preset === "string" && Object.hasOwn(memberPresets, preset)));
 }
@@ -122,6 +125,7 @@ function isMemberRow(value: unknown): value is MemberRow {
     && (value.role === null || isRole(value.role))
     && isNullableTimestamp(value.deactivatedAt) && (value.role === null) === (value.deactivatedAt !== null)
     && typeof value.identityLinked === "boolean"
+    && typeof value.invitationIssued === "boolean"
     && isNullableTimestamp(value.codeExpiresAt) && isNullableTimestamp(value.lastSignedInAt)
     && (value.retentionDueAt === undefined || isNullableTimestamp(value.retentionDueAt))
     && (value.tombstonedAt === undefined || isNullableTimestamp(value.tombstonedAt))
@@ -218,7 +222,17 @@ function isOwnedWorkGroup(value: unknown): value is OwnedWorkGroup {
     && (value.nextAfter === null || isValidId(value.nextAfter));
 }
 
-/** The controls, open risks, waiting evidence requests, open remediation tasks, open corrective actions and policies a member owns, and whether they may own each kind (after `change`, when given). */
+const OTHER_OWNED_KINDS: readonly OtherOwnedKind[] = [
+  "vendor", "processing_activity", "data_subject_request", "incident", "vulnerability",
+  "risk_treatment_action", "audit_request", "task", "asset",
+];
+
+function isOtherOwnedWork(value: unknown): value is OtherOwnedWork {
+  return isRecord(value) && typeof value.kind === "string" && (OTHER_OWNED_KINDS as readonly string[]).includes(value.kind)
+    && Number.isSafeInteger(value.total) && Number(value.total) > 0;
+}
+
+/** The controls, open risks, waiting evidence requests, open remediation tasks, open corrective actions and policies a member owns, whether they may own each kind (after `change`, when given), and how many other records a handover does not move. */
 export async function listOwnedWork(access: WorkspaceAccess, memberId: string, change: RoleChange | null, signal: AbortSignal): Promise<OwnedWork> {
   const params = new URLSearchParams();
   if (change) {
@@ -228,11 +242,12 @@ export async function listOwnedWork(access: WorkspaceAccess, memberId: string, c
   const query = params.toString();
   const path = query ? `${memberPath(memberId, "owned-work")}?${query}` : memberPath(memberId, "owned-work");
   const payload = await requestControlPayload(path, access, { signal });
-  const { groups } = payload;
-  if (payload.memberId !== memberId || !Array.isArray(groups) || !groups.every(isOwnedWorkGroup)) {
+  const { groups, otherWork } = payload;
+  if (payload.memberId !== memberId || !Array.isArray(groups) || !groups.every(isOwnedWorkGroup)
+    || !Array.isArray(otherWork) || !otherWork.every(isOtherOwnedWork)) {
     throw new Error("Invalid owned work");
   }
-  return { memberId, groups };
+  return { memberId, groups, otherWork };
 }
 
 /**

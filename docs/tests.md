@@ -1,0 +1,41 @@
+# Tests and exceptions
+
+**Tests** lists every check the connected sources can answer, with its latest result and its owner. A test's page opens with what its last run found. A test that reads several repositories or accounts lists each with its own state. The page also says what the test checks, when it passes, and which controls and requirements it supports.
+
+## Read a result
+
+| Result | Means |
+| --- | --- |
+| Passed | Every item the test read met the rule, and the run read everything it needed. |
+| Failed | At least one item did not meet the rule. The test names the items and how to fix them. |
+| Insufficient evidence | The run could not decide: a permission, a setting or part of the data was missing. It is never counted as a pass. |
+| Not applicable | The source has nothing the rule applies to. |
+| No current result | No run has a result that still counts. |
+
+A pass stops counting when it is more than 8 days old, or when its connector was disconnected, turned off or pointed at another account. A failure stays until a later run replaces it. When a repository, subscription, project, email domain or account is no longer read, its failures stop counting too. The old results of a GitHub, GitLab, Bitbucket or Azure DevOps account you moved away from are the exception and stay. [The API guide](api.md) has the exact rules.
+
+A test that needs a value of yours, such as the days allowed for a fix, shows it under **Settings** on its page. A setting without a published default starts empty, and the test records insufficient evidence until you set it. A change applies from the next run.
+
+## Choose which tests count
+
+By default only the tests your active frameworks need count, together with the tests that support no framework. An administrator changes this in **Settings → Workspace → Which tests count**:
+
+- **All connectors**: **Needed by my frameworks** or **Every test**.
+- One connector: a choice of its own, or **Same as all connectors**.
+
+A test that does not count still runs and keeps its results as evidence. It opens no task and sends no alert.
+
+## Act on a failure
+
+The owner of a test answers for its failures. Unless someone chooses another owner on the test's page, that is the owner of the oldest control that uses it.
+
+- **Fix it at the source**, then run the connector again. The test passes only when a new run shows the fix.
+- **Open ticket** sends the failure to Linear or Jira after you have read the text ([Open a ticket from a failed test](task-sync.md#open-a-ticket-from-a-failed-test)).
+- **Propose exception** accepts a failure for a limited time. Give a reason, an owner and an expiry date at most 12 months away. You can link the risk you accept and the control that compensates for it. An approver decides. When nobody else can approve, the approval is recorded and marked as made without an independent approver. The result stays **Failed** and shows the exception beside it, also in the Tests list, with the date it ends. While it covers the failure, no second exception is offered. It ends on its expiry date, or earlier when the test passes again: then it moves to **Closed** under **Evidence**, **Exceptions**, and covers no later failure.
+
+## Add a test of your own
+
+- **New custom test** builds a test from data the connectors already collected, such as repositories, accounts, cloud resources or devices. Choose the source, the resources it applies to and the conditions each must meet, then **Preview result** before you save. Map it to the controls it checks. It runs after each collection. A fact the source did not report, or a collection that is incomplete or older than 8 days, gives insufficient evidence.
+- **Define custom rule** is for a check no connector makes, such as a backup restore test. A script reports its results with an API token ([Custom rules and pushed results](api.md#custom-rules-and-pushed-results)).
+
+For who may change settings, propose and approve, see [permissions](permissions.md).

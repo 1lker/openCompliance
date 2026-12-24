@@ -206,6 +206,7 @@ export type AzureDevOpsTestRow = {
   targetCount: number;
   finishedAt: string | null;
   checkId: string | null;
+  checks?: readonly { checkId: string; result: CheckResult }[];
 };
 
 const OUTCOME_PRIORITY: readonly CheckResult[] = [
@@ -270,6 +271,7 @@ export function buildAzureDevOpsTestRows(
       targetCount: checks.length,
       finishedAt: run.finishedAt,
       checkId: summary.checkId,
+      checks: checks.map((check) => ({ checkId: check.checkId, result: normalizeCheckResult(check.outcome) })),
     };
   });
 }
@@ -353,7 +355,11 @@ export function runNowErrorMessage(error: unknown): string {
   return connectorText("providers.azureDevops.theAzureDevOpsCheckCouldNotRun");
 }
 
-export function scheduleErrorMessage(error: unknown): string {
+/** The schedule and the auditing confirmation are saved by one request; `fallback` names the one that was being saved. */
+export function scheduleErrorMessage(
+  error: unknown,
+  fallback = connectorText("providers.common.theScheduleCouldNotBeSavedTryAgain"),
+): string {
   if (error instanceof ApiError) {
     switch (error.code) {
       case "connector_disconnected":
@@ -367,7 +373,7 @@ export function scheduleErrorMessage(error: unknown): string {
     }
     if (error.status === 404) return connectorText("providers.azureDevops.noAzureDevOpsConnectionExistsForThisWorkspace");
   }
-  return connectorText("providers.common.theScheduleCouldNotBeSavedTryAgain");
+  return fallback;
 }
 
 export function disconnectErrorMessage(error: unknown): string {

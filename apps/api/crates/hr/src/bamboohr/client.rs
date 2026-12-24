@@ -399,13 +399,6 @@ impl BambooHr {
         self
     }
 
-    /// Overrides the page ceiling in tests so ceiling enforcement can be proven quickly.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn with_max_pages(mut self, max_pages: usize) -> Self {
-        self.max_pages = max_pages;
-        self
-    }
-
     fn page_url(&self, cursor: Option<&str>) -> Url {
         let mut url = self.origin.clone();
         url.set_path("/api/v1/employees");

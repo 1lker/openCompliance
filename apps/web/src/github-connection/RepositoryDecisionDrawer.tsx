@@ -189,7 +189,6 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
     || (decision === "selected" && entryId !== (repository.scopeEntry?.id ?? ""))
     || (decision === "out_of_scope" && trimmedReason !== trimProgramText(repository.reason ?? ""));
   const scopeInput = normalizeScopeDefinition(scopeKind, scopeName, scopeDescription);
-  const scopeMissing = !scopeKind ? t("providers.github.chooseAScopeType") : !scopeInput ? t("providers.github.enterANameAndADescription") : "";
   // The form opens on what a repository is (a system) and its name, so only a change from those asks before discarding.
   const scopeDirty = (scopeKind !== undefined && scopeKind !== REPOSITORY_SCOPE_KIND)
     || (scopeName !== "" && scopeName !== repositoryScopeName(repository)) || scopeDescription !== "";
@@ -306,7 +305,7 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
       submitLabel={creatingScope ? t("providers.github.saveScopeEntry") : submitLabels[decision || "none"]}
       isSubmitting={creatingScope ? savingScope : busy}
       isDirty={dirty || scopeDirty}
-      disabledReason={(creatingScope ? scopeMissing : missing) || undefined}
+      disabledReason={!creatingScope && decision === "selected" && !chosen && items.length === 0 ? missing : undefined}
       error={(creatingScope ? scopeError : bannerFailure) || undefined}
       onBack={creatingScope ? closeAddScope : undefined}
     >
@@ -336,7 +335,7 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
             </FormSection>
           )}
           <FormSection title={t("providers.common.decision")}>
-          <RadioList label={t("providers.common.decision")} value={decision} isDisabled={busy}
+          <RadioList label={t("providers.common.decision")} status={submitted && decision === "" ? { type: "error", message: missing } : undefined} value={decision} isDisabled={busy}
             onChange={(value) => { setDecision(value as RepositoryDecision); setFailure(undefined); }}>
             <RadioListItem value="selected" label={t("providers.common.selectThisRepository")} isDisabled={!repository.accessible}
               description={repository.accessible

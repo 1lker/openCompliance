@@ -24,8 +24,8 @@ use url::Url;
 
 use super::rules::{
     ACCESS_APPROVED_STATES, ACCESS_LOOKBACK_DAYS, ACCESS_PARAMETERS, ACCESS_TEAM_KEYS,
-    ACCESS_TICKET_LABELS, APPROVED_STATES, EMERGENCY_LABEL, GRANTED_STATES, IMPLEMENTED_STATES,
-    LOOKBACK_DAYS, PARAMETERS, RETROSPECTIVE_APPROVAL_DAYS, TEAM_KEYS, TICKET_LABELS,
+    ACCESS_TICKET_LABELS, APPROVED_STATES, GRANTED_STATES, IMPLEMENTED_STATES, LOOKBACK_DAYS,
+    PARAMETERS, TEAM_KEYS, TICKET_LABELS,
 };
 use crate::test_settings::{Settings, Value as SettingValue};
 
@@ -33,6 +33,8 @@ use crate::test_settings::{Settings, Value as SettingValue};
 /// credentials for fixtures.
 pub const ORGANIZATION: &str = "northwind";
 pub const OAUTH_TOKEN: &str = "linear-fixture-oauth-read-token-9b3e7a1c";
+/// How long an issued OAuth token lasts, in seconds.
+const OAUTH_EXPIRES_IN_SECONDS: u64 = 2_591_999;
 pub const CLIENT_ID: &str = "linear-fixture-client-id-4f8a";
 pub const CLIENT_SECRET: &str = "linear-fixture-client-secret-7c2d9e1b";
 
@@ -197,32 +199,6 @@ pub fn settings_with(
     settings
 }
 
-/// Applies optional `emergency_label` and `retrospective_approval_days` settings on top of
-/// `settings`, normalized against [`PARAMETERS`].
-pub fn with_emergency_settings(
-    mut settings: Settings,
-    emergency_label: Option<&str>,
-    retrospective_approval_days: Option<u16>,
-) -> Settings {
-    if let Some(label) = emergency_label {
-        settings = settings.with_for(
-            PARAMETERS.parameters,
-            EMERGENCY_LABEL.key,
-            SettingValue::Label {
-                label: label.to_owned(),
-            },
-        );
-    }
-    if let Some(days) = retrospective_approval_days {
-        settings = settings.with_for(
-            PARAMETERS.parameters,
-            RETROSPECTIVE_APPROVAL_DAYS.key,
-            SettingValue::Days { days },
-        );
-    }
-    settings
-}
-
 /// Default valid fixture settings (`ENG`, `change` / `access-request`, `Approved`, `Done` /
 /// `Deployed`, 30-day audit period).
 pub fn default_settings() -> Settings {
@@ -289,18 +265,6 @@ pub fn access_settings_with(
         );
     }
     settings
-}
-
-/// Default valid Linear access-request fixture settings (`IT`, `access-request`, `Approved`,
-/// `Access Granted`, 30-day audit period).
-pub fn default_access_settings() -> Settings {
-    access_settings_with(
-        Some(vec!["IT"]),
-        Some(vec!["access-request"]),
-        Some(vec!["Approved"]),
-        Some(vec!["Access Granted"]),
-        Some(30),
-    )
 }
 
 /// Formats a UTC timestamp in Linear's RFC 3339 millisecond UTC style.
@@ -407,26 +371,6 @@ pub fn issue_json_with_labels_page(
             "pageInfo": page_info_json(labels_has_next, labels_end_cursor),
         }
     })
-}
-
-/// Sets `updatedAt` on a fixture issue JSON node.
-pub fn with_updated_at(mut node: Value, updated_at: DateTime<Utc>) -> Value {
-    if let Some(obj) = node.as_object_mut() {
-        obj.insert("updatedAt".to_owned(), Value::String(linear_ts(updated_at)));
-    }
-    node
-}
-
-/// Marks a fixture issue, label, history, or attachment JSON node as archived so [`FakeLinear`]
-/// filters it out whenever the corresponding GraphQL connection omits `includeArchived: true`.
-pub fn with_archived_at(mut node: Value, archived_at: DateTime<Utc>) -> Value {
-    if let Some(obj) = node.as_object_mut() {
-        obj.insert(
-            "archivedAt".to_owned(),
-            Value::String(linear_ts(archived_at)),
-        );
-    }
-    node
 }
 
 /// Returns true when the GraphQL argument list immediately following `field` (for example
@@ -568,14 +512,10 @@ struct Inner {
     expected_oauth_client: Option<(String, String)>,
     oauth_token_pages: Vec<Page>,
     oauth_issued_tokens: Vec<String>,
-    oauth_expires_in: u64,
-    oauth_scope_as_array: bool,
     oauth_token_requests: Vec<OauthTokenRequest>,
     graphql_hits: usize,
     expire_on_graphql_hits: Vec<(usize, bool)>,
     next_auth_failure_is_graphql_error: bool,
-    graphql_first_response_delay: Option<std::time::Duration>,
-    graphql_first_response_delayed: bool,
     teams: HashMap<String, Vec<Page>>,
     issues: HashMap<String, Vec<Page>>,
     issue_labels: HashMap<(String, String), Vec<Page>>,
@@ -600,7 +540,6 @@ impl FakeLinear {
     pub async fn start() -> Self {
         let inner = Inner {
             expected_auth: Some(format!("Bearer {OAUTH_TOKEN}")),
-            oauth_expires_in: 2_591_999,
             ..Inner::default()
         };
         let inner = Arc::new(Mutex::new(inner));
@@ -630,16 +569,6 @@ impl FakeLinear {
             tokens.into_iter().map(str::to_owned).collect();
     }
 
-    /// Configures `expires_in` seconds returned by auto-issued `POST /oauth/token` responses.
-    pub fn set_oauth_expires_in(&self, seconds: u64) {
-        self.inner.lock().unwrap().oauth_expires_in = seconds;
-    }
-
-    /// Returns `scope` as a JSON array (`["read"]`, pre-Dec 2023 Linear apps) instead of a string.
-    pub fn set_oauth_scope_as_array(&self, as_array: bool) {
-        self.inner.lock().unwrap().oauth_scope_as_array = as_array;
-    }
-
     /// Scripts raw responses for `POST /oauth/token` (overrides automatic token issuance).
     pub fn set_oauth_token_pages(&self, pages: Vec<Page>) {
         self.inner.lock().unwrap().oauth_token_pages = pages;
@@ -649,13 +578,6 @@ impl FakeLinear {
     /// fresh token is minted via `POST /oauth/token`.
     pub fn expire_current_token(&self) {
         self.inner.lock().unwrap().expected_auth = None;
-    }
-
-    /// Invalidates the current bearer token after `after_hits` successful GraphQL requests so the
-    /// next GraphQL request fails with HTTP 401 (`graphql_error == false`) or HTTP 200 GraphQL
-    /// `AUTHENTICATION_ERROR` (`graphql_error == true`).
-    pub fn expire_after_graphql_hits(&self, after_hits: usize, graphql_error: bool) {
-        self.expire_on_graphql_hits(vec![after_hits], graphql_error);
     }
 
     /// Invalidates the current bearer token after each successful GraphQL hit count in `hits` so
@@ -670,22 +592,9 @@ impl FakeLinear {
             .collect();
     }
 
-    /// Delays the first GraphQL response by `delay` (after releasing the server mutex) so
-    /// `OauthAccessToken::is_expired()` becomes true before the second query in the same run.
-    pub fn set_graphql_first_response_delay(&self, delay: std::time::Duration) {
-        let mut inner = self.inner.lock().unwrap();
-        inner.graphql_first_response_delay = Some(delay);
-        inner.graphql_first_response_delayed = false;
-    }
-
     /// Recorded `POST /oauth/token` requests observed by this synthetic server.
     pub fn oauth_token_requests(&self) -> Vec<OauthTokenRequest> {
         self.inner.lock().unwrap().oauth_token_requests.clone()
-    }
-
-    /// Expects a specific OAuth Bearer token.
-    pub fn expect_bearer_auth(&self, token: &str) {
-        self.inner.lock().unwrap().expected_auth = Some(format!("Bearer {token}"));
     }
 
     /// Forces HTTP 401 Unauthorized on every GraphQL request.
@@ -716,15 +625,6 @@ impl FakeLinear {
             .insert(after.to_owned(), pages);
     }
 
-    /// Scripts responses for `TicketingIssueLabels` keyed by `(issue_id, after)`.
-    pub fn set_issue_labels(&self, issue_id: &str, after: &str, pages: Vec<Page>) {
-        self.inner
-            .lock()
-            .unwrap()
-            .issue_labels
-            .insert((issue_id.to_owned(), after.to_owned()), pages);
-    }
-
     /// Scripts an issue's first history and attachments pages, served nested in its
     /// `TicketingIssues` node, keyed by `issue_id`.
     pub fn set_issue_details(&self, issue_id: &str, pages: Vec<Page>) {
@@ -743,15 +643,6 @@ impl FakeLinear {
             .lock()
             .unwrap()
             .issue_history
-            .insert((issue_id.to_owned(), after.to_owned()), pages);
-    }
-
-    /// Scripts responses for `TicketingIssueAttachments` keyed by `(issue_id, after)`.
-    pub fn set_issue_attachments(&self, issue_id: &str, after: &str, pages: Vec<Page>) {
-        self.inner
-            .lock()
-            .unwrap()
-            .issue_attachments
             .insert((issue_id.to_owned(), after.to_owned()), pages);
     }
 
@@ -945,149 +836,6 @@ impl FakeLinear {
         );
     }
 
-    /// Fixture: one pre-implementation approved issue (`ENG-101`) plus one labeled emergency issue
-    /// (`ENG-104`) independently transitioned into `Approved` two hours after `Deployed`.
-    pub fn serve_emergency_retrospective_approved(&self, as_of: DateTime<Utc>) {
-        let created = as_of - Duration::hours(8);
-        let pre_approved_at = as_of - Duration::hours(6);
-        let pre_implemented_at = as_of - Duration::hours(5);
-        let emg_implemented_at = as_of - Duration::hours(4);
-        let emg_approved_at = as_of - Duration::hours(2);
-        self.serve_default_teams();
-        self.set_issues(
-            "",
-            vec![Page::data(issues_data(
-                vec![
-                    issue_json(
-                        "iss-101",
-                        "ENG-101",
-                        "team-eng-1",
-                        "ENG",
-                        "Rotate production signing key",
-                        "Deployed",
-                        Some(user_json(CREATOR_ID, "Alice Chen")),
-                        created,
-                        Some(pre_implemented_at),
-                        vec!["change"],
-                    ),
-                    issue_json(
-                        "iss-104",
-                        "ENG-104",
-                        "team-eng-1",
-                        "ENG",
-                        "Emergency auth hotfix",
-                        "Approved",
-                        Some(user_json(CREATOR_ID, "Alice Chen")),
-                        created,
-                        Some(emg_implemented_at),
-                        vec!["change", "Emergency"],
-                    ),
-                ],
-                false,
-                None,
-            ))],
-        );
-        self.set_issue_details(
-            "iss-101",
-            vec![Page::data(issue_details_data(
-                "iss-101",
-                vec![
-                    state_transition_json(
-                        "hist-1",
-                        pre_approved_at,
-                        Some("In Review"),
-                        Some("Approved"),
-                        Some(user_json(APPROVER_ID, "Priya Shah")),
-                    ),
-                    state_transition_json(
-                        "hist-2",
-                        pre_implemented_at,
-                        Some("Approved"),
-                        Some("Deployed"),
-                        Some(user_json(CREATOR_ID, "Alice Chen")),
-                    ),
-                ],
-                false,
-                None,
-                Vec::new(),
-                false,
-                None,
-            ))],
-        );
-        self.set_issue_details(
-            "iss-104",
-            vec![Page::data(issue_details_data(
-                "iss-104",
-                vec![
-                    state_transition_json(
-                        "hist-104-1",
-                        emg_implemented_at,
-                        Some("In Progress"),
-                        Some("Deployed"),
-                        Some(user_json(CREATOR_ID, "Alice Chen")),
-                    ),
-                    state_transition_json(
-                        "hist-104-2",
-                        emg_approved_at,
-                        Some("Deployed"),
-                        Some("Approved"),
-                        Some(user_json(APPROVER_ID, "Priya Shah")),
-                    ),
-                ],
-                false,
-                None,
-                Vec::new(),
-                false,
-                None,
-            ))],
-        );
-    }
-
-    /// Fixture: one labeled emergency issue (`ENG-105`) deployed two hours ago without any
-    /// approval transition yet.
-    pub fn serve_emergency_pending(&self, as_of: DateTime<Utc>) {
-        let created = as_of - Duration::hours(4);
-        let implemented_at = as_of - Duration::hours(2);
-        self.serve_default_teams();
-        self.set_issues(
-            "",
-            vec![Page::data(issues_data(
-                vec![issue_json(
-                    "iss-105",
-                    "ENG-105",
-                    "team-eng-1",
-                    "ENG",
-                    "Emergency rate-limit bypass fix",
-                    "Deployed",
-                    Some(user_json(CREATOR_ID, "Alice Chen")),
-                    created,
-                    Some(implemented_at),
-                    vec!["change", "emergency"],
-                )],
-                false,
-                None,
-            ))],
-        );
-        self.set_issue_details(
-            "iss-105",
-            vec![Page::data(issue_details_data(
-                "iss-105",
-                vec![state_transition_json(
-                    "hist-105-1",
-                    implemented_at,
-                    Some("In Progress"),
-                    Some("Deployed"),
-                    Some(user_json(CREATOR_ID, "Alice Chen")),
-                )],
-                false,
-                None,
-                Vec::new(),
-                false,
-                None,
-            ))],
-        );
-    }
-
     /// Fixture A1-insufficient: unreadable issue listing (HTTP 503).
     pub fn serve_unreadable_listing(&self) {
         self.serve_default_teams();
@@ -1241,14 +989,8 @@ async fn handle(
     headers: HeaderMap,
     body: String,
 ) -> Response {
-    let (response, delay) = {
-        let mut inner = inner.lock().unwrap();
-        handle_sync(&mut inner, method, uri, headers, body)
-    };
-    if let Some(wait) = delay {
-        tokio::time::sleep(wait).await;
-    }
-    response
+    let mut inner = inner.lock().unwrap();
+    handle_sync(&mut inner, method, uri, headers, body)
 }
 
 fn handle_sync(
@@ -1257,10 +999,10 @@ fn handle_sync(
     uri: Uri,
     headers: HeaderMap,
     body: String,
-) -> (Response, Option<std::time::Duration>) {
+) -> Response {
     if uri.path() == "/oauth/token" {
         if method != Method::POST {
-            return (StatusCode::METHOD_NOT_ALLOWED.into_response(), None);
+            return StatusCode::METHOD_NOT_ALLOWED.into_response();
         }
         let content_type = headers
             .get(header::CONTENT_TYPE)
@@ -1292,11 +1034,11 @@ fn handle_sync(
             {
                 inner.expected_auth = Some(format!("Bearer {token}"));
             }
-            return (page.into_response(), None);
+            return page.into_response();
         }
 
         let Some((expected_id, expected_secret)) = inner.expected_oauth_client.clone() else {
-            return (StatusCode::NOT_FOUND.into_response(), None);
+            return StatusCode::NOT_FOUND.into_response();
         };
         let valid_ct = content_type
             .as_deref()
@@ -1306,46 +1048,37 @@ fn handle_sync(
         let valid_creds = recorded.client_id.as_deref() == Some(expected_id.as_str())
             && recorded.client_secret.as_deref() == Some(expected_secret.as_str());
         if !valid_ct || !valid_grant {
-            return (
-                Page {
-                    status: StatusCode::BAD_REQUEST,
-                    body: PageBody::Json(json!({
-                        "error": "unsupported_grant_type",
-                        "error_description": "Expected grant_type=client_credentials"
-                    })),
-                    headers: Vec::new(),
-                }
-                .into_response(),
-                None,
-            );
+            return Page {
+                status: StatusCode::BAD_REQUEST,
+                body: PageBody::Json(json!({
+                    "error": "unsupported_grant_type",
+                    "error_description": "Expected grant_type=client_credentials"
+                })),
+                headers: Vec::new(),
+            }
+            .into_response();
         }
         if !valid_scope {
-            return (
-                Page {
-                    status: StatusCode::BAD_REQUEST,
-                    body: PageBody::Json(json!({
-                        "error": "invalid_scope",
-                        "error_description": "Only read scope is granted"
-                    })),
-                    headers: Vec::new(),
-                }
-                .into_response(),
-                None,
-            );
+            return Page {
+                status: StatusCode::BAD_REQUEST,
+                body: PageBody::Json(json!({
+                    "error": "invalid_scope",
+                    "error_description": "Only read scope is granted"
+                })),
+                headers: Vec::new(),
+            }
+            .into_response();
         }
         if !valid_creds {
-            return (
-                Page {
-                    status: StatusCode::UNAUTHORIZED,
-                    body: PageBody::Json(json!({
-                        "error": "invalid_client",
-                        "error_description": "Invalid client credentials"
-                    })),
-                    headers: Vec::new(),
-                }
-                .into_response(),
-                None,
-            );
+            return Page {
+                status: StatusCode::UNAUTHORIZED,
+                body: PageBody::Json(json!({
+                    "error": "invalid_client",
+                    "error_description": "Invalid client credentials"
+                })),
+                headers: Vec::new(),
+            }
+            .into_response();
         }
 
         let hit = {
@@ -1359,21 +1092,13 @@ fn handle_sync(
             inner.oauth_issued_tokens[(hit - 1).min(inner.oauth_issued_tokens.len() - 1)].clone()
         };
         inner.expected_auth = Some(format!("Bearer {token}"));
-        let scope_json = if inner.oauth_scope_as_array {
-            json!(["read"])
-        } else {
-            json!("read")
-        };
-        return (
-            Page::ok(json!({
-                "access_token": token,
-                "token_type": "Bearer",
-                "expires_in": inner.oauth_expires_in,
-                "scope": scope_json,
-            }))
-            .into_response(),
-            None,
-        );
+        return Page::ok(json!({
+            "access_token": token,
+            "token_type": "Bearer",
+            "expires_in": OAUTH_EXPIRES_IN_SECONDS,
+            "scope": "read",
+        }))
+        .into_response();
     }
 
     inner.methods.push(method.clone());
@@ -1387,38 +1112,32 @@ fn handle_sync(
     }
 
     if inner.refuse_graphql_auth {
-        return (
-            Page::graphql_error(
-                StatusCode::OK,
-                "AUTHENTICATION_ERROR",
-                "Authentication required",
-            )
-            .into_response(),
-            None,
-        );
+        return Page::graphql_error(
+            StatusCode::OK,
+            "AUTHENTICATION_ERROR",
+            "Authentication required",
+        )
+        .into_response();
     }
 
     if inner.refuse_auth || auth_header != inner.expected_auth {
         if inner.next_auth_failure_is_graphql_error {
             inner.next_auth_failure_is_graphql_error = false;
-            return (
-                Page::graphql_error(
-                    StatusCode::OK,
-                    "AUTHENTICATION_ERROR",
-                    "OAuth token expired",
-                )
-                .into_response(),
-                None,
-            );
+            return Page::graphql_error(
+                StatusCode::OK,
+                "AUTHENTICATION_ERROR",
+                "OAuth token expired",
+            )
+            .into_response();
         }
-        return (Page::status(StatusCode::UNAUTHORIZED).into_response(), None);
+        return Page::status(StatusCode::UNAUTHORIZED).into_response();
     }
     if method != Method::POST || uri.path() != "/graphql" {
-        return (StatusCode::NOT_FOUND.into_response(), None);
+        return StatusCode::NOT_FOUND.into_response();
     }
 
     let Ok(payload) = serde_json::from_str::<GraphQlRequest>(&body) else {
-        return (StatusCode::BAD_REQUEST.into_response(), None);
+        return StatusCode::BAD_REQUEST.into_response();
     };
 
     inner.graphql_hits += 1;
@@ -1431,13 +1150,6 @@ fn handle_sync(
         inner.expected_auth = None;
         inner.next_auth_failure_is_graphql_error = is_graphql_error;
     }
-
-    let response_delay = if !inner.graphql_first_response_delayed {
-        inner.graphql_first_response_delayed = true;
-        inner.graphql_first_response_delay
-    } else {
-        None
-    };
 
     inner.queries.push(payload.query.clone());
     inner.variables.push(payload.variables.clone());
@@ -1455,7 +1167,7 @@ fn handle_sync(
         .unwrap_or("")
         .to_owned();
 
-    let response = if payload.query.contains("query TicketingTeams") {
+    if payload.query.contains("query TicketingTeams") {
         let pages = inner.teams.get(&after).cloned();
         take_page(inner, format!("teams:{after}"), pages.as_ref())
     } else if payload.query.contains("query TicketingIssueHistoryBatch") {
@@ -1579,7 +1291,5 @@ fn handle_sync(
         )
     } else {
         StatusCode::BAD_REQUEST.into_response()
-    };
-
-    (response, response_delay)
+    }
 }

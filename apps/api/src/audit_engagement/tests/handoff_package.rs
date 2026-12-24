@@ -2270,6 +2270,34 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
     .await
     .unwrap();
 
+    // An exception on the redacted check accepts one person, whom the record names by email.
+    sqlx::query(
+        "INSERT INTO connector_check_records
+             (workspace_id, check_id, provider, rule_id, rule_version, target_id, target_name,
+              coverage, coverage_reasons, record)
+         VALUES ($1, 'chk-redacted', 'okta', 'rule', '1', 'org', 'org', 'complete', '{}', $2)",
+    )
+    .bind(&workspace)
+    .bind(json!({ "failingResources": [
+        { "id": "okta-user/00u1", "name": "secret.active@example.com" }
+    ] }))
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO check_exception_proposals
+             (workspace_id, check_id, evidence_revision_digest, owner_member_id, reason, expires_at,
+              proposed_by_member_id, request_id, accepted_resources)
+         VALUES ($1, 'chk-redacted', $2, 'operator', 'Synthetic reason',
+                 statement_timestamp() + interval '30 days', 'operator', 'redacted-exception',
+                 ARRAY['okta-user/00u1'])",
+    )
+    .bind(&workspace)
+    .bind(chk_redacted_sel["evidenceRevisionDigest"].as_str().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+
     // Withdraw 1 check, 1 report, and 1 document version via real HTTP routes.
     let (status, w_chk) = call(
         &app,
@@ -2431,6 +2459,10 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
         let handoff: Value = serde_json::from_slice(&handoff_bytes).unwrap();
         assert_preview_matches_handoff(preview, &handoff, expected_team);
         assert_packaged_records(zip, &handoff, &doc_normal);
+        // Beside the redacted copy the exception names the accepted person by ID alone.
+        let packaged = String::from_utf8_lossy(&handoff_bytes);
+        assert!(packaged.contains("okta-user/00u1"));
+        assert!(!packaged.contains("secret.active@example.com"));
         let shared = &handoff["governanceRecords"][0];
         assert_eq!(shared["id"], obligation["id"]);
         assert_eq!(shared["revision"], obligation["revision"]);

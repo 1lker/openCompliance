@@ -7,6 +7,7 @@ import { isRecord } from "../shared/decoders";
 import { decodeSettings, type TestSetting } from "./settings";
 
 export type TestCatalog = components["schemas"]["TestCatalog"];
+export type TestCatalogOutcomes = components["schemas"]["TestCatalogOutcomes"];
 export type TestCatalogEntry = components["schemas"]["TestCatalogEntry"];
 export type TestScopeState = components["schemas"]["TestScopeState"];
 export type UnknownTestRule = components["schemas"]["UnknownTestRule"];
@@ -49,6 +50,13 @@ export async function readCatalog(access: WorkspaceAccess, signal: AbortSignal):
   const payload = await read(catalogPath, access, signal);
   if (!Array.isArray(payload.entries) || !Array.isArray(payload.unknown)) throw new ApiError(500);
   return payload as TestCatalog;
+}
+
+/** What a count of the tests by result needs of the catalog: the same entries without the places they read. */
+export async function readOutcomes(access: WorkspaceAccess, signal: AbortSignal): Promise<TestCatalogOutcomes> {
+  const payload = await read(`${catalogPath}/outcomes`, access, signal);
+  if (!Array.isArray(payload.entries)) throw new ApiError(500);
+  return payload as TestCatalogOutcomes;
 }
 
 export async function readRule(access: WorkspaceAccess, ruleId: string, after: string | null, signal: AbortSignal): Promise<TestRuleDetail> {

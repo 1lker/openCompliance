@@ -11,16 +11,12 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
-use super::{
-    AccessDecision, AccessReview, AccessReviewAccount, AccessReviewDetail, bound_to_session,
-    read_detail,
-};
+use super::{AccessDecision, AccessReview, AccessReviewDetail, bound_to_session, read_detail};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     control_register::{
         document_pins::insert_pin,
-        policies::roster::csv_safe_cell,
         retirement::require_not_retired,
         revisions::{current_revision, require_control, require_own_control},
     },
@@ -32,6 +28,10 @@ use crate::{
     evidence_store::sha256,
     people::PersonRef,
     validation,
+};
+use open_compliance_core::{
+    attachment::CSV_BOM,
+    csv_export::{CRLF, write_row},
 };
 
 /// The file every signed-off review is stored as.
@@ -164,11 +164,11 @@ pub(super) async fn suggested(
 }
 
 fn person(person: Option<&PersonRef>) -> String {
-    person.map_or_else(String::new, |person| csv_safe_cell(&person.display_name))
+    person.map_or_else(String::new, |person| person.display_name.clone())
 }
 
 fn text(value: Option<&str>) -> String {
-    value.map_or_else(String::new, csv_safe_cell)
+    value.unwrap_or_default().to_owned()
 }
 
 fn instant(value: Option<DateTime<Utc>>) -> String {
@@ -179,14 +179,29 @@ fn day(value: Option<NaiveDate>) -> String {
     value.map_or_else(String::new, |value| value.to_string())
 }
 
+fn yes_or_no(value: bool) -> String {
+    if value { "yes" } else { "no" }.to_owned()
+}
+
 /// The signed-off review as CSV: one line for each account, each naming the review it belongs to.
-fn render(review: &AccessReview, accounts: &[AccessReviewAccount]) -> Result<Vec<u8>, AppError> {
+fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
+    let AccessReviewDetail {
+        review, accounts, ..
+    } = detail;
+    let former_managers = detail
+        .former_managers
+        .iter()
+        .map(|former| {
+            let day = former.ended_at.date_naive();
+            format!("{} ({day})", former.person.display_name)
+        })
+        .collect::<Vec<_>>()
+        .join("; ");
     let unavailable = || AppError::internal(ErrorCode::ExportUnavailable);
-    let mut writer = csv::WriterBuilder::new()
-        .terminator(csv::Terminator::CRLF)
-        .from_writer(Vec::new());
-    writer
-        .write_record([
+    let mut out = CSV_BOM.as_bytes().to_vec();
+    write_row(
+        &mut out,
+        [
             "system",
             "account",
             "name",
@@ -212,18 +227,24 @@ fn render(review: &AccessReview, accounts: &[AccessReviewAccount]) -> Result<Vec
             "due_on",
             "signed_off_by",
             "signed_off_at",
-        ])
-        .map_err(|_| unavailable())?;
+            "signer_took_part",
+            "decided_by_signer",
+            "uninvolved_managers_who_lost_the_role_during_the_review",
+        ],
+        CRLF,
+    )
+    .map_err(|_| unavailable())?;
     for account in accounts {
         let reviewer = review
             .system_reviewers
             .iter()
             .find(|system| account.provider.as_deref() == Some(system.provider.as_str()))
             .map_or(&review.reviewer, |system| &system.reviewer);
-        writer
-            .write_record([
+        write_row(
+            &mut out,
+            [
                 text(account.provider.as_deref()),
-                csv_safe_cell(&account.account),
+                account.account.clone(),
                 text(account.display_name.as_deref()),
                 text(account.email.as_deref()),
                 text(account.role.as_deref()),
@@ -264,15 +285,23 @@ fn render(review: &AccessReview, accounts: &[AccessReviewAccount]) -> Result<Vec
                         .as_ref()
                         .map(|service| &service.responsible),
                 ),
-                csv_safe_cell(&review.system_name),
+                review.system_name.clone(),
                 instant(Some(account.fetched_at.unwrap_or(review.as_of))),
                 day(Some(review.due_on)),
                 person(review.signed_off_by.as_ref()),
                 instant(review.signed_off_at),
-            ])
-            .map_err(|_| unavailable())?;
+                yes_or_no(review.signer_took_part),
+                yes_or_no(
+                    account.decided_by.as_ref().map(|decided| &decided.id)
+                        == review.signed_off_by.as_ref().map(|signer| &signer.id),
+                ),
+                former_managers.clone(),
+            ],
+            CRLF,
+        )
+        .map_err(|_| unavailable())?;
     }
-    writer.into_inner().map_err(|_| unavailable())
+    Ok(out)
 }
 
 /// Names the review by ID, not by its system: the title is also shown to those who may not read the
@@ -329,7 +358,7 @@ pub async fn add(
     require_not_retired(&mut tx, &member, control).await?;
 
     let store = documents::storage(&state)?;
-    let bytes = render(&detail.review, &detail.accounts)?;
+    let bytes = render(&detail)?;
     let digest = sha256(&bytes);
     let mut wrote = false;
     let result = async {

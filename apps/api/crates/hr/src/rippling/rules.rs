@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
+pub(crate) use open_compliance_connectors::connector_contract::latest_by_id;
 use open_compliance_connectors::device_roster;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -66,14 +67,14 @@ pub const RULE_V1: RuleIdentity = RuleIdentity {
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "The devices of one Rippling company that Rippling IT manages.",
-    how_to_fix: "Turn on disk encryption for the listed devices through Rippling device management (FileVault on macOS, BitLocker on Windows). When evidence is insufficient, give the API token the devices.read and workers.read scopes, set Platforms in scope and Device management sync window in this test's Settings section, and run the check again.",
+    how_to_fix: "Turn on disk encryption for the listed devices through Rippling device management (FileVault on macOS, BitLocker on Windows). Where a device's last contact is dated in the future, check the clock of the server that runs Open Compliance first, then the device's own clock, and let the device report again. When evidence is insufficient, give the API token the devices.read and workers.read scopes, set Platforms in scope and Device management sync window in this test's Settings section, and run the check again.",
     versions: &[
         RuleVersion {
             version: RULE_VERSION,
             checks: "Lists every worker and every device Rippling IT manages, and for each managed, active device on a platform in scope reads whether its disk is encrypted and when it last synced with device management. The record carries the platforms in scope and sync window the run judged with.",
             passes_when: "At least one device is in scope, and every device in scope reports its disk as encrypted and synced with device management within the operator's window.",
             fails_when: "A device in scope reports its disk as not encrypted and has synced with device management within the operator's window.",
-            insufficient_when: "The platforms in scope or the sync window is not set, a scope is missing, a worker or device listing could not be read in full, no device is in scope, or a device in scope reports no encryption state or no recent sync.",
+            insufficient_when: "The platforms in scope or the sync window is not set, a scope is missing, a worker or device listing could not be read in full, no device is in scope, or a device in scope reports no encryption state, no recent sync, or a sync dated in the future.",
             ..RuleVersion::BASE
         },
         RuleVersion {
@@ -396,7 +397,8 @@ pub enum Standing {
     NotEncrypted,
     /// In scope and reports no encryption state.
     EncryptionUnknown,
-    /// In scope and last synced with device management longer ago than the window, or never.
+    /// In scope and last synced with device management longer ago than the window, in the future, or
+    /// never.
     SyncStale,
     /// Rippling did not say whether the device is managed.
     ManagementUnknown,
@@ -500,8 +502,7 @@ fn standing(device: &Device, parameters: &Parameters, observed_at: DateTime<Utc>
     if platform.is_none() {
         return Standing::PlatformUnknown;
     }
-    let recent = device
-        .last_mdm_sync_at
+    let recent = known_sync(device, observed_at)
         .is_some_and(|synced| observed_at - synced <= Duration::days(i64::from(days)));
     if !recent {
         return Standing::SyncStale;
@@ -513,14 +514,11 @@ fn standing(device: &Device, parameters: &Parameters, observed_at: DateTime<Utc>
     }
 }
 
-/// One record per ID, the one read last winning: a record a cursor listing served twice, once
-/// before and once after it changed, counts once. Ordered by ID.
-pub(crate) fn latest_by_id<T>(items: &[T], id: impl Fn(&T) -> &str) -> Vec<&T> {
-    let mut latest = BTreeMap::new();
-    for item in items {
-        latest.insert(id(item), item);
-    }
-    latest.into_values().collect()
+/// When a device last synced; `None` when Rippling reported no time or one in the future.
+fn known_sync(device: &Device, observed_at: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    device
+        .last_mdm_sync_at
+        .filter(|synced| !device_roster::is_future_contact(*synced, observed_at))
 }
 
 /// The coverage of the check: the device and worker listings it reads.
@@ -737,7 +735,7 @@ fn device_detail(device: &DeviceResult) -> String {
         Standing::NotEncrypted => "Disk not encrypted.",
         Standing::EncryptionUnknown => "Rippling reports no encryption state, so it is undecided.",
         Standing::SyncStale => {
-            "The last device management sync is older than the window, so it is undecided."
+            "The last device management sync is missing, older than the window, or dated in the future, so it is undecided."
         }
         Standing::ManagementUnknown => {
             "Rippling does not say whether the device is managed, so it is undecided."
@@ -792,7 +790,8 @@ struct PlatformInputs {
     not_encrypted: u32,
     newest_not_encrypted_sync_at: Option<DateTime<Utc>>,
     /// Devices on this platform that are always undecided when the platform is in scope:
-    /// unreported management, unreported lifecycle, unreported encryption state, or never synced.
+    /// unreported management, unreported lifecycle, unreported encryption state, a sync in
+    /// the future, or never synced.
     undecided: u32,
 }
 
@@ -826,7 +825,7 @@ impl DeviceInputs {
                 entry.undecided = entry.undecided.saturating_add(1);
                 continue;
             }
-            let Some(synced) = device.last_mdm_sync_at else {
+            let Some(synced) = known_sync(device, inputs.observed_at) else {
                 entry.undecided = entry.undecided.saturating_add(1);
                 continue;
             };
@@ -1052,11 +1051,11 @@ pub fn result(
         if assessment.coverage != CoverageState::Complete || assessment.undecided != 0 {
             return result;
         }
-        let ids = listed
+        let failures = listed
             .iter()
             .filter(|device| device.standing == Standing::NotEncrypted)
-            .map(|device| device.device_id.as_str());
-        crate::with_failures(workspace, result, "device", ids)
+            .map(|device| (device.device_id.as_str(), device.serial_number.as_deref()));
+        crate::with_failures(workspace, result, "device", failures)
     };
     let whole = keeping(listed.len());
     if listed.is_empty() || portable::fits(workspace, &whole) {

@@ -259,7 +259,11 @@ pub async fn run_once(pool: &PgPool, config: &Config) -> Result<bool, RunError> 
     tx.commit().await?;
     let result = run_tests(pool, config, Trigger::Scheduled, stored).await;
     let mut connection = pool.acquire().await?;
-    store::release(&mut connection, config.workspace(), lease).await?;
+    if matches!(result, Err(RunError::Database | RunError::ServerBusy)) {
+        store::release_unrecorded(&mut connection, config.workspace(), lease).await?;
+    } else {
+        store::release(&mut connection, config.workspace(), lease).await?;
+    }
     result.map(|_| true)
 }
 

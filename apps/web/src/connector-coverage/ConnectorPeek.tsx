@@ -1,5 +1,6 @@
 import { Trans, useTranslation } from "react-i18next";
 import { connectorCount, connectorText } from "../connectors/connectorText";
+import { testTitle } from "../i18n/testTitles";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -11,7 +12,7 @@ import { controlHref } from "../controls/links";
 import { workspaceHref } from "../routes/paths";
 import { serverHealthHref } from "../settings/links";
 import { testHref } from "../test-catalog/display";
-import { titleWithoutProvider } from "../connectors/ExampleConnectorSummary";
+import { titleWithoutProvider } from "../connectors/catalogueRow";
 import { DateText } from "../ui/DateText";
 import { CommaList, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, TightStack } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -125,7 +126,7 @@ function Test({ connector, test, hasFrameworks, reasonShownAbove, controlsShownA
     && test.unreadScopes.length > 0;
   return (
     <ItemLines
-      lead={<Link href={testHref(test.ruleId)}>{titleWithoutProvider(test.title, providerDisplay[connector.provider].label)}</Link>}
+      lead={<Link href={testHref(test.ruleId)}>{titleWithoutProvider(testTitle(test.title), providerDisplay[connector.provider].label)}</Link>}
       supporting={showUnreadScopes ? (
         <TightStack>
           {!reasonShownAbove && (
@@ -133,7 +134,7 @@ function Test({ connector, test, hasFrameworks, reasonShownAbove, controlsShownA
               <TestCoverage connector={connector} test={test} />
             </Text>
           )}
-          <UnreadScopes scopes={test.unreadScopes} />
+          <UnreadScopes scopes={test.unreadScopes} ruleId={test.ruleId} />
         </TightStack>
       ) : (
         <InlineFacts

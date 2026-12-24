@@ -304,14 +304,19 @@ export type PageProps = Partial<PageHeaderProps> & {
    */
   factsOnTab?: boolean;
   /**
-   * A record whose `OutcomePanel` leads: the facts stand beside it as one plain narrow column, each label over its
-   * value, with no surface and no heading of their own, and stay in view while the content scrolls. In a narrow column
-   * they follow the content, because the panel already says who and when.
+   * Draws the title, its state, the actions and the way back in an embedded page too. For a record whose name and
+   * actions the page around it does not show; without it an embedded page keeps only the state.
+   */
+  keepsHeaderEmbedded?: boolean;
+  /**
+   * The facts stand beside the content as one plain narrow column, each label over its value, with no surface and no
+   * heading of their own, and stay in view while the content scrolls. In a narrow column they follow the content;
+   * `leadFacts` names the ones a phone still shows under the title.
    */
   plainFacts?: boolean;
   /**
-   * The labels of at most two `plainFacts` a phone shows under the title, because the panel's sentence does not say
-   * them (who owns the record, when it is due). They leave the list after the content there; wider pages ignore this.
+   * The labels of at most two `plainFacts` a phone shows under the title, because no panel's sentence says them there
+   * (who owns the record, when it is due). They leave the list after the content there; wider pages ignore this.
    */
   leadFacts?: readonly string[];
   /** Page-level `Banner` rendered above `facts` and regions without drawing a divider beneath itself. */
@@ -320,6 +325,8 @@ export type PageProps = Partial<PageHeaderProps> & {
   overlays?: ReactNode;
   /** Suppresses the `LayoutHeader` slot while a dedicated record skeleton is shown. */
   hideHeader?: boolean;
+  /** `PageSkeleton` only: the page will stand under area tabs its host has not drawn yet, so it takes their frame now. */
+  awaitsAreaTabs?: boolean;
   /**
    * `PageSkeleton` only: the header (and a record's summary line) drawn while the page's title is not known yet, in
    * the place `PageHeader` (and `summary`) will take, with the tabs, toolbar and Properties panel around it as usual.
@@ -406,11 +413,13 @@ function WorkspacePage({
   compactOnPhone = type === "connection",
   phoneActions,
   factsOnTab = false,
-  plainFacts = false,
+  keepsHeaderEmbedded = false,
+  plainFacts: hasPlainFacts = false,
   leadFacts,
   notice,
   overlays,
   hideHeader = false,
+  awaitsAreaTabs = false,
   pending,
   isBusy,
   contentRole,
@@ -436,6 +445,12 @@ function WorkspacePage({
   const tabControlSize: TabListSize | undefined = useMediaQuery(TAB_CONTROL_SIZE_MEDIA_QUERY) ? "sm" : undefined;
   // The places a part of the content may fill (`PageSlot`): each is drawn only while something claims it.
   const [slotClaims, setSlotClaims] = useState<Record<PageSlotName, number>>({ status: 0, notice: 0, facts: 0 });
+  // An empty register's own create button stands in for the header's (product owner, 23 Dec 2026).
+  const [createClaims, setCreateClaims] = useState(0);
+  const claimCreateAction = useCallback(() => {
+    setCreateClaims((claims) => claims + 1);
+    return () => setCreateClaims((claims) => claims - 1);
+  }, []);
   const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
   const [noticeSlot, setNoticeSlot] = useState<HTMLElement | null>(null);
   const [factsSlot, setFactsSlot] = useState<HTMLElement | null>(null);
@@ -444,10 +459,11 @@ function WorkspacePage({
     return () => setSlotClaims((claims) => ({ ...claims, [name]: claims[name] - 1 }));
   }, []);
   const isConnector = type === "connection" && mark?.kind === "connector";
-  const propertiesPlacement = isConnector && !narrow && !plainFacts ? "strip" : "peek";
+  // Every connector's page stands its facts beside its results, in each of its states.
+  const plainFacts = hasPlainFacts || isConnector;
   const slots = useMemo<PageSlotsValue>(
-    () => ({ claim: claimSlot, propertiesPlacement, targets: { status: statusSlot, notice: noticeSlot, facts: factsSlot } }),
-    [claimSlot, propertiesPlacement, statusSlot, noticeSlot, factsSlot],
+    () => ({ claim: claimSlot, claimCreateAction, targets: { status: statusSlot, notice: noticeSlot, facts: factsSlot } }),
+    [claimSlot, claimCreateAction, statusSlot, noticeSlot, factsSlot],
   );
 
   useEffect(() => {
@@ -537,6 +553,7 @@ function WorkspacePage({
   // The shell's own page hands its breadcrumb trail to the shell's top row; a page in a dialog, a pane or another page,
   // and a page outside the shell, keeps it above its title.
   const embedded = shell?.embedded && !insidePage;
+  const isHeaderless = embedded && !keepsHeaderEmbedded;
   const trailTarget = insidePage || embedded || activeHost?.titleSize === "section" ? undefined : topBarTrailSlot;
   // The way back: to where the user came from after a link from another area; otherwise, in the shell's top row, to the
   // page's parent (a record's register, a connector's Connectors list), so a page below the top level always has one.
@@ -554,7 +571,7 @@ function WorkspacePage({
       : activeHost?.arrivalBack
         ? <ArrivalBackLink {...activeHost.arrivalBack} />
         : parent
-          ? <ArrivalBackLink label={parent.label} href={parent.href} isLabelHidden={!narrow} />
+          ? <ArrivalBackLink label={parent.label} href={parent.href} onNavigateBack={parent.onNavigateBack} isLabelHidden={!narrow} />
           : undefined;
   const resolvedBreadcrumbs = (
     <WayfindingBreadcrumbs
@@ -584,7 +601,7 @@ function WorkspacePage({
     shellHeadingId !== undefined && headingId && headingId !== shellHeadingId ? headingId : undefined;
   const { headingId: resolvedHeadingId, areas, areaRefs } = useHeaderAreasController(
     effectiveHeadingId,
-    showHeader && !embedded,
+    showHeader && !isHeaderless,
     aliasedHeadingId,
   );
   // A record's facts live in the Properties panel (product owner, 16 Dec 2026): beside the content while the page
@@ -596,9 +613,10 @@ function WorkspacePage({
   const asideFacts = showHeader && (isRecord || type === "connection") && !factsOnTab && pageFacts ? pageFacts : undefined;
   // Keep the connector title and content aligned before and after setup adds Properties.
   const useRecordColumns = Boolean(asideFacts) || isConnector;
-  // Settings keep their own measure under area tabs so actions and fields share both edges.
-  const wideArea = resolvedAreaTabs && effectiveType !== "settings";
-  const frame = wideArea || useRecordColumns ? "wide" : FRAME_BY_TYPE[effectiveType];
+  // Every page under area tabs has the same frame, so the title and tabs stay put from tab to tab. Settings fields
+  // keep their readable width inside it (`page.css`).
+  const isUnderAreaTabs = Boolean(resolvedAreaTabs) || awaitsAreaTabs;
+  const frame = isUnderAreaTabs || useRecordColumns ? "wide" : FRAME_BY_TYPE[effectiveType];
   const recordSummary = showHeader && isRecord && pendingHeader !== undefined && pending?.summary ? (
     <div className="oc-record-summary">{pending.summary}</div>
   ) : showHeader && isRecord && summary ? (
@@ -619,12 +637,12 @@ function WorkspacePage({
     isScrolled && !isConnector ? "oc-layout-header-scrolled" : undefined,
   ].filter(Boolean).join(" ");
 
-  const phoneLeadFacts = narrow && plainFacts && !embedded && facts ? leadFacts : undefined;
+  const phoneLeadFacts = narrow && plainFacts && !isHeaderless && facts ? leadFacts : undefined;
 
   const headerRef = useRef<HTMLDivElement>(null);
   const headerStatus = status ?? (slotClaims.status > 0 ? <span ref={setStatusSlot} className="oc-portal-slot" /> : undefined);
   // An embedded page leaves its title to the page around it, which does not know the record's state.
-  const embeddedStatus = embedded && !pendingHeader ? headerStatus : undefined;
+  const embeddedStatus = isHeaderless && !pendingHeader ? headerStatus : undefined;
   const mobileRegister = narrow && isAutoHeight && effectiveType === "register" && type === "register"
     && trailTarget !== undefined && !resolvedArrivalBack && !resolvedMark && !status && !slotClaims.status
     && showHeader && !pendingHeader && !phoneActions;
@@ -642,7 +660,7 @@ function WorkspacePage({
       frame.style.removeProperty("--oc-register-clearance");
     };
   }, [registerBar]);
-  const headerSlot = showHeader && (!embedded || hasTools || embeddedStatus) ? (
+  const headerSlot = showHeader && (!isHeaderless || hasTools || embeddedStatus) ? (
     <TrailTargetProvider target={trailTarget}>
     <LayoutHeader
       padding={6}
@@ -651,7 +669,7 @@ function WorkspacePage({
       data-oc-scrolled={isScrolled ? "true" : undefined}
     >
       <VStack ref={headerRef} gap={mobileRegister || (narrow && resolvedAreaTabs) ? 2 : 4}>
-        {!embedded && (pendingHeader ?? (resolvedTitle !== undefined && <PageHeader
+        {!isHeaderless && (pendingHeader ?? (resolvedTitle !== undefined && <PageHeader
           isRecord={isRecord}
           compactActions={compactOnPhone}
           registerActions={mobileRegister ? registerBar : undefined}
@@ -660,7 +678,7 @@ function WorkspacePage({
           status={headerStatus}
           arrivalBack={resolvedArrivalBack}
           breadcrumbs={resolvedBreadcrumbs}
-          primaryAction={primaryAction}
+          primaryAction={createClaims > 0 ? undefined : primaryAction}
           secondaryActions={secondaryActions}
           actions={resolvedActions}
           headingId={resolvedHeadingId}
@@ -697,10 +715,10 @@ function WorkspacePage({
 
   const propertiesLast = plainFacts || (narrow && compactOnPhone);
   const properties = asideFacts ? (
-    <aside key="properties" className={propertiesPlacement === "strip" ? "oc-properties-strip" : "oc-record-properties"} aria-labelledby={propertiesHeadingId}>
+    <aside key="properties" className="oc-record-properties" aria-labelledby={propertiesHeadingId}>
       <Text as="h2" type="label" weight="medium" display="block" id={propertiesHeadingId}>{t("shell.properties")}</Text>
       <FactShareContext.Provider value={phoneLeadFacts && { share: "rest", labels: phoneLeadFacts }}>
-        <RecordPropertiesContext.Provider value={propertiesPlacement}>{asideFacts}</RecordPropertiesContext.Provider>
+        <RecordPropertiesContext.Provider value="peek">{asideFacts}</RecordPropertiesContext.Provider>
       </FactShareContext.Provider>
     </aside>
   ) : null;
@@ -725,7 +743,7 @@ function WorkspacePage({
         <VStack gap={6} className="oc-page-regions">
           {recordIntro}
           {useRecordColumns ? (
-            <div className="oc-record-columns" data-properties={plainFacts ? "plain" : propertiesPlacement}>
+            <div className="oc-record-columns" data-properties={plainFacts ? "plain" : "peek"}>
               {!propertiesLast && properties}
               <div className="oc-record-main">
                 {tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}
@@ -753,7 +771,7 @@ function WorkspacePage({
         "oc-page-layout",
         `oc-page-type-${effectiveType}`,
         `oc-page-width-${frame}`,
-        resolvedAreaTabs ? "oc-page-layout-area" : undefined,
+        isUnderAreaTabs ? "oc-page-layout-area" : undefined,
         effectiveType === "dashboard" ? "oc-page-layout-dashboard" : undefined,
         isDetailPage && showHeader ? "oc-detail-page" : undefined,
       ].filter(Boolean).join(" ")}
@@ -766,7 +784,7 @@ function WorkspacePage({
     <div
       id={id}
       role="region"
-      aria-labelledby={embedded ? undefined : resolvedHeadingId}
+      aria-labelledby={isHeaderless ? undefined : resolvedHeadingId}
       className={isAutoHeight ? "oc-page-region oc-page-region-auto" : "oc-page-region"}
     >
       {layout}

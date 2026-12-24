@@ -42,6 +42,14 @@ administrator exists. A version without setup links (before #701) writes a singl
 the `owner` member instead, valid for 15 minutes; after that, open a shell on the server and run
 `sudo opencompliance setup-link` for a new one.
 
+If the app does not come up, the server's console says where the install stopped. The most common cause is an
+address the server cannot reach: the [image check](#updates) names the ones it needs. Open a shell on the server
+and start the install again; it goes on from where it was:
+
+```sh
+sudo /opt/opencompliance/src/deploy/cloud/host/install.sh
+```
+
 ## Google Cloud
 
 Click **Open in Cloud Shell** above, or in any shell with `gcloud` and Terraform:
@@ -141,17 +149,16 @@ Open a shell on the server and run `sudo opencompliance help`:
 ### Settings
 
 The install writes its settings to `/etc/opencompliance/deploy.env`. Add your own Open Compliance
-settings, such as SMTP for email invitations or single sign-on, to
+settings, such as shared sign-in with OIDC, to
 `/var/lib/opencompliance/settings.env` (one `NAME=value` per line, see
 [Self-hosting](../../docs/self-hosting.md)) and run `sudo opencompliance update` to apply them. The file is on the data
-disk, so it is kept across updates and a replaced server.
+disk, so it is kept across updates and a replaced server. Email needs no setting here: an administrator sets it
+up under **Settings > Notifications > Channels > Email** ([Set up email in Settings](../../docs/notifications.md#set-up-email-in-settings)).
 
 An administrator can connect every connector from its own page in the app
 ([Connect from the app](../../docs/connector-setup.md#connect-from-the-app)); the installed server already has
 the encryption secret that needs, and nothing below is required for it. Connectors start with invitation-link
-sign-in too, and an administrator can run them by hand. Scheduled GitHub and Google Workspace collection runs
-only with shared sign-in (`OPEN_COMPLIANCE_AUTH_MODE=oidc` and its settings in `settings.env`), and
-`check-deployment` without `--live` reports a connector set in `settings.env` as failed until then.
+sign-in too, and their scheduled collection works with either sign-in method.
 
 To set a connector up on the server instead, with its secret in a file (see
 [Connector setup](../../docs/connector-setup.md)):
@@ -199,14 +206,24 @@ reads its install values only once, on its first start.
   copy of the repository to the commit the image was built from, and restarts.
   `sudo opencompliance update 1.3.0` moves to another release.
 - An update may skip releases: the new version applies every database migration since the server's
-  own in one start. 0.1.0 to `main` (89 migrations) took about a minute with its backup; see the
+  own in one start. A large database can take minutes: the command waits up to 30. 0.1.0 to `main`
+  (89 migrations) took about a minute with its backup; see the
   [recovery drill](../../docs/recovery-drill.md).
 - With `auto_update` on, the server does the same every Sunday at about 04:00 UTC. It is off by
   default, so the server never changes on its own.
-- `sudo opencompliance update --verify` first checks, with `gh attestation verify`, that the image was
-  built by this repository's Image workflow, and changes nothing when it was not. It installs the GitHub
-  CLI from cli.github.com on first use. `OC_VERIFY_IMAGE='true'` in `deploy.env` checks every update,
-  the automatic ones too; `OC_VERIFY_REPOSITORY` names another `owner/repository` for your own images.
+- After an update has started, it removes the Open Compliance images that earlier updates replaced, except
+  the last one, so they do not fill the disk. A failed update removes nothing.
+- A server installed from these templates with a release after 0.3.0 checks the published image before it
+  downloads it: `gh attestation verify` must show that this repository's Image workflow built it for that
+  version, `0.2.0` from the tag `v0.2.0`, `latest` from a release tag, `main` from the main branch. An
+  update that fails the check leaves the running server as it is. The check installs the GitHub CLI from
+  cli.github.com on first use and needs to reach that host, `ghcr.io`, `pkg-containers.githubusercontent.com`,
+  `tuf-repo.github.com` and `tuf-repo-cdn.sigstore.dev`.
+- An older server keeps the setting it has, so it checks nothing unless you turned it on. Add
+  `OC_VERIFY_IMAGE='true'` to `/etc/opencompliance/deploy.env` to check every update, the automatic ones
+  too, or run `sudo opencompliance update --verify` for one. For images you build yourself,
+  `OC_VERIFY_REPOSITORY` names your `owner/repository`; without an Image workflow of your own, set
+  `OC_VERIFY_IMAGE='false'`.
 - The update replaces the server's copy of the repository. A file you edited there by hand is saved as
   a patch under `/var/lib/opencompliance/local-changes/`, named in the update's output, and put back as
   released. Keep your own settings in `settings.env` instead.
@@ -332,7 +349,9 @@ runs on `main` after a merge that changes the deploy files, and when the workflo
 ## For maintainers
 
 - The [Image](../../.github/workflows/image.yml) workflow publishes `ghcr.io/1lker/opencompliance` on
-  every push to `main` (`main`, `sha-<commit>`) and for every `vX.Y.Z` tag (`X.Y.Z`, `X.Y`, `latest`),
+  every push to `main` that changes more than the website, the docs, the changelog or the root README
+  (`main`, `sha-<commit>`), and for every `vX.Y.Z` tag (`X.Y.Z`; `X.Y` and
+  `latest` only when it is the newest of its line or of all),
   with build provenance: `gh attestation verify oci://ghcr.io/1lker/opencompliance:latest --repo 1lker/openCompliance`.
   The installs default to `latest`, so they need a first release. After the first run, make the
   package public once under the package's **Package settings**, so servers can pull it without a

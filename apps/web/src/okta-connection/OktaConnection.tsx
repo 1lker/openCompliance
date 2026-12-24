@@ -135,6 +135,17 @@ function accountName(account: Account): string {
   return account.login ?? connectorText("providers.okta.accountNotRead");
 }
 
+/** The Okta user ID of an account no run has named, so two of them can be told apart. */
+function unnamedId(account: Account): ReactNode {
+  return account.login === null && <MachineText>{account.userId}</MachineText>;
+}
+
+/** The latest run's accounts, each one it could not name with the login an earlier run read. */
+function namedAccounts(accounts: readonly Account[], knownLogins: Connection["knownLogins"]): Account[] {
+  const logins = new Map(knownLogins.map(({ userId, login }) => [userId, login]));
+  return accounts.map((account) => ({ ...account, login: account.login ?? logins.get(account.userId) ?? null }));
+}
+
 /** An account the run listed without evaluating it has no enrollment, enforcement or result of its own. */
 function NotEvaluated() {
   const { t } = useTranslation("evidence-connectors");
@@ -275,7 +286,7 @@ function AccountsTable({ accounts, policiesUnread, differences, roster, busy, on
   // Only a run that listed the roles can say an account holds none.
   const holdsNoRole = new Set(differences.filter((difference) => difference.kind === "removed").map((difference) => difference.userId));
   const menu = (account: Account) => (
-    <MoreMenu label={t("providers.okta.rosterActionsFor", { v0: accountName(account) })} alignment="end" isDisabled={busy}
+    <MoreMenu label={t("providers.okta.rosterActionsFor", { v0: account.login ?? account.userId })} alignment="end" isDisabled={busy}
       items={decisionItems(entries.get(account.userId), (change) => onDecide(account, change))} />
   );
   const name = (account: Account, narrow = false) => (
@@ -285,7 +296,7 @@ function AccountsTable({ accounts, policiesUnread, differences, roster, busy, on
         {menu(account)}
       </>
     )}>
-      <SupportingLine facts={[roleNames(account) || (holdsNoRole.has(account.userId) && t("providers.okta.noAdminRole")), pendingDecision(account, entries.get(account.userId))]} />
+      <SupportingLine facts={[unnamedId(account), roleNames(account) || (holdsNoRole.has(account.userId) && t("providers.okta.noAdminRole")), pendingDecision(account, entries.get(account.userId))]} />
       {account.standing === "excluded" && account.exclusion && (
         <Text type="supporting" color="secondary">
           {t("providers.okta.until")} <DateText value={account.exclusion.expiresOn} />: {account.exclusion.reason}
@@ -652,7 +663,7 @@ export default function OktaConnection({ access }: {
               subject={(
                 <TightStack>
                   <Text weight="semibold">{accountName(activeAccount)}</Text>
-                  <Text type="supporting" color="secondary">{roleNames(activeAccount)}</Text>
+                  <SupportingLine facts={[unnamedId(activeAccount), roleNames(activeAccount)]} />
                 </TightStack>
               )}
               onSave={(reason, expiresOn) => decide(activeAccount, "excluded", { reason, expiresOn })}
@@ -672,7 +683,11 @@ export default function OktaConnection({ access }: {
       notice={notice}
       facts={facts}
       overlays={overlays}
-      results={{ rows: oktaTestRows(run, connection.org, tests.data?.entries ?? []), connection }}
+      results={{ 
+        rows: oktaTestRows(run, connection.org, tests.data?.entries ?? [])
+          .map((row) => ({ ...row, targetId: connection.org ?? undefined })),
+        connection,
+       }}
     >
       {assessment && (
         <Region title={t("providers.common.administrators")}
@@ -686,7 +701,7 @@ export default function OktaConnection({ access }: {
             </MetadataListItem>
           </Facts>
           {assessment.accounts.length > 0 && (
-            <AccountsTable accounts={assessment.accounts} policiesUnread={policiesUnread} differences={assessment.differences} roster={connection.roster} busy={deciding}
+            <AccountsTable accounts={namedAccounts(assessment.accounts, connection.knownLogins)} policiesUnread={policiesUnread} differences={assessment.differences} roster={connection.roster} busy={deciding}
               onDecide={(account, change) => decide(account, change)} />
           )}
         </Region>

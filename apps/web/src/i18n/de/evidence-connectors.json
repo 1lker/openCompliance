@@ -37,8 +37,8 @@
     "answered_other": "{{total}} beantwortete Rückfragen",
     "waiting_one": "{{total}} Rückfrage wartet auf einen Operator",
     "waiting_other": "{{total}} Rückfragen warten auf einen Operator",
-    "showing_one": "{{total}} Prüfung, neueste zuerst",
-    "showing_other": "{{total}} Prüfungen, neueste zuerst",
+    "showing_one": "{{total}} Prüfung, je Ergebnis die neueste zuerst",
+    "showing_other": "{{total}} Prüfungen, je Ergebnis die neuesten zuerst",
     "unloaded_one": "Ein Auditauftrag konnte nicht geladen werden",
     "unloaded_other": "{{total}} Auditaufträge konnten nicht geladen werden",
     "updated_one": "Die Startbibliothek enthält {{total}} neuen oder aktualisierten Nachweis für diese Maßnahme.",
@@ -71,7 +71,6 @@
     "followUps": "Rückfragen",
     "openFollowUpsOnThisCheck": "Offene Rückfragen zu dieser Prüfung",
     "openThread": "Diskussion öffnen",
-    "selectedCheck": "Ausgewählte Prüfung",
     "aGitHubAccountWhoseLoginWasNot": "ein GitHub-Konto ohne erfassten Anmeldenamen",
     "observationDetails": "Details zur Beobachtung",
     "observationSources": "Quellen der Beobachtung",
@@ -238,7 +237,6 @@
     "revisionFingerprint": "Fingerabdruck der Version",
     "revisionFingerprintLabel": "Fingerabdruck der Version",
     "activeHolders": "Aktive Löschsperren",
-    "moreEvidenceActions": "Weitere Nachweisaktionen",
     "couldNotSignOutTryAgain": "Abmeldung fehlgeschlagen. Versuchen Sie es erneut.",
     "noneOfTheSelectedFieldsChangedThe": "Keines der ausgewählten Felder hat die Kopie der Prüfung verändert. Wählen Sie mindestens ein Feld aus, das in dieser Prüfung vorkommt.",
     "thisCheckRecordWasDeletedUnderRetention": "Dieser Prüfdatensatz wurde gemäß der Aufbewahrungsrichtlinie gelöscht und kann nicht mehr geschwärzt werden.",
@@ -275,12 +273,12 @@
     "uploadedLabel": "· Hochgeladen",
     "downloadVersionLabel": "{{fileName}}, Version {{version}} herunterladen",
     "checksPages": "Seiten mit Prüfungen",
-    "newestChecks": "Neueste Prüfungen",
-    "olderChecks": "Ältere Prüfungen",
+    "newestChecks": "Erste Seite",
+    "olderChecks": "Nächste Seite",
     "searchChecks": "Prüfungen suchen",
     "noChecksOnThisPage": "Keine Prüfungen auf dieser Seite",
     "noChecksMatch": "Keine passenden Prüfungen",
-    "theChecksChangedSinceThisPageWas": "Seit dem Laden dieser Seite haben sich die Prüfungen geändert. Die Anzeige beginnt wieder mit der neuesten Seite.",
+    "theChecksChangedSinceThisPageWas": "Die Prüfungen haben sich geändert. Kehren Sie zur ersten Seite zurück, um die aktualisierte Liste zu sehen.",
     "tryAnotherSearchOrClearTheActive": "Ändern Sie Ihre Suche oder setzen Sie die aktiven Filter zurück.",
     "clearFilters": "Filter zurücksetzen",
     "result": "Ergebnis",
@@ -516,6 +514,7 @@
     "dueSoon": "Bald fällig",
     "overdue": "Überfällig",
     "stale": "Veraltet",
+    "notAccepted": "Noch nicht angenommen",
     "neverProvided": "Nie bereitgestellt",
     "notAvailable": "Nicht verfügbar",
     "dueLower": "fällig am",
@@ -670,6 +669,14 @@
         "margin": "Kopf- oder Fußzeile"
       },
       "source": "{{place}}: „{{quote}}“"
+    },
+    "say": {
+      "failedOn": "Diese Prüfung ist am {{date}} fehlgeschlagen.",
+      "undecidedOn": "Am {{date}} reichten die Nachweise nicht aus, um diese Prüfung zu entscheiden.",
+      "passedOn": "Diese Prüfung wurde am {{date}} bestanden.",
+      "notApplicableOn": "Diese Prüfung war am {{date}} nicht anwendbar.",
+      "undecidedDate": "Geprüft am {{date}}.",
+      "failedDate": "Fehlgeschlagen am {{date}}."
     }
   },
   "connectors": {
@@ -760,6 +767,7 @@
     "peopleHR": "Personal & HR",
     "securityOps": "Sicherheit & Betrieb",
     "notConnected": "Nicht verbunden",
+    "toolsYouUse": "Ihre Tools",
     "github": "GitHub",
     "repositories": "Repositorys",
     "openGitHubConnection": "Verbindung zu GitHub öffnen",
@@ -832,7 +840,7 @@
     "microsoftDefenderForEndpoint": "Microsoft Defender for Endpoint",
     "openMicrosoftDefenderForEndpoint": "Microsoft Defender for Endpoint öffnen",
     "datadog": "Datadog",
-    "site": "Standort",
+    "site": "Site",
     "openDatadog": "Datadog öffnen",
     "knowbe4": "KnowBe4",
     "openKnowBe4": "KnowBe4 öffnen",
@@ -846,7 +854,7 @@
     "deel": "Deel",
     "openDeel": "Deel öffnen",
     "jiraCloud": "Jira Cloud",
-    "siteAndProjects": "Website und Projekte",
+    "siteAndProjects": "Site und Projekte",
     "openJiraCloud": "Jira Cloud öffnen",
     "linear": "Linear",
     "workspaceAndTeams": "Arbeitsbereich und Teams",
@@ -882,11 +890,10 @@
     "openSnyk": "Snyk öffnen",
     "sophosCentral": "Sophos Central",
     "endpoints": "Endpunkte",
-    "openSetupGuide": "Einrichtungsanleitung öffnen",
     "snowflake": "Snowflake",
     "accountAndUsers": "Konto und Benutzer",
     "tenableVM": "Tenable VM",
-    "assetsAndVulnerabilityFindings": "Assets und Schwachstellenbefunde",
+    "assetsAndVulnerabilityFindings": "Assets und Schwachstellenfeststellungen",
     "qualysVMDR": "Qualys VMDR",
     "hostsAndVulnerabilityDetections": "Hosts und erkannte Schwachstellen",
     "fleet": "Fleet",
@@ -993,7 +1000,7 @@
     "aSavedKeyCannotBeRead": "Ein gespeicherter Schlüssel kann nicht gelesen werden",
     "secretChanged": "Das Verschlüsselungsgeheimnis des Servers hat sich seit dem Speichern geändert. Geben Sie den Schlüssel erneut ein.",
     "keysAreEncryptedOnTheServerAnd": "Schlüssel werden auf dem Server verschlüsselt und danach nicht mehr angezeigt.",
-    "enterThe": "Füllen Sie das Feld „{{name}}“ aus.",
+    "accountStaysOnReplacement": "Um das Konto oder seine Adresse zu ändern, entfernen Sie zuerst diese Verbindung.",
     "fillInOneOf": "Eines davon wird benötigt: {{names}}.",
     "turnOff": "Deaktivieren",
     "enterEachRepositoryAsOwnerNameOne": "Geben Sie pro Zeile ein Repository im Format owner/name an.",
@@ -1324,8 +1331,8 @@
     "countOrg_other": "{{number}} Organisationen",
     "countServer_one": "{{number}} Server",
     "countServer_other": "{{number}} Server",
-    "countSite_one": "{{number}} Website",
-    "countSite_other": "{{number}} Websites",
+    "countSite_one": "{{number}} Site",
+    "countSite_other": "{{number}} Sites",
     "countAccount_one": "{{number}} Konto",
     "countAccount_other": "{{number}} Konten",
     "countWorkspace_one": "{{number}} Arbeitsbereich",
@@ -1355,7 +1362,7 @@
       },
       "ONEPASSWORD_CLIENT_ID": {
         "label": "Client-ID",
-        "hint": "Integrations > Directory > OAuth Application, Grant-Typ Client credentials"
+        "hint": "Unter Integrations gegebenenfalls Directory öffnen, dann OAuth Application > Client credentials"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
         "label": "Clientgeheimnis",
@@ -1443,7 +1450,7 @@
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "API-Token des Kontos",
-        "hint": "Schreibgeschützt, aus Manage account > Account API tokens"
+        "hint": "Schreibgeschützt, aus Manage account > Settings > Account settings > Access management > Account API tokens"
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "API-Adresse",
@@ -1458,8 +1465,8 @@
         "hint": "Wird einmal beim Anlegen des API-Clients mit Lesebereichen angezeigt"
       },
       "DATADOG_SITE": {
-        "label": "Standort",
-        "hint": "Die Domain in Ihrer Datadog-Adresse, etwa datadoghq.com oder datadoghq.eu"
+        "label": "Site",
+        "hint": "datadoghq.com für app.datadoghq.com oder datadoghq.eu für app.datadoghq.eu"
       },
       "DATADOG_API_KEY_FILE": {
         "label": "API-Schlüssel",
@@ -1467,7 +1474,7 @@
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "Anwendungsschlüssel",
-        "hint": "Aus den Application Keys des Dienstkontos, auf die vier Leseberechtigungen beschränkt"
+        "hint": "Application Key des Dienstkontos mit den vier Leseberechtigungen. Service Access Tokens werden in diesem Feld nicht akzeptiert"
       },
       "DEEL_TOKEN_FILE": {
         "label": "API-Token der Organisation",
@@ -1483,7 +1490,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "Team-ID",
-        "hint": "Die Zahl nach team_id= in der Adresse der Teamseite. Leer prüft alle Hosts"
+        "hint": "Teamnummer in Fleet 4. Bei Fleet 5 leer lassen und den Zugriff des Benutzers auf die gewünschte Flotte beschränken."
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "API-Token",
@@ -1515,11 +1522,11 @@
       },
       "NOTION_NAME": {
         "label": "Name des Notion-Workspace",
-        "hint": "Der Name des Workspace, zu dem die Integration gehört"
+        "hint": "Der Workspace, in dem Sie die interne Verbindung erstellt haben"
       },
       "NOTION_TOKEN_FILE": {
         "label": "Integrationstoken",
-        "hint": "Das Internal Integration Secret einer Integration, die Benutzerinformationen mit E-Mail-Adressen lesen darf"
+        "hint": "Wählen Sie User information with email addresses und kopieren Sie dann das API-Token aus Configuration."
       },
       "CONFLUENCE_SITE": {
         "label": "Site",
@@ -1547,11 +1554,11 @@
       },
       "ZENDESK_EMAIL": {
         "label": "Administrator-E-Mail",
-        "hint": "Des Administrators, zu dem das API-Token gehört"
+        "hint": "E-Mail-Adresse des Administrators, dem das vorhandene Token gehört"
       },
       "ZENDESK_API_TOKEN_FILE": {
         "label": "API-Token",
-        "hint": "Aus Admin Center > Apps and integrations > APIs > Zendesk API"
+        "hint": "Ein vorhandenes Token lässt sich nur bis zum 29. April 2027 verwenden"
       },
       "GITHUB_APP_ID": {
         "label": "App-ID",
@@ -1567,7 +1574,7 @@
       },
       "GITLAB_TOKEN_FILE": {
         "label": "Zugriffstoken",
-        "hint": "Aus Settings > Access tokens, nur mit read_api"
+        "hint": "Nur read_api verwenden. Für eine Gruppe oder ein Projekt: Settings > Access tokens. Für ein persönliches Token unter Generate token die Option Legacy token wählen"
       },
       "GCP_ORGANIZATION_ID": {
         "label": "Organisations-ID",
@@ -1583,7 +1590,7 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "Kunden-ID",
-        "hint": "Google Admin-Konsole > Kontoeinstellungen > Profil. Etwa C01234567, nicht my_customer"
+        "hint": "Google Admin-Konsole > Account > Account settings > Profile. Etwa C01234567, nicht my_customer"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuth-Client-ID",
@@ -1599,7 +1606,7 @@
       },
       "JAMF_PRO_CLIENT_ID": {
         "label": "API-Client-ID",
-        "hint": "Unter Settings > API roles and clients in Jamf Pro"
+        "hint": "In Jamf Pro unter Settings > System > API Roles and Clients > API Clients"
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
         "label": "API-Clientgeheimnis",
@@ -1610,16 +1617,16 @@
         "hint": "Eine UUID; öffnen Sie https://<site>.atlassian.net/_edge/tenant_info, um sie zu sehen"
       },
       "JIRA_TOKEN_FILE": {
-        "label": "API-Token",
-        "hint": "Ein bereichsbezogenes API-Token aus id.atlassian.com > Security > API tokens oder ein OAuth-Zugriffstoken"
+        "label": "API-Token oder OAuth-Zugriffstoken",
+        "hint": "Atlassian-API-Token mit Scopes oder OAuth-2.0-Zugriffstoken (3LO)"
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "E-Mail-Adresse des Kontos",
-        "hint": "Des Atlassian-Kontos, dem das API-Token gehört"
+        "hint": "Für ein API-Token mit Scopes erforderlich. Geben Sie die E-Mail-Adresse des Tokeninhabers ein. Für OAuth 2.0 leer lassen"
       },
       "JIRA_SITE_URL": {
-        "label": "Website-Adresse",
-        "hint": "Zum Beispiel https://example.atlassian.net"
+        "label": "Site-Adresse",
+        "hint": "Nur zur Anzeige, etwa https://example.atlassian.net ohne Pfad, Abfrage oder Fragment"
       },
       "JUMPCLOUD_API_KEY_FILE": {
         "label": "API-Schlüssel des Administrators",
@@ -1627,7 +1634,7 @@
       },
       "JUMPCLOUD_REGION": {
         "label": "Region",
-        "hint": "us (Standard) oder eu"
+        "hint": "us (Standard), eu oder in"
       },
       "KANDJI_URL": {
         "label": "API-Adresse",
@@ -1751,7 +1758,7 @@
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "API-Schlüssel mit reinem Lesezugriff",
-        "hint": "Aus Integrations > API Access Keys, nur Lesen; oder unten eine OAuth-App"
+        "hint": "Schreibgeschützter Schlüssel aus Integrations > Developer Tools > API Access Keys oder die OAuth-App unten"
       },
       "PAGERDUTY_SUBDOMAIN": {
         "label": "Subdomain",
@@ -1767,7 +1774,7 @@
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Plattform",
-        "hint": "Aus Ihrer Anmeldeadresse: qualysguard.qualys.com ist US1, qualysguard.qualys.eu ist EU1"
+        "hint": "Maßgeblich ist die Plattform-URL in Ihrer Registrierungs-E-Mail: US1 für qualysguard.qualys.com, EU1 für qualysguard.qualys.eu."
       },
       "QUALYS_VMDR_USERNAME_FILE": {
         "label": "Benutzername",
@@ -1807,11 +1814,11 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "OAuth-Token des Benutzers",
-        "hint": "Von der Seite Install App der App; beginnt mit xoxp-"
+        "hint": "OAuth & Permissions > OAuth Tokens. Verwenden Sie das Benutzertoken, das mit xoxp- beginnt"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Kontokennung",
-        "hint": "Etwa myorg-myaccount, aus Kontomenü > Account > View account details in Snowsight"
+        "hint": "Wählen Sie in der Kontoauswahl von Snowsight View account details und kopieren Sie die Kennung, etwa myorg-myaccount"
       },
       "SNOWFLAKE_USER": {
         "label": "Benutzer",
@@ -1843,7 +1850,7 @@
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
         "label": "API-Client-ID",
-        "hint": "Unter Global Settings > API Credentials Management in Sophos Central"
+        "hint": "In Sophos Fusion Admin unter Global Settings > Access Control > API Credentials"
       },
       "SOPHOS_CENTRAL_CLIENT_SECRET_FILE": {
         "label": "API-Clientgeheimnis",
@@ -1855,11 +1862,11 @@
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Token mit eingeschränktem Zugriff",
-        "hint": "Schreibgeschützt, beginnt mit sbp_, aus Account Settings > Access Tokens"
+        "hint": "Schreibgeschützt, beginnt mit sbp_fc, aus Account Settings > Access Tokens"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
         "label": "Zugriffsschlüssel",
-        "hint": "Unter Settings > My Account > API Keys in Tenable Vulnerability Management"
+        "hint": "In Tenable VM im Benutzermenü unter My Profile > API Keys"
       },
       "TENABLE_VM_SECRET_KEY_FILE": {
         "label": "Geheimer Schlüssel",
@@ -1979,7 +1986,7 @@
       },
       "KUBERNETES_AUTH_TOKEN_FILE": {
         "label": "ServiceAccount-Token",
-        "hint": "An die ClusterRole view und die zusätzliche list-Regel für Bindungen gebunden"
+        "hint": "An eine ClusterRole gebunden, die nur Namespaces, Pods, NetworkPolicies und ClusterRoleBindings auflistet"
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "OAuth-Client-ID",
@@ -2066,7 +2073,6 @@
       "githubUnavailable": "GitHub ist nicht verfügbar. Versuchen Sie es später erneut.",
       "collectionFailed": "Dieser Zeitraum konnte nicht erfasst werden. Versuchen Sie es erneut.",
       "dateCollection": "Zeitraum erfassen",
-      "windowHint": "GitHub-Pull-Requests für den gewählten Zeitraum erfassen.",
       "backfillHint": "Diese Nacherfassung verwendet die aktuelle Verbindung zu GitHub.",
       "cutoffBefore": "Wählen Sie einen Stichtag vor dem <date/>.",
       "midnight": "Kalendertage beginnen um Mitternacht UTC.",
@@ -2124,8 +2130,9 @@
       "noCurrentBesides_other": "{{value}} weitere Tests haben kein aktuelles Ergebnis.",
       "noCurrentResult": "Kein aktuelles Ergebnis",
       "noneApplies": "Kein Test trifft auf die gelesenen Daten zu.",
+      "noneNeeded": "Ihre Frameworks benötigen keinen dieser Tests.",
       "noApplicableResults": "Von den zutreffenden Tests hat noch keiner ein Ergebnis.",
-      "noTests": "Dieser Connector hat keine eigenen Tests.",
+      "noTests": "Dieser Konnektor hat keine eigenen Tests.",
       "unavailable": "Die Testergebnisse konnten nicht geladen werden.",
       "loading": "Die Testergebnisse werden geladen.",
       "running": "Ein Lauf ist im Gange.",
@@ -2148,7 +2155,6 @@
         "externalIdHint": "Die externe ID aus der Vertrauensrichtlinie der Rolle. Sie wird nicht erneut angezeigt.",
         "externalIdInvalid": "Geben Sie die externe ID aus der Vertrauensrichtlinie der Rolle ein.",
         "failedIn": "Nicht bestanden in {{names}}",
-        "lastRead": "Zuletzt ausgelesen",
         "limit": "Der Arbeitsbereich liest bereits die höchstmögliche Anzahl an Konten aus. Entfernen Sie eines, um ein weiteres hinzuzufügen.",
         "name": "Name",
         "nameHint": "Prüfungen und Nachweise nennen das Konto so, zum Beispiel Production.",
@@ -2188,7 +2194,6 @@
       "awsIsDisconnected": "Verbindung zu AWS getrennt",
       "awsIsDisconnected2": "Verbindung zu AWS getrennt.",
       "awsPermissions": "AWS-Berechtigungen",
-      "awsTests": "Tests für AWS",
       "awsTestsCannotRunUntilAnAccountIs": "AWS-Tests können erst ausgeführt werden, wenn ein Konto über eine Rolle mit reinem Lesezugriff verbunden ist.",
       "checkTheTrustedPrincipalTheExternalIDAnd": "Prüfen Sie den vertrauenswürdigen Prinzipal, die externe ID und die Gültigkeit der Anmeldedaten der Quelle. Verifizieren Sie die Verbindung dann erneut. Den Grund finden Sie in den Arbeitsbereichseinstellungen.",
       "connectTheAWSOrganizationsManagementAccountOrA": "Verbinden Sie das Verwaltungskonto von AWS Organizations oder ein delegiertes Administratorkonto, um Identity Center in den ausgewählten Regionen auszulesen.",
@@ -3033,8 +3038,7 @@
       "exclusion": "Ausschluss",
       "mergeRequest": "Merge Request",
       "requirements": "Anforderungen",
-      "source": "Quelle",
-      "thresholds": "Schwellenwerte"
+      "source": "Quelle"
     },
     "crowdstrikeFalcon": {
       "aCrowdStrikeFalconRunIsAlreadyInProgress": "Für CrowdStrike Falcon läuft bereits eine Erfassung.",
@@ -3047,7 +3051,7 @@
       "couldNotLoadTheCrowdStrikeFalconConnection": "Verbindung zu CrowdStrike Falcon konnte nicht geladen werden",
       "covered": "Abgedeckt",
       "crowdStrikeThresholds": "CrowdStrike gibt keine Standardschwellenwerte vor. Legen Sie die Parameter unter <part0/> fest und starten Sie den Lauf erneut.",
-      "crowdstrikeFalconAlertsAreTriagedWithinTheOperator": "Warnungen von CrowdStrike Falcon werden innerhalb der SLA-Frist des Operators priorisiert",
+      "crowdstrikeFalconAlertsAreTriagedWithinTheOperator": "Warnungen von CrowdStrike Falcon werden innerhalb der SLA des Operators gesichtet",
       "crowdstrikeFalconChecksCannotRunUntilAnAdministrator": "Prüfungen für CrowdStrike Falcon sind erst möglich, wenn ein Administrator einen Mandanten über einen API-Client mit reinem Lesezugriff verbindet.",
       "crowdstrikeFalconConnectionActions": "Aktionen für die Verbindung zu CrowdStrike Falcon",
       "crowdstrikeFalconConnectionDetailsAreShownBelowBut": "Die Verbindungsdetails für CrowdStrike Falcon sehen Sie unten. Die Links zum Testkatalog konnten nicht gelesen werden. Versuchen Sie es erneut.",
@@ -3238,7 +3242,7 @@
       "noneReported": "Keine gemeldet",
       "notEnabledOnPlan": "Im Tarif nicht aktiviert",
       "nothingWasReadBecauseDatadogThrottledRequestsBeyond": "Datadog hat die Anfragen trotz mehrerer Versuche gedrosselt. Es wurden keine Daten gelesen. Starten Sie den Lauf später erneut.",
-      "nothingWasReadFromTheDatadogAPICheck": "Aus der API von Datadog wurden keine Daten gelesen. Prüfen Sie die Netzwerkverbindung zu Ihrem Standort bei Datadog und starten Sie den Lauf erneut.",
+      "nothingWasReadFromTheDatadogAPICheck": "Aus der API von Datadog wurden keine Daten gelesen. Prüfen Sie die Netzwerkverbindung zu Ihrer Datadog-Site und starten Sie den Lauf erneut.",
       "observedLogPosture": "Erfasster Stand der Protokollierung",
       "observedLogPostureSummary": "Übersicht der erfassten Protokollierung",
       "ofIndexes": "{{v0}} von {{v1}} Indizes",
@@ -3261,7 +3265,7 @@
       "standard": "Standard: {{v0}}",
       "standard2": "Standard",
       "state": "Status",
-      "supportedSites": "Unterstützte Standorte",
+      "supportedSites": "Unterstützte Sites",
       "theDatadogCheckCouldNotRun": "Die Prüfung für Datadog konnte nicht ausgeführt werden.",
       "theDatadogCheckCouldNotStartRightNow": "Die Prüfung für Datadog konnte derzeit nicht gestartet werden.",
       "theLatestRunCouldNotReadDatadogConfiguration": "Beim letzten Lauf konnte die Konfiguration von Datadog nicht gelesen werden. Es wurden keine Feststellungen zur Protokollierung erfasst.",
@@ -3376,7 +3380,6 @@
       "digitaloceanReportedAPlanRestrictionForThisToken": "DigitalOcean meldet eine Tarifeinschränkung für dieses Token. Prüfen Sie den Kontotarif und versuchen Sie es erneut.",
       "digitaloceanScopes": "Berechtigungen für DigitalOcean",
       "digitaloceanSecretsManagerSecretsAreRotatedWithinThe": "Geheimnisse in DigitalOcean Secrets Manager werden innerhalb der vom Operator festgelegten Frist erneuert",
-      "digitaloceanTests": "Tests für DigitalOcean",
       "digitaloceanTestsRan": "Tests für DigitalOcean ausgeführt",
       "disconnect2": "Verbindung zu {{v0}} trennen?",
       "disconnectDigitalOcean": "Verbindung zu DigitalOcean trennen?",
@@ -3573,7 +3576,6 @@
       "microsoftEntraIDIsDisconnectedReconnectItOn2": "Die Verbindung zu Microsoft Entra ID ist getrennt. Stellen Sie die Verbindung unter „Konnektoren“ wieder her, um Läufe zu planen.",
       "microsoftEntraIDPermissions": "Berechtigungen für Microsoft Entra ID",
       "microsoftEntraIDRefusedTheAppSCredential": "Microsoft Entra ID hat die Zugangsdaten der App abgelehnt",
-      "microsoftEntraIDTests": "Tests für Microsoft Entra ID",
       "microsoftEntraIDTestsDoNotRunUntil": "Tests für Microsoft Entra ID sind erst möglich, wenn ein Administrator Microsoft Entra ID verbunden hat.",
       "microsoftGraphDidNotAnswerInFull": "Microsoft Graph hat unvollständig geantwortet",
       "microsoftRefused": "Microsoft hat {{v0}} verweigert.",
@@ -3663,10 +3665,11 @@
       "checkLiveGitHubAppReachabilityAndInspectThe": "Prüfen Sie die aktuelle Erreichbarkeit der GitHub App und sehen Sie sich das letzte erfasste Zeitfenster an.",
       "checkpoint": "Prüfpunkt",
       "chooseAScopeEntry": "Wählen Sie einen Eintrag im Geltungsbereich.",
-      "chooseAScopeType": "Wählen Sie die Art des Geltungsbereichs.",
       "chooseAnEntryThatIsInScopeToday": "Wählen Sie einen Eintrag, der heute im Geltungsbereich liegt.",
       "closeWithoutKey": "Ohne Schlüssel schließen",
       "closeWithoutTheKey": "Ohne Schlüssel schließen?",
+      "continueWithoutKey": "Ohne Schlüssel fortfahren",
+      "goToGitHubWithoutTheKey": "Ohne Schlüssel zu GitHub wechseln?",
       "codeScanningAlerts": "Code scanning alerts",
       "collectItAsPartOfAProgramScope": "Als Teil eines Eintrags im Geltungsbereich des Programms erfassen.",
       "collectionCadence": "Erfassungsintervall",
@@ -3688,6 +3691,7 @@
       "couldNotLoadTheTestResults": "Testergebnisse konnten nicht geladen werden",
       "couldNotReadTheAppManifestTryAgain": "Das App-Manifest konnte nicht gelesen werden. Versuchen Sie es erneut.",
       "couldNotRecordThisPullRequestTryAgain": "Der Pull Request konnte nicht erfasst werden. Versuchen Sie es erneut.",
+      "pullRequestNotFound": "GitHub hat in diesem Repository keinen Pull Request mit dieser Nummer gefunden. Prüfen Sie die Nummer und versuchen Sie es erneut.",
       "couldNotRefreshGitHubConnection": "Verbindung zu GitHub konnte nicht aktualisiert werden",
       "couldNotRefreshTheRecordedGitHubCoverage": "Erfasste Abdeckung für GitHub konnte nicht aktualisiert werden",
       "couldNotRunTheTestsTryAgain": "Die Tests konnten nicht ausgeführt werden. Versuchen Sie es erneut.",
@@ -3705,7 +3709,6 @@
       "disconnected": "Getrennt",
       "doNotCollectItAndRecordWhy": "Nicht erfassen und Grund dokumentieren.",
       "downloadKey": "Schlüssel herunterladen",
-      "enterANameAndADescription": "Geben Sie einen Namen und eine Beschreibung ein.",
       "enterANameForTheApp": "Geben Sie einen Namen für die App ein.",
       "enterAReason": "Geben Sie eine Begründung ein.",
       "enterTheOrganizationAsItAppearsInIts": "Geben Sie den Namen der Organisation so ein, wie er in ihrer Adresse bei GitHub steht.",
@@ -3779,14 +3782,15 @@
       "appSavedToTheConnection": "App-ID und privater Schlüssel wurden in der GitHub-Verbindung gespeichert. Installieren Sie als Nächstes die App.",
       "connectStep1SaveTheAppIdAndKey": "1. Speichern Sie App-ID und privaten Schlüssel in der GitHub-Verbindung dieses Workspace. Der Server speichert den Schlüssel verschlüsselt.",
       "connectStep2InstallTheApp": "2. Installieren Sie die App in den Repositories im Geltungsbereich.",
-      "connectStep3GitHubReturnsHere": "3. GitHub brings you back to this page and the connection finishes by itself. Then verify and select repositories.",
-      "appInstalledConnecting": "GitHub App installed. The server is connecting.",
-      "installTheAppToFinish": "Install the App on GitHub to finish",
-      "gitHubReturnsHereAndConnects": "After the install GitHub brings you back here and the connection finishes by itself. There is no number to copy.",
-      "iInstalledItConnect": "I installed it, connect",
-      "theAppIsInstalledOnSeveralAccounts": "The App is installed on several accounts",
-      "chooseConnectGitHubAndEnterTheInstallation": "Choose Connect GitHub and enter the ID of the installation this workspace uses.",
-      "couldNotAskGitHubWhereTheAppIsInstalled": "Could not ask GitHub where the App is installed. Try again.",
+      "connectStep3GitHubReturnsHere": "3. GitHub bringt Sie auf diese Seite zurück und die Verbindung wird automatisch abgeschlossen. Danach prüfen Sie die Repositorys und wählen sie aus.",
+      "appInstalledConnecting": "GitHub App installiert. Der Server stellt die Verbindung her.",
+      "installTheAppToFinish": "App zum Abschluss auf GitHub installieren",
+      "gitHubReturnsHereAndConnects": "Nach der Installation bringt GitHub Sie hierher zurück und die Verbindung wird automatisch abgeschlossen. Sie müssen keine Nummer kopieren.",
+      "iInstalledItConnect": "App ist installiert, verbinden",
+      "iStoredThisPrivateKey": "Ich habe diesen privaten Schlüssel gespeichert",
+      "theAppIsInstalledOnSeveralAccounts": "Die App ist in mehreren Konten installiert",
+      "chooseConnectGitHubAndEnterTheInstallation": "Wählen Sie „GitHub verbinden“ und geben Sie die ID der Installation ein, die dieser Arbeitsbereich verwendet.",
+      "couldNotAskGitHubWhereTheAppIsInstalled": "Bei GitHub konnte nicht abgefragt werden, wo die App installiert ist. Versuchen Sie es erneut.",
       "noCollectionWindowHasBeenRecorded": "Es wurde noch kein Erfassungsfenster aufgezeichnet.",
       "noCollectionWindowRecorded": "Kein Erfassungsfenster aufgezeichnet.",
       "noCompleteCheckpointRecorded": "Kein vollständiger Prüfpunkt erfasst.",
@@ -3855,7 +3859,7 @@
       "theGitHubAppCouldNotListRepositoriesWith": "Die GitHub App konnte mit den gewährten Berechtigungen keine Repositorys auflisten.",
       "theGitHubAppCouldNotVerifyAccessTo": "Die GitHub App konnte den Zugriff auf das konfigurierte Repository mit den erforderlichen Leseberechtigungen nicht verifizieren.",
       "theOrganizationLoginFromGithubComOrganizationLeave": "Anmeldename der Organisation aus github.com/<organization>. Lassen Sie das Feld leer, um die App in Ihrem persönlichen Konto zu erstellen.",
-      "thePrivateKeyIsNotSavedAnywhereAnd": "Der private Schlüssel wird nirgends gespeichert und kann hier nicht erneut angezeigt werden.",
+      "thePrivateKeyIsNotSavedAnywhereAnd": "Der private Schlüssel ist nicht in der Verbindung gespeichert und kann hier nicht erneut angezeigt werden.",
       "theSettingIsNotAvailableOnThePlan": "Die Einstellung ist in diesem Tarif nicht verfügbar.",
       "theWindowExceededThePullRequestLimit": "Im Zeitfenster wurde die Höchstzahl an Pull Requests überschritten.",
       "thisRepositoryIsNoLongerListedVerifyRepositories": "Dieses Repository ist nicht mehr aufgeführt. Prüfen Sie die Repositorys, um die Liste zu aktualisieren.",
@@ -3930,12 +3934,10 @@
       "enterAReasonForTheRetrospectiveApproval": "Begründen Sie die nachträgliche Genehmigung.",
       "enterAValidGitLabOriginURLSuchAs": "Geben Sie eine gültige Ursprungs-URL für GitLab ein (z. B. https://gitlab.com).",
       "enterAValidGitLabUsernameLettersDigitsOr": "Geben Sie einen gültigen Benutzernamen für GitLab ein (Buchstaben, Ziffern, „.“, „_“ oder „-“, am Anfang und Ende nur Buchstaben oder Ziffern).",
-      "enterAWellFormedGitLabUsername": "Geben Sie einen gültigen Benutzernamen für GitLab ein.",
       "enterAWholeNumberFrom0To": "Geben Sie eine ganze Zahl zwischen 0 und {{v0}} ein.",
       "enterAWholeNumberFrom0ToOr": "Geben Sie eine ganze Zahl zwischen 0 und {{v0}} ein oder lassen Sie das Feld zum Löschen leer.",
       "enterAWholeNumberOfDaysFrom0": "Geben Sie die Tage als ganze Zahl zwischen 0 und {{v0}} ein.",
       "enterTheApproverSGitLabUsername": "Geben Sie den Benutzernamen der genehmigenden Person in GitLab ein.",
-      "enterTheMergeRequestIID": "Geben Sie die IID des Merge Requests ein.",
       "exactGitLabMergeRequestLabelNameMatchedCase": "Exakter Name des Merge-Request-Labels in GitLab (Groß- und Kleinschreibung wird bei der Auswertung ignoriert).",
       "explainTheEmergencyChangeReviewUpToCharacters": "Erläutern Sie die Überprüfung der Notfalländerung (max. {{v0}} Zeichen).",
       "fewest": "Minimum",
@@ -3965,7 +3967,6 @@
       "gitlabDeniedAccessForTheConfiguredTokenEnsure": "GitLab hat dem konfigurierten Token den Zugriff verweigert. Prüfen Sie, ob es read_api gewährt.",
       "gitlabDisconnected": "Verbindung zu GitLab getrennt",
       "gitlabIsAlreadyDisconnected": "Die Verbindung zu GitLab ist bereits getrennt.",
-      "gitlabIsDisconnected": "Verbindung zu GitLab getrennt",
       "gitlabIsDisconnectedReconnectBeforeChangingProjectScope": "Die Verbindung zu GitLab ist getrennt. Stellen Sie sie wieder her, bevor Sie den Geltungsbereich der Projekte ändern.",
       "gitlabIsDisconnectedReconnectBeforeChangingTheSchedule": "Die Verbindung zu GitLab ist getrennt. Stellen Sie sie wieder her, bevor Sie den Zeitplan ändern.",
       "gitlabIsDisconnectedReconnectBeforeRecordingRetrospectiveApprovals": "Die Verbindung zu GitLab ist getrennt. Stellen Sie sie wieder her, bevor Sie nachträgliche Genehmigungen erfassen.",
@@ -4064,6 +4065,7 @@
       "theRunStoppedBeforeCatchingUpEveryWindow": "Der Lauf endete, bevor alle Zeitfenster nachgeholt waren. Die Erfassung wird beim nächsten Lauf fortgesetzt.",
       "theRunStoppedBeforeReadingEveryProjectWait": "Der Lauf endete, bevor alle Projekte gelesen wurden. Warten Sie kurz und starten Sie den Lauf erneut.",
       "theSealedGitLabTokenIsDeletedAndScheduled": "Das verschlüsselte Token für GitLab wird gelöscht und geplante Läufe werden gestoppt. Bisherige Läufe, Prüfungen und Belege bleiben einsehbar und exportierbar. Sie können die Verbindung später auf dieser Seite wiederherstellen.",
+      "theNewAddressNeedsItsOwnToken": "Die Adresse hat sich geändert. Wählen Sie „Verbindung entfernen“ und richten Sie GitLab dann mit einem Token für die neue Adresse erneut ein. Wenn die Serverumgebung die Tokendatei angibt, schreiben Sie stattdessen ein neues Token in diese Datei.",
       "theServerCouldNotReadTheGitLabToken": "Der Server konnte die Tokendatei für GitLab nicht lesen. Bitten Sie den Serveradministrator, den Dateipfad, die Berechtigungen und die Tokensyntax zu prüfen.",
       "theServerGitLabTokenMustHaveOnlyThe": "Das Servertoken für GitLab darf nur die Berechtigung read_api besitzen.",
       "theServerStampsTheApprovalTimestampInUTC": "Der Server setzt den Genehmigungszeitpunkt in UTC. Eine Rückdatierung ist nicht möglich.",
@@ -4076,7 +4078,6 @@
       "tokenExpiryWarningCleared": "Warnung vor Tokenablauf gelöscht",
       "tokenExpiryWarningDays": "Warnung vor Tokenablauf (Tage)",
       "tokenExpiryWarningMustBeAWholeNumber": "Geben Sie für die Warnung vor Tokenablauf eine ganze Zahl zwischen 0 und {{v0}} Tagen ein.",
-      "tokenExpiryWarningMustBeAWholeNumber2": "Geben Sie für die Warnung vor Tokenablauf eine ganze Zahl zwischen 0 und {{v0}} ein.",
       "tokenExpiryWarningSaved": "Warnung vor Tokenablauf gespeichert",
       "tryAgainOrReviewEachSettingOnIts": "Versuchen Sie es erneut oder prüfen Sie jede Einstellung auf der jeweiligen Testseite.",
       "undecidedProjects_one": "Für {{amount}} Projekt in GitLab steht die Entscheidung noch aus",
@@ -4106,7 +4107,6 @@
       "everyProjectInTheOrganization": "Alle Projekte der Organisation",
       "googleCloudActions": "Aktionen für Google Cloud",
       "googleCloudCouldNotBeRefreshed": "Google Cloud konnte nicht aktualisiert werden",
-      "googleCloudTests": "Tests für Google Cloud",
       "googleCloudTestsCannotRunUntilAnAdministrator": "Tests für Google Cloud sind erst möglich, wenn ein Administrator für diesen Arbeitsbereich ein Dienstkonto mit reinem Lesezugriff verbindet.",
       "googleCloudTestsFor": "Tests in Google Cloud für {{v0}}",
       "googleCouldNotBeReached": "Google war nicht erreichbar",
@@ -4136,7 +4136,7 @@
       "theConnectionCouldNotBeReadTryAgain": "Die Verbindung konnte nicht ausgelesen werden. Versuchen Sie es erneut."
     },
     "googleWorkspace": {
-      "aReadOnlyScopeWasNotGrantedOr": "Eine Leseberechtigung wurde nicht erteilt oder Google hat einen Lesezugriff verweigert.",
+      "aReadOnlyScopeWasNotGrantedOr": "Google hat einen Lesezugriff verweigert. Prüfen Sie, ob alle unten aufgeführten Scopes gewährt sind, ob die APIs Admin SDK, Cloud Identity, Chrome Policy und Chrome Management im Google-Cloud-Projekt des OAuth-Clients aktiviert sind und ob ein Super Admin die Zustimmung erteilt hat. Führen Sie die Prüfungen dann erneut aus.",
       "googleApisAreNotEnabled": "Google-APIs sind nicht aktiviert",
       "enableTheseApisInProjectThenRunAgain": "Google hat die Lesezugriffe verweigert, weil diese APIs im Google-Cloud-Projekt {{project}} des OAuth-Clients nicht aktiviert sind. Aktivieren Sie jede davon und starten Sie dann erneut.",
       "enableTheseApisThenRunAgain": "Google hat die Lesezugriffe verweigert, weil diese APIs im Google-Cloud-Projekt des OAuth-Clients nicht aktiviert sind. Aktivieren Sie jede davon und starten Sie dann erneut.",
@@ -4210,7 +4210,6 @@
       "googleWorkspaceDisconnected": "Verbindung zu Google Workspace getrennt.",
       "googleWorkspaceNotConnectedConnectAgain": "Google Workspace ist nicht verbunden. Stellen Sie die Verbindung erneut her",
       "googleWorkspacePermissions": "Berechtigungen für Google Workspace",
-      "googleWorkspaceTests": "Tests für Google Workspace",
       "googleWorkspaceTestsCannotRunUntilTheServer": "Tests für Google Workspace sind erst möglich, wenn Google Workspace auf dem Server für diesen Arbeitsbereich eingerichtet ist.",
       "googleWorkspaceWasDisconnectedBeforeApprovalFinished": "Die Verbindung zu Google Workspace wurde vor Abschluss der Genehmigung getrennt",
       "holdsARoleItDidNotHoldWhen": "Hat jetzt eine Rolle, die das Konto beim Ausschluss noch nicht hatte.",
@@ -4245,8 +4244,6 @@
       "openComplianceKeepsAnEncryptedRefreshTokenFrom": "Nach Zustimmung eines Operators speichert Open Compliance ein verschlüsseltes Aktualisierungstoken. So können geplante Erfassungen ohne Browser laufen. Das Token wird nie angezeigt, protokolliert oder exportiert.",
       "openComplianceKeepsAnEncryptedRefreshTokenFrom2": "Mit dieser Genehmigung speichert Open Compliance ein verschlüsseltes Aktualisierungstoken für geplante Erfassungen ohne Browser. Das Token wird nie angezeigt, protokolliert oder exportiert. Beim Trennen der Verbindung wird es bei Google widerrufen und gelöscht.",
       "openComplianceRevokesTheStoredTokenAtGoogle": "Open Compliance widerruft das gespeicherte Token bei Google, löscht es, stoppt den Zeitplan und markiert den Konnektor als getrennt. Frühere Erfassungen und Prüfungen bleiben erhalten. Stellen Sie die Verbindung unter „Konnektoren“ wieder her, um erneut Daten zu erfassen.",
-      "openDifferences_one": "{{amount}} Abweichung offen",
-      "openDifferences_other": "{{amount}} Abweichungen offen",
       "read2StepVerificationPolicies": "Richtlinien für die Bestätigung in zwei Schritten lesen",
       "readAdministratorRoles": "Administratorrollen lesen",
       "readChromeBrowserAndExtensionReports": "Berichte zu Chrome-Browsern und Erweiterungen lesen",
@@ -4481,7 +4478,7 @@
       "askTheServerAdministratorToUpdateTheJira": "Bitten Sie den Serveradministrator, die Zugangsdaten für Jira Cloud zu aktualisieren. Starten Sie den Lauf dann erneut.",
       "atlassianAPIToken": "Atlassian-API-Token",
       "atlassianScopedAPIToken": "Atlassian Scoped API Token",
-      "changeAndAccessApprovalChecksCannotRunUntil": "Genehmigungen für Änderungen und Zugriffe lassen sich erst prüfen, wenn eine Website in Jira Cloud verbunden ist.",
+      "changeAndAccessApprovalChecksCannotRunUntil": "Genehmigungen für Änderungen und Zugriffe lassen sich erst prüfen, wenn eine Jira-Cloud-Site verbunden ist.",
       "changeIssueTypes": "Vorgangstypen für Änderungen",
       "cloudID": "Cloud-ID",
       "cloudID2": "Cloud-ID",
@@ -4533,7 +4530,7 @@
       "jiraCloudSampledChangeTickets": "Stichprobe der Änderungstickets in Jira Cloud",
       "jiraCloudScopes": "Berechtigungsbereiche für Jira Cloud",
       "jiraCloudTicketsCouldNotBeReadCompletely": "Tickets aus Jira Cloud konnten nicht vollständig gelesen werden",
-      "jiraIssueLinkingIsDisabledOnThisSite": "Jira Issue Linking ist auf dieser Website deaktiviert. Verknüpfte Pull Requests konnten daher nicht gelesen werden.",
+      "jiraIssueLinkingIsDisabledOnThisSite": "Jira Issue Linking ist auf dieser Site deaktiviert. Verknüpfte Pull Requests konnten daher nicht gelesen werden.",
       "jiraProjectKeys": "Jira-Projektschlüssel",
       "jiraServiceManagementApprovalRecordsAreUnavailableOn": "Genehmigungsdatensätze von Jira Service Management sind in diesem Tarif nicht verfügbar",
       "jiraServiceManagementApprovalRecordsCouldNotBe": "Keine Genehmigungsdatensätze von Jira Service Management gefunden",
@@ -4548,7 +4545,7 @@
       "nothingWasReadFromJiraCloudAskThe": "Aus Jira Cloud wurden keine Daten gelesen. Bitten Sie den Serveradministrator, die Zugangsdaten für Jira Cloud in den Arbeitsbereichseinstellungen zu prüfen. Starten Sie den Lauf erneut.",
       "nothingWasReadFromJiraCloudTheCredentials": "Aus Jira Cloud wurden keine Daten gelesen. Die Zugangsdaten sind möglicherweise abgelaufen oder wurden widerrufen. Bitten Sie den Serveradministrator, sie zu aktualisieren, und starten Sie den Lauf erneut.",
       "nothingWasReadFromTheAtlassianCloudAPI": "Vom API-Gateway der Atlassian Cloud wurden keine Daten gelesen. Prüfen Sie die Netzwerkverbindung und starten Sie den Lauf erneut.",
-      "oneOrMoreSampledJiraServiceManagementTickets": "Für mindestens ein Ticket der Stichprobe aus Jira Service Management war auf dieser Website oder in diesem Tarif kein Genehmigungsdatensatz verfügbar. Die Nachweise für die Prüfung reichten daher nicht aus.",
+      "oneOrMoreSampledJiraServiceManagementTickets": "Für mindestens ein Ticket der Stichprobe aus Jira Service Management war auf dieser Site oder in diesem Tarif kein Genehmigungsdatensatz verfügbar. Die Nachweise für die Prüfung reichten daher nicht aus.",
       "projects": "Projekte",
       "readJiraServiceManagementApprovalRecordsForService": "Genehmigungsdatensätze aus Jira Service Management für service_desk-Projekte lesen. Für andere Jira-Projekttypen wird diese Berechtigung nicht angefordert.",
       "readOnlyAtlassianCloudAPIScopesRequiredTo": "Erforderliche Leseberechtigungen der Atlassian Cloud API für Jira-Projekte, Änderungsprotokolle und Genehmigungen.",
@@ -4567,7 +4564,7 @@
       "setTheMissingJiraAccessRequestTestSettings2": "Ergänzen Sie die fehlenden Jira-Testeinstellungen für Zugriffsanfragen und prüfen Sie dort, ob die Statuswerte für „Genehmigt“ und „Zugriff gewährt“ getrennt sind. Starten Sie den Lauf erneut.",
       "setTheMissingJiraTestSettingsAndConfirm": "Ergänzen Sie die fehlenden Jira-Testeinstellungen und prüfen Sie dort, ob die Statuswerte für „Genehmigt“ und „Umgesetzt“ getrennt sind. Starten Sie den Lauf erneut.",
       "setTheMissingJiraTestSettingsAndMake": "Ergänzen Sie die fehlenden Jira-Testeinstellungen und trennen Sie dort die Statuswerte für „Genehmigt“ und „Umgesetzt“ ({{v0}}). Starten Sie den Lauf erneut.",
-      "site": "Website",
+      "site": "Site",
       "theAtlassianAccountNeedsBrowseProjectsAccessAnd": "Das Atlassian-Konto benötigt die Berechtigung „Browse projects“ und Zugriff auf die relevanten Sicherheitsstufen der Vorgänge. Für Genehmigungen in Jira Service Management sind außerdem Zugriff auf Kundenanfragen und ein JSM-Tarif mit Genehmigungen erforderlich.",
       "theJiraCloudCheckCouldNotRun": "Die Prüfung für Jira Cloud konnte nicht ausgeführt werden.",
       "theJiraCloudCheckCouldNotStartRight": "Die Prüfung für Jira Cloud konnte momentan nicht gestartet werden.",
@@ -4631,7 +4628,6 @@
       "jumpcloudRefusedTheAPIKey": "JumpCloud hat den API-Schlüssel abgelehnt",
       "jumpcloudRefusedTheAPIKey2": "JumpCloud hat den API-Schlüssel abgelehnt.",
       "jumpcloudRefusedTheAPIKeyCheckTheKey": "JumpCloud hat den API-Schlüssel abgelehnt. Prüfen Sie die Schlüsseldatei auf dem Server.",
-      "jumpcloudTests": "Tests für JumpCloud",
       "jumpcloudTestsCannotRunUntilAnAdministratorConfigures": "Tests für JumpCloud lassen sich erst ausführen, wenn ein Administrator JumpCloud über einen API-Schlüssel verbunden hat.",
       "jumpcloudTestsCouldNotRun": "Die Tests für JumpCloud konnten nicht ausgeführt werden.",
       "jumpcloudTestsRan": "Tests für JumpCloud ausgeführt",
@@ -4802,9 +4798,9 @@
       "peopleEnrolments": "Personen und Anmeldungen",
       "readOnlyGETEndpointsCalledOnTheRegional": "GET-Endpunkte mit reinem Lesezugriff, die über die regionale Reporting API von KnowBe4 aufgerufen werden. Die User Event API mit Schreibzugriff wird nie verwendet.",
       "replaceTheReadOnlyReportingAPIBearerToken": "Ersetzen Sie das Bearer-Token mit reinem Lesezugriff für die Reporting API in",
-      "reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT": "Der Zugriff auf die Reporting API erfordert KnowBe4 Platinum, Diamond, SAT Foundation oder SAT Advanced. Solange der Zugriff nicht aktiviert ist, reichen die Nachweise zum Schulungsabschluss nicht aus.",
+      "reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT": "Der Zugriff auf die Reporting API erfordert KnowBe4 Platinum, Diamond, SAT Foundations oder SAT Advanced. Solange der Zugriff nicht aktiviert ist, reichen die Nachweise zum Schulungsabschluss nicht aus.",
       "scheduledRunsReadKnowBe4AtThisIntervalIn": "Geplante Läufe lesen KnowBe4 in diesem Intervall (UTC) aus, bis Sie den Zeitplan deaktivieren.",
-      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "Der Abschluss der Schulung zum Sicherheitsbewusstsein lässt sich erst prüfen, wenn ein Administrator ein Konto bei KnowBe4 (Tarif Platinum, Diamond, SAT Foundation oder SAT Advanced) über ein Bearer-Token für die Reporting API mit reinem Lesezugriff verbindet.",
+      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "Der Abschluss der Schulung zum Sicherheitsbewusstsein lässt sich erst prüfen, wenn ein Administrator ein Konto bei KnowBe4 (Tarif Platinum, Diamond, SAT Foundations oder SAT Advanced) über ein Bearer-Token für die Reporting API mit reinem Lesezugriff verbindet.",
       "setBeforeDecidingTrainingCompletion": "{{v0}} vor der Bewertung des Schulungsabschlusses festlegen",
       "startDateNotReported": "Startdatum nicht gemeldet",
       "started": "Begonnen",
@@ -5166,7 +5162,6 @@
       "mongodbAtlasRefusedTheServiceAccountCredentialsCheck": "MongoDB Atlas hat die Zugangsdaten des Dienstkontos abgelehnt. Prüfen Sie die Client-ID und die Datei mit dem Clientgeheimnis.",
       "mongodbAtlasRefusedTheServiceAccountPermissions": "MongoDB Atlas hat die Berechtigungen des Dienstkontos abgelehnt",
       "mongodbAtlasReportedThatTheTargetOrganizationPlan": "Laut MongoDB Atlas lässt der Tarif der Zielorganisation diese Anfrage nicht zu.",
-      "mongodbAtlasTests": "Tests für MongoDB Atlas",
       "mongodbAtlasTestsCannotRunUntilAnAdministrator": "Tests für MongoDB Atlas lassen sich erst ausführen, wenn ein Administrator MongoDB Atlas über ein OAuth 2.0-Dienstkonto mit reinem Lesezugriff verbunden hat.",
       "mongodbAtlasTestsRan": "Tests für MongoDB Atlas ausgeführt",
       "noActiveAtlasUserIsDormantPastThe": "Kein aktiver Atlas-Benutzer überschreitet die Inaktivitätsgrenze und keine offene Einladung zur Organisation ist veraltet",
@@ -5440,7 +5435,7 @@
       "nothingWasReadFrom1PasswordCheckThat": "Aus 1Password wurden keine Daten gelesen. Prüfen Sie, ob",
       "nothingWasReadFrom1PasswordCheckThatThis": "Aus 1Password wurden keine Daten gelesen. Prüfen Sie, ob dieser Server Ihre 1Password-Region erreichen kann, und starten Sie den Lauf erneut.",
       "nothingWasReadFrom1PasswordTheOAuthClient": "Aus 1Password wurden keine Daten gelesen. Das OAuth-Clientgeheimnis wurde möglicherweise ausgetauscht oder widerrufen. Ersetzen Sie die Datei mit dem Clientgeheimnis auf dem Server unter",
-      "ofActiveClean": "{{v0}} von {{v1}} aktiven Konten ohne Befund",
+      "ofActiveClean": "{{v0}} von {{v1}} aktiven Konten ohne Feststellung",
       "ofActiveEnrolled": "{{v0}} von {{v1}} aktiven Personen registriert",
       "ofLeaversSuspendedOrAbsent": "Bei {{v0}} von {{v1}} Austritten ist das Konto gesperrt oder nicht vorhanden",
       "otherStatus": "Anderer Status",
@@ -5702,7 +5697,6 @@
       "renderSAPIDoesNotReportBillingTiers": "Die API von Render meldet keine Tarifstufen. Geben Sie Ihren Tarif an, damit tarifabhängige Tests korrekt ausgewertet werden können.",
       "renderSecurityTestsCannotRunUntilAnAdministrator": "Sicherheitstests für Render lassen sich erst ausführen, wenn ein Administrator für diesen Arbeitsbereich einen API-Schlüssel für Render mit reinem Lesezugriff eingerichtet hat.",
       "renderStaticSitesSetAStrictTransportSecurity": "Statische Websites in Render setzen den Antwortheader Strict-Transport-Security (HSTS)",
-      "renderTests": "Tests für Render",
       "renderTestsCouldNotRun": "Die Tests für Render konnten nicht ausgeführt werden.",
       "renderTestsRan": "Tests für Render ausgeführt",
       "renderWorkspaceAuditLogsAreAvailableAndRecording": "Auditprotokolle des Arbeitsbereichs in Render sind verfügbar und erfassen die Aktivitäten im Arbeitsbereich",
@@ -5845,7 +5839,6 @@
       "slackRefusedTheInstallConnectAgain": "Slack hat die Installation abgelehnt. Stellen Sie die Verbindung erneut her",
       "slackRefusedTheToken": "Slack hat das Token abgelehnt",
       "slackShowsSSOSignInOnlyToAn": "Slack zeigt die SSO-Anmeldung nur bei einer Installation für die gesamte Enterprise-Organisation an. Hier können die Zwei-Faktor-Tests daher bestanden werden oder unzureichende Nachweise melden. Sie können nicht fehlschlagen.",
-      "slackTests": "Tests für Slack",
       "slackTestsCannotRunUntilTheServerHas": "Slack-Tests sind erst möglich, wenn ein Administrator Slack verbunden hat.",
       "slackTestsDidNotRunTryAgain": "Tests für Slack wurden nicht ausgeführt. Versuchen Sie es erneut",
       "slackTestsRan": "Tests für Slack ausgeführt",
@@ -6022,7 +6015,6 @@
     "vercel": {
       "activeTLSCertificatesValidForCustomDomains": "Aktive TLS-Zertifikate für eigene Domains sind gültig",
       "checksThatNeedThesePermissionsRecordInsufficientEvidence": "Für betroffene Prüfungen reichen die Nachweise nicht aus, bis das Dienstkonto des Tokens über den erforderlichen Lesezugriff verfügt.",
-      "collectionIsPausedUntilAnAdministratorConfirmsThis2": "Die Erfassung ist pausiert, bis ein Administrator bestätigt, dass diese wiederhergestellte Installation produktiv genutzt wird.",
       "enterpriseAuditLogDrainEnabledAndHealthy": "Enterprise Audit Log Drain ist aktiviert und funktionsfähig",
       "gitForkProtectionEnabledOnEveryGitConnected": "Git Fork Protection ist für alle mit Git verbundenen Projekte aktiviert",
       "noSecretEnvironmentVariableStoredReadableOrPlaintext": "Keine geheime Umgebungsvariable ist lesbar oder im Klartext gespeichert",
@@ -6080,7 +6072,7 @@
     },
     "savedLeaveEmptyToKeep": "Gespeichert. Leer lassen, um es zu behalten.",
     "secretTooShort": "Geben Sie mindestens 16 Zeichen ein.",
-    "enter": "{{name}} ist erforderlich.",
+    "enter": "Füllen Sie dieses Feld aus.",
     "workflowStates": "Workflow-Status",
     "workflowStatesHint": "Die IDs der Team-Status für offene und abgeschlossene Arbeit. Ein Issue in einem anderen Status wird nicht abgeglichen.",
     "openState": "ID des offenen Status",
@@ -6197,7 +6189,7 @@
       "unknown": "{{name}} hat nicht geantwortet, das Ticket könnte also bereits bestehen. Prüfen Sie {{name}}, bevor Sie es erneut versuchen.",
       "notSaved": "Die Anfrage ist fehlgeschlagen. Versuchen Sie es erneut.",
       "mayExist": "Das letzte Ticket ist möglicherweise noch offen. Prüfen Sie es und bestätigen Sie dann, dass Sie ein weiteres möchten.",
-      "site": "Unter dieser Adresse gibt es keine Jira-Website. Prüfen Sie die Website und versuchen Sie es erneut."
+      "site": "Unter dieser Adresse gibt es keine Jira-Site. Prüfen Sie die Site und versuchen Sie es erneut."
     },
     "connect": "Tracker verbinden",
     "editConnection": "Ticketverbindung bearbeiten",
@@ -6213,8 +6205,8 @@
     "enterTheKeyAgain": "Das Verschlüsselungsgeheimnis des Servers hat sich geändert. Bearbeiten Sie die Verbindung und geben Sie den Schlüssel erneut ein.",
     "actions": "Aktionen für die Ticketverbindung",
     "tracker": "Tracker",
-    "site": "Jira-Website",
-    "siteHint": "Die Adresse Ihrer Jira-Cloud-Website, zum Beispiel example.atlassian.net.",
+    "site": "Jira-Site",
+    "siteHint": "Die Adresse Ihrer Jira-Cloud-Site, zum Beispiel example.atlassian.net.",
     "workspace": "Linear-Arbeitsbereich",
     "project": "Projekt",
     "team": "Team",
@@ -6253,5 +6245,34 @@
     "findProjectHint": "Dieses Konto erreicht mehr Projekte, als die Liste unten zeigt.",
     "find": "Projekte suchen",
     "noneFound": "Kein Projekt passt. Prüfen Sie Name oder Schlüssel."
+  },
+  "serverText": {
+    "slackAdminsTwoFactor_one": "Zwei-Faktor-Authentifizierung für {{total}} aktiven Inhaber oder Administrator in Slack {{team}}.",
+    "slackAdminsTwoFactor_other": "Zwei-Faktor-Authentifizierung für {{total}} aktive Inhaber und Administratoren in Slack {{team}}.",
+    "slackMembersTwoFactor_one": "Zwei-Faktor-Authentifizierung für {{total}} aktives Mitglied in Slack {{team}}.",
+    "slackMembersTwoFactor_other": "Zwei-Faktor-Authentifizierung für {{total}} aktive Mitglieder in Slack {{team}}.",
+    "slackAdminsNoLimit_one": "{{total}} aktiver Inhaber oder Administrator in Slack {{team}} (keine Obergrenze festgelegt).",
+    "slackAdminsNoLimit_other": "{{total}} aktive Inhaber und Administratoren in Slack {{team}} (keine Obergrenze festgelegt).",
+    "slackAdminsLimit_one": "{{total}} aktiver Inhaber oder Administrator in Slack {{team}} (Obergrenze {{limit}}).",
+    "slackAdminsLimit_other": "{{total}} aktive Inhaber und Administratoren in Slack {{team}} (Obergrenze {{limit}}).",
+    "slackMembersUnread": "Die Mitgliederliste von Slack {{team}} konnte nicht gelesen werden, daher wurde niemand gezählt.",
+    "slackLeavers_one": "Slack-Konto von {{total}} ausgeschiedenen Person laut Personenliste {{source}} in Slack {{team}}.",
+    "slackLeavers_other": "Slack-Konten von {{total}} ausgeschiedenen Personen laut Personenliste {{source}} in Slack {{team}}.",
+    "slackLeaversScope": "Die Konten ausgeschiedener Personen in Slack {{team}} konnten nicht beurteilt werden: Für den Abgleich der Mitglieder per E-Mail ist {{scope}} erforderlich.",
+    "slackLeaversNoRoster": "Die Konten ausgeschiedener Personen in Slack {{team}} konnten nicht beurteilt werden: Keine Personenliste wurde vollständig gelesen.",
+    "slackLeaversNotJudged": "Die Konten ausgeschiedener Personen in Slack {{team}} konnten nicht beurteilt werden.",
+    "refusedInDemo": "{{name}} ist in einem Demo-Arbeitsbereich nicht verfügbar",
+    "refusedWithoutSignIn": "Richten Sie die gemeinsame OIDC-Anmeldung ein, bevor Sie {{name}} aktivieren",
+    "refusedBothSet": "{{first}} und {{second}} sind beide gesetzt; setzen Sie nur eine Einstellung",
+    "refusedWorkspace": "{{setting}} muss den privaten Arbeitsbereich nennen, dem die Verbindung gehört",
+    "refusedFileUnfit": "{{setting}} muss auf eine lesbare Datei verweisen, die weder leer noch zu groß ist",
+    "refusedFile": "{{setting}} muss auf eine Datei auf dem Server verweisen",
+    "refusedUnread": "{{setting}} konnte nicht gelesen werden",
+    "refusedCredential": "{{setting}} enthält keine gültigen Zugangsdaten",
+    "refusedMissing": "{{setting}} fehlt oder ist ungültig",
+    "refusedValue": "{{setting}} ist ungültig ({{detail}})",
+    "slackLeaversManyRosters": "Die Slack-Konten der ausgeschiedenen Personen in Slack {{team}} konnten nicht beurteilt werden: Mehrere HR-Quellen haben Personenlisten ({{sources}}). Trennen Sie die nicht mehr genutzten und führen Sie den Test erneut aus.",
+    "refusedOneOf": "Legen Sie genau eine der Einstellungen {{first}} und {{second}} fest",
+    "refusedEitherFile": "{{first}} oder {{second}} muss die Datei mit den Zugangsdaten angeben"
   }
 }

@@ -6908,7 +6908,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, and `account_asset:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
+        /** @description Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, `account_asset:`, `okta_admin:`, `entra_admin:`, and `person:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
         post: operations["executeDataSubjectRequestErasure"];
         delete?: never;
         options?: never;
@@ -11820,6 +11820,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/risks/{id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordProgramRiskReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/risks/{id}/revisions": {
         parameters: {
             query?: never;
@@ -11891,7 +11907,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["readRiskTreatmentItem"];
         put: operations["updateRiskTreatmentItem"];
         post?: never;
         delete?: never;
@@ -11910,6 +11926,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["cancelRiskTreatmentItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/risks/{id}/treatment-items/{item_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["completeRiskTreatmentItem"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12885,7 +12917,7 @@ export interface paths {
         };
         get: operations["listLegalHolds"];
         put?: never;
-        /** @description Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, and `account_asset:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
+        /** @description Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, `account_asset:`, `okta_admin:`, `entra_admin:`, and `person:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
         post: operations["placeLegalHold"];
         delete?: never;
         options?: never;
@@ -13093,6 +13125,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["readSecurityQuestionnaire"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/security-questionnaires/{id}/answered-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadAnsweredSecurityQuestionnaire"];
         put?: never;
         post?: never;
         delete?: never;
@@ -13852,6 +13900,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/test-catalog/outcomes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listTestOutcomes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/test-catalog/{ruleId}": {
         parameters: {
             query?: never;
@@ -14102,6 +14166,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["declineTrustCenterAccessRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trust-center/access-requests/{id}/erase-requester": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["eraseTrustCenterRequester"];
         delete?: never;
         options?: never;
         head?: never;
@@ -16257,7 +16337,7 @@ export interface components {
             /** @description Always `access_ended`. */
             error: components["schemas"]["ErrorCode"];
         };
-        /** @description Request body to revoke an approved request or to issue it a new link. */
+        /** @description Request body to revoke an approved request, to issue it a new link or to erase its requester. */
         AccessRequestAction: {
             memberId: string;
             workspaceId: string;
@@ -16288,6 +16368,11 @@ export interface components {
             /** @description Whether the publication is still on the Trust Center. */
             published: boolean;
             title: string;
+            /**
+             * @description Whether the grant's downloads do not name the requester, because the PDF is encrypted and is
+             *     sent as stored; before a decision, whether they would not.
+             */
+            unstamped: boolean;
         };
         /**
          * @description Response to a visitor's request. The same answer is given whether the address already had a
@@ -16331,6 +16416,11 @@ export interface components {
             /** Format: date-time */
             signedOffAt: string | null;
             signedOffBy: components["schemas"]["PersonRef"] | null;
+            /**
+             * @description Whether whoever signed off also decided accounts of the review or reviewed one of its
+             *     systems, because no program manager was left who had not.
+             */
+            signerTookPart: boolean;
             source: components["schemas"]["AccessReviewSource"];
             /** @description Export provenance or the selected providers. Null for workspace members. */
             sourceNote: string | null;
@@ -16350,6 +16440,11 @@ export interface components {
             changeReference?: string | null;
             /** Format: date */
             changedOn?: string | null;
+            /**
+             * @description Whether somebody other than who decided it has to decide it again before anybody may sign
+             *     the open review off: they could be the signer, and nobody else looked at it.
+             */
+            decideAgain: boolean;
             /** Format: date-time */
             decidedAt: string | null;
             decidedBy: components["schemas"]["PersonRef"] | null;
@@ -16408,10 +16503,17 @@ export interface components {
             canDecide: boolean;
             /**
              * @description Whether the viewer may sign the review off once it is ready: a program manager who is not
-             *     a reviewer of it and decided none of its accounts.
+             *     a reviewer of it and decided none of its accounts, or while there is nobody like that,
+             *     another program manager than the review's reviewer.
              */
             canSignOff: boolean;
             evidence: components["schemas"]["AccessReviewEvidence"] | null;
+            /**
+             * @description When somebody who took part signs or signed: the program managers who could have signed
+             *     instead, but lost that role or left the workspace after the review started. Empty for a viewer
+             *     who reads only a part of the review.
+             */
+            formerManagers: components["schemas"]["AccessReviewFormerManager"][];
             /** @description Whether the open review has nobody in the workspace who may sign it off. */
             lacksSigner: boolean;
             /**
@@ -16419,7 +16521,22 @@ export interface components {
              * @description When the newest decision on one of these accounts was recorded.
              */
             latestDecisionAt: string | null;
+            /**
+             * @description Whether it lacks a signer only until somebody else decides the accounts with `decideAgain`
+             *     again.
+             */
+            needsOtherDecision: boolean;
+            /**
+             * @description Whether everybody who may sign the open review off took part in it, so that the signed-off
+             *     review will say so. The same for every viewer.
+             */
+            participantSigns: boolean;
             review: components["schemas"]["AccessReview"];
+            /**
+             * @description Whether the viewer may sign off although they took part, because no program manager is
+             *     left who did not. The signed-off review then says so.
+             */
+            signsAsParticipant: boolean;
             suggestedControl: components["schemas"]["AccessReviewControl"] | null;
         };
         /** @enum {string} */
@@ -16435,6 +16552,12 @@ export interface components {
         AccessReviewEvidence: {
             controls: components["schemas"]["AccessReviewControl"][];
             documentId: string;
+        };
+        /** @description A program manager who lost that role, or left the workspace, while a review was open. */
+        AccessReviewFormerManager: {
+            /** Format: date-time */
+            endedAt: string;
+            person: components["schemas"]["PersonRef"];
         };
         /** @description A page of access reviews, newest first. */
         AccessReviewPage: {
@@ -16527,6 +16650,22 @@ export interface components {
          */
         AccessReviewSource: "workspace_members" | "pasted_list" | "connected" | "csv";
         /**
+         * @description Why a review was not started. A refused account list also says what is wrong and in which row of
+         *     the file, counted as a spreadsheet counts it, with the column names in row 1.
+         */
+        AccessReviewStartRefused: {
+            account?: string | null;
+            column?: string | null;
+            error: components["schemas"]["ErrorCode"];
+            field?: components["schemas"]["AccountFileField"] | null;
+            /** Format: int64 */
+            firstRow?: number | null;
+            limit?: number | null;
+            problem?: components["schemas"]["AccountFileProblem"] | null;
+            /** Format: int64 */
+            row?: number | null;
+        };
+        /**
          * @description Whether a review is still being worked on or signed off.
          * @enum {string}
          */
@@ -16542,6 +16681,16 @@ export interface components {
             providers: string[];
             systems: components["schemas"]["AccountSource"][];
         };
+        /**
+         * @description The field a problem is about.
+         * @enum {string}
+         */
+        AccountFileField: "account" | "name" | "role";
+        /**
+         * @description Why an uploaded account list was refused.
+         * @enum {string}
+         */
+        AccountFileProblem: "not_utf8" | "no_account_column" | "repeated_column" | "no_accounts" | "unclosed_quote" | "column_count" | "account_missing" | "too_long" | "not_one_line" | "repeated_account";
         /** @description A member's own sign-in methods, for their account page. */
         AccountSignIn: {
             access: components["schemas"]["Member"];
@@ -16677,10 +16826,13 @@ export interface components {
             /** @description Title of the check the event is about. */
             checkTitle?: string | null;
             controlId: string | null;
+            controlReviewOutcome?: components["schemas"]["ControlReviewOutcome"] | null;
             /** Format: int32 */
             controlRevision: number | null;
             /** @description Title of the control the event is about, in the revision the event names. */
             controlTitle?: string | null;
+            /** @description The custom role an event created, deleted, assigned or removed, by the name it had then. */
+            customRoleName?: string | null;
             /** @description Identifier of the custom rule the event is about. */
             customRuleId?: string | null;
             /** @description Title of the custom rule the event is about. */
@@ -16758,6 +16910,7 @@ export interface components {
             member: components["schemas"]["PersonRef"];
             /** @description Recorded member. For access issuance and revocation this is the affected member. */
             memberId: string;
+            nameChange?: components["schemas"]["ActivityNameChange"] | null;
             /** @description Name of the new hire whose onboarding checklist an event is about. */
             newHireName?: string | null;
             nonconformityTitle?: string | null;
@@ -16781,6 +16934,7 @@ export interface components {
              *     revision when the event targets the policy without a specific revision).
              */
             policyTitle?: string | null;
+            presets?: components["schemas"]["Preset"][] | null;
             /**
              * Format: date
              * @description The due date an evidence request had before a due date change.
@@ -16794,6 +16948,8 @@ export interface components {
             previousMember: components["schemas"]["PersonRef"] | null;
             /** @description Member whose session an example role switch ended. */
             previousMemberId?: string | null;
+            /** @description What the member could do beside the role, before and after a membership change. */
+            previousPresets?: components["schemas"]["Preset"][] | null;
             previousRole?: components["schemas"]["Role"] | null;
             programRecord?: components["schemas"]["ProgramRecord"] | null;
             recordComment?: components["schemas"]["ActivityRecordComment"] | null;
@@ -16833,6 +16989,8 @@ export interface components {
             /** @description Title of the applicability statement the event is about. */
             statementTitle?: string | null;
             syncRecord?: string | null;
+            /** @description The title now of the task `syncRecord` names. */
+            taskTitle?: string | null;
             /** @description The test whose setting changed, by its rule ID. */
             testRuleId?: string | null;
             /** @description The setting that changed, by its key, and its label. */
@@ -16848,6 +17006,11 @@ export interface components {
              *     `in_progress`, or the name only (`unset`). Absent when it proved none.
              */
             trustCenterUnprovenStatus?: string | null;
+            /**
+             * @description True when the member accepted that an encrypted PDF shared on request is downloaded as uploaded, without the
+             *     line that names its requester. Absent otherwise.
+             */
+            trustCenterUnstamped?: boolean | null;
             /** @description A self-declared name, never a verified workspace member. */
             typedName?: string | null;
             /** @description Name of the vendor an audit reviewer's vendor read is about. */
@@ -16863,6 +17026,11 @@ export interface components {
             proposedBy: components["schemas"]["PersonRef"];
             /** @description The proposer or owner approved it without an independent approver. */
             singleOperator: boolean;
+        };
+        /** @description A name before and after it was changed. AI assistants never receive either. */
+        ActivityNameChange: {
+            currentName: string;
+            previousName: string | null;
         };
         ActivityPage: {
             access: components["schemas"]["Member"];
@@ -17228,12 +17396,83 @@ export interface components {
             note?: string;
             status: components["schemas"]["SafeguardStatus"];
         };
+        /** @description Where one answer goes in the customer's file. */
+        AnswerPlace: {
+            /** @description The cell, such as D5. */
+            cell: string;
+            commentCell: string | null;
+            commentHeader: string | null;
+            /** @description The header above the cell, so that a person sees which column was found. */
+            header: string | null;
+            /** @description Whether the workbook hides the cell: its sheet, row or column. */
+            hidden: boolean;
+            /** @enum {string} */
+            kind: "cell";
+            /** @description The start of the text the cell already has, which the answer replaces. */
+            replaces: string | null;
+            sheet: string;
+        } | {
+            /**
+             * Format: int32
+             * @description The column, from 0.
+             */
+            column: number;
+            /** Format: int32 */
+            commentColumn: number | null;
+            commentHeader: string | null;
+            /** @description The header above the cell. */
+            header: string | null;
+            /** @enum {string} */
+            kind: "table_cell";
+            /** @description The start of the text the cell already has, which the answer replaces. */
+            replaces: string | null;
+            /**
+             * Format: int32
+             * @description The row, from 1.
+             */
+            row: number;
+            /** @description The table's name: the line above it, or `#` and its number. */
+            table: string;
+        } | {
+            /** @description The heading the question stands under. Places stored before it was read have none. */
+            heading: string | null;
+            /** @enum {string} */
+            kind: "below";
+            /**
+             * Format: int32
+             * @description The question among the written ones, from 1.
+             */
+            question: number;
+        } | {
+            /** @enum {string} */
+            kind: "field";
+            /**
+             * Format: int32
+             * @description The most characters it takes.
+             */
+            maxLength: number | null;
+            /** @description The field's full name in the form. */
+            name: string;
+            /**
+             * Format: int32
+             * @description The page it is on, from 1.
+             */
+            page: number;
+            /** @description The start of the text or the choice the field already has, which the answer replaces. */
+            replaces: string | null;
+        };
         /** @description Saves one answer: new text, a library entry's text, or no answer. */
         AnswerSecurityQuestion: {
             /** @description The answer text. Empty or absent clears the answer; ignored when libraryAnswerId is set. */
             answer?: string | null;
             /** @description Approve the answer as ready to send. */
             approved: boolean;
+            /**
+             * @description One of the question's choices, which goes into the customer's file beside the answer. A
+             *     choice with no answer text is the whole answer. A question with choices is approved only
+             *     with one.
+             */
+            choice?: string | null;
             /** @description Replace a suggestion with independent text and remove its stored attribution. */
             clearSource?: boolean;
             /** @description Use this library entry's answer. */
@@ -17667,6 +17906,12 @@ export interface components {
              * @description Days the link stays open, 1 to 365; defaults to the Trust Center setting.
              */
             days?: number | null;
+            /**
+             * Format: date-time
+             * @description `requestedAt` of the request as it was read. When sent, a request that changed since is
+             *     not approved.
+             */
+            expectedRequestedAt?: string | null;
             memberId: string;
             workspaceId: string;
         };
@@ -18684,6 +18929,11 @@ export interface components {
         };
         AuditRequestDetail: {
             access: components["schemas"]["Member"];
+            /**
+             * @description Operators only: whether another member may send an answer the reader prepared, so the
+             *     reader may not send it themselves.
+             */
+            anotherSender?: boolean | null;
             /** @description Oldest first. The audit team sees sent answers only. */
             answers: components["schemas"]["AuditRequestAnswer"][];
             /** @description Oldest first. The audit team sees the shared thread only. */
@@ -19477,7 +19727,10 @@ export interface components {
             checkedAt: string;
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
-            /** @description The result no longer counts: it is too old, or its source was disconnected since. */
+            /**
+             * @description The result no longer counts: it is too old, or since it was read a member disconnected the
+             *     source, turned it off or removed its settings.
+             */
             lapsed: boolean;
             result: components["schemas"]["CheckStatus"];
             ruleId: string;
@@ -20783,6 +21036,7 @@ export interface components {
             explanation?: components["schemas"]["RowExplanation"] | null;
             finding?: components["schemas"]["CheckFinding"] | null;
             id: string;
+            newerResult?: components["schemas"]["NewerResult"] | null;
             provider?: components["schemas"]["ConnectorProvider"] | null;
             repository: string;
             /**
@@ -21236,12 +21490,16 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
             id: string;
+            /** @description The language the registration page was read in. */
+            language: string;
             /** @description Another pending request or a signed-in administrator uses this address. */
             possibleDuplicate: boolean;
         };
         CompanySignup: {
             company: string;
             email: string;
+            /** @description The language the page is read in, such as `pt-BR`. English when it is missing or has no emails. */
+            language?: string | null;
             name: string;
         };
         CompanySignupPolicy: {
@@ -21289,6 +21547,12 @@ export interface components {
              * @description The day it was completed (UTC), not in the future; today when left out.
              */
             completedOn?: string | null;
+            memberId: string;
+            workspaceId: string;
+        };
+        CompleteRiskTreatmentItem: {
+            /** Format: int32 */
+            expectedRevision: number;
             memberId: string;
             workspaceId: string;
         };
@@ -22149,7 +22413,10 @@ export interface components {
          * @enum {string}
          */
         ControlHealthState: "retired" | "excluded" | "check_failed" | "check_insufficient" | "needs_work" | "source_disconnected" | "required_items_missing" | "stale" | "due_soon" | "never_provided" | "current";
-        /** @description The newest non-tombstoned check receipt pinned to a control's current revision. */
+        /**
+         * @description The newest non-tombstoned check receipt pinned to a control's current revision, with the result
+         *     it counts with: a pass that a later failure replaced reads failed, at that failure's time.
+         */
         ControlLatestCheck: {
             checkId: string;
             checkTitle: string;
@@ -23233,6 +23500,12 @@ export interface components {
              */
             likelihoodScore?: number | null;
             memberId: string;
+            /**
+             * Format: date
+             * @description UTC date after today on which the risk is reviewed next. On a reassessment, leaving the key
+             *     out keeps the date the risk has, and sending it, also as null, records a review.
+             */
+            nextReviewOn?: string | null;
             ownerMemberId: string;
             requestId: string;
             residualImpact?: components["schemas"]["RiskLevel"] | null;
@@ -23301,8 +23574,16 @@ export interface components {
         CreateSecurityQuestionnaire: {
             /** Format: date */
             dueOn?: string | null;
-            /** @description The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx) or CSV text. */
+            /**
+             * @description The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx), a Word document
+             *     (.docx), a PDF with form fields or CSV text.
+             */
             file: string;
+            /**
+             * @description The file's name, which it keeps when it is given back with the answers. Absent names it
+             *     after the title.
+             */
+            fileName?: string | null;
             memberId: string;
             requestId: string;
             /** @description The customer or prospect who sent it. */
@@ -23310,7 +23591,7 @@ export interface components {
             /**
              * @description The sheets to read and where their questions are, as a preview found them or the person
              *     changed them. Absent reads every sheet with a question header (or, when none has one,
-             *     every plain list of questions).
+             *     every plain list of questions). A PDF has none.
              */
             sheets?: components["schemas"]["QuestionnaireSheetChoice"][] | null;
             title: string;
@@ -25627,7 +25908,8 @@ export interface components {
         /** @description Everything read for one domain at one time. */
         DomainSignals: {
             /**
-             * @description Breaches the public catalogue listed for the domain at readAt; empty when it listed none.
+             * @description Breaches the public catalogue listed for the domain at readAt; empty when it listed none that
+             *     could be read, so `breachesUnreadable` says whether it listed others.
              *     Absent when the catalogue could not be read, is switched off, or the read is older.
              */
             breaches?: components["schemas"]["BreachNotice"][] | null;
@@ -25637,6 +25919,12 @@ export interface components {
              *     stored notices were kept.
              */
             breachesReadAt?: string | null;
+            /**
+             * Format: int32
+             * @description How many breaches the catalogue lists for the domain that could not be read, so they are
+             *     not among `breaches`. Absent when there are none.
+             */
+            breachesUnreadable?: number | null;
             email: components["schemas"]["EmailSignal"];
             /** Format: date-time */
             readAt: string;
@@ -26163,7 +26451,8 @@ export interface components {
         DsrSettings: {
             /**
              * Format: int32
-             * @description Server-configured due-soon window (`OPEN_COMPLIANCE_DUE_SOON_DAYS`), or `null` when unset.
+             * @description Due-soon window in days: the workspace's, else the server's (`OPEN_COMPLIANCE_DUE_SOON_DAYS`), or
+             *     `null` when there is none.
              */
             dueSoonDays: number | null;
             /**
@@ -26659,6 +26948,11 @@ export interface components {
         };
         EngagementReviewer: {
             displayName: string | null;
+            /**
+             * @description Whether a sign-in link was issued since the reviewer last became a member, as the member list says it. False
+             *     for a member a directory provisioned, whom nobody invited. Only in the engagement that an operator reads.
+             */
+            invitationIssued?: boolean | null;
             /** Format: date-time */
             invitedAt: string;
             invitedByDisplayName: string | null;
@@ -26671,6 +26965,11 @@ export interface components {
             removedByDisplayName: string | null;
             /** @description Whether the reviewer has signed in at least once. In OIDC mode the invitation completes then. */
             signedIn: boolean;
+            /**
+             * @description Whether the reviewer signs in through the identity provider, and so cannot get a sign-in link. Only in the
+             *     engagement that an operator reads.
+             */
+            signsInWithProvider?: boolean | null;
         };
         EngagementRiskSnapshotResponse: {
             access: components["schemas"]["Member"];
@@ -26931,8 +27230,9 @@ export interface components {
              *     `bitbucket_identity:<user_uuid>`, `gitlab_identity:<project_id>:<username_lower>`,
              *     `gitlab_mr_author:<project_id>:<mr_iid>`,
              *     `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,
-             *     `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, or
-             *     `account_asset:<asset_id>` (with deterministic `:sha256:<64-hex>` compact form when a
+             *     `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`,
+             *     `account_asset:<asset_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, or
+             *     `person:<person_id>` (with deterministic `:sha256:<64-hex>` compact form when a
              *     code-host key exceeds 256 characters or starts with `sha256:`).
              */
             recordId: string;
@@ -26941,7 +27241,7 @@ export interface components {
          * @description Every machine-readable error code returned by the Open Compliance API.
          * @enum {string}
          */
-        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "acceptance_withdrawn" | "access_ended" | "access_request_decided" | "access_review_account_decided" | "access_review_account_not_revoked" | "access_review_completed" | "access_review_not_ready" | "access_review_own_account" | "access_review_removal_recorded" | "access_review_reviewer_not_eligible" | "access_review_signer_decided" | "access_review_signer_is_reviewer" | "access_unavailable" | "access_window_too_long" | "ai_assistant_access_off" | "ai_assistant_token_limit" | "already_accepted" | "already_anonymised" | "answer_sender_is_preparer" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assessment_version_completed" | "assessment_version_open" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_record_withdrawn" | "audit_request_closed" | "audit_request_limit_reached" | "audit_selection_limit" | "automated_rule_unknown" | "aware_at_required" | "aws_account_already_connected" | "aws_account_limit_reached" | "aws_account_mismatch" | "aws_account_name_taken" | "aws_assume_role_failed" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_devops_not_configured" | "azure_devops_rate_limited" | "azure_devops_run_in_progress" | "azure_devops_unavailable" | "azure_run_in_progress" | "backfill_scope_changed" | "bamboohr_run_in_progress" | "bitbucket_not_configured" | "bitbucket_rate_limited" | "bitbucket_run_in_progress" | "bitbucket_run_unavailable" | "bitbucket_scope_denied" | "bitbucket_seal_failed" | "bitbucket_token_refused" | "bitbucket_token_unreadable" | "bitbucket_unavailable" | "bitbucket_workspace_already_connected" | "bitbucket_workspace_not_found" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "cloudflare_run_in_progress" | "collection_paused" | "collection_unavailable" | "comment_thread_resolved" | "conflict" | "confluence_run_in_progress" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_private_key_unusable" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_secret_required" | "connector_setting_set_by_environment" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_not_in_engagement" | "control_retired" | "control_unchanged" | "corrective_action_required" | "credential_refused" | "credential_unreadable" | "credentials_invalid" | "crowdstrike_falcon_run_in_progress" | "csv_has_invalid_rows" | "custom_endpoint_not_allowed" | "custom_role_beyond_member" | "custom_rule_retired" | "custom_rule_unchanged" | "datadog_run_in_progress" | "decision_reasoning_required" | "deel_run_in_progress" | "delay_reason_required" | "different_organization_connected" | "digitalocean_connection_changed" | "digitalocean_missing_account_scope" | "digitalocean_plan_restricted" | "digitalocean_run_in_progress" | "digitalocean_run_superseded" | "digitalocean_run_unavailable" | "digitalocean_seal_unavailable" | "digitalocean_target_changed" | "digitalocean_token_refused" | "digitalocean_token_unreadable" | "digitalocean_unavailable" | "disclosure_confirmation_required" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_changed" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_already_exists" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "dpia_screening_changed" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_affected_systems_required" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_not_actionable" | "dsr_not_erasure" | "dsr_open_remediation_tasks" | "dsr_system_has_task" | "dsr_task_controls_system_status" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "encryption_not_configured" | "encryption_secret_required" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_check_not_applicable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_covered" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_requests_changed" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_tombstoned" | "evidence_unavailable" | "example_read_only" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exception_withdrawn" | "exclusion_rationale_required" | "exercise_already_approved" | "exercise_approver_is_owner" | "exercise_flag_immutable" | "exercise_not_closed" | "exercise_results_required" | "expected_changed_at_required" | "expected_draft_edits_required" | "expected_fixed_at_required" | "expected_latest_decision_at_required" | "expected_revision_required" | "expected_updated_at_required" | "expected_version_required" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "false_positive_already_decided" | "false_positive_pending" | "fleet_run_in_progress" | "pdf_characters_missing" | "people_source_changed" | "people_source_not_connected" | "person_changed" | "person_account_changed" | "person_email_taken" | "person_managed_elsewhere" | "personio_run_in_progress" | "auth0_run_in_progress" | "tailscale_run_in_progress" | "sentinelone_run_in_progress" | "follow_up_already_completed" | "follow_up_resolved" | "framework_id_taken" | "framework_pack_not_active" | "framework_status_undecided" | "github_code_refused" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "gitlab_base_url_forbidden" | "gitlab_plan_unavailable" | "gitlab_project_unreachable" | "gitlab_rate_limited" | "gitlab_run_failed" | "gitlab_run_in_progress" | "gitlab_scope_denied" | "gitlab_target_conflict" | "gitlab_token_file_unreadable" | "gitlab_token_refused" | "gitlab_token_scope_must_be_read_api_only" | "gitlab_token_unreadable" | "gitlab_unavailable" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "identity_verification_required" | "import_preview_changed" | "import_too_large" | "in_scope_from_after_retirement" | "in_scope_from_before_retirement" | "in_scope_from_unchanged" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "intune_run_in_progress" | "invalid_access_window" | "invalid_audit_log_lookback_days" | "invalid_auditing_policy_confirmed" | "invalid_azure_devops_request" | "invalid_backfill_run" | "invalid_bitbucket_request" | "invalid_client_id" | "invalid_collection_window" | "invalid_control_list" | "invalid_credential_secret" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_endpoint_url" | "invalid_enterprise_manager_bounds" | "invalid_eol_warning_days" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_expiry_warning_days" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_gitlab_connection" | "invalid_gitlab_project" | "invalid_gitlab_project_decision" | "invalid_gitlab_schedule" | "invalid_google_consent" | "invalid_initial_backup_grace_hours" | "invalid_jumpcloud_connection" | "invalid_leaver_grace_days" | "invalid_lookback_days" | "invalid_max_absolute_session_timeout_seconds" | "invalid_max_backup_age_hours" | "invalid_max_credential_age_days" | "invalid_max_droplet_backup_age_days" | "invalid_max_finding_age_days" | "invalid_max_idle_session_timeout_seconds" | "invalid_max_microvm_token_lifetime_days" | "invalid_max_open_alert_age_days" | "invalid_max_pending_invitation_days" | "invalid_max_pending_invite_days" | "invalid_max_restore_test_age_days" | "invalid_max_scan_age_days" | "invalid_max_secret_age_days" | "invalid_max_secret_validity_hours" | "invalid_max_snapshot_age_hours" | "invalid_max_spaces_key_age_days" | "invalid_max_ssh_key_age_days" | "invalid_max_token_age_days" | "invalid_max_unused_secret_days" | "invalid_max_user_inactivity_days" | "invalid_max_volume_snapshot_age_days" | "invalid_min_admins" | "invalid_min_allowed_cidr_prefix_length" | "invalid_min_allowed_prefix_length" | "invalid_min_archive_months" | "invalid_min_cert_days_remaining" | "invalid_min_certificate_validity_days" | "invalid_min_ipv4_prefix_length" | "invalid_min_log_retention_days" | "invalid_min_org_owners" | "invalid_min_recovery_window_days" | "invalid_min_restore_window_days" | "invalid_min_rsa_key_bits" | "invalid_min_snapshot_retention_days" | "invalid_minimum_approver_count" | "invalid_minimum_tls_protocol" | "invalid_mongodb_atlas_request" | "invalid_observation" | "invalid_org_audit_log_lookback_days" | "invalid_organization" | "invalid_pack" | "invalid_pause_date" | "invalid_production_branch" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_policy_owner" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_required_approvals" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_retrospective_approval" | "invalid_retrospective_approval_reason" | "invalid_retrospective_approver" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_stale_credential_grace_days" | "invalid_state_transition" | "invalid_team_admin_bounds" | "invalid_tenant_id" | "invalid_test_setting" | "invalid_timestamp_order" | "invalid_verification_grace_hours" | "invalid_window" | "invitation_email_failed" | "isms_register_empty" | "iso27001_no_adopted_controls" | "iso27001_soa_draft_already_exists" | "iso27001_soa_incomplete" | "iso27001_soa_justification_required" | "iso27001_soa_no_decisions" | "iso27001_soa_not_approved" | "iso27001_soa_not_draft" | "item_already_cancelled" | "jamf_pro_run_in_progress" | "jira_run_in_progress" | "jumpcloud_api_key_refused" | "jumpcloud_api_key_unreadable" | "jumpcloud_missing_scope" | "jumpcloud_org_id_required" | "jumpcloud_organization_not_found" | "jumpcloud_run_in_progress" | "jumpcloud_run_unavailable" | "jumpcloud_seal_unavailable" | "jumpcloud_unavailable" | "kandji_run_in_progress" | "knowbe4_run_in_progress" | "last_operator" | "lead_reviewer_required" | "legal_hold_already_released" | "library_changed" | "linear_run_in_progress" | "link_already_ended" | "link_changed" | "malformed_csv" | "managed_identity_config_is_operator_only" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_busy" | "member_email_missing" | "member_email_shared" | "member_exists" | "mention_not_readable" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "microsoft_defender_endpoint_run_in_progress" | "migration_failed" | "missing_permission" | "missing_required_columns" | "mongodb_atlas_credentials_refused" | "mongodb_atlas_not_connected" | "mongodb_atlas_permission_denied" | "mongodb_atlas_plan_not_included" | "mongodb_atlas_rate_limited" | "mongodb_atlas_run_in_progress" | "mongodb_atlas_run_superseded" | "mongodb_atlas_run_unavailable" | "mongodb_atlas_seal_unavailable" | "mongodb_atlas_unavailable" | "name_managed_by_directory" | "nda_acceptance_required" | "netlify_run_in_progress" | "new_hire_already_confirmed" | "new_hire_already_tracked" | "new_hire_date_invalid" | "new_hire_own_checklist" | "new_hire_period_invalid" | "new_hire_self_confirmation" | "new_hire_step_limit" | "new_hire_step_name_taken" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_an_exercise" | "not_acceptance_proposer" | "not_exception_proposer" | "not_found" | "not_named_approver" | "not_risk_owner" | "note_required" | "notification_delivery_not_failed" | "notification_destination_not_webhook" | "notifications_not_configured" | "notion_run_in_progress" | "oauth_client_unknown" | "oauth_redirect_unregistered" | "offboarding_already_confirmed" | "offboarding_period_invalid" | "offboarding_removal_date_invalid" | "offboarding_removal_days_invalid" | "offboarding_self_confirmation" | "offboarding_system_limit" | "offboarding_system_name_taken" | "okta_run_in_progress" | "onepassword_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "out_of_scope_reason_required" | "out_of_scope_reason_too_long" | "owner_not_found" | "pack_edition_exists" | "pack_inactive" | "pack_superseded" | "pagerduty_run_in_progress" | "passkey_already_added" | "passkey_limit_reached" | "password_already_set" | "password_too_short" | "pause_interval_overlaps" | "payload_too_large" | "pdf_encrypted" | "pdf_insufficient_memory" | "pdf_too_large" | "pdf_unreadable" | "people_joins_import_invalid" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_access_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_audience_group_exists" | "policy_audience_required" | "policy_distribution_due_date_required" | "policy_exclusion_already_active" | "policy_has_placeholders" | "policy_recipient_closed" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_not_in_force" | "policy_revision_unavailable" | "population_period_not_started" | "population_too_large" | "prompt_required" | "prowler_account_locked" | "prowler_account_managed_by_aws_connector" | "prowler_account_mismatch" | "prowler_account_not_configured" | "prowler_check_record_failed" | "prowler_count_overflow" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_report_empty" | "prowler_report_malformed" | "prowler_report_too_large" | "prowler_report_truncated" | "prowler_schema_mismatch" | "prowler_scope_mismatch" | "prowler_source_unavailable" | "prowler_storage_unavailable" | "prowler_suggestion_invalid" | "qualys_vmdr_run_in_progress" | "questionnaire_completed" | "questionnaire_file_unreadable" | "questionnaire_has_no_questions" | "questionnaire_not_ready" | "questionnaire_text_too_long" | "rate_limited" | "rationale_required" | "reason_required" | "redacted_derivative_required" | "redaction_unchanged" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "render_connection_changed" | "render_org_audit_pair_required" | "render_org_audit_token_file_unreadable" | "render_org_audit_token_refused" | "render_owner_not_found" | "render_plan_not_included" | "render_rate_limited" | "render_run_in_progress" | "render_run_superseded" | "render_run_unavailable" | "render_scope_missing" | "render_seal_unavailable" | "render_token_file_unreadable" | "render_token_refused" | "render_unavailable" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retention_legal_basis_required" | "retention_run_in_progress" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retired_teams_webhook" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "risk_already_closed" | "risk_closed" | "risk_not_closed" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "sample_too_large" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "seal_failed" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "oci_run_in_progress" | "anthropic_run_in_progress" | "openai_run_in_progress" | "clerk_run_in_progress" | "doppler_run_in_progress" | "kubernetes_run_in_progress" | "sentry_run_in_progress" | "posthog_run_in_progress" | "server_busy" | "service_account_responsible_not_eligible" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_again_required" | "sign_in_method_unavailable" | "sign_in_provider_unreachable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "snowflake_run_in_progress" | "snyk_run_in_progress" | "soc2_document_incomplete" | "soc2_document_not_approved" | "soc2_document_period_open" | "soc2_document_records_changed" | "sophos_central_run_in_progress" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "suggestion_already_decided" | "suggestion_requirement_unmappable" | "supabase_run_in_progress" | "tenable_vm_run_in_progress" | "tenant_and_client_required" | "test_not_failing" | "text_required" | "threat_not_applicable" | "ticket_already_open" | "ticket_may_exist" | "ticket_outcome_unknown" | "tickets_not_connected" | "tier_required" | "token_seal_failed" | "token_unavailable" | "too_many_controls" | "tracker_issue_refused" | "tracker_key_refused" | "tracker_site_unknown" | "tracker_unavailable" | "training_audience_empty" | "training_audience_unknown" | "training_completion_date_invalid" | "training_completion_exists" | "training_limit" | "training_material_file_unknown" | "training_material_url_invalid" | "training_title_taken" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "trust_center_access_expired" | "trust_center_access_revoked" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unredacted_export_restricted" | "unsupported_for_provider" | "unsupported_media_type" | "unsupported_prowler_provider" | "unsupported_prowler_report" | "unsupported_prowler_version" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_domain_limit" | "vendor_ended" | "vendor_not_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vercel_run_in_progress" | "vulnerability_already_open" | "vulnerability_not_open" | "zendesk_run_in_progress";
+        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "acceptance_withdrawn" | "access_ended" | "access_request_decided" | "access_review_account_decided" | "access_review_account_not_revoked" | "access_review_completed" | "access_review_not_ready" | "access_review_own_account" | "access_review_removal_recorded" | "access_review_reviewer_not_eligible" | "access_review_signer_decided" | "access_review_signer_is_reviewer" | "access_unavailable" | "access_window_too_long" | "ai_assistant_access_off" | "ai_assistant_token_limit" | "already_accepted" | "already_anonymised" | "answer_sender_is_preparer" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assessment_version_completed" | "assessment_version_open" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_record_withdrawn" | "audit_request_closed" | "audit_request_limit_reached" | "audit_selection_limit" | "authenticator_unreadable" | "automated_rule_unknown" | "aware_at_required" | "aws_account_already_connected" | "aws_account_limit_reached" | "aws_account_mismatch" | "aws_account_name_taken" | "aws_assume_role_failed" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_devops_not_configured" | "azure_devops_rate_limited" | "azure_devops_run_in_progress" | "azure_devops_unavailable" | "azure_run_in_progress" | "backfill_scope_changed" | "bamboohr_run_in_progress" | "bitbucket_not_configured" | "bitbucket_rate_limited" | "bitbucket_run_in_progress" | "bitbucket_run_unavailable" | "bitbucket_scope_denied" | "bitbucket_seal_failed" | "bitbucket_token_refused" | "bitbucket_token_unreadable" | "bitbucket_unavailable" | "bitbucket_workspace_already_connected" | "bitbucket_workspace_not_found" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "cloudflare_run_in_progress" | "collection_paused" | "collection_unavailable" | "comment_thread_resolved" | "conflict" | "confluence_run_in_progress" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_private_key_unusable" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_secret_required" | "connector_setting_set_by_environment" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_not_in_engagement" | "control_retired" | "control_unchanged" | "corrective_action_required" | "credential_refused" | "credential_unreadable" | "credentials_invalid" | "crowdstrike_falcon_run_in_progress" | "csv_has_invalid_rows" | "custom_endpoint_not_allowed" | "custom_role_beyond_member" | "custom_rule_retired" | "custom_rule_unchanged" | "datadog_run_in_progress" | "decision_reasoning_required" | "deel_run_in_progress" | "delay_reason_required" | "different_organization_connected" | "digitalocean_connection_changed" | "digitalocean_missing_account_scope" | "digitalocean_plan_restricted" | "digitalocean_run_in_progress" | "digitalocean_run_superseded" | "digitalocean_run_unavailable" | "digitalocean_seal_unavailable" | "digitalocean_target_changed" | "digitalocean_token_refused" | "digitalocean_token_unreadable" | "digitalocean_unavailable" | "disclosure_confirmation_required" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_changed" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_already_exists" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "dpia_screening_changed" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_affected_systems_required" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_not_actionable" | "dsr_not_erasure" | "dsr_open_remediation_tasks" | "dsr_system_has_task" | "dsr_task_controls_system_status" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "encryption_not_configured" | "encryption_secret_required" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_check_not_applicable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_covered" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_requests_changed" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_tombstoned" | "evidence_unavailable" | "example_read_only" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exception_withdrawn" | "exclusion_rationale_required" | "exercise_already_approved" | "exercise_approver_is_owner" | "exercise_flag_immutable" | "exercise_not_closed" | "exercise_results_required" | "expected_changed_at_required" | "expected_draft_edits_required" | "expected_fixed_at_required" | "expected_latest_decision_at_required" | "expected_revision_required" | "expected_updated_at_required" | "expected_version_required" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "false_positive_already_decided" | "false_positive_pending" | "fleet_run_in_progress" | "pdf_characters_missing" | "people_source_changed" | "people_source_not_connected" | "person_changed" | "person_account_changed" | "person_email_taken" | "person_managed_elsewhere" | "personio_run_in_progress" | "auth0_run_in_progress" | "tailscale_run_in_progress" | "sentinelone_run_in_progress" | "follow_up_already_completed" | "follow_up_resolved" | "framework_id_taken" | "framework_pack_not_active" | "framework_status_undecided" | "github_code_refused" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "gitlab_base_url_forbidden" | "gitlab_plan_unavailable" | "gitlab_project_unreachable" | "gitlab_rate_limited" | "gitlab_run_failed" | "gitlab_run_in_progress" | "gitlab_scope_denied" | "gitlab_target_conflict" | "gitlab_token_file_unreadable" | "gitlab_token_refused" | "gitlab_token_scope_must_be_read_api_only" | "gitlab_token_unreadable" | "gitlab_unavailable" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "identity_verification_required" | "import_preview_changed" | "import_too_large" | "in_scope_from_after_retirement" | "in_scope_from_before_retirement" | "in_scope_from_unchanged" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "intune_run_in_progress" | "invalid_access_window" | "invalid_audit_log_lookback_days" | "invalid_auditing_policy_confirmed" | "invalid_azure_devops_request" | "invalid_backfill_run" | "invalid_bitbucket_request" | "invalid_client_id" | "invalid_collection_window" | "invalid_control_list" | "invalid_credential_secret" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_endpoint_url" | "invalid_enterprise_manager_bounds" | "invalid_eol_warning_days" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_expiry_warning_days" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_gitlab_connection" | "invalid_gitlab_project" | "invalid_gitlab_project_decision" | "invalid_gitlab_schedule" | "invalid_google_consent" | "invalid_initial_backup_grace_hours" | "invalid_jumpcloud_connection" | "invalid_leaver_grace_days" | "invalid_lookback_days" | "invalid_max_absolute_session_timeout_seconds" | "invalid_max_backup_age_hours" | "invalid_max_credential_age_days" | "invalid_max_droplet_backup_age_days" | "invalid_max_finding_age_days" | "invalid_max_idle_session_timeout_seconds" | "invalid_max_microvm_token_lifetime_days" | "invalid_max_open_alert_age_days" | "invalid_max_pending_invitation_days" | "invalid_max_pending_invite_days" | "invalid_max_restore_test_age_days" | "invalid_max_scan_age_days" | "invalid_max_secret_age_days" | "invalid_max_secret_validity_hours" | "invalid_max_snapshot_age_hours" | "invalid_max_spaces_key_age_days" | "invalid_max_ssh_key_age_days" | "invalid_max_token_age_days" | "invalid_max_unused_secret_days" | "invalid_max_user_inactivity_days" | "invalid_max_volume_snapshot_age_days" | "invalid_min_admins" | "invalid_min_allowed_cidr_prefix_length" | "invalid_min_allowed_prefix_length" | "invalid_min_archive_months" | "invalid_min_cert_days_remaining" | "invalid_min_certificate_validity_days" | "invalid_min_ipv4_prefix_length" | "invalid_min_log_retention_days" | "invalid_min_org_owners" | "invalid_min_recovery_window_days" | "invalid_min_restore_window_days" | "invalid_min_rsa_key_bits" | "invalid_min_snapshot_retention_days" | "invalid_minimum_approver_count" | "invalid_minimum_tls_protocol" | "invalid_mongodb_atlas_request" | "invalid_observation" | "invalid_org_audit_log_lookback_days" | "invalid_organization" | "invalid_pack" | "invalid_pause_date" | "invalid_production_branch" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_policy_owner" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_required_approvals" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_retrospective_approval" | "invalid_retrospective_approval_reason" | "invalid_retrospective_approver" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_stale_credential_grace_days" | "invalid_state_transition" | "invalid_team_admin_bounds" | "invalid_tenant_id" | "invalid_test_setting" | "invalid_timestamp_order" | "invalid_verification_grace_hours" | "invalid_window" | "invitation_email_failed" | "isms_register_empty" | "iso27001_no_adopted_controls" | "iso27001_soa_draft_already_exists" | "iso27001_soa_incomplete" | "iso27001_soa_justification_required" | "iso27001_soa_no_decisions" | "iso27001_soa_not_approved" | "iso27001_soa_not_draft" | "item_already_cancelled" | "jamf_pro_run_in_progress" | "jira_run_in_progress" | "jumpcloud_api_key_refused" | "jumpcloud_api_key_unreadable" | "jumpcloud_missing_scope" | "jumpcloud_org_id_required" | "jumpcloud_organization_not_found" | "jumpcloud_run_in_progress" | "jumpcloud_run_unavailable" | "jumpcloud_seal_unavailable" | "jumpcloud_unavailable" | "kandji_run_in_progress" | "knowbe4_run_in_progress" | "last_operator" | "lead_reviewer_required" | "legal_hold_active" | "legal_hold_already_released" | "library_changed" | "linear_run_in_progress" | "link_already_ended" | "link_changed" | "malformed_csv" | "managed_identity_config_is_operator_only" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_busy" | "member_email_missing" | "member_email_shared" | "member_exists" | "mention_not_readable" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "microsoft_defender_endpoint_run_in_progress" | "migration_failed" | "missing_permission" | "missing_required_columns" | "mongodb_atlas_credentials_refused" | "mongodb_atlas_not_connected" | "mongodb_atlas_permission_denied" | "mongodb_atlas_plan_not_included" | "mongodb_atlas_rate_limited" | "mongodb_atlas_run_in_progress" | "mongodb_atlas_run_superseded" | "mongodb_atlas_run_unavailable" | "mongodb_atlas_seal_unavailable" | "mongodb_atlas_unavailable" | "name_managed_by_directory" | "nda_acceptance_required" | "netlify_run_in_progress" | "new_hire_already_confirmed" | "new_hire_already_tracked" | "new_hire_date_invalid" | "new_hire_own_checklist" | "new_hire_period_invalid" | "new_hire_self_confirmation" | "new_hire_step_limit" | "new_hire_step_name_taken" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_an_exercise" | "not_acceptance_proposer" | "not_exception_proposer" | "not_found" | "not_named_approver" | "not_risk_owner" | "note_required" | "notification_delivery_not_failed" | "notification_destination_not_webhook" | "notifications_not_configured" | "notion_run_in_progress" | "oauth_client_unknown" | "oauth_redirect_unregistered" | "offboarding_already_confirmed" | "offboarding_period_invalid" | "offboarding_removal_before_start" | "offboarding_removal_date_invalid" | "offboarding_removal_days_invalid" | "offboarding_self_confirmation" | "offboarding_system_limit" | "offboarding_system_name_taken" | "okta_run_in_progress" | "onepassword_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "out_of_scope_reason_required" | "out_of_scope_reason_too_long" | "owner_not_found" | "pack_edition_exists" | "pack_inactive" | "pack_superseded" | "pagerduty_run_in_progress" | "passkey_already_added" | "passkey_limit_reached" | "password_already_set" | "password_too_short" | "pause_interval_overlaps" | "payload_too_large" | "pdf_encrypted" | "pdf_insufficient_memory" | "pdf_too_large" | "pdf_unreadable" | "people_joins_import_invalid" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_access_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_audience_group_exists" | "policy_audience_required" | "policy_distribution_due_date_required" | "policy_exclusion_already_active" | "policy_has_placeholders" | "policy_recipient_closed" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_not_in_force" | "policy_revision_unavailable" | "population_period_not_started" | "population_too_large" | "prompt_required" | "prowler_account_locked" | "prowler_account_managed_by_aws_connector" | "prowler_account_mismatch" | "prowler_account_not_configured" | "prowler_check_record_failed" | "prowler_count_overflow" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_report_empty" | "prowler_report_malformed" | "prowler_report_too_large" | "prowler_report_truncated" | "prowler_schema_mismatch" | "prowler_scope_mismatch" | "prowler_source_unavailable" | "prowler_storage_unavailable" | "prowler_suggestion_invalid" | "pull_request_not_found" | "qualys_vmdr_run_in_progress" | "questionnaire_completed" | "questionnaire_file_unreadable" | "questionnaire_has_no_questions" | "questionnaire_not_ready" | "questionnaire_pdf_has_no_fields" | "questionnaire_text_too_long" | "rate_limited" | "rationale_required" | "reason_required" | "redacted_derivative_required" | "redaction_unchanged" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "render_connection_changed" | "render_org_audit_pair_required" | "render_org_audit_token_file_unreadable" | "render_org_audit_token_refused" | "render_owner_not_found" | "render_plan_not_included" | "render_rate_limited" | "render_run_in_progress" | "render_run_superseded" | "render_run_unavailable" | "render_scope_missing" | "render_seal_unavailable" | "render_token_file_unreadable" | "render_token_refused" | "render_unavailable" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retention_legal_basis_required" | "retention_run_in_progress" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retired_teams_webhook" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "risk_already_closed" | "risk_closed" | "risk_not_closed" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "sample_too_large" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "seal_failed" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "oci_run_in_progress" | "anthropic_run_in_progress" | "openai_run_in_progress" | "clerk_run_in_progress" | "doppler_run_in_progress" | "kubernetes_run_in_progress" | "sentry_run_in_progress" | "posthog_run_in_progress" | "server_busy" | "service_account_responsible_not_eligible" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_again_required" | "sign_in_method_unavailable" | "sign_in_provider_unreachable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "snowflake_run_in_progress" | "snyk_run_in_progress" | "soc2_document_incomplete" | "soc2_document_not_approved" | "soc2_document_period_open" | "soc2_document_records_changed" | "sophos_central_run_in_progress" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "suggestion_already_decided" | "suggestion_requirement_unmappable" | "supabase_run_in_progress" | "tenable_vm_run_in_progress" | "tenant_and_client_required" | "test_not_failing" | "text_required" | "threat_already_linked" | "threat_not_applicable" | "ticket_already_open" | "ticket_may_exist" | "ticket_outcome_unknown" | "tickets_not_connected" | "tier_required" | "token_seal_failed" | "token_unavailable" | "too_many_controls" | "tracker_issue_refused" | "tracker_key_refused" | "tracker_site_unknown" | "tracker_unavailable" | "training_audience_empty" | "training_audience_unknown" | "training_completion_date_invalid" | "training_completion_exists" | "training_limit" | "training_material_file_unknown" | "training_material_url_invalid" | "training_title_taken" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "trust_center_access_expired" | "trust_center_access_revoked" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unredacted_export_restricted" | "unsupported_for_provider" | "unsupported_media_type" | "unsupported_prowler_provider" | "unsupported_prowler_report" | "unsupported_prowler_version" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_domain_limit" | "vendor_ended" | "vendor_not_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vercel_run_in_progress" | "vulnerability_already_open" | "vulnerability_not_open" | "zendesk_run_in_progress";
         EvidenceAcceptance: {
             evidenceRequestId: string;
             /**
@@ -27391,6 +27691,7 @@ export interface components {
             linkedAt: string;
             linkedBy: components["schemas"]["PersonRef"];
             linkedByMemberId: string;
+            newerResult?: components["schemas"]["NewerResult"] | null;
             /** @description Recorded outcome of the linked check revision. */
             result: components["schemas"]["CheckStatus"];
             selfReported?: components["schemas"]["SelfReportedSource"] | null;
@@ -27654,7 +27955,9 @@ export interface components {
          *       `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), vendor contacts (`vendor_contact:<id>`), training completion
          *       snapshots (`training_snapshot:<provider>`), people-joins import rows
          *       (`people_joins_screening_import:<id>` and `people_joins_training_import:<id>`), and accounts
-         *       in the asset inventory (`account_asset:<asset_id>`). When a
+         *       in the asset inventory (`account_asset:<asset_id>`), Okta and Microsoft Entra ID administrator
+         *       accounts (`okta_admin:<user_id>` and `entra_admin:<object_id>`), and people without a
+         *       membership (`person:<person_id>`); these three are erased on request and never by age. When a
          *       code-host key would push its plain record ID past `256` characters or begins with `sha256:`,
          *       the canonical compact form replaces the text key segment with `sha256:<64-lowercase-hex>`.
          *     - `activity_log`: workspace activity events (`<event_id>`).
@@ -27681,7 +27984,7 @@ export interface components {
             pageSize: number;
             /**
              * Format: int64
-             * @description Shared scheduler polling interval in seconds (`30`).
+             * @description Pause between two scheduled retention passes in seconds (`600`).
              */
             pollIntervalSeconds: number;
             /** @description Root check fields that redaction always preserves (`["id", "status", "rule", "checkedAt"]`). */
@@ -27755,7 +28058,10 @@ export interface components {
         /** @enum {string} */
         ExceptionDecisionKind: "approved" | "rejected";
         ExceptionReadinessCounts: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Approved, before its date, and its test has not passed since.
+             */
             approved: number;
             /**
              * Format: int64
@@ -27767,6 +28073,11 @@ export interface components {
              * @description Proposed, never decided, and past its date.
              */
             lapsed: number;
+            /**
+             * Format: int64
+             * @description Approved, before its date, and its test has passed since.
+             */
+            passed: number;
             /**
              * Format: int64
              * @description Waiting for a decision an approver can still make.
@@ -27817,6 +28128,12 @@ export interface components {
             owner: components["schemas"]["PersonRef"];
             ownerActive: boolean;
             ownerMemberId: string;
+            /**
+             * Format: date-time
+             * @description For an approved exception before its expiry: when its test first passed again. It covers no
+             *     failure after that, so it is listed among the closed ones.
+             */
+            passedAt: string | null;
             pinnedCheckResult: components["schemas"]["PinnedExceptionCheckResult"];
             recordedDecision: components["schemas"]["ExceptionDecisionKind"] | null;
             /** @description The proposer or an owner approved it without an independent approver. */
@@ -27849,6 +28166,7 @@ export interface components {
              *     run names none and an exception can only accept its whole rule and target.
              */
             failingResources: components["schemas"]["FailingResource"][];
+            laterPass: components["schemas"]["LaterPass"] | null;
             /**
              * Format: date-time
              * @description Latest expiry a proposal made now may have: the maximum exception length from now. Set
@@ -27868,6 +28186,11 @@ export interface components {
              *     on write responses, and only when that exception is listed in `earlier`.
              */
             proposalWaitsFor?: string | null;
+            /**
+             * @description Whether a remediation task of this check has a passing retest that the exception can link.
+             *     Operators only.
+             */
+            retestAvailable: boolean;
         };
         /** @enum {string} */
         ExceptionState: "pending" | "approved" | "rejected" | "expired" | "lapsed" | "withdrawn" | "undecidable";
@@ -27969,6 +28292,13 @@ export interface components {
             workspaceId: string;
         };
         ExportRiskSnapshotRequest: {
+            /**
+             * @description Take a PDF with a mark in the place of each character it cannot show. Without it such a file
+             *     is refused with those characters named.
+             */
+            allowMissingCharacters?: boolean;
+            /** @description Leave it out for the JSON file. */
+            format?: components["schemas"]["RiskSnapshotExportFormat"];
             memberId: string;
             workspaceId: string;
         };
@@ -28524,7 +28854,10 @@ export interface components {
             access: components["schemas"]["Member"];
             reference: components["schemas"]["FrameworkReference"];
         };
-        /** @description One framework entry of a settings update. */
+        /**
+         * @description One framework entry of a settings update. A part of SOC 2 that names a document without a status is stored as
+         *     `compliant` while another part is.
+         */
         FrameworkSetting: {
             /** @description A currently published Trust Center document; omitted or null cites none. */
             certificateId?: string | null;
@@ -28590,13 +28923,40 @@ export interface components {
             acceptance: components["schemas"]["RiskAcceptance"] | null;
             annexACodes: string[];
             impact: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Inherent impact from 1 to 5, absent like `likelihoodScore`.
+             */
+            impactScore?: number | null;
             likelihood: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Inherent likelihood from 1 to 5; absent when not assessed, or on a snapshot frozen before
+             *     scores were kept.
+             */
+            likelihoodScore?: number | null;
             linkedControls: components["schemas"]["FrozenLinkedControl"][];
+            /**
+             * Format: date
+             * @description The day the risk's next review was due; absent when none was set, or on a snapshot frozen
+             *     before review dates were kept.
+             */
+            nextReviewOn?: string | null;
             owner: components["schemas"]["PersonRef"];
             ownerAcceptance: components["schemas"]["FrozenRiskOwnerAcceptance"] | null;
             ownerMemberId: string;
             residualImpact: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Residual impact from 1 to 5, absent like `likelihoodScore`.
+             */
+            residualImpactScore?: number | null;
             residualLikelihood: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Residual likelihood from 1 to 5, absent like `likelihoodScore`.
+             */
+            residualLikelihoodScore?: number | null;
             riskId: string;
             /** Format: int32 */
             riskRevision: number;
@@ -29348,7 +29708,10 @@ export interface components {
             checkedAt: string;
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
-            /** @description The result no longer counts: it is too old, or its source was disconnected since. */
+            /**
+             * @description The result no longer counts: it is too old, or since it was read a member disconnected the
+             *     source, turned it off or removed its settings.
+             */
             lapsed: boolean;
             result: components["schemas"]["CheckStatus"];
             ruleId: string;
@@ -31233,6 +31596,8 @@ export interface components {
             id: string;
             linkedControlIds: string[];
             measurementMethod: string;
+            /** @description Active, with a target date before today in UTC. */
+            overdue: boolean;
             owner: components["schemas"]["PersonRef"];
             ownerActive: boolean;
             ownerMemberId: string;
@@ -32761,6 +33126,20 @@ export interface components {
             /** @description Used only on Auto when no browser language is available. */
             workspaceDefault: string;
         };
+        LastRiskReview: {
+            /** @description What the reviewer found, up to 2,000 characters. */
+            note: string | null;
+            /** Format: date-time */
+            reviewedAt: string;
+            reviewedBy: components["schemas"]["PersonRef"];
+            reviewedByMemberId: string;
+        };
+        /** @description The first complete passing run after a failed one, which ends what an exception covers. */
+        LaterPass: {
+            checkId: string;
+            /** Format: date-time */
+            checkedAt: string;
+        };
         LatestRelease: {
             /** @description Its release notes. */
             notesUrl: string;
@@ -33619,6 +33998,11 @@ export interface components {
             /** @description A member of the example roster: role, sign-in code and membership cannot be changed. */
             exampleRoster: boolean;
             identityLinked: boolean;
+            /**
+             * @description Whether an invitation or sign-in link was ever issued since the membership began. False for
+             *     a member a directory or an identity subject provisioned, whom nobody invited.
+             */
+            invitationIssued: boolean;
             /** Format: date-time */
             lastSignedInAt: string | null;
             memberId: string;
@@ -34784,12 +35168,20 @@ export interface components {
             asked: components["schemas"]["WorkKind"][];
             /**
              * Format: int32
-             * @description Days ahead of today that count as due soon; null when the deployment sets no window.
+             * @description Days ahead of today that count as due soon; null when neither the workspace nor the
+             *     server sets a window.
              */
             dueSoonDays: number | null;
             groups: components["schemas"]["WorkGroups"];
             /** @description Queue scope returned: `mine`, `everyone`, or `no_owner`. */
             scope?: components["schemas"]["WorkScope"];
+            /** @description The kinds of work in the waiting group with their records, which add up to the group's `records`. */
+            waitingKinds: components["schemas"]["WaitingKind"][];
+            /**
+             * @description The first five waiting items of each kind that the waiting group's first page does not hold, in
+             *     the group's order, so a kind is never missing because another fills the page.
+             */
+            waitingMore: components["schemas"]["WorkItem"][];
         };
         MyWorkPage: {
             access: components["schemas"]["Member"];
@@ -35198,6 +35590,17 @@ export interface components {
             signers: string[];
             title?: string | null;
             workspaceId: string;
+        };
+        /**
+         * @description A later result of what a check judged: the same rule on the same target or, for a rule a script
+         *     reports, on the same subject.
+         */
+        NewerResult: {
+            /** Format: date-time */
+            checkedAt: string;
+            /** @description Whether it is a failure that replaces an earlier pass. Read it only when the check itself passed. */
+            replacesPass: boolean;
+            result: components["schemas"]["CheckStatus"];
         };
         /**
          * @description Nearest upcoming date of an open audit engagement visible to the caller, shown on Home's
@@ -35822,7 +36225,7 @@ export interface components {
             recordedAt: string;
             /** @description The audit engagements that sampled this leaver, oldest sample first. */
             samples: components["schemas"]["OffboardingSample"][];
-            /** @description The worst state of its systems; on time when no system applies. */
+            /** @description The worst state of its systems; nothing to check when no system applies. */
             state: components["schemas"]["OffboardingState"];
             /** @description Whether the departure still stands, so a mistaken one can be undone. */
             undoable: boolean;
@@ -35866,13 +36269,18 @@ export interface components {
          *     whole record.
          * @enum {string}
          */
-        OffboardingState: "overdue" | "late" | "open" | "on_time";
+        OffboardingState: "overdue" | "late" | "open" | "on_time" | "nothing_to_check";
         /** @description Leavers by state, over the whole period whatever the state filter. */
         OffboardingSummary: {
             /** Format: int64 */
             late: number;
             /** Format: int64 */
             leavers: number;
+            /**
+             * Format: int64
+             * @description Leavers no system or task applies to.
+             */
+            nothingToCheck: number;
             /** Format: int64 */
             onTime: number;
             /** Format: int64 */
@@ -36013,6 +36421,8 @@ export interface components {
              */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
+            /** @description Logins earlier runs read, for the accounts the latest run lists without one. */
+            knownLogins: components["schemas"]["OktaKnownLogin"][];
             latestRun: components["schemas"]["OktaRun"] | null;
             /**
              * Format: date-time
@@ -36049,6 +36459,11 @@ export interface components {
         OktaFactor: {
             factorType: string;
             status: string;
+        };
+        /** @description The login an account had when an earlier run read it. */
+        OktaKnownLogin: {
+            login: string;
+            userId: string;
         };
         /** @description How many of the evaluated roster accounts satisfy one part of the rule. */
         OktaMfaPart: {
@@ -36631,6 +37046,19 @@ export interface components {
         /** @enum {string} */
         Origin: "shipped" | "custom";
         /**
+         * @description A kind of record a member can own that a handover does not move: its owner is changed on its own
+         *     page. Work whose owner cannot be changed, an incident's follow-up or a management review's
+         *     action, is not one: once its owner left it waits in the program managers' work queue.
+         * @enum {string}
+         */
+        OtherOwnedKind: "vendor" | "processing_activity" | "data_subject_request" | "incident" | "vulnerability" | "risk_treatment_action" | "audit_request" | "task" | "asset";
+        /** @description How many records of a kind that a handover does not move a member owns. */
+        OtherOwnedWork: {
+            kind: components["schemas"]["OtherOwnedKind"];
+            /** Format: int64 */
+            total: number;
+        };
+        /**
          * @description Evidence records that cover a period but were recorded on another control revision than the
          *     one the period is judged by. Records on a later revision count for the period; records on an
          *     earlier revision never do.
@@ -36711,14 +37139,15 @@ export interface components {
             /**
              * Format: int64
              * @description Distinct repositories among checks whose source is neither a Google Workspace tenant nor a
-             *     custom rule's self-reported subject.
+             *     custom rule's self-reported subject. Absent when the request leaves the source counts out.
              */
-            repositoryCount: number;
+            repositoryCount?: number | null;
             /**
              * Format: int64
-             * @description Distinct Google Workspace tenants among checks.
+             * @description Distinct Google Workspace tenants among checks. Absent when the request leaves the source
+             *     counts out.
              */
-            tenantCount: number;
+            tenantCount?: number | null;
             /**
              * Format: int64
              * @description Current checks, whatever their result: the latest run of each rule on each target and
@@ -36737,6 +37166,11 @@ export interface components {
             access: components["schemas"]["Member"];
             groups: components["schemas"]["OwnedWorkGroup"][];
             memberId: string;
+            /**
+             * @description What else in use or open the member owns that a handover does not move, by kind; only kinds
+             *     they own something of. Empty when the request names one kind.
+             */
+            otherWork: components["schemas"]["OtherOwnedWork"][];
         };
         /**
          * @description The items of one kind a member owns: how many, whether the member may own this kind (with
@@ -37817,6 +38251,8 @@ export interface components {
              * @description The day a requested change was made in the system.
              */
             changedOn: string | null;
+            /** @description The roles a connected system gives the account; null when it stated none. */
+            groups: string[] | null;
             /** @description The connected system; null for a pasted list and for workspace members. */
             provider: string | null;
             /**
@@ -37825,6 +38261,7 @@ export interface components {
              */
             removedOn: string | null;
             reviewId: string;
+            /** @description The role a pasted list or the workspace gives the account. */
             role: string | null;
             source: components["schemas"]["AccessReviewSource"];
             state: components["schemas"]["AccessReviewAccountState"];
@@ -37863,6 +38300,11 @@ export interface components {
         PersonRecord: {
             access: components["schemas"]["Member"];
             accounts: components["schemas"]["PersonAccount"][];
+            /**
+             * @description The person as the directory lists them, with the app membership that marking them as left can
+             *     close and that undoing their departure opens again.
+             */
+            directoryPerson: components["schemas"]["PolicyDirectoryPerson"];
             /** @description The person's newest checklist as a new hire; null when they have none. */
             newHireId: string | null;
             person: components["schemas"]["RegisterPerson"];
@@ -38198,8 +38640,9 @@ export interface components {
              *     `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<user_uuid>`,
              *     `gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,
              *     `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,
-             *     `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, and
-             *     `account_asset:<asset_id>` (using `:sha256:<64-hex>` for long code-host keys).
+             *     `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`,
+             *     `account_asset:<asset_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, and
+             *     `person:<person_id>` (using `:sha256:<64-hex>` for long code-host keys).
              */
             recordId?: string | null;
             requestId: string;
@@ -38511,6 +38954,11 @@ export interface components {
             displayName: string;
             email: string | null;
             externalRef: string | null;
+            /**
+             * Format: date
+             * @description The person's first day where one is known. `joinedOn` falls back to the day they were added.
+             */
+            firstDay: string | null;
             groups: components["schemas"]["PolicyAudienceGroupRef"][];
             id: string;
             /** Format: date */
@@ -38661,6 +39109,8 @@ export interface components {
          */
         PolicyDistributionTrigger: "initial" | "material_revision" | "renewal" | "reissue";
         PolicyDraftRequest: {
+            /** @description The language of the template text to adapt; English when left out. */
+            language?: string | null;
             templateId: string;
         };
         PolicyFeedbackTarget: {
@@ -38995,6 +39445,11 @@ export interface components {
             starterControls: string[];
             title: string;
             /**
+             * @description The same template in other languages. The catalog file itself holds none: they come from
+             *     the language files.
+             */
+            translations: components["schemas"]["TemplateTranslation"][];
+            /**
              * Format: int32
              * @description Raised by a release that changes the template's text. A policy started from a template keeps
              *     the version it came from; a newer one is offered as a comparison, never applied.
@@ -39025,13 +39480,18 @@ export interface components {
         /** @description The starter template a policy was started from, and the version this release ships of it. */
         PolicyTemplateOrigin: {
             id: string;
+            /** @description The language of the template text the policy was started from. */
+            language: string;
             /**
              * Format: int32
-             * @description The version this release ships; null when this release no longer ships the template. Higher
-             *     than `version` when a newer template text is available to compare.
+             * @description The version this release ships; null when `title` is. Higher than `version` when a newer
+             *     template text is available to compare.
              */
             latestVersion: number | null;
-            /** @description The template's title in this release; null when this release no longer ships the template. */
+            /**
+             * @description The template's title in that language in this release; null when this release no longer
+             *     ships the template in that language.
+             */
             title: string | null;
             /**
              * Format: int32
@@ -39422,7 +39882,10 @@ export interface components {
         };
         /** @description Reads a questionnaire file and shows its sheets before anything is stored. */
         PreviewSecurityQuestionnaire: {
-            /** @description The file, base64-encoded: an Excel workbook (.xlsx) or CSV text. */
+            /**
+             * @description The file, base64-encoded: an Excel workbook (.xlsx), a Word document (.docx), a PDF with
+             *     form fields or CSV text.
+             */
             file: string;
             memberId: string;
             workspaceId: string;
@@ -39745,6 +40208,8 @@ export interface components {
              * @description Residual likelihood from 1 to 5; `residualLikelihood` is its band.
              */
             residualLikelihoodScore?: number | null;
+            /** @description When the risk is reviewed next and when it last was. */
+            review: components["schemas"]["RiskReviewSchedule"];
             /** Format: date-time */
             revisedAt: string;
             revisedBy: components["schemas"]["PersonRef"];
@@ -39794,6 +40259,8 @@ export interface components {
             /** @description Close and reopen lifecycle transitions recorded on the revisions in this page, newest first. */
             lifecycleEvents: components["schemas"]["RiskLifecycleEvent"][];
             nextBefore: string | null;
+            /** @description Reviews and changes of the review date recorded on the revisions in this page, newest first. */
+            reviews: components["schemas"]["RiskReviewRecord"][];
             revisions: components["schemas"]["ProgramRisk"][];
         };
         ProposeException: {
@@ -40074,6 +40541,8 @@ export interface components {
         };
         ProwlerImportSettingsResponse: {
             access: components["schemas"]["Member"];
+            /** @description Whether this server stores scan reports; without private evidence storage it refuses an import. */
+            documentStorageAvailable: boolean;
             settings: components["schemas"]["ProwlerImportSettings"];
             supportedReleases: components["schemas"]["ProwlerSupportedRelease"][];
             supportedVersionRange: string;
@@ -40336,6 +40805,11 @@ export interface components {
         PublishTrustCenterDocument: {
             /** @description Who may download it; defaults to anyone. */
             access?: components["schemas"]["TrustCenterDocumentAccess"];
+            /**
+             * @description Accepts that a PDF shared on request is downloaded as stored, without the line that names
+             *     its requester, when it is encrypted and cannot carry one. Any other PDF is still stamped.
+             */
+            allowUnstamped?: boolean;
             /**
              * @description Explicit operator acknowledgement required before publishing an `internal`, `confidential`,
              *     or `restricted` evidence document publicly on the Trust Center.
@@ -40728,8 +41202,32 @@ export interface components {
          *     list of option IDs for multi-choice questions.
          */
         QuestionnaireDraftAnswer: string | string[];
+        /**
+         * @description Why a questionnaire's own file is not kept to be given back with the answers. The answers are
+         *     still exported as CSV.
+         * @enum {string}
+         */
+        QuestionnaireFileProblem: "not_excel" | "unsafe" | "no_answer_cells" | "no_storage";
+        /** @description What the form fields of a PDF ask. */
+        QuestionnaireFormPreview: {
+            questionCount: number;
+            /** @description Fields that do not say what they ask, so they are not read as questions. */
+            unnamedFields: number;
+            /** @description How many of them have no field an answer can go into, when the file can be given back. */
+            withoutField: number;
+        };
         /** @description A sheet to read and where its questions are. */
         QuestionnaireSheetChoice: {
+            /**
+             * Format: int32
+             * @description The column the answers go into when the file is given back, from 0.
+             */
+            answerColumn?: number | null;
+            /**
+             * Format: int32
+             * @description The column for a comment beside a chosen answer, from 0. Needs answerColumn.
+             */
+            commentColumn?: number | null;
             /**
              * Format: int32
              * @description The header row's number (from 1); the rows below it are read. Absent reads every row.
@@ -40750,13 +41248,28 @@ export interface components {
         };
         /** @description One sheet of a questionnaire file, as an upload would read it. */
         QuestionnaireSheetPreview: {
+            /**
+             * Format: int32
+             * @description The column the answers go into, when one was found.
+             */
+            answerColumn: number | null;
             columns: components["schemas"]["QuestionnaireColumnPreview"][];
+            /**
+             * Format: int32
+             * @description The column for a comment beside a chosen answer, when one was found.
+             */
+            commentColumn: number | null;
             /**
              * Format: int32
              * @description The header row's number (from 1), found or suggested. Null reads every row.
              */
             headerRow: number | null;
-            /** @description The sheet's name; empty for CSV text. */
+            /** @description Whether the workbook hides the sheet. */
+            hidden: boolean;
+            /**
+             * @description The sheet's name; in a Word document the line above a table. Empty for CSV text, and for
+             *     the questions a document asks outside its tables.
+             */
             name: string;
             problem: components["schemas"]["QuestionnaireSheetProblem"] | null;
             /**
@@ -40770,6 +41283,13 @@ export interface components {
             readByDefault: boolean;
             /** Format: int32 */
             sectionColumn: number | null;
+            /**
+             * Format: int32
+             * @description The number of a Word document's table, when no line above names it.
+             */
+            tableNumber: number | null;
+            /** @description How many of them have no cell for their answer in the file, when it can be given back. */
+            withoutCell: number;
         };
         /**
          * @description Why a sheet gives no questions.
@@ -41184,6 +41704,25 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        RecordProgramRiskReview: {
+            /**
+             * Format: int32
+             * @description The risk's current revision.
+             */
+            expectedRevision: number;
+            kind: components["schemas"]["RiskReviewKind"];
+            memberId: string;
+            /**
+             * Format: date
+             * @description UTC date after today on which the risk is reviewed next, or null for no planned review.
+             *     The key is required.
+             */
+            nextReviewOn: string | null;
+            /** @description What the reviewer found, up to 2,000 characters after trimming. Only for `reviewed`. */
+            note?: string | null;
+            requestId: string;
+            workspaceId: string;
+        };
         RecordRemediationFix: {
             /** @description Evidence document of the fix. */
             documentId: string;
@@ -41438,12 +41977,14 @@ export interface components {
             /** Format: int64 */
             neverProvided: number;
             /** Format: int64 */
+            notAccepted: number;
+            /** Format: int64 */
             overdue: number;
             /** Format: int64 */
             stale: number;
             /**
              * Format: int64
-             * @description Every request the counts cover; the five states add up to it.
+             * @description Every request the counts cover; the six states add up to it.
              */
             total: number;
         };
@@ -41518,6 +42059,11 @@ export interface components {
             department: string | null;
             displayName: string;
             email: string | null;
+            /**
+             * @description Whether a privacy request can erase their details through this entry (`person:<id>`): they left,
+             *     details of them are still here, and they never had an account or their account was erased before.
+             */
+            erasable: boolean;
             /** @description Why an active workspace-wide exclusion takes them out of the counts. */
             excludedReason: string | null;
             groups: components["schemas"]["PersonGroup"][];
@@ -41552,6 +42098,7 @@ export interface components {
             /** Format: date */
             dueOn: string;
             id: string;
+            lastDecision: components["schemas"]["ReviewDecision"] | null;
             /**
              * Format: date-time
              * @description When the latest evidence was submitted for the request; null when none was.
@@ -41586,11 +42133,13 @@ export interface components {
          *     stale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted
          *     its latest submission as control evidence, or passing evidence covers the period it asks for
          *     before anyone answered it, and that evidence is fresh. Any other request, whether it still
-         *     waits, waits for review or was rejected, is due soon while its control is due soon and never
-         *     provided otherwise.
+         *     waits, waits for review or was rejected, is due soon while its control is due soon. Otherwise it
+         *     is not accepted while evidence was submitted for it that no reviewer accepted, and never
+         *     provided when none was, or when the control was revised after the evidence was accepted and has
+         *     none on its current revision.
          * @enum {string}
          */
-        RegisterState: "collected" | "due_soon" | "overdue" | "stale" | "never_provided";
+        RegisterState: "collected" | "due_soon" | "overdue" | "stale" | "not_accepted" | "never_provided";
         /** @description A registered client (RFC 7591). */
         RegisteredClient: {
             client_id: string;
@@ -42423,7 +42972,10 @@ export interface components {
         ReportedCoverage: "complete" | "partial" | "unknown";
         /** @enum {string} */
         ReportedVerdict: "pass" | "fail";
-        /** @description The decision that keeps a repository out of scope. */
+        /**
+         * @description What keeps a repository out of scope: a member's decision. Without one, the subscription, project,
+         *     email domain or account is no longer read.
+         */
         RepositoryOutOfScope: {
             decidedBy: components["schemas"]["PersonRef"] | null;
             /** Format: date-time */
@@ -42567,6 +43119,10 @@ export interface components {
          */
         RequiredPolicyStatus: "missing" | "in_force" | "due_for_review";
         Requirement: {
+            /**
+             * @description The controls mapped to it. On a section, the ones mapped before a release divided it, which
+             *     count for none of the requirements inside it until the team maps them there.
+             */
             controls: components["schemas"]["MappedControl"][];
             description: string | null;
             /** @description What the pack's source says about the requirement, when it says anything. */
@@ -42645,6 +43201,12 @@ export interface components {
              * @description The date it starts to apply to the products the source's Annex I lists.
              */
             appliesFromAnnexI?: string | null;
+            /**
+             * Format: date
+             * @description The date it starts to apply to holders of a FedRAMP Rev5 certification, where the source
+             *     gives them a later one than holders of a 20x certification.
+             */
+            appliesFromRev5?: string | null;
             /** @description The baselines the requirement belongs to; empty when it belongs to none. */
             baselines?: string[] | null;
             /** @description The source's criticality level for the requirement. */
@@ -43309,6 +43871,12 @@ export interface components {
              */
             likelihoodScore?: number | null;
             memberId: string;
+            /**
+             * Format: date
+             * @description UTC date after today on which the risk is reviewed next, or null for no planned review. A
+             *     reassessment that sends the key counts as a review; leaving it out keeps the date.
+             */
+            nextReviewOn?: string | null;
             ownerMemberId: string;
             requestId: string;
             residualImpact?: components["schemas"]["RiskLevel"] | null;
@@ -43706,6 +44274,48 @@ export interface components {
         };
         /** @enum {string} */
         RiskOwnerSkipReason: "unchanged" | "closed";
+        /**
+         * @description What one record in a risk's review history says happened.
+         * @enum {string}
+         */
+        RiskReviewKind: "reviewed" | "scheduled";
+        /** @description One review, or one change of the review date, in a risk's history. */
+        RiskReviewRecord: {
+            id: string;
+            kind: components["schemas"]["RiskReviewKind"];
+            /**
+             * Format: date
+             * @description The date it set for the next review; null when it left none planned.
+             */
+            nextReviewOn: string | null;
+            note: string | null;
+            /** Format: date-time */
+            recordedAt: string;
+            recordedBy: components["schemas"]["PersonRef"];
+            recordedByMemberId: string;
+            /**
+             * Format: int32
+             * @description The risk's revision when it was recorded.
+             */
+            riskRevision: number;
+            /** @description Whether it was saved together with the risk or its reassessment, not on its own. */
+            withRevision: boolean;
+        };
+        /** @description When a risk is reviewed next and when it last was. */
+        RiskReviewSchedule: {
+            /**
+             * Format: date
+             * @description The date that counts: the review date of the approved acceptance of this revision, otherwise
+             *     `nextReviewOn`. A closed risk keeps it, but nothing is due on a closed risk.
+             */
+            dueOn: string | null;
+            lastReview: components["schemas"]["LastRiskReview"] | null;
+            /**
+             * Format: date
+             * @description The UTC date set on the risk itself; null when none is set.
+             */
+            nextReviewOn: string | null;
+        };
         /** @description The reason a member handover gave for the owner change a risk revision records. */
         RiskRevisionHandover: {
             /** @description The reason the administrator gave when handing the risk over. */
@@ -43738,6 +44348,11 @@ export interface components {
             /** Format: int32 */
             likelihood: number;
         };
+        /**
+         * @description The file a risk assessment snapshot is downloaded as.
+         * @enum {string}
+         */
+        RiskSnapshotExportFormat: "json" | "pdf" | "docx";
         RiskTreatment: {
             /** @description Explanation of the planned treatment, up to 2,000 characters after trimming. */
             rationale: string;
@@ -44047,6 +44662,8 @@ export interface components {
             nextBefore?: string | null;
             repositories: components["schemas"]["GitHubRepositoryRollUp"] | null;
             requiresScopeRefresh: boolean;
+            /** @description Whether a scheduled or manual run is collecting pull requests now. */
+            running: boolean;
             runs: components["schemas"]["ScheduleRun"][];
             schedule?: components["schemas"]["ScheduleSettings"] | null;
             workspaceId: string;
@@ -44374,6 +44991,11 @@ export interface components {
              *     Null when they are the same or the texts are too short to tell.
              */
             answerLanguage: string | null;
+            answerPlace: components["schemas"]["AnswerPlace"] | null;
+            /** @description The choice that goes into the file beside the answer. */
+            choice: string | null;
+            /** @description The choices the customer's file offers for this question; empty when it takes any text. */
+            choices: string[];
             /** @description The records an AI draft was written from. */
             draftSources: components["schemas"]["DraftingSource"][] | null;
             /**
@@ -44425,6 +45047,9 @@ export interface components {
             /** Format: date */
             dueOn: string | null;
             id: string;
+            /** @description The name of the customer's own file, when it is kept to be given back with the answers. */
+            originalName: string | null;
+            originalProblem: components["schemas"]["QuestionnaireFileProblem"] | null;
             /** @description Still open after its due date (UTC). */
             overdue: boolean;
             /** Format: int64 */
@@ -44452,9 +45077,12 @@ export interface components {
             nextBefore: string | null;
             questionnaires: components["schemas"]["SecurityQuestionnaire"][];
         };
-        /** @description The sheets of a questionnaire file. */
+        /** @description The sheets of a questionnaire file, or its form. */
         SecurityQuestionnairePreview: {
             access: components["schemas"]["Member"];
+            fileProblem: components["schemas"]["QuestionnaireFileProblem"] | null;
+            form: components["schemas"]["QuestionnaireFormPreview"] | null;
+            /** @description Empty for a PDF. */
             sheets: components["schemas"]["QuestionnaireSheetPreview"][];
         };
         /**
@@ -44833,7 +45461,7 @@ export interface components {
         };
         SendAuditRequestAnswer: {
             memberId: string;
-            /** @description The preparer sends it themselves and says they are the only operator. */
+            /** @description The preparer sends it themselves, as the only member who may answer audit requests. */
             singleOperator?: boolean;
             workspaceId: string;
         };
@@ -45354,6 +45982,8 @@ export interface components {
             providers: components["schemas"]["SignInProviderView"][];
             /** @description The address to register with the provider as the redirect address of its client. */
             redirectUrl: string;
+            /** @description Whether the server has an encryption secret, so it keeps sign-in secrets encrypted. */
+            sealsSecrets: boolean;
         };
         SignInProviderUpdate: {
             clientId: string;
@@ -45382,7 +46012,7 @@ export interface components {
         };
         /** @description Signs a review off. */
         SignOffAccessReview: {
-            /** @description The independent signer's explicit second decision for each unlinked account kept. */
+            /** @description The signer's explicit second decision for each unlinked account kept. */
             confirmedKeepIds?: string[];
             /**
              * Format: date-time
@@ -46417,6 +47047,11 @@ export interface components {
         StartAccessReview: {
             /** @description The pasted list; required for a pasted list, absent otherwise. */
             accounts?: components["schemas"]["PastedAccount"][] | null;
+            /**
+             * @description The text of an uploaded CSV; required for one, absent otherwise. Its first row names the
+             *     columns: the account (`account`, `email` or another usual name for it), and optionally the
+             *     name and the role. Other columns are left out.
+             */
             csv?: string | null;
             /** Format: date */
             dueOn: string;
@@ -46465,6 +47100,11 @@ export interface components {
             mappingUpdates: components["schemas"]["MappingUpdate"][];
             name: string;
             note: string;
+            /**
+             * @description Requirements of active shipped frameworks that a control the team wrote itself is mapped to,
+             *     directly or through a section above them. A starter control for them could double that one.
+             */
+            ownCoverage: components["schemas"]["RequirementRef"][];
             /** @description Shipped packs the library maps to. */
             packs: components["schemas"]["LibraryPack"][];
             /** Format: int32 */
@@ -46639,7 +47279,7 @@ export interface components {
         };
         SubmitQuestionnaire: {
             email: string;
-            /** @description Base64 of a CSV or XLSX file, up to 1 MiB before encoding. */
+            /** @description Base64 of a CSV, XLSX or DOCX file or a PDF with form fields, up to 1 MiB before encoding. */
             file: string;
             fileName: string;
             name: string;
@@ -46669,7 +47309,7 @@ export interface components {
             title: string;
         };
         /** @enum {string} */
-        SubscriptionLanguage: "en" | "tr";
+        SubscriptionLanguage: "en" | "tr" | "de" | "fr" | "es" | "it" | "pt-BR" | "nl" | "ja";
         SubscriptionToken: {
             token: string;
         };
@@ -47069,8 +47709,26 @@ export interface components {
         /** @description The starter template a new policy draft is started from. */
         TemplateStart: {
             id: string;
+            /** @description The language of the template text the draft was started from; English when left out. */
+            language?: string;
             /** Format: int32 */
             version: number;
+        };
+        /**
+         * @description One template's texts in another language. Its controls, frameworks and sources are the
+         *     template's own.
+         */
+        TemplateTranslation: {
+            content: string;
+            guidance: string[];
+            /** @description Language code of these texts, such as `tr`. */
+            language: string;
+            ownerRole: string;
+            /** @description The template's placeholders in this language, in the template's own order. */
+            placeholders: string[];
+            purpose: string;
+            scope: string;
+            title: string;
         };
         /**
          * @description Scan coverage status established for one in-scope asset.
@@ -47385,6 +48043,14 @@ export interface components {
             version: string;
         };
         /**
+         * @description What a count of the tests by result needs of the catalog: every entry in its order, without the
+         *     places it read.
+         */
+        TestCatalogOutcomes: {
+            access: components["schemas"]["Member"];
+            entries: components["schemas"]["TestOutcomes"][];
+        };
+        /**
          * @description A control the workspace adopted from a starter entry that names the rule, whose current
          *     revision no longer names it.
          */
@@ -47411,6 +48077,25 @@ export interface components {
             /** @description The rule version the control names. */
             ruleVersion: string;
             title: string;
+        };
+        /** @description The places a test read whose latest results are the same, as one. */
+        TestOutcome: {
+            /**
+             * Format: date-time
+             * @description When the oldest of them was checked.
+             */
+            checkedAt: string;
+            /** @description Present and true when the results no longer count, as in the catalog's `lapsed`. */
+            lapsed?: boolean;
+            result: components["schemas"]["CheckStatus"];
+            /** @description Present and true when no run has read the places yet, so `checkedAt` is not when one did. */
+            unread?: boolean;
+        };
+        TestOutcomes: {
+            /** @description Whether the workspace follows the test's results, as in the catalog's `needed`. */
+            needed: boolean;
+            scopes: components["schemas"]["TestOutcome"][];
+            state: components["schemas"]["TestRuleState"];
         };
         /** @description A test's owner and where the owner comes from. */
         TestOwner: {
@@ -47593,9 +48278,16 @@ export interface components {
              */
             enteredSettings?: string[];
             /**
+             * Format: date-time
+             * @description Until when an approved exception in force accepts everything the failed result found. The
+             *     result stays failed and keeps counting as such. Left out for a reviewer.
+             */
+            exceptionUntil?: string;
+            /**
              * @description Present and true when the result no longer counts: it passed and is too old or its source was
              *     disconnected, turned off or set up again since, or, whatever it says, its repository was taken
-             *     out of scope. It counts under no result.
+             *     out of scope or its subscription, project, email domain or account is no
+             *     longer read. It counts under no result.
              */
             lapsed?: boolean;
             /**
@@ -48662,7 +49354,7 @@ export interface components {
             linkIssuedAt: string | null;
             /** Format: date-time */
             ndaAcceptedAt: string | null;
-            /** @description Name the requester typed when accepting the terms. */
+            /** @description Name the requester typed when accepting the terms; null also once their details were erased. */
             ndaAcceptedName: string | null;
             /** @description The address or work domain that let the grant open without the terms; null otherwise. */
             ndaExemptMatch: string | null;
@@ -48677,8 +49369,15 @@ export interface components {
             purpose: string | null;
             /** Format: date-time */
             requestedAt: string;
-            requesterEmail: string;
-            requesterName: string;
+            /** @description Null once the requester's details were erased. */
+            requesterEmail: string | null;
+            /**
+             * Format: date-time
+             * @description When a member erased the requester's details; null while they are here.
+             */
+            requesterErasedAt: string | null;
+            /** @description Null once the requester's details were erased. */
+            requesterName: string | null;
             /** Format: date-time */
             revokedAt: string | null;
             revokedBy: components["schemas"]["PersonRef"] | null;
@@ -48738,6 +49437,11 @@ export interface components {
             /** Format: int64 */
             sizeBytes: number;
             status: components["schemas"]["TrustCenterDocumentStatus"];
+            /**
+             * @description Whether it is shared on request as stored: it is an encrypted PDF, so its downloads do not
+             *     name their requester, and an operator accepted that.
+             */
+            unstamped: boolean;
             /** Format: date-time */
             updatedAt?: string | null;
             updatedBy?: components["schemas"]["PersonRef"] | null;
@@ -48926,8 +49630,8 @@ export interface components {
         };
         UndonePersonDeparture: {
             /**
-             * @description Whether that membership stays closed: its custom role is gone, its details were erased, or
-             *     it was ended again since, under Members or by the directory.
+             * @description Whether the person has no app membership now although they had one: it was ended separately,
+             *     under Members or by the directory, its custom role is gone or its details were erased.
              */
             membershipLost: boolean;
             /**
@@ -49331,6 +50035,11 @@ export interface components {
          */
         UpdateTrustCenterDocument: {
             access?: components["schemas"]["TrustCenterDocumentAccess"] | null;
+            /**
+             * @description Accepts that a PDF this update shares on request is downloaded as stored, without the line
+             *     that names its requester, when it is encrypted and cannot carry one.
+             */
+            allowUnstamped?: boolean;
             /**
              * @description Explicit operator acknowledgement required before switching to a different version of an
              *     `internal`, `confidential`, or `restricted` evidence document, or before one shared on
@@ -49942,6 +50651,16 @@ export interface components {
              * @description When the schedule reads it next; null when it is not read on a schedule.
              */
             nextReadAt: string | null;
+            /**
+             * @description The security and trust pages on this domain that the schedule last looked at and could not
+             *     read; empty when the vendor is not read on a schedule.
+             */
+            pagesUnread: string[];
+            /**
+             * @description Whether the last read could not compare security.txt with earlier ones, because its only
+             *     contact holds hidden characters and no contact was ever shown.
+             */
+            securityTxtNotCompared: boolean;
             signals: components["schemas"]["DomainSignals"] | null;
         };
         /**
@@ -50467,6 +51186,15 @@ export interface components {
          * @enum {string}
          */
         VulnerabilityTimeliness: "within_deadline" | "due_soon" | "open_past_due" | "on_time" | "late" | "accepted" | "false_positive";
+        /** @description How much of the waiting group one kind of work holds. */
+        WaitingKind: {
+            kind: components["schemas"]["WorkKind"];
+            /**
+             * Format: int64
+             * @description Records of this kind in the group, counted like the group's `records`.
+             */
+            records: number;
+        };
         WebsiteFinding: {
             kind: components["schemas"]["WebsiteKind"];
             /** @description The page containing the link or mention. */
@@ -50589,7 +51317,7 @@ export interface components {
          * @description What the member does to complete one kind of work. The web renders it as the row's button.
          * @enum {string}
          */
-        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "renew_vendor_agreement" | "review_vendor_signals" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal" | "complete_training" | "complete_task" | "open_offboarding" | "close_membership" | "open_new_hire" | "review_access" | "sign_off_access_review" | "answer_audit_request" | "send_audit_answer" | "decide_audit_answer" | "review_evidence" | "approve_change" | "decide_vulnerability_acceptance" | "confirm_false_positive" | "open_risk_treatment" | "record_policy_review" | "revise_policy" | "sign_document" | "review_governance_record" | "review_privacy_assessment" | "approve_privacy_assessment" | "complete_management_review_action";
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "renew_vendor_agreement" | "review_vendor_signals" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal" | "complete_training" | "complete_task" | "open_offboarding" | "close_membership" | "open_new_hire" | "review_access" | "sign_off_access_review" | "answer_audit_request" | "send_audit_answer" | "decide_audit_answer" | "review_evidence" | "approve_change" | "decide_vulnerability_acceptance" | "confirm_false_positive" | "open_risk_treatment" | "review_risk" | "record_policy_review" | "revise_policy" | "sign_document" | "review_governance_record" | "review_privacy_assessment" | "approve_privacy_assessment" | "complete_management_review_action";
         WorkCheckAccount: {
             provider: components["schemas"]["ConnectorProvider"];
             targetId: string;
@@ -50681,6 +51409,11 @@ export interface components {
              * @description UTC date the member was asked, for work that waits on them without a deadline; null otherwise.
              */
             waitingSince: string | null;
+            /**
+             * Format: date-time
+             * @description The instant behind `waiting_since`, so a reader sees the day it was in their own time zone; left out with it.
+             */
+            waitingSinceAt?: string | null;
         };
         /**
          * @description Identifies one open work item in a bulk request or outcome. `parentId` names the owning control
@@ -50695,7 +51428,7 @@ export interface components {
          * @description The kinds of work a member can be asked to do. Each kind has one module under `sources`.
          * @enum {string}
          */
-        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "vendor_agreement_renewal" | "vendor_signal_change" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_follow_up" | "policy_acknowledgements_overdue" | "policy_acknowledgement_renewal" | "training" | "mention" | "ad_hoc_task" | "offboarding_overdue" | "leaver_membership" | "new_hire_step" | "access_review" | "audit_request" | "evidence_review" | "change_approval" | "vulnerability_decision" | "risk_treatment_item" | "policy_review" | "policy_publication" | "policy_changes" | "document_signature" | "privacy_approval" | "ai_system_review" | "obligation_review" | "dpia_review" | "transfer_assessment_review" | "management_review_action";
+        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "vendor_agreement_renewal" | "vendor_signal_change" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_follow_up" | "policy_acknowledgements_overdue" | "policy_acknowledgement_renewal" | "training" | "mention" | "ad_hoc_task" | "offboarding_overdue" | "leaver_membership" | "new_hire_step" | "access_review" | "audit_request" | "evidence_review" | "change_approval" | "vulnerability_decision" | "risk_treatment_item" | "risk_review" | "policy_review" | "policy_publication" | "policy_changes" | "document_signature" | "privacy_approval" | "ai_system_review" | "obligation_review" | "dpia_review" | "transfer_assessment_review" | "management_review_action";
         /**
          * @description Where the team works.
          * @enum {string}
@@ -51127,13 +51860,13 @@ export interface operations {
                     "application/json": components["schemas"]["AccessReviewDetail"];
                 };
             };
-            /** @description Invalid review, a pasted list with no accounts or a repeated account, a repeat of a list that cannot be read again, or a reviewer who is not an internal member (access_review_reviewer_not_eligible) */
+            /** @description Invalid review, a pasted list with no accounts or a repeated account, a repeat of a list that cannot be read again, a CSV that cannot be read (invalid_csv, with what is wrong and in which row), or a reviewer who is not an internal member (access_review_reviewer_not_eligible) */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["AccessReviewStartRefused"];
                 };
             };
             /** @description Sign-in required; or a current session is required */
@@ -51469,7 +52202,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Cannot confirm own account; or the route does not admit the member's role */
+            /** @description Cannot confirm own account, or somebody other than who decided this account has to decide it first, because nobody could sign the review off otherwise (second_person_required); or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -51955,7 +52688,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The viewer's own account (access_review_own_account), or the session does not match; or the route does not admit the member's role */
+            /** @description The viewer's own account (access_review_own_account), somebody other than who decided this account has to decide it first, because nobody could sign the review off otherwise (second_person_required), or the session does not match; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -52036,7 +52769,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Program management required, the signer is a reviewer of it (access_review_signer_is_reviewer) or decided one of its accounts (access_review_signer_decided), or the session does not match; or the route does not admit the member's role */
+            /** @description Program management required, the signer is a reviewer of it (access_review_signer_is_reviewer) or decided one of its accounts (access_review_signer_decided) and somebody else can sign or has to, or the session does not match; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -54384,6 +55117,11 @@ export interface operations {
                 limit?: number;
                 /** @description Text matched case-insensitively across candidate titles, references and identifiers. */
                 search?: string;
+                /**
+                 * @description Interface language code, for example tr. With it, search also matches a built-in test's
+                 *     title as that language shows it.
+                 */
+                language?: string;
                 /**
                  * @description Comma-separated evidence kinds to keep: check, report, manual_evidence, document_version,
                  *     evidence_request_upload, control, prowler, policy, risk, internal_audit, management_review,
@@ -58217,6 +58955,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description The same request sent again within two minutes: the first is returned and nothing is recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditRequestDetail"];
+                };
+            };
             /** @description Request recorded */
             201: {
                 headers: {
@@ -58754,7 +59501,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Actor binding refused, or the preparer sending without saying they are the only operator; or the route does not admit the member's role */
+            /** @description Actor binding refused, or the preparer sending without saying they are the only operator, or while another member may send it; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -61083,6 +61830,8 @@ export interface operations {
                 limit?: number;
                 /** @description Text the check title, repository, target name, rule ID or identifier contains, ignoring case and surrounding whitespace */
                 search?: string;
+                /** @description Interface language code, for example tr. With it, search also matches a built-in test's title as that language shows it. */
+                language?: string;
                 /** @description Comma-separated check results to keep: passed, failed, insufficient_evidence, not_applicable. Absent keeps every result. */
                 result?: string;
                 /** @description Comma-separated connector providers to keep (for example github, aws, google_workspace). Absent keeps every connector and self-reported check. */
@@ -61091,6 +61840,8 @@ export interface operations {
                 repository?: string;
                 /** @description true keeps only current checks, which the overview totals count: the latest run of each rule on each target, without a pass that is over 8 days old or whose source is disconnected, and every self-reported check. Absent or false keeps earlier runs too. */
                 current?: boolean;
+                /** @description true names on each check the newest later result of the same rule on the same target or subject, for a member who reads every check of the workspace. Defaults to false. */
+                newerResults?: boolean;
                 /** @description Group by failed, insufficient_evidence, passed, then not_applicable and include filtered resultCounts. Defaults to false. */
                 groupByResult?: boolean;
                 /** @description Copy status from nextCursor with afterCheckedAt and afterId. Required only for grouped cursors, otherwise omit. */
@@ -63140,7 +63891,7 @@ export interface operations {
                     "application/json": components["schemas"]["Comment"];
                 };
             };
-            /** @description Comment added; each mentioned member is asked in My work and notified, and the author's open mentions on the record are done */
+            /** @description Comment added; each mentioned member is asked in My work and notified, the others who wrote in the thread are told of a reply, and the author's open mentions on the record are done */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -69408,7 +70159,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Every settings test ran for each selected repository and the organization; what could not be read is recorded as insufficient evidence */
+            /** @description Every settings test ran for each selected repository and the organization; what could not be read is recorded as insufficient evidence. Pull requests merged since the last collection are read after the answer; the schedule reports `running` until then */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -69725,7 +70476,7 @@ export interface operations {
                     "application/json": components["schemas"]["GitlabConnectionStatus"];
                 };
             };
-            /** @description Invalid GitLab URL, forbidden address, private CA PEM, scope, or unexpected credential field */
+            /** @description Invalid GitLab URL, forbidden address, private CA PEM, scope, or unexpected credential field, or a new address with the token kept from the previous one */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -83019,7 +83770,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The control's own tests with today's result, and its health read with them. A test with no result to count is only numbered, and one already linked to the current revision as a check is left out */
+            /** @description The control's own tests with today's result, and its health read with them. A test with no result to count is only numbered, and one whose result a check linked to the current revision already gives is left out */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -83883,8 +84634,10 @@ export interface operations {
     listDataSubjectRequests: {
         parameters: {
             query?: {
-                /** @description Use nextBefore from the preceding page */
+                /** @description Use nextBefore from the preceding page; cannot be combined with page */
                 before?: string;
+                /** @description 1-based page number; cannot be combined with before */
+                page?: string;
                 /** @description Filter by queue or closure timeliness state */
                 queueState?: components["schemas"]["DsrQueueState"];
                 /** @description Filter by GDPR right type */
@@ -89402,7 +90155,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Pack inactive or requirement is a section */
+            /** @description Pack inactive */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -89881,7 +90634,7 @@ export interface operations {
                 q?: string;
                 owner?: string;
                 status?: string;
-                /** @description overdue, upcoming (next 30 days), or unscheduled */
+                /** @description overdue, upcoming (today or due soon), or unscheduled */
                 due?: string;
                 /** @description Read the selected revision in this engagement */
                 engagement?: string;
@@ -90959,7 +91712,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The newest version is completed (assessment_version_completed), or the threat is not rated applicable (threat_not_applicable) */
+            /** @description The newest version is completed (assessment_version_completed), the threat is not rated applicable (threat_not_applicable), or it already has another linked risk (threat_already_linked) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -91434,8 +92187,10 @@ export interface operations {
     listIncidentFollowUps: {
         parameters: {
             query?: {
-                /** @description Cursor from nextBefore on the preceding page */
+                /** @description Cursor from nextBefore on the preceding page; cannot be combined with page */
                 before?: string;
+                /** @description 1-based page number; cannot be combined with before */
+                page?: string;
                 /** @description Filter by owner member ID */
                 owner?: string;
                 /** @description Filter by status: open or completed */
@@ -91458,7 +92213,7 @@ export interface operations {
                     "application/json": components["schemas"]["IncidentFollowUpPage"];
                 };
             };
-            /** @description Invalid filter or cursor */
+            /** @description Invalid filter, cursor or page */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -92448,7 +93203,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Follow-up item marked completed */
+            /** @description Follow-up item marked completed by its owner or a member who manages the program */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -92484,7 +93239,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Incident or follow-up item not found in this workspace */
+            /** @description Incident or follow-up item not found in this workspace, or owned by somebody else when the member does not manage the program */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -96754,7 +97509,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Per kind: how many controls, open risks, evidence requests waiting for a submission, open remediation tasks, open corrective actions and policies in use the member owns, whether the member may own that kind, and up to 30 of them in ID order */
+            /** @description Per kind: how many controls, open risks, evidence requests waiting for a submission, open remediation tasks, open corrective actions and policies in use the member owns, whether the member may own that kind, and up to 30 of them in ID order; and how many other records in use or open, which a handover does not move, the member owns */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -97554,6 +98309,8 @@ export interface operations {
                 kind?: string;
                 /** @description Case-insensitive substring of the work title */
                 q?: string;
+                /** @description Interface language code, for example tr. With it, q also matches a built-in test's title as that language shows it. */
+                language?: string;
             };
             header?: never;
             path?: never;
@@ -97561,7 +98318,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Open work grouped as overdue, due today, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group */
+            /** @description Open work grouped as overdue, due today, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group, and the waiting work counted by kind */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -97811,6 +98568,8 @@ export interface operations {
                 kind?: string;
                 /** @description Case-insensitive substring of the work title */
                 q?: string;
+                /** @description Interface language code, for example tr. With it, q also matches a built-in test's title as that language shows it. */
+                language?: string;
             };
             header?: never;
             path: {
@@ -99711,7 +100470,10 @@ export interface operations {
     };
     getWorkspaceOverview: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description false leaves out repositoryCount and tenantCount, which read every recorded check. Defaults to true. */
+                sourceCounts?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -99725,6 +100487,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Overview"];
+                };
+            };
+            /** @description sourceCounts is malformed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description A session is required; or a current session is required */
@@ -101564,8 +102335,10 @@ export interface operations {
     listProcessingActivities: {
         parameters: {
             query?: {
-                /** @description Use nextBefore from the preceding page. */
+                /** @description Use nextBefore from the preceding page; cannot be combined with page. */
                 before?: string;
+                /** @description 1-based page number; cannot be combined with before. */
+                page?: string;
                 /** @description Case-insensitive search across name, purpose, and controller details. */
                 q?: string;
                 /** @description Filter by controller or processor role. */
@@ -101596,7 +102369,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProcessingActivityPage"];
                 };
             };
-            /** @description Invalid filter, search, or page cursor */
+            /** @description Invalid filter, search, page cursor, or page */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -104120,7 +104893,7 @@ export interface operations {
                 /** @description Leavers whose end date is on or before this day. */
                 to?: string;
                 /** @description Only leavers in this state. */
-                state?: "unresolved" | "overdue" | "late" | "open" | "on_time";
+                state?: "unresolved" | "overdue" | "late" | "open" | "on_time" | "nothing_to_check";
                 /** @description 1-based page number. */
                 page?: string;
             };
@@ -104550,7 +105323,7 @@ export interface operations {
                     "application/json": components["schemas"]["OffboardingRecordResponse"];
                 };
             };
-            /** @description Invalid item, reference, or a day in the future or before 2000 (offboarding_removal_date_invalid) */
+            /** @description Invalid item, reference, a day in the future or before 2000 (offboarding_removal_date_invalid), or a day before the person started (offboarding_removal_before_start) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -104691,6 +105464,8 @@ export interface operations {
                 overdue?: boolean;
                 /** @description Only people in this group. */
                 group?: string;
+                /** @description Only people whose details a privacy request can erase through their entry. */
+                erasable?: boolean;
                 /** @description 1-based page number. */
                 page?: string;
             };
@@ -110937,7 +111712,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Canonical JSON attachment of the frozen risk assessment snapshot */
+            /** @description The frozen risk assessment snapshot as an attachment: canonical JSON, or a report as PDF or DOCX */
             200: {
                 headers: {
                     /** @description ID-based attachment filename */
@@ -110948,6 +111723,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RiskAssessmentSnapshotExport"];
+                    "application/pdf": number[];
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": number[];
                 };
             };
             /** @description Invalid actor binding or snapshot ID */
@@ -110986,13 +111763,13 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Snapshot exceeds 8 MiB export limit */
+            /** @description The PDF cannot show some characters of the text (pdf_characters_missing), or the file exceeds the 8 MiB export limit (export_too_large) */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["MissingCharacters"];
                 };
             };
             /** @description Snapshot export or activity could not be recorded */
@@ -111582,6 +112359,87 @@ export interface operations {
             };
         };
     };
+    recordProgramRiskReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordProgramRiskReview"];
+            };
+        };
+        responses: {
+            /** @description Review or new review date recorded without a new risk revision; an exact retry answers the same */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRiskResponse"];
+                };
+            };
+            /** @description Invalid fields, or a next review date that is not after today (invalid_review_date) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, role or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description risk_closed, revision_changed or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The review could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listProgramRiskRevisions: {
         parameters: {
             query?: {
@@ -112148,6 +113006,76 @@ export interface operations {
             };
         };
     };
+    readRiskTreatmentItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+                /** @description Treatment plan item ID */
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The treatment plan item, for its owner or a member who manages the program */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskTreatmentItemResponse"];
+                };
+            };
+            /** @description Invalid identifiers */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Item unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Treatment plan item could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     updateRiskTreatmentItem: {
         parameters: {
             query?: never;
@@ -112304,6 +113232,89 @@ export interface operations {
                 };
             };
             /** @description Treatment plan item could not be cancelled */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    completeRiskTreatmentItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+                /** @description Treatment plan item ID */
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteRiskTreatmentItem"];
+            };
+        };
+        responses: {
+            /** @description Treatment plan item completed by its owner or a member who manages the program, or already completed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskTreatmentItemResponse"];
+                };
+            };
+            /** @description Invalid identifiers or revision */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, role or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk or item unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description item_already_cancelled, revision_changed or risk_closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Treatment plan item could not be completed */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -115058,7 +116069,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The version pinned at approval, verified against its digest; the download is recorded. A PDF carries a line naming the requester, the day and the Trust Center on every page, appended after the stored file. A HEAD request answers as a GET would and is not recorded */
+            /** @description The version pinned at approval, verified against its digest; the download is recorded. A PDF carries a line naming the requester, the day and the Trust Center on every page, appended after the stored file, unless it is encrypted and an operator accepted that it goes out as stored. A HEAD request answers as a GET would and is not recorded */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -117574,7 +118585,7 @@ export interface operations {
             path: {
                 /** @description Evidence retention class */
                 evidence_class: components["schemas"]["EvidenceRetentionClass"];
-                /** @description Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, or `account_asset:<asset_id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log) */
+                /** @description Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, `account_asset:<asset_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, or `person:<person_id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log) */
                 record_id: string;
             };
             cookie?: never;
@@ -118015,7 +119026,7 @@ export interface operations {
                     "application/json": components["schemas"]["SecurityQuestionnaireDetail"];
                 };
             };
-            /** @description Invalid fields or sheets, a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long) */
+            /** @description Invalid fields or sheets, a file that is not an Excel workbook, a Word document, a PDF or CSV (questionnaire_file_unreadable), a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -118093,7 +119104,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Every sheet of the file, where its questions were found and how many there are; nothing is stored */
+            /** @description Every sheet of the file or the form of a PDF, where its questions were found and how many there are; nothing is stored */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -118102,7 +119113,7 @@ export interface operations {
                     "application/json": components["schemas"]["SecurityQuestionnairePreview"];
                 };
             };
-            /** @description Invalid fields, or a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable) */
+            /** @description Invalid fields, or a file that is not an Excel workbook, a Word document, a PDF or CSV (questionnaire_file_unreadable), or a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -118217,6 +119228,83 @@ export interface operations {
             };
             /** @description Security questionnaire could not be read */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    downloadAnsweredSecurityQuestionnaire: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Security questionnaire ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The customer's own Excel or Word file or PDF form with every approved answer in its place; the place of an answer that is not approved is left as the customer sent it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            /** @description Invalid questionnaire ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Security questionnaire unavailable in this scope, or its own file is not kept (originalName is null) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Security questionnaire could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The file could not be read or filled in; export the answers as CSV (export_unavailable) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -118402,7 +119490,7 @@ export interface operations {
                     "application/json": components["schemas"]["SecurityQuestionnaireDetail"];
                 };
             };
-            /** @description Invalid answer, or approving no answer */
+            /** @description Invalid answer or choice, or approving no answer, one longer than the customer's file takes, or a question with choices without one */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -121714,6 +122802,62 @@ export interface operations {
             };
         };
     };
+    listTestOutcomes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The entries of /api/test-catalog with only what counts them by result: whether each runs and is followed, and the different latest results it has */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestCatalogOutcomes"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator or reviewer access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The catalog could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     readTestCatalogRule: {
         parameters: {
             query?: {
@@ -122946,7 +124090,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The request was already decided, or none of its documents is still published */
+            /** @description The request was already decided, changed since expectedRequestedAt (revision_changed), or none of its documents is still published */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -123037,6 +124181,87 @@ export interface operations {
                 };
             };
             /** @description The decision could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    eraseTrustCenterRequester: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Access request ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessRequestAction"];
+            };
+        };
+        responses: {
+            /** @description The name, the email, the stated purpose, the team's note on a decline and the signed record are erased from every request of this requester's address. Open access ends and waiting requests are declined first. The decisions, the documents, the downloads, and the accepted version of the terms with its time stay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRequestDecision"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access request not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The requester was already erased (invalid_state_transition), or a legal hold covers every people record (legal_hold_active) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The erasure could not be stored */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -123413,7 +124638,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large) */
+            /** @description A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted, unless allowUnstamped accepts that), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -123512,7 +124737,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large) */
+            /** @description A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted, unless allowUnstamped accepts that), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -123680,7 +124905,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Another workspace already uses this custom domain, or the settings changed since they were read */
+            /** @description Another workspace already uses this custom domain, the settings changed since they were read, or a framework stays compliant while its document past the last valid day is removed (framework_status_undecided) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -129148,7 +130373,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The vendor has ended, or already lists five domains */
+            /** @description The vendor has ended, or already lists five domains; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -129299,7 +130524,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The vendor has ended */
+            /** @description The vendor has ended; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -129740,7 +130965,7 @@ export interface operations {
                     "application/json": components["schemas"]["VendorReviewResponse"];
                 };
             };
-            /** @description VendorReview recorded; the vendor's next review date moves by its tier's interval. The vendor's listed domains not read in the last minute are read again first, and the review keeps what their signals showed */
+            /** @description VendorReview recorded; the vendor's next review date moves by its tier's interval. The vendor's listed domains not read in the last minute are read again first, except on a restored or drill copy whose collection is paused, and the review keeps what their signals showed */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -132903,6 +134128,8 @@ export interface operations {
             query?: {
                 /** @description Use nextBefore from the preceding page. */
                 before?: string;
+                /** @description One event by its ID. Read/"viewed" events are then included unless `reads` says otherwise. */
+                id?: string;
                 /** @description Comma-separated actor member IDs (matches the actor who performed the event). */
                 actor?: string;
                 /** @description Comma-separated record types (e.g. `control`, `policy`, `document`, `engagement`). */
@@ -133087,6 +134314,11 @@ export interface operations {
                  *     ID, ignoring case; at most 160 characters. Cannot be combined with `recordId`.
                  */
                 search?: string;
+                /**
+                 * @description Interface language code, for example tr. With it, a search for a test or a check also matches a
+                 *     built-in test's title as that language shows it.
+                 */
+                language?: string;
                 /** @description Answers this one record, to name a record that is already selected. */
                 recordId?: string;
             };
@@ -133333,7 +134565,7 @@ export interface operations {
             query?: {
                 /** @description Text the request prompt, control title, or mapped requirement contains, ignoring case; at most 160 characters */
                 q?: string;
-                /** @description Comma-separated states: collected, due_soon, overdue, stale, never_provided */
+                /** @description Comma-separated states: collected, due_soon, overdue, stale, not_accepted, never_provided */
                 state?: string;
                 /** @description Comma-separated member IDs; none for requests whose assignee may no longer be asked */
                 owner?: string;
@@ -134213,7 +135445,7 @@ export interface operations {
     listExceptionReadiness: {
         parameters: {
             query?: {
-                /** @description Open (default) for pending and approved, closed for expired, lapsed, rejected, withdrawn and undecidable */
+                /** @description Open (default) for pending and approved, closed for expired, lapsed, rejected, withdrawn and undecidable, and for approved ones whose test has passed since */
                 scope?: components["schemas"]["ExceptionReadinessScope"];
                 /** @description UTC expiry from nextAfter */
                 afterExpiresAt?: string;
@@ -134872,7 +136104,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Each stage of a first audit with its steps, every step counted from the workspace's records: done out of total, for the workspace or for each active framework, and whether it is done, to do or not available yet */
+            /** @description Each stage of a first audit with its steps, every step counted from the workspace's records: done out of total, for the workspace or for each active framework, and whether it is done, to do or asks nothing of the workspace (not available) */
             200: {
                 headers: {
                     [name: string]: unknown;

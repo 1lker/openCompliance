@@ -1,0 +1,25 @@
+# Changes
+
+**Changes** records changes made outside a code host: cloud consoles, identity providers, security settings of SaaS tools, DNS, manual changes to a production database and device policies. Pull requests are covered by the [change approval check](connectors/github-app-setup.md) instead.
+
+## Record a change
+
+Choose **New change**. Describe it, pick the system and the category, and add the test, the impact and the rollback plan. The type decides how it is approved:
+
+| Type | Approval |
+| --- | --- |
+| Standard | A low-risk change that is approved in advance. Submitting it marks it pre-approved. |
+| Normal | Another member who may approve decides before it is carried out. |
+| Emergency | Carried out first and approved afterwards. It stays marked as an emergency for good. |
+
+The person who requested a change can never approve it. A normal change carried out before its approval is recorded as **Implemented without approval**.
+
+**Emergency approval window**, in the page's menu, sets how many hours the follow-up approval may take. Until you set it, emergency changes wait without a due time. When nobody else in the workspace may approve, an emergency change can be closed without approval, and the record says so.
+
+## Finish it
+
+Use **Record implementation** for when it ran, the outcome (successful, rolled back or failed) and the evidence documents that show it. Then choose **Close change**. The history keeps every step with its person and time.
+
+## Bring changes in from another tool
+
+**Import CSV** reads up to 2 MiB from a ticketing tool. Download the template for the columns. Commas, semicolons and tabs between the cells are read, and dates such as 24.12.2026, so a spreadsheet in German or Turkish can save the file as it is. The preview names the rows it cannot read, and rows imported before are skipped. A script can record changes with an [API token](api.md).

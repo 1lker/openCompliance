@@ -7,11 +7,9 @@ import { parseEvidenceRoute } from "./evidence/route";
 import { EvidenceSections } from "./evidence-documents/EvidenceSections";
 import { EntryPendingFrame, Page, type PageType } from "./ui/layout";
 import {
-  CheckDetailSkeletonBody,
   EntryPendingSkeleton,
   FacetSkeleton,
   PageSkeleton,
-  PendingBox,
   type HeaderActionSkeleton,
   type OverviewSkeletonLayout,
   type PageSkeletonKind,
@@ -148,6 +146,8 @@ type SkeletonLayout = {
   filters?: number;
   overview?: OverviewSkeletonLayout;
   settings?: SettingsSkeletonLayout;
+  /** A settings page under area tabs, which the area shell may not have drawn yet. */
+  awaitsAreaTabs?: boolean;
   /** Its records open with a summary line (a control's objective, an incident's summary). */
   recordSummary?: boolean;
   /** A record of the view opens with its `OutcomePanel`. */
@@ -259,7 +259,7 @@ const skeletonKind: Record<WorkspaceView, SkeletonLayout> = {
   notifications: { kind: "settings", rows: 6 },
   "connector-coverage": { kind: "register", toolbar: "none" },
   assets: { kind: "register" },
-  "cookie-banner": { kind: "settings", rows: 5 },
+  "cookie-banner": { kind: "settings", rows: 5, awaitsAreaTabs: true },
   "dpias": { kind: "register", recordSummary: true },
   "transfer-assessments": { kind: "register", recordSummary: true },
   "processing-activities": { kind: "register", recordSummary: true, recordOutcome: true },
@@ -278,15 +278,6 @@ export function pageTypeForView(view: WorkspaceView): PageType {
   return kind === "split" ? "register" : kind;
 }
 
-/** The detail pane of Evidence while one check's detail is read; the list beside it stays. */
-export function CheckDetailPending() {
-  return (
-    <PendingBox label={t("loading.loadingCheck")}>
-      <CheckDetailSkeletonBody />
-    </PendingBox>
-  );
-}
-
 /**
  * The pending state of a workspace view: its companion skeleton in its page type's frame. `record` is a record of the
  * view (`/controls/12`), which loads as a record page, not as the list it belongs to.
@@ -295,7 +286,7 @@ export function WorkspacePending({ view, record = false }: { view?: WorkspaceVie
   const session = useOptionalWorkspaceRoute();
   const access = session?.access;
   if (!view) return <PageSkeleton kind="record" label={t("loading.loadingPage")} />;
-  const { kind, rows, toolbar, filters, overview, settings, recordSummary = false, recordOutcome = false, headerActions } = skeletonKind[view];
+  const { kind, rows, toolbar, filters, overview, settings, awaitsAreaTabs, recordSummary = false, recordOutcome = false, headerActions } = skeletonKind[view];
   if (record) return <PageSkeleton kind="record" label={labels[view]} hasSummary={recordSummary} hasOutcome={recordOutcome} hasTabs />;
   // Keep the member's section links while the Checks register loads. Only its filters and rows
   // are placeholders. Never show a previous check or grant links from the signed-in hint.
@@ -322,6 +313,7 @@ export function WorkspacePending({ view, record = false }: { view?: WorkspaceVie
       filters={filters}
       overview={overview}
       settings={settings}
+      awaitsAreaTabs={awaitsAreaTabs}
       headerActions={pendingActions}
     />
   );

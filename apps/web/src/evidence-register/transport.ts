@@ -1,6 +1,7 @@
 import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
+import { REVIEW_DECISIONS } from "../controls/evidenceRequestTransport";
 import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
 import type { components } from "../generated/schema";
 import { personOf } from "../people/personRecord";
@@ -77,12 +78,12 @@ function text(value: unknown, max: number): string {
 }
 
 function decodeCounts(value: unknown): RegisterCounts {
-  const { collected, dueSoon, overdue, stale, neverProvided, total } = record(value);
+  const { collected, dueSoon, overdue, stale, notAccepted, neverProvided, total } = record(value);
   const counts = {
     collected: count(collected), dueSoon: count(dueSoon), overdue: count(overdue),
-    stale: count(stale), neverProvided: count(neverProvided), total: count(total),
+    stale: count(stale), notAccepted: count(notAccepted), neverProvided: count(neverProvided), total: count(total),
   };
-  if (counts.collected + counts.dueSoon + counts.overdue + counts.stale + counts.neverProvided !== counts.total) {
+  if (counts.collected + counts.dueSoon + counts.overdue + counts.stale + counts.notAccepted + counts.neverProvided !== counts.total) {
     throw new ControlScopeError();
   }
   return counts;
@@ -90,12 +91,13 @@ function decodeCounts(value: unknown): RegisterCounts {
 
 function decodeRequest(value: unknown): RegisterRequest {
   const row = record(value);
-  const { id, controlId, controlRevision, assigneeMemberId, assigneeActive, dueOn, state, awaitingSubmission, lastSubmittedAt } = row;
+  const { id, controlId, controlRevision, assigneeMemberId, assigneeActive, dueOn, state, awaitingSubmission, lastSubmittedAt, lastDecision } = row;
   if (!isProgramRecordId(id) || !isProgramRecordId(controlId) || !isPositiveSafeInteger(controlRevision)
     || !isValidMemberId(assigneeMemberId)
     || typeof assigneeActive !== "boolean" || !isControlDate(dueOn) || typeof awaitingSubmission !== "boolean"
     || !REGISTER_STATES.includes(state as RegisterState)
     || !isNullableTimestamp(lastSubmittedAt)
+    || !(lastDecision === null || (lastSubmittedAt !== null && REVIEW_DECISIONS.has(lastDecision)))
     || !Array.isArray(row.requirements)) {
     throw new ControlScopeError();
   }
@@ -104,7 +106,7 @@ function decodeRequest(value: unknown): RegisterRequest {
   return {
     id, controlId, controlRevision, controlTitle: text(row.controlTitle, TITLE_MAX), prompt: text(row.prompt, TEXT_MAX),
     assigneeMemberId, assigneeActive, assignee, dueOn, state: state as RegisterState, awaitingSubmission,
-    lastSubmittedAt,
+    lastSubmittedAt, lastDecision: lastDecision as RegisterRequest["lastDecision"],
     requirements: row.requirements.map((requirement) => {
       const { packId, framework, slug, origin, identifier } = record(requirement);
       if (!isProgramRecordId(packId)) throw new ControlScopeError();

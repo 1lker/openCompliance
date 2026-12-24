@@ -20,7 +20,7 @@
     "openTokens": "Self-Managed ve Dedicated sürümlerinde tüm lisanslar grup ve proje belirteçlerini destekler. Grup için Owner, proje için Maintainer veya Owner rolüyle ilgili grubu ya da projeyi açıp Settings > Access tokens > Add new token yolunu izleyin.",
     "create": "Belirtece Open Compliance adını verip bir son kullanma tarihi seçin. Grup veya proje belirteci için Maintainer rolünü seçin. Reporter rolüyle korumalı dallar için yeterli kanıt toplanamaz. Yalnızca read_api kapsamını seçin. Başka kapsamlar da içeren belirteçler reddedilir. Belirteç türüne göre Create group access token, Create project access token veya Generate token düğmesine tıklayıp belirteci hemen kopyalayın.",
     "connect": "“GitLab bağlantısını kur”u seçin, belirteci yapıştırın ve kaydedin.",
-    "address": "“GitLab bağla”yı bir kez daha seçin, GitLab adresiniz https://gitlab.com değilse girin ve kapsamdaki projeleri belirleyin."
+    "address": "“GitLab bağlantısını kur”u bir kez daha seçin, GitLab adresiniz https://gitlab.com değilse girin ve kapsamdaki projeleri belirleyin."
   },
   "bitbucket": {
     "admin": "Üye e-postalarını sorgulamak ve depo izinlerini görmek için çalışma alanı yöneticisi olan ayrı bir Atlassian hesabı kullanın. Bu yetki olmadan iki adımlı doğrulama ve yönetici doğrulamalarında kanıt yetersiz görünebilir.",
@@ -35,7 +35,7 @@
     "openTokens": "Bu hesapla dev.azure.com/<kuruluşunuz> adresinde oturum açın. User settings > Personal access tokens > + New Token yolunu izleyin. Belirtece ad verin ve son kullanma tarihini seçin.",
     "create": "Organization altında yalnızca kendi kuruluşunuzu seçin. Scopes altında Custom defined'ı seçip yalnızca Code: Read, Project and Team: Read, Graph: Read, Member Entitlement Management: Read, Auditing: Read Audit Log ve Advanced Security: Read'i işaretleyin. Oluşturup belirteci kopyalayın.",
     "connect": "“Azure DevOps bağlantısını kur”u seçin, belirteci Kişisel erişim belirteci alanına yapıştırın ve kaydedin.",
-    "organization": "“Azure DevOps bağla”yı bir kez daha seçin ve kuruluş adını girin: dev.azure.com/ sonrasındaki kısım."
+    "organization": "“Azure DevOps bağlantısını kur”u bir kez daha seçin ve kuruluş adını girin: dev.azure.com/ sonrasındaki kısım."
   },
   "jira": {
     "cloudId": "Cloud ID: bu adresi kendi site adınızla açın ve cloudId değerini kopyalayın.",
@@ -72,7 +72,7 @@
     "create": "PostHog hesap ayarlarında Personal API keys bölümünü açın, Create a personal API Key seçeneğini seçin ve bir ad girin.",
     "permissions": "Erişimi projenin bağlı olduğu kuruluşla sınırlayın. Yalnızca organization:read, organization_member:read, project:read ve access_control:read izinlerini seçin. Anahtarı hemen kopyalayın.",
     "ids": "Kuruluş ayarlarından kuruluş UUID’sini, proje ayarlarından sayısal proje kimliğini kopyalayın.",
-    "connect": "PostHog bağlantısını başlatın. ABD bulutu için adresi boş bırakın. AB bulutu için https://eu.posthog.com, kendi sunucunuz için herkese açık HTTPS adresini girin. İki kimliği ve anahtarı girip kaydedin."
+    "connect": "“PostHog bağlantısını kur”u seçin. ABD bulutu için adresi boş bırakın. AB bulutu için https://eu.posthog.com, kendi sunucunuz için herkese açık HTTPS adresini girin. İki kimliği ve anahtarı girip kaydedin."
   },
   "anthropic": {
     "role": "Claude Console kuruluşunuzda yönetici olarak oturum açın. Bireysel hesaplarda yönetici API anahtarı oluşturulamaz.",
@@ -86,28 +86,28 @@
     "create": "Kuruluş ayarlarında Admin keys sayfasını açın ve Create new admin key seçeneğini belirleyin.",
     "permissions": "Organization Administration için Read iznini seçin. Audit Logs dahil diğer izinleri kapalı bırakın. Anahtarı oluşturup kopyalayın.",
     "slug": "General sayfasından aynı kuruluşun org- ile başlayan kimliğini kopyalayın.",
-    "connect": "OpenAI bağlantı formuna kuruluş kimliğini ve yönetici anahtarını girip kaydedin. Test ayarlarında ayrılan çalışanlar için ek süreyi, anahtar yaşı sınırını ve en fazla kaç kuruluş sahibi olabileceğini belirleyin."
+    "connect": "“OpenAI bağlantısını kur”u seçin, kuruluş kimliğini ve yönetici anahtarını girip kaydedin. Test ayarlarında ayrılan çalışanlar için ek süreyi, anahtar yaşı sınırını ve en fazla kaç kuruluş sahibi olabileceğini belirleyin."
   },
   "clerk": {
     "role": "Clerk Dashboard’da uygulamayı ve ortamı seçin. Owner rolünü veya Business planında Admin rolünü kullanın. Bu doğrulama yalnızca Clerk kuruluşlarında org:admin rolüne sahip kullanıcıları kapsar.",
     "create": "Configure → API keys bölümünü açın. Open Compliance için bir gizli anahtar ekleyin ve görüntülendiğinde kopyalayın.",
     "permissions": "Clerk salt okunur bir örnek anahtarı sunmaz. Gizli anahtar yazma yetkisi de verir. Open Compliance yalnızca GET istekleri gönderir.",
     "instance": "Sunucunuzda GET /v1/instance yanıtının id alanından ins_ ile başlayan örnek kimliğini kopyalayın.",
-    "connect": "Clerk’i bağla seçeneğini seçin, örnek kimliğini ve gizli anahtarı girin, ardından kaydedip testi çalıştırın."
+    "connect": "“Clerk bağlantısını kur”u seçin, örnek kimliğini ve gizli anahtarı girin, ardından kaydedip testi çalıştırın."
   },
   "doppler": {
     "role": "Doppler'a çalışma alanı Owner'ı olarak giriş yapın. Audit token'ını yalnızca Owner'lar yönetebilir ve Audit API Team veya daha üst bir plan gerektirir.",
     "create": "Tokens sayfasını açıp Audit sekmesini seçin. Gösterilen Audit token'ını kopyalayın; görünmüyorsa Roll ile bir tane oluşturun. dp.audit. ile başlar. Audit token'ı salt okunurdur. Gizli değerleri göremez ve hiçbir şeyi değiştiremez; yalnızca çalışma alanını ve üyelerini okur.",
     "workplace": "Workplace kimliğini tarayıcınızın adres çubuğundan kopyalayın: dashboard.doppler.com/workplace/ kısmından sonraki bölüm.",
     "serviceAccount": "İsteğe bağlı, token testi için (Team veya Enterprise planı): Team → Service Accounts altında bir hesap oluşturun, ona yalnızca View Service Accounts ve View Service Account API Tokens izinlerini içeren bir satır içi rol verin ve proje erişimi vermeyin, ardından bir API token'ı ekleyin. dp.sa. ile başlar.",
-    "connect": "Doppler'ı bağla seçeneğini seçin, workplace kimliğini ve Audit token'ını (oluşturduysanız hizmet hesabı token'ını da) girin, ardından kaydedip testleri çalıştırın."
+    "connect": "“Doppler bağlantısını kur”u seçin, workplace kimliğini ve Audit token'ını (oluşturduysanız hizmet hesabı token'ını da) girin, ardından kaydedip testleri çalıştırın."
   },
   "kubernetes": {
     "role": "Küme yöneticisinden yönettiğiniz bir ad alanında bu bağlantıya özel bir ServiceAccount oluşturmasını isteyin.",
-    "create": "Yerleşik view rolünü tüm ad alanlarında geçerli olacak şekilde bir ClusterRoleBinding ile atayın. Entegrasyon ad alanlarını, podları ve NetworkPolicy nesnelerini listeler.",
-    "permissions": "cluster-admin bağlamaları için rbac.authorization.k8s.io grubundaki clusterrolebindings kaynağına yalnızca list izni veren ek bir ClusterRole atayın. Secret erişimi gerekmez.",
+    "create": "Yalnızca ad alanları, podlar, NetworkPolicy ve ClusterRoleBinding nesneleri için list izni veren bir ClusterRole oluşturun.",
+    "permissions": "Bu rolü bir ClusterRoleBinding ile tüm ad alanlarında geçerli olacak şekilde atayın. Entegrasyon başka bir şey okumaz; Secret, ConfigMap veya günlük erişimi gerekmez.",
     "slug": "Güvenilir kubeconfig dosyasındaki küme kaydından HTTPS sunucu adresini ve PEM biçimindeki CA sertifikasını alın. Gömülü certificate-authority-data değerini Base64 kodundan çözün.",
-    "connect": "Hesap için kubectl -n AD_ALANI create token HESAP_ADI komutunu çalıştırın. Kubernetes bağlantısını açıp sunucu adresini, CA sertifikasını ve belirteci girin. Belirteci süresi dolmadan yenileyin."
+    "connect": "Hesap için kubectl -n AD_ALANI create token HESAP_ADI komutunu çalıştırın. “Kubernetes bağlantısını kur”u seçip sunucu adresini, CA sertifikasını ve belirteci girin. Belirteci süresi dolmadan yenileyin."
   },
   "sentry": {
     "role": "Dahili entegrasyon oluşturmak için Sentry kuruluşunda Manager veya Owner rolüne sahip olmanız gerekir.",

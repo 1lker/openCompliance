@@ -107,6 +107,7 @@
     "administrator": "Administrateur",
     "emailed": "Chaque personne recevra un lien de connexion par e-mail à la fin de la configuration.",
     "links": "À la fin de la configuration, vous recevrez un lien de connexion distinct à transmettre à chaque personne.",
+    "localLinks": "À la fin, vous obtenez un lien de connexion pour chaque personne. Ces liens ne s’ouvrent que sur cet ordinateur tant que le serveur n’a pas d’adresse accessible aux autres.",
     "skipped_one": "{{count}} ligne sans adresse e-mail valide est ignorée.",
     "skipped_other": "{{count}} lignes sans adresse e-mail valide sont ignorées.",
     "skipped_many": "{{count}} lignes sans adresse e-mail valide sont ignorées.",
@@ -114,7 +115,6 @@
     "finish": "Terminer la configuration"
   },
   "saving": {
-    "title": "Configuration de {{name}}",
     "failed": "Configuration interrompue",
     "failedDetail": "Les données enregistrées sont conservées. Réessayez pour terminer.",
     "readOnly": "Cet espace de démonstration est en lecture seule. Aucune donnée n’a été enregistrée.",

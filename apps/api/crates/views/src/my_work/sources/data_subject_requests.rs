@@ -45,7 +45,7 @@ fn query(extra: &str) -> String {
                      THEN ({TODAY_UTC} - pause_agg.active_paused_on)
                      ELSE 0
                    END) AS due_on,
-                NULL::date AS waiting_since,
+                NULL::timestamptz AS waiting_since,
                 d.owner_member_id AS owner_member_id,
                 ({active}) AS owner_active,
                 FALSE AS can_move_due_date

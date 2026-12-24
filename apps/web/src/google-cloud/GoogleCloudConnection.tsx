@@ -175,7 +175,7 @@ function ProjectResults({
       {project.tests.length > 0 ? (
         <ConnectorTestList
           label={t("providers.googleCloud.googleCloudTestsFor", { v0: project.projectName })}
-          rows={tests.map((test) => projectTest(test, project))}
+          rows={tests.map((test) => ({ ...projectTest(test, project), targetId: project.projectId }))}
         />
       ) : <Text as="p" color="secondary">{t("providers.common.notRunYet")}</Text>}
     </Region>

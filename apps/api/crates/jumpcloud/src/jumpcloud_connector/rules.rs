@@ -42,7 +42,7 @@ use crate::{
         FAILING_RESOURCES_MAX, FailingResource, Observation, Outcome as ContractOutcome, Provider,
         RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
-        format_when, leavers as shared_leavers,
+        checked_count, format_when, leavers as shared_leavers,
         portable::{self, Judge, Judged},
         rebuilt_coverage,
     },
@@ -203,13 +203,13 @@ const USERS_MFA_CATALOG: CatalogRule = CatalogRule {
 const LEAVERS_CATALOG: CatalogRule = CatalogRule {
     rule: LEAVERS_SUSPENDED,
     resource_scope: "Every person the latest people roster of an HR connector records as having left, matched by work email to JumpCloud users.",
-    how_to_fix: "Suspend or delete leavers' JumpCloud users as part of offboarding. When evidence is insufficient, connect an HR people source (such as BambooHR, Deel, Gusto, HiBob, Personio, Rippling or Workday) and run it until its roster is read in full, record a work email and end date for every person who left, set Leaver grace days in this test's Settings section, and run the check again.",
+    how_to_fix: "Suspend or delete leavers' JumpCloud users as part of offboarding. Where a user that is not suspended has no email address, add the address, or suspend the user if they have left. When evidence is insufficient, connect an HR people source (such as BambooHR, Deel, Gusto, HiBob, Personio, Rippling or Workday) and run it until its roster is read in full, record a work email and end date for every person who left, set Leaver grace days in this test's Settings section, and run the check again.",
     versions: &[RuleVersion {
         version: LEAVERS_SUSPENDED.version,
         checks: "Lists every JumpCloud user and reads the latest people roster an HR connector recorded, matching each person marked as having left by work email (case-insensitively). A JumpCloud user with suspended false counts against the person once their end date plus the operator's grace days is before the day of the run.",
         passes_when: "The user list and the people roster were read in full, and every person who left has no JumpCloud user or a suspended one, or is not due yet, with at least one person judged.",
         fails_when: "Any person who left still has a JumpCloud user with suspended false after their end date plus the grace days.",
-        insufficient_when: "The user list could not be read in full or is empty, no HR connector has recorded a complete people roster, or a person who left has no work email, has an ambiguous match, or has an active user after their end date while no end date or no Leaver grace days setting is recorded.",
+        insufficient_when: "The user list could not be read in full or is empty, no HR connector has recorded a complete people roster, or a person who left has no work email, has an ambiguous match, matches no user while a user that is not suspended has no email address, or has an active user after their end date while no end date or no Leaver grace days setting is recorded.",
         ..RuleVersion::BASE
     }],
 };
@@ -231,13 +231,13 @@ const DIRECTORY_INSIGHTS_CATALOG: CatalogRule = CatalogRule {
 const DISK_ENCRYPTION_CATALOG: CatalogRule = CatalogRule {
     rule: DISK_ENCRYPTION,
     resource_scope: "Every managed macOS, Windows, and Linux computer returned by GET /api/systems in the connected JumpCloud organisation, excluding operator-listed system IDs (mobile and non-computer platforms such as iOS, iPadOS, Android, and ChromeOS are out of scope).",
-    how_to_fix: "Enable FileVault on macOS, BitLocker on Windows, or LUKS/dm-crypt full-disk encryption on Linux via JumpCloud MDM policies, escrow recovery keys on macOS and Windows, and reconcile any computer missing from /api/systems or reporting a blank serial number. When evidence is insufficient, grant an administrator API key read-only Systems (systems.readonly) and System Insights (systeminsights.readonly) access without recovery-key access, enable the System Insights add-on if you manage Linux computers or computers without reported encryption status, set Check-in age window (max_days_since_last_checkin) in this test's Settings section, and run the check again.",
+    how_to_fix: "Enable FileVault on macOS, BitLocker on Windows, or LUKS/dm-crypt full-disk encryption on Linux via JumpCloud MDM policies, escrow recovery keys on macOS and Windows, and reconcile any computer missing from /api/systems or reporting a blank serial number. Where a device's last contact is dated in the future, check the clock of the server that runs Open Compliance first, then the device's own clock, and let the device report again. When evidence is insufficient, grant an administrator API key read-only Systems (systems.readonly) and System Insights (systeminsights.readonly) access without recovery-key access, enable the System Insights add-on if you manage Linux computers or computers without reported encryption status, set Check-in age window (max_days_since_last_checkin) in this test's Settings section, and run the check again.",
     versions: &[RuleVersion {
         version: DISK_ENCRYPTION.version,
         checks: "Pages through GET /api/systems (limit 100, sort=_id) and, where licensed, GET /api/v2/systeminsights/disk_encryption and GET /api/v2/systeminsights/bitlocker_info (limit 10000) without ever calling recovery-key endpoints (/fdekey). Evaluates every managed computer regardless of system.active (sleeping laptops stay in scope; staleness uses lastContact against max_days_since_last_checkin). On macOS and Windows, /api/systems fde (active and keyPresent) decides encryption status when System Insights is not licensed or has no rows for that computer; where System Insights is licensed and returns rows, it adds per-volume detail (macOS requires fde.active = true and at least one encrypted osquery volume; Windows checks C: BitLocker rows when present, otherwise all reported volumes, for protection_status = 1 and conversion_status = 1). On Linux, System Insights disk_encryption must report at least one encrypted volume without a contradictory fde.active = false (JumpCloud does not escrow Linux recovery keys).",
         passes_when: "At least one managed computer is in scope, Check-in age window is set, /api/systems completed cleanly (and System Insights completed cleanly when any in-scope computer requires it), every in-scope computer has a non-empty serial number and lastContact within the window, every in-scope computer satisfies its platform encryption checks without an unescrowed recovery key on macOS or Windows, and no System Insights computer is missing from /api/systems.",
         fails_when: "Any in-scope computer with a recent lastContact reports fde.active = false, fde.keyPresent = false on macOS or Windows, unencrypted macOS/Linux volumes with no encrypted volume, Windows BitLocker conversion_status in {0, 3, 5} or protection_status = 0 outside in-progress/paused encryption (conversion_status in {2, 4}), or no encryption telemetry when both /api/systems and the relevant System Insights listing completed cleanly, or any non-excluded System Insights system_id is absent from a complete /api/systems listing.",
-        insufficient_when: "Check-in age window (max_days_since_last_checkin) is unset, /api/systems returned an error, a System Insights endpoint returned a permission or API error (or the System Insights add-on is not enabled while at least one in-scope Linux computer or computer without reported encryption status requires it), no managed computer is in scope, or an in-scope computer has an unrecognized OS, missing/stale lastContact, missing serial number, or undecided encryption state.",
+        insufficient_when: "Check-in age window (max_days_since_last_checkin) is unset, /api/systems returned an error, a System Insights endpoint returned a permission or API error (or the System Insights add-on is not enabled while at least one in-scope Linux computer or computer without reported encryption status requires it), no managed computer is in scope, or an in-scope computer has an unrecognized OS, missing/stale lastContact or one in the future, missing serial number, or undecided encryption state.",
         ..RuleVersion::BASE
     }],
 };
@@ -742,7 +742,8 @@ pub enum DiskEncryptionStanding {
     MissingFromRoster,
     /// In scope, recent `lastContact`, no encryption failure proven, serial number missing or blank.
     MissingSerial,
-    /// In scope, `lastContact` missing or older than `max_days_since_last_checkin`.
+    /// In scope, `lastContact` missing, in the future, or older than
+    /// `max_days_since_last_checkin`.
     CheckinStale,
     /// In scope, recent `lastContact`, required System Insights endpoint errored or encryption
     /// telemetry is incomplete or in progress.
@@ -1257,12 +1258,12 @@ fn judge_admin_mfa(judged: &Judged<'_>) -> Option<ContractOutcome> {
 }
 
 /// Fit the evidence first. A resource list may never displace observations or name
-/// only a subset of failures. Display the JumpCloud ID without personal labels.
+/// only a subset of failures. Matched by JumpCloud ID and named as the evidence names each.
 fn name_failures<'a>(
     workspace: &str,
     result: CheckResult,
     kind: &str,
-    ids: impl Iterator<Item = &'a str>,
+    failures: impl Iterator<Item = (&'a str, Option<&'a str>)>,
 ) -> CheckResult {
     if result.outcome() != ContractOutcome::Failed
         || result.collection().coverage.state() != CoverageState::Complete
@@ -1270,11 +1271,15 @@ fn name_failures<'a>(
         return result;
     }
     let mut resources = Vec::new();
-    for id in ids {
+    for (id, name) in failures {
         if resources.len() == FAILING_RESOURCES_MAX || !valid_jumpcloud_id(id) {
             return result;
         }
-        resources.push(FailingResource::new(format!("{kind}/{id}"), id));
+        resources.push(FailingResource::named_or_id(
+            format!("{kind}/{id}"),
+            name,
+            id,
+        ));
     }
     portable::without_unfit_resources(workspace, result.with_failing_resources(Some(resources)))
 }
@@ -1535,13 +1540,13 @@ fn admin_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
     if require_admin_mfa != Some(true) || !admin_listing_complete || active_admins_unknown_mfa > 0 {
         return result;
     }
-    let ids = inputs
+    let failures = inputs
         .administrators
         .iter()
         .flatten()
         .filter(|admin| !admin.suspended && admin.enable_multi_factor == Some(false))
-        .map(|admin| admin.id.as_str());
-    name_failures(workspace, result, "administrator", ids)
+        .map(|admin| (admin.id.as_str(), admin.email.as_deref()));
+    name_failures(workspace, result, "administrator", failures)
 }
 
 // ============================================================================
@@ -2118,11 +2123,23 @@ fn users_mfa_result_for(workspace: &str, inputs: &Inputs, rule: RuleIdentity) ->
     if is_v1 || incomplete_mfa || non_excluded_missing > 0 {
         return result;
     }
+    let names: BTreeMap<&str, Option<&str>> = inputs
+        .users
+        .iter()
+        .map(|user| {
+            (
+                user.id.as_str(),
+                user.email.as_deref().or(user.username.as_deref()),
+            )
+        })
+        .collect();
     name_failures(
         workspace,
         result,
         "user",
-        failing_non_excluded.iter().map(String::as_str),
+        failing_non_excluded
+            .iter()
+            .map(|id| (id.as_str(), names.get(id.as_str()).copied().flatten())),
     )
 }
 
@@ -2140,6 +2157,8 @@ enum LeaverStanding {
     NoEndDate,
     NoWorkEmail,
     Ambiguous,
+    /// No user matches, while a user that is not suspended has no email address.
+    UserWithoutEmail,
 }
 
 impl LeaverStanding {
@@ -2150,7 +2169,11 @@ impl LeaverStanding {
     fn undecided(self) -> bool {
         matches!(
             self,
-            Self::GraceNotSet | Self::NoEndDate | Self::NoWorkEmail | Self::Ambiguous
+            Self::GraceNotSet
+                | Self::NoEndDate
+                | Self::NoWorkEmail
+                | Self::Ambiguous
+                | Self::UserWithoutEmail
         )
     }
 
@@ -2439,6 +2462,7 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
     let today = observed_at.date_naive();
 
     let mut by_email: BTreeMap<String, Vec<&SystemUser>> = BTreeMap::new();
+    let mut users_without_email: usize = 0;
     for user in &inputs.users {
         if let Some(email) = user
             .email
@@ -2447,6 +2471,8 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
             .filter(|e| !e.is_empty())
         {
             by_email.entry(email).or_default().push(user);
+        } else if !user.suspended {
+            users_without_email += 1;
         }
     }
     let mut holders: BTreeMap<&str, usize> = BTreeMap::new();
@@ -2483,6 +2509,7 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
                 }
             };
             let standing = match account {
+                None if users_without_email > 0 => LeaverStanding::UserWithoutEmail,
                 None => LeaverStanding::NoAccount,
                 Some(account) if account.suspended => LeaverStanding::Suspended,
                 Some(account)
@@ -2537,7 +2564,10 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
                 suspended_count += 1;
                 judged_inputs.passed += 1;
             }
-            LeaverStanding::NoWorkEmail | LeaverStanding::Ambiguous | LeaverStanding::NoEndDate => {
+            LeaverStanding::NoWorkEmail
+            | LeaverStanding::Ambiguous
+            | LeaverStanding::NoEndDate
+            | LeaverStanding::UserWithoutEmail => {
                 undecided_count += 1;
                 judged_inputs.undecided += 1;
             }
@@ -2575,11 +2605,17 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
     } else {
         base_outcome
     };
-    let coverage = if waiting_grace_count > 0 {
-        Coverage::complete().and(true, CoverageReason::SettingNotSet)
-    } else {
-        Coverage::complete()
-    };
+    let unconfirmed_count = leavers
+        .iter()
+        .filter(|leaver| leaver.standing == LeaverStanding::UserWithoutEmail)
+        .count();
+    let mut coverage = Coverage::complete();
+    if waiting_grace_count > 0 {
+        coverage = coverage.and(true, CoverageReason::SettingNotSet);
+    }
+    if unconfirmed_count > 0 {
+        coverage = coverage.and(true, CoverageReason::NotStated);
+    }
 
     let summary_detail = if conflicts == 0 {
         format!(
@@ -2611,6 +2647,17 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
                 if waiting_grace_count == 1 { "is" } else { "are" },
             ),
             source: "Open Compliance test settings".to_owned(),
+            observed_at,
+        });
+    }
+    if unconfirmed_count > 0 {
+        facts.push(Observation {
+            key: "evidence-gap-users-without-email".to_owned(),
+            label: "Evidence gap".to_owned(),
+            detail: format!(
+                "JumpCloud users that are not suspended and have no email address: {users_without_email}. People who left and match no user cannot be confirmed as removed: {unconfirmed_count}. Add the missing email addresses in JumpCloud, or suspend those users, and run the check again."
+            ),
+            source: USERS_SOURCE.to_owned(),
             observed_at,
         });
     }
@@ -2681,6 +2728,12 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
                     "Undecided",
                     format!(
                         "A person recorded as having left {left} has no work email in {person_source}, so no JumpCloud user can be matched."
+                    ),
+                ),
+                LeaverStanding::UserWithoutEmail => (
+                    "Undecided",
+                    format!(
+                        "{name} left {left}. No JumpCloud user matches this work email, but a user that is not suspended has no email address."
                     ),
                 ),
                 LeaverStanding::Ambiguous => (
@@ -2762,11 +2815,18 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
     if undecided_count > 0 || conflicts > 0 || waiting_grace_count > 0 {
         return result;
     }
-    let ids = leavers
+    let failures = leavers
         .iter()
         .filter(|leaver| leaver.standing == LeaverStanding::ActiveAfterGrace)
-        .map(|leaver| leaver.account.map_or("", |account| account.id.as_str()));
-    name_failures(workspace, result, "user", ids)
+        .map(|leaver| {
+            leaver.account.map_or(("", None), |account| {
+                (
+                    account.id.as_str(),
+                    account.email.as_deref().or(account.username.as_deref()),
+                )
+            })
+        });
+    name_failures(workspace, result, "user", failures)
 }
 
 // ============================================================================
@@ -3402,6 +3462,15 @@ fn jumpcloud_disk_encryption_standing(
         );
     };
     // 4. CheckinStale
+    if system
+        .last_contact
+        .is_some_and(|contact| device_roster::is_future_contact(contact, inputs.observed_at))
+    {
+        return (
+            DiskEncryptionStanding::CheckinStale,
+            device_roster::FUTURE_CONTACT_REASON.to_owned(),
+        );
+    }
     let recent = system.last_contact.is_some_and(|last_contact| {
         inputs.observed_at - last_contact <= Duration::days(i64::from(days))
     });
@@ -3483,16 +3552,6 @@ fn unrostered_system_ids<'a>(
         }
     }
     missing
-}
-
-fn checked_count_u32<T>(items: &[T], predicate: impl Fn(&T) -> bool) -> Option<u32> {
-    let mut count = 0u32;
-    for item in items {
-        if predicate(item) {
-            count = count.checked_add(1)?;
-        }
-    }
-    Some(count)
 }
 
 pub(crate) fn effective_disk_encryption_error_for(
@@ -3729,22 +3788,22 @@ pub(crate) fn assess_disk_encryption(inputs: &Inputs) -> DiskEncryptionAssessmen
     devices.sort_by(|a, b| (&a.serial_number, &a.system_id).cmp(&(&b.serial_number, &b.system_id)));
 
     let counts = (|| {
-        let encrypted = checked_count_u32(&devices, |d| {
+        let encrypted = checked_count(&devices, |d| {
             d.standing == DiskEncryptionStanding::Encrypted
         })?;
-        let not_encrypted = checked_count_u32(&devices, |d| {
+        let not_encrypted = checked_count(&devices, |d| {
             d.standing == DiskEncryptionStanding::NotEncrypted
         })?;
-        let key_not_escrowed = checked_count_u32(&devices, |d| {
+        let key_not_escrowed = checked_count(&devices, |d| {
             d.standing == DiskEncryptionStanding::KeyNotEscrowed
         })?;
-        let missing_from_roster = checked_count_u32(&devices, |d| {
+        let missing_from_roster = checked_count(&devices, |d| {
             d.standing == DiskEncryptionStanding::MissingFromRoster
         })?;
-        let missing_encryption_report = checked_count_u32(&devices, |d| {
+        let missing_encryption_report = checked_count(&devices, |d| {
             d.standing == DiskEncryptionStanding::MissingEncryptionReport
         })?;
-        let undecided = checked_count_u32(&devices, |d| d.standing.undecided())?;
+        let undecided = checked_count(&devices, |d| d.standing.undecided())?;
         let failed = not_encrypted
             .checked_add(key_not_escrowed)?
             .checked_add(missing_from_roster)?
@@ -3841,7 +3900,7 @@ pub(crate) fn assess_disk_encryption(inputs: &Inputs) -> DiskEncryptionAssessmen
         (
             Outcome::InsufficientEvidence,
             format!(
-                "{undecided} of {in_scope} managed computers in scope are undecided (stale contact, missing serial, unrecognized OS, or incomplete telemetry)."
+                "{undecided} of {in_scope} managed computers in scope are undecided (stale or future contact, missing serial, unrecognized OS, or incomplete telemetry)."
             ),
         )
     } else {
@@ -3889,7 +3948,7 @@ struct DiskEncryptionJudged {
     /// Rostered computers with lastContact that fail encryption, key escrow, or missing-report.
     failing_rostered: u32,
     newest_failing_checkin_at: Option<DateTime<Utc>>,
-    /// Rostered computers undecided regardless of check-in window (no lastContact, unknown OS,
+    /// Rostered computers undecided regardless of check-in window (no usable lastContact, unknown OS,
     /// incomplete telemetry, or missing serial on a non-failing computer).
     undecided: u32,
     /// True when any of `/api/systems`, `disk_encryption`, or `bitlocker_info` returned an error.
@@ -3923,7 +3982,10 @@ impl DiskEncryptionJudged {
                 judged.undecided = judged.undecided.checked_add(1)?;
                 continue;
             }
-            let Some(last_contact) = system.last_contact else {
+            let Some(last_contact) = system
+                .last_contact
+                .filter(|contact| !device_roster::is_future_contact(*contact, inputs.observed_at))
+            else {
                 judged.undecided = judged.undecided.checked_add(1)?;
                 continue;
             };
@@ -4215,11 +4277,18 @@ fn disk_encryption_result(
     if assessment.undecided > 0 {
         return result;
     }
-    let ids = listed
+    let failures = listed
         .iter()
         .filter(|device| device.standing.failed())
-        .map(|device| device.system_id.as_str());
-    name_failures(workspace, result, "system", ids)
+        .map(|device| {
+            let name = device
+                .display_name
+                .as_deref()
+                .or(device.hostname.as_deref())
+                .or(device.serial_number.as_deref());
+            (device.system_id.as_str(), name)
+        });
+    name_failures(workspace, result, "system", failures)
 }
 
 /// The shared device roster one JumpCloud run read from `GET /api/systems`.

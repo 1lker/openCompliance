@@ -1,0 +1,29 @@
+# Vulnerabilities
+
+**Vulnerabilities** keeps every finding from scanners and penetration tests in one list, with an owner and a date to fix it by.
+
+## Bring findings in
+
+- **A connected scanner.** Each run of [Snyk](snyk-setup.md), [Qualys VMDR](qualys-vmdr-setup.md) and [Tenable VM](tenable-vm-setup.md) adds its open findings and updates the ones already listed.
+- **Import CSV**, in the page's menu, for another scanner or a penetration test report. Download the template there. Commas, semicolons and tabs between the cells are read, dates such as 24.12.2026 and scores such as 7,5, so a spreadsheet in German or Turkish can save the file as it is. The preview shows what is new, updated or invalid before anything is saved. Importing the same scan again creates no duplicates.
+- **Add vulnerability** for a single finding.
+
+## Set the deadlines
+
+**Deadline policy** sets the days allowed for each severity. It starts at 30 days for critical and high, 90 for medium and 180 for low. A finding's due date is set when it is recorded, and a later policy change does not move it.
+
+The policy also decides what a complete scan does. When **Close missing findings on complete scan** is on, a finding of the same scanner that is absent from a complete scan closes as fixed, for a file and for a connected scanner. An incomplete scan never closes anything.
+
+When the scanner later rates a finding differently, the record shows both ratings and keeps the recorded severity and due date.
+
+## Close a finding
+
+- **Mark fixed** needs a closure note, a reference or an evidence document. A fix after the due date stays recorded as late. A finding that a later scan of a connected scanner still sees is opened again.
+- **Propose acceptance** accepts the risk until a date you choose. Another member who may approve decides. When the date passes, the finding is open again.
+- **Propose false positive** needs a reason and the confirmation of a second person.
+
+## Show it to an auditor
+
+In the record, **Share with audit engagement** adds the finding to an open audit. Its reviewers then read that finding, and no other.
+
+A workspace that does not use this page can [take it off the menu](self-hosting.md#optional-areas).

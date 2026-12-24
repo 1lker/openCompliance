@@ -7,7 +7,6 @@ use std::{
     collections::{HashMap, VecDeque},
     path::PathBuf,
     sync::{Arc, Mutex},
-    time::Duration,
 };
 
 use axum::{
@@ -43,7 +42,6 @@ pub struct Reply {
     pub status: StatusCode,
     pub body: Value,
     pub headers: Vec<(String, String)>,
-    pub delay: Option<Duration>,
 }
 
 impl Reply {
@@ -52,7 +50,6 @@ impl Reply {
             status: StatusCode::OK,
             body,
             headers: Vec::new(),
-            delay: None,
         }
     }
 
@@ -61,7 +58,6 @@ impl Reply {
             status,
             body: json!({ "message": status.canonical_reason().unwrap_or("error") }),
             headers: Vec::new(),
-            delay: None,
         }
     }
 
@@ -71,11 +67,6 @@ impl Reply {
 
     pub fn with_header(mut self, name: &str, value: &str) -> Self {
         self.headers.push((name.to_owned(), value.to_owned()));
-        self
-    }
-
-    pub fn with_delay(mut self, delay: Duration) -> Self {
-        self.delay = Some(delay);
         self
     }
 }
@@ -426,10 +417,6 @@ impl FakeJumpCloud {
         self.inner.lock().unwrap().refuse_all_401 = true;
     }
 
-    pub fn restore_key(&self) {
-        self.inner.lock().unwrap().refuse_all_401 = false;
-    }
-
     pub fn set_expected_key(&self, key: &str) {
         let mut guard = self.inner.lock().unwrap();
         guard.expected_key = key.to_owned();
@@ -564,7 +551,7 @@ async fn handle(
         release.notified().await;
     }
 
-    let (status, body, reply_headers, delay) = {
+    let (status, body, reply_headers) = {
         let mut guard = state.inner.lock().unwrap();
         guard.hits.push(path_and_query.clone());
         match state.listener {
@@ -601,21 +588,18 @@ async fn handle(
                 StatusCode::NOT_FOUND,
                 json!({ "message": "wrong origin for JumpCloud endpoint" }),
                 Vec::new(),
-                None,
             )
         } else if method != expected_method {
             (
                 StatusCode::METHOD_NOT_ALLOWED,
                 json!({ "message": format!("expected {expected_method}, got {method}") }),
                 Vec::new(),
-                None,
             )
         } else if insights_route && path != "/insights/directory/v1/events/count" {
             (
                 StatusCode::NOT_FOUND,
                 json!({ "message": "unexpected Directory Insights path" }),
                 Vec::new(),
-                None,
             )
         } else if insights_route
             && let Err(reason) = validate_insights_count_body(&body_bytes)
@@ -625,7 +609,6 @@ async fn handle(
                 StatusCode::BAD_REQUEST,
                 json!({ "message": reason }),
                 Vec::new(),
-                None,
             )
         } else if guard.refuse_all_401
             || sent_key.as_deref().unwrap_or_default() != guard.expected_key
@@ -634,7 +617,6 @@ async fn handle(
                 StatusCode::UNAUTHORIZED,
                 json!({ "message": "Unauthorized" }),
                 Vec::new(),
-                None,
             )
         } else if is_provider_admins_path(&path) && sent_org.is_some() {
             // JumpCloud v2 OpenAPI spec (Multi-Tenant Portal Headers) documents HTTP 403 when
@@ -643,7 +625,6 @@ async fn handle(
                 StatusCode::FORBIDDEN,
                 json!({ "message": "x-org-id header is not supported on provider routes" }),
                 Vec::new(),
-                None,
             )
         } else if let Some(required_org) = guard.require_org_header.clone()
             && is_org_scoped_path(&path)
@@ -653,25 +634,19 @@ async fn handle(
                 StatusCode::BAD_REQUEST,
                 json!({ "message": "x-org-id header required" }),
                 Vec::new(),
-                None,
             )
         } else if let Some(reply) = take_reply(&mut guard.replies, &path_and_query)
             .or_else(|| take_reply(&mut guard.replies, &path))
         {
-            (reply.status, reply.body, reply.headers, reply.delay)
+            (reply.status, reply.body, reply.headers)
         } else {
             (
                 StatusCode::NOT_FOUND,
                 json!({ "message": "Not Found" }),
                 Vec::new(),
-                None,
             )
         }
     };
-
-    if let Some(delay) = delay {
-        tokio::time::sleep(delay).await;
-    }
 
     let mut response = (status, axum::Json(body)).into_response();
     for (name, value) in reply_headers {

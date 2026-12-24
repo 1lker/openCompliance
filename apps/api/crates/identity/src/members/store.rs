@@ -780,21 +780,9 @@ pub async fn reopen(
         return Ok(Reopened::Lost);
     }
     // One live membership per address, as when a member is added.
-    let is_taken: bool = sqlx::query_scalar(
-        "SELECT EXISTS (
-             SELECT 1 FROM workspace_member_profiles closed
-             JOIN workspace_member_profiles other
-               ON other.workspace_id = closed.workspace_id AND other.member_id <> closed.member_id
-              AND lower(btrim(other.contact_email)) = lower(btrim(closed.contact_email))
-             JOIN workspace_members member
-               ON (member.workspace_id, member.member_id) = (other.workspace_id, other.member_id)
-             WHERE closed.workspace_id = $1 AND closed.member_id = $2)",
-    )
-    .bind(workspace)
-    .bind(member)
-    .fetch_one(&mut *connection)
-    .await
-    .map_err(errors::database_unavailable)?;
+    let is_taken = access::is_address_taken(&mut *connection, workspace, member)
+        .await
+        .map_err(errors::database_unavailable)?;
     if is_taken {
         return Err(errors::conflict(ErrorCode::MemberExists));
     }
@@ -929,7 +917,15 @@ pub(crate) async fn page(
     limit: i64,
 ) -> Result<Vec<ListedMember>, sqlx::Error> {
     sqlx::query_as(concat!(
-        "WITH members AS (
+        "WITH link_events AS (
+         SELECT member_id,
+                max(id) FILTER (WHERE kind = 'access_issued')
+                    > COALESCE(max(id) FILTER (WHERE kind = 'member_added'), 0) AS issued
+         FROM access_events
+         WHERE workspace_id = $1 AND kind IN ('access_issued', 'member_added')
+         GROUP BY member_id
+         ),
+         members AS (
          SELECT *,
                 CASE WHEN role IS NULL THEN 2
                      WHEN last_signed_in_at IS NULL AND NOT (member_id = ANY($6)) THEN 0
@@ -955,6 +951,7 @@ pub(crate) async fn page(
                          WHERE i.workspace_id = $1 AND i.member_id = m.member_id
                            AND i.expires_at > statement_timestamp())
                     ) AS code_expires_at,
+                    COALESCE(l.issued, FALSE) AS invitation_issued,
                     GREATEST(
                         (SELECT e.occurred_at FROM access_events e
                          WHERE e.workspace_id = $1 AND e.kind = 'signed_in'
@@ -970,6 +967,7 @@ pub(crate) async fn page(
              FROM (SELECT * FROM effective_workspace_members WHERE workspace_id = $1) m
              FULL JOIN (SELECT * FROM workspace_member_profiles WHERE workspace_id = $1) p
                  USING (member_id)
+             LEFT JOIN link_events l ON l.member_id = m.member_id
          ) unranked
          ),
          listed AS (
@@ -984,7 +982,7 @@ pub(crate) async fn page(
                 OR strpos(lower(COALESCE(contact_email, '')), lower($4)) > 0)
          )
          SELECT member_id, display_name, contact_email, role, presets, custom_role_name,
-                deactivated_at, identity_linked, code_expires_at, last_signed_in_at,
+                deactivated_at, identity_linked, code_expires_at, invitation_issued, last_signed_in_at,
                 second_factor, retention_due_at, tombstoned_at,
                 (ARRAY['needs_action', 'active', 'deactivated'])[standing_rank + 1] AS standing,
                 needs_action, active, deactivated

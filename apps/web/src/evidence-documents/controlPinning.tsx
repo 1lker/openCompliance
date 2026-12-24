@@ -10,11 +10,7 @@ import { DateField } from "../ui/DateField";
 import { PageFailure } from "../ui/layout";
 import { controlItem, controlSearchWords } from "../ui/pickers/ControlPicker";
 import { SearchPicker, type SearchAnswer } from "../ui/pickers/SearchPicker";
-import { CHANGE_CONTROL_REQUIRES, changesEveryControl, meets } from "../workspace-session/capabilities";
-
-export function canPinDocumentToControl(access?: WorkspaceAccess): boolean {
-  return Boolean(access && access.workspaceId !== "demo" && meets(access, CHANGE_CONTROL_REQUIRES));
-}
+import { changesEveryControl } from "../workspace-session/capabilities";
 
 export function todayUtcIso(): ISODateString {
   return new Date().toISOString().slice(0, 10) as ISODateString;

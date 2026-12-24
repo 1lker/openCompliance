@@ -7,8 +7,8 @@ mod routes;
 use open_compliance_connectors::checks;
 use open_compliance_controls::{control_register, evidence_documents};
 use open_compliance_core::{
-    ApiError, AppError, AppState, ErrorCode, access, config, errors, limits, notices, people,
-    route_guard, valid_id, validation,
+    ApiError, AppError, AppState, ErrorCode, access, config, connection_wait, errors, limits,
+    notices, people, route_guard, valid_id, validation,
 };
 use open_compliance_github::{github_inventory, github_routes};
 

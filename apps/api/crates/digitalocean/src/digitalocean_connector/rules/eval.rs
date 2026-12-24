@@ -7,12 +7,12 @@ use chrono::{DateTime, Utc};
 
 use super::{
     DROPLETS_HAVE_FIREWALL, Evaluation, FIREWALL_NO_OPEN_ADMIN_PORTS,
-    FIREWALL_NO_OPEN_SENSITIVE_PORTS, Inputs, LB_HTTPS_AND_REDIRECT, LB_STRONG_TLS_CIPHER_POLICY,
-    MICROVM_TOKENS_EXPIRE, PERMS_DROPLET_FIREWALL, PERMS_FIREWALL, PERMS_LOAD_BALANCER,
-    PERMS_LOG_EXPORT, PERMS_MICROVM, PERMS_SPACES_KEYS, PERMS_SSH_KEYS, PERMS_VPC_ISOLATION,
-    Parameters, RDP_PORT, SPACES_KEYS_LEAST_PRIVILEGE, SPACES_KEYS_ROTATED,
+    FIREWALL_NO_OPEN_SENSITIVE_PORTS, HTTP_PORT, HTTPS_PORT, Inputs, LB_HTTPS_AND_REDIRECT,
+    LB_STRONG_TLS_CIPHER_POLICY, MICROVM_TOKENS_EXPIRE, PERMS_DROPLET_FIREWALL, PERMS_FIREWALL,
+    PERMS_LOAD_BALANCER, PERMS_LOG_EXPORT, PERMS_MICROVM, PERMS_SPACES_KEYS, PERMS_SSH_KEYS,
+    PERMS_VPC_ISOLATION, Parameters, RDP_PORT, SPACES_KEYS_LEAST_PRIVILEGE, SPACES_KEYS_ROTATED,
     SSH_KEYS_APPROVED_INVENTORY, SSH_KEYS_STRONG_ALGORITHMS, SSH_PORT, SourceError,
-    VPC_CUSTOM_ISOLATION, checked_days, firewall_ports_cover, is_unrestricted_cidr, obs,
+    VPC_CUSTOM_ISOLATION, checked_days, firewall_ports_cover, obs, open_to_internet,
     parse_ssh_public_key,
 };
 use crate::connector_contract::{Coverage, CoverageReason, CoverageState, Outcome, RuleIdentity};
@@ -1098,9 +1098,8 @@ pub(super) fn firewall_no_open_admin_ports(
     let mut unparseable_ports = false;
 
     for fw in &inputs.firewalls {
-        if fw.status.eq_ignore_ascii_case("failed")
-            || exempt.contains(fw.id.trim().to_ascii_lowercase().as_str())
-        {
+        // A firewall that failed on one Droplet can still be active on others, so its rules count.
+        if exempt.contains(fw.id.trim().to_ascii_lowercase().as_str()) {
             continue;
         }
         evaluated_count = evaluated_count.saturating_add(1);
@@ -1113,11 +1112,7 @@ pub(super) fn firewall_no_open_admin_ports(
             if !is_allow || !rule.protocol.trim().eq_ignore_ascii_case("tcp") {
                 continue;
             }
-            let open_to_world = rule
-                .source_addresses
-                .iter()
-                .any(|addr| is_unrestricted_cidr(addr));
-            if !open_to_world {
+            if !open_to_internet(&rule.source_addresses) {
                 continue;
             }
             let ssh = firewall_ports_cover(&rule.ports, SSH_PORT);
@@ -1238,9 +1233,8 @@ pub(super) fn firewall_no_open_sensitive_ports(
     let mut unparseable_ports = false;
 
     for fw in &inputs.firewalls {
-        if fw.status.eq_ignore_ascii_case("failed")
-            || exempt.contains(fw.id.trim().to_ascii_lowercase().as_str())
-        {
+        // A firewall that failed on one Droplet can still be active on others, so its rules count.
+        if exempt.contains(fw.id.trim().to_ascii_lowercase().as_str()) {
             continue;
         }
         evaluated_count = evaluated_count.saturating_add(1);
@@ -1254,11 +1248,7 @@ pub(super) fn firewall_no_open_sensitive_ports(
             if !is_allow || !matches!(proto.as_str(), "tcp" | "udp") {
                 continue;
             }
-            if !rule
-                .source_addresses
-                .iter()
-                .any(|addr| is_unrestricted_cidr(addr))
-            {
+            if !open_to_internet(&rule.source_addresses) {
                 continue;
             }
             for &port in sensitive_ports {
@@ -1282,8 +1272,9 @@ pub(super) fn firewall_no_open_sensitive_ports(
             format!("firewall-{}", fw.id),
             format!("Firewall {}", fw.name),
             format!(
-                "id={}, checked_ports={:?} — {}.",
+                "id={}, status={}, checked_ports={:?} — {}.",
                 fw.id,
+                fw.status,
                 sensitive_ports,
                 if violations.is_empty() {
                     "PASS".to_owned()
@@ -1815,6 +1806,7 @@ pub(super) fn lb_https_and_redirect(
         .collect();
     let mut evaluated_count = 0_usize;
     let mut failures = super::Failures::default();
+    let mut https_unknown = false;
 
     // DO OpenAPI v2 (`components.schemas.load_balancer`) defaults `type` to `REGIONAL` and
     // `network` to `EXTERNAL`, with `forwarding_rules[].entry_protocol` in
@@ -1843,8 +1835,46 @@ pub(super) fn lb_https_and_redirect(
                     || is_https_protocol(&r.entry_protocol)
             })
             .collect();
-        // Pure TCP/UDP regional load balancers have no HTTP/HTTPS listeners to enforce HTTPS on.
+        // A load balancer that only forwards TCP or UDP has no HTTP or HTTPS listener to judge.
+        // With port 443 open, what stands behind it can redirect; with port 80 alone it cannot.
         if http_family_rules.is_empty() {
+            let forwards = |port| {
+                lb.forwarding_rules.iter().any(|r| {
+                    r.entry_port == port && r.entry_protocol.trim().eq_ignore_ascii_case("tcp")
+                })
+            };
+            let undecided = if lb.forwarding_rules.is_empty() {
+                Some(
+                    "DigitalOcean lists no forwarding rule for it, so whether visitors reach HTTPS is unknown",
+                )
+            } else if forwards(HTTP_PORT) && !forwards(HTTPS_PORT) {
+                Some(
+                    "forwards port 80 as TCP and not port 443, so whether visitors reach HTTPS is unknown",
+                )
+            } else {
+                None
+            };
+            if undecided.is_some() {
+                https_unknown = true;
+                failures.incomplete = true;
+                coverage = coverage.and(true, CoverageReason::NotStated);
+            }
+            observations.push(obs(
+                format!("lb-{}", lb.id),
+                format!("Load Balancer {}", lb.name),
+                format!(
+                    "id={}, type={}, network={} — {}.",
+                    lb.id,
+                    effective_type,
+                    lb.network,
+                    undecided.map_or_else(
+                        || "NOT JUDGED: forwards only TCP or UDP, so HTTPS is up to what stands behind it".to_owned(),
+                        |reason| format!("UNKNOWN: {reason}"),
+                    )
+                ),
+                "GET /v2/load_balancers",
+                observed_at,
+            ));
             continue;
         }
         evaluated_count = evaluated_count.saturating_add(1);
@@ -1893,6 +1923,8 @@ pub(super) fn lb_https_and_redirect(
     let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
+    } else if https_unknown {
+        Outcome::InsufficientEvidence
     } else {
         Outcome::Passed
     };

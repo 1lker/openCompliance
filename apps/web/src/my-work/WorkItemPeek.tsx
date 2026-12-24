@@ -34,10 +34,11 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { isRoleRestricted } from "../workspace-session/selectors";
+import { OwnActionDrawer } from "./OwnActionDrawer";
 import type { AdHocTask } from "./adHocTasks";
 import { AdHocTaskDrawer } from "./AdHocTaskDrawer";
 import { AdHocTaskForm } from "./AdHocTaskForm";
-import { workItemKey as workItemPeekKey, workRowHref, type WorkItem } from "./transport";
+import { opensOwnAction, workItemKey as workItemPeekKey, workRowHref, type WorkItem } from "./transport";
 import {
   isPeekableWorkItem,
   workKindLabel,
@@ -291,6 +292,9 @@ export default function WorkItemPeek({
     [actionItem, linkedAnswer],
   );
 
+  const ownAction = actionItem?.parentId && opensOwnAction(actionItem, access)
+    ? { item: actionItem, parentId: actionItem.parentId, isOverdue: rows.some((row) => row.kind === actionItem.kind && row.id === actionItem.id && row.group === "overdue") }
+    : null;
   const findingAssignment = actionItem && opensFindingAssignment(actionItem, access) ? actionItem : null;
 
   // Transient form-drawer actions (`Upload evidence`, `RemediationTaskDrawer`) replace any open peek (DESIGN.md §1.6).
@@ -342,6 +346,23 @@ export default function WorkItemPeek({
               else onCloseAction();
               onMutated(message, false);
             }}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={ownAction}>
+        {(action) => (
+          <OwnActionDrawer
+            key={workItemPeekKey(action.item)}
+            access={access}
+            item={action.item}
+            parentId={action.parentId}
+            isOverdue={action.isOverdue}
+            onClose={onCloseAction}
+            onCompleted={(message) => {
+              onCloseAction();
+              onMutated(message, false);
+            }}
+            onAccessError={onAccessError}
           />
         )}
       </OverlayPresence>

@@ -452,69 +452,6 @@ impl FakeKnowBe4 {
         );
     }
 
-    /// Serves a mixed dataset for [`northwind_roster`]: Alice completed, Bob overdue (`Past Due`),
-    /// Clara within onboarding grace, Dev not enrolled, Elena excluded, plus an unmatched active
-    /// KnowBe4 user for the leaver Frank.
-    pub fn serve_northwind(&self, as_of: DateTime<Utc>) {
-        self.set(
-            ACCOUNT_PATH,
-            vec![Page::ok(account_json("Northwind Trading", "Platinum", 50))],
-        );
-        self.set(
-            USERS_FIRST_PAGE,
-            vec![Page::ok(json!([
-                user_json(101, Some("alice@northwind.example"), Some("active"), &[]),
-                user_json(102, Some("bob@northwind.example"), Some("active"), &[]),
-                user_json(103, Some("clara@northwind.example"), Some("active"), &[]),
-                user_json(105, Some("elena@northwind.example"), Some("active"), &[]),
-                user_json(106, Some("frank@northwind.example"), Some("active"), &[]),
-            ]))],
-        );
-        self.set(
-            CAMPAIGNS_FIRST_PAGE,
-            vec![Page::ok(json!([
-                campaign_json(500, "Annual Security Awareness", "In Progress"),
-                campaign_json(501, "Cancelled Legacy Campaign", "Cancelled"),
-            ]))],
-        );
-        let recent = as_of - Duration::days(20);
-        self.set(
-            ENROLLMENTS_FIRST_PAGE,
-            vec![Page::ok(json!([
-                enrollment_json(
-                    1,
-                    Some(500),
-                    Some("Annual Security Awareness"),
-                    "2026 Security Foundations",
-                    Some(101),
-                    Some("alice@northwind.example"),
-                    Some("Completed"),
-                    Some(recent),
-                ),
-                enrollment_json(
-                    2,
-                    Some(500),
-                    Some("Annual Security Awareness"),
-                    "2026 Security Foundations",
-                    Some(102),
-                    Some("bob@northwind.example"),
-                    Some("Past Due"),
-                    None,
-                ),
-                enrollment_json(
-                    3,
-                    Some(501),
-                    Some("Cancelled Legacy Campaign"),
-                    "Old Module",
-                    Some(101),
-                    Some("alice@northwind.example"),
-                    Some("Past Due"),
-                    None,
-                ),
-            ]))],
-        );
-    }
-
     pub fn hits(&self, path: &str) -> usize {
         self.inner
             .lock()

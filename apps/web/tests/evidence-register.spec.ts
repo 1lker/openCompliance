@@ -15,7 +15,7 @@ function row(id: string, fields: Partial<Row>): Row {
     id, controlId: "41", controlRevision: 1, controlTitle: "Access reviews", prompt: `Provide access review export ${id}`,
     assigneeMemberId: operator.memberId, assigneeActive: true, assignee: person(operator.memberId, "Dana Lee"),
     dueOn: "2026-12-20", state: "never_provided", awaitingSubmission: true,
-    requirements: [{ packId: "7", framework: "SOC 2", slug: "aicpa-soc2-security", origin: "shipped", identifier: "CC6.1" }], lastSubmittedAt: null,
+    requirements: [{ packId: "7", framework: "SOC 2", slug: "aicpa-soc2-security", origin: "shipped", identifier: "CC6.1" }], lastSubmittedAt: null, lastDecision: null,
     ...fields,
   };
 }
@@ -25,14 +25,14 @@ const rows: Row[] = [
   row("2", { state: "overdue", dueOn: "2026-12-02" }),
   row("3", { state: "stale", controlId: "42", controlTitle: "Backups", dueOn: "2026-12-12" }),
   row("4", { state: "never_provided", dueOn: "2026-12-20" }),
-  row("5", { state: "collected", awaitingSubmission: false, lastSubmittedAt: "2026-12-04T10:00:00Z", dueOn: "2026-12-24" }),
+  row("5", { state: "collected", awaitingSubmission: false, lastSubmittedAt: "2026-12-04T10:00:00Z", lastDecision: "accepted", dueOn: "2026-12-24" }),
 ];
 
 function counts(list: Row[]) {
   const of = (state: Row["state"]) => list.filter((entry) => entry.state === state).length;
   return {
     collected: of("collected"), dueSoon: of("due_soon"), overdue: of("overdue"), stale: of("stale"),
-    neverProvided: of("never_provided"), total: list.length,
+    notAccepted: of("not_accepted"), neverProvided: of("never_provided"), total: list.length,
   };
 }
 

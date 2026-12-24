@@ -12,6 +12,7 @@ import { ContentStack, InlineRow, SettingRow, SettingRows, SettingsGroup } from 
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspaceLanguageRow } from "./LanguagePicker";
 import { MessageTemplateRegister } from "./MessageTemplateRegister";
+import { ownSignInWaysQuery } from "../password-sign-in/transport";
 import { meets, reachesSection } from "../workspace-session/capabilities";
 import { useSessionNames } from "../workspace-session/sessionNames";
 import AiDraftingSettings from "./AiDraftingSettings";
@@ -21,7 +22,7 @@ import { useActionToast } from "../ui/feedback";
 import { FrameOrigins } from "./FrameOrigins";
 import { SamlRow } from "./SamlSettings";
 import { SessionSettingsRows } from "./SessionSettingsRows";
-import { SignInProviderRows } from "./SignInProviderRows";
+import { SignInProviderRows, SignInSecretsNotice } from "./SignInProviderRows";
 import { TestSelectionSettings } from "./TestSelectionSettings";
 import RolesSection from "./RolesSection";
 import { WorkspaceAreas } from "./WorkspaceAreasRow";
@@ -43,15 +44,19 @@ function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }) {
   const [renaming, setRenaming] = useState(false);
   const [editing, setEditing] = useState<"website" | "logo" | null>(null);
   const authQuery = useQuery(authenticationQueryOptions(access));
-  const { refetch } = authQuery;
+  const readsWays = authQuery.data === false && !isExampleWorkspace;
+  const waysQuery = useQuery({ ...ownSignInWaysQuery(access), enabled: readsWays });
+  const ways = waysQuery.data;
+  const failedRead = authQuery.isError ? authQuery : waysQuery;
+  const { refetch } = failedRead;
   const retry = useCallback(() => {
     void refetch();
   }, [refetch]);
   // A failed read is the Workspace page's one banner; the row says only that the method is not available.
   useWorkspaceRead("auth", {
-    failed: authQuery.isError,
-    hasResult: authQuery.data !== undefined,
-    isRetrying: authQuery.isFetching,
+    failed: failedRead.isError,
+    hasResult: authQuery.data !== undefined && (!readsWays || ways !== undefined),
+    isRetrying: failedRead.isFetching,
     retry,
   });
 
@@ -151,9 +156,9 @@ function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }) {
     />
   );
 
-  const signInValue = authQuery.isPending ? (
+  const signInValue = authQuery.isPending || waysQuery.isLoading ? (
     <InlineTextSkeleton label={t("settings.loadingMethod")} />
-  ) : authQuery.isError ? (
+  ) : authQuery.isError || (readsWays && !ways) ? (
     <Text color="secondary">{t("settings.unavailable")}</Text>
   ) : (
     <Text>
@@ -161,7 +166,9 @@ function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }) {
         ? t("settings.sso")
         : isExampleWorkspace
           ? t("settings.roster")
-          : t("settings.codes")}
+          : ways?.password
+            ? t(ways.passkey ? "settings.linkPasswordPasskey" : "settings.linkPassword")
+            : t("members.signInLink")}
     </Text>
   );
 
@@ -180,6 +187,7 @@ function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }) {
         {guideRow}
       </ContentStack>
       <SettingsGroup title={t("settings.signInAndAccess")}>
+        {showsBrand && meets(access, "workspace_administration:workspace") && <SignInSecretsNotice access={access} />}
         <SettingRows aria-label={t("settings.signInAndAccess")}>
           <SettingRow label={t("settings.signIn")} labelTooltip={t("settings.serverNote")} value={signInValue} />
           {showsBrand && meets(access, "workspace_administration:workspace") && <SessionSettingsRows access={access} />}

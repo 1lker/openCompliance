@@ -6,6 +6,13 @@
     "formerMember": "Ex-membro",
     "inProgress": "Em andamento"
   },
+  "field": {
+    "changeToSave": "Faça uma alteração para salvar.",
+    "fillIn": "Preencha o campo “{{name}}”."
+  },
+  "change": {
+    "notConfirmed": "Sem confirmação. Tente novamente."
+  },
   "person": {
     "noOwner": "Sem responsável",
     "left": "Saiu do espaço de trabalho",
@@ -452,7 +459,8 @@
       "on_time": "No prazo",
       "late": "Em atraso",
       "open": "Em aberto",
-      "overdue": "Em atraso"
+      "overdue": "Em atraso",
+      "nothing_to_check": "Nada para verificar"
     },
     "new_hire": {
       "in_progress": "Em andamento",
@@ -474,7 +482,8 @@
       "on_time": "Removido no prazo",
       "late": "Removido com atraso",
       "open": "Em aberto",
-      "overdue": "Em atraso"
+      "overdue": "Em atraso",
+      "nothing_to_check": "Nada para verificar"
     },
     "training": {
       "complete": "Concluído",

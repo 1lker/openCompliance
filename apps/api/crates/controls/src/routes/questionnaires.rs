@@ -66,6 +66,13 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::get(Members(MANAGE_PROGRAM), security_questionnaires::export),
         )
         .route(
+            "/security-questionnaires/{id}/answered-file",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                security_questionnaires::original::download,
+            ),
+        )
+        .route(
             "/questionnaire-answers",
             route_guard::get(Members(MANAGE_PROGRAM), library::list)
                 .post(Members(MANAGE_PROGRAM), library::create)

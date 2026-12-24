@@ -486,9 +486,8 @@ function assertWriteStatus(status: number): 200 | 201 {
   return status;
 }
 
-export function buildVulnerabilityListQuery(filters: VulnerabilityListFilters, before: string | null): URLSearchParams {
+export function buildVulnerabilityListQuery(filters: VulnerabilityListFilters): URLSearchParams {
   const params = new URLSearchParams();
-  if (before) params.set("before", before);
   if (filters.q?.trim()) params.set("q", filters.q.trim());
   if (filters.status) params.set("status", filters.status);
   if (filters.severity) params.set("severity", filters.severity);
@@ -499,7 +498,7 @@ export function buildVulnerabilityListQuery(filters: VulnerabilityListFilters, b
   if (filters.foundFrom) params.set("foundFrom", filters.foundFrom);
   if (filters.foundTo) params.set("foundTo", filters.foundTo);
   if (filters.sort) params.set("sort", filters.sort);
-  if (!before && filters.page && filters.page > 1) params.set("page", String(filters.page));
+  if (filters.page && filters.page > 1) params.set("page", String(filters.page));
   return params;
 }
 
@@ -507,10 +506,9 @@ export function buildVulnerabilityListQuery(filters: VulnerabilityListFilters, b
 export async function listVulnerabilities(
   access: WorkspaceAccess,
   filters: VulnerabilityListFilters,
-  before: string | null,
   signal: AbortSignal,
 ): Promise<VulnerabilityListPage> {
-  const params = buildVulnerabilityListQuery(filters, before);
+  const params = buildVulnerabilityListQuery(filters);
   const path = params.size > 0 ? `${BASE_PATH}?${params}` : BASE_PATH;
   const { payload, status } = await requestJson(path, { signal });
   if (status !== 200) failDecode("list status");

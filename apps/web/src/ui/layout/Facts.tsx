@@ -37,7 +37,7 @@ export type FactsProps = {
    * its fact needs. The strip measures its own box, not the window: when the row does not fit (a value would wrap
    * onto a second line), the facts are inline "label value" pairs in one column instead, so five facts take about
    * 150 px and no value is crushed. A wider box tries the row again. Inside a record page's Properties panel every
-   * placement follows the layout selected by the page (`RecordPropertiesContext`).
+   * placement is `"peek"` (`RecordPropertiesContext`).
    * `"pane"`: auto-reflowing multi-column vertical MetadataList with top labels ([T:table-page:899-903],
    * `columns="multi"`), for record regions where many facts line up in columns.
    * `"strip"`: one wrapping strip for a split-view detail pane: each fact a label over its value at its own width, side
@@ -63,12 +63,8 @@ const LABELS_TOP_ATTRIBUTE = "data-oc-facts-labels-top";
 /** Below 640 px, a label column wider than this share of its list puts every label of that list over its value. */
 const LONG_LABEL_SHARE = 0.3;
 
-/**
- * A record sidebar presents label/value pairs. A full-width connector puts those same facts
- * in a wrapping strip. Facts outside a Properties region keep their requested placement.
- */
-export type PropertiesPlacement = "peek" | "strip";
-export const RecordPropertiesContext = createContext<PropertiesPlacement | undefined>(undefined);
+/** A Properties region presents its facts as label/value pairs. Facts outside one keep their requested placement. */
+export const RecordPropertiesContext = createContext<"peek" | undefined>(undefined);
 
 /**
  * On a phone, a record page with `leadFacts` shows the named facts under its title and the others after its content:
@@ -106,20 +102,6 @@ function filledFacts(nodes: ReactNode, keyPrefix = ""): ReactElement[] {
     facts.push(cloneElement(child, { key: `${keyPrefix}${child.key}` }));
   }
   return facts;
-}
-
-/** A record or connection page's Properties panel holds at most this many facts (DESIGN.md 4.1). */
-const STRIP_FACT_LIMIT = 5;
-
-/**
- * A record's facts in reading order, split where its strip ends. `strip` is the first `STRIP_FACT_LIMIT` facts that
- * have a value, for the page's Properties panel; `details` is every fact after them, for the record's Details tab or section, so
- * no fact is lost. Empty facts are left out before the split, so the strip is as full as the record allows. Each child
- * is one fact: a `MetadataListItem`, or a component that draws one.
- */
-export function splitFacts(facts: ReactNode): { strip: ReactElement[]; details: ReactElement[] } {
-  const filled = filledFacts(facts);
-  return { strip: filled.slice(0, STRIP_FACT_LIMIT), details: filled.slice(STRIP_FACT_LIMIT) };
 }
 
 /** True when `rects`, the boxes of one run of content, stand on more than one line. */
@@ -195,6 +177,18 @@ function isHidden(element: Element | null, cell: Element): boolean {
     if (rect.width <= SCROLL_EPSILON_PX || rect.height <= SCROLL_EPSILON_PX) return true;
   }
   return false;
+}
+
+/** True when an identifier in `root` runs onto a second line: it breaks at its separators, so no word of it does. */
+function identifierWraps(root: Element): boolean {
+  const range = document.createRange();
+  return [...root.querySelectorAll("dd .oc-identifier")].some((identifier) => onSeveralLines(textRects(identifier, root, range)));
+}
+
+/** True when written text in `cell` runs onto a second line of its column. */
+function writtenTextWraps(cell: Element): boolean {
+  const range = document.createRange();
+  return [...cell.querySelectorAll("dd > .oc-written-text")].some((text) => onSeveralLines(textRects(text, cell, range)));
 }
 
 /** The boxes of the visible text under `root`, line by line. */
@@ -306,7 +300,7 @@ export function Facts({
   const narrowGrid = narrow && placement !== "peek" && placement !== "stack" && itemCount > 1;
 
   // Each fact of the narrow grid is measured in its own column, whatever it showed before; the facts whose words or
-  // status do not fit there are given the whole row before the browser paints. Measured again when the grid's box or
+  // status do not fit there, and written text that would run on in a half column, are given the whole row before the browser paints. Measured again when the grid's box or
   // its content changes. The attribute is set on the facts' own elements, so no value remounts.
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -315,7 +309,7 @@ export function Facts({
       if (root.getBoundingClientRect().width <= 0) return;
       const cells = [...root.querySelectorAll(":scope > dl > *")];
       for (const cell of cells) cell.removeAttribute(WIDE_FACT_ATTRIBUTE);
-      const wide = cells.filter((cell) => pairWordDoesNotFit(cell));
+      const wide = cells.filter((cell) => pairWordDoesNotFit(cell) || writtenTextWraps(cell));
       for (const cell of wide) cell.setAttribute(WIDE_FACT_ATTRIBUTE, "true");
     };
     check();
@@ -339,7 +333,7 @@ export function Facts({
       if (root.getBoundingClientRect().width <= 0) return;
       const shown = root.getAttribute(LABELS_TOP_ATTRIBUTE);
       root.removeAttribute(LABELS_TOP_ATTRIBUTE);
-      const misfit = pairWordDoesNotFit(root) || (narrow && labelColumnTooWide(root));
+      const misfit = pairWordDoesNotFit(root) || (narrow && (asPanelCard ? identifierWraps(root) : labelColumnTooWide(root)));
       if (shown !== null) root.setAttribute(LABELS_TOP_ATTRIBUTE, shown);
       setPairsMisfit(misfit);
     };
@@ -354,7 +348,7 @@ export function Facts({
       resized?.disconnect();
       changed?.disconnect();
     };
-  }, [pairs, hasFacts, narrow]);
+  }, [pairs, hasFacts, narrow, asPanelCard]);
 
   // The row is checked before the browser paints, on every resize of the strip and whenever a value's height changes
   // (a late font, an async value). A row that wraps a value becomes pairs; the pairs try the row again only in a

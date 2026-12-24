@@ -49,10 +49,9 @@ function KeyRow({ signingKey }: { signingKey: SigningKey }) {
  * Where operators see the keys that sign audit handoff packages and rotate the active one. Old
  * keys stay listed one page at a time so packages they signed still verify (DESIGN.md 4.1, 4.3, 4.5).
  */
-export function SigningKeySection({ access, onAccessChange, onSettled }: {
+export function SigningKeySection({ access, onAccessChange }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
-  onSettled?: () => void;
 }) {
   const { t } = useTranslation("audit-review");
   const {
@@ -78,9 +77,6 @@ export function SigningKeySection({ access, onAccessChange, onSettled }: {
     isRetrying: isFetching,
     retry,
   });
-  useEffect(() => {
-    if (!loading) onSettled?.();
-  }, [loading, onSettled]);
   if (unavailable) return null;
   const hasKey = Boolean(keys?.keys.length) || page > 1;
   const notSetUp = keys !== undefined && !keys.configured;

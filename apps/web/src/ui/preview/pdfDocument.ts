@@ -1,12 +1,13 @@
-import { GlobalWorkerOptions, getDocument, version, type PDFDocumentProxy } from "pdfjs-dist";
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { GlobalWorkerOptions, getDocument, version, type PDFDocumentProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
+import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 
 /**
  * PDF.js, loaded only when a PDF is previewed (this module is imported lazily). It parses the file in its own worker
  * and paints each page onto a canvas: the bytes never become a document of the app's origin, no script in the PDF
  * runs, and nothing loads from another origin. The fonts, character maps, image decoders and colour profiles PDF.js fetches by itself
  * are served from the app's own `/assets` (the `pdfjs-resources` plugin in `vite.config.ts` copies them there under
- * the library's version, so a newer PDF.js never reads an older cached copy).
+ * the library's version, so a newer PDF.js never reads an older cached copy). It is PDF.js's own build for older
+ * browsers: the default one calls functions that browsers of a few months ago lack, and there no PDF opened.
  */
 GlobalWorkerOptions.workerSrc = workerUrl;
 

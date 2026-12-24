@@ -20,13 +20,15 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 pub use direction::isolated;
-pub(crate) use faces::{CHARACTERS_NOTE, Fonts};
+pub(crate) use faces::{CHARACTERS_NOTE, FACES, Fonts, Subsets};
 pub use faces::{
     EmbeddedFont, EmbeddedLine, Outlines, RenderError, embedded_line, missing_characters, shown,
 };
 pub(crate) use markdown::Style;
+pub(crate) use render::{
+    BoxLine, MARGIN, Op, PAGE_HEIGHT, PAGE_WIDTH, box_lines, flow, letterhead, write,
+};
 pub(super) use render::{Document, render};
-pub(crate) use render::{MARGIN, Op, PAGE_HEIGHT, PAGE_WIDTH, flow, letterhead, write};
 
 use super::{
     PolicyReviewDecision, PolicyRevision, PolicySummary, SUMMARY_SELECT, comparison::state_label,
@@ -135,8 +137,8 @@ pub(super) fn revision_document(owner: &PersonRef, saved: &PolicyRevision) -> Do
     let mut facts = vec![
         ("Revision", saved.revision.to_string()),
         ("State", state_label(saved.state).to_owned()),
-        ("Owner", owner.display_name.clone()),
-        ("Author", saved.created_by.display_name.clone()),
+        ("Owner", owner.name_or_id().to_owned()),
+        ("Author", saved.created_by.name_or_id().to_owned()),
     ];
     if let Some(review) = saved
         .review
@@ -147,7 +149,7 @@ pub(super) fn revision_document(owner: &PersonRef, saved: &PolicyRevision) -> Do
             "Approved by",
             format!(
                 "{}, {}",
-                isolated(&review.reviewed_by.display_name),
+                isolated(review.reviewed_by.name_or_id()),
                 timestamp(review.reviewed_at)
             ),
         ));

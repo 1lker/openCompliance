@@ -20,6 +20,8 @@ type Tint = "violet" | "blue" | "teal" | "pink";
 const EVENT_TILES: Record<string, { glyph: LucideIcon; tint?: Tint }> = {
   assignment: { glyph: ClipboardList, tint: "blue" },
   mention: { glyph: AtSign, tint: "blue" },
+  comment_reply: { glyph: MessageCircleReply, tint: "blue" },
+  requested_task_finished: { glyph: CircleCheck, tint: "blue" },
   access_review_assigned: { glyph: UserRoundCheck, tint: "teal" },
   access_review_overdue: { glyph: UserRoundCheck, tint: "teal" },
   approval_requested: { glyph: Stamp, tint: "violet" },

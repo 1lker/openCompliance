@@ -619,7 +619,7 @@
       "identifier": "MA.L2-3.7.3",
       "title": "Ensure equipment removed for off-site maintenance is sanitized of any CUI",
       "parent": "L2-MA",
-      "description": "Discussion from NIST SP 800-171 Rev. 2 (3.7.3): This requirement addresses the information security aspects of system maintenance that are performed off-site and applies to all types of maintenance to any system component (including applications) conducted by a local or nonlocal entity (e.g., in-contract, warranty, in- house, software maintenance agreement).[SP 800-88] provides guidance on media sanitization.",
+      "description": "Discussion from NIST SP 800-171 Rev. 2 (3.7.3): This requirement addresses the information security aspects of system maintenance that are performed off-site and applies to all types of maintenance to any system component (including applications) conducted by a local or nonlocal entity (e.g., in-contract, warranty, in-house, software maintenance agreement). [SP 800-88] provides guidance on media sanitization.",
       "level": "L2"
     },
     {

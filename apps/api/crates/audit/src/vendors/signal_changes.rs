@@ -12,7 +12,7 @@ use axum::{
 };
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use open_compliance_email_domain::public_signals::{
-    DomainSignals, SignalState, TLS_EXPIRED, WebsiteKind, breaches,
+    DomainSignals, HIDDEN_CONTACT, SignalState, TLS_EXPIRED, WebsiteKind, breaches, covers_page,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
@@ -136,14 +136,16 @@ impl NamesPeople for VendorSignalChange {
 }
 
 /// SQL predicate: the change `change` still waits to be seen. One that ended by itself, or whose
-/// domain is no longer listed or was removed and listed again since, does not.
+/// domain is no longer listed or was removed and listed again since, does not, unless the server
+/// itself took the domain off and the change outlives it.
 pub fn open_sql(change: &str) -> String {
     format!(
-        "({change}.seen_at IS NULL AND {change}.ended_at IS NULL AND EXISTS (
+        "({change}.seen_at IS NULL AND {change}.ended_at IS NULL
+          AND ({change}.outlives_domain OR EXISTS (
             SELECT 1 FROM vendor_signal_domains listed
             WHERE (listed.workspace_id, listed.vendor_id, listed.domain)
                 = ({change}.workspace_id, {change}.vendor_id, {change}.domain)
-              AND listed.added_at <= {change}.found_at))"
+              AND listed.added_at <= {change}.found_at)))"
     )
 }
 
@@ -169,11 +171,16 @@ pub(super) struct Known {
     tls: Option<Held>,
     certificate_expires_at: Option<DateTime<Utc>>,
     security_txt: Option<Held>,
+    /// Whether a met security.txt was read since contacts with hidden characters are left out, so
+    /// that it had one that is shown. What was known before may rest on such a contact.
+    has_shown_contact: bool,
     /// When the catalogue listed each breach already known.
     breaches: Option<BTreeSet<DateTime<Utc>>>,
     /// The security page the website last linked.
     website_page: Option<String>,
     pages: BTreeMap<String, Held>,
+    /// The security pages on the domain that the last look could not read.
+    pages_unread: BTreeSet<String>,
 }
 
 impl Known {
@@ -410,9 +417,21 @@ fn compare(
 
     let file = &signals.security_txt;
     let expired_on = file.expires_at.filter(|expires| *expires <= at);
+    known.has_shown_contact |= file.state == SignalState::Met;
+    // The file may have held only this contact all along: nothing is lost, and what an earlier read
+    // took for a loss is not confirmed.
+    let file_holds = if file.problem.as_deref() == Some(HIDDEN_CONTACT) && !known.has_shown_contact
+    {
+        if let Some(held) = &mut known.security_txt {
+            held.lost_since = None;
+        }
+        None
+    } else {
+        holds(file.state)
+    };
     match turn(
         &mut known.security_txt,
-        holds(file.state),
+        file_holds,
         expired_on.is_some(),
         at,
     ) {
@@ -452,6 +471,11 @@ fn compare(
     if let Some(pages) = pages {
         // A page nobody follows any more can neither be confirmed lost nor come back.
         known.pages.retain(|page, _| pages.contains_key(page));
+        known.pages_unread = pages
+            .iter()
+            .filter(|(page, is_there)| is_there.is_none() && covers_page(domain, page))
+            .map(|(page, _)| page.clone())
+            .collect();
         for (page, is_there) in pages {
             let Some(is_there) = is_there else { continue };
             let mut held = known.pages.get(page).copied();

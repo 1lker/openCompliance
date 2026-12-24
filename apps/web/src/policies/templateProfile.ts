@@ -1,40 +1,58 @@
-import { i18n } from "../i18n";
-import { options } from "../i18n/en/people.json";
+import { i18n, type Language } from "../i18n";
 import { ANSWER_LISTS } from "../program-profile/options";
 import type { ProgramAnswers } from "../program-profile/transport";
 import type { PolicyTemplate } from "./templatesTransport";
 
-// The shipped policy text is English, independent of the editor's interface language.
-const draftText = i18n.getFixedT("en", "policies-risks-checks");
-const headcounts = {
-  up_to_10: options.upTo10, up_to_50: options.upTo50, up_to_200: options.upTo200,
-  up_to_1000: options.upTo1000, over_1000: options.moreThan1000,
-};
-const models = { remote: options.fullyRemote, hybrid: options.officeAndRemote, office: options.inAnOffice };
-const markets = { eu: options.europeanUnion, uk: options.unitedKingdom, us: options.unitedStates, tr: options.turkey };
-const dataKinds = {
-  personal: options.personalDataOfCustomersOrTheirUsers, card_payments: options.paymentCardData, health: options.healthInformation,
-};
+/** The words the profile's facts are written with: the language of the policy text, not of the editor's interface. */
+function draftWords(language: Language) {
+  const people = i18n.getFixedT(language, "people");
+  return {
+    label: i18n.getFixedT(language, "policies-risks-checks", "policies.profileFill"),
+    headcounts: {
+      up_to_10: people("options.upTo10"), up_to_50: people("options.upTo50"), up_to_200: people("options.upTo200"),
+      up_to_1000: people("options.upTo1000"), over_1000: people("options.moreThan1000"),
+    },
+    models: { remote: people("options.fullyRemote"), hybrid: people("options.officeAndRemote"), office: people("options.inAnOffice") },
+    markets: {
+      eu: people("options.europeanUnion"), uk: people("options.unitedKingdom"), us: people("options.unitedStates"), tr: people("options.turkey"),
+    },
+    dataKinds: {
+      personal: people("options.personalDataOfCustomersOrTheirUsers"), card_payments: people("options.paymentCardData"),
+      health: people("options.healthInformation"),
+    },
+  };
+}
+
+/** The placeholder every template has for the workspace's name. */
+const ORGANIZATION = "[Organization Name]";
 
 function names(keys: readonly string[], labels: Record<string, string>) {
   return keys.filter((key) => key !== "other" && Object.hasOwn(labels, key)).map((key) => labels[key]).join(", ");
 }
 
-export function profileFill(template: PolicyTemplate, answers?: ProgramAnswers, workspaceName?: string) {
+/**
+ * What the company profile fills in `template`, whose texts are in `language`. `shipped` is the same template in
+ * English, which names the placeholders the profile knows.
+ */
+export function profileFill({ template, shipped, language, answers, workspaceName }: {
+  template: PolicyTemplate; shipped: PolicyTemplate; language: Language; answers?: ProgramAnswers; workspaceName?: string;
+}) {
   if (!answers || !Object.values(answers).some((answer) => Array.isArray(answer) ? answer.length : answer)) return;
 
+  const { label, headcounts, models, markets, dataKinds } = draftWords(language);
+  const tokenIn = (english: string) => template.placeholders[shipped.placeholders.indexOf(english)];
   const values: Record<string, string> = {};
   const context: string[] = [];
   const fields: { key: keyof ProgramAnswers | "company"; value: string; placeholder?: string }[] = [];
   function add(key: typeof fields[number]["key"], value: string, token?: string) {
-    const placeholder = token && template.placeholders.includes(token) ? token : undefined;
+    const placeholder = token && tokenIn(token);
     fields.push({ key, value, placeholder });
     if (!value) return;
     if (placeholder) values[placeholder] = value;
-    else context.push(`- ${draftText(`policies.profileFill.${key}`)}: ${value}`);
+    else context.push(`- ${label(key)}: ${value}`);
   }
 
-  add("company", workspaceName?.trim() ?? "", "[Organization Name]");
+  add("company", workspaceName?.trim() ?? "", ORGANIZATION);
   add("headcount", answers.headcount ? headcounts[answers.headcount] : "");
   add("workModel", answers.workModel ? models[answers.workModel] : "");
   add("markets", names(answers.markets, markets));
@@ -45,10 +63,11 @@ export function profileFill(template: PolicyTemplate, answers?: ProgramAnswers, 
   add("hrSystems", names(answers.hrSystems, ANSWER_LISTS.hrSystems));
   add("deviceManagement", names(answers.deviceManagement, ANSWER_LISTS.deviceManagement), "[MDM / Endpoint Management Platform]");
 
-  // All starters have this document-control line. Add only known facts, never new required placeholders.
-  const organization = "- Organization: [Organization Name]";
-  const content = template.content.replace(organization, () => [organization, ...context].join("\n"));
-  return { values, fields, content };
+  // Every template names the organization in its first block. Add only known facts, never new required placeholders.
+  const lines = template.content.split("\n");
+  const organization = lines.findIndex((line) => line.startsWith("- ") && line.endsWith(`: ${tokenIn(ORGANIZATION)}`));
+  if (organization >= 0) lines.splice(organization + 1, 0, ...context);
+  return { values, fields, content: lines.join("\n"), label };
 }
 
 // Restore profile facts locally before review. The provider never receives the profile answers.
@@ -58,7 +77,7 @@ export function retainProfileFields(text: string, fill: ReturnType<typeof profil
   for (const { key, value, placeholder } of fill.fields) {
     const current = placeholder ? values[placeholder] : value;
     if (!current || text.includes(current) || (placeholder && text.includes(placeholder))) continue;
-    missing.push(`- ${draftText(`policies.profileFill.${key}`)}: ${placeholder ?? current}`);
+    missing.push(`- ${fill.label(key)}: ${placeholder ?? current}`);
   }
   return missing.length ? [text, "", ...missing].join("\n") : text;
 }

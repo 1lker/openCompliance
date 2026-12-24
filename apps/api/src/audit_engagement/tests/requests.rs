@@ -58,6 +58,18 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
         "selections":[selected]});
     let (status, engagement) = call(&app, ENGAGEMENTS, &operator, Some(input)).await;
     assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    // The period is over, and still no work of the new plan is late.
+    let plan = format!(
+        "{ENGAGEMENTS}/{}/phases",
+        engagement["id"].as_str().unwrap()
+    );
+    let (status, plan) = call(&app, &plan, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{plan}");
+    let phases = plan["phases"].as_array().unwrap();
+    assert!(
+        phases.iter().all(|phase| phase["status"] != "late"),
+        "{plan}"
+    );
     let engagement = release(&app, &operator, &engagement).await;
     let id = engagement["id"].as_str().unwrap();
     let requests = format!("{ENGAGEMENTS}/{id}/requests");
@@ -78,7 +90,8 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
     // The audit team asks; the request is numbered within the engagement.
-    let (status, made) = call(&app, &requests, &reviewer, Some(with("reviewer", ask))).await;
+    let ask = with("reviewer", ask);
+    let (status, made) = call(&app, &requests, &reviewer, Some(ask.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{made}");
     assert_eq!(made["request"]["number"], 1);
     assert_eq!(made["request"]["title"], "Access review evidence");
@@ -86,6 +99,10 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
     assert_eq!(made["request"]["requestedByRole"], "reviewer");
     assert_eq!(made["request"]["owner"], Value::Null);
     assert_eq!(made["request"]["internalDueState"], "none");
+    // Sent again because the answer got lost, it is still the one request.
+    let (status, again) = call(&app, &requests, &reviewer, Some(ask)).await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(again["request"]["id"], made["request"]["id"]);
     let request = made["request"]["id"].as_str().unwrap().to_owned();
     let one = format!("{requests}/{request}");
     // Its day passes while it waits on the organization.
@@ -427,6 +444,18 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
     .await;
     assert_eq!(status, StatusCode::CREATED, "{again}");
     let second_answer = again["answers"][1]["id"].as_str().unwrap().to_owned();
+    // While another member may send it, saying they are the only operator does not let them.
+    assert_eq!(again["anotherSender"], true);
+    let (status, refused) = call(
+        &app,
+        &format!("{one}/answers/{second_answer}/send"),
+        &operator,
+        Some(with("operator", json!({"singleOperator":true}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+    assert_eq!(refused["error"], "answer_sender_is_preparer");
+    set_presets("{contributor}").await;
     let (status, sent) = call(
         &app,
         &format!("{one}/answers/{second_answer}/send"),

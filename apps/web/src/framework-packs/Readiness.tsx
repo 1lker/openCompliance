@@ -1,6 +1,7 @@
 import { DescriptionTip } from "../ui/DescriptionTip";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
+import { testTitle } from "../i18n/testTitles";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -392,6 +393,12 @@ function ControlLink({
   );
 }
 
+/** What a requirement that waits for a policy says, from the server's reason for each policy it waits for. */
+export function policyReason(missing: FrameworkReadiness["policies"]["missing"], identifier: string): "noPolicyLinked" | "policyNotInForce" {
+  const waitsFor = missing.filter((policy) => policy.requirements.includes(identifier));
+  return waitsFor.length > 0 && waitsFor.every((policy) => policy.state === "no_policy_linked") ? "noPolicyLinked" : "policyNotInForce";
+}
+
 /** Concise blocker lines explaining why an unmet requirement is held back, derived from readiness gaps. */
 function requirementBlockerReasons(
   row: FrameworkReadiness["requirements"][number],
@@ -416,7 +423,7 @@ function requirementBlockerReasons(
     reasons.push(translate("evidenceDocumentMissing"));
   }
   if (readiness.policies.missing.some((row) => row.requirements.includes(identifier))) {
-    reasons.push(translate("policyNotInForce"));
+    reasons.push(translate(policyReason(readiness.policies.missing, identifier)));
   }
   return reasons.length > 0 ? reasons : [noControl];
 }
@@ -668,7 +675,7 @@ export function MissingList({
         const cols: Column<CheckRow>[] = [
           {
             key: "title", header: t("check"), width: proportional(2.0, { minWidth: 0 }),
-            renderCell: (row) => <Text dir="auto"><Link href={evidenceHref(row.checkId)} color="inherit">{row.title}</Link></Text>,
+            renderCell: (row) => <Text dir="auto"><Link href={evidenceHref(row.checkId)} color="inherit">{testTitle(row.title)}</Link></Text>,
           },
           {
             key: "control", header: t("control"), width: proportional(2.2, { minWidth: 0 }), narrow: "supporting",

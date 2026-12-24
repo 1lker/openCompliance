@@ -71,6 +71,31 @@ pub async fn entries(
     .await
 }
 
+/// The login an account had when an earlier run read it.
+#[derive(Debug, Serialize, FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = OktaKnownLogin)]
+pub struct KnownLogin {
+    pub user_id: String,
+    pub login: String,
+}
+
+/// The logins earlier runs read for `accounts`; an account no run has read is left out.
+pub async fn known_logins(
+    connection: &mut PgConnection,
+    workspace: &str,
+    accounts: &[&str],
+) -> Result<Vec<KnownLogin>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT user_id, login FROM okta_admin_accounts
+         WHERE workspace_id = $1 AND user_id = ANY($2) AND login IS NOT NULL ORDER BY user_id",
+    )
+    .bind(workspace)
+    .bind(accounts)
+    .fetch_all(connection)
+    .await
+}
+
 pub async fn read(
     connection: &mut PgConnection,
     workspace: &str,

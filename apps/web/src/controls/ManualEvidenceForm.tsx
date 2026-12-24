@@ -14,7 +14,6 @@ export default function ManualEvidenceForm({
   error,
   onRecord,
   onCancel,
-  heading = translate("recordManualEvidence"),
   subtitle,
   submitLabel = translate("saveManualEvidence"),
 }: {
@@ -22,7 +21,6 @@ export default function ManualEvidenceForm({
   error: string;
   onRecord: (metadata: EvidenceMetadata) => void;
   onCancel: () => void;
-  heading?: string;
   subtitle?: string;
   submitLabel?: string;
 }) {
@@ -54,7 +52,7 @@ export default function ManualEvidenceForm({
 
   return (
     <FormDrawer
-      title={heading}
+      title={translate("recordManualEvidence")}
       subtitle={subtitle}
       size="wide"
       onClose={onCancel}

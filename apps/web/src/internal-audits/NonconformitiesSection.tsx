@@ -1,4 +1,3 @@
-import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { overflowLabels, formatCount, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -44,7 +43,6 @@ import {
   isReadyForEffectivenessReview,
   NONCONFORMITY_SOURCE_LABELS,
   NONCONFORMITY_STATUS_LABELS,
-  SEVERITY_LABELS,
 } from "./constants";
 import { useNonconformityOwnerSave } from "./ownerSave";
 import { governanceKeys, nonconformityDetailQuery, useGovernancePagedList } from "./queries";
@@ -181,7 +179,7 @@ function NonconformityPeek({
                 <Text>{NONCONFORMITY_SOURCE_LABELS[nc.sourceKind]}</Text>
               </MetadataListItem>
               <MetadataListItem label={t("severity")}>
-                <Text>{SEVERITY_LABELS[nc.severity]}</Text>
+                <SeverityFact severity={nc.severity} isLabelled />
               </MetadataListItem>
               <MetadataListItem label={t("owner")}>
                 <OwnerField
@@ -357,7 +355,7 @@ export default function NonconformitiesSection({
         date={correctiveDueFact(nc)}
         columns={[
           { key: "id", size: "reference", content: t("nc", { id: nc.id }) },
-          { key: "severity", size: "short", content: <SeverityFact severity={nc.severity} inColumn /> },
+          { key: "severity", size: "short", content: <SeverityFact severity={nc.severity} isLabelled /> },
           { key: "owner", size: "person", content: nc.owner ? <PersonCell person={nc.owner} label={personInSentence(nc.owner)} /> : ownerFact(nc) },
           { key: "due", size: "date", content: correctiveDueFact(nc) },
         ]}
@@ -411,7 +409,7 @@ export default function NonconformitiesSection({
     </FilterBar>
   );
 
-  return withRegisterLocale(
+  return (
     <PageHostProvider areaTabs={auditsListTabs(access, "internal-audits", filterBar)}>
       <Page
         type="register"
@@ -495,7 +493,10 @@ export default function NonconformitiesSection({
                   : canReadProgramRecords
                     ? t("correctiveActionsSelectedInYourAuditEngagements")
                     : t("correctiveActionsAssignedToYouAppearHere")}
-                action={canManageProgram ? <Button label={t("newCorrectiveAction")} variant="secondary" onClick={onRecordNonconformity} /> : undefined}>
+                action={canManageProgram ? (
+                  <Button data-create-action="true" data-command-id="create-corrective-action" label={t("newCorrectiveAction")}
+                    variant="secondary" onClick={onRecordNonconformity} />
+                ) : undefined}>
                 {t("noCorrectiveActionsRecorded")}
               </OcEmptyState>
             ) : null}

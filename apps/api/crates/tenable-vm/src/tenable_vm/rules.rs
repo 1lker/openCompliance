@@ -587,12 +587,6 @@ impl Receipt {
         Some((evaluated.receipt.scanned, evaluated.receipt.sla))
     }
 
-    /// Replays both rules under `settings` and returns their `(scanned, sla)` outcomes.
-    pub fn replay_with_settings(&self, settings: &RuleSettings) -> Option<(Outcome, Outcome)> {
-        let (scanned, sla) = self.replay_assessments_with_settings(settings)?;
-        Some((scanned.outcome, sla.outcome))
-    }
-
     /// Combined run-level outcome across both Tenable VM rules.
     pub fn overall_outcome(&self) -> Outcome {
         if self.scanned.outcome == Outcome::Failed || self.sla.outcome == Outcome::Failed {
@@ -1959,11 +1953,15 @@ fn error_observations(
     facts
 }
 
-fn asset_resource(id: &str) -> Option<FailingResource> {
+fn asset_resource(id: &str, name: &str) -> Option<FailingResource> {
     if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
         return None;
     }
-    Some(FailingResource::new(format!("asset/{id}"), id))
+    Some(FailingResource::named_or_id(
+        format!("asset/{id}"),
+        Some(name),
+        id,
+    ))
 }
 
 fn failed_scans(inputs: &Inputs, assessment: &ScannedAssessment) -> Option<Vec<FailingResource>> {
@@ -1994,7 +1992,7 @@ fn failed_scans(inputs: &Inputs, assessment: &ScannedAssessment) -> Option<Vec<F
         {
             continue;
         }
-        resources.push(asset_resource(&asset.id)?);
+        resources.push(asset_resource(&asset.id, &asset.display_name)?);
     }
     Some(resources)
 }
@@ -2009,7 +2007,9 @@ fn overdue_assets(assessment: &SlaAssessment) -> Option<Vec<FailingResource>> {
     let mut resources = Vec::new();
     for finding in &assessment.open_findings {
         match finding.status {
-            FindingStatus::PastDeadline => resources.push(asset_resource(&finding.asset_id)?),
+            FindingStatus::PastDeadline => {
+                resources.push(asset_resource(&finding.asset_id, &finding.asset_name)?)
+            }
             FindingStatus::MissingFirstFound | FindingStatus::DeadlineUnset => return None,
             FindingStatus::WithinDeadline
             | FindingStatus::Accepted

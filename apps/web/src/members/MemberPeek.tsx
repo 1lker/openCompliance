@@ -106,6 +106,7 @@ function MemberPeekBody({
   const isSelf = member.memberId === access.memberId;
   const canManage = Boolean(member.role && !member.exampleRoster);
   const name = memberLabel(member);
+  const state = memberState(member);
 
   const headerEndContent = canManage ? (
     <MoreMenu
@@ -175,7 +176,7 @@ function MemberPeekBody({
       <PeekBlock title={t("members.details")}>
         <Facts placement="peek">
           <MetadataListItem label={t("members.status")} icon={<Icon icon="oc:active" size="sm" color="secondary" />}>
-            <LifecycleText kind="member" state={memberState(member)} />
+            <LifecycleText kind="member" state={state} />
           </MetadataListItem>
           <MetadataListItem label={t("members.role")} icon={<Icon icon="oc:members" size="sm" color="secondary" />}>
             <Text>{member.role ? memberRoles[member.role] : t("members.none")}</Text>
@@ -198,11 +199,14 @@ function MemberPeekBody({
               <Text hasTabularNumbers><Trans ns="workspace-admin" i18nKey="members.expires" components={{ date: <CheckTimestamp value={member.codeExpiresAt} /> }} /></Text>
             </MetadataListItem>
           )}
-          <MetadataListItem label={t("members.lastSignIn")} icon={<Icon icon="oc:activityLog" size="sm" color="secondary" />}>
-            {member.lastSignedInAt
-              ? <Text hasTabularNumbers><CheckTimestamp value={member.lastSignedInAt} /></Text>
-              : <Text color="secondary">{t("members.notYet")}</Text>}
-          </MetadataListItem>
+          {/* The status already says that this member has not signed in yet. */}
+          {state !== "not_signed_in" && (
+            <MetadataListItem label={t("members.lastSignIn")} icon={<Icon icon="oc:activityLog" size="sm" color="secondary" />}>
+              {member.lastSignedInAt
+                ? <Text hasTabularNumbers><CheckTimestamp value={member.lastSignedInAt} /></Text>
+                : <Text color="secondary">{t("members.notYet")}</Text>}
+            </MetadataListItem>
+          )}
           {member.deactivatedAt && (
             <MetadataListItem label={t("members.deactivated")} icon={<Icon icon="oc:ended" size="sm" color="secondary" />}>
               <Text hasTabularNumbers><CheckTimestamp value={member.deactivatedAt} /></Text>

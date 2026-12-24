@@ -44,14 +44,14 @@ pub(super) const CATALOG: &[CatalogRule] = &[
     CatalogRule {
         rule: LEAVERS_REMOVED,
         resource_scope: "People recorded as leavers in the workspace HR roster compared against Render team workspace members.",
-        how_to_fix: "Remove departed team members from each Render workspace (Workspace Settings -> Team members -> Remove team member) or deprovision them automatically via SCIM 2.0 on Scale or Enterprise.",
+        how_to_fix: "Remove departed team members from each Render workspace (Workspace Settings -> Team members -> Remove team member) or deprovision them automatically via SCIM 2.0 on Scale or Enterprise. When a member that is not inactive has no email address, find out who it is and have the address added to their Render account, or remove the member if they have left, and run the check again.",
         versions: &[
             RuleVersion {
                 version: LEAVERS_REMOVED.version,
                 checks: "Compares leavers from the workspace's latest shared HR people roster against Render workspace members case-insensitively by work email, checking that every due leaver is absent or inactive.",
                 passes_when: "The Render member list and HR roster are complete, leaverGraceDays is set, at least one leaver was judged, and every due leaver is absent or inactive with no undecided leaver.",
                 fails_when: "Any leaver matches an active Render workspace member whose end date plus leaverGraceDays is strictly before the day of the run.",
-                insufficient_when: "The workspace is on the Hobby plan (including tea- Hobby workspaces) or is a personal single-user workspace (out of licence), the Render member list or HR roster is missing or incomplete, leaverGraceDays is unset, or any leaver is undecided (missing email/end date or ambiguous match).",
+                insufficient_when: "The workspace is on the Hobby plan (including tea- Hobby workspaces) or is a personal single-user workspace (out of licence), the Render member list or HR roster is missing or incomplete, leaverGraceDays is unset, or any leaver is undecided (missing email/end date, ambiguous match, or no match while a member that is not inactive has no email address).",
                 ..RuleVersion::BASE
             },
             RuleVersion {

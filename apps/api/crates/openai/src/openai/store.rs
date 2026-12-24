@@ -38,8 +38,8 @@ impl From<store::StoreError> for RunError {
 /// newest claim from the same connected session may record.
 #[derive(Clone, Debug)]
 pub struct Claim {
-    workspace: String,
-    fence: i64,
+    pub(crate) workspace: String,
+    pub(crate) fence: i64,
     pub(crate) inventory_fence: Option<DateTime<Utc>>,
 }
 

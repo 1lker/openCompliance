@@ -29,6 +29,7 @@ use super::{
     },
     source::SourceError,
 };
+use crate::address_ranges;
 use crate::connector_contract::{
     Outcome, RuleIdentity,
     catalog::{CatalogRule, RuleVersion},
@@ -194,7 +195,7 @@ pub const CATALOG_FW_NO_PUBLIC_ALL_PORTS: CatalogRule = CatalogRule {
     versions: &[
         RuleVersion {
             version: FW_NO_PUBLIC_ALL_PORTS.version,
-            checks: "Inspects every enabled ingress VPC firewall rule with allow entries. Flags rules that expose any protocol or port outside the allowed public protocol-ports parameter from a public source range (0.0.0.0/0 by default), or that allow all TCP ports (1-65535) or all UDP ports (1-65535) from any non-private IPv4 or IPv6 CIDR range. Also lists firewall policies; their rules are not judged yet. With a list of projects hierarchical policies are not looked for.",
+            checks: "Inspects every enabled ingress VPC firewall rule with allow entries. Flags rules that expose any protocol or port outside the allowed public protocol-ports parameter from a public source range (0.0.0.0/0 and ::/0 by default), or that allow all TCP ports (1-65535) or all UDP ports (1-65535) from any non-private IPv4 or IPv6 CIDR range. Also lists firewall policies; their rules are not judged yet. With a list of projects hierarchical policies are not looked for.",
             passes_when: "Every enabled, non-exempt ingress firewall rule stays within the allowed public protocols and ports for public source ranges and does not open all TCP or all UDP ports to any non-private CIDR range, and no firewall policy found is attached.",
             fails_when: "At least one enabled, non-exempt ingress firewall rule exposes disallowed protocols or ports to a public source range, or allows all TCP or all UDP ports from a non-private CIDR range.",
             insufficient_when: "The Compute Engine API is not enabled, the service account lacks compute.firewalls.list, Google limited requests, the firewall listing was incomplete, or, when no VPC rule fails, a firewall policy is attached or policies could not be listed (compute.firewallPolicies.list).",
@@ -276,21 +277,10 @@ pub const CATALOG_BQ_DATASET_NOT_PUBLIC: CatalogRule = CatalogRule {
         checks: "Lists all BigQuery datasets in the project (including hidden datasets with all=true), reads each dataset's access controls at accessPolicyVersion=3, and checks every access entry for allUsers or allAuthenticatedUsers in specialGroup or iamMember.",
         passes_when: "All BigQuery datasets and their access controls were read in full and none grants access to allUsers or allAuthenticatedUsers.",
         fails_when: "At least one BigQuery dataset grants access to allUsers or allAuthenticatedUsers via specialGroup or iamMember; each dataset and public access entry is listed.",
-        insufficient_when: "The BigQuery API is not enabled, the service account lacks bigquery.datasets.get (roles/bigquery.metadataViewer), Google limited requests, or a dataset listing or get request was incomplete.",
+        insufficient_when: "The BigQuery API is not enabled, the service account lacks bigquery.datasets.get (roles/bigquery.metadataViewer), Google limited requests, a dataset listing or get request was incomplete, or Google returned a dataset without its access list (bigquery.datasets.getIamPolicy can be required).",
         ..RuleVersion::BASE
     }],
 };
-
-pub const CRITICAL_TESTS_CATALOG: &[CatalogRule] = &[
-    CATALOG_AUDIT_LOGS_DATA_ACCESS,
-    CATALOG_IAM_SA_NO_ADMIN_ROLES,
-    CATALOG_FW_NO_PUBLIC_ALL_PORTS,
-    CATALOG_RUN_NO_PUBLIC_INVOKER,
-    CATALOG_FUNCTIONS_NO_PUBLIC_INVOKER,
-    CATALOG_SQL_AUTOMATED_BACKUPS,
-    CATALOG_KMS_KEY_NOT_PUBLIC,
-    CATALOG_BQ_DATASET_NOT_PUBLIC,
-];
 
 // =========================================================================
 // Shared evaluation helpers
@@ -1278,23 +1268,6 @@ fn ipv6_cidr_bounds(raw: &str) -> Option<(u128, u128)> {
     Some((start, end))
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum CanonicalRange {
-    Ipv4(u32, u32),
-    Ipv6(u128, u128),
-    Raw(String),
-}
-
-fn canonical_range(raw: &str) -> Option<CanonicalRange> {
-    if let Some((start, end)) = ipv4_cidr_bounds(raw) {
-        return Some(CanonicalRange::Ipv4(start, end));
-    }
-    if let Some((start, end)) = ipv6_cidr_bounds(raw) {
-        return Some(CanonicalRange::Ipv6(start, end));
-    }
-    normalize_token_lower(raw).map(CanonicalRange::Raw)
-}
-
 /// Returns `true` only when `raw` parses as an IPv4 or IPv6 CIDR whose entire address span
 /// (both start and end) lies within a single private/reserved block. Unparseable inputs return
 /// `false` (treated conservatively as non-private).
@@ -1504,11 +1477,6 @@ fn fw_no_public_all_ports(snapshot: &Snapshot, parameters: &Parameters) -> Evalu
 
     let unjudged = firewall_policy_limits(snapshot, &mut gaps, &mut facts);
 
-    let public_ranges: BTreeSet<CanonicalRange> = parameters
-        .public_source_ranges
-        .iter()
-        .filter_map(|range| canonical_range(range))
-        .collect();
     let allowed_specs = AllowedPublicSpecs::parse(&parameters.allowed_public_protocol_ports);
     let exempt_rules = normalize_list_lower(&parameters.exempt_firewall_rules);
     let mut resources = Resources::default();
@@ -1546,9 +1514,9 @@ fn fw_no_public_all_ports(snapshot: &Snapshot, parameters: &Parameters) -> Evalu
             continue;
         }
 
-        let has_public_range = source_ranges.iter().any(|range| {
-            canonical_range(range).is_some_and(|canon| public_ranges.contains(&canon))
-        });
+        let has_public_range =
+            !address_ranges::public_sources(&source_ranges, &parameters.public_source_ranges)
+                .is_empty();
         let has_non_private_range = source_ranges.iter().any(|range| !is_private_cidr(range));
 
         let cond_a = has_public_range
@@ -2745,8 +2713,24 @@ fn bq_dataset_not_public(snapshot: &Snapshot) -> Evaluation {
                 });
             }
             Some(Ok(body)) => {
+                // BigQuery gives every dataset default access entries, so an answer without the
+                // list does not show who can read the dataset.
+                // Reference: https://docs.cloud.google.com/bigquery/docs/dataset-access-control
+                let Some(access_entries) = body["access"].as_array() else {
+                    push_unique_gap(&mut gaps, SourceError::PermissionDenied);
+                    facts.push(Fact {
+                        key: format!("bq-dataset-access-{index}"),
+                        label: "BigQuery dataset access not shown",
+                        detail: format!(
+                            "Google returned BigQuery dataset {dataset_id} in project {} without its access list (it can require bigquery.datasets.getIamPolicy).",
+                            snapshot.project.id
+                        ),
+                        source: BIGQUERY_SOURCE,
+                    });
+                    continue;
+                };
                 let mut public_entries = Vec::new();
-                for access in body["access"].as_array().into_iter().flatten() {
+                for access in access_entries {
                     let role = access["role"]
                         .as_str()
                         .map(str::trim)

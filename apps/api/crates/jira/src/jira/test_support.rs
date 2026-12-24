@@ -1,10 +1,10 @@
 //! Synthetic Jira Cloud + Jira Service Management server and fixture builders for tests.
-//! Serves `GET /ex/jira/{cloudId}/rest/api/3/search/jql`, `/changelog`, `/remotelink`, and
+//! Serves `GET /ex/jira/{cloudId}/rest/api/3/search/jql`, `/project/search`, `/changelog`, `/remotelink`, and
 //! `GET /ex/jira/{cloudId}/rest/servicedeskapi/request/{key}/approval`. No test calls a live
 //! Atlassian API.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::PathBuf,
     sync::{Arc, Mutex},
 };
@@ -21,12 +21,7 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use url::Url;
 
-use super::rules::{
-    ACCESS_APPROVED_STATUSES, ACCESS_ISSUE_TYPES, ACCESS_LOOKBACK_DAYS, ACCESS_PARAMETERS,
-    ACCESS_PROJECT_KEYS, APPROVED_STATUSES, EMERGENCY_LABEL, GRANTED_STATUSES,
-    IMPLEMENTED_STATUSES, ISSUE_TYPES, LOOKBACK_DAYS, PARAMETERS, PROJECT_KEYS,
-    RETROSPECTIVE_APPROVAL_DAYS,
-};
+use super::rules::{IMPLEMENTED_STATUSES, ISSUE_TYPES, LOOKBACK_DAYS, PARAMETERS, PROJECT_KEYS};
 use crate::test_settings::{Settings, Value as SettingValue};
 
 /// Synthetic Atlassian Cloud ID, site URL, account email, and API token for fixtures.
@@ -166,58 +161,6 @@ pub fn settings_with(
     settings
 }
 
-/// Builds normalized [`Settings`] conforming to [`PARAMETERS`], including optional
-/// `approved_statuses`.
-pub fn settings_with_approved(
-    project_keys: Option<Vec<&str>>,
-    issue_types: Option<Vec<&str>>,
-    approved_statuses: Option<Vec<&str>>,
-    implemented_statuses: Option<Vec<&str>>,
-    lookback_days: Option<u16>,
-) -> Settings {
-    let mut settings = settings_with(
-        project_keys,
-        issue_types,
-        implemented_statuses,
-        lookback_days,
-    );
-    if let Some(statuses) = approved_statuses {
-        let names = statuses.into_iter().map(str::to_owned).collect();
-        settings = settings.with_for(
-            PARAMETERS.parameters,
-            APPROVED_STATUSES.key,
-            SettingValue::Names { names },
-        );
-    }
-    settings
-}
-
-/// Applies optional `emergency_label` and `retrospective_approval_days` settings on top of
-/// `settings`, normalized against [`PARAMETERS`].
-pub fn with_emergency_settings(
-    mut settings: Settings,
-    emergency_label: Option<&str>,
-    retrospective_approval_days: Option<u16>,
-) -> Settings {
-    if let Some(label) = emergency_label {
-        settings = settings.with_for(
-            PARAMETERS.parameters,
-            EMERGENCY_LABEL.key,
-            SettingValue::Label {
-                label: label.to_owned(),
-            },
-        );
-    }
-    if let Some(days) = retrospective_approval_days {
-        settings = settings.with_for(
-            PARAMETERS.parameters,
-            RETROSPECTIVE_APPROVAL_DAYS.key,
-            SettingValue::Days { days },
-        );
-    }
-    settings
-}
-
 /// Default valid fixture settings (`CHG`, `Change` / `Access Request`, `Done` / `Implemented`,
 /// 30-day audit period).
 pub fn default_settings() -> Settings {
@@ -225,86 +168,6 @@ pub fn default_settings() -> Settings {
         Some(vec!["CHG"]),
         Some(vec!["Change", "Access Request"]),
         Some(vec!["Done", "Implemented"]),
-        Some(30),
-    )
-}
-
-/// Builds a [`Settings`] with all Jira access-request parameters unset.
-pub fn unset_access_settings() -> Settings {
-    Settings::defaults(ACCESS_PARAMETERS.parameters)
-}
-
-/// Builds normalized [`Settings`] conforming to [`ACCESS_PARAMETERS`].
-pub fn access_settings_with(
-    project_keys: Option<Vec<&str>>,
-    issue_types: Option<Vec<&str>>,
-    granted_statuses: Option<Vec<&str>>,
-    lookback_days: Option<u16>,
-) -> Settings {
-    let mut settings = unset_access_settings();
-    if let Some(keys) = project_keys {
-        let names = keys.into_iter().map(str::to_owned).collect();
-        settings = settings.with_for(
-            ACCESS_PARAMETERS.parameters,
-            ACCESS_PROJECT_KEYS.key,
-            SettingValue::Names { names },
-        );
-    }
-    if let Some(types) = issue_types {
-        let names = types.into_iter().map(str::to_owned).collect();
-        settings = settings.with_for(
-            ACCESS_PARAMETERS.parameters,
-            ACCESS_ISSUE_TYPES.key,
-            SettingValue::Names { names },
-        );
-    }
-    if let Some(statuses) = granted_statuses {
-        let names = statuses.into_iter().map(str::to_owned).collect();
-        settings = settings.with_for(
-            ACCESS_PARAMETERS.parameters,
-            GRANTED_STATUSES.key,
-            SettingValue::Names { names },
-        );
-    }
-    if let Some(days) = lookback_days {
-        settings = settings.with_for(
-            ACCESS_PARAMETERS.parameters,
-            ACCESS_LOOKBACK_DAYS.key,
-            SettingValue::Days { days },
-        );
-    }
-    settings
-}
-
-/// Builds normalized [`Settings`] conforming to [`ACCESS_PARAMETERS`], including optional
-/// `approved_statuses`.
-pub fn access_settings_with_approved(
-    project_keys: Option<Vec<&str>>,
-    issue_types: Option<Vec<&str>>,
-    approved_statuses: Option<Vec<&str>>,
-    granted_statuses: Option<Vec<&str>>,
-    lookback_days: Option<u16>,
-) -> Settings {
-    let mut settings =
-        access_settings_with(project_keys, issue_types, granted_statuses, lookback_days);
-    if let Some(statuses) = approved_statuses {
-        let names = statuses.into_iter().map(str::to_owned).collect();
-        settings = settings.with_for(
-            ACCESS_PARAMETERS.parameters,
-            ACCESS_APPROVED_STATUSES.key,
-            SettingValue::Names { names },
-        );
-    }
-    settings
-}
-
-/// Default valid Jira access-request fixture settings (`IT`, `Access Request`, `Access Granted`,
-/// 30-day audit period).
-pub fn default_access_settings() -> Settings {
-    access_settings_with(
-        Some(vec!["IT"]),
-        Some(vec!["Access Request"]),
-        Some(vec!["Access Granted"]),
         Some(30),
     )
 }
@@ -382,14 +245,6 @@ pub fn issue_json_with_project_type(
             "updated": atlassian_ts(updated),
         }
     })
-}
-
-/// Attaches `fields.labels` to a fixture issue JSON object.
-pub fn with_issue_labels(mut issue: Value, labels: Vec<&str>) -> Value {
-    if let Some(fields) = issue.get_mut("fields").and_then(Value::as_object_mut) {
-        fields.insert("labels".to_owned(), json!(labels));
-    }
-    issue
 }
 
 pub fn search_page(
@@ -506,6 +361,7 @@ pub fn remotelink_entry(url: &str, title: &str) -> Value {
 struct Inner {
     expected_auth: Option<String>,
     refuse_auth: bool,
+    hidden_projects: HashSet<String>,
     search_pages: HashMap<String, Vec<Page>>,
     changelogs: HashMap<(String, usize), Vec<Page>>,
     approvals: HashMap<(String, usize), Vec<Page>>,
@@ -547,14 +403,18 @@ impl FakeJira {
         self.inner.lock().unwrap().expected_auth = Some(format!("Basic {encoded}"));
     }
 
-    /// Expects OAuth 2.0 Bearer Auth (`Bearer <token>`).
-    pub fn expect_bearer_auth(&self, token: &str) {
-        self.inner.lock().unwrap().expected_auth = Some(format!("Bearer {token}"));
-    }
-
     /// Forces HTTP 401 Unauthorized on every request.
     pub fn refuse_auth(&self) {
         self.inner.lock().unwrap().refuse_auth = true;
+    }
+
+    /// Leaves a project out of the listing, as Jira does without the Browse projects permission.
+    pub fn hide_project(&self, key: &str) {
+        self.inner
+            .lock()
+            .unwrap()
+            .hidden_projects
+            .insert(key.to_owned());
     }
 
     /// Scripts responses for `GET /rest/api/3/search/jql` keyed by `nextPageToken` (`""` for page 1).
@@ -764,238 +624,6 @@ impl FakeJira {
         self.set_remote_links("CHG-103", vec![Page::ok(json!([]))]);
     }
 
-    /// Fixture for a Jira Software (`projectTypeKey: "software"`) ticket approved via workflow
-    /// status transition without calling JSM `/approval`.
-    pub fn serve_software_approved(&self, as_of: DateTime<Utc>) {
-        let created = as_of - Duration::hours(6);
-        let approved_at = as_of - Duration::hours(4);
-        let implemented_at = as_of - Duration::hours(2);
-        self.set_search(
-            "",
-            vec![Page::ok(search_page(
-                vec![issue_json_with_project_type(
-                    "20001",
-                    "ENG-101",
-                    "ENG",
-                    Some("software"),
-                    "Change",
-                    "Roll out rate limiter config",
-                    "Done",
-                    Some(user_json(REQUESTER_ID, "Alice Chen")),
-                    Some(user_json(REQUESTER_ID, "Alice Chen")),
-                    created,
-                    implemented_at,
-                )],
-                Some(true),
-                None,
-            ))],
-        );
-        self.set_changelog(
-            "ENG-101",
-            0,
-            vec![Page::ok(changelog_page(
-                vec![
-                    status_change_entry(
-                        approved_at,
-                        "In Review",
-                        "Approved",
-                        Some(user_json(APPROVER_ID, "Priya Shah")),
-                    ),
-                    status_change_entry(
-                        implemented_at,
-                        "Approved",
-                        "Done",
-                        Some(user_json(REQUESTER_ID, "Alice Chen")),
-                    ),
-                ],
-                0,
-                2,
-                Some(true),
-            ))],
-        );
-        self.set_remote_links(
-            "ENG-101",
-            vec![Page::ok(json!([remotelink_entry(
-                "https://github.com/northwind/api/pull/91",
-                "PR #91: Rate limiter config"
-            )]))],
-        );
-    }
-
-    /// Fixture: one pre-implementation approved ticket (`CHG-101`) plus one labeled emergency JSM
-    /// ticket (`CHG-104`) independently approved two hours after implementation.
-    pub fn serve_emergency_retrospective_approved(&self, as_of: DateTime<Utc>) {
-        let created = as_of - Duration::hours(8);
-        let pre_approved_at = as_of - Duration::hours(6);
-        let pre_implemented_at = as_of - Duration::hours(5);
-        let emg_implemented_at = as_of - Duration::hours(4);
-        let emg_approved_at = as_of - Duration::hours(2);
-        self.set_search(
-            "",
-            vec![Page::ok(search_page(
-                vec![
-                    issue_json(
-                        "10001",
-                        "CHG-101",
-                        "CHG",
-                        "Change",
-                        "Rotate production TLS certificate",
-                        "Implemented",
-                        Some(user_json(REQUESTER_ID, "Alice Chen")),
-                        Some(user_json(REQUESTER_ID, "Alice Chen")),
-                        created,
-                        pre_implemented_at,
-                    ),
-                    with_issue_labels(
-                        issue_json(
-                            "10004",
-                            "CHG-104",
-                            "CHG",
-                            "Change",
-                            "Emergency failover hotfix",
-                            "Implemented",
-                            Some(user_json(REQUESTER_ID, "Alice Chen")),
-                            Some(user_json(REQUESTER_ID, "Alice Chen")),
-                            created,
-                            emg_approved_at,
-                        ),
-                        vec!["Emergency", "prod"],
-                    ),
-                ],
-                Some(true),
-                None,
-            ))],
-        );
-        self.set_changelog(
-            "CHG-101",
-            0,
-            vec![Page::ok(changelog_page(
-                vec![status_change_entry(
-                    pre_implemented_at,
-                    "Approved",
-                    "Implemented",
-                    Some(user_json(REQUESTER_ID, "Alice Chen")),
-                )],
-                0,
-                1,
-                Some(true),
-            ))],
-        );
-        self.set_approvals(
-            "CHG-101",
-            0,
-            vec![Page::ok(approval_page(
-                vec![approval_entry(
-                    "apr-1",
-                    "CAB approval",
-                    "approved",
-                    Some(created),
-                    Some(pre_approved_at),
-                    vec![approver_entry(APPROVER_ID, "Priya Shah", "approved")],
-                )],
-                0,
-                1,
-                Some(true),
-            ))],
-        );
-        self.set_remote_links("CHG-101", vec![Page::ok(json!([]))]);
-        self.set_changelog(
-            "CHG-104",
-            0,
-            vec![Page::ok(changelog_page(
-                vec![status_change_entry(
-                    emg_implemented_at,
-                    "In Progress",
-                    "Implemented",
-                    Some(user_json(REQUESTER_ID, "Alice Chen")),
-                )],
-                0,
-                1,
-                Some(true),
-            ))],
-        );
-        self.set_approvals(
-            "CHG-104",
-            0,
-            vec![Page::ok(approval_page(
-                vec![approval_entry(
-                    "apr-104",
-                    "Emergency CAB review",
-                    "approved",
-                    Some(emg_implemented_at),
-                    Some(emg_approved_at),
-                    vec![approver_entry(APPROVER_ID, "Priya Shah", "approved")],
-                )],
-                0,
-                1,
-                Some(true),
-            ))],
-        );
-        self.set_remote_links("CHG-104", vec![Page::ok(json!([]))]);
-    }
-
-    /// Fixture: one labeled emergency JSM ticket (`CHG-105`) implemented two hours ago with its
-    /// approval gate still pending.
-    pub fn serve_emergency_pending(&self, as_of: DateTime<Utc>) {
-        let created = as_of - Duration::hours(4);
-        let implemented_at = as_of - Duration::hours(2);
-        self.set_search(
-            "",
-            vec![Page::ok(search_page(
-                vec![with_issue_labels(
-                    issue_json(
-                        "10005",
-                        "CHG-105",
-                        "CHG",
-                        "Change",
-                        "Emergency DNS mitigation",
-                        "Implemented",
-                        Some(user_json(REQUESTER_ID, "Alice Chen")),
-                        Some(user_json(REQUESTER_ID, "Alice Chen")),
-                        created,
-                        implemented_at,
-                    ),
-                    vec!["emergency"],
-                )],
-                Some(true),
-                None,
-            ))],
-        );
-        self.set_changelog(
-            "CHG-105",
-            0,
-            vec![Page::ok(changelog_page(
-                vec![status_change_entry(
-                    implemented_at,
-                    "In Progress",
-                    "Implemented",
-                    Some(user_json(REQUESTER_ID, "Alice Chen")),
-                )],
-                0,
-                1,
-                Some(true),
-            ))],
-        );
-        self.set_approvals(
-            "CHG-105",
-            0,
-            vec![Page::ok(approval_page(
-                vec![approval_entry(
-                    "apr-105",
-                    "Emergency CAB review",
-                    "pending",
-                    Some(implemented_at),
-                    None,
-                    vec![approver_entry(APPROVER_ID, "Priya Shah", "pending")],
-                )],
-                0,
-                1,
-                Some(true),
-            ))],
-        );
-        self.set_remote_links("CHG-105", vec![Page::ok(json!([]))]);
-    }
-
     /// Fixture A1-insufficient: unreadable ticket listing (HTTP 503).
     pub fn serve_unreadable_listing(&self) {
         self.set_search("", vec![Page::status(StatusCode::SERVICE_UNAVAILABLE)]);
@@ -1068,8 +696,29 @@ async fn handle(
             .into_owned()
             .collect();
 
+    if rest == "/rest/api/3/project/search" {
+        let projects: Vec<Value> =
+            url::form_urlencoded::parse(uri.query().unwrap_or("").as_bytes())
+                .filter(|(name, key)| name == "keys" && !inner.hidden_projects.contains(&**key))
+                .map(|(_, key)| json!({ "key": key }))
+                .collect();
+        if projects.is_empty() {
+            return Page::status(StatusCode::NOT_FOUND).into_response();
+        }
+        return Page::ok(json!({ "isLast": true, "values": projects })).into_response();
+    }
+
     if rest == "/rest/api/3/search/jql" {
         inner.search_queries.push(query.clone());
+        // Jira refuses a search that names a project the account cannot browse.
+        let jql = query.get("jql").map(String::as_str).unwrap_or_default();
+        if inner
+            .hidden_projects
+            .iter()
+            .any(|key| jql.to_ascii_uppercase().contains(&key.to_ascii_uppercase()))
+        {
+            return Page::status(StatusCode::BAD_REQUEST).into_response();
+        }
         let token = query.get("nextPageToken").cloned().unwrap_or_default();
         let hit_key = format!("search:{token}");
         let hit = {

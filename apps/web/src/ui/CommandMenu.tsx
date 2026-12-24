@@ -63,7 +63,7 @@ const CREATE_BESIDE_RECORDS = 5;
 type CommandItem = SearchableItem<{ group: string; icon?: CommandIcon; hint?: string; current?: boolean; isDestructive?: boolean; keywords: readonly string[] }>;
 
 /** Lower case without accents, so `erisim` finds `Erişim` and `İ` matches `i` in every language. */
-function fold(text: string): string {
+export function fold(text: string): string {
   return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("ı", "i");
 }
 

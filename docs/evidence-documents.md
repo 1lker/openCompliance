@@ -21,13 +21,15 @@ The declared media type alone never decides what is stored. The file name must e
 
 ## Access
 
-Operators of the workspace upload, read, and download documents. Reviewers, testers, and participants receive `403` on a document in their workspace, and each refused attempt is recorded in Activity. A document of another workspace answers exactly like a missing one (`404`). Reviewer access through an audit engagement's selection is not available yet. Uploads, downloads, and refused attempts appear in Activity.
+Operators of the workspace upload, read, and download documents. Reviewers, testers, and participants receive `403` in the document library, and each refused attempt is recorded in Activity. A reviewer opens the document versions shared with their audit engagement from the engagement, during its access window. A document of another workspace answers exactly like a missing one (`404`). Uploads, downloads, and refused attempts appear in Activity.
 
 Downloads are always served as attachments with `X-Content-Type-Options: nosniff` and a sandboxing `Content-Security-Policy`, so a browser never renders or runs a stored file inline.
 
 Each document has a page of its own (`/evidence?section=document&document=<id>`), opened with "Open full record" in the side panel. It lists every control and evidence item the document is evidence for, with the state of each today, judged as the control itself judges it. A document accepted through an evidence request counts; one that waits for review does not yet. The list comes from `GET /api/documents/{id}/uses`, which passes the same access check as the document.
 
 The document panel, the document's page and the full-screen view preview a stored file inside the app (PDF, PNG, JPEG, TXT, CSV, xlsx, docx, pptx). The preview reads the same download route, so each read passes the same access check, and draws the file itself: PDF pages on a canvas through PDF.js (scripts inside PDFs never run), pictures from a `blob:` address, and spreadsheet, Word and PowerPoint content as plain text. A stored file never becomes a page or a frame of the app's origin. The panel and the page read the file once the reader has stayed on a document for 400 ms, and that read is recorded in Activity as `document_viewed`, under Viewed and All, not among the changes shown first. A saved copy appears as `document_downloaded`. The entry records what the app asked for (`purpose=preview` on the route), so it tells the two uses of the app apart; a person who can preview a file can also save it.
+
+The PDF preview uses PDF.js's build for older browsers. The oldest versions tried are Chromium 120 (the base of Chrome and Edge) and Firefox 134; Safari itself has not been tried. Where a PDF does not open, **Download** still saves the file.
 
 ## Training material files
 

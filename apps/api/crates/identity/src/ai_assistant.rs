@@ -254,7 +254,11 @@ pub async fn set(
         )
         .bind(&actor.workspace_id)
         .bind(&actor.member_id)
-        .bind("ai_assistant_access_changed")
+        .bind(if input.enabled {
+            "ai_assistant_access_on"
+        } else {
+            "ai_assistant_access_off"
+        })
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;

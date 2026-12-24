@@ -32,7 +32,7 @@ fn open(filter: &str) -> String {
         "SELECT task.id::text AS id,NULL::text AS parent_id,NULL::int AS revision,
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,
                 task.title AS title,NULL::text AS detail,
-                task.due_on AS due_on,NULL::date AS waiting_since,
+                task.due_on AS due_on,NULL::timestamptz AS waiting_since,
                 task.owner_member_id AS owner_member_id,
                 ({owned}) AS owner_active,
                 FALSE AS can_move_due_date

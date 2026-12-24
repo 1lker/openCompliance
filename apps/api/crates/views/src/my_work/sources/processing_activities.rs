@@ -25,7 +25,7 @@ fn query(extra: &str) -> String {
                 r.name AS title, NULL::text AS detail,
                 (COALESCE(r.last_reviewed_on, (a.created_at AT TIME ZONE 'UTC')::date)
                     + r.review_interval_days) AS due_on,
-                NULL::date AS waiting_since,
+                NULL::timestamptz AS waiting_since,
                 r.owner_member_id AS owner_member_id,
                 ({active}) AS owner_active,
                 FALSE AS can_move_due_date

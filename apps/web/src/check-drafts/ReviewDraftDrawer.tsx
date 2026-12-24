@@ -7,6 +7,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { CitationWarning, DraftSources } from "./DraftSources";
 import type { CheckDraft, DraftDecision } from "./transport";
 import type { DraftFailure } from "./useCheckDraft";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 const FAILURE_TEXT: Record<DraftFailure, string> = {
   unavailable: "drafts.saveFailed",
@@ -42,16 +43,16 @@ export function ReviewDraftDrawer({
   const changed = trimmed !== draft.text;
   const cited = draft.citationState === "cited";
   const working = busy !== null;
-  const missing = !trimmed ? t("drafts.required") : !cited ? t("drafts.citationNeeded") : "";
   const close = () => {
     if (!working) onClose();
   };
 
+  const { showMissing, missingStatus } = useMissingInput(trimmed ? null : ["request", t("drafts.required")], isOpen);
   return (
     <FormDrawer isOpen={isOpen} title={t("drafts.reviewTitle")} size="wide"
       onClose={close} onSubmit={() => onDecide("approve", changed ? trimmed : undefined)} submitLabel={t("drafts.approve")}
       isSubmitting={busy === "approve"} isSecondarySubmitting={busy === "edit" || busy === "dismiss"}
-      isDirty={text !== draft.text} isSubmitDisabled={working} disabledReason={missing || undefined}
+      isDirty={text !== draft.text} isSubmitDisabled={working} onMissing={showMissing} disabledReason={trimmed && !cited ? t("drafts.citationNeeded") : undefined}
       error={failure ? t(FAILURE_TEXT[failure]) : undefined}
       secondaryActions={(
         <>
@@ -62,7 +63,7 @@ export function ReviewDraftDrawer({
         </>
       )}>
       <FormSection title={t("drafts.requestTitle")} description={t("drafts.reviewNote")}>
-        <TextArea label={t("drafts.request")} value={text} onChange={setText} rows={6} isDisabled={working}
+        <TextArea label={t("drafts.request")} status={missingStatus("request")} value={text} onChange={setText} rows={6} isDisabled={working}
           labelTooltip={t("drafts.requestHint")} />
         <CitationWarning draft={draft} />
         <DraftSources draft={draft} />

@@ -808,7 +808,7 @@ pub const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Restrict inbound SSH (22) and RDP (3389) rules on Cloud Firewalls to corporate/VPN CIDRs, bastion Droplets, or tags, and remove 0.0.0.0/0 and ::/0.",
         versions: &[RuleVersion {
             version: FIREWALL_NO_OPEN_ADMIN_PORTS.version,
-            checks: "Reads GET /v2/firewalls (only firewall:read needed) and checks inbound TCP allow rules covering port 22, port 3389, or all ports ('0') from 0.0.0.0/0 or ::/0.",
+            checks: "Reads GET /v2/firewalls (only firewall:read needed) and checks inbound TCP allow rules covering port 22, port 3389, or all ports ('0') from 0.0.0.0/0 or ::/0, whatever the status of the firewall.",
             passes_when: "No in-scope Cloud Firewall permits inbound TCP 22, 3389, or all ports from 0.0.0.0/0 or ::/0.",
             fails_when: "At least one in-scope Cloud Firewall allows inbound TCP 22, 3389, or all ports from 0.0.0.0/0 or ::/0.",
             insufficient_when: "The token lacks firewall:read, GET /v2/firewalls failed or did not complete pagination, or the team has no active Cloud Firewall while a public Droplet runs or the Droplets cannot be read.",
@@ -821,7 +821,7 @@ pub const CATALOG: &[CatalogRule] = &[
         how_to_fix: "Restrict inbound rules on database and internal service ports to specific VPC peers, Droplets, tags, or narrow CIDRs instead of 0.0.0.0/0 or ::/0.",
         versions: &[RuleVersion {
             version: FIREWALL_NO_OPEN_SENSITIVE_PORTS.version,
-            checks: "Reads GET /v2/firewalls and checks inbound allow rules exposing any port in sensitivePorts or all ports ('0') to 0.0.0.0/0 or ::/0.",
+            checks: "Reads GET /v2/firewalls and checks inbound allow rules exposing any port in sensitivePorts or all ports ('0') to 0.0.0.0/0 or ::/0, whatever the status of the firewall.",
             passes_when: "No in-scope Cloud Firewall permits inbound traffic on any configured sensitive port or all ports from 0.0.0.0/0 or ::/0.",
             fails_when: "At least one in-scope Cloud Firewall permits inbound traffic on a configured sensitive port or all ports from 0.0.0.0/0 or ::/0.",
             insufficient_when: "sensitivePorts is unset or empty, the token lacks firewall:read, GET /v2/firewalls did not complete pagination, or the team has no active Cloud Firewall while a public Droplet runs or the Droplets cannot be read.",
@@ -861,9 +861,9 @@ pub const CATALOG: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: LB_HTTPS_AND_REDIRECT.version,
             checks: "Lists Load Balancers via GET /v2/load_balancers and verifies external REGIONAL/GLOBAL Load Balancers serve TLS and enable redirect_http_to_https when HTTP is exposed.",
-            passes_when: "Every non-exempt external REGIONAL/GLOBAL Load Balancer serves HTTPS/HTTP2/HTTP3 (with certificate_id or tls_passthrough) and sets redirect_http_to_https: true whenever an HTTP rule exists.",
-            fails_when: "An in-scope external Load Balancer listens on HTTP with redirect_http_to_https false, or lacks any HTTPS/TLS listener.",
-            insufficient_when: "The token lacks load_balancer:read or companion scopes, or GET /v2/load_balancers did not complete pagination.",
+            passes_when: "Every non-exempt external REGIONAL/GLOBAL Load Balancer serves HTTPS/HTTP2/HTTP3 (with certificate_id or tls_passthrough) and sets redirect_http_to_https: true whenever an HTTP rule exists. A Load Balancer that only forwards TCP or UDP is listed and not judged.",
+            fails_when: "An in-scope external Load Balancer listens on HTTP with redirect_http_to_https false, or has an HTTP-family listener but no working HTTPS/TLS one.",
+            insufficient_when: "The token lacks load_balancer:read or companion scopes, GET /v2/load_balancers did not complete pagination, or a Load Balancer lists no forwarding rule or forwards port 80 as TCP and not port 443.",
             ..RuleVersion::BASE
         }],
     },

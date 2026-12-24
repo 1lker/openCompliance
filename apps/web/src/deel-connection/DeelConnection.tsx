@@ -19,7 +19,7 @@ import { lacksViewCapability } from "../workspace-session/capabilities";
 import HrRosterRegion, { type PeriodFailure } from "../hr-roster/HrRosterRegion";
 import DeelAccessRegion from "./DeelAccessRegion";
 import DeelNotice, { type DataFailure } from "./DeelNotice";
-import { deelConnectionKeys, deelConnectionQuery, deelTestsQuery } from "./queries";
+import { deelConnectionKeys, deelConnectionQuery, deelTestsQuery, isCatalogForbidden } from "./queries";
 import {
   loadDeelJoinersAndLeavers,
   ROSTER_COMPLETE_RULE_ID,
@@ -212,14 +212,14 @@ export default function DeelConnection({ access }: {
   const testsQuery = useQuery(deelTestsQuery(access, configured));
   const catalogState: CatalogLoadState = !canReadCatalog
     ? "forbidden"
-    : testsQuery.data?.status === "forbidden"
+    : isCatalogForbidden(testsQuery.error)
       ? "forbidden"
-      : testsQuery.data?.status === "ready"
+      : testsQuery.data
         ? "ready"
         : testsQuery.isError && !testsQuery.isFetching
           ? "error"
           : "loading";
-  const catalogEntries = testsQuery.data?.status === "ready" ? testsQuery.data.entries : undefined;
+  const catalogEntries = testsQuery.data?.entries;
 
   const isRunning = query.data?.running ?? false;
   const wasRunning = useRef(false);

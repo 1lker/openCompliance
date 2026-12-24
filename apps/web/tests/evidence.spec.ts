@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Check, Overview } from "../src/api";
 import { routeChecks } from "./support/checkRoutes";
 
-const overviewPath = "**/api/overview";
+const overviewPath = "**/api/overview*";
 const evidencePath = "/evidence";
 
 test.beforeEach(async ({ page }) => {
@@ -140,9 +140,8 @@ test("shows real check totals and links directly to recent evidence", async ({ p
   await recent.click();
   await expect(page).toHaveURL((url) => url.pathname === evidencePath
     && url.searchParams.get("check") === incompleteCheck.id);
-  const details = page.getByRole("article", { name: incompleteCheck.title, exact: true });
-  await expect(details).toBeVisible();
-  await expect(details).toContainText(incompleteCheck.observations[0].source);
+  await expect(page.getByRole("heading", { name: incompleteCheck.title, exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Observations", exact: true })).toContainText(incompleteCheck.observations[0].source);
 
   await page.goto("/");
   await page.getByRole("region", { name: "Check results", exact: true })
@@ -159,7 +158,7 @@ test("shows real check totals and links directly to recent evidence", async ({ p
 
   await page.goto("/?view=evidence&check=missing");
   await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
-  await expect(page.getByRole("article")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Observations", exact: true })).toHaveCount(0);
   await page.getByRole("link", { name: "Back to checks", exact: true }).click();
   await expect(page).toHaveURL(/\/evidence$/);
   await expect(page.getByRole("region", { name: "Checks", exact: true })).toBeVisible();
@@ -180,9 +179,9 @@ test("reads demo evidence from the running server", async ({ page, baseURL }) =>
   await expect(checks.getByRole("link")).toHaveCount(3);
   const incomplete = checks.getByRole("table", { name: "Insufficient evidence", exact: true });
   await incomplete.getByRole("link").click();
-  const details = page.getByRole("article", { name: "Change approval #532", exact: true });
-  await expect(details.getByText("Insufficient evidence", { exact: true })).toBeVisible();
-  await expect(details.getByRole("heading", { name: "Observations", exact: true })).toBeVisible();
-  await expect(details.getByText("Pull request merged", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Change approval #532", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByText("Insufficient evidence", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Observations", exact: true })).toBeVisible();
+  await expect(page.getByText("Pull request merged", { exact: true })).toBeVisible();
   expect([...offOrigin]).toEqual([]);
 });

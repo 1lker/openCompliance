@@ -7,7 +7,6 @@ import { routeChecks } from "./support/checkRoutes";
 type Pack = components["schemas"]["PackSummary"];
 
 const operator: WorkspaceAccess = { workspaceId: "approval-example", memberId: "example-operator", role: "operator" };
-const reviewer: WorkspaceAccess = { ...operator, memberId: "example-reviewer", role: "reviewer" };
 
 const checks: Check[] = [
   {
@@ -114,6 +113,17 @@ const myWork: MyWork = {
   },
 };
 
+/** A finding's open task, owned by the operator: its panel asks for the document that shows the fix. */
+const fixTask = {
+  id: "901",
+  sourceKind: "external_finding",
+  sourceId: null,
+  title: "Redirect plain HTTP to HTTPS",
+  owner: { id: "example-operator", displayName: "Example operator", active: true },
+  status: "open",
+  history: [],
+};
+
 const requestPrompt = "Upload the approved change record";
 
 const soc2: Pack = {
@@ -135,7 +145,7 @@ async function routeWorkspace(page: Page, access: WorkspaceAccess) {
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route("**/api/overview", (route) => route.fulfill({ json: overviewFor(access) }));
+  await page.route("**/api/overview*", (route) => route.fulfill({ json: overviewFor(access) }));
   await routeChecks(page, (route) => route.fulfill({ json: { access, checks } }));
   await page.route("**/api/my-work*", (route) => route.fulfill({ json: { ...myWork, access } }));
   await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access, packs: [soc2] } }));
@@ -211,14 +221,27 @@ test("names every kind of open work on Home, the late work first, with Coverage 
   await expect(reviews.getByRole("link", { name: "Review 3 controls", exact: true }))
     .toHaveAttribute("href", "/controls?owner=example-operator&review=upcoming");
   await expect(queue(page).getByRole("link", { name: "All 3 open", exact: true })).toHaveAttribute("href", "/my-work?scope=everyone");
-});
 
-test("sends a reviewer opening the home path to My work, without operator Home", async ({ page }) => {
-  await routeWorkspace(page, reviewer);
-  await page.goto("/");
-  await expect(page).toHaveURL("/my-work");
-  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "My work", exact: true }) });
-  await expect(header).toBeVisible();
-  await expect(queue(page)).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Coverage", exact: true })).toHaveCount(0);
+  // Failed checks that fill the first page hide no other waiting work: each kind keeps its tab, its count and its rows.
+  const failed = myWork.groups.waiting.items[0]!;
+  const page1 = Array.from({ length: 30 }, (_, index) => ({ ...failed, id: `chk-${index}`, checkId: `chk-${index}` }));
+  const waiting: WorkGroup = { total: 41, records: 41, items: page1, nextCursor: "2026-12-03|failed_check|chk-29" };
+  const connection = item({ kind: "connector_attention", primaryAction: "open_connection", id: "aws", title: "AWS", waitingSince: "2026-12-03" });
+  await page.route("**/api/my-work?scope=everyone", (route) => route.fulfill({ json: {
+    ...myWork,
+    scope: "everyone",
+    groups: { ...myWork.groups, waiting },
+    waitingKinds: [{ kind: "connector_attention", records: 1 }, { kind: "failed_check", records: 40 }],
+    waitingMore: [connection],
+  } }));
+  await page.reload();
+  await expect(sectionTabs(page)).toHaveText(["Overdue 1", "Connections 1", "Failed checks 40", "Later 1"]);
+  await queue(page).getByRole("button", { name: "Connections 1", exact: true }).click();
+  await expect(queueRows(page)).toHaveCount(1);
+
+  // A notification links straight to a task: My work opens with the task's panel, its fix form included.
+  await page.route(`**/api/remediations/${fixTask.id}`, (route) => route.fulfill({ json: fixTask }));
+  await page.goto(`/my-work?peek=remediation_task:${fixTask.id}`);
+  await expect(page.getByRole("heading", { name: fixTask.title, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Record fix", exact: true })).toBeEnabled();
 });

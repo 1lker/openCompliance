@@ -21,9 +21,11 @@ import {
   type SyntheticEvent,
 } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import { UNSAVED_MANAGED_ATTR, useTrackUnsavedChanges } from "../../shared/unsavedChanges";
 import { clearToasts } from "../feedback";
 import "../ui.css";
+import { harvestFormErrors } from "../forms/FormErrorSummary";
 import { useFocusableScrollRegion } from "../useFocusableScrollRegion";
 import { useDialogDirtyDetection } from "./dialogDirty";
 import {
@@ -35,7 +37,10 @@ import {
 } from "./OverlayPresence";
 import { OverlayFooterActions } from "./OverlayFooterActions";
 import { useDialogExitTransition } from "./useDialogExitTransition";
+import { SessionLock } from "./SessionLock";
 import { useDiscardOnClose } from "./useDiscardOnClose";
+import { useHoldBack } from "./useHoldBack";
+import { useRefusedSave } from "./useRefusedSave";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 import { useScrollEdges } from "./useScrollEdges";
 
@@ -132,7 +137,10 @@ export type FormDialogProps = {
   cancelLabel?: string;
   isSubmitting?: boolean;
   isSubmitDisabled?: boolean;
+  /** Why nothing can be saved now, when no field can fix it. */
   disabledReason?: string;
+  /** Set while a field still needs input: the submit button stays on, and pressing it calls this instead of `onSubmit`. */
+  onMissing?: () => void;
   error?: string;
   /**
    * Optional explicit dirty state (same name and meaning as `FormDrawer`'s `isDirty`).
@@ -172,6 +180,7 @@ export function FormDialog({
   isSubmitting = false,
   isSubmitDisabled = false,
   disabledReason,
+  onMissing,
   error,
   isDirty,
   autoFocusCancel = false,
@@ -183,6 +192,7 @@ export function FormDialog({
   returnFocusFallbackRef,
   children,
 }: FormDialogProps) {
+  const { t } = useTranslation("shell-home");
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
   const { renderedOpen, isClosing, setDialogNode } = useManagedDialog(
     effectiveOpen,
@@ -201,13 +211,27 @@ export function FormDialog({
     children,
   });
 
+  const bodyRef = useRef<HTMLElement | null>(null);
+  bodyRef.current = bodyEl;
+  const refused = useRefusedSave({ isOpen: effectiveOpen, isDirty: checkDirtyNow, isSubmitting, isSubmitDisabled, rootRef: bodyRef });
+
   const { confirming, requestClose, guardLink, keepEditing, discard } = useDiscardOnClose({
     isOpen: effectiveOpen,
     isSubmitting,
     isClosing,
     checkDirty: checkDirtyNow,
-    onClose,
+    onClose: () => {
+      refused.dismiss();
+      onClose();
+    },
   });
+  useHoldBack({ isOpen: effectiveOpen, isDirty: effectiveDirty && !isClosing, requestClose });
+
+  /** Discarding is an explicit dismissal, also when the link it follows leaves the dialog for the route to close. */
+  function discardChanges() {
+    refused.dismiss();
+    discard();
+  }
 
   useTrackUnsavedChanges(effectiveOpen && effectiveDirty, title);
 
@@ -240,14 +264,25 @@ export function FormDialog({
 
   const close = (open: boolean) => { if (!open) requestClose(); };
 
-  function handleSubmit(event: SyntheticEvent) {
+  function handleSubmit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!isSubmitting && !isClosing && !blocked) onSubmit?.();
+    if (isSubmitting || isClosing || blocked) return;
+    const form = event.currentTarget;
+    if (onMissing) {
+      onMissing();
+    } else {
+      refused.beginSave();
+      onSubmit?.();
+    }
+    // A press that saved nothing because a field needs input moves there, as in a drawer.
+    requestAnimationFrame(() => { if (form.isConnected) harvestFormErrors(form)[0]?.focus(); });
   }
 
   const body = (
     <VStack ref={setBodyEl} gap={4}>
-      {retained.error && <Banner status="error" role="alert" title={retained.error} />}
+      {refused.isDenied
+        ? <Banner status="error" role="alert" collapsible={false} title={t("refusedSave.denied")} description={t("refusedSave.checkRole")} />
+        : retained.error && <Banner status="error" role="alert" title={retained.error} />}
       {retained.useFormLayout
         ? <FormLayout defaultOptionality="required">{retained.children}</FormLayout>
         : retained.children}
@@ -329,10 +364,11 @@ export function FormDialog({
             isOpen={confirming}
             subject={retained.title}
             onKeepEditing={keepEditing}
-            onDiscard={discard}
+            onDiscard={discardChanges}
           />
         </OverlayPresenceReset>
       ) : null}
+      {refused.isSessionEnded && <SessionLock onDiscard={() => { discardChanges(); refused.abandon(); }} />}
     </>
   );
 }
@@ -498,6 +534,8 @@ export type ReasonDialogProps = {
   cancelLabel?: string;
   isSubmitting?: boolean;
   isSubmitDisabled?: boolean;
+  /** Set while the reason is missing: see `FormDialog`. Say what is missing through `reasonError`. */
+  onMissing?: () => void;
   error?: string;
   /** Optional dirty-state override; when omitted, `FormDialog` detects typed changes automatically. */
   isDirty?: boolean;
@@ -528,6 +566,7 @@ export function ReasonDialog({
   cancelLabel = i18n.t("shell-home:dialog.cancel"),
   isSubmitting = false,
   isSubmitDisabled = false,
+  onMissing,
   error,
   isDirty,
   returnFocusFallbackRef,
@@ -546,6 +585,7 @@ export function ReasonDialog({
       cancelLabel={cancelLabel}
       isSubmitting={isSubmitting}
       isSubmitDisabled={isSubmitDisabled}
+      onMissing={onMissing}
       error={error}
       isDirty={isDirty}
       returnFocusFallbackRef={returnFocusFallbackRef}
@@ -581,6 +621,8 @@ export type InfoDialogProps = {
   footer?: ReactNode;
   /** A single task that leaves the dialog open to read its result. Shares the footer with Close. */
   primaryAction?: ReactNode;
+  /** The checkbox that turns on the footer's button. It stands beside the button, so it stays in view while the body scrolls. */
+  confirmation?: ReactNode;
   /** Fallback element to receive focus when closing if the opener is gone or came from a transient menu. */
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   /** `fullscreen` fills the window: the file preview, where a 520 px dialog would shrink a page past reading. */
@@ -602,6 +644,7 @@ export function InfoDialog({
   hasHeaderClose = true,
   footer,
   primaryAction,
+  confirmation,
   returnFocusFallbackRef,
   size = "default",
   children,
@@ -617,13 +660,16 @@ export function InfoDialog({
 
   const retained = useRetainedWhileOpen(
     effectiveOpen,
-    { title, subtitle, purpose, closeLabel, hasHeaderClose, footer, primaryAction, children },
+    { title, subtitle, purpose, closeLabel, hasHeaderClose, footer, primaryAction, confirmation, children },
     renderedOpen,
   );
 
   const close = (open: boolean) => { if (!open && !isClosing) onClose(); };
 
   const closeAction = <Button label={retained.closeLabel} variant="secondary" isDisabled={isClosing} onClick={() => close(false)} />;
+  const footerActions = retained.primaryAction
+    ? <OverlayFooterActions inlinePair="always" cancelAction={closeAction} primaryAction={retained.primaryAction} />
+    : <OverlayFooterActions>{retained.footer ?? closeAction}</OverlayFooterActions>;
   const infoNode = (
     <Dialog
       ref={setDialogNode}
@@ -651,11 +697,12 @@ export function InfoDialog({
             )}
             footer={(
               <LayoutFooter hasDivider={false}>
-                {retained.primaryAction ? (
-                  <OverlayFooterActions inlinePair="always" cancelAction={closeAction} primaryAction={retained.primaryAction} />
-                ) : (
-                  <OverlayFooterActions>{retained.footer ?? closeAction}</OverlayFooterActions>
-                )}
+                {retained.confirmation ? (
+                  <div className="oc-overlay-footer-row">
+                    <div className="oc-overlay-footer-confirmation">{retained.confirmation}</div>
+                    {footerActions}
+                  </div>
+                ) : footerActions}
               </LayoutFooter>
             )}
           />

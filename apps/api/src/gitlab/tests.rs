@@ -413,6 +413,9 @@ async fn gitlab_router_isolates_workspaces_trusts_private_ca_hides_tokens_and_ch
         .expect("gitlab row in inventory");
     assert_eq!(gl_row["disconnected"], Value::Null);
 
+    // A token changed while connected belongs to this address too.
+    let changed = format!("glpat-{}", access::random_token().unwrap());
+    std::fs::write(token_file.path(), &changed).unwrap();
     let (status, disconnected_bytes) = send_raw(
         &app,
         Method::POST,
@@ -468,6 +471,51 @@ async fn gitlab_router_isolates_workspaces_trusts_private_ca_hides_tokens_and_ch
     assert_eq!(status, StatusCode::CONFLICT);
     let run_refused: Value = serde_json::from_slice(&run_refused_bytes).unwrap();
     assert_eq!(run_refused["error"], "connector_disconnected");
+
+    // The kept token goes to no other address, also when its file is written again.
+    let new_token = format!("glpat-{}", access::random_token().unwrap());
+    let other = setup_full_fake_gitlab(&new_token).await;
+    let elsewhere = json!({"baseUrl": other.origin, "scheduleEnabled": false});
+    let connect = "/api/connectors/gitlab/connect";
+    for kept in [changed.as_str(), token, changed.as_str()] {
+        let (status, refused) = post_json(&app, connect, &op_a, elsewhere.clone()).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+        assert_eq!(refused["error"], "connector_secret_required");
+        std::fs::write(token_file.path(), kept).unwrap();
+    }
+    assert!(other.seen_tokens().is_empty());
+    // The same address written another way keeps its token.
+    let respelled = format!("{}/", fake_tls.origin.replacen("https", "HTTPS", 1));
+    std::fs::write(token_file.path(), token).unwrap();
+    let same = json!({
+        "baseUrl": respelled,
+        "caCertPem": fake_tls.ca_cert_pem,
+        "scheduleEnabled": false
+    });
+    let (status, back) = post_json(&app, connect, &op_a, same).await;
+    assert_eq!(status, StatusCode::OK, "{back}");
+    let leave = "/api/connectors/gitlab/disconnect";
+    let (status, _) = send_raw(&app, Method::POST, leave, Some(&op_a), None).await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Without recorded tokens, as after an update, the one in the file belongs to the old address.
+    sqlx::query(
+        "UPDATE gitlab_connections SET disconnected_token_digests = NULL WHERE workspace_id = $1",
+    )
+    .bind(&ws_a)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for _ in 0..2 {
+        std::fs::write(token_file.path(), token).unwrap();
+        let (status, refused) = post_json(&app, connect, &op_a, elsewhere.clone()).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+        assert_eq!(refused["error"], "connector_secret_required");
+    }
+    assert!(other.seen_tokens().is_empty());
+    std::fs::write(token_file.path(), &new_token).unwrap();
+    let (status, moved) = post_json(&app, connect, &op_a, elsewhere).await;
+    assert_eq!(status, StatusCode::OK, "{moved}");
 }
 
 // ---- 325-48 (P1): Retrospective approval requires known non-author GitLab identity & replaces ----
@@ -818,11 +866,7 @@ async fn gitlab_manual_run_releases_lease_on_mid_flight_error_and_disconnect_and
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn gitlab_manual_run_refused_session_does_not_bump_claim_fence() {
     let base_url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-    ScratchDatabase::run_with_options(&base_url, "oc_gl_fence", 10, |pool, options| async move {
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+    ScratchDatabase::run_with_options(ScratchDatabase::migrated(&base_url, &open_compliance_migrations::MIGRATOR), "oc_gl_fence", 10, |pool, options| async move {
         let workspace = access::random_token().unwrap();
         let app_tag = format!("gl-fence-{}", &workspace[..workspace.len().min(16)]);
         let app_pool = PgPoolOptions::new()

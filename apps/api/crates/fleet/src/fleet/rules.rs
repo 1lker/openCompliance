@@ -18,7 +18,7 @@ use crate::{
         FAILING_RESOURCES_MAX, FailingResource, Observation, Outcome as ContractOutcome, Provider,
         RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
-        format_when,
+        checked_count, format_when,
         portable::{self, Judge, Judged},
         rebuilt_coverage,
     },
@@ -49,13 +49,13 @@ pub const RULES: [RuleIdentity; 1] = [ENCRYPTION_RULE];
 pub const ENCRYPTION_CATALOG: CatalogRule = CatalogRule {
     rule: ENCRYPTION_RULE,
     resource_scope: "Mac, Windows, and Linux hosts of one Fleet server (or one Fleet team when a team is set), excluding the operator's excluded platforms. When a computer is enrolled twice, only its most recently seen host record counts.",
-    how_to_fix: "Turn on disk encryption for every computer the check lists: FileVault on Macs, BitLocker on Windows, LUKS on Linux. Fleet can enforce FileVault and BitLocker through its disk encryption setting. When evidence is insufficient, give the API-only user the Observer role, set the Last seen window in this test's Settings section, and run the check again.",
+    how_to_fix: "Turn on disk encryption for every computer the check lists: FileVault on Macs, BitLocker on Windows, LUKS on Linux. Fleet can enforce FileVault and BitLocker through its disk encryption setting. Where a device's last contact is dated in the future, check the clocks of the Fleet server and of the server that runs Open Compliance, and let the device report again. When evidence is insufficient, give the API-only user the Observer role, set the Last seen window in this test's Settings section, and run the check again.",
     versions: &[RuleVersion {
         version: ENCRYPTION_RULE_VERSION,
         checks: "Reads every host from GET /api/v1/fleet/hosts, page by page, and the disk_encryption_enabled value Fleet reports for each computer. Never calls disk encryption key, recovery lock, or other secret endpoints.",
         passes_when: "At least one computer is in scope, the host listing completed, and every computer in scope was seen within the operator's window and reports disk encryption enabled.",
         fails_when: "Any computer in scope that was seen within the operator's window reports disk encryption disabled.",
-        insufficient_when: "The API token file is unreadable, the token was refused (401), the user lacks the Observer role (403), requests were rate limited or a page failed, the Last seen window is unset, no computer is in scope, or a computer in scope has an unknown platform, was not seen within the window, or does not report its disk encryption.",
+        insufficient_when: "The API token file is unreadable, the token was refused (401), the user lacks the Observer role (403), requests were rate limited or a page failed, the Last seen window is unset, no computer is in scope, or a computer in scope has an unknown platform, was not seen within the window, has a last-seen time in the future, or does not report its disk encryption.",
         ..RuleVersion::BASE
     }],
 };
@@ -344,7 +344,7 @@ pub enum EncryptionStanding {
     NotEncrypted,
     /// In scope, seen within the window, Fleet reports no disk encryption state.
     NotReported,
-    /// In scope, never seen or last seen before the window.
+    /// In scope, never seen, last seen before the window, or a last-seen time in the future.
     Stale,
     /// Fleet reported no platform, or one this check does not recognize.
     PlatformUnknown,
@@ -519,6 +519,15 @@ fn standing(
             format!("Undecided: operator parameter {LAST_SEEN_WINDOW_PARAMETER} is not set."),
         );
     };
+    if host
+        .seen_time
+        .is_some_and(|contact| device_roster::is_future_contact(contact, inputs.observed_at))
+    {
+        return (
+            EncryptionStanding::Stale,
+            device_roster::FUTURE_CONTACT_REASON.to_owned(),
+        );
+    }
     let recent = host
         .seen_time
         .is_some_and(|seen| inputs.observed_at - seen <= Duration::days(i64::from(days)));
@@ -550,16 +559,6 @@ fn coverage(inputs: &Inputs) -> Coverage {
         coverage = coverage.and(!inputs.hosts.is_empty(), coverage_reason(error));
     }
     coverage
-}
-
-fn checked_count<T>(items: &[T], predicate: impl Fn(&T) -> bool) -> Option<u32> {
-    let mut count = 0u32;
-    for item in items {
-        if predicate(item) {
-            count = count.checked_add(1)?;
-        }
-    }
-    Some(count)
 }
 
 pub(crate) fn source_error_reason(error: SourceError) -> String {
@@ -674,7 +673,7 @@ pub fn assess(inputs: &Inputs) -> EncryptionAssessment {
         (
             Outcome::InsufficientEvidence,
             format!(
-                "{undecided} of {in_scope} computers in scope are undecided (not seen within the window, no encryption report, or unknown platform)."
+                "{undecided} of {in_scope} computers in scope are undecided (not seen within the window, a last-seen time in the future, no encryption report, or unknown platform)."
             ),
         )
     } else {
@@ -771,8 +770,8 @@ struct EncryptionJudged {
     /// Computers in scope with a last-seen time that report encryption disabled.
     failing: u32,
     newest_failing_seen_at: Option<DateTime<Utc>>,
-    /// Hosts that are undecided whatever the window: unknown platform, never seen, or no
-    /// encryption report.
+    /// Hosts that are undecided whatever the window: unknown platform, never seen, a
+    /// last-seen time in the future, or no encryption report.
     undecided: u32,
 }
 
@@ -794,7 +793,10 @@ impl EncryptionJudged {
                 }
                 Err(_) => continue,
             }
-            let Some(seen) = host.seen_time else {
+            let Some(seen) = host
+                .seen_time
+                .filter(|seen| !device_roster::is_future_contact(*seen, inputs.observed_at))
+            else {
                 judged.undecided = judged.undecided.checked_add(1)?;
                 continue;
             };
@@ -980,8 +982,13 @@ pub fn encryption_result(
                 .filter(|host| host.standing == EncryptionStanding::NotEncrypted)
                 .map(|host| {
                     let id = host.host_id;
-                    (id != 0)
-                        .then(|| FailingResource::new(format!("host/{id}"), format!("Host {id}")))
+                    (id != 0).then(|| {
+                        FailingResource::named_or_id(
+                            format!("host/{id}"),
+                            host.name.as_deref().or(host.serial_number.as_deref()),
+                            &format!("Host {id}"),
+                        )
+                    })
                 })
                 .collect::<Option<Vec<_>>>()
         })
@@ -1034,24 +1041,7 @@ pub fn encryption_result(
         .with_settings(settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())
     };
-    fit_check(workspace, listed.len(), keeping)
-}
-
-fn fit_check(workspace: &str, count: usize, keeping: impl Fn(usize) -> CheckResult) -> CheckResult {
-    let whole = keeping(count);
-    if count == 0 || portable::fits(workspace, &whole) {
-        return whole;
-    }
-    let (mut fitting, mut over) = (0, count);
-    while over - fitting > 1 {
-        let middle = fitting + (over - fitting) / 2;
-        if portable::fits(workspace, &keeping(middle)) {
-            fitting = middle;
-        } else {
-            over = middle;
-        }
-    }
-    keeping(fitting)
+    portable::fit_check(workspace, listed.len(), keeping)
 }
 
 /// The stored receipt of one Fleet run: all observed inputs (no tokens or keys) and the disk

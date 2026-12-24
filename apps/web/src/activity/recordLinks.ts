@@ -1,4 +1,5 @@
 import { translate } from "../i18n/activity-tokens";
+import { testTitle } from "../i18n/testTitles";
 import { recordCommentsHref } from "../comments/links";
 import type { RecordKind } from "./transport";
 import { policyRecordHref } from "../policies/policyRoute";
@@ -252,6 +253,12 @@ export function recordLinkFor(
   }
 }
 
+/** The task an event names, in the panel over My work, which opens a completed task too. */
+export function taskLink(event: ActivityEvent): ActivityPageLink | null {
+  const id = /^task ([1-9]\d*)$/.exec(event.syncRecord ?? "")?.[1];
+  return id ? { href: workspaceHref("my-work", { peek: `ad_hoc_task:${id}` }) } : null;
+}
+
 /**
  * Primary filterable `(recordType, recordId)` target for an event, used by "Filter by this ...".
  * Specific viewed/target records always take precedence over `auditEngagementId` so engagement-scoped
@@ -298,7 +305,7 @@ export function primaryRecordFilterTarget(
     return {
       recordType: "check",
       recordId: event.checkId,
-      label: event.checkTitle ?? translate("recordId", { record: translate("check"), id: event.checkId }),
+      label: event.checkTitle ? testTitle(event.checkTitle) : translate("recordId", { record: translate("check"), id: event.checkId }),
     };
   }
   if (event.externalFindingId !== null) {
@@ -389,7 +396,7 @@ export function primaryRecordFilterTarget(
     return {
       recordType: "test",
       recordId: event.testRuleId,
-      label: event.testTitle ?? event.testRuleId,
+      label: event.testTitle ? testTitle(event.testTitle) : event.testRuleId,
     };
   }
   if (event.apiTokenName !== null) {
@@ -508,6 +515,10 @@ export function primaryRecordOpenLink(event: ActivityEvent): ActivityRecordOpenL
   if (event.newHireName !== null) {
     const link = newHireLink(event);
     return link === null ? null : { href: link.href, label: translate("openNewHire") };
+  }
+  if (event.taskTitle !== null) {
+    const link = taskLink(event);
+    return link === null ? null : { href: link.href, label: translate("openTask") };
   }
   if (event.testRuleId !== null) {
     return event.testTitle !== null ? openLinkFor("test", event.testRuleId) : null;

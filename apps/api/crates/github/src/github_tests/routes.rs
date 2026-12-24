@@ -12,10 +12,11 @@ use super::{report, run};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    errors,
+    connection_wait, errors,
     github_inventory::{Gate, gate, record_settings_run_health},
     github_repositories,
     github_routes::{self, denied},
+    github_schedule, github_schedule_store as schedules,
 };
 
 #[derive(Serialize, ToSchema)]
@@ -67,9 +68,7 @@ pub async fn list(
     let workspace = member.workspace_id.clone();
     let connection = github_routes::connection_for(&state, &member, &workspace).await?;
     let installation = connection.installation_id();
-    let mut tx = state
-        .pool
-        .begin()
+    let mut tx = connection_wait::begin(&state.pool)
         .await
         .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
@@ -105,7 +104,7 @@ async fn require_collecting(
     operation_id = "runGitHubSettingsTests",
     request_body = RunRequest,
     responses(
-        (status = 200, description = "Every settings test ran for each selected repository and the organization; what could not be read is recorded as insufficient evidence", body = SettingsTests),
+        (status = 200, description = "Every settings test ran for each selected repository and the organization; what could not be read is recorded as insufficient evidence. Pull requests merged since the last collection are read after the answer; the schedule reports `running` until then", body = SettingsTests),
         (status = 400, description = "Invalid run request", body = ApiError),
         (status = 401, description = "A current session is required", body = ApiError),
         (status = 403, description = "Scope, role, actor binding, or request origin was refused", body = ApiError),
@@ -128,7 +127,7 @@ pub async fn run_now(
     }
     let connection = github_routes::connection_for(&state, &member, &payload.workspace_id).await?;
     let installation = connection.installation_id();
-    let (selected, settings, roster) = {
+    let (selected, settings, roster, job) = {
         let mut tx = state
             .pool
             .begin()
@@ -139,6 +138,9 @@ pub async fn run_now(
         let selected = github_repositories::selected(&mut tx, &member.workspace_id, installation)
             .await
             .map_err(errors::database_unavailable)?;
+        if selected.is_empty() {
+            return Err(errors::conflict(ErrorCode::ConnectorRepositoryNotSelected));
+        }
         let settings = run::RunSettings::resolve(&mut tx, &member.workspace_id)
             .await
             .map_err(errors::database_unavailable)?;
@@ -146,11 +148,19 @@ pub async fn run_now(
             crate::hr_roster::latest_for_checks(&mut tx, &member.workspace_id, chrono::Utc::now())
                 .await
                 .map_err(errors::database_unavailable)?;
+        let job = schedules::claim_now(&mut tx, &member.workspace_id, installation)
+            .await
+            .map_err(errors::database_unavailable)?;
         tx.commit().await.map_err(errors::database_unavailable)?;
-        (selected, settings, roster)
+        (selected, settings, roster, job)
     };
-    if selected.is_empty() {
-        return Err(errors::conflict(ErrorCode::ConnectorRepositoryNotSelected));
+    // Pull requests can take minutes to read, longer than a request may last. Without a job, a run
+    // that is already under way reads them.
+    if let Some(job) = job {
+        let (state, repositories) = (state.clone(), selected.clone());
+        tokio::spawn(async move {
+            github_schedule::collect_claimed(&state, &job, &repositories).await;
+        });
     }
     let (health, results) =
         run::collect_with_status(connection, &selected, &settings, &roster).await;

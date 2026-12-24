@@ -1,5 +1,6 @@
 import { GovernancePicker, type ChosenRevision } from "./GovernancePicker";
 import { translate, inlineCount } from "../i18n/auditEngagements";
+import { testTitle } from "../i18n/testTitles";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -920,7 +921,7 @@ export function EngagementEvidencePicker({
 
     return {
       key: rowKey,
-      title: item.title,
+      title: detail.kind === "check" ? testTitle(item.title) : item.title,
       kind: candidateKindLabel(detail),
       reference: candidateReference(detail),
       result: candidateResult(detail),
@@ -975,7 +976,7 @@ export function EngagementEvidencePicker({
       if (detail.kind === "check" || detail.kind === "prowler_finding") {
         if (checked) {
           if (!heldCheckIdSet.has(detail.checkId)) {
-            checkTargets.push({ rowKey: candidateRowKey(item), checkId: detail.checkId, title: item.title });
+            checkTargets.push({ rowKey: candidateRowKey(item), checkId: detail.checkId, title: testTitle(item.title) });
           }
         } else {
           checkIdsToRemove.push(detail.checkId);

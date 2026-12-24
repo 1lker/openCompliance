@@ -5,6 +5,17 @@ import { connectorText } from "./connectorText";
 /** The most urgent result of a test's targets decides the test. One target without a result keeps it from passing. */
 const WORST_FIRST = ["failed", "insufficient_evidence", "not_run", "passed", "not_applicable"] as const satisfies readonly CheckResult[];
 
+/** How many targets a test ran on, and how many of them need someone. */
+export function targetCountsText(results: readonly CheckResult[]): string {
+  const count = (result: CheckResult) => results.filter((item) => item === result).length;
+  const [failed, insufficient] = [count("failed"), count("insufficient_evidence")];
+  return [
+    connectorText("providers.common.targets", { v0: results.length }),
+    failed > 0 && connectorText("providers.common.failed2", { v0: failed }),
+    insufficient > 0 && connectorText("providers.common.insufficient", { v0: insufficient }),
+  ].filter(Boolean).join(" · ");
+}
+
 /**
  * One row for a test that ran on several targets (projects, subscriptions, repositories): the worst result, how many
  * targets had each one, and the newest day. It names no check, because each target has its own.

@@ -22,6 +22,7 @@ import { currentQuarterUtc, requestCountLabel } from "./format";
 import type { DsrPeriodExport } from "./types";
 import { Notice } from "../ui/states";
 import { saveBlob } from "../shared/download";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 type DateValue = ComponentProps<typeof DateField>["value"];
 
@@ -119,8 +120,8 @@ function DsrExportDialogBody({
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-        onClose();
         onAccessChange(failure);
+        stopUnlessDeferred(onClose);
         return;
       }
       setErrorKey(dsrErrorKey(failure, "dsr.exportFailed"));

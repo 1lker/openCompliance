@@ -1,5 +1,5 @@
 import { Trans, useTranslation } from "react-i18next";
-import { formatInlineCount, formatInlineDate } from "../i18n/policiesRisksChecks";
+import { formatInlineCount, formatInlineDate, translate } from "../i18n/policiesRisksChecks";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -24,7 +24,7 @@ import { CoveredBy, CoveredRuns, PartlyAccepted, ResourceNames } from "./Excepti
 import ExceptionDecisionForm from "./ExceptionDecisionForm";
 import ExceptionForm from "./ExceptionForm";
 import { asksForProposal, renewalTarget } from "./route";
-import { exceptionReasons, type CheckException, type ExceptionResponse, type FailingResource, type VerifiedRetest } from "./transport";
+import { exceptionReasons, type CheckException, type ExceptionResponse, type FailingResource, type LaterPass, type VerifiedRetest } from "./transport";
 import { useCheckException } from "./useCheckException";
 import { useEarlierExceptions } from "./useEarlierExceptions";
 import VerifiedRetestPicker from "./VerifiedRetestPicker";
@@ -216,6 +216,19 @@ function PendingElsewhere({ pending, canProposeLater }: { pending: CheckExceptio
   );
 }
 
+/** That the test has passed since the failure the exception was decided on, with the run that shows it. */
+function PassedSince({ pass, ends }: { pass: LaterPass; ends: boolean }) {
+  return (
+    <TightStack>
+      <Text as="p">
+        <Trans ns="policies-risks-checks" i18nKey={ends ? "exceptions.passedEnds" : "exceptions.passedSince"}
+          components={{ date: <DateText value={pass.checkedAt} withTime /> }} />
+      </Text>
+      <ActionLink isFlush href={evidenceHref(pass.checkId)} label={translate("exceptions.openPass")} />
+    </TightStack>
+  );
+}
+
 function RetestSummary({ retest, placement }: { retest: VerifiedRetest; placement: "peek" | "page" }) {
   const { t } = useTranslation("policies-risks-checks");
   const headingId = useId();
@@ -369,6 +382,11 @@ export default function ExceptionGovernance({
     }
   }, [headingId, showingForm]);
 
+  // A linked retest already names its passing run, and a decision that never accepted the failure has nothing to end.
+  const passedSince = proposal && !proposal.verifiedRetest && ["pending", "approved", "expired"].includes(proposal.state)
+    ? vm.data?.laterPass
+    : undefined;
+
   const regionActions = canEdit && visibleAction ? (
     <Button
       ref={opener}
@@ -381,7 +399,7 @@ export default function ExceptionGovernance({
 
   return (
     <Region
-      title={historical ? t("exceptions.historical") : t("exceptions.governance")}
+      title={historical && proposal?.state !== "pending" ? t("exceptions.historical") : t("exceptions.governance")}
       level={level}
       headingId={headingId}
       isFocusTarget
@@ -424,6 +442,12 @@ export default function ExceptionGovernance({
             label={vm.conflict === "revision" ? t("exceptions.reloadRevision") : t("exceptions.reloadException")}
             isDisabled={vm.status === "loading"} onClick={vm.conflict === "revision" ? reloadEvidence : () => void vm.reload()} />} />
       )}
+      {historical && proposal && !passedSince && (
+        <ActionLink isFlush href={evidenceHref(checkId)}
+          label={t(proposal.state === "pending" && reachesSection(access, "decideException")
+            ? "exceptions.decideOnCheck" : "exceptions.openCheck")} />
+      )}
+      {passedSince && <PassedSince pass={passedSince} ends={proposal?.state === "approved"} />}
       {proposal?.state === "undecidable" && <Text as="p" color="secondary">{t("exceptions.undecidable")}</Text>}
       {proposal && <ExceptionRecord proposal={proposal} failing={vm.data?.failingResources ?? []} placement={factsPlacement} />}
       {proposal?.verifiedRetest && <RetestSummary retest={proposal.verifiedRetest} placement={factsPlacement} />}

@@ -24,8 +24,10 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::{
-    TODAY_UTC, evidence_items::latest_covering_evidence_on_sql,
-    evidence_schedule::control_test_results,
+    TODAY_UTC,
+    evidence_items::latest_covering_evidence_on_sql,
+    evidence_links::counted_link_join,
+    evidence_schedule::{already_said, control_test_results},
 };
 use crate::{checks::CheckStatus, custom_rules::check_not_reported, test_catalog};
 
@@ -151,16 +153,19 @@ pub(crate) fn source_connected(workspace: &str, provider: &str) -> String {
 }
 
 /// SQL: today's results of the control's own tests ([`control_test_results`], whose columns it
-/// keeps) that are not already pinned to `revision` as a linked check, so no result counts twice.
+/// keeps) that are not [`already_said`] by a check pinned to `revision`, so no result counts twice.
 pub(crate) fn own_tests_not_pinned(workspace: &str, control: &str, revision: &str) -> String {
     let own_results = control_test_results(workspace, control);
+    let already_said = already_said("own", "counted");
+    let counted = counted_link_join("pinned", None);
     format!(
         "SELECT own.* FROM ({own_results}) own
          WHERE NOT EXISTS (
              SELECT 1 FROM control_evidence_links pinned
-             WHERE (pinned.workspace_id, pinned.control_id, pinned.control_revision, pinned.check_id)
+             {counted}
+             WHERE (pinned.workspace_id, pinned.control_id, pinned.control_revision, counted.check_id)
                  = ({workspace}, {control}, {revision}, own.check_id)
-               AND pinned.result <> 'not_applicable'
+               AND pinned.result <> 'not_applicable' AND {already_said}
                AND NOT EXISTS (
                    SELECT 1 FROM review_evidence_receipts r_t
                    WHERE (r_t.workspace_id, r_t.check_id, r_t.evidence_revision_digest)
@@ -186,7 +191,7 @@ pub(crate) fn health_join(
 ) -> String {
     let not_reported = check_not_reported(
         "link.workspace_id",
-        "link.check_id",
+        "counted.check_id",
         "statement_timestamp()",
         None,
     );
@@ -194,6 +199,7 @@ pub(crate) fn health_join(
         latest_covering_evidence_on_sql("i", "latest_item.definition", revision, None);
     let provider_sql = rule_provider_sql(&format!("{definition}->>'automatedRule'"));
     let own_results = own_tests_not_pinned(workspace, control, revision);
+    let counted = counted_link_join("link", None);
     format!(
         "LEFT JOIN LATERAL (
             SELECT jsonb_build_object(
@@ -245,11 +251,12 @@ pub(crate) fn health_join(
                     SELECT own.result, own.checked_at, FALSE AS not_reported
                     FROM jsonb_to_recordset(own_tests.results) AS own(result text, checked_at timestamptz)
                     UNION ALL
-                    (SELECT DISTINCT ON (link.check_id)
-                           link.result::text,
-                           link.checked_at,
+                    (SELECT DISTINCT ON (counted.check_id)
+                           counted.result::text,
+                           counted.checked_at,
                            {not_reported} AS not_reported
                     FROM control_evidence_links link
+                    {counted}
                     WHERE (link.workspace_id, link.control_id, link.control_revision)
                         = ({workspace}, {control}, {revision})
                       AND link.result <> 'not_applicable'
@@ -264,14 +271,14 @@ pub(crate) fn health_join(
                               = (link.workspace_id, link.check_id, link.evidence_revision_digest)
                             AND r_t.tombstoned_at IS NOT NULL
                       )
-                    ORDER BY link.check_id,
-                             CASE link.result
+                    ORDER BY counted.check_id,
+                             CASE counted.result
                                  WHEN 'failed' THEN 0
                                  WHEN 'insufficient_evidence' THEN 1
                                  WHEN 'passed' THEN 2
                                  ELSE 3
                              END,
-                             link.checked_at DESC, link.id DESC)
+                             counted.checked_at DESC, link.id DESC)
                 ) per_check
             ) pinned_checks
             LEFT JOIN LATERAL (
@@ -279,8 +286,9 @@ pub(crate) fn health_join(
                 SELECT own.result, own.checked_at, 0::bigint AS link_id
                 FROM jsonb_to_recordset(own_tests.results) AS own(result text, checked_at timestamptz)
                 UNION ALL
-                (SELECT link.result::text AS result, link.checked_at, link.id AS link_id
+                (SELECT counted.result::text AS result, counted.checked_at, link.id AS link_id
                 FROM control_evidence_links link
+                {counted}
                 WHERE (link.workspace_id, link.control_id, link.control_revision)
                     = ({workspace}, {control}, {revision})
                   AND link.result <> 'not_applicable'
@@ -295,7 +303,7 @@ pub(crate) fn health_join(
                           = (link.workspace_id, link.check_id, link.evidence_revision_digest)
                         AND r_t.tombstoned_at IS NOT NULL
                   )
-                ORDER BY link.checked_at DESC, link.id DESC
+                ORDER BY counted.checked_at DESC, link.id DESC
                 LIMIT 1)
                 ) newest
                 ORDER BY newest.checked_at DESC, newest.link_id DESC

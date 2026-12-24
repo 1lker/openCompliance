@@ -43,7 +43,6 @@ pub struct Page {
     pub status: StatusCode,
     pub body: Value,
     pub headers: Vec<(String, String)>,
-    pub delay: Option<StdDuration>,
 }
 
 impl Page {
@@ -52,7 +51,6 @@ impl Page {
             status: StatusCode::OK,
             body,
             headers: Vec::new(),
-            delay: None,
         }
     }
 
@@ -61,7 +59,6 @@ impl Page {
             status,
             body,
             headers: Vec::new(),
-            delay: None,
         }
     }
 
@@ -79,11 +76,6 @@ impl Page {
 
     pub fn header(mut self, name: &str, value: &str) -> Self {
         self.headers.push((name.to_owned(), value.to_owned()));
-        self
-    }
-
-    pub fn with_delay(mut self, delay: StdDuration) -> Self {
-        self.delay = Some(delay);
         self
     }
 }
@@ -914,9 +906,6 @@ async fn handle(
 }
 
 async fn build_page_response(page: Page) -> Response {
-    if let Some(delay) = page.delay {
-        tokio::time::sleep(delay).await;
-    }
     let mut response = (page.status, axum::Json(page.body)).into_response();
     for (name, value) in &page.headers {
         response.headers_mut().append(

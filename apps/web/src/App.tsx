@@ -1,8 +1,6 @@
 import { BackLink } from "./ui/layout/BackLink";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { InternationalizationProvider } from "@astryxdesign/core/i18n";
-import turkish from "@astryxdesign/core/locales/tr-TR.generated.js";
 import { LayerProvider } from "@astryxdesign/core/Layer";
 import { Theme } from "@astryxdesign/core/theme";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
@@ -12,6 +10,7 @@ import { ContentStack, NavigationRoot, Page, PageFailure } from "./ui/layout";
 import { useIsNarrow } from "./ui/breakpoints";
 import { NavigationLinkProvider } from "./ui/layout/NavigationLink";
 import { ProductNameContext } from "./ui/documentTitle";
+import { ComponentWords } from "./i18n/ComponentWords";
 import { workspaceBrandQuery } from "./settings/workspaceBrand";
 import { AppearanceMenu, useAppearance, workspaceTheme } from "./appearance";
 import { parseControlsRoute } from "./controls/controlsRoute";
@@ -25,6 +24,7 @@ import { frameworkHeaderAction } from "./framework-packs/PackImportAction";
 import { useSetupCheck } from "./setup-check/useSetupCheck";
 import { NotificationsAction } from "./notifications/NotificationsAction";
 import { useNotifications } from "./notifications/useNotifications";
+import { SetPasswordNotice } from "./password-sign-in/SetPasswordNotice";
 import { AdminInstallationNotice } from "./recovery/InstallationIdentityNotice";
 import {
   ADD_MEMBER_BUTTON_ID, CREATE_API_TOKEN_BUTTON_ID, CREATE_ENGAGEMENT_BUTTON_ID, NEW_CONTROL_BUTTON_ID,
@@ -38,17 +38,18 @@ import { useSessionLanguage } from "./settings/language";
 import { LanguageFailureNotice } from "./routes/LanguageFailureNotice";
 import { PublicPageRoot } from "./routes/PublicPageRoot";
 import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
+import { usePreloadScreens } from "./routes/usePreloadScreens";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
 import { ShellActionsContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
 import { CREATE_CONTROL_REQUIRES, meets, reachesSection } from "./workspace-session/capabilities";
 import { isReadyWorkspaceState, isRoleRestricted } from "./workspace-session/selectors";
 import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 import WorkspaceNotFound from "./WorkspaceNotFound";
-import { CheckTimestamp } from "./WorkspaceOverview";
 import WorkspaceShell, { views, WorkspaceShellPending } from "./WorkspaceShell";
 import { rememberSignedIn, signedInHint } from "./workspace-session/sessionHint";
 import type { WorkspaceView } from "./workspace-session/types";
 import WorkspaceSignIn from "./WorkspaceSignIn";
+import { DateText } from "./ui/DateText";
 import { Notice } from "./ui/states";
 
 const FirstSignIn = lazy(() => import("./onboarding/FirstSignIn"));
@@ -316,12 +317,15 @@ function WorkspaceApp({
           onAccessChange={onAccessChange}
         />
       )}
+      {!parent && access && access.workspaceId !== "demo" && (view === "overview" || view === "my-work") && !notFound
+        && !needsStartRedirect && !roleRestricted && !verifyingNavigation && !hideProtectedContent
+        && isReadyWorkspaceState(state) && <SetPasswordNotice access={access} />}
       {protectedView && isReadyWorkspaceState(state) && state.stale && !verifyingNavigation && !hideProtectedContent && (
         <ContentStack as="section" aria-label={t("states.workspaceRefreshStatus")}>
           <PageFailure
             kind="refresh"
             title={t("states.workspaceDataCouldNotBeRefreshed")}
-            description={<>{t("states.loaded")} <CheckTimestamp value={state.loadedAt} />.</>}
+            description={<>{t("states.loaded")} <DateText value={state.loadedAt} withTime />.</>}
             onRetry={refresh}
           />
         </ContentStack>
@@ -436,7 +440,6 @@ function WorkspaceNavigationLayer({
 }: {
   appearanceMenu: ReactNode;
 }) {
-  const { i18n } = useTranslation("shell-home");
   const { access, protectedView, sessionResolved, state, navigate } = useWorkspaceRoute();
   const isEntryPending = (!sessionResolved || (protectedView && state.kind === "loading")) && !access;
   const isSignIn = !isEntryPending && protectedView && state.kind === "sign_in";
@@ -451,16 +454,18 @@ function WorkspaceNavigationLayer({
     return () => document.removeEventListener("click", handleDocumentClick);
   }, [navigate, navigationActive]);
 
+  usePreloadScreens(navigationActive, access);
+
   return (
     <NavigationRoot>
       <NavigationLinkProvider>
         {/* LayerProvider renders the toast viewport alongside the workspace shell. */}
-        <InternationalizationProvider locale={i18n.language === "tr" ? "tr-TR" : "en"} messages={{ "tr-TR": turkish }}>
+        <ComponentWords>
           <LayerProvider>
             <LanguageFailureNotice />
             <WorkspaceApp appearanceMenu={appearanceMenu} />
           </LayerProvider>
-        </InternationalizationProvider>
+        </ComponentWords>
       </NavigationLinkProvider>
     </NavigationRoot>
   );
@@ -520,11 +525,13 @@ function AcknowledgementRoot() {
   }, []);
   return (
     <Theme theme={theme} mode={appearance.mode}>
-      <LayerProvider>
-        <Suspense fallback={null}>
-          <PublicAcknowledgement proof={proof} />
-        </Suspense>
-      </LayerProvider>
+      <ComponentWords>
+        <LayerProvider>
+          <Suspense fallback={null}>
+            <PublicAcknowledgement proof={proof} />
+          </Suspense>
+        </LayerProvider>
+      </ComponentWords>
     </Theme>
   );
 }

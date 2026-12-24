@@ -10,6 +10,7 @@ use utoipa::{IntoParams, ToSchema};
 
 use super::{
     PolicyLifecycleState, PolicyReviewDecision, PolicyRevision, PolicyTemplateOrigin,
+    pdf::{date, timestamp},
     require_policy, revision, revision_number, summary,
 };
 use crate::{
@@ -124,10 +125,12 @@ pub async fn compare_with_template(
     require_policy(&mut tx, &member, id, false).await?;
     let policy = summary(&mut tx, &member, id).await?;
     let template = policy.template.ok_or_else(not_found)?;
-    let shipped = policy_templates::find(&template.id)?.ok_or_else(not_found)?;
+    let shipped = policy_templates::find(&template.id)?
+        .and_then(|shipped| shipped.text(&template.language))
+        .ok_or_else(not_found)?;
     let current = revision(&mut tx, &member, id, policy.current_revision).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    let changes = line_changes(&current.content, &shipped.content);
+    let changes = line_changes(&current.content, shipped.content);
     Ok(Json(PolicyTemplateComparison {
         access: member,
         revision: current,
@@ -217,9 +220,9 @@ fn document(saved: &PolicyRevision) -> String {
         format!("- Revision: {}", saved.revision),
         format!("- State: {}", state_label(saved.state)),
         format!(
-            "- Author: {} at {}",
-            saved.created_by_member_id,
-            saved.created_at.to_rfc3339()
+            "- Author: {}, {}",
+            saved.created_by.name_or_id(),
+            timestamp(saved.created_at)
         ),
     ];
     if let Some(change) = &saved.change {
@@ -235,9 +238,9 @@ fn document(saved: &PolicyRevision) -> String {
     }
     if let Some(review) = &saved.review {
         record.push(format!(
-            "- Approved by: {} at {}",
-            review.reviewed_by_member_id,
-            review.reviewed_at.to_rfc3339()
+            "- Approved by: {}, {}",
+            review.reviewed_by.name_or_id(),
+            timestamp(review.reviewed_at)
         ));
         if review.single_operator {
             record.push("- Independent approver: none (approved by the author)".to_owned());
@@ -245,9 +248,12 @@ fn document(saved: &PolicyRevision) -> String {
         record.push(format!("- Approval reason: {}", review.reason));
     }
     if let Some(publication) = &saved.publication {
-        record.push(format!("- Effective from: {}", publication.effective_from));
+        record.push(format!(
+            "- Effective from: {}",
+            date(publication.effective_from)
+        ));
         if let Some(next) = publication.next_review_on {
-            record.push(format!("- Next review: {next}"));
+            record.push(format!("- Next review: {}", date(next)));
         }
         if let Some(previous) = publication.supersedes_revision {
             record.push(format!("- Supersedes revision: {previous}"));

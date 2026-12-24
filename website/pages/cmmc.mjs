@@ -26,7 +26,7 @@ export default guide({
     {
       id: "levels",
       title: "The three assessment levels",
-      html: `<p>The <a href="https://dodcio.defense.gov/CMMC/About/">official rollout notice</a> reports a pause in Phase 1, with self-assessments at Levels 1 and 2. Check the solicitation before booking an assessment. The full model in 32 CFR Part 170 defines these routes.</p>
+      html: `<p>The <a href="https://dodcio.defense.gov/CMMC/About/">official rollout notice</a> says the rollout is paused in Phase 1, which began on 10 November 2025 and asks for self-assessments at Levels 1 and 2. Phase 2, planned for 10 November 2026, was suspended in July 2026. Check the solicitation before booking an assessment. The full model in 32 CFR Part 170 defines these routes.</p>
 <table><thead><tr><th>Level</th><th>Requirements and assessor</th></tr></thead><tbody>
 <tr><td>1</td><td>Protect FCI with 15 safeguards in FAR 52.204-21, including access restrictions. Assess your own systems annually.</td></tr>
 <tr><td>2</td><td>Protect CUI with 110 requirements from NIST SP 800-171 Revision 2, including audit logging. Every three years, assess internally or use an authorized third-party assessment organization (C3PAO), as specified.</td></tr>

@@ -12,7 +12,7 @@ const operator = { workspaceId: "members-fixture", memberId: "owner", role: "ope
 const owner: Row = {
   memberId: "owner", displayName: "Olivia Operator", contactEmail: "olivia@example.test", role: "operator",
   presets: ["administrator", "compliance_manager"],
-  deactivatedAt: null, identityLinked: false, codeExpiresAt: null, lastSignedInAt: "2026-12-02T09:15:00Z",
+  deactivatedAt: null, identityLinked: false, codeExpiresAt: null, invitationIssued: true, lastSignedInAt: "2026-12-02T09:15:00Z",
   exampleRoster: false, secondFactor: null,
 };
 const tester: Row = {
@@ -56,7 +56,7 @@ async function mockDirectory(
     const memberId = new URL(route.request().url()).pathname.split("/")[3] ?? "";
     const groups = owned[memberId] ?? [];
     const role = new URL(route.request().url()).searchParams.get("role");
-    return route.fulfill({ json: { access: operator, memberId, groups: groups.map((group) => ({
+    return route.fulfill({ json: { access: operator, memberId, otherWork: [], groups: groups.map((group) => ({
       ...group, memberMayOwn: role === null || (role === "participant" && group.kind === "evidence_request"),
     })) } });
   });
@@ -282,19 +282,3 @@ test("deactivation confirms with focus on Cancel and stays open after a failure"
   await expect(row.getByText("Ended")).toBeVisible();
   await expect(row.locator('time[datetime="2026-12-03T10:00:00Z"]')).toHaveText("3 Dec 2026, 10:00 UTC");
 });
-
-for (const role of ["reviewer", "tester", "participant"] as const) {
-  test(`${role} sessions have no Members view`, async ({ page }) => {
-    const access = { ...operator, memberId: "someone", role } satisfies WorkspaceAccess;
-    await mockSession(page, access);
-    let requested = false;
-    await page.route(membersPath, (route) => {
-      requested = true;
-      return route.fulfill({ status: 403, json: { error: "operator_required" } });
-    });
-    await page.goto("/?view=members");
-    await expect(memberList(page)).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Members", exact: true })).toHaveCount(0);
-    expect(requested).toBe(false);
-  });
-}

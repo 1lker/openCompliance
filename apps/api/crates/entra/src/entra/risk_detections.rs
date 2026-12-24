@@ -65,8 +65,6 @@ pub const CATALOG_RISK_DETECTIONS_TRIAGED: CatalogRule = CatalogRule {
     }],
 };
 
-pub const IDENTITY_PROTECTION_CATALOG: [CatalogRule; 1] = [CATALOG_RISK_DETECTIONS_TRIAGED];
-
 pub const MIN_RISK_LEVEL_OPTIONS: &[&str] = &["high", "medium", "low"];
 
 /// Validates one `min_risk_level` operator choice (ASCII case-insensitive).
@@ -90,7 +88,7 @@ pub const MIN_RISK_LEVEL: Parameter = Parameter {
     ignore_case: true,
 };
 
-/// Triage SLA in whole hours for `high` risk detections. Starts unset (`ISM_1228_TRIAGE_SLA_HOURS == None`).
+/// Triage SLA in whole hours for `high` risk detections. Starts unset: ISM-1228 states no number of hours.
 pub const HIGH_RISK_SLA_HOURS: Parameter = Parameter {
     key: "high_risk_sla_hours",
     label: "High-risk triage SLA",
@@ -102,7 +100,7 @@ pub const HIGH_RISK_SLA_HOURS: Parameter = Parameter {
     ignore_case: false,
 };
 
-/// Triage SLA in whole hours for `medium` risk detections. Starts unset (`ISM_1228_TRIAGE_SLA_HOURS == None`).
+/// Triage SLA in whole hours for `medium` risk detections. Starts unset: ISM-1228 states no number of hours.
 pub const MEDIUM_RISK_SLA_HOURS: Parameter = Parameter {
     key: "medium_risk_sla_hours",
     label: "Medium-risk triage SLA",
@@ -114,7 +112,7 @@ pub const MEDIUM_RISK_SLA_HOURS: Parameter = Parameter {
     ignore_case: false,
 };
 
-/// Triage SLA in whole hours for `low` risk detections. Starts unset (`ISM_1228_TRIAGE_SLA_HOURS == None`).
+/// Triage SLA in whole hours for `low` risk detections. Starts unset: ISM-1228 states no number of hours.
 pub const LOW_RISK_SLA_HOURS: Parameter = Parameter {
     key: "low_risk_sla_hours",
     label: "Low-risk triage SLA",
@@ -917,7 +915,10 @@ pub fn evaluate_risk_detections(
     let complete = unverified_entries.is_empty();
     let mut failed = Vec::new();
     for (detected_at, detection, level, sla_hours) in overdue_entries {
-        failed.push(detection.id.as_str());
+        failed.push((
+            detection.id.as_str(),
+            detection.user_principal_name.as_deref(),
+        ));
         let id_key = detection.id.to_ascii_lowercase();
         let state = detection.risk_state.map_or("missing", RiskState::as_str);
         item_facts.push(obs(

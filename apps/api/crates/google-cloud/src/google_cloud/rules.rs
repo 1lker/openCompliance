@@ -9,9 +9,9 @@ pub use super::critical_tests::{
     AUDIT_LOGS_DATA_ACCESS, BQ_DATASET_NOT_PUBLIC, CATALOG_AUDIT_LOGS_DATA_ACCESS,
     CATALOG_BQ_DATASET_NOT_PUBLIC, CATALOG_FUNCTIONS_NO_PUBLIC_INVOKER,
     CATALOG_FW_NO_PUBLIC_ALL_PORTS, CATALOG_IAM_SA_NO_ADMIN_ROLES, CATALOG_KMS_KEY_NOT_PUBLIC,
-    CATALOG_RUN_NO_PUBLIC_INVOKER, CATALOG_SQL_AUTOMATED_BACKUPS, CRITICAL_TESTS_CATALOG,
-    FUNCTIONS_NO_PUBLIC_INVOKER, FW_NO_PUBLIC_ALL_PORTS, IAM_SA_NO_ADMIN_ROLES, KMS_KEY_NOT_PUBLIC,
-    RUN_NO_PUBLIC_INVOKER, SQL_AUTOMATED_BACKUPS,
+    CATALOG_RUN_NO_PUBLIC_INVOKER, CATALOG_SQL_AUTOMATED_BACKUPS, FUNCTIONS_NO_PUBLIC_INVOKER,
+    FW_NO_PUBLIC_ALL_PORTS, IAM_SA_NO_ADMIN_ROLES, KMS_KEY_NOT_PUBLIC, RUN_NO_PUBLIC_INVOKER,
+    SQL_AUTOMATED_BACKUPS,
 };
 pub use super::essential_eight::{
     BACKUPDR_PLAN_COVERAGE_AND_JOBS, BACKUPDR_PLAN_COVERAGE_AND_JOBS_V1,
@@ -48,6 +48,7 @@ use super::{
     source::{Listing, SourceError},
 };
 use crate::{
+    address_ranges,
     connector_contract::{CheckResult, Coverage, Outcome, Provider, RuleIdentity},
     test_settings::Settings,
 };
@@ -271,7 +272,6 @@ pub fn permissions_for(scope: &Scope, e8_settings: &EssentialEightSettings) -> V
 
 const BASIC_ROLE_NAMES: &[&str] = &["roles/owner", "roles/editor", "roles/viewer"];
 const PUBLIC_MEMBERS: &[&str] = &["allUsers", "allAuthenticatedUsers"];
-const OPEN_SQL_NETWORKS: &[&str] = &["0.0.0.0/0", "::/0"];
 const ENCRYPTED_SSL_MODES: &[&str] = &["ENCRYPTED_ONLY", "TRUSTED_CLIENT_CERTIFICATE_REQUIRED"];
 const UNSPECIFIED_SSL_MODE: &str = "SSL_MODE_UNSPECIFIED";
 
@@ -692,13 +692,13 @@ fn open_firewall(
         if !ingress || rule["disabled"] == Value::Bool(true) {
             continue;
         }
-        let public: Vec<&str> = rule["sourceRanges"]
+        let sources: Vec<&str> = rule["sourceRanges"]
             .as_array()
             .into_iter()
             .flatten()
             .filter_map(Value::as_str)
-            .filter(|range| parameters.public_source_ranges.iter().any(|p| p == range))
             .collect();
+        let public = address_ranges::public_sources(&sources, &parameters.public_source_ranges);
         if public.is_empty() {
             continue;
         }
@@ -840,13 +840,13 @@ fn sql_not_open(snapshot: &Snapshot) -> Evaluation {
     let mut failed = false;
     for instance in listed(&snapshot.sql_instances) {
         let name = instance["name"].as_str().unwrap_or("unnamed instance");
-        let open: Vec<&str> = instance["settings"]["ipConfiguration"]["authorizedNetworks"]
+        let networks: Vec<&str> = instance["settings"]["ipConfiguration"]["authorizedNetworks"]
             .as_array()
             .into_iter()
             .flatten()
             .filter_map(|network| network["value"].as_str())
-            .filter(|value| OPEN_SQL_NETWORKS.contains(value))
             .collect();
+        let open = address_ranges::public_sources(&networks, &address_ranges::EVERY_ADDRESS);
         if open.is_empty() {
             continue;
         }

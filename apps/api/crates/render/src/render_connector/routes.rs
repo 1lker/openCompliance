@@ -30,7 +30,7 @@ use crate::{
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
-        schedule::INTERVAL_HOURS,
+        schedule::{INTERVAL_HOURS, release_unrecorded},
     },
     connector_inventory::{self, CollectionState},
     errors, hr_roster,
@@ -975,10 +975,8 @@ pub async fn run_now(
     }
     .await;
 
-    if write_outcome.is_err()
-        && let Ok(mut conn) = state.pool.acquire().await
-    {
-        let _ = store::release(&mut conn, &claim).await;
+    if write_outcome.is_err() {
+        release_unrecorded(&state.pool, Provider::Render, &claim.workspace, claim.fence).await;
     }
 
     write_outcome.map(Json)

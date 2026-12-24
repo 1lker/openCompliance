@@ -28,12 +28,18 @@
   "done": "Done",
   "requests": {
     "titles": "Asked for {{titles}}",
+    "unstamped": "Downloads don't name the requester because the PDF is encrypted: {{titles}}",
+    "unstampedOne": "Downloads don't name the requester because the PDF is encrypted.",
+    "unstampedAll": "Downloads don't name the requester because the PDFs are encrypted.",
     "automatic": "Approved on arrival for <value/>",
     "exempt": "Agreement skipped for <value/>",
+    "exemptErased": "Agreement skipped",
     "accepted": "Agreement accepted",
     "pending": "Agreement not accepted yet",
     "download": "Download the agreement {{name}} signed",
+    "downloadRecord": "Download the record of acceptance of {{name}}",
     "signed": "Signed agreement",
+    "record": "Record of acceptance",
     "last": ", last",
     "title": "Access requests",
     "waiting_one": "{{number}} waiting",
@@ -52,7 +58,9 @@
     "decline": "Decline",
     "actions": "Actions for {{name}}",
     "newLink": "New link",
-    "revoke": "Revoke access"
+    "revoke": "Revoke access",
+    "erase": "Erase contact details",
+    "erased": "Contact details erased"
   },
   "access": {
     "daysError": "Enter a whole number of days from 1 to {{max}}.",
@@ -167,13 +175,16 @@
     "actions": "Actions for {{question}}",
     "up": "Move up",
     "down": "Move down",
-    "empty": "No questions yet. Answer the ones buyers ask most, so they find them before they write."
+    "empty": "No questions yet",
+    "emptyHint": "Answer the ones buyers ask most, so they find them before they write."
   },
   "framework": {
     "unset": "Not stated",
     "none": "No document",
     "noProof": "No document behind it",
     "proofExpired": "Was valid until {{date}}. Visitors see only the name.",
+    "proofNeeded": "“Compliant” needs a document that is still valid here, because the last day of the one you removed has passed.",
+    "endedDocument": "Was valid until {{date}}",
     "edit": "Edit framework status",
     "hint": "Shown beside each framework on the public Trust Center.",
     "status": "{{name}} status",
@@ -188,6 +199,11 @@
     "in_progress": "In progress"
   },
   "document": {
+    "column": {
+      "access": "Access",
+      "published": "Published",
+      "downloads": "Downloads"
+    },
     "edit": "Edit published document",
     "subtitle": "{{title}} · Version {{version}}",
     "title": "Public title",
@@ -208,6 +224,8 @@
     "withdraw": "Withdraw document",
     "missing": "This Trust Center publication could not be found in this workspace.",
     "file": "File",
+    "requester": "Requester's name",
+    "unstamped": "Not on downloads. The PDF is encrypted and goes out as uploaded.",
     "publisher": "Published by",
     "editor": "Updated by",
     "remover": "Withdrawn by",
@@ -261,11 +279,9 @@
     "reload": "Retry loading Evidence documents to choose one.",
     "upload": "Upload an evidence document before publishing to the Trust Center.",
     "searchAgain": "Retry searching Evidence documents to choose one.",
-    "choose": "Choose an evidence document before publishing.",
     "waitVersions": "Wait for document versions to load.",
     "reloadVersions": "Retry loading document versions before publishing.",
     "noVersions": "This document has no uploaded versions to publish.",
-    "selectVersion": "Choose a version before publishing.",
     "select": "Choose an evidence document.",
     "versionRequired": "Choose a version.",
     "action": "Publish document",
@@ -311,6 +327,11 @@
       "action": "Publish on request",
       "renamed": "\"{{documentTitle}}\" (Version {{version}}, {{fileName}}) is classified {{classificationLabel}} and will be published as \"{{publicTitle}}\". The Trust Center lists it, and only people whose request is approved can download it. You can withdraw it later.",
       "disclosure": "\"{{documentTitle}}\" (Version {{version}}, {{fileName}}) is classified {{classificationLabel}}. The Trust Center lists it, and only people whose request is approved can download it. You can withdraw it later."
+    },
+    "unstamped": {
+      "confirm": "Share this PDF without the requester's name?",
+      "description": "This PDF is encrypted, so downloads can't carry the line that names each requester. People with approved access get the file exactly as you uploaded it. Their downloads still show in the access request.",
+      "action": "Share as uploaded"
     }
   },
   "filter": {
@@ -378,6 +399,7 @@
     "page": "Public page saved",
     "declined": "Request declined",
     "revoked": "Access revoked",
+    "erased": "Contact details erased",
     "access": "Access settings saved",
     "contact": "Contact and links saved",
     "added": "Question added",
@@ -410,11 +432,13 @@
     "declineAction": "Decline request",
     "revoke": "Revoke access for {{name}}?",
     "revokeHint": "Their link stops working at once. The request, its accepted agreement and its downloads stay on record.",
+    "erase": "Erase {{name}}’s contact details?",
+    "eraseHint": "Their name, email, stated purpose, your team’s note on a decline and the signed agreement are permanently removed from every request from this address. Open access ends and waiting requests are declined. The organisation, the documents, and which agreement was accepted and when stay.",
     "remove": "Remove this question?",
     "removeHint": "\"{{question}}\" leaves the public page.",
     "removeAction": "Remove question",
     "withdraw": "Withdraw {{title}}?",
-    "withdrawHint": "Anonymous visitors lose access to this document immediately. The evidence document stays in Evidence.",
+    "withdrawHint": "All visitors lose access to this document immediately. The evidence document stays in Evidence.",
     "proofQuestion": "What should visitors read instead?",
     "proofHint": "{{names}}: “Compliant” rests on this document.",
     "proof_in_progress": "In progress",
@@ -465,9 +489,10 @@
     "changed": "This request changed. Showing the current list.",
     "none": "None of the requested documents is still published.",
     "gone": "This request no longer exists.",
+    "held": "A legal hold covers every people record. Release it before you erase these details.",
     "days": "Check the number of days, then try again.",
     "decision": "Could not save the decision. Try again.",
-    "encrypted": "This PDF is encrypted, so it can't carry the line that names each requester. Upload a copy that isn't encrypted to share it on request.",
+    "encrypted": "This PDF is encrypted, so it can't carry the line that names each requester. Try again and choose “Share as uploaded”, or upload a copy that isn't encrypted.",
     "unreadable": "This PDF couldn't be read to add the line that names each requester. Save it again as a PDF, upload it as a new version, and try again.",
     "large": "This PDF is too large to add the line that names each requester. Upload a smaller copy to share it on request.",
     "disclosure": "Confirm public disclosure of this non-public evidence document before publishing.",
@@ -591,7 +616,8 @@
     "missingDescription": "Enter a description.",
     "editItem": "Edit {{title}}",
     "actions": "Actions for {{title}}",
-    "empty": "No commitments yet. State how you protect data in a few short cards, so visitors read it before they open a document.",
+    "empty": "No commitments yet",
+    "emptyHint": "State how you protect data in a few short cards, so visitors read it before they open a document.",
     "remove": "Remove this commitment?",
     "removeHint": "“{{title}}” leaves the public page.",
     "removeAction": "Remove commitment",

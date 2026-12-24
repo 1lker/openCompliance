@@ -13,9 +13,10 @@ use std::{fmt, io, path::PathBuf, sync::Arc, time::Duration};
 
 use chrono::{DateTime, Utc};
 use open_compliance_connectors::device_roster;
+use open_compliance_connectors::http_support::https_host_origin;
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, types::Json};
-use url::{Host, Url};
+use url::Url;
 use utoipa::ToSchema;
 
 use self::{
@@ -32,7 +33,7 @@ use crate::{
     connector_contract::{
         CheckResult, CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
         store,
     },
     connector_inventory,
@@ -75,29 +76,7 @@ impl fmt::Debug for Config {
 /// Validates a production Jamf Pro server base URL: strict `https://` origin with a DNS hostname
 /// (no userinfo, path, query, fragment, localhost, or IP literals to prevent SSRF).
 pub(crate) fn server_origin(value: &str) -> Option<Url> {
-    let url = Url::parse(value.trim()).ok()?;
-    if url.scheme() != "https"
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || !matches!(url.path(), "" | "/")
-        || url.query().is_some()
-        || url.fragment().is_some()
-    {
-        return None;
-    }
-    let Host::Domain(domain) = url.host()? else {
-        return None;
-    };
-    let lower = domain.trim_end_matches('.').to_ascii_lowercase();
-    if lower.is_empty()
-        || lower == "localhost"
-        || lower.ends_with(".localhost")
-        || lower.ends_with(".local")
-        || !lower.contains('.')
-    {
-        return None;
-    }
-    Some(url)
+    https_host_origin(value)
 }
 
 fn valid_client_id(value: &str) -> bool {
@@ -411,8 +390,8 @@ pub fn deadline() -> tokio::time::Instant {
 /// newest claim from the same connected session may record.
 #[derive(Clone, Debug)]
 pub struct Claim {
-    workspace: String,
-    fence: i64,
+    pub(crate) workspace: String,
+    pub(crate) fence: i64,
     inventory_fence: Option<DateTime<Utc>>,
 }
 
@@ -622,13 +601,7 @@ pub async fn run(
     }
     .await;
     if recorded.is_err() {
-        let released = match pool.acquire().await {
-            Ok(mut connection) => release(&mut connection, claim).await,
-            Err(error) => Err(error),
-        };
-        if released.is_err() {
-            tracing::error!("Jamf Pro run lease could not be released");
-        }
+        release_unrecorded(pool, Provider::JamfPro, &claim.workspace, claim.fence).await;
     }
     recorded
 }

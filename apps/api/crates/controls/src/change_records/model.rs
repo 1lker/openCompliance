@@ -24,19 +24,6 @@ pub const EMERGENCY_WINDOW_MIN_HOURS: i32 = 1;
 pub const CHECKLIST_LEN: usize = 6;
 pub const SOURCE_NAME_MAX: usize = TITLE_MAX;
 
-/// Plain-language 6-step change management checklist. Steps 1–3 derive from the recorded fields
-/// (title, description and affected system when the workspace has in-scope systems; risk/impact
-/// note; testing note and rollback plan); steps 4–6 reflect the recorded approval, implementation
-/// and closure stages on the record.
-pub const CHECKLIST_STEPS: [&str; CHECKLIST_LEN] = [
-    "1. Record the title, category, affected system, business reason and change type.",
-    "2. Note security and privacy impact, and trigger a risk or privacy review if needed.",
-    "3. Record pre-change testing or validation results and a rollback plan.",
-    "4. Obtain independent approval from another operator (or pre-approval for a standard change).",
-    "5. Record implementation, post-change verification and supporting evidence.",
-    "6. Close the change record once review and verification are complete.",
-];
-
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "change_record_state", rename_all = "snake_case")]

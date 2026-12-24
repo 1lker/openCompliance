@@ -29,7 +29,7 @@ Rules: DESIGN.md §4.1 (frames), §4.10 "Cards", §4.9 (rhythm, count tiles), "S
 
 ### Result and summary cards
 
-Follow [DESIGN §4.1](pages.md#result-cards-and-actions). Use `ResultSection showHeading` on the record and `ResultCard` in the peek. Put the outcome, finding and `ResultActions` inside the same boundary. Keep each target’s chip when outcomes differ. The rule description and optional rationale belong together in a separate `Tile variant="record"`. Confirm that the card still reads clearly without a rationale.
+Follow [DESIGN §4.1](pages.md#result-cards-and-actions). Use `OutcomePanel` on the page of a test or check and `ResultCard` in the peek. Put the outcome, finding and `ResultActions` inside the same boundary. When a test reads several targets, each target’s row under the panel keeps its state in words beside its name. The rule description and optional rationale stand as plain paragraphs under it. Confirm that the card still reads clearly without a rationale.
 
 ### Metric and catalogue card anatomy
 

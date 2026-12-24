@@ -97,7 +97,7 @@ export function ReportingTree<T extends Entry>({
             <Person person={person} inline hideAvatar />
           </Link>
           <div className="org-role">{roleLabel(person)}</div>
-          <div className="org-department"><bdi>{person.department ?? t("orgChart.noDepartment")}</bdi></div>
+          <div className="org-department" data-empty={person.department === null}><bdi>{person.department ?? t("orgChart.noDepartment")}</bdi></div>
           {children && (
             <button type="button" className="org-fold" aria-expanded={!folded} onClick={() => toggle(person.id)}
               title={label} aria-label={`${label}, ${t("orgChart.reports", { count, value: formatCount(count) })}`}>

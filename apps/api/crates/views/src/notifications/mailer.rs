@@ -19,13 +19,14 @@ impl OutboundMail for SmtpMailer {
     fn send<'a>(
         &'a self,
         to: &'a str,
+        language: &'a str,
         subject: String,
         body: String,
         logo: Option<PrintLogo>,
     ) -> MailFuture<'a> {
         Box::pin(async move {
             let smtp = self.0.smtp.as_ref().ok_or(MailFailure::NotSent)?;
-            match transport::send_email(smtp, to, subject, body, None, logo.as_ref())
+            match transport::send_email(smtp, to, language, subject, body, None, logo.as_ref())
                 .await
                 .result
             {

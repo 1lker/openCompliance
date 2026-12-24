@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { Overview, WorkspaceAccess } from "../src/api";
 import type { MyWork, WorkGroup, WorkKind } from "../src/my-work/transport";
 import { routeChecks } from "./support/checkRoutes";
@@ -58,7 +58,7 @@ async function routeWorkspace(page: Page, access: WorkspaceAccess, options: { si
     await route.fulfill(signedIn ? { json: access } : { status: 401, json: { error: "sign_in_required" } });
   });
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: options.oidc === true } }));
-  await page.route("**/api/overview", (route) => {
+  await page.route("**/api/overview*", (route) => {
     reads.overview += 1;
     return route.fulfill(signedIn ? { json: overviewFor(access) } : { status: 401, json: { error: "sign_in_required" } });
   });
@@ -77,12 +77,6 @@ async function routeWorkspace(page: Page, access: WorkspaceAccess, options: { si
 
 function deniedState(page: Page) {
   return page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2, name: "View unavailable" }) });
-}
-
-async function openNavigation(page: Page): Promise<Locator> {
-  const rail = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  await expect(rail).toBeVisible();
-  return rail;
 }
 
 test.describe("each role starts on its own work", () => {
@@ -109,50 +103,85 @@ test.describe("each role starts on its own work", () => {
   });
 });
 
-test.describe("navigation per role", () => {
-  for (const access of externalRoles) {
-    test(`a ${access.role} has no rail entry for the controls view and a direct request for it is denied with a link home`, async ({ page }) => {
-      await routeWorkspace(page, access);
-      await page.goto("/my-work");
-      const nav = await openNavigation(page);
-      await expect(nav.getByRole("link", { name: "My work", exact: true })).toBeVisible();
-      await expect(nav.getByRole("link", { name: "Controls", exact: true })).toHaveCount(0);
+/** An internal member who holds one preset, as the session serves them. */
+const holder = (
+  preset: NonNullable<WorkspaceAccess["presets"]>[number],
+  capabilities: NonNullable<WorkspaceAccess["capabilities"]>,
+): WorkspaceAccess => ({ ...operator, presets: [preset], capabilities });
 
-      await page.goto("/controls");
-      const denied = page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2, name: "View unavailable" }) });
-      await expect(denied).toBeVisible();
-      await expect(denied.getByRole("link")).toHaveAttribute("href", "/my-work");
-      await denied.getByRole("link").click();
-      await expect(page).toHaveURL("/my-work");
-      await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
+/** Views a member may not open, each with the API its screen reads; one entry per kind of member. */
+const refusals: { who: string; access: WorkspaceAccess; start: string; views: [path: string, reads: RegExp][] }[] = [
+  {
+    who: "a reviewer", access: reviewer, start: "/my-work", views: [
+      ["/evidence?section=documents", /\/api\/documents/],
+      ["/risk-register", /\/api\/program\/risks/],
+      ["/trust-center", /\/api\/trust-center/],
+      ["/github", /\/api\/connectors/],
+      ["/settings/members", /\/api\/members/],
+    ],
+  },
+  {
+    who: "a tester", access: tester, start: "/my-work", views: [
+      ["/vendors", /\/api\/vendors/],
+      ["/controls", /\/api\/controls/],
+      ["/settings/members", /\/api\/members/],
+    ],
+  },
+  {
+    who: "a participant", access: participant, start: "/my-work", views: [
+      ["/vendors", /\/api\/vendors/],
+      ["/github", /\/api\/connectors/],
+      ["/connectors", /\/api\/(?:connectors|email-domains|people-joins)/],
+      ["/settings/api-tokens", /\/api\/api-tokens/],
+    ],
+  },
+  {
+    who: "a compliance manager", start: "/", access: holder("compliance_manager", [
+      { capability: "program_management", reach: "workspace" },
+      { capability: "contribution", reach: "workspace" },
+      { capability: "approval", reach: "workspace" },
+    ]), views: [
+      ["/connectors", /\/api\/(?:connectors|email-domains|people-joins)/],
+      ["/settings/api-tokens", /\/api\/api-tokens/],
+    ],
+  },
+  {
+    who: "a control owner", start: "/", access: holder("control_owner", [{ capability: "contribution", reach: "own_controls" }]), views: [
+      ["/connectors", /\/api\/(?:connectors|email-domains|people-joins)/],
+      ["/settings/members", /\/api\/members/],
+    ],
+  },
+  {
+    who: "a contributor", start: "/my-work", access: holder("contributor", [{ capability: "contribution", reach: "assigned_work" }]), views: [
+      ["/connectors", /\/api\/(?:connectors|email-domains|people-joins)/],
+      ["/settings/members", /\/api\/members/],
+    ],
+  },
+  {
+    who: "an administrator", start: "/my-work", access: holder("administrator", [
+      { capability: "workspace_administration", reach: "workspace" },
+      { capability: "test_settings", reach: "workspace" },
+    ]), views: [["/trust-center", /\/api\/trust-center/]],
+  },
+];
+
+test.describe("a view outside the member's role stays closed", () => {
+  for (const { who, access, start, views } of refusals) {
+    test(`${who} is refused, offered the way back, and nothing of the view is read`, async ({ page }) => {
+      await routeWorkspace(page, access);
+      const requested: string[] = [];
+      page.on("request", (request) => requested.push(new URL(request.url()).pathname));
+      for (const [path, reads] of views) {
+        requested.length = 0;
+        await page.goto(path);
+        const denied = deniedState(page);
+        await expect(denied, path).toBeVisible();
+        await expect(denied.getByRole("link"), path).toHaveAttribute("href", start);
+        await expect(page).toHaveURL(path);
+        expect(requested.filter((pathname) => reads.test(pathname)), path).toEqual([]);
+      }
+      await deniedState(page).getByRole("link").click();
+      await expect(page).toHaveURL(start);
     });
   }
-
-  test("non-admin preset operators blocked from a settings view see the denied state with a link to their start screen", async ({ page }) => {
-    const controlOwner: WorkspaceAccess = {
-      workspaceId: "northwind",
-      memberId: "omar-owner",
-      role: "operator",
-      presets: ["control_owner"],
-      capabilities: [{ capability: "contribution", reach: "own_controls" }],
-    };
-    await routeWorkspace(page, controlOwner);
-    await page.goto("/settings/members");
-    await expect(page.getByRole("heading", { level: 1, name: "Members", exact: true })).toBeVisible();
-    const denied = deniedState(page);
-    await expect(denied).toBeVisible();
-    await expect(denied.getByRole("link", { name: "Go to Home", exact: true })).toHaveAttribute("href", "/");
-
-    const contributor: WorkspaceAccess = {
-      workspaceId: "northwind",
-      memberId: "nina-contributor",
-      role: "operator",
-      presets: ["contributor"],
-      capabilities: [{ capability: "contribution", reach: "assigned_work" }],
-    };
-    await routeWorkspace(page, contributor);
-    await page.goto("/settings/members");
-    await expect(denied).toBeVisible();
-    await expect(denied.getByRole("link", { name: "Go to My work", exact: true })).toHaveAttribute("href", "/my-work");
-  });
 });

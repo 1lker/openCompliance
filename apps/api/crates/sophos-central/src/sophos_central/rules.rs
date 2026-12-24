@@ -5,9 +5,10 @@
 //! settings and compact judged inputs (`JudgedInputs`), so both [`Receipt::replay`] and
 //! connector-check replay reproduce the verdict offline.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use chrono::{DateTime, Duration, Utc};
+use open_compliance_connectors::connector_contract::latest_by_id;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -61,13 +62,13 @@ pub const RULE: RuleIdentity = RuleIdentity {
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "The managed computers of the workspace's recorded device roster matched against the endpoints of one Sophos Central tenant.",
-    how_to_fix: "Install the Sophos Central endpoint agent on the listed computers, resolve any unhealthy endpoint status in Sophos Central, and confirm each computer reports in. When evidence is insufficient, create API credentials with the built-in Service Principal Read-Only role under Global Settings > Access Control, connect a device connector with a complete device listing, configure this test's settings, and run the check again.",
+    how_to_fix: "Install the Sophos Central endpoint agent on the listed computers, resolve any unhealthy endpoint status in Sophos Central, and confirm each computer reports in. Where a device's last contact is dated in the future, check the clock of the server that runs Open Compliance first, then the device's own clock, and let the device report again. When evidence is insufficient, create API credentials with the built-in Service Principal Read-Only role under Global Settings > Access Control, connect a device connector with a complete device listing, configure this test's settings, and run the check again.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
         checks: "Lists every endpoint in the Sophos Central tenant (GET /endpoint/v1/endpoints) and joins them against the managed computers in the workspace's latest device roster by serial number, falling back to exact hostname, checking each matched endpoint's health.overall status and lastSeenAt timestamp against the operator's window.",
         passes_when: "Both the Sophos Central endpoint listing and the device roster were read in full, at least one computer is in scope, the missing-serial limit and last-seen window are satisfied, and every in-scope managed computer (excluding operator-approved serial numbers) matches a Sophos Central endpoint with health overall good and lastSeenAt within the operator's window.",
         fails_when: "Both the Sophos Central endpoint listing and the device roster were read in full, settings allow deciding, and an in-scope managed computer has no matching Sophos Central endpoint, matches an endpoint whose health overall is bad or suspicious, or has lastSeenAt older than the operator's window.",
-        insufficient_when: "The API credentials lack the Service Principal Read-Only role or were refused/expired, an endpoint listing page fails, loops, truncates or exceeds the 429 retry budget, no device connector has recorded a complete device roster, required operator settings are unset or invalid, more computers than allowed lack a serial number, a computer cannot be matched unambiguously or has an unknown platform, unknown health, or missing lastSeenAt, or no computer is in scope.",
+        insufficient_when: "The API credentials lack the Service Principal Read-Only role or were refused/expired, an endpoint listing page fails, loops, truncates or exceeds the 429 retry budget, no device connector has recorded a complete device roster, required operator settings are unset or invalid, more computers than allowed lack a serial number, a computer cannot be matched unambiguously or has an unknown platform, unknown health, or a missing or future lastSeenAt, or no computer is in scope.",
         ..RuleVersion::BASE
     }],
 };
@@ -621,15 +622,6 @@ impl EndpointHealth {
     }
 }
 
-/// One record per ID, last occurrence winning. Returned deterministically ordered by ID.
-pub(crate) fn latest_by_id<T>(items: &[T], id: impl Fn(&T) -> &str) -> Vec<&T> {
-    let mut latest = BTreeMap::new();
-    for item in items {
-        latest.insert(id(item), item);
-    }
-    latest.into_values().collect()
-}
-
 fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInputs) {
     let roster_source = inputs.roster.as_ref().map(|recorded| {
         if recorded.roster.complete {
@@ -817,6 +809,9 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
             MatchCandidate::Matched(endpoint, matched_by) => {
                 matched_endpoint_ids.insert(endpoint.id.as_str());
                 let health = EndpointHealth::parse(endpoint.health_overall.as_deref());
+                let future_last_seen = endpoint
+                    .last_seen_at
+                    .is_some_and(|seen| device_roster::is_future_contact(seen, inputs.observed_at));
                 let (standing, reason) = match health {
                     EndpointHealth::Unhealthy => {
                         if has_serial {
@@ -847,26 +842,27 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                                 .to_owned(),
                         )
                     }
-                    EndpointHealth::Good => match endpoint.last_seen_at {
-                        Some(last_seen) => {
-                            if has_serial {
-                                judged.matched_healthy_with_serial =
-                                    judged.matched_healthy_with_serial.saturating_add(1);
-                                judged.oldest_healthy_with_serial_last_seen = Some(
-                                    judged
-                                        .oldest_healthy_with_serial_last_seen
-                                        .map_or(last_seen, |oldest| oldest.min(last_seen)),
-                                );
-                            } else {
-                                judged.matched_healthy_without_serial =
-                                    judged.matched_healthy_without_serial.saturating_add(1);
-                                judged.oldest_healthy_without_serial_last_seen = Some(
-                                    judged
-                                        .oldest_healthy_without_serial_last_seen
-                                        .map_or(last_seen, |oldest| oldest.min(last_seen)),
-                                );
-                            }
-                            match window {
+                    EndpointHealth::Good => {
+                        match endpoint.last_seen_at.filter(|_| !future_last_seen) {
+                            Some(last_seen) => {
+                                if has_serial {
+                                    judged.matched_healthy_with_serial =
+                                        judged.matched_healthy_with_serial.saturating_add(1);
+                                    judged.oldest_healthy_with_serial_last_seen = Some(
+                                        judged
+                                            .oldest_healthy_with_serial_last_seen
+                                            .map_or(last_seen, |oldest| oldest.min(last_seen)),
+                                    );
+                                } else {
+                                    judged.matched_healthy_without_serial =
+                                        judged.matched_healthy_without_serial.saturating_add(1);
+                                    judged.oldest_healthy_without_serial_last_seen = Some(
+                                        judged
+                                            .oldest_healthy_without_serial_last_seen
+                                            .map_or(last_seen, |oldest| oldest.min(last_seen)),
+                                    );
+                                }
+                                match window {
                                 Some(window) => {
                                     if inputs.observed_at - last_seen <= window {
                                         (
@@ -888,24 +884,28 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                                         .to_owned(),
                                 ),
                             }
-                        }
-                        None => {
-                            judged.undecided = judged.undecided.saturating_add(1);
-                            let standing = if window.is_none() {
-                                Standing::NotDecided
-                            } else {
-                                Standing::LastSeenUnknown
-                            };
-                            let reason = if window.is_none() {
-                                "Matched a healthy Sophos Central endpoint with no usable lastSeenAt; maxDaysSinceLastSeen is also unset."
+                            }
+                            None => {
+                                judged.undecided = judged.undecided.saturating_add(1);
+                                let standing = if window.is_none() {
+                                    Standing::NotDecided
+                                } else {
+                                    Standing::LastSeenUnknown
+                                };
+                                let reason = if window.is_none() {
+                                    "Matched a healthy Sophos Central endpoint with no usable lastSeenAt; maxDaysSinceLastSeen is also unset."
                                     .to_owned()
-                            } else {
-                                "Matched a healthy Sophos Central endpoint whose lastSeenAt timestamp is missing or unreadable."
+                                } else if future_last_seen {
+                                    "Matched a healthy Sophos Central endpoint whose lastSeenAt timestamp is in the future, so it does not say when the endpoint last reported."
                                     .to_owned()
-                            };
-                            (standing, reason)
+                                } else {
+                                    "Matched a healthy Sophos Central endpoint whose lastSeenAt timestamp is missing or unreadable."
+                                    .to_owned()
+                                };
+                                (standing, reason)
+                            }
                         }
-                    },
+                    }
                 };
                 computer_results.push(ComputerResult {
                     device_id: computer.device.id.clone(),
@@ -1380,19 +1380,21 @@ pub fn result(
         workspace,
         result,
         assessment.undecided == 0 && assessment.missing_parameters.is_empty(),
-        assessment
-            .computers
-            .iter()
-            .filter_map(|computer| match computer.standing {
-                Standing::Unhealthy | Standing::Stale => Some((
+        assessment.computers.iter().filter_map(|computer| {
+            let resource = match computer.standing {
+                Standing::Unhealthy | Standing::Stale => (
                     "endpoint",
                     computer.matched_endpoint_id.as_deref().unwrap_or_default(),
-                )),
-                Standing::Unmatched => {
-                    Some(rule_support::roster_device(inputs, &computer.device_id))
-                }
-                _ => None,
-            }),
+                ),
+                Standing::Unmatched => rule_support::roster_device(inputs, &computer.device_id),
+                _ => return None,
+            };
+            let name = computer
+                .hostname
+                .as_deref()
+                .or(computer.serial_number.as_deref());
+            Some((resource, name))
+        }),
     )
 }
 

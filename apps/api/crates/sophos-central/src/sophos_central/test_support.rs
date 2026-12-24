@@ -43,7 +43,6 @@ pub const COVERED: &str = "dev-covered";
 pub const UNHEALTHY: &str = "dev-unhealthy";
 pub const STALE: &str = "dev-stale";
 pub const UNMATCHED: &str = "dev-unmatched";
-pub const NO_SERIAL: &str = "dev-no-serial";
 pub const EXCLUDED: &str = "dev-excluded";
 pub const PHONE: &str = "dev-phone";
 

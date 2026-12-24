@@ -4,11 +4,12 @@ import { sessionScopeKey } from "../shared/access";
 import { readCatalog } from "../test-catalog/transport";
 import { readDatadogConnection } from "./transport";
 import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
+import { testCatalogKey } from "../test-catalog/queries";
 
 /** Query keys of the Datadog connection, scoped to the signed-in session. */
 export const datadogConnectionKeys = {
   connection: (access: WorkspaceAccess) => ["datadog-connection", ...sessionScopeKey(access)] as const,
-  tests: (access: WorkspaceAccess) => ["datadog-tests", ...sessionScopeKey(access)] as const,
+  tests: testCatalogKey,
 };
 
 /** The Datadog connection, polled while a run holds the schedule lease so results appear when it ends. */

@@ -8,11 +8,11 @@ import { BreakAtSeparators } from "./BreakAtSeparators";
 import { InlineFacts } from "./layout/InlineFacts";
 import { PersonAvatar } from "./PersonAvatar";
 import { StatusMark } from "./status/StatusMark";
-import { unnamedPersonLabel, personName } from "./personName";
+import { personName } from "./personName";
 import { PERSON_WHOLE_CLASS, useInWideRegister } from "./wholeUnits";
 import { translate as commonText } from "../i18n/common";
 
-export { unnamedPersonLabel, personName };
+export { personName };
 
 /**
  * A person as the API returns them: always with a display name. `active` (still a member of the

@@ -2,11 +2,15 @@
 
 use std::{any::Any, error::Error, io, path::Path, sync::Arc};
 
-use axum::Router;
+use axum::{Router, serve::ListenerExt};
 use open_compliance_audit::trust_center::custom_domain;
 use open_compliance_connectors::{saved_settings, startup::enabled_or_off};
 use sqlx::PgPool;
-use tokio::{net::TcpListener, sync::watch, task::JoinHandle};
+use tokio::{
+    net::{TcpListener, TcpStream},
+    sync::watch,
+    task::JoinHandle,
+};
 
 use super::schedulers;
 use crate::{
@@ -202,6 +206,9 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended,
     let mut state = state;
     if seed_example {
         approval_example::content::seed(&state).await?;
+        if public_example {
+            approval_example::content::renew(&state).await?;
+        }
         // The example's content goes in through the routes; only then does the public example
         // start refusing changes.
         state.access.read_only = public_example;
@@ -319,6 +326,14 @@ const RELOAD_DELAY: std::time::Duration = std::time::Duration::from_millis(300);
 /// connector setting answered nothing for over a minute that way.
 const DRAIN_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
 
+/// Sends each answer as soon as it is written. Without this the kernel holds a small answer on a
+/// connection that is already in use until the browser confirms the one before, about 40 ms each.
+fn send_at_once(connection: &mut TcpStream) {
+    if let Err(error) = connection.set_nodelay(true) {
+        tracing::debug!(%error, "Could not turn off delayed sending for a connection");
+    }
+}
+
 /// Serves `router` on `listener` until `stop` is set, then finishes the requests it has accepted,
 /// for at most [`DRAIN_LIMIT`].
 async fn serve_until_stopped(
@@ -328,7 +343,7 @@ async fn serve_until_stopped(
 ) -> io::Result<()> {
     let mut stopping = stop.clone();
     let served = axum::serve(
-        listener,
+        listener.tap_io(send_at_once),
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
     .with_graceful_shutdown(async move {

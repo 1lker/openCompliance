@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
+import { testTitle } from "../i18n/testTitles";
 import { formatCount } from "../ui/format";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
@@ -104,10 +105,10 @@ function AutomatedRuleField({ access, value, onChange, onAccessChange, isDisable
   const named = value === null ? undefined : testForRule(entries, value);
   const options = entries.map((entry) => ({
     value: entry.version,
-    label: `${entry.title} · ${versionLabel(entry.version)}`,
+    label: `${testTitle(entry.title)} · ${versionLabel(entry.version)}`,
   }));
   if (named && value !== null && named.version !== value) {
-    options.push({ value, label: `${named.title} · ${versionLabel(value)}` });
+    options.push({ value, label: `${testTitle(named.title)} · ${versionLabel(value)}` });
   }
   if (catalog.status === "error" && !catalog.data) {
     return (

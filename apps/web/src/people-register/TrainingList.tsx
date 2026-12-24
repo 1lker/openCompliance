@@ -170,8 +170,9 @@ export default function TrainingList({
             {term ? t("trainingList.noSearchMatch") : t("trainingList.noGroupMatch")}
           </EmptyState>
         ) : trainings.length === 0 ? (
-          <EmptyState variant="first-use" action={<Button label={t("trainingList.newTraining")} variant="secondary" onClick={onCreate} />}>
-            {t("trainingList.emptyTrainings")}
+          <EmptyState variant="first-use" hint={t("trainingList.emptyTrainings")}
+            action={<Button data-create-action="true" label={t("trainingList.newTraining")} variant="secondary" onClick={onCreate} />}>
+            {t("trainingList.emptyTitle")}
           </EmptyState>
         ) : (
           <>

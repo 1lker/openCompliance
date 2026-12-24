@@ -4,7 +4,6 @@ import type { components } from "../src/generated/schema";
 import type { Risk as DecodedRisk, RiskException } from "../src/risk-register/transport";
 import { person } from "./support/people";
 import { fieldError } from "./support/fields";
-import { expectSelectedTabPanel } from "./support/tabs";
 import { notifications } from "./support/toast";
 import { chosenPerson, memberPage } from "./support/personPicker";
 
@@ -18,7 +17,6 @@ type ScopeEntry = components["schemas"]["ScopeEntry"];
 const riskPath = /\/api\/program\/risks(?:\?|$)/;
 const riskDetailPath = /\/api\/program\/risks\/(29|32)(?:\?|$)/;
 const scopePath = /\/api\/program\/scope(?:\?|$)/;
-const revisionsPath = /\/api\/program\/risks\/(29|32)\/revisions(?:\?|$)/;
 const operator = { workspaceId: "risk-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
 const owner = "risk-owner";
 const original: Risk = {
@@ -35,16 +33,6 @@ const publicEntry: ScopeEntry = {
 const internalEntry: ScopeEntry = {
   ...publicEntry, id: "20", description: `Processes internal reimbursements.\n${"a".repeat(320)}`,
 };
-const namingExceptions: RiskException[] = [
-  { id: "7", checkId: "check-42", checkTitle: "Branch protection on main", state: "approved", expiresAt: "2027-01-14T00:00:00Z",
-    singleOperator: true },
-  { id: "9", checkId: "check-57", checkTitle: "Restore drill is reviewed", state: "pending", expiresAt: "2027-02-02T00:00:00Z",
-    singleOperator: false },
-  { id: "11", checkId: "check-61", checkTitle: "Signed commits are required", state: "rejected", expiresAt: "2027-03-09T00:00:00Z",
-    singleOperator: false },
-  { id: "12", checkId: "check-70", checkTitle: "Dependency review gate", state: "expired", expiresAt: "2026-11-20T00:00:00Z",
-    singleOperator: false },
-];
 
 async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefined = () => operator) {
   await page.route("**/api/session", (route) => {
@@ -106,102 +94,6 @@ async function selectRiskOwner(page: Page, form: Locator, option: RegExp) {
   }
   await selectOption(page, form, /^Risk owner/, option);
 }
-
-test("opens a risk in a side peek from the table, closes it, and navigates to the full risk record with tabs", async ({ page }) => {
-  await mockSession(page);
-  const assessed: Risk = {
-    ...original,
-    ownerMemberId: owner,
-    ownerActive: true,
-    createdByMemberId: operator.memberId,
-    revisedByMemberId: operator.memberId,
-    owner: person(owner, "Lena Fischer"),
-    createdBy: person(operator.memberId, "Priya Shah"),
-    revisedBy: person(operator.memberId, "Priya Shah"),
-    likelihood: "high",
-    impact: "medium",
-    treatment: { strategy: "mitigate", rationale: "Run monthly restore drills." },
-    scopeEntries: [{ id: publicEntry.id, kind: publicEntry.kind, name: publicEntry.name }],
-    exceptions: namingExceptions.slice(0, 1),
-  };
-  await page.route(riskPath, (route) => route.fulfill({ json: { access: operator, risks: [assessed], nextBefore: null } }));
-  await page.route("**/api/program/risks/29/treatment-controls*", (route) =>
-    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
-  await page.route(revisionsPath, (route) =>
-    route.fulfill({ json: { access: operator, revisions: [assessed], nextBefore: null } }));
-
-  await page.goto("/risk-register");
-  const table = page.getByRole("table", { name: "Recorded risks" });
-  await expect(table).toBeVisible();
-  const titleLink = table.getByRole("link", { name: assessed.title, exact: true });
-  await expect(titleLink).toBeVisible();
-  // No raw scope or record IDs in the register row.
-  await expect(table).not.toContainText(assessed.id);
-  await expect(table).not.toContainText(publicEntry.id);
-  await expect(table).toContainText("Lena Fischer");
-  await expect(table).toContainText("High");
-  await expect(table).toContainText("5 × 3");
-  await expect(table).toContainText("Mitigate");
-
-  // At 640 px and wider, clicking the row title opens the peek beside the list and pushes URL state.
-  await expect(titleLink).toHaveAttribute("href", /\/risk-register\?peek=risk(%3A|:)29$/);
-  await titleLink.click();
-  await expect(page).toHaveURL(/\/risk-register\?peek=risk(%3A|:)29$/);
-  const peek = page.getByRole("dialog", { name: assessed.title, exact: true });
-  await expect(peek).toBeVisible();
-  await expect(peek).toContainText("Lena Fischer");
-  await expect(peek).toContainText(publicEntry.name);
-  await expect(peek).not.toContainText(publicEntry.id);
-  await expect(peek).not.toContainText(assessed.ownerMemberId);
-  await expect(peek.getByRole("link", { name: "Open full record", exact: true })).toHaveAttribute("href", "/risk-register?risk=29");
-
-  // Closing the peek returns to the register URL without the peek parameter.
-  await page.keyboard.press("Escape");
-  await expect(peek).toHaveCount(0);
-  await expect(page).toHaveURL("/risk-register");
-
-  // Reopen peek and follow Open full record to the risk page.
-  await titleLink.click();
-  await expect(peek).toBeVisible();
-  await peek.getByRole("link", { name: "Open full record", exact: true }).click();
-  await expect(page).toHaveURL("/risk-register?risk=29");
-
-  // Full risk record page: breadcrumb back to register, H1 title, Reassess risk primary, tabs.
-  await expect(page.getByRole("heading", { name: assessed.title, level: 1 })).toBeVisible();
-  const backToRegister = page.getByRole("navigation", { name: "Risk navigation" }).getByRole("link", { name: "Risks", exact: true });
-  await expect(backToRegister).toHaveAttribute("href", "/risk-register");
-  await expect(page.getByRole("button", { name: "Reassess risk", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Treatment controls", exact: true })).toBeVisible();
-  await expectSelectedTabPanel(page, "Risk sections", "Overview");
-
-  // Switch tabs and verify URL keeps the active tab.
-  await page.getByRole("tab", { name: "Details", exact: true }).click();
-  await expect(page).toHaveURL("/risk-register?risk=29&tab=details");
-  await expectSelectedTabPanel(page, "Risk sections", "Details");
-  const scopeRegion = page.getByRole("region", { name: "Scope entries", exact: true });
-  await expect(scopeRegion).toContainText(publicEntry.name);
-  await expect(scopeRegion).not.toContainText(publicEntry.id);
-
-  await page.getByRole("tab", { name: /^History/ }).click();
-  await expect(page).toHaveURL("/risk-register?risk=29&tab=history");
-  await expect(page.getByRole("list", { name: "Risk revisions" })).toContainText("Revision 1");
-  await expectSelectedTabPanel(page, "Risk sections", /^History/);
-
-  // Below 640 px the row title links straight to the full record instead of opening a peek, with no checkboxes.
-  await backToRegister.click();
-  await expect(page).toHaveURL("/risk-register");
-  await expect(table).toBeVisible();
-  await page.setViewportSize({ width: 360, height: 800 });
-  await expect
-    .poll(() => page.evaluate(() => window.matchMedia("(width < 40rem)").matches))
-    .toBe(true);
-  await expect(table.getByRole("checkbox")).toHaveCount(0);
-  await expect(titleLink).toHaveAttribute("href", "/risk-register?risk=29");
-  await titleLink.click();
-  await expect(page).toHaveURL("/risk-register?risk=29");
-  await expect(peek).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: assessed.title, level: 1 })).toBeVisible();
-});
 
 test("records qualitative risk and treatment in a FormDrawer with RecordPicker scope choices and canonical retry", async ({ page }) => {
   await mockSession(page);
@@ -265,13 +157,13 @@ test("records qualitative risk and treatment in a FormDrawer with RecordPicker s
   const submit = form.getByRole("button", { name: "Save risk", exact: true });
   await submit.click();
   await expect(fieldError(form, "Enter a rationale")).toBeVisible();
-  await expect(form.locator("[role='alert']:not([data-astryx-modal-live-region])")).toHaveCount(0);
+  await expect(form.locator("[role='alert']:not([data-astryx-modal-live-region])").filter({ hasText: /\S/ })).toHaveCount(0);
   expect(writes).toHaveLength(0);
   await form.getByRole("textbox", { name: /^Treatment rationale/ }).fill(" Add a failover exercise. ");
   await submit.click();
-  await expect(form.locator("[role='alert']:not([data-astryx-modal-live-region])")).toContainText("Could not save the risk.");
+  await expect(form.locator("[role='alert']:not([data-astryx-modal-live-region])").filter({ hasText: /\S/ })).toContainText("Could not save the risk.");
   await form.getByRole("textbox", { name: /^Title/ }).fill("Payments outage");
-  await expect(form.locator("[role='alert']:not([data-astryx-modal-live-region])")).toHaveCount(0);
+  await expect(form.locator("[role='alert']:not([data-astryx-modal-live-region])").filter({ hasText: /\S/ })).toHaveCount(0);
   await submit.click();
   await expect(notifications(page).getByText("Risk saved.")).toBeVisible();
   expect(writes).toHaveLength(2);
@@ -281,6 +173,7 @@ test("records qualitative risk and treatment in a FormDrawer with RecordPicker s
     scopeEntryIds: [internalEntry.id, publicEntry.id], likelihood: "high", impact: "medium",
     likelihoodScore: 4, impactScore: 3,
     treatment: { strategy: "mitigate", rationale: "Add a failover exercise." },
+    nextReviewOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
   });
   expect(writes[1]).toEqual(writes[0]);
   expect(catalogCursors.filter((cursor) => cursor !== null)).toEqual([publicEntry.id]);

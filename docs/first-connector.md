@@ -1,5 +1,7 @@
 # Your first connector
 
+**Evidence → Connectors** lists the tools you named in the setup under **Tools you use**, and the others under **Not connected**. This guide uses GitHub.
+
 ## Give GitHub access to one repository
 
 Sign in as an administrator. Have a system in **Settings → Program scope** and permission to install a GitHub App on a repository with merged pull requests. For a walkthrough without credentials, inspect the three [example pull requests](approval-example.md) instead.

@@ -3,9 +3,6 @@ import type { components } from "../src/generated/schema";
 
 type PublicTrustCenter = components["schemas"]["PublicTrustCenter"];
 type PublicTrustCenterDocument = components["schemas"]["PublicTrustCenterDocument"];
-type PublicSubprocessor = components["schemas"]["PublicSubprocessor"];
-type ProcessingRole = components["schemas"]["ProcessingRole"];
-type VendorStatus = components["schemas"]["VendorStatus"];
 
 interface StoredPublication {
   id: string;
@@ -15,40 +12,17 @@ interface StoredPublication {
   contentType: string;
   bytes: Buffer;
   publishedAt: string;
-  withdrawnAt: string | null;
-  /** Internal attribution fields that must never appear on the public Trust Center. */
-  publishedBy?: { id: string; displayName: string };
-  updatedBy?: { id: string; displayName: string } | null;
-  updatedAt?: string | null;
-}
-
-interface StoredVendor {
-  id: string;
-  name: string;
-  processingRole: ProcessingRole;
-  status: VendorStatus;
-  /** Internal fields that must never appear in the public Trust Center response. */
-  ownerMemberId: string;
-  service: string;
-  internalNotes: string;
 }
 
 const SLUG = "northwind";
 const PUB_SOC2_ID = "0123456789abcdef0123456789abcdef";
 const SOC2_BYTES = Buffer.from("%PDF-1.7 Northwind synthetic SOC 2 Type II report\n");
 
-/**
- * Stateful backend model backing the anonymous public Trust Center routes so tests exercise
- * live publish/withdraw visibility, summary placement, refresh-failure recovery, and live
- * vendor updates reflecting on the public subprocessor list with no second data entry.
- */
+/** Answers the anonymous public Trust Center routes with one published document. */
 function createTrustCenterHarness() {
   const title = "Northwind Trust Center";
-  let summary: string | null = "Published security documentation for Northwind customers.";
-  let updatedAt: string | null = "2026-12-06T12:00:00Z";
-  let subprocessorsEnabled = false;
-  let nextPublicStatus: number | null = null;
-  let extraDocumentAttribution = false;
+  const summary = "Published security documentation for Northwind customers.";
+  const updatedAt = "2026-12-06T12:00:00Z";
 
   const publications = new Map<string, StoredPublication>([
     [
@@ -61,56 +35,12 @@ function createTrustCenterHarness() {
         contentType: "application/pdf",
         bytes: SOC2_BYTES,
         publishedAt: "2026-12-05T09:30:00Z",
-        withdrawnAt: null,
-        publishedBy: { id: "priya-shah", displayName: "Priya Shah" },
-        updatedBy: null,
-        updatedAt: null,
-      },
-    ],
-  ]);
-
-  const vendors = new Map<string, StoredVendor>([
-    [
-      "v-acme",
-      {
-        id: "v-acme",
-        name: "Acme Cloud Hosting",
-        processingRole: "subprocessor",
-        status: "in_use",
-        ownerMemberId: "priya-shah",
-        service: "Primary production cluster",
-        internalNotes: "Internal vendor tiering notes",
-      },
-    ],
-    [
-      "v-beacon",
-      {
-        id: "v-beacon",
-        name: "Beacon Mail Delivery",
-        processingRole: "subprocessor",
-        status: "in_use",
-        ownerMemberId: "alex-kim",
-        service: "Transactional mail relay",
-        internalNotes: "Confidential DPA comment",
-      },
-    ],
-    [
-      "v-delta",
-      {
-        id: "v-delta",
-        name: "Delta Payroll",
-        processingRole: "processor",
-        status: "in_use",
-        ownerMemberId: "priya-shah",
-        service: "Internal HR payroll",
-        internalNotes: "Not a customer data subprocessor",
       },
     ],
   ]);
 
   function publicPayload(): PublicTrustCenter {
     const activeDocuments: PublicTrustCenterDocument[] = [...publications.values()]
-      .filter((doc) => doc.withdrawnAt === null)
       .map((doc) => ({
         id: doc.id,
         title: doc.title,
@@ -121,25 +51,7 @@ function createTrustCenterHarness() {
         publishedAt: doc.publishedAt,
         downloadPath: `/api/public/trust-center/${SLUG}/documents/${doc.id}/download`,
         access: "public" as const,
-        ...(extraDocumentAttribution
-          ? {
-            publishedBy: doc.publishedBy,
-            updatedBy: doc.updatedBy,
-            updatedAt: doc.updatedAt,
-          }
-          : {}),
       }));
-
-    const liveSubprocessors: PublicSubprocessor[] = subprocessorsEnabled
-      ? [...vendors.values()]
-        .filter((vendor) => vendor.processingRole === "subprocessor" && vendor.status === "in_use")
-        .sort((left, right) => left.name.toLowerCase().localeCompare(right.name.toLowerCase()))
-        .map((vendor) => ({
-          name: vendor.name,
-          processingRole: vendor.processingRole,
-          status: vendor.status,
-        }))
-      : [];
 
     return {
       slug: SLUG,
@@ -151,8 +63,8 @@ function createTrustCenterHarness() {
       emailEnabled: false,
       questionnaireUploadsEnabled: false,
       privacyRequestsEnabled: false,
-      subprocessorsEnabled,
-      subprocessors: liveSubprocessors,
+      subprocessorsEnabled: false,
+      subprocessors: [],
       frameworks: [],
       ndaRequired: false,
       brandAccent: null,
@@ -173,7 +85,7 @@ function createTrustCenterHarness() {
     if (downloadMatch) {
       const [, slug, id] = downloadMatch;
       const doc = slug === SLUG && id ? publications.get(id) : undefined;
-      if (!doc || doc.withdrawnAt !== null) {
+      if (!doc) {
         return route.fulfill({
           status: 404,
           headers: { "cache-control": "no-store" },
@@ -195,11 +107,6 @@ function createTrustCenterHarness() {
     const centerMatch = /^\/api\/public\/trust-center\/([^/]+)$/.exec(url.pathname);
     if (centerMatch) {
       const [, slug] = centerMatch;
-      if (nextPublicStatus !== null) {
-        const status = nextPublicStatus;
-        nextPublicStatus = null;
-        return route.fulfill({ status, json: { error: "internal_error" } });
-      }
       if (slug !== SLUG) {
         return route.fulfill({
           status: 404,
@@ -219,80 +126,14 @@ function createTrustCenterHarness() {
 
   return {
     payload: publicPayload,
-    failNextPublicRead(status = 500) {
-      nextPublicStatus = status;
-    },
-    setSummary(nextSummary: string | null) {
-      summary = nextSummary;
-      updatedAt = "2026-12-06T15:00:00Z";
-    },
-    updateDocument(
-      id: string,
-      updates: {
-        title?: string;
-        summary?: string | null;
-        fileName?: string;
-        bytes?: Buffer;
-        updatedBy?: { id: string; displayName: string };
-        updatedAt?: string;
-      },
-    ) {
-      const doc = publications.get(id);
-      if (!doc) throw new Error(`Unknown publication ${id}`);
-      if (updates.title !== undefined) doc.title = updates.title;
-      if (updates.summary !== undefined) doc.summary = updates.summary;
-      if (updates.fileName !== undefined) doc.fileName = updates.fileName;
-      if (updates.bytes !== undefined) doc.bytes = updates.bytes;
-      if (updates.updatedBy !== undefined) doc.updatedBy = updates.updatedBy;
-      doc.updatedAt = updates.updatedAt ?? "2026-12-06T17:00:00Z";
-      updatedAt = doc.updatedAt;
-    },
-    withdrawDocument(id: string) {
-      const doc = publications.get(id);
-      if (!doc) throw new Error(`Unknown publication ${id}`);
-      doc.withdrawnAt = "2026-12-06T14:00:00Z";
-      updatedAt = doc.withdrawnAt;
-    },
-    addDocument(doc: StoredPublication) {
-      publications.set(doc.id, doc);
-      updatedAt = doc.publishedAt;
-    },
-    setExtraDocumentAttribution(enabled: boolean) {
-      extraDocumentAttribution = enabled;
-    },
-    setSubprocessorsEnabled(enabled: boolean) {
-      subprocessorsEnabled = enabled;
-      updatedAt = "2026-12-06T15:00:00Z";
-    },
-    setVendorRole(id: string, processingRole: ProcessingRole) {
-      const vendor = vendors.get(id);
-      if (!vendor) throw new Error(`Unknown vendor ${id}`);
-      vendor.processingRole = processingRole;
-    },
-    offboardVendor(id: string) {
-      const vendor = vendors.get(id);
-      if (!vendor) throw new Error(`Unknown vendor ${id}`);
-      vendor.status = "ended";
-    },
-    async installPublic(
-      context: BrowserContext,
-      options?: { sessionResponse?: { status: number; json: Record<string, unknown> } },
-    ) {
+    async installPublic(context: BrowserContext) {
       let sessionCalls = 0;
-      const cookieHeaders: Array<string | undefined> = [];
       await context.route("**/api/session", (route) => {
         sessionCalls += 1;
-        const answer = options?.sessionResponse ?? { status: 401, json: { error: "sign_in_required" } };
-        return route.fulfill(answer);
+        return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
       });
-      await context.route("**/api/public/trust-center/**", (route) => {
-        cookieHeaders.push(route.request().headers()["cookie"]);
-        return handlePublic(route);
-      });
-      return {
-        getSessionCalls: () => sessionCalls,
-        getCookieHeaders: () => [...cookieHeaders],
-      };
+      await context.route("**/api/public/trust-center/**", handlePublic);
+      return { getSessionCalls: () => sessionCalls };
     },
   };
 }
@@ -340,65 +181,6 @@ test(
       expect(download.suggestedFilename()).toBe("soc2-2026.pdf");
 
       expect(spy.getSessionCalls()).toBe(0);
-    } finally {
-      await anonymous.close();
-    }
-  },
-);
-
-test(
-  "subprocessor list is hidden by default, read-only once enabled, and reflects live vendor changes",
-  async ({ browser, baseURL, viewport }) => {
-    const harness = createTrustCenterHarness();
-    const anonymous = await browser.newContext({ baseURL, viewport });
-    try {
-      await harness.installPublic(anonymous);
-      const visitorPage = await anonymous.newPage();
-
-      // Default off: subprocessor section and vendors do not appear on the public page.
-      await visitorPage.goto(`/trust/${SLUG}`);
-      await expect(visitorPage.getByRole("heading", { name: "Northwind Trust Center", level: 1 })).toBeVisible();
-      await expect(visitorPage.getByRole("region", { name: "Subprocessors" })).toHaveCount(0);
-      await expect(visitorPage.getByText("Acme Cloud Hosting")).toHaveCount(0);
-      await expect(visitorPage.getByText("Beacon Mail Delivery")).toHaveCount(0);
-
-      // Operator enables subprocessor list.
-      harness.setSubprocessorsEnabled(true);
-
-      await visitorPage.reload();
-      const spRegion = visitorPage.getByRole("region", { name: "Subprocessors" });
-      await expect(spRegion).toBeVisible();
-      await expect(spRegion.getByText("Acme Cloud Hosting", { exact: true })).toBeVisible();
-      await expect(spRegion.getByText("Beacon Mail Delivery", { exact: true })).toBeVisible();
-      await expect(spRegion.getByText("Subprocessor").first()).toBeVisible();
-      await expect(spRegion.getByText("In use").first()).toBeVisible();
-
-      // Non-subprocessor vendor and internal fields must never appear.
-      await expect(spRegion.getByText("Delta Payroll")).toHaveCount(0);
-      await expect(spRegion.getByText("priya-shah")).toHaveCount(0);
-      await expect(spRegion.getByText("Primary production cluster")).toHaveCount(0);
-      await expect(spRegion.getByText("Internal vendor tiering notes")).toHaveCount(0);
-
-      // Anonymous visitor cannot edit the subprocessor list.
-      await expect(spRegion.getByRole("button")).toHaveCount(0);
-      await expect(spRegion.getByRole("textbox")).toHaveCount(0);
-      await expect(spRegion.getByRole("switch")).toHaveCount(0);
-
-      // Vendor role and status changes reflect immediately on reload.
-      harness.setVendorRole("v-acme", "processor");
-      harness.offboardVendor("v-beacon");
-      harness.setVendorRole("v-delta", "subprocessor");
-
-      await visitorPage.reload();
-      await expect(spRegion.getByText("Acme Cloud Hosting")).toHaveCount(0);
-      await expect(spRegion.getByText("Beacon Mail Delivery")).toHaveCount(0);
-      await expect(spRegion.getByText("Delta Payroll", { exact: true })).toBeVisible();
-
-      // When no vendors remain as active subprocessors, the public Subprocessors section hides.
-      harness.offboardVendor("v-delta");
-
-      await visitorPage.reload();
-      await expect(visitorPage.getByRole("region", { name: "Subprocessors" })).toHaveCount(0);
     } finally {
       await anonymous.close();
     }

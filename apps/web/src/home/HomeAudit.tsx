@@ -9,6 +9,7 @@ import { myWorkQuery } from "../my-work/queries";
 import { groupRecords, workRecordTotal, type MyWork } from "../my-work/transport";
 import { workspaceHref } from "../routes/paths";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
+import { STALE_TIME } from "../shared/queryTiming";
 import { withRequestTimeout } from "../shared/timeouts";
 import { formatCount, formatDate } from "../ui/format";
 import { HomeAuditPanel, HomeHeadline, HomePanelLink, PhaseList } from "../ui/layout";
@@ -43,6 +44,7 @@ function useAuditPlan(access: WorkspaceAccess, milestone: NextAuditMilestone) {
   const plan = useQuery({
     queryKey: auditEngagementKeys.phases(access, milestone.engagementId),
     enabled: Boolean(next.href),
+    staleTime: STALE_TIME.sameScreen,
     refetchOnWindowFocus: false,
     queryFn: ({ signal }) => listPhases(milestone.engagementId, withRequestTimeout(signal)),
   });

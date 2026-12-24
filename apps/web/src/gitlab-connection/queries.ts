@@ -3,11 +3,12 @@ import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
 import { readCatalog, readRule } from "../test-catalog/transport";
 import { loadGitlabConnection } from "./transport";
+import { testCatalogKey } from "../test-catalog/queries";
 
 /** Query keys of the GitLab connection page, all scoped to the signed-in session. */
 export const gitlabConnectionKeys = {
   connection: (access: WorkspaceAccess) => ["gitlab-connection", ...sessionScopeKey(access)] as const,
-  catalog: (access: WorkspaceAccess) => ["gitlab-test-catalog", ...sessionScopeKey(access)] as const,
+  catalog: testCatalogKey,
   rule: (access: WorkspaceAccess, ruleId: string) => ["gitlab-test-rule", ...sessionScopeKey(access), ruleId] as const,
 };
 

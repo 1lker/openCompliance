@@ -1,4 +1,5 @@
 import { inlineCount } from "../i18n/auditEngagements";
+import { testTitle } from "../i18n/testTitles";
 import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -37,7 +38,7 @@ import type {
   RedactionSummary,
 } from "./types";
 
-function RedactionDetailsBlock({ redaction }: { redaction: RedactionSummary }) {
+export function RedactionDetailsBlock({ redaction }: { redaction: RedactionSummary }) {
   const { t: auditT } = useTranslation("audit-engagements");
   return (
     <Facts placement="stack" aria-label={auditT("redactedCopyDetails")}>
@@ -144,7 +145,7 @@ export function PinnedEvidencePanel({
   }
 
   if (pinnedSelection?.kind === "check" && pinnedSelection.redactionMissing) {
-    const headingLabel = pinnedSelection.title === "[Redacted]" ? auditT("restrictedCheck") : pinnedSelection.title;
+    const headingLabel = pinnedSelection.title === "[Redacted]" ? auditT("restrictedCheck") : pinnedSelectionLabel(pinnedSelection);
     return (
       <ContentStack as="section" aria-labelledby="pinned-redaction-missing-heading">
         <TightStack>
@@ -168,7 +169,7 @@ export function PinnedEvidencePanel({
         <TightStack>
           <InlineRow>
             <Heading level={2} id="pinned-tombstoned-heading" ref={headingRef} tabIndex={-1}>
-              {pinnedSelection.title}
+              {pinnedSelectionLabel(pinnedSelection)}
             </Heading>
             <AuditLifecycleText kind="retention" state="tombstoned" />
           </InlineRow>
@@ -238,7 +239,7 @@ export function PinnedEvidencePanel({
           <InlineRow justify="between" vAlign="center">
             <InlineRow>
               <Heading level={2} id="pinned-check-heading" ref={headingRef} tabIndex={-1}>
-                {parsedCheck.title}
+                {testTitle(parsedCheck.title)}
               </Heading>
               <CheckResultBadge result={parsedCheck.status} />
               {isRedacted && <AuditLifecycleText kind="retention" state="redacted" />}

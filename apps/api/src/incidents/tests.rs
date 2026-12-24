@@ -1344,7 +1344,7 @@ async fn editable_severity_tiers_and_idempotency_replay_vs_conflict() {
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn single_fact_updates_immutable_exercise_flag_and_reopen_flow() {
     let f = fixture().await;
-    let _sam = f
+    let sam = f
         .add_member("sam", "Sam Patel", Role::Operator, &[Preset::ControlOwner])
         .await;
 
@@ -1604,15 +1604,65 @@ async fn single_fact_updates_immutable_exercise_flag_and_reopen_flow() {
     let follow_up = noted["incident"]["followUpItems"][0]["id"]
         .as_str()
         .unwrap();
-    let (st, done) = send_json(
-        &f.app,
-        Method::POST,
-        &format!("{exercise_path}/follow-ups/{follow_up}/complete"),
-        Some(&f.operator),
-        write("sf-ex-follow-up", json!({ "note": "Written." })),
-    )
-    .await;
+    for (query, status, found) in [
+        ("?page=1", StatusCode::OK, Some(1)),
+        ("?page=2", StatusCode::OK, Some(0)),
+        ("?page=1&before=9", StatusCode::BAD_REQUEST, None),
+    ] {
+        let list = format!("{INCIDENTS}/follow-ups{query}");
+        let (st, page) = send_json(&f.app, Method::GET, &list, Some(&f.operator), None).await;
+        assert_eq!(st, status, "{query}: {page}");
+        assert_eq!(page["followUps"].as_array().map(Vec::len), found, "{query}");
+    }
+    // Its owner finishes it without reading the incident; to another member it reads as missing.
+    let lee = f
+        .add_member(
+            "lee",
+            "Lee Contributor",
+            Role::Operator,
+            &[Preset::Contributor],
+        )
+        .await;
+    let complete = |cookie: String, member: &'static str, follow_up: String| {
+        let (app, path) = (f.app.clone(), exercise_path.clone());
+        let body = json!({
+            "workspaceId": f.workspace, "memberId": member,
+            "requestId": "sf-ex-follow-up", "note": "Written."
+        });
+        async move {
+            send_json(
+                &app,
+                Method::POST,
+                &format!("{path}/follow-ups/{follow_up}/complete"),
+                Some(&cookie),
+                Some(body),
+            )
+            .await
+        }
+    };
+    let refused = complete(lee.clone(), "lee", follow_up.to_owned()).await;
+    assert_eq!(refused.0, StatusCode::NOT_FOUND, "{}", refused.1);
+    assert_eq!(refused, complete(lee, "lee", "999999999".to_owned()).await);
+    let (st, done) = complete(sam.clone(), "sam", follow_up.to_owned()).await;
     assert_eq!(st, StatusCode::OK, "{done}");
+    assert_eq!(done["followUp"]["completedBy"]["id"], "sam", "{done}");
+    let (st, _) = send_json(&f.app, Method::GET, &exercise_path, Some(&sam), None).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let recorded: Vec<(String, String)> = sqlx::query_as(
+        "SELECT summary, body FROM incident_timeline_entries
+         WHERE workspace_id = $1 AND author_member_id = 'sam'",
+    )
+    .bind(&f.workspace)
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        recorded,
+        [(
+            "Follow-up item completed".to_owned(),
+            "Restore steps".to_owned()
+        )]
+    );
     let (_, current) =
         send_json(&f.app, Method::GET, &exercise_path, Some(&f.operator), None).await;
     for (request, read, expected, code) in [

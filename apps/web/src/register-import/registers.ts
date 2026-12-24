@@ -1,6 +1,6 @@
 import type { WorkspaceAccess } from "../api";
 import { i18n } from "../i18n";
-import { saveBlob } from "../shared/download";
+import { saveCsvTemplate } from "../shared/download";
 
 /** Look up the current language when a formatter or event handler runs. */
 export const translate = i18n.getFixedT(null, "register-import");
@@ -105,28 +105,13 @@ export function headerOf(register: ImportRegister, key: string): string {
     .find((column) => column.header.toLowerCase().replaceAll(" ", "_") === key)?.header ?? key;
 }
 
-/** A spreadsheet expects a semicolon between cells where the comma is the decimal mark. The server reads both. */
-function delimiter(): string {
-  const decimal = new Intl.NumberFormat(navigator.language).formatToParts(0.5).find((part) => part.type === "decimal");
-  return decimal?.value === "," ? ";" : ",";
-}
-
-function csvCell(value: string): string {
-  return /[",;\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
-}
-
 /** Downloads the register's template: its header and one example row, which imports cleanly as it is. */
 export function downloadTemplate(register: ImportRegister) {
   const { columns, template } = registerFormats[register];
   const example = columns.map(({ example: cell }) => (
     cell === undefined ? "" : typeof cell === "string" ? cell : translate(cell.key)
   ));
-  const separator = delimiter();
-  const text = [columns.map((column) => column.header), example]
-    .map((row) => `${row.map(csvCell).join(separator)}\r\n`)
-    .join("");
-  // The byte order mark tells Excel that the file is UTF-8.
-  saveBlob(new Blob([`\uFEFF${text}`], { type: "text/csv;charset=utf-8" }), template);
+  saveCsvTemplate([columns.map((column) => column.header), example], template);
 }
 
 /** The file and the values that stand in where a row has none, as the preview and the import both send them. */

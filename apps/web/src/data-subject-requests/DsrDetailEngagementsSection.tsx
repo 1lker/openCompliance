@@ -27,6 +27,7 @@ import {
   selectDataSubjectRequestForEngagement,
 } from "./api";
 import type { DataSubjectRequestDetail } from "./types";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 /** Every page of the workspace's audit engagements, so no engagement the request is in goes unnamed. */
 async function listEveryEngagement(signal: AbortSignal): Promise<AuditEngagement[]> {
@@ -84,6 +85,8 @@ export function DsrDetailEngagementsSection({
     queryFn: ({ signal }) => listEveryEngagement(signal),
     enabled: canList && (canManage || selectedIds.length > 0),
   });
+
+  const { showMissing, missingStatus } = useMissingInput(choice ? null : ["engagement", t("dsr.engagementRequired")], adding);
 
   // A reader who cannot change the selection has nothing to do in an empty section.
   if (selectedIds.length === 0 && !(canManage && canList)) return null;
@@ -193,7 +196,7 @@ export function DsrDetailEngagementsSection({
         subtitle={t("dsr.teamHint")}
         submitLabel={t("dsr.addToEngagement")}
         isSubmitting={busy}
-        disabledReason={choice ? undefined : t("dsr.engagementRequired")}
+        onMissing={showMissing}
         error={errorKey ? t(errorKey) : undefined}
         onClose={() => setAdding(false)}
         onSubmit={() => {
@@ -207,7 +210,7 @@ export function DsrDetailEngagementsSection({
         }}
       >
         <Selector
-          label={t("dsr.engagement")}
+          label={t("dsr.engagement")} status={missingStatus("engagement")}
           placeholder={t("dsr.chooseEngagement")}
           value={choice ?? undefined}
           options={available.map((engagement) => ({ value: engagement.id, label: engagement.title }))}

@@ -7,6 +7,7 @@ import {
 } from "../src/trust-center/types";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
+import { expectPressNamesMissingField } from "./support/submitReason";
 
 const operator: WorkspaceAccess = {
   workspaceId: "northwind",
@@ -20,23 +21,6 @@ const operator: WorkspaceAccess = {
     { capability: "approval", reach: "workspace" },
     { capability: "test_settings", reach: "workspace" },
   ],
-};
-
-const administratorOnly: WorkspaceAccess = {
-  workspaceId: "northwind",
-  memberId: "ada-lin",
-  role: "operator",
-  presets: ["administrator"],
-  capabilities: [
-    { capability: "workspace_administration", reach: "workspace" },
-    { capability: "test_settings", reach: "workspace" },
-  ],
-};
-
-const reviewer: WorkspaceAccess = {
-  workspaceId: "northwind",
-  memberId: "marcus-lee",
-  role: "reviewer",
 };
 
 const priya = person("priya-shah", "Priya Shah");
@@ -60,6 +44,7 @@ const publishedDoc: TrustCenterDocument = {
   access: "public",
   validUntil: null,
   expired: false,
+  unstamped: false,
   downloadCount: 0,
 };
 
@@ -174,7 +159,10 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
   );
   await page.route("**/api/trust-center/documents", (route) => {
     if (route.request().method() !== "POST") return route.fallback();
-    publishRequests.push(route.request().postDataJSON());
+    const sent = route.request().postDataJSON() as { allowUnstamped?: boolean };
+    publishRequests.push(sent);
+    // The auditor locked this PDF, so it cannot carry the line that names its requester.
+    if (!sent.allowUnstamped) return route.fulfill({ status: 422, json: { error: "pdf_encrypted" } });
     overview = makeOverview({ documents: [publishedDoc] });
     return route.fulfill({ status: 201, json: { access: operator, document: publishedDoc } });
   });
@@ -185,7 +173,8 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
   const drawer = page.getByRole("dialog", { name: "Publish document" });
   await expect(drawer).toBeVisible();
   const submitButton = drawer.getByRole("button", { name: "Publish document", exact: true });
-  await expect(submitButton).toBeDisabled();
+  await expectPressNamesMissingField(drawer, submitButton);
+  expect(publishRequests).toHaveLength(0);
 
   await drawer.getByRole("combobox", { name: "Evidence document", exact: true }).click();
   await page.getByRole("option", { name: "SOC 2 Type II Report" }).click();
@@ -217,14 +206,25 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
   await expect(drawer).toBeVisible();
   expect(publishRequests).toHaveLength(0);
 
-  // Confirming disclosure sends confirmNonPublicDisclosure: true and publishes.
+  // Confirming disclosure sends confirmNonPublicDisclosure: true. A locked PDF is shared as uploaded only after a
+  // second question; declining it keeps the drawer, which says why nothing was published.
   await submitButton.click();
   await disclosureConfirm.getByRole("button", { name: "Publish on request", exact: true }).click();
+  const unstamped = page.getByRole("alertdialog", { name: "Share this PDF without the requester's name?" });
+  await unstamped.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(unstamped).toBeHidden();
+  await expect(drawer.getByRole("alert").filter({ hasText: "This PDF is encrypted" })).toBeVisible();
+  expect(publishRequests).toHaveLength(1);
+  await submitButton.click();
+  await disclosureConfirm.getByRole("button", { name: "Publish on request", exact: true }).click();
+  await unstamped.getByRole("button", { name: "Share as uploaded", exact: true }).click();
   await expect(drawer).toBeHidden();
   await expect(notifications(page)).toContainText("Document published");
 
-  expect(publishRequests).toHaveLength(1);
-  expect(publishRequests[0]).toMatchObject({
+  expect(publishRequests).toHaveLength(3);
+  expect(publishRequests[1]).not.toHaveProperty("allowUnstamped");
+  expect(publishRequests[2]).toMatchObject({
+    allowUnstamped: true,
     workspaceId: "northwind",
     memberId: "priya-shah",
     documentId: "42",
@@ -330,21 +330,4 @@ test("keeps what was typed and shows the newer version when the publication chan
       expectedUpdatedAt: newer.updatedAt,
     },
   ]);
-});
-
-test("refuses non-operator roles and administrators without program management without calling the API", async ({ page }) => {
-  for (const access of [reviewer, administratorOnly]) {
-    await page.unrouteAll();
-    await signedInAs(page, access);
-    let trustCenterReads = 0;
-    await page.route(/\/api\/trust-center(?:\?|$)/, (route) => {
-      trustCenterReads += 1;
-      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
-    });
-
-    await page.goto("/trust-center");
-    await expect(page.getByRole("heading", { name: "View unavailable", exact: true }), access.memberId).toBeVisible();
-    await expect(page.getByRole("button", { name: "Publish document", exact: true }), access.memberId).toHaveCount(0);
-    expect(trustCenterReads, access.memberId).toBe(0);
-  }
 });

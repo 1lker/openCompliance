@@ -28,7 +28,7 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Postgres, Transaction};
 use url::Url;
 use utoipa::{IntoParams, ToSchema};
 
@@ -59,6 +59,11 @@ const CODE_SECONDS: i64 = 5 * 60;
 /// client that registers again with the same metadata gets its earlier registration and is not
 /// counted, so a flood of new names cannot keep ChatGPT or claude.ai from reconnecting.
 const CLIENTS_PER_HOUR: i64 = 100;
+/// How long a client that did not get the answer to a refresh may ask for it again.
+const REFRESH_RETRY_SECONDS: i64 = 60;
+/// How long a used refresh token is remembered at least: a later refresh of the connection forgets
+/// older ones.
+const USED_REFRESH_DAYS: i32 = 30;
 const REDIRECT_URIS_MAX: usize = 5;
 const REDIRECT_URI_MAX: usize = 2000;
 const STATE_MAX: usize = 1000;
@@ -767,6 +772,31 @@ async fn member_exists(
     .is_some())
 }
 
+/// Revokes the token of a connection, which stops its reads and refreshes, and records it under
+/// its member.
+async fn end_connection(
+    connection: &mut PgConnection,
+    workspace: &str,
+    token: i64,
+    member: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "WITH ended AS (
+             UPDATE api_tokens
+             SET revoked_at = statement_timestamp(), revoked_by_member_id = created_by_member_id
+             WHERE workspace_id = $1 AND id = $2 AND revoked_at IS NULL
+             RETURNING id)
+         INSERT INTO access_events (workspace_id, member_id, kind, api_token_id)
+         SELECT $1, $3, 'api_token_revoked', id FROM ended",
+    )
+    .bind(workspace)
+    .bind(token)
+    .bind(member)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
 async fn trade_code(
     state: &AppState,
     settings: Settings,
@@ -801,26 +831,9 @@ async fn trade_code(
     if stored.used {
         // A code presented twice was seen by someone else: the token it bought stops working.
         if let Some(token) = stored.api_token_id {
-            sqlx::query(
-                "UPDATE api_tokens
-                 SET revoked_at = statement_timestamp(), revoked_by_member_id = created_by_member_id
-                 WHERE workspace_id = $1 AND id = $2 AND revoked_at IS NULL",
-            )
-            .bind(&stored.workspace_id)
-            .bind(token)
-            .execute(&mut *tx)
-            .await
-            .map_err(errors::database_unavailable)?;
-            sqlx::query(
-                "INSERT INTO access_events (workspace_id, member_id, kind, api_token_id)
-                 VALUES ($1, $2, 'api_token_revoked', $3)",
-            )
-            .bind(&stored.workspace_id)
-            .bind(&stored.member_id)
-            .bind(token)
-            .execute(&mut *tx)
-            .await
-            .map_err(errors::database_unavailable)?;
+            end_connection(&mut tx, &stored.workspace_id, token, &stored.member_id)
+                .await
+                .map_err(errors::database_unavailable)?;
             tracing::warn!(
                 workspace = %stored.workspace_id,
                 token,
@@ -962,7 +975,7 @@ async fn refresh_connection(
     .map_err(errors::database_unavailable)?;
     let Some(stored) = stored.filter(|stored| api_tokens::proves(secret, &stored.refresh_digest))
     else {
-        return Ok(invalid_grant("The refresh token is not valid."));
+        return used_refresh(tx, client_id, public_id, secret).await;
     };
     if stored.lapsed || stored.client_id != client_id {
         return Ok(invalid_grant(
@@ -972,8 +985,32 @@ async fn refresh_connection(
     if !member_exists(&mut tx, &stored.workspace_id, &stored.member_id).await? {
         return Ok(invalid_grant("The member is no longer in the workspace."));
     }
-    let access = api_tokens::mint()?;
-    let refresh = api_tokens::draw()?;
+    let salt = api_tokens::draw()?.secret;
+    let api_tokens::Successors { access, refresh } = api_tokens::successors(
+        public_id,
+        secret,
+        &salt,
+        api_tokens::draw()?.public_id,
+        api_tokens::draw()?.public_id,
+    )?;
+    sqlx::query(
+        "WITH forgotten AS (
+             DELETE FROM oauth_used_refresh_tokens
+             WHERE workspace_id = $3 AND api_token_id = $4
+               AND used_at < statement_timestamp() - make_interval(days => $6))
+         INSERT INTO oauth_used_refresh_tokens
+             (refresh_public_id, refresh_digest, workspace_id, api_token_id, successor_salt)
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(public_id)
+    .bind(&stored.refresh_digest)
+    .bind(&stored.workspace_id)
+    .bind(stored.api_token_id)
+    .bind(&salt)
+    .bind(USED_REFRESH_DAYS)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     // A connection in use stays connected: each refresh moves its end to the deployment's default
     // token life from now, and never past the longest life a token may have.
     let expires_in = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
@@ -1013,6 +1050,104 @@ async fn refresh_connection(
         expires_in,
         &refresh,
         stored.allows_changes,
+    ))
+}
+
+#[derive(sqlx::FromRow)]
+struct UsedRefresh {
+    workspace_id: String,
+    api_token_id: i64,
+    client_id: String,
+    member_id: String,
+    used_digest: Vec<u8>,
+    successor_salt: String,
+    /// Whether the token was traded within the retry window.
+    recent: bool,
+    /// Whether the access token it was traded for has made a request.
+    answered: bool,
+    lapsed: bool,
+    allows_changes: bool,
+    refresh_public_id: String,
+    refresh_digest: Vec<u8>,
+    access_public_id: String,
+    access_digest: Vec<u8>,
+    expires_in: i64,
+}
+
+/// Answers a refresh token that is not a connection's current one. A client that asks again soon
+/// after a trade, before using what it was traded for, gets the same tokens. One used longer ago
+/// ends the connection, and the member connects the client again.
+async fn used_refresh(
+    mut tx: Transaction<'static, Postgres>,
+    client_id: &str,
+    public_id: &str,
+    secret: &str,
+) -> Result<Response, AppError> {
+    let used = sqlx::query_as::<_, UsedRefresh>(sqlx::AssertSqlSafe(format!(
+        "SELECT u.workspace_id, u.api_token_id, g.client_id, t.created_by_member_id AS member_id,
+                u.refresh_digest AS used_digest, u.successor_salt,
+                u.used_at > statement_timestamp() - make_interval(secs => $2) AS recent,
+                COALESCE(t.last_used_at >= u.used_at, false) AS answered,
+                t.revoked_at IS NOT NULL OR t.expires_at <= statement_timestamp() AS lapsed,
+                'ai_assistant_write' = ANY (t.scopes) AS allows_changes,
+                g.refresh_public_id, g.refresh_digest,
+                t.public_id AS access_public_id, t.secret_digest AS access_digest,
+                {EXPIRES_IN} AS expires_in
+         FROM oauth_used_refresh_tokens u
+         JOIN oauth_grants g USING (workspace_id, api_token_id)
+         JOIN api_tokens t ON t.workspace_id = u.workspace_id AND t.id = u.api_token_id
+         WHERE u.refresh_public_id = $1
+         FOR UPDATE OF g, t"
+    )))
+    .bind(public_id)
+    .bind(REFRESH_RETRY_SECONDS as f64)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .filter(|used| api_tokens::proves(secret, &used.used_digest));
+    let Some(used) = used.filter(|used| used.client_id == client_id && !used.lapsed) else {
+        return Ok(invalid_grant("The refresh token is not valid."));
+    };
+    if !used.recent {
+        end_connection(
+            &mut tx,
+            &used.workspace_id,
+            used.api_token_id,
+            &used.member_id,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        tracing::warn!(
+            workspace = %used.workspace_id,
+            token = used.api_token_id,
+            "A used refresh token was presented again; its connection is ended"
+        );
+        return Ok(invalid_grant(
+            "The refresh token was used already. Connect again.",
+        ));
+    }
+    let next = api_tokens::successors(
+        public_id,
+        secret,
+        &used.successor_salt,
+        used.access_public_id,
+        used.refresh_public_id,
+    )?;
+    // Only the trade that made the connection's current tokens can be answered again.
+    if used.answered
+        || next.refresh.secret_digest != used.refresh_digest
+        || next.access.secret_digest != used.access_digest
+        || !member_exists(&mut tx, &used.workspace_id, &used.member_id).await?
+    {
+        return Ok(invalid_grant("The refresh token was used already."));
+    }
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(answer(
+        next.access.value,
+        used.expires_in,
+        &next.refresh,
+        used.allows_changes,
     ))
 }
 

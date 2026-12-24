@@ -29,7 +29,7 @@ import { usePageHostContext } from "./PageHostContext";
 import { useListKeyboard } from "./useListKeyboard";
 import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
 import { alignSortHeader, registerSortPlugin, type RegisterSort } from "./RegisterSort";
-import { RowColumnsProvider, useRowColumnsScope } from "./Rows";
+import { RowColumnNamesProvider, RowColumnsProvider, useRowColumnsScope } from "./Rows";
 import "../ui.css";
 
 export const SELECTION_COLUMN_KEY = "__xds_selection";
@@ -76,8 +76,6 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
    * - `"log"`: `density="compact"`, in-row controls `size="sm"` for logs and run histories.
    */
   kind?: RegisterTableKind;
-  /** Group the cells of each event into a separate frame. */
-  frameRows?: boolean;
   data: readonly T[];
   columns: TableColumn<T>[];
   /**
@@ -110,6 +108,11 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
   sortHeaders?: RegisterSort;
   /** Plain headings follow the same positions as sortable facts and are shown only in columns. */
   factHeaders?: { key: string; label: string }[];
+  /**
+   * The names of the rows' columns, for a table whose visible headings stand over another group of the same list. A
+   * screen reader hears them before each fact; the default is `factHeaders`.
+   */
+  factNames?: { key: string; label: string }[];
   /**
    * Whether the header row offers select-all (default). A list drawn as several tables, one for each `RowSection`,
    * passes false and puts one `SelectAllRow` above its groups: each table's header row then holds no checkbox and,
@@ -195,7 +198,8 @@ function factsAreCut(container: HTMLElement): boolean {
     }
     return fact.scrollWidth > fact.clientWidth + 1;
   };
-  const places = ".oc-list-row-column > *, .oc-list-row-head[data-oc-row-columns] > .oc-list-row-status";
+  // An owner selector clips its own text, so its name is measured inside the trigger.
+  const places = ".oc-list-row-column > *, .oc-list-row-column[data-size=\"owner\"] .oc-person-text, .oc-list-row-head[data-oc-row-columns] > .oc-list-row-status";
   return Array.from(container.querySelectorAll<HTMLElement>(places)).some(isCut);
 }
 
@@ -487,7 +491,6 @@ function wideTableOverflows(container: HTMLElement, checkCells: boolean): boolea
  */
 export function RegisterTable<T extends Record<string, unknown>>({
   kind = "records",
-  frameRows = false,
   data,
   columns,
   narrowColumns,
@@ -508,6 +511,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
   isOneColumnList = false,
   sortHeaders: sortable,
   factHeaders,
+  factNames,
   hasSelectAll = true,
   recentlySavedRowId,
   onRecentlySavedEnd,
@@ -559,6 +563,10 @@ export function RegisterTable<T extends Record<string, unknown>>({
     const sorted = new Map(sortable?.facts.map((fact) => [fact.key, fact]));
     return { title: sortable?.title, facts: factHeaders.map((fact) => sorted.get(fact.key) ?? fact) };
   }, [sortable, showsRowColumns, factHeaders]);
+  const columnNames = useMemo(
+    () => new Map((factNames ?? sortHeaders?.facts)?.map((fact) => [fact.key, fact.label])),
+    [factNames, sortHeaders],
+  );
   const hasPagination = Boolean(pagination);
   const checkRowColumnsRef = useRef<() => void>(() => {});
   useLayoutEffect(() => {
@@ -757,7 +765,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
   const density = kind === "log" ? "compact" : "balanced";
   const controlSize = kind === "log" ? "sm" : null;
   // With a fine pointer on a wide screen the checkbox column is slim and sits inside the row, in its fill, before the
-  // title (ui.css): the checkbox's hit box (--spacing-6) with --spacing-2 before it and --spacing-1 after. The checkbox
+  // title (ui.css): the checkbox's hit box (--spacing-6) with --spacing-3 before it. The checkbox
   // shows on hover, on focus and once a row is selected.
   const gutterSelection = useMediaQuery(GUTTER_SELECTION_QUERY);
   const selectionWidth = gutterSelection ? 36 : kind === "log" ? 52 : 56;
@@ -967,15 +975,16 @@ export function RegisterTable<T extends Record<string, unknown>>({
         ref={observeContainer}
         className="oc-whole-times oc-register-table"
         data-oc-kind={kind}
-        data-oc-frame-rows={frameRows && data.length > 0 ? "true" : undefined}
         data-oc-column-headers={hidesHeaderRow || hidesHeaderLabel ? undefined : "true"}
         data-oc-gutter-selection={gutterSelection ? "true" : undefined}
         data-oc-select-all-only={hidesHeaderLabel ? "true" : undefined}
         data-oc-row-hover={hasHover ? "true" : undefined}
+        data-oc-top-aligned={narrow || verticalAlign === "top" ? "true" : undefined}
         data-oc-whole-words={keepsWholeWords ? "true" : undefined}
         data-oc-empty={data.length === 0 && emptyState ? "true" : undefined}
       >
         <WideRegisterProvider value={keepsWholeWords}>
+          <RowColumnNamesProvider value={columnNames}>
           <RowColumnsProvider value={showsRowColumns}>
           <Table<T>
             ref={tableRef}
@@ -998,6 +1007,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
             emptyState={emptyState}
           />
           </RowColumnsProvider>
+          </RowColumnNamesProvider>
         </WideRegisterProvider>
       </div>
     </SizeProvider>

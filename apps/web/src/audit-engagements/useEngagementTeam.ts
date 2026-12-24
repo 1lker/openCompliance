@@ -1,7 +1,11 @@
 import { translate } from "../i18n/auditEngagements";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
+import { translate as adminText } from "../i18n/workspaceAdmin";
+import { reissueCode, type MemberChange } from "../members/transport";
+import { memberRefusalKeys } from "../members/useMembers";
+import { apiErrorCode, isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { changeEngagement, inviteReviewer, removeReviewer } from "./teamTransport";
 import { EngagementApiError, type AuditEngagement, type InvitedPerson, type InvitedReviewer } from "./types";
@@ -90,7 +94,22 @@ export function useEngagementTeam({ access, engagementId, onChanged, onAuthFailu
     return Boolean(removed);
   }, [access, engagementId, onChanged, run]);
 
+  /** A new one-time sign-in link for a reviewer, or why there is none. Nothing when the page left or the session ended. */
+  const newSignInLink = useCallback(async (memberId: string): Promise<MemberChange | { refused: string } | undefined> => {
+    let refused = "";
+    const change = await run((signal) => reissueCode(access, memberId, createRequestId("link"), signal).catch((failure: unknown) => {
+      const code = apiErrorCode(failure) ?? "";
+      refused = code === "example_roster_member"
+        ? translate("examplePersonHasNoLink")
+        : adminText(memberRefusalKeys[code] ?? "members.issueFailed");
+      throw failure;
+    }), "");
+    setError("");
+    if (change) onChanged();
+    return change ?? (refused ? { refused } : undefined);
+  }, [access, onChanged, run]);
+
   const clearError = useCallback(() => setError(""), []);
 
-  return { busy, error, clearError, command, invite, remove };
+  return { busy, error, clearError, command, invite, remove, newSignInLink };
 }

@@ -35,6 +35,11 @@ export function OutcomePanel({ lead, rest, isSlim = false, children }: {
   );
 }
 
+/** What the sentence rests on, and the buttons that act on it, inside the panel. */
+export function OutcomeDetails({ children }: { children: ReactNode }) {
+  return <div className="oc-outcome-details">{children}</div>;
+}
+
 type OutcomeTarget = { sectionId: string } | { href: string } | { onSelect: () => void };
 
 export type OutcomeStep = {

@@ -18,7 +18,7 @@ A finite query window means PostHog reports a positive number of months during w
 
 ## PostHog settings
 
-For server configuration with shared OIDC sign-in, use the following settings instead of entering the key in the form.
+For server configuration, use the following settings instead of entering the key in the form.
 
 | Setting | Value |
 | --- | --- |

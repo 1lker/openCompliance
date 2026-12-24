@@ -8,7 +8,7 @@ Doppler keeps a team's environment secrets, so who can sign in to it matters. Th
 2. Open **Tokens** and choose the **Audit** tab. Copy the Audit token shown; if none is shown, choose **Roll** to make one. It starts with `dp.audit.`. The Audit API is read-only, the token belongs to one workplace and it cannot read secrets.
 3. Copy the workplace ID from your browser's address bar: the part after `dashboard.doppler.com/workplace/`.
 4. Optional, for the service account token test (Team or Enterprise plan): under **Team** > **Service Accounts**, [create a service account](https://docs.doppler.com/docs/service-accounts) for Open Compliance. Give it an inline workplace role with only **View Service Accounts** and **View Service Account API Tokens**, and no project access, so it cannot read secrets. Then add an API token under **Service Account API Tokens**; it starts with `dp.sa.`.
-5. With shared OIDC sign-in enabled, open **Connectors** > **Doppler** > **Connect Doppler** as an administrator. Enter the workplace ID, the Audit token and, if you made one, the service account token, then choose **Save and connect**. Alternatively, configure the server settings below.
+5. Open **Connectors** > **Doppler** > **Connect Doppler** as an administrator. Enter the workplace ID, the Audit token and, if you made one, the service account token, then choose **Save and connect**. Alternatively, configure the server settings below.
 6. Choose **Run now** and open **Doppler member MFA** and **Doppler service account tokens**. Check each result and its coverage separately from connection health. Enable a schedule if you want repeat runs.
 
 ## Doppler settings

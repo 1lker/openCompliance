@@ -63,7 +63,12 @@ impl DocumentLimits {
     pub fn for_questionnaire(&self, cap: usize) -> Self {
         Self {
             max_bytes: self.max_bytes.min(cap),
-            content_types: vec!["text/csv".to_owned(), file_type::XLSX.to_owned()],
+            content_types: vec![
+                "text/csv".to_owned(),
+                file_type::XLSX.to_owned(),
+                file_type::DOCX.to_owned(),
+                file_type::PDF.to_owned(),
+            ],
         }
     }
 

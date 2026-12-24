@@ -126,11 +126,13 @@ fn a_control_owner_is_asked_only_for_their_reviews_and_the_work_assigned_to_them
             "corrective_action",
             "setup_evidence",
             "data_subject_request",
+            "incident_follow_up",
             "training",
             "mention",
             "ad_hoc_task",
             "access_review",
             "evidence_review",
+            "risk_treatment_item",
             "document_signature",
             "document_signature",
         ]
@@ -286,13 +288,12 @@ fn register_sources_ask_only_members_whose_target_routes_admit_them() {
             .iter()
             .filter(|source| source.kind.as_str() == kind.as_str())
             .collect();
-        assert_eq!(
-            matching.len(),
-            1,
-            "{} has exactly one registered source",
+        assert!(
+            matching.windows(2).all(|pair| pair[0].asks == pair[1].asks),
+            "every registered source of {} asks the same members",
             kind.as_str()
         );
-        matching[0]
+        *matching.first().expect("the kind has a registered source")
     };
 
     for (kind, method, path) in [
@@ -315,7 +316,16 @@ fn register_sources_ask_only_members_whose_target_routes_admit_them() {
             "POST",
             "/incidents/{id}/follow-ups/{follow_up_id}/complete",
         ),
-        (WorkKind::IncidentFollowUp, "GET", "/incidents/follow-ups"),
+        (
+            WorkKind::RiskTreatmentItem,
+            "GET",
+            "/program/risks/{id}/treatment-items/{item_id}",
+        ),
+        (
+            WorkKind::RiskTreatmentItem,
+            "POST",
+            "/program/risks/{id}/treatment-items/{item_id}/complete",
+        ),
     ] {
         let source = source_for(kind);
         assert_eq!(
@@ -352,7 +362,6 @@ fn register_sources_ask_only_members_whose_target_routes_admit_them() {
         (WorkKind::Vulnerability, "/vulnerabilities/{id}"),
         (WorkKind::ChangeRecord, "/changes/{id}"),
         (WorkKind::SecurityIncident, "/incidents/{id}"),
-        (WorkKind::IncidentFollowUp, "/incidents/{id}"),
     ] {
         let source = source_for(kind);
         let get_route = requirement("GET", get_path);
@@ -379,10 +388,12 @@ fn a_contributor_is_asked_only_for_the_requests_and_tasks_assigned_to_them() {
             "policy_acknowledgement",
             "risk_owner_acceptance",
             "corrective_action",
+            "incident_follow_up",
             "training",
             "mention",
             "ad_hoc_task",
             "access_review",
+            "risk_treatment_item",
             "document_signature",
             "document_signature",
         ]
@@ -396,10 +407,12 @@ fn a_contributor_is_asked_only_for_the_requests_and_tasks_assigned_to_them() {
             "connector_attention",
             "setup_step",
             "data_subject_request",
+            "incident_follow_up",
             "training",
             "mention",
             "leaver_membership",
             "access_review",
+            "risk_treatment_item",
             "document_signature",
             "document_signature",
         ]

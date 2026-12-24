@@ -42,6 +42,7 @@ import {
   type Iso27001SoaEntry,
   type Iso27001SoaHeader,
 } from "./types";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 type DomainFilter = "all" | "A.5" | "A.6" | "A.7" | "A.8";
 
@@ -158,6 +159,7 @@ function SelectIsoSoaDrawer({
     }
   }
 
+  const { showMissing, missingStatus } = useMissingInput(selectedId ? null : ["version", auditT("chooseAnApprovedStatementOfApplicabilityVersion")]);
   return (
     <FormDrawer
       title={currentId ? auditT("replaceISO27001StatementOfApplicability") : auditT("selectISO27001StatementOfApplicability")}
@@ -167,7 +169,7 @@ function SelectIsoSoaDrawer({
       submitLabel={currentId ? auditT("replaceVersion") : auditT("selectVersion")}
       isSubmitting={selectMutation.isPending}
       isDirty={selectedId !== (currentId ?? "")}
-      disabledReason={!selectedId ? auditT("chooseAnApprovedStatementOfApplicabilityVersion") : undefined}
+      onMissing={showMissing} disabledReason={versions.status !== "loading" && options.length === 0 ? auditT("chooseAnApprovedStatementOfApplicabilityVersion") : undefined}
       error={submitError || undefined}
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
@@ -179,7 +181,7 @@ function SelectIsoSoaDrawer({
         />
       )}
       <Selector
-        label={auditT("approvedStatementOfApplicability")}
+        label={auditT("approvedStatementOfApplicability")} status={missingStatus("version")}
         labelTooltip={auditT("onlyApprovedVersionsCanBeSharedWithTheAudit")}
         placeholder={versions.status === "loading" ? auditT("loadingApprovedVersions") : versions.page && options.length === 0 ? auditT("noApprovedVersionsYet") : auditT("chooseAnApprovedVersion")}
         options={options}

@@ -10,6 +10,7 @@ use crate::{
         UNSET_SETTINGS_SQL, health::HealthState,
     },
     people::{PersonRef, person_json},
+    test_title_search,
 };
 
 /// Summaries per page when the caller sends no `limit`.
@@ -225,6 +226,149 @@ pub fn self_reported_json(workspace: &str, check: &str) -> String {
     )
 }
 
+/// A later result of what a check judged: the same rule on the same target or, for a rule a script
+/// reports, on the same subject.
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NewerResult {
+    result: CheckStatus,
+    checked_at: DateTime<Utc>,
+    /// Whether it is a failure that replaces an earlier pass. Read it only when the check itself passed.
+    replaces_pass: bool,
+}
+
+/// SQL: the newest [`NewerResult`] of the check `check` of `workspace` recorded after `checked_at`
+/// (all expressions), as JSON; NULL when the check is the newest itself. A removed result is left
+/// out, and so is an imported Prowler finding, whose scans are compared on their own page. Pull
+/// requests of one repository are told apart, as `live_connector_heads` does. A later failure that
+/// stands ([`standing_failure`]) comes first, marked as replacing the check's own pass.
+pub fn newer_result_json(workspace: &str, check: &str, checked_at: &str) -> String {
+    let failure = standing_failure(workspace, check, checked_at, None);
+    format!(
+        "COALESCE((SELECT jsonb_build_object('result', 'failed', 'checkedAt', failure.checked_at, 'replacesPass', TRUE)
+          FROM ({failure}) failure),
+         (SELECT jsonb_build_object('result', newest.status, 'checkedAt', newest.checked_at, 'replacesPass', FALSE)
+          FROM (
+              SELECT run.id, run.status, run.checked_at
+              FROM connector_check_records own
+              JOIN live_connector_heads head
+                ON (head.workspace_id, head.provider, head.rule_id, head.target_id, head.scope)
+                 = (own.workspace_id, own.provider, own.rule_id, own.target_id, live_connector_scope(own))
+              JOIN checks run ON (run.workspace_id, run.id) = (head.workspace_id, head.check_id)
+              WHERE (own.workspace_id, own.check_id) = ({workspace}, {check})
+                AND own.target_id NOT LIKE 'prowler:%'
+              UNION ALL
+              SELECT run.id, run.status, run.checked_at
+              FROM custom_rule_results own
+              JOIN custom_rule_results other
+                ON (other.workspace_id, other.rule_id, other.subject)
+                 = (own.workspace_id, own.rule_id, own.subject)
+              JOIN checks run
+                ON (run.workspace_id, run.id) = (other.workspace_id, other.check_id)
+               AND run.tombstoned_at IS NULL
+              WHERE (own.workspace_id, own.check_id) = ({workspace}, {check})
+                AND NOT EXISTS (
+                    SELECT 1 FROM connector_check_records judged
+                    WHERE (judged.workspace_id, judged.check_id) = (own.workspace_id, own.check_id)
+                )
+          ) newest
+          WHERE newest.checked_at > {checked_at}
+          ORDER BY newest.checked_at DESC, newest.id DESC
+          LIMIT 1))"
+    )
+}
+
+/// SQL: a query of at most one row, the `check_id` and `checked_at` of the failure that replaced the
+/// check `check` of `workspace` recorded at `checked_at` (all expressions): the latest later result
+/// on the same target ([`NewerResult`]) that gives an answer, when that answer is a failure. An
+/// insufficient result gives none, so it never brings back a pass that a failure replaced. A
+/// failure stands only while it counts itself ([`result_counts`]): not while its repository is out
+/// of scope, its account is no longer read or the workspace does not count its test
+/// (`test_rule_needed`). With `before` (a `timestamptz` expression) the
+/// answer is the one of that moment; a null value is now.
+pub fn standing_failure(
+    workspace: &str,
+    check: &str,
+    checked_at: &str,
+    before: Option<&str>,
+) -> String {
+    let (head_known, earlier, received, at) = before.map_or_else(
+        || {
+            (
+                "TRUE".to_owned(),
+                "TRUE".to_owned(),
+                "TRUE".to_owned(),
+                "statement_timestamp()".to_owned(),
+            )
+        },
+        |before| {
+            (
+                format!("({before} IS NULL OR head.checked_at < {before})"),
+                format!("({before} IS NULL OR run.checked_at < {before})"),
+                format!("({before} IS NULL OR other.received_at < {before})"),
+                format!("COALESCE({before}, statement_timestamp())"),
+            )
+        },
+    );
+    let counts = result_counts_at(
+        workspace,
+        "answer.provider",
+        "answer.target_id",
+        "'failed'",
+        "answer.checked_at",
+        &at,
+    );
+    format!(
+        "SELECT answer.check_id, answer.checked_at
+         FROM (
+             SELECT later.id AS check_id, later.status, later.checked_at, own.provider, own.rule_id, own.target_id
+             FROM connector_check_records own
+             JOIN live_connector_heads head
+               ON (head.workspace_id, head.provider, head.rule_id, head.target_id, head.scope)
+                = (own.workspace_id, own.provider, own.rule_id, own.target_id, live_connector_scope(own))
+              -- Follows from the same target; it lets `live_connector_heads_repository` find the row directly.
+              AND split_part(head.target_id, '#', 1) = split_part(own.target_id, '#', 1)
+              AND head.checked_at > {checked_at}
+             JOIN checks newest ON (newest.workspace_id, newest.id) = (head.workspace_id, head.check_id)
+             CROSS JOIN LATERAL (SELECT {head_known} AND newest.status <> 'insufficient_evidence' AS value) answered
+             CROSS JOIN LATERAL (
+                 SELECT newest.id, newest.status, newest.checked_at WHERE answered.value
+                 UNION ALL
+                 -- The target's earlier runs are read only when its newest one gives no answer.
+                 SELECT run.id, run.status, run.checked_at
+                 FROM connector_check_records other
+                 JOIN checks run ON (run.workspace_id, run.id) = (other.workspace_id, other.check_id)
+                 WHERE NOT answered.value
+                   AND (other.workspace_id, other.provider, other.rule_id, other.target_id)
+                     = (own.workspace_id, own.provider, own.rule_id, own.target_id)
+                   AND live_connector_scope(other) = head.scope
+                   AND run.tombstoned_at IS NULL AND run.status <> 'insufficient_evidence' AND {earlier}
+             ) later
+             WHERE (own.workspace_id, own.check_id) = ({workspace}, {check})
+               AND own.target_id NOT LIKE 'prowler:%'
+             UNION ALL
+             SELECT run.id, run.status, run.checked_at, NULL, NULL, NULL
+             FROM custom_rule_results own
+             JOIN custom_rule_results other
+               ON (other.workspace_id, other.rule_id, other.subject)
+                = (own.workspace_id, own.rule_id, own.subject)
+             JOIN checks run
+               ON (run.workspace_id, run.id) = (other.workspace_id, other.check_id)
+              AND run.tombstoned_at IS NULL
+             WHERE (own.workspace_id, own.check_id) = ({workspace}, {check})
+               AND run.status <> 'insufficient_evidence' AND {earlier} AND {received}
+               AND NOT EXISTS (
+                   SELECT 1 FROM connector_check_records judged
+                   WHERE (judged.workspace_id, judged.check_id) = (own.workspace_id, own.check_id)
+               )
+             ORDER BY 3 DESC, 1 DESC LIMIT 1
+         ) answer
+         WHERE answer.checked_at > {checked_at} AND answer.status = 'failed'
+           AND (answer.provider IS NULL
+                OR ({counts} AND test_rule_needed({workspace}, answer.provider, answer.rule_id)))"
+    )
+}
+
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CheckSource {
@@ -251,7 +395,8 @@ pub(crate) struct CheckSource {
     health: Option<HealthState>,
 }
 
-/// The decision that keeps a repository out of scope.
+/// What keeps a repository out of scope: a member's decision. Without one, the subscription, project,
+/// email domain or account is no longer read.
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = RepositoryOutOfScope)]
@@ -356,10 +501,15 @@ pub struct Overview {
     /// Current checks that lack evidence.
     insufficient_evidence: i64,
     /// Distinct repositories among checks whose source is neither a Google Workspace tenant nor a
-    /// custom rule's self-reported subject.
-    repository_count: i64,
-    /// Distinct Google Workspace tenants among checks.
-    tenant_count: i64,
+    /// custom rule's self-reported subject. Absent when the request leaves the source counts out.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    repository_count: Option<i64>,
+    /// Distinct Google Workspace tenants among checks. Absent when the request leaves the source
+    /// counts out.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tenant_count: Option<i64>,
     #[schema(required = true)]
     latest_checked_at: Option<DateTime<Utc>>,
     #[sqlx(json)]
@@ -427,6 +577,11 @@ pub struct CheckSummary {
     #[sqlx(skip)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     retention_due_at: Option<DateTime<Utc>>,
+    /// The newest later result of the same rule on the same target or subject, when the request asks
+    /// for it and there is one.
+    #[sqlx(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    newer_result: Option<NewerResult>,
 }
 
 #[derive(Default, Serialize, ToSchema)]
@@ -703,14 +858,28 @@ pub fn left_by_aws_account(
 }
 
 /// SQL condition: the result recorded for `target` at `checked_at` is one its source left behind: an
-/// AWS account ([`left_by_aws_account`]) or a repository a member took out of scope. Its callers ask
+/// AWS account ([`left_by_aws_account`]), a repository a member took out of scope, or a repository,
+/// subscription, project, email domain or account no longer read ([`note_run_targets`]). Its callers ask
 /// about results that did not pass: back in scope, such a result of a GitHub pull request counts at once and
 /// one of the repository itself from its next run. What is left behind asks nothing of anyone.
 pub fn left_behind(workspace: &str, provider: &str, target: &str, checked_at: &str) -> String {
     let account = left_by_aws_account(workspace, provider, target, checked_at);
+    let has_left = target_has_left(workspace, provider, target);
     format!(
-        "({account} OR connector_repository_left({workspace}, {provider}, {target}, 'failed', \
-         {checked_at}, statement_timestamp()))"
+        "({account} OR ({has_left}
+          AND connector_repository_left({workspace}, {provider}, {target}, 'failed', \
+         {checked_at}, statement_timestamp())))"
+    )
+}
+
+/// SQL condition: the workspace ever recorded that the target left. Only then can
+/// `connector_repository_left` be true, a function that costs a call per result; PostgreSQL reads
+/// this from the table's primary key, or hashes the targets that left once for a large query.
+fn target_has_left(workspace: &str, provider: &str, target: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM connector_repositories_left known
+                 WHERE known.workspace_id = {workspace} AND known.provider = {provider}
+                   AND known.repository_id = split_part({target}, '#', 1))"
     )
 }
 
@@ -730,6 +899,37 @@ pub fn repository_unread(
                   WHERE (known.workspace_id, known.provider) = ({workspace}, {provider})
                     AND known.returned_at IS NOT NULL)
           AND connector_repository_unread({workspace}, {provider}, {rule}, {target}))"
+    )
+}
+
+/// The connectors whose tests read each target one by one: a repository a member chose, or a
+/// subscription or project that the settings name or a walk of the organization found.
+pub const CHOSEN_TARGET_PROVIDERS: [Provider; 6] = [
+    Provider::Azure,
+    Provider::GoogleCloud,
+    Provider::Github,
+    Provider::Gitlab,
+    Provider::Bitbucket,
+    Provider::AzureDevops,
+];
+
+/// SQL condition: a repository is selected, or a subscription or project is to be read, that `rule`
+/// never read, while it read another one. The rule's result on the others does not speak for it. The
+/// change approval test reads a repository on its schedule: once that has stopped for as long as a
+/// pass counts, it says nothing about any of them.
+pub fn target_never_read(workspace: &str, provider: &str, rule: &str) -> String {
+    let providers = CHOSEN_TARGET_PROVIDERS
+        .map(|provider| format!("'{}'", provider.as_str()))
+        .join(",");
+    // Of the many other connectors no result asks the function.
+    format!(
+        "({provider} IN ({providers})
+          AND ({rule} <> '{scheduled}' OR EXISTS (
+              SELECT 1 FROM github_scheduled_check_runs run
+              WHERE run.workspace_id = {workspace}
+                AND run.recorded_at >= statement_timestamp() - make_interval(days => {PASS_COUNTS_DAYS})))
+          AND EXISTS (SELECT 1 FROM connector_targets_never_read({workspace}, {provider}, {rule})))",
+        scheduled = crate::connector_contract::github::RULE.id,
     )
 }
 
@@ -785,6 +985,88 @@ fn latest_runs() -> String {
     )
 }
 
+/// Records that a run begun at `read_from` reads these targets, without a word on any other: one that
+/// had left before then is back, and a subscription or project no test has read yet holds the tests
+/// back ([`target_never_read`]).
+pub async fn note_targets_read(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    targets: &[String],
+    read_from: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT note_connector_targets_read($1, $2, $3, $4)")
+        .bind(workspace)
+        .bind(provider.as_str())
+        .bind(targets)
+        .bind(read_from)
+        .execute(connection)
+        .await
+        .map(|_| ())
+}
+
+/// Records that no run reads these targets any more: their results count no more ([`left_behind`]),
+/// and an open task on one can be closed without proof.
+pub async fn note_targets_gone(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    targets: &[String],
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT connector_targets_gone($1, $2, $3)")
+        .bind(workspace)
+        .bind(provider.as_str())
+        .bind(targets)
+        .execute(connection)
+        .await
+        .map(|_| ())
+}
+
+/// Records which subscriptions, projects or accounts a connector reads, at the end of a run that began
+/// at `read_from` and read all of `targets`. The results of one it no longer reads count no more
+/// ([`left_behind`]); one that is back counts from this run. When a run that began later read something
+/// else, the settings changed under this run, and it says nothing.
+pub async fn note_run_targets(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    targets: &[String],
+    read_from: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT note_connector_run_targets($1, $2, $3, $4)")
+        .bind(workspace)
+        .bind(provider.as_str())
+        .bind(targets)
+        .bind(read_from)
+        .execute(connection)
+        .await
+        .map(|_| ())
+}
+
+/// [`note_run_targets`] for the targets a connector's settings name, when its schedule starts: the server
+/// starts it again after every change of the settings. False when nothing was recorded, because this
+/// installation is paused.
+pub async fn note_configured_targets(
+    pool: &PgPool,
+    workspace: &str,
+    provider: Provider,
+    targets: &[String],
+) -> Result<bool, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
+        return Ok(false);
+    }
+    // The database's time, as every `left_at`: a run that began before is told from one that did not.
+    sqlx::query("SELECT note_connector_targets($1, $2, $3, statement_timestamp())")
+        .bind(workspace)
+        .bind(provider.as_str())
+        .bind(targets)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
 /// Days a connector's pass keeps counting. Every enabled connector schedule runs at least every
 /// 168 hours, so an older pass means the connector stopped running or the target is never read
 /// again.
@@ -794,8 +1076,9 @@ pub const PASS_COUNTS_DAYS: i32 = 8;
 /// of them expressions. The one rule every screen, total and export reads: a failure and insufficient
 /// evidence count until a later run replaces them; a pass counts for [`PASS_COUNTS_DAYS`] and only
 /// while no member has disconnected its source, turned it off, removed its settings or switched it to
-/// another account since. No result counts while its repository is out of scope. Back in scope the
-/// repository counts from its next run, and a GitHub pull request that did not pass at once.
+/// another account since. No result counts while its repository is out of scope, or its repository,
+/// subscription, project, email domain or account is no longer read. Back in scope the repository counts from its
+/// next run, and a GitHub pull request that did not pass at once.
 pub fn result_counts(
     workspace: &str,
     provider: &str,
@@ -822,9 +1105,13 @@ pub fn result_counts_at(
     checked_at: &str,
     at: &str,
 ) -> String {
+    let has_left = target_has_left(workspace, provider, target);
+    // The whole rule costs a call per result, and only these results need it.
     format!(
-        "connector_result_counts({workspace}, {provider}, {target}, {result}, {checked_at}, {at}, \
-         {PASS_COUNTS_DAYS})"
+        "(CASE WHEN {provider} IN (SELECT stopped.provider FROM connector_sources_stopped({workspace}) stopped)
+                 OR {has_left}
+               THEN connector_result_counts({workspace}, {provider}, {target}, {result}, {checked_at}, {at}, {PASS_COUNTS_DAYS})
+               ELSE connector_result_in_time({result}, {checked_at}, {at}, {PASS_COUNTS_DAYS}) END)"
     )
 }
 
@@ -853,11 +1140,15 @@ pub struct CheckSummaryFilters<'a> {
     pub finding_ids: Option<&'a [String]>,
     pub group_by_result: bool,
     pub search: Option<&'a str>,
+    /// The reader's language, so `search` also matches the title of a shipped test as they see it.
+    pub language: Option<&'a str>,
     pub results: Option<&'a [CheckStatus]>,
     pub providers: Option<&'a [Provider]>,
     pub repository: Option<&'a str>,
     /// Keep only current checks ([`current_check`]): the latest run of each rule on each target.
     pub current: bool,
+    /// Name each check's [`NewerResult`]. Only for a member who reads every check of the workspace.
+    pub newer_results: bool,
 }
 
 /// One page of authorized check summaries, newest first within each optional result band. `search` keeps checks whose title,
@@ -929,12 +1220,17 @@ pub async fn summaries(
     } else {
         "NULL::jsonb"
     };
+    let newer_result = if filters.newer_results && reviewer.is_none() {
+        newer_result_json("checks.workspace_id", "checks.id", "checks.checked_at")
+    } else {
+        "NULL::jsonb".to_owned()
+    };
     let after = match &cursor {
         None => String::new(),
         Some(c) => {
-            let later = "(checked_at < $10 OR (checked_at = $10 AND id > $11))";
+            let later = "(checked_at < $11 OR (checked_at = $11 AND id > $12))";
             if c.status.is_some() {
-                let previous = rank("$12::check_status");
+                let previous = rank("$13::check_status");
                 format!("WHERE band > {previous} OR (band = {previous} AND {later})")
             } else {
                 format!("WHERE {later}")
@@ -947,11 +1243,22 @@ pub async fn summaries(
     } else {
         "NULL::jsonb"
     };
+    // A page with totals reads `filtered` twice. For a member who reads every check that is
+    // faster than writing them all down once, but not when a filter reads their connector records too.
+    // PostgreSQL drops the unused join only when it plans with the values given, so never force a generic plan here.
+    let costly = reviewer.is_some()
+        || filters.current
+        || filters.search.is_some()
+        || filters.providers.is_some()
+        || filters.repository.is_some();
+    let kept = if filters.group_by_result && costly {
+        "MATERIALIZED"
+    } else {
+        "NOT MATERIALIZED"
+    };
     let sql = format!(
-        "WITH {latest_runs}, filtered AS (
-         SELECT checks.workspace_id, checks.id, checks.title, checks.repository, checks.checked_at,
-                checks.status, checks.retention_due_at, record.provider, {band} AS band, {finding} AS finding,
-                {explanation} AS explanation
+        "WITH {latest_runs}, filtered AS {kept} (
+         SELECT checks.workspace_id, checks.id, checks.checked_at, checks.status, {band} AS band
          FROM checks
          LEFT JOIN connector_check_records record
            ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id
@@ -959,6 +1266,7 @@ pub async fn summaries(
            AND ($9::text[] IS NULL OR checks.id = ANY($9))
            AND ($4::text IS NULL
                 OR strpos(lower(checks.title), lower($4)) > 0
+                OR {shown_title}
                 OR strpos(lower(checks.repository), lower($4)) > 0
                 OR strpos(lower(checks.id), lower($4)) > 0
                 OR (record.rule_id IS NOT NULL AND strpos(lower(record.rule_id), lower($4)) > 0)
@@ -987,15 +1295,19 @@ pub async fn summaries(
          SELECT coalesce(jsonb_agg(jsonb_build_object(
                     'id', checks.id, 'title', checks.title, 'repository', checks.repository,
                     'checkedAt', checks.checked_at, 'status', checks.status,
-                    'provider', checks.provider, 'finding', checks.finding,
-                    'explanation', checks.explanation, 'selfReported', {self_reported},
-                    'retentionDueAt', checks.retention_due_at
-                ) ORDER BY band, checked_at DESC, id), '[]'::jsonb), {counts}
-         FROM page checks",
+                    'provider', record.provider, 'finding', {finding},
+                    'explanation', {explanation}, 'selfReported', {self_reported},
+                    'retentionDueAt', checks.retention_due_at, 'newerResult', {newer_result}
+                ) ORDER BY page.band, checks.checked_at DESC, checks.id), '[]'::jsonb), {counts}
+         FROM page
+         JOIN checks ON (checks.workspace_id, checks.id) = (page.workspace_id, page.id)
+         LEFT JOIN connector_check_records record
+           ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id",
         self_reported = self_reported_json("checks.workspace_id", "checks.id"),
         check_scope = check_scope(),
         current = current_check(),
         latest_runs = latest_runs(),
+        shown_title = test_title_search::starts_with_one_of("checks.title", "$10"),
     );
     let provider_names = filters.providers.map(|list| {
         list.iter()
@@ -1011,7 +1323,11 @@ pub async fn summaries(
         .bind(provider_names)
         .bind(filters.repository)
         .bind(filters.current)
-        .bind(filters.finding_ids);
+        .bind(filters.finding_ids)
+        .bind(test_title_search::english_titles(
+            filters.search,
+            filters.language,
+        ));
     if let Some(cursor) = cursor {
         query = query.bind(cursor.checked_at).bind(cursor.id);
         if let Some(status) = cursor.status {
@@ -1041,11 +1357,52 @@ pub async fn summaries(
 pub async fn overview(
     connection: &mut PgConnection,
     member: Option<&Member>,
+    source_counts: bool,
 ) -> Result<Overview, sqlx::Error> {
-    let Some((workspace, reviewer)) = scope(member) else {
-        return Ok(Overview::default());
+    let mut overview = match scope(member) {
+        Some((workspace, reviewer)) => overview_in(&mut *connection, workspace, reviewer).await?,
+        None => Overview::default(),
     };
-    overview_in(connection, workspace, reviewer).await
+    if source_counts {
+        let (repositories, tenants) = match scope(member) {
+            Some((workspace, reviewer)) => count_sources(connection, workspace, reviewer).await?,
+            None => (0, 0),
+        };
+        overview.repository_count = Some(repositories);
+        overview.tenant_count = Some(tenants);
+    }
+    Ok(overview)
+}
+
+/// How many distinct repositories and Google Workspace tenants the checks a member reads name. This
+/// reads every one of these checks, earlier runs too, so a screen that shows neither figure leaves
+/// it out.
+async fn count_sources(
+    connection: &mut PgConnection,
+    workspace: &str,
+    reviewer: Option<&str>,
+) -> Result<(i64, i64), sqlx::Error> {
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        r#"
+        SELECT count(DISTINCT checks.repository COLLATE "C")
+                   FILTER (WHERE record.provider IS DISTINCT FROM 'google_workspace'
+                                 AND (record.target_id IS NULL OR record.target_id NOT LIKE 'prowler:%')),
+               count(DISTINCT checks.repository COLLATE "C")
+                   FILTER (WHERE record.provider = 'google_workspace')
+        FROM checks
+        LEFT JOIN connector_check_records record
+          ON (record.workspace_id, record.check_id) = (checks.workspace_id, checks.id)
+        WHERE {check_scope}
+          AND NOT EXISTS (SELECT 1 FROM custom_rule_results custom_result
+                          WHERE (custom_result.workspace_id, custom_result.check_id)
+                              = (checks.workspace_id, checks.id))
+        "#,
+        check_scope = check_scope(),
+    )))
+    .bind(workspace)
+    .bind(reviewer)
+    .fetch_one(connection)
+    .await
 }
 
 /// How many of a workspace's current checks ([`current_check`]) have each result, and when the latest was checked: the
@@ -1085,53 +1442,153 @@ async fn overview_in(
     workspace: &str,
     reviewer: Option<&str>,
 ) -> Result<Overview, sqlx::Error> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    let overview = if reviewer.is_some() {
+        scoped_overview_sql()
+    } else {
+        workspace_overview_sql()
+    };
+    sqlx::query_as(sqlx::AssertSqlSafe(overview))
+        .bind(workspace)
+        .bind(reviewer)
+        .fetch_one(connection)
+        .await
+}
+
+/// SQL: the newest checks of `source` as the overview lists them.
+fn recent_checks_json(source: &str) -> String {
+    format!(
+        "(SELECT COALESCE(jsonb_agg(jsonb_build_object(
+              'id', id, 'title', title, 'repository', repository,
+              'checkedAt', checked_at, 'status', status, 'provider', provider,
+              'selfReported', self_reported, 'retentionDueAt', retention_due_at
+          ) ORDER BY checked_at DESC, id), '[]'::jsonb) FROM {source})"
+    )
+}
+
+/// How many of the newest checks the overview lists.
+const RECENT_CHECKS: i64 = 5;
+
+/// SQL: the overview of a member who reads every check of the workspace `$1`, without reading the
+/// history of earlier runs. The [`current_check`]s are the latest runs, every imported Prowler
+/// finding (each has a row for its target in `live_connector_heads`) and the checks without a
+/// connector record (each has its own row in `check_result_heads` or is a custom rule's result).
+/// `OFFSET 0` keeps a lookup by key from becoming a read of all checks.
+fn workspace_overview_sql() -> String {
+    format!(
         r#"
-        WITH {latest_runs}, authorized AS NOT MATERIALIZED (
+        WITH {latest_runs}, current AS (
+            SELECT run.status
+            FROM (
+                SELECT check_id FROM latest_run
+                UNION
+                SELECT record.check_id
+                FROM live_connector_heads head
+                JOIN connector_check_records record
+                  ON (record.workspace_id, record.provider, record.rule_id, record.target_id)
+                   = (head.workspace_id, head.provider, head.rule_id, head.target_id)
+                WHERE head.workspace_id = $1 AND head.target_id LIKE 'prowler:%'
+                UNION
+                SELECT own.check_id
+                FROM (
+                    (SELECT check_id FROM check_result_heads WHERE workspace_id = $1
+                     UNION
+                     SELECT check_id FROM custom_rule_results WHERE workspace_id = $1)
+                    EXCEPT
+                    SELECT check_id FROM live_connector_heads WHERE workspace_id = $1
+                ) own
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM connector_check_records record
+                    WHERE (record.workspace_id, record.check_id) = ($1, own.check_id))
+            ) named
+            CROSS JOIN LATERAL (
+                SELECT status FROM checks
+                WHERE (workspace_id, id) = ($1, named.check_id) AND tombstoned_at IS NULL
+                OFFSET 0
+            ) run
+        ), recent AS (
+            SELECT checks.id, checks.title, checks.repository, checks.checked_at, checks.status,
+                   checks.retention_due_at, record.provider, {self_reported} AS self_reported
+            FROM (
+                SELECT * FROM checks WHERE workspace_id = $1 AND tombstoned_at IS NULL
+                ORDER BY checked_at DESC, id LIMIT {RECENT_CHECKS}
+            ) checks
+            LEFT JOIN connector_check_records record
+              ON (record.workspace_id, record.check_id) = (checks.workspace_id, checks.id)
+        )
+        SELECT count(*) AS total,
+               count(*) FILTER (WHERE status = 'passed') AS passed,
+               count(*) FILTER (WHERE status = 'failed') AS failed,
+               count(*) FILTER (WHERE status = 'insufficient_evidence') AS insufficient_evidence,
+               (SELECT checked_at FROM checks
+                WHERE workspace_id = $1 AND tombstoned_at IS NULL
+                ORDER BY checked_at DESC LIMIT 1) AS latest_checked_at,
+               {recent_checks} AS recent_checks
+        FROM current WHERE $2::text IS NULL
+        "#,
+        latest_runs = latest_runs(),
+        self_reported = self_reported_json("checks.workspace_id", "checks.id"),
+        recent_checks = recent_checks_json("recent"),
+    )
+}
+
+/// SQL: the overview of the checks `$2` reads ([`check_scope`]). `named` holds every check the
+/// scope can admit, so the scope is not asked for every check of the workspace: those shared with
+/// the member, those their tasks name and those with an exception proposal. A connector task names
+/// every run of its subject, a JSON array, also those of an account removed since, which has no row
+/// in `live_connector_heads`.
+fn scoped_overview_sql() -> String {
+    format!(
+        r#"
+        WITH {latest_runs}, named AS MATERIALIZED (
+            SELECT check_id FROM review_grants WHERE workspace_id = $1 AND member_id = $2
+            UNION
+            SELECT failure_check_id FROM remediation_tasks
+            WHERE workspace_id = $1 AND owner_member_id = $2 AND failure_check_id IS NOT NULL
+            UNION
+            SELECT source_id FROM remediation_tasks
+            WHERE workspace_id = $1 AND owner_member_id = $2 AND source_kind = 'review_disposition'
+            UNION
+            SELECT record.check_id
+            FROM (
+                SELECT CASE WHEN source_id LIKE '[%]' THEN source_id::jsonb END AS subject
+                FROM remediation_tasks
+                WHERE workspace_id = $1 AND owner_member_id = $2 AND source_kind = 'connector_check'
+                OFFSET 0
+            ) task
+            JOIN connector_check_records record
+              ON (record.workspace_id, record.provider, record.rule_id, record.target_id)
+               = ($1, task.subject ->> 0, task.subject ->> 1, task.subject ->> 2)
+            UNION
+            SELECT check_id FROM check_exception_proposals WHERE workspace_id = $1
+        ), authorized AS MATERIALIZED (
             SELECT checks.id, checks.title, checks.repository, checks.checked_at, checks.status,
                    checks.retention_due_at,
-                   record.provider, record.target_id, {self_reported} AS self_reported,
-                   custom_result.check_id IS NOT NULL AS custom_rule_result,
-                   {current} AS current
-            FROM checks
+                   record.provider, {self_reported} AS self_reported, {current} AS current
+            FROM named
+            CROSS JOIN LATERAL (
+                SELECT * FROM checks WHERE (workspace_id, id) = ($1, named.check_id) OFFSET 0
+            ) checks
             LEFT JOIN connector_check_records record
               ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id
-            LEFT JOIN custom_rule_results custom_result
-              ON (custom_result.workspace_id, custom_result.check_id)
-               = (checks.workspace_id, checks.id)
             WHERE {check_scope}
         ), recent AS (
-            SELECT * FROM authorized ORDER BY checked_at DESC, id LIMIT 5
+            SELECT * FROM authorized ORDER BY checked_at DESC, id LIMIT {RECENT_CHECKS}
         )
         SELECT count(*) FILTER (WHERE current) AS total,
                count(*) FILTER (WHERE current AND status = 'passed') AS passed,
                count(*) FILTER (WHERE current AND status = 'failed') AS failed,
                count(*) FILTER (WHERE current AND status = 'insufficient_evidence')
                    AS insufficient_evidence,
-               count(DISTINCT repository COLLATE "C")
-                   FILTER (WHERE provider IS DISTINCT FROM 'google_workspace'
-                                 AND NOT custom_rule_result
-                                 AND (target_id IS NULL OR target_id NOT LIKE 'prowler:%')) AS repository_count,
-               count(DISTINCT repository COLLATE "C")
-                   FILTER (WHERE provider = 'google_workspace' AND NOT custom_rule_result)
-                   AS tenant_count,
                max(checked_at) AS latest_checked_at,
-               (SELECT COALESCE(jsonb_agg(jsonb_build_object(
-                   'id', id, 'title', title, 'repository', repository,
-                   'checkedAt', checked_at, 'status', status, 'provider', provider,
-                   'selfReported', self_reported, 'retentionDueAt', retention_due_at
-               ) ORDER BY checked_at DESC, id), '[]'::jsonb) FROM recent) AS recent_checks
+               {recent_checks} AS recent_checks
         FROM authorized
         "#,
         self_reported = self_reported_json("checks.workspace_id", "checks.id"),
         check_scope = check_scope(),
         current = current_check(),
         latest_runs = latest_runs(),
-    )))
-    .bind(workspace)
-    .bind(reviewer)
-    .fetch_one(connection)
-    .await
+        recent_checks = recent_checks_json("recent"),
+    )
 }
 
 pub async fn seed_demo(pool: &PgPool) -> Result<(), sqlx::Error> {

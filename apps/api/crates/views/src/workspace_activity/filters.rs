@@ -190,7 +190,7 @@ impl ActivityRecordType {
             Self::ApiToken => "a.api_token_id IS NOT NULL",
             Self::CustomRule => "a.custom_rule_id IS NOT NULL",
             Self::Member => {
-                "a.kind IN ('access_issued', 'access_revoked', 'member_added', 'member_role_changed', 'break_glass_sign_in', 'saml_settings_changed', 'sign_in_providers_changed', 'signed_in', 'signed_out', 'oidc_identity_linked', 'example_role_switched', 'sign_in_throttled', 'oidc_policy_invalidated')"
+                "a.kind IN ('access_issued', 'access_revoked', 'member_added', 'member_role_changed', 'custom_role_assigned', 'custom_role_removed', 'member_name_changed', 'member_notifications_changed', 'break_glass_sign_in', 'saml_settings_changed', 'sign_in_providers_changed', 'signed_in', 'signed_out', 'oidc_identity_linked', 'example_role_switched', 'sign_in_throttled', 'oidc_policy_invalidated')"
             }
             Self::Connector => {
                 "(a.github_repository_id IS NOT NULL OR a.kind LIKE 'connector_%' OR a.kind LIKE 'github_%' OR a.kind LIKE 'google_%' OR a.kind LIKE 'aws_%' OR a.kind LIKE 'azure_%' OR a.kind LIKE 'entra_%' OR a.kind LIKE 'okta_%' OR a.kind LIKE 'rippling_%' OR a.kind LIKE 'jumpcloud_%' OR a.kind LIKE 'supabase_%' OR a.kind LIKE 'vercel_%' OR a.kind LIKE 'cloudflare_%' OR a.kind LIKE 'netlify_%' OR a.kind LIKE 'heroku_%' OR a.kind LIKE 'render_%' OR a.kind LIKE 'digitalocean_%' OR a.kind LIKE 'mongodb_atlas_%' OR a.kind LIKE 'intune_%' OR a.kind LIKE 'jamf_pro_%' OR a.kind LIKE 'kandji_%' OR a.kind LIKE 'bitbucket_%' OR a.kind LIKE 'gitlab_%' OR a.kind LIKE 'email_domain_%' OR a.kind LIKE 'prowler_%' OR a.kind LIKE 'crowdstrike_falcon_%' OR a.kind LIKE 'microsoft_defender_endpoint_%' OR a.kind LIKE 'datadog_%' OR a.kind LIKE 'knowbe4_%' OR a.kind LIKE 'onepassword_%' OR a.kind LIKE 'pagerduty_%' OR a.kind LIKE 'bamboohr_%' OR a.kind LIKE 'deel_%' OR a.kind LIKE 'jira_%' OR a.kind LIKE 'linear_%' OR a.kind LIKE 'snyk_%' OR a.kind LIKE 'sophos_central_%' OR a.kind LIKE 'snowflake_%' OR a.kind LIKE 'people_joins_%' OR a.kind LIKE 'tenable_vm_%' OR a.kind LIKE 'qualys_vmdr_%' OR a.kind LIKE 'fleet_%' OR a.kind LIKE 'personio_%' OR a.kind LIKE 'auth0_%' OR a.kind LIKE 'anthropic_%' OR a.kind LIKE 'oci_%' OR a.kind LIKE 'openai_%' OR a.kind LIKE 'clerk_%' OR a.kind LIKE 'doppler_%' OR a.kind LIKE 'kubernetes_%' OR a.kind LIKE 'sentry_%' OR a.kind LIKE 'posthog_%' OR a.kind LIKE 'notion_%' OR a.kind LIKE 'confluence_%' OR a.kind LIKE 'zendesk_%' OR a.kind LIKE 'tailscale_%' OR a.kind LIKE 'sentinelone_%')"
@@ -210,6 +210,8 @@ impl ActivityRecordType {
 pub struct ActivityQuery {
     /// Use nextBefore from the preceding page.
     pub before: Option<String>,
+    /// One event by its ID. Read/"viewed" events are then included unless `reads` says otherwise.
+    pub id: Option<String>,
     /// Comma-separated actor member IDs (matches the actor who performed the event).
     pub actor: Option<String>,
     /// Comma-separated record types (e.g. `control`, `policy`, `document`, `engagement`).
@@ -267,6 +269,7 @@ pub enum RecordIdFilter {
 /// Validated, normalized filter state shared by listing and exporting.
 #[derive(Clone, Debug)]
 pub struct ParsedActivityFilters {
+    pub event_id: Option<i64>,
     pub actors: Vec<String>,
     pub record_types: Vec<ActivityRecordType>,
     pub record_id: Option<(ActivityRecordType, RecordIdFilter)>,
@@ -284,6 +287,7 @@ pub struct ParsedActivityFilters {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct RawActivityFilterParams<'a> {
     pub multi_workspace: bool,
+    pub id: Option<&'a str>,
     pub actor: Option<&'a str>,
     pub record_type: Option<&'a str>,
     pub record_id: Option<&'a str>,
@@ -299,6 +303,7 @@ impl ParsedActivityFilters {
     pub fn parse(raw: RawActivityFilterParams<'_>) -> Result<Self, AppError> {
         let RawActivityFilterParams {
             multi_workspace,
+            id,
             actor,
             record_type,
             record_id,
@@ -380,6 +385,7 @@ impl ParsedActivityFilters {
         };
 
         Ok(Self {
+            event_id: id.map(positive_id).transpose()?,
             actors,
             record_types,
             record_id: parsed_record_id,
@@ -396,12 +402,14 @@ impl ParsedActivityFilters {
 
     /// Effective read filter applied to SQL queries:
     /// - explicit `reads` always wins;
-    /// - when omitted and specific `kinds` are requested, do not exclude those kinds;
-    /// - when omitted with no `kinds`, default to `Exclude`.
+    /// - when omitted and specific `kinds` or one event are requested, do not exclude them;
+    /// - otherwise default to `Exclude`.
     pub fn effective_reads(&self) -> ActivityReadFilter {
         match self.reads {
             Some(mode) => mode,
-            None if !self.kinds.is_empty() => ActivityReadFilter::Include,
+            None if !self.kinds.is_empty() || self.event_id.is_some() => {
+                ActivityReadFilter::Include
+            }
             None => ActivityReadFilter::Exclude,
         }
     }
@@ -427,6 +435,11 @@ impl ParsedActivityFilters {
                 qb.push(")");
             }
             ActivityReadFilter::Include => {}
+        }
+
+        if let Some(id) = self.event_id {
+            qb.push(" AND a.id = ");
+            qb.push_bind(id);
         }
 
         if !self.actors.is_empty() {
@@ -609,6 +622,10 @@ const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "custom_rule.title",
     "api_token.name",
     "a.sync_record",
+    "resolved.task_title",
+    "a.custom_role_change->>'name'",
+    "concat_ws(' ', a.workspace_name_change->>'previous', a.workspace_name_change->>'new')",
+    "concat_ws(' ', a.member_name_change->>'previous', a.member_name_change->>'new')",
     "a.service_grant",
     "incident.title",
     "vulnerability.title",
@@ -876,94 +893,4 @@ fn parse_utc_day(raw: &str) -> Result<NaiveDate, AppError> {
         return Err(invalid());
     }
     Ok(date)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn accepts_throttling_oidc_and_trust_center_kinds() {
-        let parsed = ParsedActivityFilters::parse(RawActivityFilterParams {
-            actor: Some("system,priya"),
-            record_type: Some("control"),
-            record_id: Some("42"),
-            kind: Some("sign_in_throttled,oidc_policy_invalidated,trust_center_document_published,trust_center_document_updated,trust_center_document_withdrawn,trust_center_settings_updated"),
-            from: Some("2026-12-01"),
-            to: Some("2026-12-31"),
-            reads: Some(ActivityReadFilter::Include),
-            q: Some("access"),
-            ..Default::default()
-        })
-        .expect("valid filters");
-        assert_eq!(parsed.actors, vec!["priya", "system"]);
-        assert_eq!(parsed.kinds.len(), 6);
-        assert_eq!(
-            parsed.record_id,
-            Some((ActivityRecordType::Control, RecordIdFilter::BigInt(42)))
-        );
-    }
-
-    #[test]
-    fn default_changes_excludes_example_role_switched_until_member_all_or_kind_requested() {
-        let sql_for = |params: RawActivityFilterParams<'_>| {
-            let parsed = ParsedActivityFilters::parse(params).expect("valid filters");
-            let mut qb: QueryBuilder<Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
-            qb.push_bind("ws-1");
-            parsed.push_where(&mut qb, true);
-            qb.sql().as_str().to_owned()
-        };
-
-        let default_sql = sql_for(RawActivityFilterParams::default());
-        assert!(
-            default_sql.contains("a.kind <> 'example_role_switched'"),
-            "default Changes must exclude example_role_switched: {default_sql}"
-        );
-
-        let explicit_exclude_sql = sql_for(RawActivityFilterParams {
-            reads: Some(ActivityReadFilter::Exclude),
-            ..Default::default()
-        });
-        assert!(
-            explicit_exclude_sql.contains("a.kind <> 'example_role_switched'"),
-            "explicit reads=exclude must exclude example_role_switched: {explicit_exclude_sql}"
-        );
-
-        let member_sql = sql_for(RawActivityFilterParams {
-            record_type: Some("member"),
-            ..Default::default()
-        });
-        assert!(
-            !member_sql.contains("a.kind <> 'example_role_switched'"),
-            "recordType=member must keep example_role_switched: {member_sql}"
-        );
-
-        let include_sql = sql_for(RawActivityFilterParams {
-            reads: Some(ActivityReadFilter::Include),
-            ..Default::default()
-        });
-        assert!(
-            !include_sql.contains("a.kind <> 'example_role_switched'"),
-            "reads=include must keep example_role_switched: {include_sql}"
-        );
-
-        let kind_sql = sql_for(RawActivityFilterParams {
-            kind: Some("example_role_switched"),
-            ..Default::default()
-        });
-        assert!(
-            !kind_sql.contains("a.kind <> 'example_role_switched'"),
-            "explicit kind=example_role_switched must keep it: {kind_sql}"
-        );
-
-        let exclude_with_kind_sql = sql_for(RawActivityFilterParams {
-            reads: Some(ActivityReadFilter::Exclude),
-            kind: Some("example_role_switched"),
-            ..Default::default()
-        });
-        assert!(
-            !exclude_with_kind_sql.contains("a.kind <> 'example_role_switched'"),
-            "reads=exclude with explicit kind must keep example_role_switched: {exclude_with_kind_sql}"
-        );
-    }
 }

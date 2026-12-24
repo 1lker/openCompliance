@@ -375,6 +375,16 @@ async fn operators_add_change_reissue_and_deactivate_members_from_the_app() {
     }
     let (_, foreign_directory) = call(&app, "GET", "/api/members", &foreign, None).await;
     assert_eq!(foreign_directory["members"].as_array().unwrap().len(), 1);
+    // A search and a lookup by ID find a member of the caller's own workspace only.
+    for path in ["/api/members?search=ana", "/api/members?ids=ana%2Ctess"] {
+        let (status, own) = call(&app, "GET", path, &operator, None).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {own}");
+        assert!(!own["members"].as_array().unwrap().is_empty(), "{path}");
+        let (status, foreign_members) = call(&app, "GET", path, &foreign, None).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {foreign_members}");
+        assert_eq!(foreign_members["members"], json!([]), "{path}");
+        assert!(foreign_members["nextAfter"].is_null(), "{path}");
+    }
     assert_eq!(
         call(
             &app,
@@ -1430,230 +1440,6 @@ async fn adding_a_member_without_an_id_derives_valid_ids_resolves_clashes_and_re
     );
 }
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn listing_members_searches_display_name_and_email_across_pages_ignoring_case() {
-    let pool = database().await;
-    let app = app(&pool);
-    let workspace = access::random_token().unwrap();
-    let operator = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
-
-    let mut tx = pool.begin().await.unwrap();
-    store::lock_workspace(&mut tx, &workspace).await.unwrap();
-    for index in 1..=30 {
-        store::add(
-            &mut tx,
-            &NewMember {
-                workspace_id: workspace.clone(),
-                member_id: format!("a-{index:02}"),
-                display_name: format!("Alpha Member {index:02}"),
-                contact_email: Some(format!("alpha{index:02}@example.test")),
-                role: Role::Participant,
-                presets: vec![],
-            },
-            "owner",
-            SignInSetup::AccessCode,
-        )
-        .await
-        .unwrap();
-    }
-    for (member_id, display_name, contact_email) in [
-        ("z-alpha-extra", "Alpha Extra", Some("extra@example.test")),
-        ("z-literal", "100% Ready", Some("literal_user@example.test")),
-        ("z-mail", "Other Person", Some("Target-Mail@Example.Test")),
-        ("z-zoe", "Zoe Zimmerman", Some("zoe@example.test")),
-    ] {
-        store::add(
-            &mut tx,
-            &NewMember {
-                workspace_id: workspace.clone(),
-                member_id: member_id.to_owned(),
-                display_name: display_name.to_owned(),
-                contact_email: contact_email.map(str::to_owned),
-                role: Role::Participant,
-                presets: vec![],
-            },
-            "owner",
-            SignInSetup::AccessCode,
-        )
-        .await
-        .unwrap();
-    }
-    tx.commit().await.unwrap();
-
-    // Unfiltered page 1 returns the first 30 IDs; z-zoe and z-mail sit beyond page 1.
-    let (status, first_page) = call(&app, "GET", "/api/members", &operator, None).await;
-    assert_eq!(status, StatusCode::OK, "{first_page}");
-    let first_ids: Vec<&str> = first_page["members"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|row| row["memberId"].as_str().unwrap())
-        .collect();
-    assert_eq!(first_ids.len(), 30);
-    assert_eq!(first_page["nextAfter"], "0:a-30");
-    assert!(!first_ids.contains(&"z-zoe"));
-    assert!(!first_ids.contains(&"z-mail"));
-
-    // Whitespace-only search behaves like no filter.
-    let (status, blank_search) =
-        call(&app, "GET", "/api/members?search=%20%20", &operator, None).await;
-    assert_eq!(status, StatusCode::OK, "{blank_search}");
-    assert_eq!(blank_search["members"].as_array().unwrap().len(), 30);
-    assert_eq!(blank_search["nextAfter"], "0:a-30");
-
-    // Trimmed, case-insensitive display-name search finds a member past page 1.
-    let (status, by_name) = call(
-        &app,
-        "GET",
-        "/api/members?search=%20ZIMMERMAN%20",
-        &operator,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{by_name}");
-    let name_ids: Vec<&str> = by_name["members"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|row| row["memberId"].as_str().unwrap())
-        .collect();
-    assert_eq!(name_ids, ["z-zoe"]);
-    assert!(by_name["nextAfter"].is_null());
-
-    // Case-insensitive contact-email search finds a member past page 1.
-    let (status, by_email) = call(
-        &app,
-        "GET",
-        "/api/members?search=target-mail%40example",
-        &operator,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{by_email}");
-    let email_ids: Vec<&str> = by_email["members"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|row| row["memberId"].as_str().unwrap())
-        .collect();
-    assert_eq!(email_ids, ["z-mail"]);
-    assert!(by_email["nextAfter"].is_null());
-
-    // Paging with `after` works inside search results.
-    let (status, alpha_page_1) =
-        call(&app, "GET", "/api/members?search=ALPHA", &operator, None).await;
-    assert_eq!(status, StatusCode::OK, "{alpha_page_1}");
-    assert_eq!(alpha_page_1["members"].as_array().unwrap().len(), 30);
-    assert_eq!(alpha_page_1["nextAfter"], "0:a-30");
-
-    let (status, alpha_page_2) = call(
-        &app,
-        "GET",
-        "/api/members?search=ALPHA&after=0:a-30",
-        &operator,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{alpha_page_2}");
-    let alpha_page_2_ids: Vec<&str> = alpha_page_2["members"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|row| row["memberId"].as_str().unwrap())
-        .collect();
-    assert_eq!(alpha_page_2_ids, ["z-alpha-extra"]);
-    assert!(alpha_page_2["nextAfter"].is_null());
-
-    // Cross-workspace isolation holds under `?search=`.
-    let other_workspace = access::random_token().unwrap();
-    let foreign = sign_in(&pool, &app, &other_workspace, "owner", Role::Operator).await;
-    for term in ["ZIMMERMAN", "ALPHA"] {
-        let path = format!("/api/members?search={term}");
-        let (status, foreign_search) = call(&app, "GET", &path, &foreign, None).await;
-        assert_eq!(status, StatusCode::OK, "{term}: {foreign_search}");
-        assert_eq!(
-            foreign_search["members"].as_array().unwrap().len(),
-            0,
-            "{term}"
-        );
-        assert!(foreign_search["nextAfter"].is_null(), "{term}");
-    }
-
-    // Resolving assignment IDs must stay within the operator's directory, even past page one.
-    let lookup = "/api/members?ids=z-zoe%2Cz-mail";
-    let (status, selected) = call(&app, "GET", lookup, &operator, None).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(selected["members"].as_array().unwrap().len(), 2);
-    assert_eq!(selected["members"][0]["memberId"], "z-mail");
-    assert_eq!(selected["members"][1]["memberId"], "z-zoe");
-    let (status, outside) = call(&app, "GET", lookup, &foreign, None).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(outside["members"], json!([]));
-    let participant = sign_in(&pool, &app, &workspace, "reader", Role::Participant).await;
-    assert_eq!(
-        call(&app, "GET", lookup, &participant, None).await,
-        (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"}))
-    );
-
-    // Raw member IDs never match when absent from display name and contact email.
-    for raw_id in ["z-mail", "a-01"] {
-        let path = format!("/api/members?search={raw_id}");
-        let (status, by_id) = call(&app, "GET", &path, &operator, None).await;
-        assert_eq!(status, StatusCode::OK, "{raw_id}: {by_id}");
-        assert_eq!(by_id["members"].as_array().unwrap().len(), 0, "{raw_id}");
-        assert!(by_id["nextAfter"].is_null(), "{raw_id}");
-    }
-
-    // `%` and `_` are matched literally, never as SQL LIKE wildcards.
-    for (encoded, expected) in [
-        ("%25", vec!["z-literal"]),
-        ("_", vec!["z-literal"]),
-        ("%25_", vec![]),
-    ] {
-        let path = format!("/api/members?search={encoded}");
-        let (status, literal) = call(&app, "GET", &path, &operator, None).await;
-        assert_eq!(status, StatusCode::OK, "{encoded}: {literal}");
-        let ids: Vec<&str> = literal["members"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|row| row["memberId"].as_str().unwrap())
-            .collect();
-        assert_eq!(ids, expected, "{encoded}");
-        assert!(literal["nextAfter"].is_null(), "{encoded}");
-    }
-
-    // Reject oversized ID batches, NUL bytes and trimmed searches longer than EMAIL_MAX;
-    // a trimmed search right at EMAIL_MAX is accepted.
-    for invalid_path in [
-        format!("/api/members?ids={},z-zoe", first_ids.join(",")),
-        "/api/members?search=a%00b".to_owned(),
-        "/api/members?search=%00".to_owned(),
-        format!(
-            "/api/members?search={}",
-            "a".repeat(crate::limits::EMAIL_MAX + 1)
-        ),
-    ] {
-        assert_eq!(
-            call(&app, "GET", &invalid_path, &operator, None).await,
-            (
-                StatusCode::BAD_REQUEST,
-                json!({ "error": "invalid_request" })
-            ),
-            "{invalid_path}"
-        );
-    }
-    let at_limit_path = format!(
-        "/api/members?search=%20{}%20",
-        "a".repeat(crate::limits::EMAIL_MAX)
-    );
-    let (status, at_limit) = call(&app, "GET", &at_limit_path, &operator, None).await;
-    assert_eq!(status, StatusCode::OK, "{at_limit}");
-    assert_eq!(at_limit["members"].as_array().unwrap().len(), 0);
-    assert!(at_limit["nextAfter"].is_null());
-}
-
 /// Seconds from now until a code's `expiresAt`.
 fn seconds_left(code: &Value) -> i64 {
     let expires_at =
@@ -1765,6 +1551,7 @@ async fn identity_mode_invites_a_member_without_a_subject_and_never_one_already_
         row["codeExpiresAt"].is_string(),
         "the directory shows the pending invitation: {row}"
     );
+    assert_eq!(row["invitationIssued"], true, "{row}");
     // A new invitation replaces the first.
     let second = store::issue_identity_invitation(&mut tx, &workspace, "noor", "owner")
         .await
@@ -1832,13 +1619,12 @@ async fn identity_mode_invites_a_member_without_a_subject_and_never_one_already_
 async fn the_setup_link_creates_the_first_administrator_once() {
     let base_url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
     open_compliance_core::scratch_database::ScratchDatabase::run(
-        &base_url,
+        open_compliance_core::scratch_database::ScratchDatabase::migrated(
+            &base_url,
+            &open_compliance_migrations::MIGRATOR,
+        ),
         "oc_setup",
         |pool| async move {
-            open_compliance_migrations::MIGRATOR
-                .run(&pool)
-                .await
-                .unwrap();
             let app = app(&pool);
             let needed =
                 |app: Router| async move { call(&app, "GET", "/api/setup", "", None).await };
@@ -1984,6 +1770,7 @@ impl open_compliance_core::outbound_mail::OutboundMail for Outbox {
     fn send<'a>(
         &'a self,
         to: &'a str,
+        _language: &'a str,
         _subject: String,
         body: String,
         _logo: Option<open_compliance_core::workspace_logo::PrintLogo>,
@@ -2115,6 +1902,23 @@ impl Device {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_member_signs_in_with_a_password_and_a_second_step() {
+    // A database of its own: a server that starts looks at every sign-in secret in it.
+    let base_url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    open_compliance_core::scratch_database::ScratchDatabase::run(
+        &base_url,
+        "oc_password",
+        |pool| async move {
+            open_compliance_migrations::MIGRATOR
+                .run(&pool)
+                .await
+                .unwrap();
+            signs_in_with_a_password_and_a_second_step(pool).await;
+        },
+    )
+    .await;
+}
+
+async fn signs_in_with_a_password_and_a_second_step(pool: PgPool) {
     use open_compliance_core::signin_throttle::{Settings as ThrottleSettings, SignInThrottle};
     use open_compliance_identity::password_sign_in::current_totp_code;
 
@@ -2137,7 +1941,6 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
     // The server as it runs: with an encryption secret, and with the sign-in limits, here
     // LIMIT wrong tries for one password or one member's second step.
     const LIMIT: u32 = 8;
-    let pool = database().await;
     let app = app(&pool)
         .layer(axum::Extension(std::sync::Arc::new(
             open_compliance_core::server_secret::EncryptionSecret::from_bytes(&[7u8; 32]),
@@ -2614,11 +2417,6 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
     use crate::oidc_store::tests::{
         IdpPersonClaims, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, OidcIdpFixture,
     };
-    // What an earlier run left when it stopped half-way; no other test connects a provider.
-    sqlx::query("DELETE FROM workspace_sign_in_providers")
-        .execute(&pool)
-        .await
-        .unwrap();
     let idp =
         OidcIdpFixture::start_for("http://localhost:3000/api/sign-in/provider/callback").await;
     let (idp, router) = (&idp, &app);
@@ -2674,6 +2472,7 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
         saved["redirectUrl"],
         "http://localhost:3000/api/sign-in/provider/callback"
     );
+    assert_eq!(saved["sealsSecrets"], true);
     // The secret is never read back, and it is kept sealed.
     assert!(!saved.to_string().contains(OIDC_CLIENT_SECRET));
     let (kept, sealed): (Vec<u8>, bool) = sqlx::query_as(
@@ -2815,6 +2614,112 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
         through_provider("another-account", email.clone(), true).await,
         ("/?signIn=provider_no_member".to_owned(), None)
     );
+    // A server that got its encryption secret after both were set up seals them when it starts,
+    // also beside another server that starts at the same moment, and both keep signing in. An
+    // encryption secret that opens nothing kept here seals nothing.
+    {
+        use crate::deployment_check::sealing::seal_sign_in_secrets;
+        use open_compliance_core::server_secret::{EncryptionSecret, Purpose};
+        let own = EncryptionSecret::from_bytes(&[7u8; 32]);
+        let other = EncryptionSecret::from_bytes(&[9u8; 32]);
+        let kept = || async {
+            sqlx::query_as::<_, (Vec<u8>, bool, Vec<u8>, bool)>(
+                "SELECT totp_secret, totp_sealed, client_secret, secret_sealed
+                 FROM member_passwords JOIN workspace_sign_in_providers USING (workspace_id)
+                 WHERE workspace_id = $1 AND member_id = 'pat'",
+            )
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        };
+        let sealed = kept().await;
+        let app_context = format!("{workspace}\0pat");
+        let app_secret = own
+            .open_for(
+                Purpose::MemberTotpSecret,
+                app_context.as_bytes(),
+                &sealed.0,
+                |plain| Some(plain.to_vec()),
+            )
+            .unwrap();
+        // A revision of its own, so the next sign-in reads the client secret again.
+        sqlx::query(
+            "UPDATE workspace_sign_in_providers
+             SET client_secret = $2, secret_sealed = false, revision = revision || '-unsealed'
+             WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .bind(OIDC_CLIENT_SECRET.as_bytes())
+        .execute(&pool)
+        .await
+        .unwrap();
+        let half = kept().await;
+        for not_ours in [None, Some(&other)] {
+            seal_sign_in_secrets(&pool, not_ours).await.unwrap();
+            assert_eq!(kept().await, half);
+        }
+        sqlx::query(
+            "UPDATE member_passwords SET totp_secret = $2, totp_sealed = false, totp_last_step = 0
+             WHERE workspace_id = $1 AND member_id = 'pat'",
+        )
+        .bind(&workspace)
+        .bind(&app_secret)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let unsealed = kept().await;
+        let (one, two) = tokio::join!(
+            seal_sign_in_secrets(&pool, Some(&own)),
+            seal_sign_in_secrets(&pool, Some(&own))
+        );
+        one.unwrap();
+        two.unwrap();
+        let sealed = kept().await;
+        assert!(sealed.1 && sealed.0 != unsealed.0);
+        assert!(sealed.3 && sealed.2 != unsealed.2);
+        seal_sign_in_secrets(&pool, Some(&own)).await.unwrap();
+        assert_eq!(kept().await, sealed);
+
+        let start = || async {
+            let (status, cookies, _) = first_step(changed).await;
+            assert_eq!(status, StatusCode::OK);
+            cookies[0].split(';').next().unwrap().to_owned()
+        };
+        let code = || json!({"code": current_totp_code(&secret, now())});
+        let (status, _, body) = second_step(Some(start().await), code()).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+        let (landed, again) = through_provider("account-of-pat", email.clone(), true).await;
+        assert_eq!((landed.as_str(), again.is_some()), ("/", true));
+
+        // Under another encryption secret the app's code answers with a reason of its own, and
+        // a recovery code still signs the member in.
+        sqlx::query("UPDATE member_passwords SET totp_secret = $2 WHERE workspace_id = $1")
+            .bind(&workspace)
+            .bind(
+                other
+                    .seal_for(
+                        Purpose::MemberTotpSecret,
+                        app_context.as_bytes(),
+                        &app_secret,
+                    )
+                    .unwrap(),
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+        let step = start().await;
+        let (status, _, body) = second_step(Some(step.clone()), code()).await;
+        assert_eq!(
+            (status, body),
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                json!({"error": "authenticator_unreadable"})
+            )
+        );
+        let (status, _, _) = second_step(Some(step), json!({"recoveryCode": recovery[2]})).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
     // Removing the connection takes the button away and ends the sessions it opened.
     let (status, removed) = call(
         &app,

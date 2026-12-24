@@ -13,7 +13,7 @@ import { WrittenText } from "../ui/WrittenText";
 import {
   BreachClockText,
   INCIDENT_KIND_LABELS,
-  IncidentSeverityText,
+  IncidentSeverityMark,
   IncidentStateText,
   NOTIFICATION_DECISION_LABELS,
 } from "./display";
@@ -111,7 +111,7 @@ export default function IncidentPeek({
       ...(detail && record.state !== "closed"
         ? [
           { type: "divider" as const },
-          { id: "close", label: t("closeIncident"), onClick: () => onCloseIncident(detail) },
+          { id: "close", label: record.isExercise ? t("closeExercise") : t("closeIncident"), onClick: () => onCloseIncident(detail) },
         ]
         : []),
     ]
@@ -120,7 +120,7 @@ export default function IncidentPeek({
   const fullHref = record ? incidentDetailHref(record.id, { from: returnQuery }) : null;
   const primaryAction = detail && canManage && detail.state !== "closed"
     ? detail.state === "resolved"
-      ? <Button label={t("closeIncident")} variant="primary" onClick={() => onCloseIncident(detail)} />
+      ? <Button label={detail.isExercise ? t("closeExercise") : t("closeIncident")} variant="primary" onClick={() => onCloseIncident(detail)} />
       : <Button label={t("addTimelineEntry")} variant="primary" onClick={() => onAddTimeline(detail)} />
     : null;
 
@@ -174,7 +174,7 @@ export default function IncidentPeek({
             items={[
               {
                 label: t("severity"),
-                value: <IncidentSeverityText severity={record.severity} settings={settings} />,
+                value: <IncidentSeverityMark severity={record.severity} settings={settings} />,
               },
               {
                 label: t("owner"),

@@ -1,8 +1,9 @@
 import { workspaceHref } from "../routes/paths";
 import { TITLE_MAX } from "../shared/limits";
 import { parsePageParam } from "../shared/pageParam";
-import { DEVICE_FILTERS, type DeviceFilter } from "./devicesTransport";
-import { SOURCE_VIEWS, type SourceView } from "./sourceTransport";
+import type { DeviceFilter } from "./devicesTransport";
+import { DEVICE_FILTERS, SOURCE_VIEWS } from "./listFilters";
+import type { SourceView } from "./sourceTransport";
 import type { PeopleQuery, PeopleStatus } from "./transport";
 
 export type PeopleTab = "people" | "devices" | "org-chart" | "trainings" | "new-hires" | "leavers" | "source";
@@ -16,13 +17,13 @@ export function isPeopleTab(value: string | null): value is PeopleTab {
 /** Which leavers the Leavers tab lists, by end date, or which new hires the New hires tab lists, by start date. */
 export type LeaverPeriod = "all" | "90d" | "12m" | "year" | "last_year";
 /** Which leavers the Leavers tab lists, by where their access removal stands. */
-export type LeaverStateFilter = "all" | "unresolved" | "overdue" | "late" | "open" | "on_time";
+export type LeaverStateFilter = "all" | "unresolved" | "overdue" | "late" | "open" | "on_time" | "nothing_to_check";
 
 /** Which new hires the New hires tab lists, by where their checklist stands. */
 export type NewHireStateFilter = "all" | "unfinished" | "overdue" | "completed" | "left";
 
 const PERIODS: readonly LeaverPeriod[] = ["all", "90d", "12m", "year", "last_year"];
-const LEAVER_STATES: readonly LeaverStateFilter[] = ["all", "unresolved", "overdue", "late", "open", "on_time"];
+const LEAVER_STATES: readonly LeaverStateFilter[] = ["all", "unresolved", "overdue", "late", "open", "on_time", "nothing_to_check"];
 
 const NEW_HIRE_STATES: readonly NewHireStateFilter[] = ["all", "unfinished", "overdue", "completed", "left"];
 

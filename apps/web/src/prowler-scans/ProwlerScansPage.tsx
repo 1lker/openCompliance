@@ -9,6 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { prowlerScanRecordHref, workspaceHref } from "../routes/paths";
+import { ServerCapabilityNotSetUp } from "../server-setup/ServerCapabilityNotSetUp";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
@@ -380,11 +381,14 @@ export function ProwlerScansPage({
   const accountMissing = Boolean(settings && !settings.expectedAccountId);
   // Without an account the drawer itself says so and opens the settings, so the button stays usable; it waits only for
   // the settings to load.
+  const storageNotSetUp = canManage && settingsReply?.documentStorageAvailable === false;
   const importDisabledReason = !settings
     ? settingsLoadFailed
       ? t("prowler.register.loadBeforeImport")
       : t("prowler.register.loading")
-    : undefined;
+    : storageNotSetUp
+      ? t("prowler.register.storageNeeded")
+      : undefined;
 
   const showSetupEmptyState = Boolean(
     pageData && rows.length === 0 && settings && accountMissing && !scansLoadFailed && !settingsLoadFailed,
@@ -477,6 +481,14 @@ export function ProwlerScansPage({
         ) : undefined}
         overlays={overlays}
       >
+        {storageNotSetUp && (
+          <ServerCapabilityNotSetUp
+            capability="document-storage"
+            consequence={t("prowler.register.storageNeeded")}
+            access={access}
+            headingLevel={2}
+          />
+        )}
         {showSetupEmptyState ? (
           canManage ? (
             <>

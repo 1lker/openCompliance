@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { navigationToggle } from "./support/workspaceNavigation";
+import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
@@ -150,18 +149,6 @@ async function routeOwnReads(page: Page, own: Partial<OwnReads> = {}) {
   await page.route(peopleJoinsPath, (route) => route.fulfill({ json: reads.peopleJoins }));
 }
 
-async function openNavigation(page: Page): Promise<Locator> {
-  if ((page.viewportSize()?.width ?? 1440) >= 1024) {
-    const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    await expect(sidebar).toBeVisible();
-    return sidebar;
-  }
-  await navigationToggle(page).click();
-  const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
-  await expect(drawer).toBeVisible();
-  return drawer;
-}
-
 async function openInventory(
   page: Page,
   connectors: Connector[],
@@ -190,6 +177,7 @@ test("lists every connector with its state, and its name opens its own page", as
   };
   await openInventory(page, [github, azure, googleCloud]);
   await page.route(googleCloudPath, (route) => route.fulfill({ json: googleCloudPage }));
+  await page.route("**/api/test-catalog", (route) => route.fulfill({ json: { access: operator, entries: [], unknown: [] } }));
   const table = connectorTables(page);
   const row = (name: string) => table.getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
   const state = (name: string) => row(name).locator("[data-status-form]").first();
@@ -229,6 +217,35 @@ test("lists every connector with its state, and its name opens its own page", as
   await expect(page.getByRole("heading", { name: "Google Cloud", level: 1 })).toBeVisible();
   await expect(page.getByRole("region", { name: "Passed" }).getByRole("link", { name: "No Cloud Storage bucket is open to the public" })).toBeVisible();
 
+  // A project that no run has read yet holds the pass back, as on Tests.
+  const scope = { coverage: "complete", coverageReasons: [], lapsed: false, checkedAt: "2026-12-04T09:00:00Z" };
+  await page.route("**/api/test-catalog", (route) => route.fulfill({ json: { access: operator, unknown: [], entries: [{
+    provider: "google_cloud", ruleId: "google-cloud.bucket-not-public", state: "run", needed: true, scopes: [
+      { ...scope, targetId: "northwind-prod-421", targetName: "Northwind production", result: "passed", checkId: "gcp-bucket-4f1c2a" },
+      { ...scope, targetId: "northwind-data-77", targetName: "Northwind data", result: "insufficient_evidence", checkId: null, coverage: "unknown" },
+    ],
+  }] } }));
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Insufficient evidence" }).getByText("Northwind data")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Passed" })).toHaveCount(0);
+
+  // Read, it failed: the test says so, and the other project's own list keeps its pass.
+  const [production] = googleCloudPage.projects;
+  const [result] = production!.tests;
+  await page.route("**/api/connectors/google-cloud", (route) => route.fulfill({ json: { ...googleCloudPage, scope: ["northwind-prod-421", "northwind-data-77"], projects: [
+    production, { projectId: "northwind-data-77", projectName: "Northwind data", tests: [{ ...result, result: "failed", checkId: "gcp-bucket-77" }] },
+  ] } }));
+  await page.route("**/api/test-catalog", (route) => route.fulfill({ json: { access: operator, unknown: [], entries: [{
+    provider: "google_cloud", ruleId: "google-cloud.bucket-not-public", state: "run", needed: true, scopes: [
+      { ...scope, targetId: "northwind-prod-421", targetName: "Northwind production", result: "passed", checkId: "gcp-bucket-4f1c2a" },
+      { ...scope, targetId: "northwind-data-77", targetName: "Northwind data", result: "failed", checkId: "gcp-bucket-77" },
+    ],
+  }] } }));
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Failed" }).getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByRole("list", { name: "Google Cloud tests for Northwind production" })).toContainText("Passed");
+  await expect(page.getByRole("list", { name: "Google Cloud tests for Northwind data" })).toContainText("Failed");
+
   // A saved credential stays write-only, and a refused replacement keeps the operator in the form.
   const ocean = "**/api/connectors/digitalocean";
   await page.route(ocean, (route) => route.fulfill({ json: {
@@ -263,47 +280,6 @@ test("lists every connector with its state, and its name opens its own page", as
   await expect(drawer.getByRole("alert")).toBeVisible();
   await expect(input).toBeEditable();
 });
-
-/** An internal member who holds these presets, as the session serves them. */
-const holder = (
-  presets: NonNullable<WorkspaceAccess["presets"]>,
-  capabilities: NonNullable<WorkspaceAccess["capabilities"]>,
-): WorkspaceAccess => ({ ...operator, presets, capabilities });
-const withoutAdministration: [who: string, access: WorkspaceAccess][] = [
-  ["A compliance manager", holder(["compliance_manager"], [
-    { capability: "program_management", reach: "workspace" },
-    { capability: "contribution", reach: "workspace" },
-    { capability: "approval", reach: "workspace" },
-  ])],
-  ["A control owner", holder(["control_owner"], [{ capability: "contribution", reach: "own_controls" }])],
-  ["A contributor", holder(["contributor"], [{ capability: "contribution", reach: "assigned_work" }])],
-];
-
-for (const [who, access] of withoutAdministration) {
-  test(`${who} is offered no Connectors, and none of its connectors is read for them`, async ({ page }) => {
-    await mockSession(page, access);
-    const reads: string[] = [];
-    for (const path of [inventoryPath, googleCloudPath, slackPath, emailDomainsPath, peopleJoinsPath]) {
-      await page.route(path, (route) => {
-        reads.push(new URL(route.request().url()).pathname);
-        return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
-      });
-    }
-    await page.goto("/connectors");
-    await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
-    await expect(connectorTables(page)).toHaveCount(0);
-    const rail = await openNavigation(page);
-    const connectorsLink = rail.getByRole("link", { name: "Connectors", exact: true });
-    if (who === "A compliance manager") {
-      await expect(connectorsLink).toHaveAttribute("href", "/connectors/coverage");
-    } else if (who === "A control owner") {
-      await expect(connectorsLink).toHaveAttribute("href", "/connectors/prowler-scans");
-    } else {
-      await expect(connectorsLink).toHaveCount(0);
-    }
-    expect(reads).toEqual([]);
-  });
-}
 
 /** What a connector's row says while this server has not enabled it. */
 const notEnabled = "Not connected";

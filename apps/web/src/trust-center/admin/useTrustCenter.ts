@@ -36,6 +36,8 @@ export type TrustCenterStatus = "loading" | "ready" | "error" | "unavailable";
 export interface TrustCenterFailure {
   message: string;
   changed?: true;
+  /** The PDF is encrypted, so it is shared on request only as uploaded, once the operator accepts that. */
+  encrypted?: true;
   /** The publication as it is saved now, when it changed since the operator read it and is still published. */
   saved?: TrustCenterDocument;
   /** The Trust Center as it is saved now, when its settings changed since the operator read them. */
@@ -83,16 +85,16 @@ function withDocuments(current: TrustCenterOverview, documents: TrustCenterDocum
 
 /**
  * Why a PDF cannot be shared on request: each download carries a line naming its requester, and
- * the server refuses a PDF that line cannot be added to.
+ * the server refuses a PDF that line cannot be added to. An encrypted one may still go out as uploaded.
  */
-function unstampableMessage(code: string | undefined): string | undefined {
+function unstampableFailure(code: string | undefined): TrustCenterFailure | undefined {
   switch (code) {
     case "pdf_encrypted":
-      return translate("failure.encrypted");
+      return { message: translate("failure.encrypted"), encrypted: true };
     case "pdf_unreadable":
-      return translate("failure.unreadable");
+      return { message: translate("failure.unreadable") };
     case "pdf_too_large":
-      return translate("failure.large");
+      return { message: translate("failure.large") };
     default:
       return undefined;
   }
@@ -106,10 +108,8 @@ function publishFailureMessage(error: unknown): TrustCenterFailure {
     if (error.code === "pdf_insufficient_memory") {
       return { message: i18n.t("trustCenter.publishMemory") };
     }
-    const unstampable = unstampableMessage(error.code);
-    if (unstampable) {
-      return { message: unstampable };
-    }
+    const unstampable = unstampableFailure(error.code);
+    if (unstampable) return unstampable;
     if (error.code === "disclosure_confirmation_required") {
       return { message: translate("failure.disclosure") };
     }
@@ -142,10 +142,8 @@ function withdrawFailureMessage(error: unknown): TrustCenterFailure {
 
 function updateDocumentFailureMessage(error: unknown): TrustCenterFailure {
   if (error instanceof ApiError) {
-    const unstampable = unstampableMessage(error.code);
-    if (unstampable) {
-      return { message: unstampable };
-    }
+    const unstampable = unstampableFailure(error.code);
+    if (unstampable) return unstampable;
     if (error.code === "disclosure_confirmation_required") {
       return { message: translate("failure.newDisclosure") };
     }
@@ -183,6 +181,9 @@ function settingsFailureMessage(error: unknown): TrustCenterFailure {
   if (error instanceof ApiError && error.code === "invalid_request") {
     return { message: translate("failure.validate") };
   }
+  if (error instanceof ApiError && error.code === "framework_status_undecided") {
+    return { message: translate("framework.proofNeeded") };
+  }
   return { message: translate("failure.settings") };
 }
 
@@ -206,7 +207,7 @@ export function useTrustCenter(access: WorkspaceAccess) {
   const [unavailable, setUnavailable] = useState(false);
   const scopeSignature = JSON.stringify(trustCenterKeys.overview(access));
   const overviewKey = useMemo(() => trustCenterKeys.overview(access), [scopeSignature]);
-  const pendingPublish = useRef<{ key: string; id: string } | undefined>(undefined);
+  const pendingPublish = useRef<{ key: string; id: string; allowUnstamped?: true } | undefined>(undefined);
 
   const withdrawOverview = useCallback(() => {
     setUnavailable(true);
@@ -245,13 +246,14 @@ export function useTrustCenter(access: WorkspaceAccess) {
 
   const publishMutation = useMutation({
     mutationFn: async (input: PublishDocumentInput) => {
-      const key = JSON.stringify(input);
-      const request = pendingPublish.current?.key === key
-        ? pendingPublish.current
-        : { key, id: createRequestId() };
+      const key = JSON.stringify({ ...input, allowUnstamped: undefined });
+      const pending = pendingPublish.current?.key === key ? pendingPublish.current : undefined;
+      // A repeat after a lost answer keeps the yes already given for this file, so the server finds the same publication.
+      const allowUnstamped = input.allowUnstamped ?? pending?.allowUnstamped;
+      const request = { key, id: pending?.id ?? createRequestId(), allowUnstamped };
       pendingPublish.current = request;
       const controller = new AbortController();
-      const document = await publishTrustCenterDocument(access, input, request.id, controller.signal);
+      const document = await publishTrustCenterDocument(access, { ...input, allowUnstamped }, request.id, controller.signal);
       pendingPublish.current = undefined;
       return document;
     },
@@ -321,6 +323,8 @@ export function useTrustCenter(access: WorkspaceAccess) {
       try {
         return await updateTrustCenterSettings(access, read, input, controller.signal);
       } catch (error) {
+        // A proof ended while the form was open: read again, so the form marks the framework.
+        if (error instanceof ApiError && error.code === "framework_status_undecided") await readAgain();
         if (!(error instanceof ApiError && error.code === "revision_changed")) throw error;
         throw new ChangedMeanwhileError({ ...settingsFailureMessage(error), overview: await readAgain() });
       }

@@ -87,7 +87,9 @@ function decodeConnection(payload: unknown): OktaConnection {
       && typeof scope.scope === "string" && typeof scope.purpose === "string"
       && isNullableBoolean(scope.granted))
     || !(payload.latestRun === null || isRun(payload.latestRun))
-    || !Array.isArray(payload.roster) || !payload.roster.every(isEntry)) {
+    || !Array.isArray(payload.roster) || !payload.roster.every(isEntry)
+    || !Array.isArray(payload.knownLogins) || !payload.knownLogins.every((known) => isRecord(known)
+      && typeof known.userId === "string" && typeof known.login === "string")) {
     throw new Error("Invalid Okta connection");
   }
   return payload as unknown as OktaConnection;

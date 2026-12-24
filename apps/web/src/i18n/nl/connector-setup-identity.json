@@ -12,13 +12,13 @@
     "permissions": "Machtigingen"
   },
   "googleWorkspace": {
-    "apis": "Zet in het Google Cloud-project waarin je de OAuth-client maakt vijf API's aan: Admin SDK, Cloud Identity, Chrome Policy, Chrome Management en Alert Center. De link zet ze allemaal aan; of vervang PROJECT_ID en plak dit in Cloud Shell.",
-    "enableApis": "De vijf API's aanzetten",
-    "consentScreen": "Maak in Google Auth Platform het toestemmingsscherm met doelgroep Internal. Voeg onder Data Access deze negen alleen-lezen scopes toe.",
+    "apis": "Schakel in het Google Cloud-project van je organisatie de API’s Admin SDK, Cloud Identity, Chrome Policy en Chrome Management in. De link en de opdracht schakelen ook de optionele Alert Center-API in, waarvoor een apart serviceaccount nodig is. Vervang in Cloud Shell eerst PROJECT_ID.",
+    "enableApis": "De vijf API’s aanzetten",
+    "consentScreen": "Kies onder Google Auth Platform > Branding Get Started als daarom wordt gevraagd. Zet Audience op Internal. Voeg onder Data Access > Add or Remove Scopes deze negen alleen-lezenscopes toe.",
     "openAuthPlatform": "Google Auth Platform openen",
-    "client": "Maak onder Clients een client van het type Web application. Voeg het omleidingsadres uit het verbindingsformulier toe als geautoriseerde omleidings-URI en kopieer de client-ID en het geheim.",
+    "client": "Ga naar Clients > Create Client en selecteer Web application. Kies onder Authorized redirect URIs Add URI en plak het omleidingsadres uit het verbindingsformulier. Kies Create en kopieer meteen de client-ID en het geheim. Google toont het geheim maar één keer.",
     "openClients": "Clients openen",
-    "customerId": "Open als superbeheerder de Google Beheerconsole, ga naar Accountinstellingen > Profiel en kopieer de klant-ID, zoals C01234567.",
+    "customerId": "Ga in de Google Admin Console naar Account > Account settings > Profile en kopieer de Customer ID, bijvoorbeeld C01234567. Je hebt de bevoegdheid Domain settings nodig.",
     "openAdminConsole": "Google Beheerconsole openen",
     "connect": "Kies {{button}}, plak de klant-ID, client-ID en het geheim en sla op. Kies daarna opnieuw {{pageButton}} en sta toegang toe als superbeheerder."
   },
@@ -28,51 +28,51 @@
     "secret": "Maak onder Certificates & secrets een clientgeheim en kopieer meteen de Value, niet de ID: die wordt maar één keer getoond. Of upload een RSA-certificaat en gebruik de PEM met de privésleutel."
   },
   "entra": {
-    "register": "Kies onder App registrations New registration voor alleen deze organisatie. Kopieer op Overview de toepassings-ID (client) en de directory-ID (tenant).",
-    "permissions": "Voeg onder API permissions deze Microsoft Graph-toepassingsmachtigingen toe. De handleiding noemt de andere, die de overige controles mogelijk maken.",
-    "connect": "Kies {{button}}, vul de waarden in en sla op. Voer het daarna uit en bevestig of sluit elke beheerder uit."
+    "register": "Open in het Microsoft Entra-beheercentrum Entra ID > App registrations > New registration. Geef de app een naam, selecteer Single tenant only voor je eigen tenant en kies Register. Kopieer Application (client) ID en Directory (tenant) ID uit Overview.",
+    "permissions": "Kies API permissions > Add a permission > Microsoft Graph > Application permissions. Selecteer deze voor MFA van beheerders. Voeg voor andere controles alleen de machtigingen toe die de handleiding daarvoor noemt. Kies Add permissions.",
+    "connect": "Kies {{button}}. Vul de tenant-ID en de client-ID in, plus de waarde van het geheim of het PEM-certificaat met de bijbehorende RSA-privésleutel. Sla op, voer de controle uit en bevestig elke beheerder of sluit die uit."
   },
   "intune": {
-    "register": "Kies onder App registrations New registration voor alleen deze organisatie. Kopieer op Overview de toepassings-ID (client) en de directory-ID (tenant).",
-    "permissions": "Voeg onder API permissions deze twee Microsoft Graph-toepassingsmachtigingen toe.",
+    "register": "Gebruik een tenant met een actieve Intune-licentie en een account dat apps kan registreren. Geef onder Entra ID > App registrations > New registration de app een naam, selecteer Single tenant only voor je eigen tenant en kies Register. Kopieer Application (client) ID en Directory (tenant) ID uit Overview.",
+    "permissions": "Kies API permissions > Add a permission > Microsoft Graph > Application permissions. Selecteer beide machtigingen hieronder en kies Add permissions.",
     "connect": "Kies {{button}}, vul de waarden in en sla op."
   },
   "defender": {
-    "register": "Registreer onder App registrations een aparte app voor alleen deze organisatie. Kopieer op Overview de toepassings-ID (client) en de directory-ID (tenant).",
-    "permissions": "Voeg onder API permissions deze toepassingsmachtigingen toe. WindowsDefenderATP staat onder APIs my organization uses. Machine.Read.All is verplicht; elke andere maakt een controle mogelijk.",
+    "register": "Gebruik een account dat apps kan registreren. Geef onder Entra ID > App registrations > New registration een aparte app een naam, selecteer Single tenant only voor je eigen tenant en kies Register. Kopieer Application (client) ID en Directory (tenant) ID uit Overview.",
+    "permissions": "Kies API permissions > Add a permission > APIs my organization uses > WindowsDefenderATP > Application permissions. Selecteer Machine.Read.All voor machines en scans, plus Vulnerability.Read.All voor de kwetsbaarheidscontroles. Kies Add permissions. Herhaal dit onder Microsoft Graph > Application permissions voor de waarschuwingen en incidenten van Defender XDR. Voeg ThreatHunting.Read.All alleen toe voor de optionele query’s voor geavanceerde opsporing (advanced hunting).",
     "connect": "Kies {{button}}, vul de waarden in en sla op."
   },
   "okta": {
-    "app": "Ga als superbeheerder in de Okta Admin Console naar Applications > Create App Integration en kies API Services. Kopieer de Client ID.",
-    "key": "Zet Client authentication op Public key / Private key, voeg met Generate new key een sleutel toe en kopieer die als PEM: Okta toont hem maar één keer. Zet de DPoP-vereiste uit.",
+    "app": "Open als Super Admin in de Okta Admin Console Applications and Resources > Applications > Create App Integration. Kies buiten het Integrator Free Plan Classic experience. Selecteer API Services, kies Next, geef de app een naam en kies Save. Kopieer de Client ID uit General.",
+    "key": "Kies onder General bij Client Credentials Edit > Public key/Private key. Laat Save keys in Okta staan. Kies Add key > Generate new key > PEM. Kopieer de privésleutel meteen. Okta toont hem maar één keer. Kies Done, daarna Save, en bevestig. Vink de DPoP-vereiste uit als die is geselecteerd.",
     "scopes": "Verleen op Okta API Scopes deze vier. Voeg okta.logStreams.read toe voor de controle op logstreaming.",
-    "roles": "Wijs op Admin roles Read-only Administrator toe en een eigen rol met View roles, resources, and admin assignments.",
+    "roles": "Wijs onder Admin Roles > Edit assignments Read-only Administrator toe en een aangepaste rol met View roles, resources, and admin assignments. Kies Save Changes.",
     "connect": "Kies {{button}}, vul je Okta-adres zonder -admin, de client-ID en de PEM-sleutel in en sla op. Voer het daarna uit en bevestig of sluit elke beheerder uit."
   },
   "auth0": {
-    "app": "Ga in het Auth0-dashboard naar Applications > Create Application en kies Machine to Machine Applications.",
+    "app": "Ga in het Auth0 Dashboard naar Applications > Applications > Create Application. Geef de app een naam, selecteer Machine to Machine Applications en kies Create.",
     "openDashboard": "Auth0-dashboard openen",
-    "scopes": "Autoriseer de app voor de Auth0 Management API met alleen deze twee machtigingen.",
-    "values": "Kopieer op het tabblad Settings van de app Domain, Client ID en Client Secret. Gebruik het eigen domein van de tenant, geen aangepast domein.",
+    "scopes": "Selecteer Auth0 Management API. Selecteer onder Permissions alleen de twee scopes hieronder en kies Authorize.",
+    "values": "Kopieer op het tabblad Settings van de applicatie Domain en Client ID. Selecteer Reveal Client Secret en kopieer Client Secret. Vul het tenantdomein in zonder https:// en zonder pad.",
     "connect": "Kies {{button}}, vul de waarden in en sla op."
   },
   "jumpcloud": {
-    "admin": "Ga in de JumpCloud Admin Portal naar Settings > Administrators en voeg een beheerder toe met de rol Read Only en Enable API access aan.",
+    "admin": "Laat een Administrator with Billing in de JumpCloud Admin Portal Settings > Administrators > + Admin > As New openen. Selecteer onder Permissions Read Only en vink Enable API access aan.",
     "openAdminPortal": "JumpCloud Admin Portal openen",
-    "key": "Meld je aan als die beheerder, open het accountmenu linksonder > My API Key en maak een sleutel. Die begint met jca_ en verloopt standaard na 90 dagen.",
+    "key": "Meld je aan als de nieuwe beheerder. Selecteer in het accountmenu linksonder My API Key > Generate New API Key. Kopieer de sleutel (jca_…) en noteer de vervaldatum. Standaard is dat 90 dagen.",
     "connect": "Kies {{button}}, plak de sleutel, zet Region op eu of in als je organisatie in de EU of India zit, en sla op.",
     "finish": "Kies op deze pagina nog één keer {{pageButton}}. Een beheerder van meerdere tenants kiest daar de organisatie."
   },
   "onepassword": {
-    "app": "Ga in 1Password Business of Enterprise naar Integrations > Directory > OAuth Application, kies Client credentials en geef alleen View users en View audit events.",
+    "app": "Je hebt in 1Password Business of Enterprise een machtiging nodig om integraties te beheren. De Users API ondersteunt geen geautomatiseerde provisioning. Open Integrations en daarna Directory als er al integraties zijn. Kies OAuth Application > Client credentials > Next.",
     "openAdminConsole": "1Password openen",
-    "values": "Kopieer de client-ID en het geheim (het geheim wordt één keer getoond) en noteer je Account ID van 26 tekens en het API-adres van je regio.",
+    "values": "Geef de applicatie een naam, selecteer alleen View users en View audit events en kies Next. Kopieer de client-ID en het geheim (wordt één keer getoond). Noteer je Account ID van 26 tekens en het API-adres van je regio.",
     "connect": "Kies {{button}}, vul de waarden in en sla op."
   },
   "tailscale": {
-    "tailnet": "Kopieer in de Tailscale-beheerconsole de tailnetnaam onder Settings > General, zoals example.com.",
+    "tailnet": "Open in de Tailscale-beheerconsole Settings > General en kopieer de Tailnet ID. Gebruik deze ID, niet de weergavenaam of de Legacy ID.",
     "openGeneral": "Settings > General openen",
-    "credential": "Kies onder Settings > Trust credentials Credential > OAuth, selecteer alleen Devices: Core met Read en maak hem aan. Kopieer de client-ID en het geheim: het geheim wordt één keer getoond.",
+    "credential": "Open als Owner, Admin of IT admin Settings > Trust credentials en kies Credential > OAuth. Selecteer alleen Devices: Core met Read en kies Generate credential. Kopieer de client-ID en het geheim. Het geheim wordt maar één keer getoond.",
     "openTrustCredentials": "Trust credentials openen",
     "connect": "Kies {{button}}, vul de waarden in en sla op."
   }

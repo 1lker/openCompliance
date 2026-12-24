@@ -107,6 +107,25 @@ pub struct EngagementReviewer {
     removed_by_display_name: Option<String>,
     /// Whether the reviewer has signed in at least once. In OIDC mode the invitation completes then.
     signed_in: bool,
+    /// Whether the reviewer signs in through the identity provider, and so cannot get a sign-in link. Only in the
+    /// engagement that an operator reads.
+    #[sqlx(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    signs_in_with_provider: Option<bool>,
+    /// Whether a sign-in link was issued since the reviewer last became a member, as the member list says it. False
+    /// for a member a directory provisioned, whom nobody invited. Only in the engagement that an operator reads.
+    #[sqlx(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    invitation_issued: Option<bool>,
+}
+
+/// Whether the domain of a validated address has an ending, as every public mailbox does:
+/// `name@firm.example`, not `name@firm`.
+fn has_domain_ending(email: &str) -> bool {
+    email
+        .rsplit_once('@')
+        .and_then(|(_, domain)| domain.rsplit_once('.'))
+        .is_some_and(|(name, ending)| !name.is_empty() && !ending.is_empty())
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -342,6 +361,47 @@ async fn emit_reviewer_invited_notification(
     Ok(())
 }
 
+/// Whether the member behind the alias `$member` has ever signed in, as SQL.
+macro_rules! has_signed_in_sql {
+    ($member:literal) => {
+        concat!(
+            "(
+        EXISTS (
+            SELECT 1 FROM access_events a
+            WHERE a.workspace_id = ",
+            $member,
+            ".workspace_id
+              AND a.member_id = ",
+            $member,
+            ".member_id
+              AND a.kind = 'signed_in'
+        )
+        OR EXISTS (
+            SELECT 1 FROM access_events a
+            WHERE a.workspace_id = ",
+            $member,
+            ".workspace_id
+              AND a.member_id = ",
+            $member,
+            ".member_id
+              AND a.kind = 'example_role_switched'
+        )
+        OR EXISTS (
+            SELECT 1 FROM sessions s
+            WHERE s.workspace_id = ",
+            $member,
+            ".workspace_id
+              AND s.member_id = ",
+            $member,
+            ".member_id
+              AND s.expires_at > statement_timestamp()
+        )
+    )"
+        )
+    };
+}
+pub(super) use has_signed_in_sql;
+
 const REVIEWER_FIELDS: &str = concat!(
     "r.member_id, ",
     profile_display_name_sql!("person"),
@@ -351,26 +411,9 @@ const REVIEWER_FIELDS: &str = concat!(
     " AS invited_by_display_name, r.removed_at, ",
     profile_display_name_sql!("remover"),
     " AS removed_by_display_name,
-    (
-        EXISTS (
-            SELECT 1 FROM access_events a
-            WHERE a.workspace_id = r.workspace_id
-              AND a.member_id = r.member_id
-              AND a.kind = 'signed_in'
-        )
-        OR EXISTS (
-            SELECT 1 FROM access_events a
-            WHERE a.workspace_id = r.workspace_id
-              AND a.member_id = r.member_id
-              AND a.kind = 'example_role_switched'
-        )
-        OR EXISTS (
-            SELECT 1 FROM sessions s
-            WHERE s.workspace_id = r.workspace_id
-              AND s.member_id = r.member_id
-              AND s.expires_at > statement_timestamp()
-        )
-    ) AS signed_in
+    ",
+    has_signed_in_sql!("r"),
+    " AS signed_in
     FROM audit_engagement_reviewers r
     LEFT JOIN workspace_member_profiles person
       ON (person.workspace_id, person.member_id) = (r.workspace_id, r.member_id)
@@ -399,6 +442,47 @@ pub(crate) async fn reviewers(
     .fetch_all(connection)
     .await
     .map_err(errors::database_unavailable)
+}
+
+/// Says of each reviewer whether they sign in through the identity provider and whether they were ever sent a link,
+/// for the operator who may send links.
+pub(super) async fn mark_sign_in_links(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider_in_use: bool,
+    reviewers: &mut [EngagementReviewer],
+) -> Result<(), AppError> {
+    let ids: Vec<String> = reviewers.iter().map(|row| row.member_id.clone()).collect();
+    // The same rule as `invitation_issued` in the member list (`members::store`).
+    let issued: Vec<String> = sqlx::query_scalar(
+        "SELECT member_id FROM access_events
+         WHERE workspace_id = $1 AND member_id = ANY($2) AND kind IN ('access_issued', 'member_added')
+         GROUP BY member_id
+         HAVING max(id) FILTER (WHERE kind = 'access_issued')
+                > COALESCE(max(id) FILTER (WHERE kind = 'member_added'), 0)",
+    )
+    .bind(workspace)
+    .bind(&ids)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let linked: Vec<String> = if provider_in_use {
+        sqlx::query_scalar(
+            "SELECT DISTINCT member_id FROM oidc_identities WHERE workspace_id = $1 AND member_id = ANY($2)",
+        )
+        .bind(workspace)
+        .bind(&ids)
+        .fetch_all(connection)
+        .await
+        .map_err(errors::database_unavailable)?
+    } else {
+        Vec::new()
+    };
+    for reviewer in reviewers {
+        reviewer.signs_in_with_provider = Some(linked.contains(&reviewer.member_id));
+        reviewer.invitation_issued = Some(issued.contains(&reviewer.member_id));
+    }
+    Ok(())
 }
 
 async fn reviewer(
@@ -663,6 +747,14 @@ pub async fn invite(
                 role: valid.role,
                 presets: valid.presets,
             };
+            // The invitation goes to a mailbox outside the organization, so its domain has an ending.
+            if person
+                .contact_email
+                .as_deref()
+                .is_some_and(|email| !has_domain_ending(email))
+            {
+                return Err(invalid());
+            }
             let oidc_subject = valid.oidc_subject;
             let request_id = valid.request_id;
             let sign_in = match (&state.access.oidc, oidc_subject.as_deref()) {

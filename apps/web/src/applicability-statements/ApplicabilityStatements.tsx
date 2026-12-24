@@ -395,12 +395,19 @@ export default function ApplicabilityStatements({
       )}
       date={<><Trans ns="audit-review" i18nKey="recordedOn" components={{ date: <DateText value={statement.createdAt} withTime /> }} /></>}
       columns={[
-        { key: "controls", size: "short", content: t("controlCount", { count: statement.entryCount, total: formatCount(statement.entryCount) }) },
+        { key: "controls", size: "short", content: formatCount(statement.entryCount) },
         { key: "author", size: "person", content: personInSentence(statement.createdBy ?? statement.createdByMemberId) },
-        { key: "recorded", size: "time", content: <Trans ns="audit-review" i18nKey="recordedOn" components={{ date: <DateText value={statement.createdAt} withTime /> }} /> },
+        { key: "recorded", size: "time", content: <DateText value={statement.createdAt} withTime /> },
       ]}
     />
   );
+
+  // The columns' names, in the order `summary` gives them; the phone's stacked rows say them in words.
+  const factHeaders = [
+    { key: "controls", label: t("controls") },
+    { key: "author", label: t("recordedBy") },
+    { key: "recorded", label: t("recorded") },
+  ];
 
   // On a phone the row opens the statement's page; wider, its peek.
   const narrowColumns: TableColumn<Statement>[] = [{
@@ -536,6 +543,7 @@ export default function ApplicabilityStatements({
                 data={visibleItems}
                 columns={columns}
                 narrowColumns={narrowColumns}
+                factHeaders={factHeaders}
                 isOneColumnList
                 idKey="id"
                 pagination={pagination}

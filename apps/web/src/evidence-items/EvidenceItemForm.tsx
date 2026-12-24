@@ -13,6 +13,7 @@ import {
   ITEM_CADENCE_LABELS, ITEM_NEED_LABELS, ITEM_TYPE_LABELS,
   type EvidenceItem, type EvidenceItemCadence, type EvidenceItemDefinition, type EvidenceItemNeed, type EvidenceItemType,
 } from "./transport";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 type Interval = keyof typeof INTERVAL_LABELS;
 type ItemField = "name" | "description" | "providingRole";
@@ -146,12 +147,12 @@ export function NotApplicableDialog({ isOpen, item, busy, error, onSave, onClose
   const { t } = useTranslation("evidence-connectors");
   const [reason, setReason] = useState("");
   useEffect(() => { if (isOpen) setReason(""); }, [isOpen]);
-  const missing = reason.trim() === "";
 
   function submit() {
-    if (!busy && !missing) onSave(reason.trim());
+    if (!busy) onSave(reason.trim());
   }
 
+  const { showMissing, missingStatus } = useMissingInput(reason.trim() ? null : ["reason", t("evidence.enterTheReason")], isOpen);
   return (
     <FormDialog
       isOpen={isOpen}
@@ -161,10 +162,10 @@ export function NotApplicableDialog({ isOpen, item, busy, error, onSave, onClose
       onSubmit={submit}
       submitLabel={t("evidence.markNotApplicable")}
       isSubmitting={busy}
-      disabledReason={missing ? t("evidence.enterTheReason") : undefined}
+      onMissing={showMissing}
       error={error || undefined}
     >
-      <TextArea label={t("evidence.reason")} labelTooltip={t("evidence.whyItDoesNotApplyToThe")}
+      <TextArea label={t("evidence.reason")} status={missingStatus("reason")} labelTooltip={t("evidence.whyItDoesNotApplyToThe")}
         value={reason} onChange={setReason} rows={3} isRequired hasAutoFocus isDisabled={busy} />
     </FormDialog>
   );

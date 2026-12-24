@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import { problemText } from "../framework-packs/ImportPackDrawer";
 import { ContentStack, DividerRows, ItemLines } from "../ui/layout";
 import type { ControlListFormat, ControlListProblem } from "./transport";
+import type { MissingStatus } from "../ui/forms/useMissingInput";
 import { Notice } from "../ui/states";
 
 /** Matches `ControlListFile` / `ControlRow` in `control_register/starter_controls/import.rs`. */
@@ -45,9 +46,10 @@ function problemPlace(format: ControlListFormat, problem: ControlListProblem) {
  * The standalone Import controls drawer body: server validation problems at top, CSV/JSON upload
  * with format example, and owner picker supplied by the drawer.
  */
-export function ControlListImport({ format, file, problems, isBusy, ownerPicker, onFormatChange, onFileChange }: {
+export function ControlListImport({ format, file, fileStatus, problems, isBusy, ownerPicker, onFormatChange, onFileChange }: {
   format: ControlListFormat;
   file: File | null;
+  fileStatus?: MissingStatus;
   problems: readonly ControlListProblem[];
   isBusy: boolean;
   ownerPicker: ReactNode;
@@ -82,7 +84,7 @@ export function ControlListImport({ format, file, problems, isBusy, ownerPicker,
         <RadioListItem value="csv" label={t("csv")} />
         <RadioListItem value="json" label={t("json")} />
       </RadioList>
-      <FileInput key={format} label={t("file")} value={file} isDisabled={isBusy}
+      <FileInput key={format} label={t("file")} value={file} status={fileStatus} isDisabled={isBusy}
         accept={format === "csv" ? ".csv,text/csv" : ".json,application/json"}
         labelTooltip={format === "csv"
           ? t("optionalHeaderRowSeparateMultipleRequirementCodesWith")

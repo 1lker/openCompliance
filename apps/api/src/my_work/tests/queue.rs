@@ -120,6 +120,38 @@ async fn queue_lists_a_members_work_most_urgent_first_and_never_a_colleagues() {
             entry("noDate", "remediation_task", "Signed commits required"),
         ]
     );
+
+    // The due-soon days the workspace saved replace the server's, and saved empty means none.
+    let app = self::app(&pool, Some(5));
+    for (saved, days, group) in [
+        (None, json!(5), "upcoming"),
+        (Some(Some(7_i16)), json!(7), "dueSoon"),
+        (Some(None), Value::Null, "upcoming"),
+    ] {
+        if let Some(due_soon_days) = saved {
+            sqlx::query(
+                "INSERT INTO workspace_notification_settings
+                     (workspace_id, digest_hour_utc, weekly_digest_day, due_soon_days, updated_by_member_id)
+                 VALUES ($1, 8, 1, $2, 'priya-shah')
+                 ON CONFLICT (workspace_id) DO UPDATE SET due_soon_days = EXCLUDED.due_soon_days",
+            )
+            .bind(&workspace)
+            .bind(due_soon_days)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        let (_, body) = call(&app, MY_WORK, Some(&priya), None).await;
+        assert_eq!(body["dueSoonDays"], days);
+        assert!(
+            flat_without_setup(&body).contains(&entry(
+                group,
+                "control_review",
+                "Backup restore test"
+            )),
+            "{body}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -318,6 +350,8 @@ async fn each_role_sees_its_own_kinds_of_work_only() {
         .unwrap();
     assert_eq!(waiting["dueOn"], Value::Null);
     assert_eq!(waiting["waitingSince"], json!(behind(today, 30)));
+    let since_at = waiting["waitingSinceAt"].as_str().unwrap();
+    assert!(since_at.starts_with(&behind(today, 30).to_string()));
     assert_eq!(waiting["primaryAction"], "decide_exception");
     let (_, body) = call(&app, MY_WORK, Some(&tomas), None).await;
     assert_eq!(
@@ -354,6 +388,32 @@ async fn each_role_sees_its_own_kinds_of_work_only() {
         [entry("waiting", "exception_decision", "Signed releases")]
     );
     assert!(flat(&body).iter().all(|(_, kind, _)| kind != "engagement"));
+
+    // Failed checks that waited longer fill the first page. The queue still counts the decisions
+    // and brings them along.
+    for run in 0..31 {
+        let id = format!("Failed run {run}");
+        seed::connector_run(&pool, &workspace, &id, &id, "2026-01-01T00:00:00Z").await;
+    }
+    let (_, body) = call(&app, MY_WORK, Some(&marcus), None).await;
+    let waiting = &body["groups"]["waiting"];
+    let page = waiting["items"].as_array().unwrap();
+    assert!(page.iter().all(|item| item["kind"] == "failed_check"));
+    let kinds = body["waitingKinds"].as_array().unwrap();
+    assert!(kinds.contains(&json!({"kind": "exception_decision", "records": 2})));
+    let counted: i64 = kinds
+        .iter()
+        .map(|kind| kind["records"].as_i64().unwrap())
+        .sum();
+    assert_eq!(json!(counted), waiting["records"]);
+    let more = body["waitingMore"].as_array().unwrap();
+    assert!(more.iter().all(|item| !page.contains(item)));
+    let decisions: Vec<_> = more
+        .iter()
+        .filter(|item| item["kind"] == "exception_decision")
+        .map(|item| item["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(decisions, ["Change approval", "Branch protection"]);
 }
 
 #[tokio::test]

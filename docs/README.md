@@ -1,5 +1,7 @@
 # Documentation
 
+How to install, run and use Open Compliance: frameworks, controls, evidence, connectors, audits and the upkeep of your own server.
+
 ## Get started
 
 1. [Install Open Compliance](install.md)
@@ -12,7 +14,12 @@
 - [Scope and controls](controls.md)
 - [Risks and treatment](risks.md)
 - [Policies and acknowledgements](policies.md)
-- [People and access reviews](access-reviews.md): reviews from connected accounts or an exported list
+- [Tests and exceptions](tests.md): what a result means, which tests count, and what to do about a failure
+- [People, onboarding and offboarding](people.md): where people come from, new hires, leavers and trainings
+- [Access reviews](access-reviews.md): reviews from connected accounts or an exported list
+- [Vulnerabilities](vulnerabilities.md): findings from scanners and penetration tests, with their deadlines
+- [Changes](changes.md): approvals for changes made outside a code host
+- [Internal audits, management reviews and trends](internal-audits.md)
 - [Incidents, exercises and findings](response.md)
 - [Privacy](privacy.md): processing activities, impact assessments, requests and the cookie banner
 - [Trust Center and questionnaires](trust-center.md): public documents, updates, email subscriptions and privacy requests
@@ -22,6 +29,7 @@
 ## Run it
 
 - [Self-hosting](self-hosting.md): local and demo installs, deployment checks, external PostgreSQL, HTTPS, the Trust Center on its own address, resource limits and workspace settings
+- [Hardening checklist](hardening.md): what the defaults protect and what to do yourself before you invite people
 - [Install and upgrade on Kubernetes with Helm](helm.md)
 - [Install on Google Cloud, AWS or Oracle Cloud](../deploy/cloud/README.md): one-step installs with HTTPS and nightly backups
 - [Where to keep the server encryption secret](server-encryption.md): a mounted file or envelope encryption with a cloud key service, and [how to rotate it](encryption-rotation.md)
@@ -35,7 +43,7 @@
 
 ## Sign-in and people
 
-- [Sign-in, members and access](sign-in-and-access.md): invitations, sign-in codes, auditor access and single sign-on with OIDC
+- [Sign-in, members and access](sign-in-and-access.md): invitations, sign-in codes, auditor access, what happens when somebody leaves, and single sign-on with OIDC
 - [SAML single sign-on](saml.md): one identity provider per workspace, with a recovery administrator
 - [SCIM 2.0 provisioning](api.md#scim-20-provisioning): create and deactivate members and map groups to access from your identity provider
 - [Permissions](permissions.md): what each role can see and do
@@ -48,7 +56,7 @@
 ## Features
 
 - [Framework packs](framework-packs.md)
-- [Import from another platform](migrations.md): controls, evidence, policies and mappings
+- [Import data](migrations.md): controls, evidence, policies and mappings from another platform, or a list from a CSV file
 - [Evidence documents](evidence-documents.md)
 - [Signature requests](signature-requests.md): collect signatures on a policy or agreement PDF and verify the sealed file offline
 - [Vendor register](vendor-register.md)

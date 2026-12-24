@@ -13,7 +13,7 @@ import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { RegisterReference, RegisterTitle, RegisterUpload } from "../ui/layout/RegisterCells";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
-import { canPinDocumentToControl } from "./controlPinning";
+import { canPinDocumentToControl } from "./pinAccess";
 import { evidenceDocumentKeys } from "./queries";
 
 export function useRequiredDocuments(access: WorkspaceAccess, search: string, onAccessChange: (error?: ApiError) => void) {

@@ -28,6 +28,7 @@ import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   Facts,
+  ListRow,
   MachineText,
   PageFailure,
   Region,
@@ -57,6 +58,7 @@ import {
 } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { CountedRows } from "../connectors/countedRows";
 
 const scheduleSubtitleText = () => connectorText("providers.aws.scheduledRunsReadTheAccountAtThisInterval");
 type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connection: Connection };
@@ -163,12 +165,11 @@ function IdentityCenterScopeRegion() {
     >
       <Rows aria-label={t("providers.aws.awsIAMIdentityCenterTestSettings")}>
         {IDENTITY_CENTER_SETTINGS.map((item) => (
-          <ListItem
+          <ListRow
             key={item.ruleId}
             href={testRecordHref(item.ruleId, "settings")}
-            align="first-line"
-            label={item.label}
-            description={item.summary}
+            title={item.label}
+            body={<Text color="secondary" type="supporting">{item.summary}</Text>}
           />
         ))}
       </Rows>
@@ -597,11 +598,11 @@ export default function AwsConnection({ access }: {
       actions={headerActions}
       notice={notice}
       facts={<Facts placement="page" items={connectionFacts} />}
-      plainFacts
       overlays={overlays}
     >
+      <CountedRows rows={testRows} disconnected={disconnected}>{(rows) => (<>
       <ConnectorOutcome
-        rows={testRows}
+        rows={rows}
         reads={{
           name: providerDisplay.aws.label,
           disconnected,
@@ -618,7 +619,7 @@ export default function AwsConnection({ access }: {
       {!isEveryAccountRead || latestRun === null ? accountsRegion : null}
 
       <ConnectorTestGroups
-        rows={testRows}
+        rows={rows}
         // When no account could be read, the opening sentence says why once for every test.
         reasonOf={lastRunFailed ? () => null : undefined}
       />
@@ -679,6 +680,7 @@ export default function AwsConnection({ access }: {
 
       <OptionalAppControlPolicyRegion roleName={connection.roleName} />
       </OutcomeBody>
+      </>)}</CountedRows>
     </ConnectorScreen>
   );
 }

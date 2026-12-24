@@ -33,9 +33,11 @@ use utoipa::ToSchema;
 
 use super::{
     config::{SMTP_SETTINGS, Smtp, SmtpSecurity, install_saved_smtp},
-    store,
+    notice_mail, store,
     transport::{self, Failure},
 };
+use open_compliance_core::{account_mail, outbound_mail::UNTRANSLATED};
+
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
@@ -646,6 +648,10 @@ pub async fn test(
         .await
         .map_err(errors::database_unavailable)?
         .flatten();
+    let language = store::mail_language(&mut tx, &member.workspace_id, &member.member_id)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let language = account_mail::language(language.as_deref().unwrap_or(UNTRANSLATED));
     tx.rollback().await.map_err(errors::database_unavailable)?;
     let checked = check(input, saved.as_ref())?;
     let domain = sender_domain(&checked.from).ok_or_else(errors::invalid)?;
@@ -668,9 +674,9 @@ pub async fn test(
         transport::send_email(
             &smtp,
             to,
-            "Open Compliance test email".to_owned(),
-            "This test email shows that Open Compliance can send email through this relay."
-                .to_owned(),
+            language,
+            notice_mail::words(language).relay_subject.clone(),
+            notice_mail::words(language).relay_body.clone(),
             None,
             None,
         )

@@ -60,7 +60,7 @@ export function RatingsDateDialog({ asOf, onPick, onClose }: {
   const valid = isControlDate(day) && day <= today;
   return (
     <FormDialog title={t("riskHistory.past")} submitLabel={t("riskHistory.show")} cancelLabel={t("riskHistory.cancel")}
-      isDirty={false} onClose={onClose} isSubmitDisabled={!valid} onSubmit={() => { if (valid) onPick(day); }}>
+      isDirty={false} onClose={onClose} onSubmit={() => { if (valid) onPick(day); }}>
       <DateField label={t("riskHistory.date")} value={toDateValue(day)} onChange={(value) => setDay(value ?? "")}
         status={valid ? undefined : { type: "error", message: t("riskHistory.future") }} />
     </FormDialog>

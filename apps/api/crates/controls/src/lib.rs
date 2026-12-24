@@ -27,6 +27,7 @@ pub mod isms_registers;
 pub mod new_hires;
 pub mod offboarding;
 pub mod pdf_guard;
+pub mod pdf_load;
 pub mod pdf_process;
 pub mod people_register;
 pub mod people_source;
@@ -52,8 +53,8 @@ use open_compliance_confluence::confluence;
 use open_compliance_connectors::{checks, connector_contract, test_settings, training_roster};
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, capabilities, config, errors, evidence_store,
-    http_defaults, installation_identity, limits, notices, notification_events, oidc_provider,
-    page_cursor, people, route_guard, valid_id, validation,
+    file_turns, http_defaults, installation_identity, limits, notices, notification_events,
+    oidc_provider, page_cursor, people, route_guard, valid_id, validation,
 };
 use open_compliance_crowdstrike_falcon::crowdstrike_falcon;
 use open_compliance_datadog::datadog;

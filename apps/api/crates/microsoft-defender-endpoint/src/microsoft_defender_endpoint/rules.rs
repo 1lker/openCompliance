@@ -9,6 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Duration, Utc};
+pub(crate) use open_compliance_connectors::connector_contract::latest_by_id;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -77,13 +78,13 @@ pub const RULE: RuleIdentity = RuleIdentity {
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "Managed computers on the workspace's device roster matched against Microsoft Defender for Endpoint machines of one tenant.",
-    how_to_fix: "Onboard the listed computers to Microsoft Defender for Endpoint (for example with an Intune endpoint detection and response policy) and verify that they report. When evidence is insufficient, grant the Entra app registration the WindowsDefenderATP application permission Machine.Read.All with admin consent, authenticate with scope https://api.securitycenter.microsoft.com/.default, connect a complete device roster source, and confirm Excluded device names in this test's Settings section.",
+    how_to_fix: "Onboard the listed computers to Microsoft Defender for Endpoint (for example with an Intune endpoint detection and response policy) and verify that they report. Where a device's last contact is dated in the future, check the clock of the server that runs Open Compliance first, then the device's own clock, and let the device report again. When evidence is insufficient, grant the Entra app registration the WindowsDefenderATP application permission Machine.Read.All with admin consent, authenticate with scope https://api.securitycenter.microsoft.com/.default, connect a complete device roster source, and confirm Excluded device names in this test's Settings section.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
         checks: "Lists every machine of the tenant from GET https://api.security.microsoft.com/api/machines and joins them with the workspace's latest recorded device roster by Microsoft Entra device ID (aadDeviceId) or exact hostname (computerDnsName), checking onboardingStatus and lastSeen.",
         passes_when: "At least one managed computer is in scope, and every in-scope computer (excluding configured exempt device names) matches a unique Defender machine with onboardingStatus Onboarded and lastSeen within the last-seen window.",
         fails_when: "Any in-scope computer has no matching Defender machine (including computers outside the tenant's retention period), matches a machine whose onboardingStatus is CanBeOnboarded or Unsupported, or was last seen longer ago than the last-seen window.",
-        insufficient_when: "The app lacks Machine.Read.All or admin consent, the token audience is wrong, the machines API returns HTTP 404 (no machines in retention) or fails/throttles/stops mid-pagination, no complete device roster is recorded, a computer cannot be matched unambiguously or reports InsufficientInfo or unknown lastSeen, no computer is in scope, or a failing excludable computer awaits the Excluded device names setting.",
+        insufficient_when: "The app lacks Machine.Read.All or admin consent, the token audience is wrong, the machines API returns HTTP 404 (no machines in retention) or fails/throttles/stops mid-pagination, no complete device roster is recorded, a computer cannot be matched unambiguously or reports InsufficientInfo or an unknown or future lastSeen, no computer is in scope, or a failing excludable computer awaits the Excluded device names setting.",
         ..RuleVersion::BASE
     }],
 };
@@ -473,7 +474,8 @@ pub enum Standing {
     /// Matched a Defender machine whose `onboardingStatus` was `InsufficientInfo`, empty, or
     /// unrecognized.
     OnboardingUnknown,
-    /// Matched an `Onboarded` machine whose `lastSeen` timestamp was absent or unparseable.
+    /// Matched an `Onboarded` machine whose `lastSeen` timestamp was absent, unparseable or in the
+    /// future.
     LastSeenUnknown,
     /// Matched multiple Defender machines, or collided with another roster computer on one
     /// machine ID.
@@ -779,15 +781,6 @@ fn judge_machines(judged: &Judged<'_>) -> Option<ContractOutcome> {
     inputs.outcome(&settings, judged.finished_at)
 }
 
-/// Deduplicates records by ID, keeping the last occurrence (matching cursor pagination updates).
-fn latest_by_id<T>(items: &[T], id: impl Fn(&T) -> &str) -> Vec<&T> {
-    let mut latest = BTreeMap::new();
-    for item in items {
-        latest.insert(id(item), item);
-    }
-    latest.into_values().collect()
-}
-
 fn is_excludable_names(hostname: &Option<String>, serial_number: &Option<String>) -> bool {
     hostname.as_deref().and_then(normalize_hostname).is_some()
         || serial_number
@@ -823,6 +816,11 @@ fn evaluate_matched(
             None => (
                 Standing::LastSeenUnknown,
                 "Matched Defender machine reports onboardingStatus Onboarded, but lastSeen is missing or unreadable."
+                    .to_owned(),
+            ),
+            Some(last_seen) if crate::device_roster::is_future_contact(last_seen, observed_at) => (
+                Standing::LastSeenUnknown,
+                "Matched Defender machine reports onboardingStatus Onboarded, but lastSeen is in the future, so it does not say when the machine last reported."
                     .to_owned(),
             ),
             Some(last_seen) => {
@@ -1809,24 +1807,26 @@ pub fn result(
             .iter()
             .filter(|c| c.standing.is_failing())
             .map(|c| {
-                if c.standing == Standing::Unmatched {
+                let resource = if c.standing == Standing::Unmatched {
                     roster_device(inputs.roster.as_ref(), &c.device_id)
                 } else {
                     (
                         "machine",
                         c.matched_machine_id.as_deref().unwrap_or_default(),
                     )
-                }
+                };
+                (resource, c.name.as_deref())
             }),
     )
 }
 
+/// Each failure is matched by its kind and ID and named as the evidence names it.
 /// Attach only a complete set, without displacing any of the existing portable evidence.
 pub(super) fn name_failures<'a>(
     workspace: &str,
     result: CheckResult,
     decided: bool,
-    failures: impl Iterator<Item = (&'a str, &'a str)>,
+    failures: impl Iterator<Item = ((&'a str, &'a str), Option<&'a str>)>,
 ) -> CheckResult {
     use crate::connector_contract::FailingResource;
     if !decided
@@ -1836,13 +1836,13 @@ pub(super) fn name_failures<'a>(
         return result;
     }
     let resources = failures
-        .map(|(kind, id)| {
+        .map(|((kind, id), name)| {
             (!id.is_empty()
                 && id.len() <= 256
                 && id
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b"-_.:".contains(&b)))
-            .then(|| FailingResource::new(format!("{kind}/{id}"), id))
+            .then(|| FailingResource::named_or_id(format!("{kind}/{id}"), name, id))
         })
         .collect();
     portable::without_unfit_resources(workspace, result.with_failing_resources(resources))

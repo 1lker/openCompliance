@@ -10,6 +10,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 function refusalKey(failure: unknown, fallback: string): string {
   if (!(failure instanceof ApiError)) return fallback;
   if (failure.code === "assessment_version_completed") return "hipaa.alreadyCompleted";
+  if (failure.code === "threat_already_linked") return "hipaa.alreadyLinked";
   if (failure.status === 409) return "hipaa.stale";
   if (failure.status === 404) return "hipaa.gone";
   return fallback;

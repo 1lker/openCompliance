@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError } from "../shared/apiError";
+import { testCatalogKey } from "../test-catalog/queries";
 import { changeSetting, type SettingChange, type TestSetting } from "../test-catalog/settings";
 import type { TestRuleDetail } from "../test-catalog/transport";
 import { useActionToast } from "../ui/feedback";
@@ -165,7 +166,11 @@ export function useBitbucketConnection(access: WorkspaceAccess) {
   const repositoryDecisionMutation = useMutation({
     mutationFn: ({ repositoryUuid, input }: { repositoryUuid: string; input: BitbucketDecideRepositoryRequest }) =>
       decideBitbucketRepository(access, repositoryUuid, input),
-    onSuccess: setView,
+    onSuccess: (view) => {
+      setView(view);
+      // Taking a repository out of scope, or back in, changes which results count.
+      void queryClient.invalidateQueries({ queryKey: testCatalogKey(access), exact: true });
+    },
   });
 
   const retrospectiveApprovalMutation = useMutation({

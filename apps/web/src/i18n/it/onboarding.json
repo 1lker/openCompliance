@@ -107,6 +107,7 @@
     "administrator": "Amministratore",
     "emailed": "Al termine ogni persona riceverà via email un link di accesso.",
     "links": "Al termine sarà disponibile un link di accesso da inoltrare a ciascuna persona.",
+    "localLinks": "Al termine si ottiene un link di accesso per ogni persona. I link si aprono solo su questo computer finché il server non ha un indirizzo raggiungibile dagli altri.",
     "skipped_one": "{{count}} riga esclusa perché priva di un indirizzo email valido.",
     "skipped_many": "{{count}} righe escluse perché prive di un indirizzo email valido.",
     "skipped_other": "{{count}} righe escluse perché prive di un indirizzo email valido.",
@@ -114,7 +115,6 @@
     "finish": "Completa configurazione"
   },
   "saving": {
-    "title": "Configurazione di {{name}}",
     "failed": "Configurazione interrotta",
     "failedDetail": "I dati salvati rimangono disponibili. Riprovare per completare la configurazione.",
     "readOnly": "Questa area di lavoro di esempio è in sola lettura. Nessun dato salvato.",

@@ -4,14 +4,13 @@ import { useTranslation } from "react-i18next";
 import { BackLink } from "../layout/BackLink";
 import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import { Heading } from "@astryxdesign/core/Heading";
-import { useFocusTrap } from "@astryxdesign/core/hooks";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Layout, LayoutContent, LayoutFooter, LayoutHeader } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useIsCompact, useIsNarrow } from "../breakpoints";
 import { Mark } from "../marks/Mark";
@@ -34,6 +33,7 @@ import {
   useRetainedWhileOpen,
   watchDialogClose,
 } from "./OverlayPresence";
+import { CoveringPanelFocusTrap } from "./CoveringPanelFocusTrap";
 import { OverlayFooterActions } from "./OverlayFooterActions";
 import { usePaneBox, usePeekPane } from "./PeekPane";
 import { usePeekReservesPage } from "./peekReserve";
@@ -203,23 +203,6 @@ function isEditableTarget(target: EventTarget | null, isComposing = false) {
   return target.closest(
     'input, textarea, select, [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"], [role="textbox"], [role="searchbox"], [role="combobox"]',
   ) !== null;
-}
-
-/**
- * Keeps Tab and Shift+Tab inside a peek while it covers the list (below 1024 px), with Astryx's focus trap.
- * It renders inside the `Drawer`, so the trap starts before the drawer moves focus in, and it holds the
- * panel only while the peek covers the list, so crossing 1024 px never moves focus.
- */
-function CoveringPeekFocusTrap({ isActive, isCovering, dialogRef }: {
-  isActive: boolean;
-  isCovering: boolean;
-  dialogRef: RefObject<HTMLDialogElement | null>;
-}): null {
-  const { containerRef } = useFocusTrap<HTMLDialogElement>({ isActive });
-  useLayoutEffect(() => {
-    containerRef.current = isCovering ? dialogRef.current : null;
-  });
-  return null;
 }
 
 export type PeekPanelProps = {
@@ -782,6 +765,7 @@ export function PeekPanel({
     <ShortcutTooltip label={t("shell.peekClose")} keys={shortcuts.close.text}>
       <IconButton
         label={t("shell.peekClose")}
+        data-peek-close=""
         variant="ghost"
         icon={<Icon icon="close" size="sm" color="inherit" />}
         onClick={() => close(false)}
@@ -891,7 +875,7 @@ export function PeekPanel({
             </LayoutFooter>
           ) : undefined}
         />
-        <CoveringPeekFocusTrap isActive={isTrapOn} isCovering={compact || inPane} dialogRef={dialogElRef} />
+        <CoveringPanelFocusTrap isActive={isTrapOn} isCovering={compact || inPane} dialogRef={dialogElRef} />
       </OverlayPresenceReset>
     </Drawer>
   );

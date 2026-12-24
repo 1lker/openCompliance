@@ -365,15 +365,21 @@ export function RowHoverActions({ isBusy = false, children }: { isBusy?: boolean
  */
 export type RowColumn = {
   key: string;
-  size: "short" | "person" | "reference" | "rating" | "text" | "date" | "time" | "long-time" | "reason" | "content" | "detail";
+  size: "short" | "person" | "owner" | "level" | "reference" | "rating" | "text" | "phrase" | "date" | "due" | "time" | "long-time" | "reason" | "content" | "detail";
   /** The fact, worded so it reads without a header (`Review 17 Jan 2027`, a person, reference codes). Blank leaves the place empty. */
   content?: ReactNode;
+  /** The fact already says its column's name, visibly or for a screen reader only, so the row does not add it. */
+  namesItself?: boolean;
 };
 
 const RowColumnsContext = createContext(false);
 
 /** Set by `RegisterTable` while its box is wide enough for a row's facts to stand in columns and none of them is cut. */
 export const RowColumnsProvider = RowColumnsContext.Provider;
+
+/** The register's column names by fact key: a row in columns is one cell, so each fact says its column's name itself. */
+const RowColumnNamesContext = createContext<ReadonlyMap<string, string>>(new Map());
+export const RowColumnNamesProvider = RowColumnNamesContext.Provider;
 
 /** Whether this register's facts fit in aligned columns, including the page-wide fit check. */
 export function useRowColumns() {
@@ -440,6 +446,8 @@ export type RowSummaryProps = {
   meta?: ReactNode;
   /** A fact with its own wrapping line below the title when the row's columns stack. */
   stackedDetail?: ReactNode;
+  /** With `columns`: a fact only a few rows have, on its own line below the title, so the list keeps no column for it. */
+  columnsDetail?: ReactNode;
   /** Plain-text string shown on hover over the truncated metadata line. */
   metaTitle?: string;
   /** Optional date in the end slot of the metadata line. */
@@ -472,20 +480,24 @@ export type RowSummaryProps = {
  * `note`, a third muted line a row shows only while a search is hitting text the row does not show.
  */
 export function RowSummary({
-  title, status, meta, metaTitle, date, note, stackedDetail, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize, keepsActionSlot, wrapFacts, statusOnTitleLine, factsUnderTitle,
+  title, status, meta, metaTitle, date, note, stackedDetail, columnsDetail, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize, keepsActionSlot, wrapFacts, statusOnTitleLine, factsUnderTitle,
 }: RowSummaryProps) {
   const narrow = useIsNarrow();
+  const columnNames = useContext(RowColumnNamesContext);
   const inColumns = useRowColumns() && (keepsActionSlot || (columns !== undefined && columns.length > 0));
   if (inColumns) {
     return (
-      <div className="oc-list-row-summary" data-wrap-facts={wrapFacts || undefined}>
+      <div className="oc-list-row-summary" data-facts-under-title={(columnsDetail && factsUnderTitle) || undefined} data-wrap-facts={wrapFacts || undefined}>
         <div className="oc-list-row-head" data-oc-row-columns="true" data-oc-status-size={statusSize}>
           <div className="oc-list-row-title">{title}</div>
           {columns && <div className="oc-list-row-columns" id={metaId}>
             {columns.map((column) => (
               <div key={column.key} className="oc-list-row-column" data-oc-fact={column.key} data-size={column.size}>
                 {column.content !== undefined && column.content !== null && column.content !== false && column.content !== "" && (
-                  <Text type="supporting" color="secondary">{column.content}</Text>
+                  <Text type="supporting" color="secondary">
+                    {!column.namesItself && columnNames.has(column.key) && <VisuallyHidden>{`${columnNames.get(column.key)} `}</VisuallyHidden>}
+                    {column.content}
+                  </Text>
                 )}
               </div>
             ))}
@@ -502,6 +514,7 @@ export function RowSummary({
             </div>
           ) : keepsMenuSlot && <div className="oc-list-row-menu" data-empty="true" aria-hidden="true" />}
         </div>
+        {columnsDetail && <Text type="supporting" color="secondary">{columnsDetail}</Text>}
         {!columns && meta && (
           <div className="oc-list-row-meta-line">
             <div className="oc-list-row-meta" title={metaTitle} id={metaId}>{meta}</div>

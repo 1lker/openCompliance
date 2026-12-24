@@ -206,7 +206,17 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
         .await
         .unwrap();
 
-        // A failed check waits for Priya's digest, which lists it once.
+        // A failed check waits for Priya's digest, which lists it once, in the language they read the app in.
+        let read_in = |language: &'static str| {
+            sqlx::query(
+                "UPDATE workspace_members SET interface_language = $2
+                 WHERE workspace_id = $1 AND member_id = 'priya'",
+            )
+            .bind(&workspace)
+            .bind(language)
+            .execute(&pool)
+        };
+        read_in("de").await.unwrap();
         sqlx::query(
             "INSERT INTO checks
                  (workspace_id, id, title, description, repository, checked_at, status, rule)
@@ -224,8 +234,10 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
 
         let messages = received_by(&received, &priya);
         assert_eq!(messages.len(), 1, "{messages:?}");
-        assert!(messages[0].contains("Updates since your last digest"));
-        assert!(messages[0].contains("A check failed: Backups are encrypted"));
+        let digest = messages[0].replace("=\n", "");
+        assert!(digest.contains("Mitteilungen seit Ihrer letzten"), "{digest}");
+        assert!(digest.contains("fehlgeschlagen: Backups are encrypted"), "{digest}");
+        read_in("auto").await.unwrap();
         let mut rows = log(&pool, &workspace).await;
         rows.retain(|row| row.0.as_deref() == Some("priya"));
         assert_eq!(
@@ -325,6 +337,16 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
         .execute(&pool)
         .await
         .unwrap();
+        // A training reaches the inbox of the participant it is assigned to.
+        let training = json!({
+            "workspaceId": workspace, "memberId": "priya", "requestId": "training-1",
+            "title": "Security awareness", "materialKind": "video",
+            "materialUrl": "https://videos.example.com/awareness", "dueDays": 30,
+            "renewalMonths": 12, "audience": { "everyone": true },
+        });
+        let (status, body) =
+            call(&app, "/api/program/trainings", Some(&priya_cookie), Some(training)).await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
         worker::run_once(&state, &config).await.unwrap();
         let findings: Vec<(String, String)> = sqlx::query_as(
             "SELECT recipient_member_id, title FROM in_app_notifications
@@ -338,6 +360,17 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
             findings,
             [("tess".into(), "You were assigned Exposed admin panel".into())]
         );
+        let trained: Vec<String> = sqlx::query_scalar(
+            "SELECT recipient_member_id FROM in_app_notifications
+             WHERE workspace_id = $1 AND target_kind = 'training'
+               AND title = 'You were assigned Security awareness'",
+        )
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert!(trained.contains(&"pat".to_owned()), "{trained:?}");
+        assert!(!trained.contains(&"priya".to_owned()), "{trained:?}");
         let told: Vec<String> = sqlx::query_scalar(
             "SELECT title FROM in_app_notifications
              WHERE workspace_id = $1 AND recipient_member_id = 'priya'
@@ -408,6 +441,56 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
         assert!(shown("ended").is_none(), "{body}");
         assert_eq!(shown("").unwrap()["accessEnded"], true, "{body}");
         assert_eq!(shown("open").unwrap()["accessEnded"], false, "{body}");
+
+        // A reply reaches the others who wrote in its thread: not its author, nor one who can no longer open the record.
+        let mut cookies = vec![priya_cookie];
+        for writer in ["omar", "nina"] {
+            cookies.push(sign_in(&pool, &app, &workspace, writer, Role::Operator).await);
+        }
+        let control = json!({
+            "workspaceId": workspace, "memberId": "priya", "requestId": "control-1",
+            "title": "Change approval", "objective": "Require approval before release.",
+            "scope": "Production releases", "ownerMemberId": "priya", "applicability": "applicable",
+            "applicabilityRationale": "Releases reach customers.", "nextReviewOn": "2099-03-01",
+        });
+        let (status, control) = call(&app, "/api/controls", Some(&cookies[0]), Some(control)).await;
+        assert_eq!(status, StatusCode::CREATED, "{control}");
+        let mut thread = Value::Null;
+        for (step, writer) in [0, 1, 2, 0].into_iter().enumerate() {
+            if step == 3 {
+                sqlx::query(
+                    "UPDATE workspace_members SET presets = ARRAY['contributor']::member_preset[]
+                     WHERE workspace_id = $1 AND member_id = 'nina'",
+                )
+                .bind(&workspace)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+            let author = ["priya", "omar", "nina"][writer];
+            let comment = json!({
+                "workspaceId": workspace, "memberId": author,
+                "requestId": format!("comment-{step}"), "recordKind": "control",
+                "recordId": control["control"]["id"], "replyToId": thread, "body": "SECRET-COMMENT",
+            });
+            let (status, comment) =
+                call(&app, "/api/comments", Some(&cookies[writer]), Some(comment)).await;
+            assert_eq!(status, StatusCode::CREATED, "{comment}");
+            if step == 0 {
+                thread = comment["id"].clone();
+            }
+        }
+        let told: Vec<(String, String)> = sqlx::query_as(
+            "SELECT recipient_member_id, title FROM in_app_notifications
+             WHERE workspace_id = $1 AND event_kind = 'comment_reply' ORDER BY id",
+        )
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let members: Vec<&str> = told.iter().map(|(member, _)| member.as_str()).collect();
+        assert_eq!(members, ["priya", "omar", "priya", "omar"], "{told:?}");
+        assert!(told.iter().all(|(_, title)| !title.contains("SECRET")), "{told:?}");
     })
     .await;
 }
@@ -432,6 +515,18 @@ async fn a_member_whose_digest_is_off_gets_no_digest() {
         .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body["digest"], "off");
+        // The change is in Activity once: saving the same choices again is no change.
+        let (status, _) = put(&app, MINE, &cookie, json!({ "categories": [], "digest": "off" })).await;
+        assert_eq!(status, StatusCode::OK);
+        let recorded: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM access_events
+             WHERE workspace_id = $1 AND member_id = 'priya' AND kind = 'member_notifications_changed'",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(recorded, 1);
 
         worker::prepare_digests(&app_state(&pool, None), &config)
             .await

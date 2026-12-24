@@ -27,7 +27,7 @@ use crate::{
     connector_contract::{Provider, schedule},
     connector_inventory, device_roster, digitalocean_connector, errors, gitlab,
     jumpcloud_connector, mongodb_atlas_connector, render_connector,
-    test_catalog_routes::{JumpcloudConfig, PlatformConfigs},
+    test_catalog_routes::{GitlabConfig, JumpcloudConfig, PlatformConfigs},
 };
 
 /// Whose settings these routes read and change: the installation's, or in `multi` mode those of
@@ -306,6 +306,7 @@ async fn remove_sealed(
     scope: Scope<'_>,
     connection: &'static saved_settings::Connection,
     changes: &[(String, Change)],
+    gitlab: &GitlabConfig,
 ) -> Result<(), AppError> {
     let provider = connection.provider;
     let workspace = &member.workspace_id;
@@ -348,9 +349,11 @@ async fn remove_sealed(
                 .await
                 .map(|_| ())
         }
-        Provider::Gitlab => gitlab::routes::finish_disconnect(tx, workspace, actor, connected)
-            .await
-            .map(|_| ()),
+        Provider::Gitlab => {
+            gitlab::routes::finish_disconnect(tx, workspace, actor, connected, gitlab)
+                .await
+                .map(|_| ())
+        }
         _ => return Err(errors::invalid()),
     }
     .map_err(errors::database_unavailable)?;
@@ -510,7 +513,7 @@ pub async fn save(
     if payload.changes.is_empty() || payload.changes.len() > 16 {
         return Err(errors::invalid());
     }
-    let changes: Vec<(String, Change)> = payload
+    let mut changes: Vec<(String, Change)> = payload
         .changes
         .into_iter()
         .map(|change| {
@@ -529,6 +532,9 @@ pub async fn save(
     }
     if connection.provider == Provider::Posthog && !crate::posthog::valid_changes(&changes) {
         return Err(errors::invalid());
+    }
+    if connection.provider == Provider::Okta {
+        crate::okta_connector::use_org_address(&mut changes);
     }
     // Saved, a text that is no key would only fail at the first run, a screen and a day later.
     if connection.provider == Provider::Okta && !crate::okta_connector::valid_private_key(&changes)
@@ -658,7 +664,15 @@ pub async fn save(
         .map_err(errors::database_unavailable)?;
     let removed = saved_settings::forgets_all_saved(&saved, &changes);
     if removing {
-        remove_sealed(&mut tx, &member, scope, connection, &changes).await?;
+        remove_sealed(
+            &mut tx,
+            &member,
+            scope,
+            connection,
+            &changes,
+            &platforms.gitlab,
+        )
+        .await?;
     }
     if let Some(fence) = &live {
         fence

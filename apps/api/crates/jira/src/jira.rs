@@ -31,7 +31,7 @@ use crate::{
     connector_contract::{
         CheckResult, CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
         store,
     },
     connector_inventory::{self, CollectionState, SecretReference},
@@ -380,6 +380,7 @@ fn empty_inputs(observed_at: DateTime<Utc>) -> Inputs {
         queried: false,
         listing_error: None,
         missing_scopes: Vec::new(),
+        unseen_projects: Vec::new(),
         tickets: Vec::new(),
     }
 }
@@ -417,15 +418,44 @@ async fn collect_tickets(
     inputs: &mut Inputs,
 ) {
     inputs.queried = true;
-    let jql = client::build_jql(
-        spec.project_keys,
-        spec.issue_types,
-        spec.collection_lookback_days,
-    );
-    let listing = config.client.search_issues(auth, &jql, spec.deadline).await;
+    // Read before the search and left out of it: Jira may refuse a search that names a project
+    // the account cannot browse, and then nothing would say which one.
+    let listing = match config
+        .client
+        .unseen_projects(auth, spec.project_keys, spec.deadline)
+        .await
+    {
+        Ok(unseen) => {
+            let visible: Vec<String> = spec
+                .project_keys
+                .iter()
+                .filter(|key| {
+                    !unseen
+                        .iter()
+                        .any(|gone| gone.eq_ignore_ascii_case(key.trim()))
+                })
+                .cloned()
+                .collect();
+            inputs.unseen_projects = unseen;
+            if visible.is_empty() {
+                client::Listing {
+                    items: Vec::new(),
+                    error: None,
+                }
+            } else {
+                let jql =
+                    client::build_jql(&visible, spec.issue_types, spec.collection_lookback_days);
+                config.client.search_issues(auth, &jql, spec.deadline).await
+            }
+        }
+        Err(error) => client::Listing {
+            items: Vec::new(),
+            error: Some(error),
+        },
+    };
     inputs.listing_error = listing.error;
 
-    match listing.error {
+    match inputs.listing_error {
         Some(SourceError::Authentication) => {
             state.auth_revoked = true;
             state.failure = Some(Failure::TokenRefused);
@@ -924,8 +954,8 @@ pub fn deadline() -> tokio::time::Instant {
 /// A run's hold on the workspace's schedule row; only the newest claim may record.
 #[derive(Clone, Debug)]
 pub struct Claim {
-    workspace: String,
-    fence: i64,
+    pub(crate) workspace: String,
+    pub(crate) fence: i64,
 }
 
 /// Whether a run finished without a connection or provider gap. A check left undecided only by
@@ -1144,13 +1174,7 @@ pub async fn run(
     }
     .await;
     if recorded.is_err() {
-        let released = match pool.acquire().await {
-            Ok(mut connection) => release(&mut connection, claim).await,
-            Err(error) => Err(error),
-        };
-        if released.is_err() {
-            tracing::error!("Jira Cloud run lease could not be released");
-        }
+        release_unrecorded(pool, PROVIDER, &claim.workspace, claim.fence).await;
     }
     recorded
 }
@@ -1172,16 +1196,6 @@ pub async fn run_now(
         Some(member),
     )
     .await
-}
-
-/// Executes a claimed scheduled run.
-pub async fn run_scheduled(
-    pool: &PgPool,
-    config: &Config,
-    claim: &Claim,
-    deadline: tokio::time::Instant,
-) -> Result<RunSummary, RunError> {
-    run(pool, config, claim, deadline, RunTrigger::Scheduled, None).await
 }
 
 /// Runs a claimed collection with failures logged; a failed run is recorded and the schedule

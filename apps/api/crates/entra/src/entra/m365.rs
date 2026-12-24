@@ -1695,7 +1695,7 @@ fn evaluate_security_alerts_triage(
     let failed = prioritized
         .iter()
         .take_while(|(priority, _)| *priority == 0)
-        .map(|(_, alert)| alert.id.as_str())
+        .map(|(_, alert)| (alert.id.as_str(), alert.title.as_deref()))
         .collect::<Vec<_>>();
     let item_facts: Vec<Observation> = prioritized
         .into_iter()
@@ -2373,7 +2373,7 @@ fn evaluate_secure_score_controls(
             check,
             config,
             "secure-score-control",
-            inputs.failed.iter().map(String::as_str),
+            inputs.failed.iter().map(|name| (name.as_str(), None)),
         )
     } else {
         check

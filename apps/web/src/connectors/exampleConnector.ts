@@ -2,9 +2,11 @@ import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
+import { isUnreadTarget } from "../test-catalog/display";
 import { readCatalog, type TestCatalogEntry } from "../test-catalog/transport";
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { loadInventory, type Connector, type ConnectorHealth, type ConnectorProvider } from "./transport";
+import { testCatalogKey } from "../test-catalog/queries";
 
 /**
  * The example workspace holds no connector credentials, so its server answers every connector as connected to a
@@ -13,7 +15,7 @@ import { loadInventory, type Connector, type ConnectorHealth, type ConnectorProv
  */
 export const exampleConnectorKeys = {
   inventory: (access: WorkspaceAccess) => ["example-connector-inventory", ...sessionScopeKey(access)] as const,
-  tests: (access: WorkspaceAccess) => ["example-connector-tests", ...sessionScopeKey(access)] as const,
+  tests: testCatalogKey,
 };
 
 export function exampleInventoryQuery(access: WorkspaceAccess, enabled: boolean) {
@@ -40,7 +42,7 @@ export function testsOf(entries: readonly TestCatalogEntry[] | undefined, provid
 /** When any of these tests last ran, or null before the first run. */
 export function latestCheckedAt(entries: readonly TestCatalogEntry[]): string | null {
   return entries
-    .flatMap((entry) => entry.scopes.map((scope) => scope.checkedAt))
+    .flatMap((entry) => entry.scopes.filter((scope) => !isUnreadTarget(scope)).map((scope) => scope.checkedAt))
     .sort()
     .at(-1) ?? null;
 }

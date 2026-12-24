@@ -332,4 +332,13 @@ async fn only_administrators_change_the_workspace_name_and_default_language() {
         Some("Northwind Compliance")
     );
     assert_eq!(recorded(&pool, &workspace).await, 1);
+    let (status, _) = rename(&app, Some(&admin), "Northwind").await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, page) = call(&app, "GET", "/api/workspace/activity", Some(&admin), None).await;
+    let renamed = page["events"].as_array().unwrap();
+    let renamed = renamed.iter().find(|event| event["kind"] == EVENT).unwrap();
+    assert_eq!(
+        renamed["nameChange"],
+        json!({"previousName": "Northwind Compliance", "currentName": "Northwind"})
+    );
 }

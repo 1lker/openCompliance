@@ -41,6 +41,7 @@ export default function ChangeRoleDialog({ member, busy, error, onSubmit, onClos
       isSubmitting={busy}
       error={error || undefined}
     >
+      {member.customRoleName && <Text>{t("members.roleRemovesCustomRole", { role: member.customRoleName })}</Text>}
       <Selector
         label={t("members.newRole")}
         options={options}

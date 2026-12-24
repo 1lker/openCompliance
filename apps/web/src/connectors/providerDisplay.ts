@@ -1,5 +1,5 @@
 import { connectorText } from "./connectorText";
-import type { WorkspaceAccess } from "../api";
+import type { Check, WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { WorkspaceView } from "../workspace-session/types";
@@ -450,4 +450,12 @@ export function canOpenProviderSetup(access: WorkspaceAccess, provider: string |
 /** The connector whose own screen is at this address; that screen's title carries the connector's mark. */
 export function providerOfScreen(href: string): ConnectorProvider | undefined {
   return (Object.keys(providerDisplay) as ConnectorProvider[]).find((provider) => providerDisplay[provider].setup.href === href);
+}
+
+/**
+ * Whether a member's decision put the check's repository out of scope. Any other source is simply no longer read, and
+ * so is a repository of an account the connector no longer reads.
+ */
+export function isScopeDecision(check: Check): boolean {
+  return Boolean(check.outOfScope?.decidedBy);
 }

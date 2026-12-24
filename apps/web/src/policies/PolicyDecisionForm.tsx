@@ -11,7 +11,7 @@ import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ContentStack } from "../ui/layout";
-import { localTodayIso, validatePolicyDecisionDates } from "./dates";
+import { utcTodayIso, validatePolicyDecisionDates } from "./dates";
 import PlaceholderRefusal from "./PlaceholderRefusal";
 import { normalizePolicyReason, type PolicyReview, type PolicyRevision } from "./transport";
 import { TEXT_MAX } from "../shared/limits";
@@ -40,7 +40,7 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
   const authoredByMember = revision.createdByMemberId === memberId;
   const editedByMember = revision.editedByMemberIds?.includes(memberId) ?? false;
   const own = authoredByMember || editedByMember;
-  const [defaultEffectiveFrom] = useState<ISODateString>(() => localTodayIso());
+  const [defaultEffectiveFrom] = useState<ISODateString>(() => utcTodayIso());
   const [decision, setDecision] = useState<PolicyReview["decision"]>();
   const [reason, setReason] = useState("");
   const [effectiveFrom, setEffectiveFrom] = useState<ISODateString | undefined>(defaultEffectiveFrom);
@@ -54,17 +54,6 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
 
   const normalized = normalizePolicyReason(reason);
   const approving = decision === "approved";
-  const disabledReason = !decision
-    ? t("policies.chooseApproveOrRequestChanges")
-    : !normalized
-      ? (reason.trim() ? t("policies.reviewReasonLimit", { limit: formatNumber(TEXT_MAX) }) : t("policies.enterAReviewReason"))
-      : approving && effectiveRejected
-        ? t("policies.enterAValidEffectiveDate")
-        : approving && !effectiveFrom
-          ? t("policies.chooseTheDateThisRevisionTakesEffect")
-          : approving && nextReviewRejected
-            ? t("policies.invalidNextReview")
-            : undefined;
 
   useEffect(() => {
     if (refusal || (errorCode && DISMISS_CONFIRM_CODES.has(errorCode))) {
@@ -88,26 +77,26 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
   function submit() {
     const found: Errors = {};
     if (!decision) found.decision = t("policies.chooseApproveOrRequestChanges");
-    if (!normalized) found.reason = t("policies.reviewReasonLimit", { limit: formatNumber(TEXT_MAX) });
-    let serverEffective: ISODateString | undefined;
+    if (!normalized) found.reason = reason.trim() ? t("policies.reviewReasonLimit", { limit: formatNumber(TEXT_MAX) }) : t("policies.enterAReviewReason");
     if (approving && !deferPublication) {
       const checked = validatePolicyDecisionDates(effectiveFrom, nextReviewOn);
       if (checked.effectiveFromError) found.effectiveFrom = checked.effectiveFromError;
       if (checked.nextReviewOnError) found.nextReviewOn = checked.nextReviewOnError;
-      serverEffective = checked.serverEffective;
+      if (effectiveRejected) found.effectiveFrom = t("policies.enterAValidEffectiveDate");
+      if (nextReviewRejected) found.nextReviewOn = t("policies.invalidNextReview");
     }
     setErrors(found);
-    if (disabledReason || !decision || !normalized || Object.keys(found).length > 0) return;
+    if (!decision || !normalized || Object.keys(found).length > 0) return;
     if (approving && own) {
       setConfirmFailed(false);
       setConfirming(true);
       return;
     }
-    onSave(approving && serverEffective
+    onSave(approving && !deferPublication && effectiveFrom
       ? {
           decision,
           reason: normalized,
-          effectiveFrom: serverEffective,
+          effectiveFrom,
           nextReviewOn: nextReviewOn ?? null,
           singleOperator: false,
         }
@@ -119,7 +108,7 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
   return (
     <>
       <FormDrawer title={t("policies.reviewRevision")} subtitle={t("policies.numberedRevision", { value: formatInlineCount(revision.revision) })}
-        submitLabel={t("policies.recordReview")} isSubmitting={busy} error={confirmOpen ? "" : error} disabledReason={disabledReason} onSubmit={submit} onClose={onCancel}
+        submitLabel={t("policies.recordReview")} isSubmitting={busy} error={confirmOpen ? "" : error} onSubmit={submit} onClose={onCancel}
         isDirty={decision !== undefined || reason !== "" || effectiveFrom !== defaultEffectiveFrom || nextReviewOn !== undefined}>
         {refusal && (
           <PlaceholderRefusal placeholders={refusal} subject="revision" isOpen={false}
@@ -157,7 +146,7 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
         {decision === "approved" && !deferPublication && (
           <FormSection title={t("schedule")}>
             <FieldPair>
-            <DateField label={t("policies.effectiveFrom")} utcSuffix={false} labelTooltip={t("policies.approvalDateHint")}
+            <DateField label={t("policies.effectiveFrom")} labelTooltip={t("policies.approvalDateHint")}
               value={effectiveFrom} isDisabled={busy}
               onChange={(value) => { setEffectiveFrom(value); setErrors((current) => ({ ...current, effectiveFrom: undefined, nextReviewOn: undefined })); }}
               onEntryErrorChange={(entry) => setEffectiveRejected(entry !== null)}
@@ -191,7 +180,7 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
             return;
           }
           const checked = validatePolicyDecisionDates(effectiveFrom, nextReviewOn);
-          if (checked.effectiveFromError || checked.nextReviewOnError || !checked.serverEffective) {
+          if (checked.effectiveFromError || checked.nextReviewOnError || !effectiveFrom) {
             setConfirming(false);
             setConfirmFailed(false);
             setErrors((current) => ({
@@ -205,7 +194,7 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
           onSave({
             decision: "approved",
             reason: normalized,
-            effectiveFrom: checked.serverEffective,
+            effectiveFrom,
             nextReviewOn: nextReviewOn ?? null,
             singleOperator: true,
           });

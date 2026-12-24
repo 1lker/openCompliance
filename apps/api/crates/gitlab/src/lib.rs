@@ -6,7 +6,8 @@ pub mod gitlab;
 mod routes;
 
 use open_compliance_connectors::{
-    collection_catch_up, connector_contract, connector_inventory, secret_file, test_settings,
+    collection_catch_up, connector_contract, connector_inventory, saved_settings, secret_file,
+    test_settings,
 };
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, config, errors, evidence_store, http_defaults,

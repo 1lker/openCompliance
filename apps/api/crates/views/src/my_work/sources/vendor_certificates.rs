@@ -25,7 +25,7 @@ fn query(extra: &str) -> String {
     format!(
         "SELECT v.vendor_id::text AS id,NULL::text AS parent_id,NULL::int AS revision,
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,v.name AS title,
-                certificate.certificate_name AS detail,{due_on} AS due_on,NULL::date AS waiting_since,
+                certificate.certificate_name AS detail,{due_on} AS due_on,NULL::timestamptz AS waiting_since,
                 v.owner_member_id AS owner_member_id,({active}) AS owner_active,
                 FALSE AS can_move_due_date
          FROM vendor_current v {LATEST_CERTIFICATE}

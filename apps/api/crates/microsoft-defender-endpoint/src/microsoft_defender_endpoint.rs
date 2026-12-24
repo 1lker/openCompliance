@@ -39,7 +39,7 @@ use crate::{
     connector_contract::{
         CheckResult, CoverageReason,
         health::{self, HealthChange, HealthState},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
         store,
     },
     connector_inventory::{self, CollectionState, SecretReference},
@@ -991,8 +991,8 @@ pub fn deadline() -> tokio::time::Instant {
 /// Lease token fencing concurrent runs on the workspace's schedule row.
 #[derive(Clone, Debug)]
 pub struct Claim {
-    workspace: String,
-    fence: i64,
+    pub(crate) workspace: String,
+    pub(crate) fence: i64,
 }
 
 /// Whether a run finished without a connection or provider gap across all recorded rules.
@@ -1106,13 +1106,7 @@ pub async fn run(
     }
     .await;
     if recorded.is_err() {
-        let released = match pool.acquire().await {
-            Ok(mut connection) => release(&mut connection, claim).await,
-            Err(error) => Err(error),
-        };
-        if released.is_err() {
-            tracing::error!("Microsoft Defender for Endpoint run lease could not be released");
-        }
+        release_unrecorded(pool, PROVIDER, &claim.workspace, claim.fence).await;
     }
     recorded
 }

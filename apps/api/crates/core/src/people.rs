@@ -26,6 +26,17 @@ pub struct PersonRef {
     pub can_open: Option<bool>,
 }
 
+impl PersonRef {
+    /// The name, or the member ID when none is recorded, for a file that must always say who.
+    pub fn name_or_id(&self) -> &str {
+        if self.display_name.is_empty() {
+            &self.id
+        } else {
+            &self.display_name
+        }
+    }
+}
+
 /// A record that names people.
 pub trait NamesPeople {
     /// Every person the record names.

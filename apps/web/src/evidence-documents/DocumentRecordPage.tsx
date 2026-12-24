@@ -26,7 +26,7 @@ import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { EvidenceItemStateText } from "../ui/status/EvidenceItemStateText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { reachesSection } from "../workspace-session/capabilities";
-import { canPinDocumentToControl } from "./controlPinning";
+import { canPinDocumentToControl } from "./pinAccess";
 import { DocumentDrawers, DocumentParts, isStored } from "./DocumentPeek";
 import { isEvidence, documentSentence } from "./documentSentence";
 import { DocumentUploadDrawer } from "./DocumentUploadDrawer";

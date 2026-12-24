@@ -25,6 +25,8 @@ function openedRecord(search: string): string | undefined {
   }
   switch (view) {
     case "evidence": return record("evidence", params.get("check"));
+    case "access-reviews": return record("access-review", params.get("review"));
+    case "my-work": return peek?.startsWith("ad_hoc_task:") && isProgramRecordId(peek.slice(12)) ? `record:task:${peek}` : undefined;
     case "people": {
       const route = parsePeopleRoute(search);
       return route.tab === "people" ? record("person", route.peek) : undefined;

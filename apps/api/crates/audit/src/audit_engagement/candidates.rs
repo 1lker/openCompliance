@@ -35,6 +35,7 @@ use crate::{
         nonconformities::NonconformityStatus,
     },
     remediation_tasks::Severity,
+    test_title_search,
 };
 
 /// Maximum UTF-8 byte length of an `afterKey` cursor component.
@@ -129,6 +130,9 @@ pub struct EvidenceCandidatesQuery {
     limit: Option<u16>,
     /// Text matched case-insensitively across candidate titles, references and identifiers.
     search: Option<String>,
+    /// Interface language code, for example tr. With it, search also matches a built-in test's
+    /// title as that language shows it.
+    language: Option<String>,
     /// Comma-separated evidence kinds to keep: check, report, manual_evidence, document_version,
     /// evidence_request_upload, control, prowler, policy, risk, internal_audit, management_review,
     /// nonconformity, applicability_statement. Absent keeps every kind.
@@ -542,6 +546,7 @@ fn active_branches(
 
 #[derive(Clone, Copy, Debug, Default)]
 struct QueryBindLayout {
+    /// The searched text; the titles it finds in the reader's language are bound right after it.
     search: Option<usize>,
     cursor: Option<(usize, usize, usize)>,
     results: Option<usize>,
@@ -575,8 +580,13 @@ fn branch_sql(kind: EvidenceCandidateItemKind, layout: QueryBindLayout) -> Strin
                 .map(|p| {
                     format!(
                         "AND (strpos(lower(c.title), lower(${p})) > 0
+                              OR {shown_title}
                               OR strpos(lower(c.repository), lower(${p})) > 0
-                              OR strpos(lower(c.id), lower(${p})) > 0)"
+                              OR strpos(lower(c.id), lower(${p})) > 0)",
+                        shown_title = test_title_search::starts_with_one_of(
+                            "c.title",
+                            &format!("${}", p + 1)
+                        ),
                     )
                 })
                 .unwrap_or_default();
@@ -1660,7 +1670,7 @@ pub async fn list(
     let mut next_param = 3usize;
     let search_param = search.map(|_| {
         let p = next_param;
-        next_param += 1;
+        next_param += 2;
         p
     });
     let cursor_params = cursor.as_ref().map(|_| {
@@ -1690,7 +1700,12 @@ pub async fn list(
         .bind(&member.workspace_id)
         .bind(i64::from(limit) + 1);
     if let Some(search) = search {
-        sql_query = sql_query.bind(search);
+        sql_query = sql_query
+            .bind(search)
+            .bind(test_title_search::english_titles(
+                Some(search),
+                query.language.as_deref(),
+            ));
     }
     if let Some(cursor) = cursor.as_ref() {
         sql_query = sql_query

@@ -1,15 +1,18 @@
 import { translate } from "../i18n/auditEngagements";
+import { translate as adminText } from "../i18n/workspaceAdmin";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { useState, type Ref } from "react";
+import { linkActionLabel } from "../members/signInLinkText";
 import { memberInSentence, memberLabel } from "../people/personRecord";
 import { DateText } from "../ui/DateText";
 import { Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
 import { Region } from "../ui/Region";
+import { wasInvited } from "./helpers";
 import type { AuditEngagement, EngagementReviewer } from "./types";
 import { EmptyState } from "../ui/states";
 
@@ -23,7 +26,8 @@ function reviewerSupport(reviewer: EngagementReviewer) {
   }
   return [
     reviewer.lead ? translate("lead") : null,
-    reviewer.signedIn ? translate("signedIn") : translate("invitedNotSignedInYet"),
+    reviewer.signedIn ? translate("signedIn")
+      : wasInvited(reviewer) ? translate("invitedNotSignedInYet") : adminText("members.notSignedIn"),
   ];
 }
 
@@ -37,6 +41,7 @@ export function EngagementTeamSection({
   inviteButtonRef,
   onInvite,
   onRemove,
+  onNewLink,
   hasContentAbove = false,
 }: {
   engagement: AuditEngagement;
@@ -47,6 +52,8 @@ export function EngagementTeamSection({
   inviteButtonRef?: Ref<HTMLButtonElement>;
   onInvite?: () => void;
   onRemove: (reviewer: EngagementReviewer) => Promise<boolean>;
+  /** Issues a reviewer's new one-time sign-in link; absent for a reader who may not change members. */
+  onNewLink?: (reviewer: EngagementReviewer) => void;
   /** Something sits right above the region (the review summary): keep the title drawn unless an action row separates it. */
   hasContentAbove?: boolean;
 }) {
@@ -95,7 +102,17 @@ export function EngagementTeamSection({
                 <MoreMenu
                   label={auditT("actionsForReviewer", { reviewer: memberInSentence(reviewer) })}
                   alignment="end"
-                  items={[{ label: auditT("removeReviewer"), variant: "destructive", onClick: () => setRemoving(reviewer) }]}
+                  items={[
+                    ...(onNewLink && !reviewer.signsInWithProvider ? [
+                      {
+                        label: linkActionLabel({ signedIn: reviewer.signedIn, invitationIssued: wasInvited(reviewer) }),
+                        isDisabled: busy,
+                        onClick: () => onNewLink(reviewer),
+                      },
+                      { type: "divider" as const },
+                    ] : []),
+                    { label: auditT("removeReviewer"), variant: "destructive" as const, onClick: () => setRemoving(reviewer) },
+                  ]}
                 />
               ) : undefined}
             />

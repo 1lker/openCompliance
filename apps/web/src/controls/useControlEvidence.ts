@@ -28,6 +28,7 @@ export function useControlEvidence(
   const { id, revision } = control;
   const [stage, setStage] = useState<Stage>("closed");
   const [choices, setChoices] = useState<Choices>();
+  const [search, setSearch] = useState("");
   const [preview, setPreview] = useState<EvidencePreview>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -76,12 +77,27 @@ export function useControlEvidence(
     }
   }
 
-  function choose(cursor: CheckCursor | null = null) {
+  function choose(cursor: CheckCursor | null = null, text = "") {
     setStage("choose");
     setPreview(undefined);
+    setSearch(text);
     if (!cursor) setChoices(undefined);
+    return loadChoices(cursor, text);
+  }
+
+  /** Lists the checks the text names; the ones listed stay until the answer replaces them. */
+  function searchChecks(text: string) {
+    setSearch(text);
+    void loadChoices(null, text);
+  }
+
+  function loadChoices(cursor: CheckCursor | null, text: string) {
     return act(async (signal) => {
-      const next = await listEvidenceChoices(access, cursor, withRequestTimeout(signal));
+      const next = await listEvidenceChoices(access, cursor, text, withRequestTimeout(signal)).catch((failure: unknown) => {
+        // The checks listed for an earlier search are not the answer to this one.
+        if (!cursor && !signal.aborted) setChoices(undefined);
+        throw failure;
+      });
       if (signal.aborted) return;
       setChoices((previous) => cursor && previous ? {
         checks: [...previous.checks, ...next.checks.filter((check) => !previous.checks.some((item) => item.id === check.id))],
@@ -105,7 +121,7 @@ export function useControlEvidence(
     setPreview(undefined);
     setBusy(false);
     setError("");
-    if (!choices) void choose();
+    if (!choices) void choose(null, search);
   }
 
   function close() {
@@ -130,7 +146,7 @@ export function useControlEvidence(
 
   return {
     page: list.data, listBusy: list.busy, listError: list.failedPage === 1, list, stage, choices, preview, busy, error,
-    loadLinks, choose, inspect, back, close, attach,
+    loadLinks, search, searchChecks, choose, inspect, back, close, attach,
     reloadControl: () => act(onReloadControl, t("couldNotLoadTheCurrentControlRevision")),
   };
 }

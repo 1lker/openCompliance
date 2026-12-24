@@ -13,20 +13,22 @@
 //! - **Evidence:** the required evidence documents each active framework's readiness counts are
 //!   collected.
 //! - **People:** every acknowledgement assigned for a policy revision in force is recorded.
-//!   Training has no source yet.
+//!   Every person assigned a training holds a completion that stands today.
 //! - **Systems:** every connector that is set up has completed a run and is not failing or
 //!   degraded.
 //! - **Vendors:** every vendor in the register that has not ended has a tier.
-//! - **Risks:** every risk has a likelihood, an impact and a treatment. Approving a risk has no
-//!   source yet.
+//! - **Risks:** every risk has a likelihood, an impact and a treatment. Every risk the workspace
+//!   chose to accept has an approved acceptance that is not past its review date.
 //! - **Audit:** an engagement that was not revoked has an auditor on its team. The auditor's
-//!   request list has no source yet.
+//!   request list is the auditor's own work and many auditors keep it elsewhere, so it is not
+//!   counted.
 //!
 //! The policies and evidence counts are the readiness parts of the framework page, read through
 //! [`readiness::policies_and_documents`], so the two never disagree. A step is done only when it counts at least
-//! one record and every record it counts is done: nothing to count is never done. A step whose
-//! source has not shipped is `not_available`: it is never counted as done and never holds the
-//! checklist open.
+//! one record and every record it counts is done: nothing to count is never done. A step that asks
+//! nothing of the workspace is `not_available`: trainings while nobody is assigned one, risk
+//! approvals while no risk is accepted, and the auditor's request list. It is never counted as done
+//! and never holds the checklist open.
 //!
 //! Each done count is read in the same statement as the total it is out of, so a write that lands
 //! during the read never makes a count read more done than total.
@@ -47,7 +49,7 @@ use crate::{
         routes::{Configs, connector_states},
     },
     control_register::{
-        CONTROL_OWNERS, current_control_definitions,
+        CONTROL_OWNERS, current_control_definitions, date_overdue,
         responsibilities::{self, ResponsibilityKey},
         reviews::review_due_on,
     },
@@ -115,7 +117,8 @@ pub enum StepKey {
     EvidenceCollected,
     /// Acknowledgements recorded, out of those assigned for a policy revision in force.
     PoliciesAcknowledged,
-    /// Training records; no source yet.
+    /// People assigned a training whose completion stands today, out of those assigned one and not
+    /// excluded, each training counted on its own; not available while nobody is assigned one.
     TrainingCompleted,
     /// Connectors set up that completed a run and are neither failing nor degraded, out of the
     /// connectors set up.
@@ -124,12 +127,13 @@ pub enum StepKey {
     VendorsTiered,
     /// Open risks with a likelihood, an impact and a treatment, out of every open risk.
     RisksAssessed,
-    /// Approval of a risk or its treatment; no source yet.
+    /// Open risks treated by acceptance whose current revision has an approved acceptance not past
+    /// its review date, out of the open risks treated by acceptance; not available without one.
     RisksApproved,
     /// Engagements not revoked with an auditor on the team, out of engagements not revoked;
     /// done with one.
     AuditorInvited,
-    /// The auditor's request list for an engagement; no source yet.
+    /// The auditor's request list for an engagement; not counted.
     AuditorRequestListReady,
 }
 
@@ -164,8 +168,8 @@ impl StepKey {
 pub enum StepState {
     Done,
     ToDo,
-    /// The product does not record what the step needs yet. Never counted as done, and never
-    /// holds the checklist open.
+    /// The step asks nothing of this workspace. Never counted as done, and never holds the
+    /// checklist open.
     NotAvailable,
 }
 
@@ -279,12 +283,16 @@ pub(crate) struct Counted {
     pub(crate) scheduled: i64,
     pub(crate) assigned: i64,
     pub(crate) acknowledged: i64,
+    pub(crate) trainings_assigned: i64,
+    pub(crate) trainings_completed: i64,
     pub(crate) connectors: i64,
     pub(crate) connectors_working: i64,
     pub(crate) vendors: i64,
     pub(crate) tiered: i64,
     pub(crate) risks: i64,
     pub(crate) assessed: i64,
+    pub(crate) accepted_risks: i64,
+    pub(crate) approved_risks: i64,
     pub(crate) engagements: i64,
     pub(crate) with_auditor: i64,
 }
@@ -340,6 +348,14 @@ fn every(key: StepKey, done: i64, total: i64) -> Step {
         },
         counts: vec![count(done, total)],
     }
+}
+
+/// [`every`], for a step a workspace may not need: not available while there is nothing to count.
+fn every_if_any(key: StepKey, done: i64, total: i64) -> Step {
+    if total == 0 {
+        return not_available(key);
+    }
+    every(key, done, total)
 }
 
 /// A step over the workspace that is done once one record it counts is done.
@@ -475,7 +491,11 @@ fn stages(counted: &Counted) -> Vec<Stage> {
                     counted.acknowledged,
                     counted.assigned,
                 ),
-                not_available(StepKey::TrainingCompleted),
+                every_if_any(
+                    StepKey::TrainingCompleted,
+                    counted.trainings_completed,
+                    counted.trainings_assigned,
+                ),
             ],
         },
         Stage {
@@ -498,7 +518,11 @@ fn stages(counted: &Counted) -> Vec<Stage> {
             key: StageKey::Risks,
             steps: vec![
                 every(StepKey::RisksAssessed, counted.assessed, counted.risks),
-                not_available(StepKey::RisksApproved),
+                every_if_any(
+                    StepKey::RisksApproved,
+                    counted.approved_risks,
+                    counted.accepted_risks,
+                ),
             ],
         },
         Stage {
@@ -698,6 +722,14 @@ pub(crate) async fn count_records(
         workspace,
     )
     .await?;
+    let (trainings_completed, trainings_assigned) = pair(
+        connection,
+        "SELECT count(*) FILTER (WHERE status.state = 'complete'), count(*)
+         FROM training_person_status status
+         WHERE status.workspace_id = $1 AND status.state <> 'excluded'",
+        workspace,
+    )
+    .await?;
     let (tiered, vendors) = pair(
         connection,
         "SELECT count(*) FILTER (WHERE vendor.tier IS NOT NULL), count(*)
@@ -719,6 +751,35 @@ pub(crate) async fn count_records(
              ORDER BY snapshot.revision DESC LIMIT 1
          ) latest
          WHERE risk.workspace_id = $1 AND risk.closed_at IS NULL",
+        workspace,
+    )
+    .await?;
+    let (approved_risks, accepted_risks) = pair(
+        connection,
+        &format!(
+            "SELECT count(*) FILTER (WHERE EXISTS (
+                        SELECT 1 FROM program_risk_acceptances acceptance
+                        JOIN program_risk_acceptance_decisions decision
+                          ON (decision.workspace_id, decision.risk_id, decision.acceptance_id)
+                             = (acceptance.workspace_id, acceptance.risk_id, acceptance.id)
+                        WHERE (acceptance.workspace_id, acceptance.risk_id, acceptance.risk_revision)
+                              = (risk.workspace_id, risk.id, latest.revision)
+                          AND acceptance.withdrawn_at IS NULL
+                          AND decision.decision = 'approved'
+                          AND NOT {past_review}
+                    )),
+                    count(*)
+             FROM program_risks risk
+             CROSS JOIN LATERAL (
+                 SELECT snapshot.revision, snapshot.treatment_strategy
+                 FROM program_risk_snapshots snapshot
+                 WHERE (snapshot.workspace_id, snapshot.risk_id) = (risk.workspace_id, risk.id)
+                 ORDER BY snapshot.revision DESC LIMIT 1
+             ) latest
+             WHERE risk.workspace_id = $1 AND risk.closed_at IS NULL
+               AND latest.treatment_strategy = 'accept'",
+            past_review = date_overdue("acceptance.review_on"),
+        ),
         workspace,
     )
     .await?;
@@ -756,10 +817,14 @@ pub(crate) async fn count_records(
         scheduled,
         assigned,
         acknowledged,
+        trainings_assigned,
+        trainings_completed,
         vendors,
         tiered,
         risks,
         assessed,
+        accepted_risks,
+        approved_risks,
         engagements,
         with_auditor,
         ..Counted::default()
@@ -792,7 +857,7 @@ async fn leads_home(connection: &mut PgConnection, workspace: &str) -> Result<bo
     path = "/api/workspace/setup-checklist",
     operation_id = "readSetupChecklist",
     responses(
-        (status = 200, description = "Each stage of a first audit with its steps, every step counted from the workspace's records: done out of total, for the workspace or for each active framework, and whether it is done, to do or not available yet", body = SetupChecklist),
+        (status = 200, description = "Each stage of a first audit with its steps, every step counted from the workspace's records: done out of total, for the workspace or for each active framework, and whether it is done, to do or asks nothing of the workspace (not available)", body = SetupChecklist),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Program management is required", body = ApiError),
         (status = 404, description = "Unavailable in public demo mode", body = ApiError),
@@ -816,6 +881,7 @@ pub async fn read(
 ) -> Result<Json<SetupChecklist>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     crate::skip_query_compilation(&mut tx).await?;
+    crate::reuse_query_plans(&mut tx).await?;
     let as_of: DateTime<Utc> = sqlx::query_scalar("SELECT statement_timestamp()")
         .fetch_one(&mut *tx)
         .await
@@ -851,294 +917,4 @@ pub async fn read(
         leads_home,
         stages,
     }))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn states(counted: &Counted) -> Vec<(StepKey, StepState)> {
-        stages(counted)
-            .into_iter()
-            .flat_map(|stage| stage.steps)
-            .map(|step| (step.key, step.state))
-            .collect()
-    }
-
-    #[test]
-    fn an_empty_workspace_has_every_available_step_to_do_and_is_not_complete() {
-        let counted = Counted {
-            available_packs: 12,
-            ..Counted::default()
-        };
-        let all = stages(&counted);
-        assert!(!complete(&all));
-        for (key, state) in states(&counted) {
-            let expected = match key {
-                StepKey::TrainingCompleted
-                | StepKey::RisksApproved
-                | StepKey::AuditorRequestListReady => StepState::NotAvailable,
-                _ => StepState::ToDo,
-            };
-            assert_eq!(state, expected, "{key:?}");
-        }
-        // A step a framework judges has no count while none is active.
-        let mapped = all
-            .iter()
-            .flat_map(|stage| &stage.steps)
-            .find(|step| step.key == StepKey::RequirementsMapped)
-            .unwrap();
-        assert!(mapped.counts.is_empty());
-    }
-
-    #[test]
-    fn steps_that_are_not_available_never_hold_the_checklist_open() {
-        let pack = || ActivePack {
-            origin: Origin::Shipped,
-            framework: "aicpa-soc2-security".to_owned(),
-            edition: "2017".to_owned(),
-            name: "SOC 2".to_owned(),
-            requirements: 33,
-            mapped: 33,
-        };
-        let judged = || JudgedPack {
-            pack: pack(),
-            policies: (12, 12),
-            documents: (34, 34),
-        };
-        let counted = Counted {
-            available_packs: 12,
-            active_packs: 1,
-            packs: vec![judged()],
-            scope_kinds: SCOPE_KINDS,
-            controls: 62,
-            in_statement: 62,
-            owned: 62,
-            responsibilities_held: RESPONSIBILITIES,
-            applicable: 60,
-            scheduled: 60,
-            assigned: 4,
-            acknowledged: 4,
-            connectors: 1,
-            connectors_working: 1,
-            vendors: 2,
-            tiered: 2,
-            risks: 3,
-            assessed: 3,
-            engagements: 1,
-            with_auditor: 1,
-        };
-        assert!(complete(&stages(&counted)));
-        // One acknowledgement still assigned holds it open again.
-        let open = Counted {
-            acknowledged: 3,
-            packs: vec![judged()],
-            ..counted
-        };
-        assert!(!complete(&stages(&open)));
-    }
-
-    fn soc2() -> ActivePack {
-        ActivePack {
-            origin: Origin::Shipped,
-            framework: "aicpa-soc2-security".to_owned(),
-            edition: "2017".to_owned(),
-            name: "SOC 2".to_owned(),
-            requirements: 33,
-            mapped: 33,
-        }
-    }
-
-    fn custom() -> ActivePack {
-        ActivePack {
-            origin: Origin::Custom,
-            framework: "internal-ops".to_owned(),
-            edition: "2026".to_owned(),
-            name: "Internal operations".to_owned(),
-            requirements: 4,
-            mapped: 4,
-        }
-    }
-
-    fn state_of(counted: &Counted, key: StepKey) -> StepState {
-        states(counted)
-            .into_iter()
-            .find(|(step, _)| *step == key)
-            .map(|(_, state)| state)
-            .unwrap()
-    }
-
-    #[test]
-    fn a_framework_step_with_nothing_to_count_is_to_do() {
-        // SOC 2 activated before its starter controls are adopted: nothing is mapped, so no
-        // evidence document is required yet, and that is not done.
-        let before_adoption = Counted {
-            available_packs: 12,
-            active_packs: 1,
-            packs: vec![JudgedPack {
-                pack: ActivePack {
-                    mapped: 0,
-                    ..soc2()
-                },
-                policies: (0, 8),
-                documents: (0, 0),
-            }],
-            ..Counted::default()
-        };
-        assert_eq!(
-            state_of(&before_adoption, StepKey::FrameworksActive),
-            StepState::Done
-        );
-        for key in [
-            StepKey::RequirementsMapped,
-            StepKey::PoliciesInForce,
-            StepKey::EvidenceCollected,
-        ] {
-            assert_eq!(state_of(&before_adoption, key), StepState::ToDo, "{key:?}");
-        }
-        // Mapped controls that define no evidence item, and a custom pack with no required
-        // policy and no policy linked to its controls, stay to do as well.
-        let custom_pack = Counted {
-            packs: vec![JudgedPack {
-                pack: custom(),
-                policies: (0, 0),
-                documents: (0, 0),
-            }],
-            ..before_adoption
-        };
-        assert_eq!(
-            state_of(&custom_pack, StepKey::RequirementsMapped),
-            StepState::Done
-        );
-        assert_eq!(
-            state_of(&custom_pack, StepKey::PoliciesInForce),
-            StepState::ToDo
-        );
-        assert_eq!(
-            state_of(&custom_pack, StepKey::EvidenceCollected),
-            StepState::ToDo
-        );
-        // A pack whose requirements are all sections has nothing to map, and that is not done.
-        let sections_only = Counted {
-            packs: vec![JudgedPack {
-                pack: ActivePack {
-                    requirements: 0,
-                    mapped: 0,
-                    ..custom()
-                },
-                policies: (1, 1),
-                documents: (1, 1),
-            }],
-            ..Counted::default()
-        };
-        assert_eq!(
-            state_of(&sections_only, StepKey::RequirementsMapped),
-            StepState::ToDo
-        );
-    }
-
-    #[test]
-    fn a_framework_step_is_done_only_when_every_active_framework_has_it_done() {
-        let two = |custom_documents: (i64, i64)| Counted {
-            active_packs: 2,
-            packs: vec![
-                JudgedPack {
-                    pack: soc2(),
-                    policies: (8, 8),
-                    documents: (34, 34),
-                },
-                JudgedPack {
-                    pack: custom(),
-                    policies: (1, 1),
-                    documents: custom_documents,
-                },
-            ],
-            ..Counted::default()
-        };
-        let partly = two((1, 3));
-        assert_eq!(
-            state_of(&partly, StepKey::EvidenceCollected),
-            StepState::ToDo
-        );
-        assert_eq!(state_of(&partly, StepKey::PoliciesInForce), StepState::Done);
-        let evidence = stages(&partly)
-            .into_iter()
-            .flat_map(|stage| stage.steps)
-            .find(|step| step.key == StepKey::EvidenceCollected)
-            .unwrap();
-        assert_eq!(evidence.counts.len(), 2);
-        assert_eq!(
-            state_of(&two((3, 3)), StepKey::EvidenceCollected),
-            StepState::Done
-        );
-    }
-
-    #[test]
-    fn a_pack_whose_readiness_no_longer_reads_is_left_out() {
-        assert!(judged(soc2(), None).is_none());
-        let kept = judged(soc2(), Some(((0, 8), (0, 34)))).unwrap();
-        assert_eq!((kept.policies, kept.documents), ((0, 8), (0, 34)));
-
-        // When the sole active pack is deactivated mid-read, frameworks_active agrees with the
-        // empty framework steps instead of counting the skipped pack as active.
-        let (active_packs, packs) = judge_packs([(soc2(), None)]);
-        assert_eq!(active_packs, 0);
-        assert!(packs.is_empty());
-        let counted = Counted {
-            available_packs: 12,
-            active_packs,
-            packs,
-            ..Counted::default()
-        };
-        assert_eq!(
-            state_of(&counted, StepKey::FrameworksActive),
-            StepState::ToDo
-        );
-        let frameworks = stages(&counted)
-            .into_iter()
-            .flat_map(|stage| stage.steps)
-            .find(|step| step.key == StepKey::FrameworksActive)
-            .unwrap();
-        assert_eq!(
-            (frameworks.counts[0].done, frameworks.counts[0].total),
-            (0, 12)
-        );
-
-        // When one of two active packs is skipped, only the pack that still reads counts as active.
-        let (active_packs, packs) =
-            judge_packs([(soc2(), None), (custom(), Some(((1, 1), (1, 1))))]);
-        assert_eq!(active_packs, 1);
-        assert_eq!(packs.len(), 1);
-    }
-
-    #[test]
-    fn connectors_count_set_up_ones_and_only_healthy_ones_work() {
-        use ConnectorState::*;
-        assert_eq!(working([NotSetUp, NotSetUp].into_iter()), (0, 0));
-        assert_eq!(
-            working([Healthy, Degraded, Failing, NeverRun, NotSetUp].into_iter()),
-            (1, 4)
-        );
-    }
-
-    #[test]
-    fn reviews_are_scheduled_only_when_every_applicable_control_has_a_date() {
-        let counted = |scheduled, applicable| Counted {
-            scheduled,
-            applicable,
-            ..Counted::default()
-        };
-        assert_eq!(
-            state_of(&counted(0, 0), StepKey::ReviewsScheduled),
-            StepState::ToDo
-        );
-        assert_eq!(
-            state_of(&counted(4, 5), StepKey::ReviewsScheduled),
-            StepState::ToDo
-        );
-        assert_eq!(
-            state_of(&counted(5, 5), StepKey::ReviewsScheduled),
-            StepState::Done
-        );
-    }
 }

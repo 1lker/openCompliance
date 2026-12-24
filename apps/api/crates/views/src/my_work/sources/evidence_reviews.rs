@@ -42,7 +42,7 @@ fn waiting(filter: &str) -> String {
                 FALSE AS can_move_due_date
          FROM (
              SELECT {fields},submission.submitted_by_member_id,
-                    (submission.submitted_at AT TIME ZONE 'UTC')::date AS waiting_since,
+                    submission.submitted_at AS waiting_since,
                     (SELECT current.definition->>'ownerMemberId' FROM ({current}) current
                      WHERE current.id=request.control_id) AS control_owner
              FROM control_evidence_requests request

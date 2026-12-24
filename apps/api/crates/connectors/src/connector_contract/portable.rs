@@ -387,12 +387,16 @@ pub fn fits(workspace_id: &str, result: &CheckResult) -> bool {
 }
 
 /// `result` without its failing resources when its export would not fit within [`MAX_BYTES`]
-/// otherwise. Dropping the list fails closed: an exception that names resources then covers nothing.
+/// otherwise. The readable names go first, then the list. Dropping the list fails closed: an exception that names resources then covers nothing.
 pub fn without_unfit_resources(workspace_id: &str, result: CheckResult) -> CheckResult {
     if result.failing_resources().is_empty() || fits(workspace_id, &result) {
-        result
+        return result;
+    }
+    let by_id = result.with_failing_resources_by_id();
+    if fits(workspace_id, &by_id) {
+        by_id
     } else {
-        result.with_failing_resources(None)
+        by_id.with_failing_resources(None)
     }
 }
 

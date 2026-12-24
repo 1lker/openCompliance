@@ -34,9 +34,9 @@ fn the_trust_center_on_its_own_host_name_passes_every_check() {
         let output = run(app, trust);
         let stderr = String::from_utf8_lossy(&output.stderr);
         // Past its checks the entrypoint hands over to nginx's own `/docker-entrypoint.sh`, which
-        // only the proxy image has: elsewhere the hand-over fails with "not found" (127).
+        // only the proxy image has: elsewhere the shell says so, with an exit code of its own.
         assert!(
-            output.status.success() || output.status.code() == Some(127),
+            output.status.success() || stderr.contains("/docker-entrypoint.sh"),
             "{trust} next to {app} was refused: {stderr}"
         );
         assert!(

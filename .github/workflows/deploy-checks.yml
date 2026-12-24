@@ -62,13 +62,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/docker-hub-mirror
-      # The web bundle first, with a larger Node heap: next to the Rust compile, and with Node's default
-      # heap on a 7 GB runner, it runs out of memory.
+      # The web bundle first, on its own: its type check needs about 5 GB, too much next to the Rust compile
+      # on a 7 GB runner.
       - name: Build the web bundle
-        run: docker build --target web --build-arg NODE_OPTIONS=--max-old-space-size=6144 .
+        run: docker build --target web .
       # Two compile jobs keep the release build inside a 7 GB runner's memory.
       - name: Build the image
-        run: docker build --build-arg NODE_OPTIONS=--max-old-space-size=6144 --build-arg CARGO_BUILD_JOBS=2 --label "org.opencontainers.image.revision=$GITHUB_SHA" -t opencompliance-e2e:ci .
+        run: docker build --build-arg CARGO_BUILD_JOBS=2 --label "org.opencontainers.image.revision=$GITHUB_SHA" -t opencompliance-e2e:ci .
       - name: Run the host script against it
         run: sudo deploy/cloud/test/host-e2e.sh opencompliance-e2e ci
 

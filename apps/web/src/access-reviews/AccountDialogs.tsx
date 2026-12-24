@@ -335,6 +335,7 @@ export function RecordCompletionDialog({ access, reviewId, account, label, onClo
         if (controller.signal.aborted) return;
         const code = apiErrorCode(failure);
         if (code === "access_review_own_account") setError(t("ownCompletion"));
+        else if (code === "second_person_required") setError(t("secondPersonRecords"));
         else if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAuthFailure(failure);
         else if (failure instanceof ControlScopeError) onAuthFailure();
         else if (failure instanceof ApiError && (failure.status === 404 || failure.status === 409)) {

@@ -41,7 +41,7 @@ use crate::{
     connector_contract::{
         CheckResult, CoverageReason, LiveProbeOutcome, Provider,
         health::{self, HealthChange, HealthState},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
         store as check_store,
     },
     connector_inventory::{
@@ -520,16 +520,6 @@ async fn read_secret_file(path: &Path) -> Option<ClientSecret> {
     let parsed = ClientSecret::parse(&raw);
     raw.into_bytes().fill(0);
     parsed
-}
-
-/// Returns the stored MongoDB Atlas organization ID (`target_id`) when the workspace is connected.
-pub async fn connected_target(
-    connection: &mut PgConnection,
-    workspace: &str,
-) -> Result<Option<String>, sqlx::Error> {
-    Ok(store::connection(connection, workspace, false)
-        .await?
-        .map(|stored| stored.target_id))
 }
 
 /// Ends MongoDB Atlas collection inside the caller's transaction following the Google Workspace
@@ -1106,13 +1096,7 @@ pub(crate) async fn run_scheduled(
     .await;
 
     if outcome.is_err() {
-        let released = match pool.acquire().await {
-            Ok(mut connection) => store::release(&mut connection, claim).await,
-            Err(error) => Err(error),
-        };
-        if released.is_err() {
-            tracing::error!(workspace = %workspace, "MongoDB Atlas run lease could not be released");
-        }
+        release_unrecorded(pool, Provider::MongodbAtlas, &claim.workspace, claim.fence).await;
     }
     outcome
 }

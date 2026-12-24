@@ -11,6 +11,7 @@ import { FormDialog } from "../ui/overlay/Dialogs";
 import { useAssessmentCacheSync } from "./queries";
 import { createAssessment, type Assessment } from "./transport";
 import { useAssessmentWrite } from "./useAssessmentWrite";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 /** New assessment (DESIGN.md pattern 2: a form of one field opens in a `FormDialog`): one title, and version 1 opens. */
 export function NewAssessmentDialog({ access, isOpen, onClose, onCreated, onAccessChange }: {
@@ -34,12 +35,8 @@ export function NewAssessmentDialog({ access, isOpen, onClose, onCreated, onAcce
   }, [isOpen, reset]);
 
   const trimmed = trimProgramText(title);
-  const missing = !trimmed ? t("hipaa.titleRequired")
-    : codePointLength(trimmed) > TITLE_MAX ? t("hipaa.titleLength", { limit: formatInlineCount(TITLE_MAX) })
-      : undefined;
 
   function submit() {
-    if (missing) return;
     void write.run(
       (requestId, signal) => createAssessment(access, trimmed, requestId, signal),
       (assessment) => {
@@ -51,6 +48,8 @@ export function NewAssessmentDialog({ access, isOpen, onClose, onCreated, onAcce
     );
   }
 
+  const { showMissing, missingStatus } = useMissingInput(!trimmed ? ["title", t("hipaa.titleRequired")]
+    : codePointLength(trimmed) > TITLE_MAX ? ["title", t("hipaa.titleLength", { limit: formatInlineCount(TITLE_MAX) })] : null);
   return (
     <FormDialog
       title={t("hipaa.newAssessment")}
@@ -62,11 +61,10 @@ export function NewAssessmentDialog({ access, isOpen, onClose, onCreated, onAcce
       isSubmitting={write.busy}
       isDirty={title !== ""}
       error={write.error || undefined}
-      disabledReason={missing}
-      isSubmitDisabled={Boolean(missing)}
+      onMissing={showMissing}
     >
       <TextInput
-        label={t("hipaa.title")}
+        label={t("hipaa.title")} status={missingStatus("title")}
         value={title}
         onChange={(value) => { reset(); setTitle(value); }}
         isDisabled={write.busy}

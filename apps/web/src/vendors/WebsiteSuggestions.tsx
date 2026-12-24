@@ -4,6 +4,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { apiErrorCode } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { ItemLines, PageFailure, Rows, RowWithAction } from "../ui/layout";
 import { TextLink } from "../ui/layout/TextLink";
@@ -13,7 +14,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import {
   addVendorSignalDomain, MAX_SIGNAL_DOMAINS, vendorPublicSignalsQuery, websiteDomain, type WebsiteFinding,
 } from "./publicSignals";
-import type { QuestionnaireAnswers, QuestionnaireAnswerValue } from "./questionnaireRules";
+import { NONE_OPTION, type QuestionnaireAnswers, type QuestionnaireAnswerValue } from "./questionnaireRules";
 import type { ReviewQuestion, Vendor } from "./transport";
 
 const targets: Record<WebsiteFinding["kind"], { id: string; option?: string }> = {
@@ -54,7 +55,7 @@ function suggestion(item: WebsiteFinding, questions: ReviewQuestion[], answers: 
   if (option) {
     if (question?.answerType !== "multi_choice" || !question.options?.some((o) => o.id === option)) return;
     const selected = Array.isArray(current) ? current : [];
-    return { id, used: selected.includes(option), blocked: selected.includes("none"), value: [...selected, option] };
+    return { id, used: selected.includes(option), blocked: selected.includes(NONE_OPTION), value: [...selected, option] };
   }
   if (question?.answerType !== "document_or_url") return;
   return { id, used: current === item.url, blocked: Boolean(current), value: item.url };
@@ -70,6 +71,7 @@ export function WebsiteSuggestions({ access, vendor, questions, answers, onConfi
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("vendor-vetting");
+  const { t: tVendor } = useTranslation("vendors");
   const client = useQueryClient();
   const website = websiteDomain(vendor);
   const query = vendorPublicSignalsQuery(access, vendor.id);
@@ -120,7 +122,7 @@ export function WebsiteSuggestions({ access, vendor, questions, answers, onConfi
           />
         )}
       />
-      {unavailable && <PageFailure kind="refresh" title={t("failed")} onRetry={() => check.mutate()} />}
+      {unavailable && <PageFailure kind="refresh" title={apiErrorCode(check.error) === "collection_paused" ? tVendor("collectionPaused") : t("failed")} onRetry={() => check.mutate()} />}
       {items.length > 0 && (
         <Rows aria-label={t("title")}>
           {items.map(({ item, id, used, blocked, value }) => (

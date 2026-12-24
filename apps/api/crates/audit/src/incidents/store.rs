@@ -467,6 +467,9 @@ pub async fn replace_links(
 }
 
 /// Inserts a system-generated immutable timeline entry inside the caller's write transaction.
+/// The web app says these English sentences in the reader's language by matching them
+/// (`apps/web/src/incidents/timelineText.ts`): change both together, and keep the earlier wording
+/// there, because entries already written keep it.
 #[allow(clippy::too_many_arguments)]
 pub async fn append_system_timeline_entry(
     conn: &mut PgConnection,
@@ -1885,7 +1888,7 @@ fn redact_breach_assessment(assessment: &mut BreachAssessment) {
 pub async fn list_follow_ups(
     conn: &mut PgConnection,
     workspace_id: &str,
-    before: Option<i64>,
+    (before, offset): (Option<i64>, i64),
     owner: Option<&str>,
     status: Option<IncidentFollowUpStatus>,
     incident_id: Option<i64>,
@@ -1928,7 +1931,7 @@ pub async fn list_follow_ups(
            AND ($4::bigint IS NULL OR f.incident_id = $4)
            AND ($5::bigint IS NULL OR f.id < $5)
          ORDER BY f.id DESC
-         LIMIT $6"
+         LIMIT $6 OFFSET $7"
     )))
     .bind(workspace_id)
     .bind(owner)
@@ -1936,6 +1939,7 @@ pub async fn list_follow_ups(
     .bind(incident_id)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
+    .bind(offset)
     .fetch_all(&mut *conn)
     .await
     .map_err(errors::database_unavailable)?;

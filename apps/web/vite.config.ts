@@ -1,6 +1,7 @@
 import { createReadStream, readdirSync, readFileSync, statSync } from "node:fs";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
+import { pickEnglishSource } from "./src/i18n/englishSource";
 import { PUBLIC_NAMESPACES, ROOT_NAMESPACE } from "./src/i18n/publicNamespaces";
 import en from "./src/i18n/en.json";
 import tr from "./src/i18n/tr.json";
@@ -39,6 +40,25 @@ function wordsChunk(id: string): string | null {
   return PUBLIC_NAMESPACES.has(namespace) ? `words-public-${locale}` : `words-${locale}`;
 }
 
+const ENGLISH_SOURCE_ID = "virtual:english-source";
+
+/** Serves the few English messages every language needs (`ENGLISH_SOURCE`) as a module of their own. */
+function englishSource(): Plugin {
+  return {
+    name: "english-source",
+    resolveId: (id) => (id === ENGLISH_SOURCE_ID ? `\0${id}` : null),
+    load(id) {
+      if (id !== `\0${ENGLISH_SOURCE_ID}`) return null;
+      const messages = pickEnglishSource((namespace) => {
+        const file = fileURLToPath(new URL(`./src/i18n/en/${namespace}.json`, import.meta.url));
+        this.addWatchFile(file);
+        return JSON.parse(readFileSync(file, "utf8"));
+      });
+      return `export default ${JSON.stringify(messages)};`;
+    },
+  };
+}
+
 /** The one stylesheet of `src/ui/styles.ts`, whose order decides which rule wins, so the build must not split it. */
 function firstStyles(id: string, context: { getModuleInfo: (id: string) => { importers: string[] } | null }): string | null {
   if (!id.endsWith(".css")) return null;
@@ -70,7 +90,10 @@ function checkFirstStyles(): Plugin {
   };
 }
 
-/** The files the workspace app starts from: its page and all it imports, as `index.html` names them for `main.tsx`. */
+/**
+ * The files the workspace app starts from: its page and all it imports, and the file its screens share, as `index.html`
+ * names them for `main.tsx`.
+ */
 function workspaceFiles(): Plugin {
   return {
     name: "workspace-files",
@@ -93,7 +116,13 @@ function workspaceFiles(): Plugin {
         }
         // What `index.html` asks for itself is already on its way.
         const content = [...files].filter((name) => !html.includes(`/${name}"`)).join(" ");
-        return [{ tag: "meta", attrs: { name: "workspace-files", content }, injectTo: "head" }];
+        // Nearly every screen needs this one, and it would be asked for only once the workspace has run.
+        const screens = Object.values(bundle).find((file) => file.type === "chunk" && file.name === SCREENS_FILE);
+        if (!screens) throw new Error("The build has no file for what the screens share");
+        return [
+          { tag: "meta", attrs: { name: "workspace-files", content }, injectTo: "head" },
+          { tag: "meta", attrs: { name: "screen-files", content: screens.fileName }, injectTo: "head" },
+        ];
       },
     },
   };
@@ -107,9 +136,9 @@ function workspaceFiles(): Plugin {
 const SHARED_ROOTS = /\/src\/(?:routes\/(?:PublicPageRoot|publicTrustCenterRoutes)|trust-center\/public\/PublicTrustCenterPage)\.tsx$/;
 /** What else a visitor's page and the workspace both use, kept out of the file above so the first paint does not wait for it. */
 const COMMON_ROOTS = [
-  /\/src\/(?:data\/queryClient|example-roles\/readOnlyRefusals)\.ts$/,
+  /\/src\/(?:data\/queryClient|example-roles\/readOnlyRefusals|shared\/(?:newVersion|unsavedChanges))\.ts$/,
   /\/src\/routes\/screens\/PublicTrustCenter(?:Access)?Screen\.tsx$/,
-  /\/src\/trust-center\/public\/PublicTrustCenter(?:Shell|Skeleton)\.tsx$/,
+  /\/src\/trust-center\/public\/PublicTrustCenterSkeleton\.tsx$/,
   /\/node_modules\/@tanstack\/react-router\//,
 ];
 /** The files a visitor of a public Trust Center starts from. */
@@ -119,10 +148,23 @@ const VISITOR_ENTRIES = /\/src\/(?:main|PublicApp)\.tsx$/;
  * nothing of it, which `workspaceFiles` checks.
  */
 const WORKSPACE_ROOT = /\/src\/App\.tsx$/;
+/** Astryx asks for this on every page as it starts, a visitor's too, so nothing of the workspace or its screens may come with it. */
+const TOASTS_ROOT = /\/@astryxdesign\/core\/dist\/Toast\/ToastViewport\.js$/;
+/**
+ * What many screens use and the first page does not, in one file: it is fetched as soon as the workspace's own
+ * files are there, and every later screen asks only for the few files of its own.
+ */
+const SCREENS_FILE = "screens";
+/** How many files must share a module before it goes into the screens' file; fewer would load code most people never use. */
+const SCREENS_SHARING = 12;
+/** Which group a module goes to when two would take it: the first page's files are filled first. */
+const FIRST_PAGE = 2;
+const SCREENS = 1;
 
 export default defineConfig({
   plugins: [
     react(),
+    englishSource(),
     checkFirstStyles(),
     workspaceFiles(),
     {
@@ -163,11 +205,13 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
-            { name: firstStyles, debugName: "styles" },
-            { name: wordsChunk, debugName: "words" },
-            { name: "shared", test: SHARED_ROOTS },
-            { name: "common", test: (id) => COMMON_ROOTS.some((root) => root.test(id)) },
-            { name: "workspace", test: WORKSPACE_ROOT },
+            { priority: FIRST_PAGE, name: firstStyles, debugName: "styles" },
+            { priority: FIRST_PAGE, name: wordsChunk, debugName: "words" },
+            { priority: FIRST_PAGE, name: "shared", test: SHARED_ROOTS },
+            { priority: FIRST_PAGE, name: "common", test: (id) => COMMON_ROOTS.some((root) => root.test(id)) },
+            { priority: FIRST_PAGE, name: "toasts", test: TOASTS_ROOT },
+            { priority: FIRST_PAGE, name: "workspace", test: WORKSPACE_ROOT },
+            { priority: SCREENS, name: SCREENS_FILE, minShareCount: SCREENS_SHARING, test: /\.tsx?$|\.m?js$/ },
           ],
         },
       },

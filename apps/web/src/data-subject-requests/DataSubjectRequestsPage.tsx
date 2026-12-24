@@ -145,28 +145,8 @@ export function DataSubjectRequestsPage({
     [route.outcome, route.queueState, route.requestType, route.search, route.verificationStatus],
   );
 
-  const filterKey = useMemo(() => dsrApiQuery(filters, null).toString(), [filters]);
-  const queryKey = useMemo(() => dsrApiQuery(filters, route.before).toString(), [filters, route.before]);
+  const queryKey = useMemo(() => dsrApiQuery(filters, route.page).toString(), [filters, route.page]);
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(queryKey);
-
-  // Track visited page cursors for the current filter combination so Previous returns to the prior cursor cleanly.
-  const [cursorTrail, setCursorTrail] = useState<{ key: string; cursors: Array<string | null> }>({
-    key: filterKey,
-    cursors: [null],
-  });
-  if (cursorTrail.key !== filterKey) {
-    setCursorTrail({ key: filterKey, cursors: route.before ? [null, route.before] : [null] });
-  } else if (route.before === null && cursorTrail.cursors.length > 1) {
-    setCursorTrail({ key: filterKey, cursors: [null] });
-  } else if (route.before !== null && cursorTrail.cursors[cursorTrail.cursors.length - 1] !== route.before) {
-    const existingIndex = cursorTrail.cursors.indexOf(route.before);
-    setCursorTrail({
-      key: filterKey,
-      cursors: existingIndex >= 0
-        ? cursorTrail.cursors.slice(0, existingIndex + 1)
-        : [...cursorTrail.cursors, route.before],
-    });
-  }
 
   const [createOpen, setCreateOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -186,7 +166,7 @@ export function DataSubjectRequestsPage({
 
   const listQuery = useQuery({
     queryKey: dsrKeys.list(access, queryKey),
-    queryFn: ({ signal }) => listDataSubjectRequests(filters, route.before, signal),
+    queryFn: ({ signal }) => listDataSubjectRequests(filters, route.page, signal),
     placeholderData: keepPreviousData,
   });
 
@@ -219,13 +199,13 @@ export function DataSubjectRequestsPage({
 
   const updateFilter = useCallback(
     <K extends keyof DsrListFilters>(key: K, value: DsrListFilters[K]) => {
-      navigateRoute({ [key]: value, before: null, peekId: null }, true);
+      navigateRoute({ [key]: value, page: 1, peekId: null }, true);
     },
     [navigateRoute],
   );
 
   const clearFilters = useCallback(() => {
-    navigateRoute({ ...EMPTY_DSR_FILTERS, before: null, peekId: null }, true);
+    navigateRoute({ ...EMPTY_DSR_FILTERS, page: 1, peekId: null }, true);
   }, [navigateRoute]);
 
   const openPeek = useCallback(
@@ -258,8 +238,6 @@ export function DataSubjectRequestsPage({
   const previousRequest = peekIndex > 0 ? requests[peekIndex - 1]! : null;
   const nextRequest = peekIndex >= 0 && peekIndex < requests.length - 1 ? requests[peekIndex + 1]! : null;
 
-  const pageNumber = cursorTrail.cursors.length;
-  const previousCursor = pageNumber > 1 ? cursorTrail.cursors[pageNumber - 2] ?? null : null;
   const nextBefore = page?.nextBefore ?? null;
 
   const roleScopeDescription = page && access.role !== "reviewer" && !canReadRequesterDetails
@@ -703,20 +681,18 @@ export function DataSubjectRequestsPage({
                 isOneColumnList
                 recentlySavedRowId={recentlySavedRowId}
                 onRecentlySavedEnd={clearSaved}
-                pagination={(route.before !== null || nextBefore !== null) ? (
+                pagination={(route.page > 1 || nextBefore !== null) ? (
                   <Pager
                     label={t("dsr.pages")}
-                    page={pageNumber}
+                    page={route.page}
                     pageSize={REGISTER_PAGE_SIZE}
                     itemCount={requests.length}
                     hasMore={nextBefore !== null}
-                    getPageHref={(target) =>
-                      dsrListHref(filters, target < pageNumber ? previousCursor : nextBefore)
-                    }
+                    getPageHref={(target) => dsrListHref(filters, target)}
                   />
                 ) : undefined}
               />
-            ) : route.before !== null && page.total > 0 ? (
+            ) : route.page > 1 && page.total > 0 ? (
               <EmptyState
                 headingLevel={2}
                 isCompact
@@ -726,7 +702,7 @@ export function DataSubjectRequestsPage({
                   <Button
                     label={t("dsr.firstPage")}
                     variant="secondary"
-                    onClick={() => navigateRoute({ before: null, peekId: null }, true)}
+                    onClick={() => navigateRoute({ page: 1, peekId: null }, true)}
                   />
                 }
               />
@@ -749,7 +725,7 @@ export function DataSubjectRequestsPage({
                 }
                 action={
                   canManage ? (
-                    <Button label={t("dsr.log")} variant="secondary" onClick={() => setCreateOpen(true)} />
+                    <Button data-create-action="true" data-command-id="create-data-subject-request" label={t("dsr.log")} variant="secondary" onClick={() => setCreateOpen(true)} />
                   ) : undefined
                 }>
                 {t("dsr.empty")}

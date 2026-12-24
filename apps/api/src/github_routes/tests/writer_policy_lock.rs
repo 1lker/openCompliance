@@ -72,7 +72,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 279] {
+fn writers() -> [Writer; 282] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -198,6 +198,16 @@ fn writers() -> [Writer; 279] {
             method: Method::POST,
             path: "/api/service-accounts/1/responsible",
             body: |_, member| json!({"memberId":member}),
+            event: None,
+        },
+        Writer {
+            name: "upload a security questionnaire",
+            method: Method::POST,
+            path: "/api/security-questionnaires",
+            body: |workspace, member| {
+                json!({"workspaceId":workspace,"memberId":member,"requestId":"lock","title":"Lock",
+                       "requester":"Northwind","file":"UXVlc3Rpb24KQmFja3Vwcz8K"})
+            },
             event: None,
         },
         Writer {
@@ -1403,7 +1413,7 @@ fn writers() -> [Writer; 279] {
                     "expectedRevision": 1, "outcome": "confirmed_unchanged", "note": "Checked with the owner.",
                 })
             },
-            event: None,
+            event: Some("control_reviewed"),
         },
         Writer {
             name: "set a control's review interval",
@@ -1554,7 +1564,7 @@ fn writers() -> [Writer; 279] {
                     "dueOn": "2099-01-10", "repeat": "none",
                 })
             },
-            event: Some("ad_hoc_task_recorded"),
+            event: Some("ad_hoc_task_created"),
         },
         Writer {
             name: "edit a free-form task",
@@ -1567,14 +1577,14 @@ fn writers() -> [Writer; 279] {
                     "dueOn": "2099-01-10", "repeat": "none",
                 })
             },
-            event: Some("ad_hoc_task_recorded"),
+            event: Some("ad_hoc_task_updated"),
         },
         Writer {
             name: "complete a free-form task",
             method: Method::POST,
             path: "/api/work-items/ad-hoc/1/complete",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
-            event: Some("ad_hoc_task_recorded"),
+            event: Some("ad_hoc_task_completed"),
         },
         Writer {
             name: "mark a free-form task not relevant",
@@ -1687,6 +1697,19 @@ fn writers() -> [Writer; 279] {
                 })
             },
             event: None,
+        },
+        Writer {
+            name: "record a risk review",
+            method: Method::POST,
+            path: "/api/program/risks/1/reviews",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member,
+                    "requestId": "review-1", "expectedRevision": 1,
+                    "kind": "reviewed", "nextReviewOn": null,
+                })
+            },
+            event: Some("risk_reviewed"),
         },
         Writer {
             name: "withdraw a pending risk acceptance proposal",
@@ -2186,6 +2209,19 @@ fn writers() -> [Writer; 279] {
                     "ownerMemberId": member,
                     "dueOn": "2027-01-15",
                     "status": "in_progress",
+                })
+            },
+            event: Some("risk_treatment_item_updated"),
+        },
+        Writer {
+            name: "complete a risk treatment plan item",
+            method: Method::POST,
+            path: "/api/program/risks/1/treatment-items/1/complete",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "expectedRevision": 1,
                 })
             },
             event: Some("risk_treatment_item_updated"),

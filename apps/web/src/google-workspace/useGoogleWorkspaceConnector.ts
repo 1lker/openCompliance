@@ -217,7 +217,7 @@ export function useGoogleWorkspaceConnector(
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisibilityChange);
     // Settings saved in the Connect form reach the server's connectors a moment later.
-    const stopReloads = onConnectorsReloaded(onFocus);
+    const stopReloads = onConnectorsReloaded(revalidate);
     onFocus();
 
     return () => {

@@ -1,3 +1,4 @@
+import { CountedResult, useCountedRow } from "../connectors/countedRows";
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -5,7 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { reasonText, testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { Facts, Region } from "../ui/layout";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import type { CheckResult } from "../ui/status/CheckResultBadge";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import {
   AUDIT_TRAIL_RULE_ID,
@@ -33,6 +34,13 @@ export default function PagerDutyAuditTrailRegion({ connection }: { connection: 
   const { t } = useTranslation("evidence-connectors");
   const run = connection.latestRun;
   const audit = run?.auditTrail ?? null;
+  const status = useCountedRow()({
+    ruleId: AUDIT_TRAIL_RULE_ID,
+    title: t("providers.pagerduty.auditTrail"),
+    result: (audit?.outcome ?? "not_run") as CheckResult,
+    checkedAt: audit && run ? run.finishedAt : null,
+    checkId: audit && run ? run.auditTrailCheckId || null : null,
+  });
 
   return (
     <Region
@@ -42,7 +50,7 @@ export default function PagerDutyAuditTrailRegion({ connection }: { connection: 
     >
       <Facts placement="page" aria-label={t("providers.pagerduty.auditTrailSummary")}>
         <MetadataListItem label={t("providers.common.status")}>
-          <CheckResultBadge result={audit ? audit.outcome : "not_run"} />
+          <CountedResult row={status} />
         </MetadataListItem>
         <MetadataListItem label={t("providers.pagerduty.coverage")}>
           {audit ? (

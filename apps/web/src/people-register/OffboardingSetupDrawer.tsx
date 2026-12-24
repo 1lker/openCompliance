@@ -17,7 +17,7 @@ import { personFact } from "../ui/Person";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { InlineFacts, Rows, RowSummary } from "../ui/layout";
+import { InlineFacts, ListRow, Rows } from "../ui/layout";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -33,6 +33,8 @@ import {
   type NewSystem,
 } from "./offboardingTransport";
 import { peopleKeys } from "./queries";
+import { useMissingInput } from "../ui/forms/useMissingInput";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 
 type Opened = { kind: "days" } | { kind: "add" } | { kind: "archive"; system: OffboardingSystem };
 
@@ -99,8 +101,8 @@ export default function OffboardingSetupDrawer({
       (failure: unknown) => {
         if (controller.signal.aborted) return;
         if (failure instanceof ControlScopeError || isAuthError(failure)) {
-          setOpened(null);
           onScopeError(failure);
+          closeAfterRefusal(failure, () => setOpened(null));
           return;
         }
         setError(fallback(apiErrorCode(failure)));
@@ -125,6 +127,16 @@ export default function OffboardingSetupDrawer({
     : { name: name.trim(), kind }, signal);
 
   const parsedDays = /^\d{1,2}$/.test(days.trim()) ? Number(days.trim()) : NaN;
+  const { showMissing, missingStatus } = useMissingInput(
+    opened?.kind === "days" ? (parsedDays >= 0 && parsedDays <= 30 ? null : ["days", t("offboardingSetupDrawer.enter0To30Days")])
+      : opened?.kind !== "add" ? null
+        : !name.trim() ? ["name", checklist ? t("offboardingSetupDrawer.enterAName") : t("offboardingSetupDrawer.nameTheSystem")]
+          : name.trim().length > TITLE_MAX ? ["name", t("offboardingSetupDrawer.nameLimit", { value: inlineCount(TITLE_MAX) })]
+            : checklist && !ownerMemberId ? ["owner", t("offboardingSetupDrawer.chooseAnOwner")]
+              : checklist && !(dueOffsetDays >= 0 && dueOffsetDays <= 365) ? ["days", t("offboardingSetupDrawer.enter0To365Days")]
+                : null,
+    opened,
+  );
 
   return (
     <>
@@ -156,7 +168,7 @@ export default function OffboardingSetupDrawer({
           ) : (
             <Rows aria-label={t("offboardingSetupDrawer.connectedSystems")}>
               {connectors.map((connector) => (
-                <RowSummary
+                <ListRow
                   key={connector.key}
                   title={<Text><bdi>{connector.name} · {connector.targetName}</bdi></Text>}
                   meta={<InlineFacts items={[<Fragment key="run">{t("offboardingSetupDrawer.lastLeaverCheck")} <DateText value={connector.lastRunAt} withTime /></Fragment>]} />}
@@ -181,7 +193,7 @@ export default function OffboardingSetupDrawer({
           ) : (
             <Rows aria-label={hasChecklist ? t("offboardingSetupDrawer.trackedByHand") : t("offboardingSetupDrawer.systemsTrackedByHand")}>
               {active.map((system) => (
-                <RowSummary
+                <ListRow
                   key={system.id}
                   title={<Text><bdi>{system.name}</bdi></Text>}
                   meta={<InlineFacts items={system.kind === "checklist"
@@ -206,11 +218,11 @@ export default function OffboardingSetupDrawer({
             (code) => code === "offboarding_removal_days_invalid" ? t("offboardingSetupDrawer.enter0To30Days") : t("offboardingSetupDrawer.couldNotSaveTheDeadlineTryAgain"))}
           submitLabel={t("offboardingSetupDrawer.saveDeadline")}
           isSubmitting={busy}
-          disabledReason={!(parsedDays >= 0 && parsedDays <= 30) ? t("offboardingSetupDrawer.enter0To30Days") : undefined}
+          onMissing={showMissing}
           error={error || undefined}
         >
           <TextInput
-            label={t("offboardingSetupDrawer.daysAfterTheEndDate")}
+            label={t("offboardingSetupDrawer.daysAfterTheEndDate")} status={missingStatus("days")}
             labelTooltip={t("offboardingSetupDrawer.zeroDaysHint")}
             inputMode="numeric"
             value={days}
@@ -233,19 +245,16 @@ export default function OffboardingSetupDrawer({
             })}
           submitLabel={checklist ? t("offboardingSetupDrawer.addChecklistItem") : t("offboardingSetupDrawer.addSystem")}
           isSubmitting={busy}
-          disabledReason={!name.trim() ? checklist ? t("offboardingSetupDrawer.enterAName") : t("offboardingSetupDrawer.nameTheSystem")
-            : name.trim().length > TITLE_MAX ? t("offboardingSetupDrawer.nameLimit", { value: inlineCount(TITLE_MAX) })
-              : checklist && !ownerMemberId ? t("offboardingSetupDrawer.chooseAnOwner")
-                : checklist && !(dueOffsetDays >= 0 && dueOffsetDays <= 365) ? t("offboardingSetupDrawer.enter0To365Days") : undefined}
+          onMissing={showMissing}
           error={error || undefined}
         >
-          <TextInput label={t("offboardingSetupDrawer.name")} placeholder={checklist ? t("offboardingSetupDrawer.laptopReturn") : t("offboardingSetupDrawer.forExamplePayrollPortal")}
+          <TextInput label={t("offboardingSetupDrawer.name")} status={missingStatus("name")} placeholder={checklist ? t("offboardingSetupDrawer.laptopReturn") : t("offboardingSetupDrawer.forExamplePayrollPortal")}
             value={name} onChange={setName} isDisabled={busy} />
           {checklist ? (
             <>
               <PersonPicker access={access} role="operator" capability="program_management" reach="workspace"
-                label={t("offboardingSetupDrawer.owner")} value={ownerMemberId} onChange={setOwner} onAuthFailure={onScopeError} isRequired isDisabled={busy} />
-              <TextInput label={t("offboardingSetupDrawer.daysAfterTheEndDate")} inputMode="numeric" value={offset} onChange={setOffset}
+                label={t("offboardingSetupDrawer.owner")} status={missingStatus("owner")} value={ownerMemberId} onChange={setOwner} onAuthFailure={onScopeError} isRequired isDisabled={busy} />
+              <TextInput label={t("offboardingSetupDrawer.daysAfterTheEndDate")} status={missingStatus("days")} inputMode="numeric" value={offset} onChange={setOffset}
                 labelTooltip={t("offboardingSetupDrawer.enter0ForTheEndDateItself")} isDisabled={busy} />
               <CheckboxInput label={t("offboardingSetupDrawer.requireEvidence")} description={t("offboardingSetupDrawer.requireATicketLinkOrOtherReference")}
                 value={required} onChange={setRequired} isDisabled={busy} />

@@ -124,6 +124,7 @@ export const LIFECYCLES = {
   member: {
     get invited() { return progress(adminText("lifecycle.member.invited")); },
     get invitation_expired() { return attention(adminText("lifecycle.member.invitation_expired")); },
+    get not_signed_in() { return plain(adminText("members.notSignedIn")); },
     get active() { return on(adminText("lifecycle.member.active")); },
     get ended() { return plain(adminText("lifecycle.member.ended")); },
   },
@@ -207,6 +208,7 @@ export const LIFECYCLES = {
   },
   evidence_request: {
     get submitted() { return done(translate("submitted")); },
+    get awaiting_review() { return progress(translate("waitingForReview")); },
     get covered() { return done(translate("coveredByOtherEvidence")); },
     get returned() { return progress(translate("returnedForChangesText")); },
     get rejected() { return plain(translate("rejected")); },
@@ -722,12 +724,14 @@ export const LIFECYCLES = {
     get late() { return failure(commonText("lifecycle.offboarding_checklist.late")); },
     get open() { return progress(commonText("lifecycle.offboarding_checklist.open")); },
     get overdue() { return failure(commonText("lifecycle.offboarding_checklist.overdue")); },
+    get nothing_to_check() { return plain(commonText("lifecycle.offboarding_checklist.nothing_to_check")); },
   },
   offboarding: {
     get on_time() { return done(commonText("lifecycle.offboarding.on_time")); },
     get late() { return failure(commonText("lifecycle.offboarding.late")); },
     get open() { return progress(commonText("lifecycle.offboarding.open")); },
     get overdue() { return failure(commonText("lifecycle.offboarding.overdue")); },
+    get nothing_to_check() { return plain(commonText("lifecycle.offboarding.nothing_to_check")); },
   },
   new_hire: {
     get in_progress() { return progress(commonText("lifecycle.new_hire.in_progress")); },

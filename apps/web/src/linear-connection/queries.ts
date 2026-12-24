@@ -4,11 +4,12 @@ import { sessionScopeKey } from "../shared/access";
 import { readCatalog } from "../test-catalog/transport";
 import { loadLinearConnection } from "./transport";
 import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
+import { testCatalogKey } from "../test-catalog/queries";
 
 /** Query keys of the Linear connection, scoped to the signed-in session. */
 export const linearConnectionKeys = {
   connection: (access: WorkspaceAccess) => ["linear-connection", ...sessionScopeKey(access)] as const,
-  tests: (access: WorkspaceAccess) => ["linear-tests", ...sessionScopeKey(access)] as const,
+  tests: testCatalogKey,
 };
 
 /** The Linear connection, polled while a run holds the schedule lease so results appear when it ends. */

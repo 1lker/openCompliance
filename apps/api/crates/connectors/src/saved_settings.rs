@@ -233,6 +233,26 @@ pub async fn own_value<'e>(
     Ok(value.flatten())
 }
 
+/// When the installation's `key` was last saved in the app, or `None` when the app holds none or
+/// the environment sets it.
+pub async fn saved_at<'e>(
+    executor: impl PgExecutor<'e>,
+    provider: Provider,
+    key: &str,
+) -> Result<Option<chrono::DateTime<chrono::Utc>>, sqlx::Error> {
+    if config::set_in_environment(key) {
+        return Ok(None);
+    }
+    sqlx::query_scalar(
+        "SELECT updated_at FROM connector_settings
+          WHERE workspace_id IS NULL AND provider = $1 AND setting = $2",
+    )
+    .bind(provider.as_str())
+    .bind(key)
+    .fetch_optional(executor)
+    .await
+}
+
 /// The SQL condition that the workspace named by the expression `workspace` connects `provider`
 /// with settings of its own: it saved `key` and has not turned the connector off. `workspace` and
 /// `key` come from the source, never from a request.

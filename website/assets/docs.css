@@ -45,7 +45,7 @@ kbd, #close { margin-left: auto; background: var(--card); border: 1px solid var(
   font-size: 13.5px;
 }
 #navigation { border-right: 1px solid var(--line); padding-right: 22px; }
-nav h2 { font-size: 13px; font-weight: 650; margin: 0 0 9px 10px; }
+nav h2, nav .group { font-size: 13px; font-weight: 650; margin: 0 0 9px 10px; }
 nav section + section { margin-top: 26px; }
 nav a, details a { display: block; padding: 6px 10px; line-height: 1.55; color: var(--muted); border-radius: 6px; }
 nav a:hover, #search:hover, details a:hover { background: var(--surface); color: var(--ink); }
@@ -62,8 +62,8 @@ main { padding: 42px 0 80px; overflow-wrap: anywhere; min-width: 0; }
 .crumb span { color: var(--muted); padding: 0 8px; }
 article { color: var(--ink-2); font-size: 16px; line-height: 1.8; }
 article :is(h1,h2,h3,h4) { color: var(--ink); line-height: 1.25; text-wrap: balance; }
-h1 { font: 450 clamp(36px, 3.5vw, 52px)/1.1 var(--serif); letter-spacing: -.035em; margin-bottom: 32px; }
-article h2 { font: 480 27px/1.2 var(--serif); letter-spacing: -.025em; margin: 44px 0 16px; }
+h1 { font: 600 clamp(34px, 3.3vw, 48px)/1.1 var(--display); letter-spacing: -.035em; margin-bottom: 32px; }
+article h2 { font: 600 26px/1.2 var(--display); letter-spacing: -.025em; margin: 44px 0 16px; }
 article h1 + h2 { margin-top: 0; }
 article h3 { font-size: 19px; letter-spacing: -.025em; margin-top: 32px; }
 article strong { color: var(--ink); font-weight: 610; }
@@ -79,7 +79,7 @@ article :is(ul,ol) { padding-left: 23px; }
 article li { padding-left: 5px; margin-block: 9px; }
 li::marker { color: var(--accent); font-weight: 600; }
 code { font: .88em/1.65 ui-monospace, SFMono-Regular, Consolas, monospace; background: var(--surface-2); padding: 2px 4px; border-radius: 4px; }
-pre { overflow: auto; padding: 19px 22px; background: var(--code); color: var(--code-fg); border-radius: 10px; }
+pre { overflow: auto; padding: 19px 22px; background: var(--panel); color: var(--panel-ink); border-radius: 10px; }
 pre code { padding: 0; background: transparent; }
 blockquote { margin: 24px 0; padding: 2px 20px; background: var(--accent-soft); border-left: 3px solid var(--accent); }
 .table-scroll { overflow: auto; border: 1px solid var(--line); border-radius: 9px; margin-block: 20px; }

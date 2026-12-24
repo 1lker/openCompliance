@@ -141,6 +141,33 @@ fn stale_failures_are_undecided_and_partial_listings_never_pass() {
     ));
     assert_eq!(stale.outcome, Outcome::InsufficientEvidence);
 
+    // A last-seen time in the future is unknown, not recent; a small clock difference is not.
+    let mut ahead = inputs(vec![host(1, "darwin", Some(0), Some(true))], Some(7));
+    for (lead, expected) in [
+        (chrono::Duration::minutes(1), Outcome::Passed),
+        (chrono::Duration::hours(1), Outcome::InsufficientEvidence),
+    ] {
+        ahead.hosts[0].seen_time = Some(ahead.observed_at + lead);
+        let check = super::rules::encryption_result(
+            "northwind",
+            &ahead,
+            &assess(&ahead),
+            &test_settings(),
+            ahead.observed_at,
+        );
+        assert_eq!(check.outcome(), expected.contract());
+        let replayed = crate::connector_contract::portable::export("northwind", &check)
+            .unwrap()
+            .replay_judged(super::rules::RULES, &super::rules::JUDGES)
+            .unwrap();
+        assert_eq!(replayed.outcome, expected.contract());
+    }
+    // A second record of the same computer does not turn that into a pass.
+    let mut twin = host(2, "darwin", Some(0), Some(true));
+    twin.hardware_serial = ahead.hosts[0].hardware_serial.clone();
+    ahead.hosts.push(twin);
+    assert_eq!(assess(&ahead).outcome, Outcome::InsufficientEvidence);
+
     // A listing that stopped early never passes, even when every host read is encrypted.
     let mut partial = inputs(vec![host(1, "darwin", Some(0), Some(true))], Some(7));
     partial.hosts_error = Some(SourceError::PaginationGap);

@@ -258,7 +258,7 @@ fn missing_email_scope_or_unreadable_emails_is_insufficient_evidence_never_a_pas
         Some("ana@northwind.example"),
         false,
     ));
-    let ana = FailingResource::new("slack-user/W0ANA", "W0ANA");
+    let ana = FailingResource::new("slack-user/W0ANA", "Ana Silva");
     let complete = check(
         listing.members.clone(),
         vec![leaver(
@@ -282,7 +282,7 @@ fn missing_email_scope_or_unreadable_emails_is_insufficient_evidence_never_a_pas
         read.results(Parameters::default())
     };
     let checks = results(&listing);
-    let admin = FailingResource::new("slack-user/U0PRIYA", "U0PRIYA");
+    let admin = FailingResource::new("slack-user/U0PRIYA", "Priya Shah");
     assert_eq!(checks[0].failing_resources(), std::slice::from_ref(&admin));
     assert_eq!(checks[1].failing_resources(), [admin, ana]);
 

@@ -95,6 +95,16 @@ pub(super) async fn only_administrators_can_map_a_group_and_changes_keep_their_a
     let (user, group) = dir.seed(&app).await;
     let (member, role, _) = dir.membership(&pool).await;
     assert_eq!(role, Role::Participant);
+    // Nobody invited a member the directory added, so the member list does not say so.
+    let listed = send(
+        &app,
+        Method::GET,
+        &format!("/api/members?ids={member}"),
+        Credentials::Session(&dir.admin),
+        None,
+    )
+    .await;
+    assert_eq!(listed.body["members"][0]["invitationIssued"], false);
     let rename =
         json!({"Operations":[{"op":"replace","path":"displayName","value":"Compliance manager"}]});
     assert_eq!(

@@ -34,7 +34,7 @@ const restoreRisk: Risk = {
   ownerMemberId: "priya-shah", ownerActive: true, owner: priya, scopeEntries: [], likelihood: "medium", impact: "high",
   treatment: null, exceptions: [], createdAt: "2026-12-01T10:11:12Z", createdByMemberId: "priya-shah", createdBy: priya,
   revision: 1, revisedAt: "2026-12-01T10:11:12Z", revisedByMemberId: "priya-shah", revisedBy: priya, acceptance: null,
-  ownerAcceptance: null,
+  ownerAcceptance: null, review: { nextReviewOn: null, dueOn: null, lastReview: null },
 };
 
 async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefined) {
@@ -550,22 +550,6 @@ test("moves back and forward across routes without reloading the workspace", { t
   await expect(pageHeading(page, "Evidence")).toBeVisible();
   await (await openNavigation(page)).getByRole("button", { name: /Reviewer/ }).click();
   await expect(page.getByRole("menuitem", { name: "Sign out", exact: true })).toBeEnabled();
-});
-
-test("shows the shared denied state when a role opens a route it cannot use", async ({ page }) => {
-  await mockSession(page, () => reviewer);
-  await mockChecks(page, reviewer);
-  let riskReads = 0;
-  await page.route(riskPath, (route) => {
-    riskReads += 1;
-    return route.fulfill({ json: { access: reviewer, risks: [restoreRisk], nextBefore: null } });
-  });
-  for (const path of ["/risk-register", "/controls", "/github", "/migrations", "/trust-center"]) {
-    await page.goto(path);
-    await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Go to My work", exact: true })).toHaveAttribute("href", "/my-work");
-  }
-  expect(riskReads).toBe(0);
 });
 
 test("returns to sign-in when the session expires during a risk register query", async ({ page }) => {

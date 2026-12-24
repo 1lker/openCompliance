@@ -16,7 +16,10 @@ use super::{
 use crate::{
     AppError, ErrorCode,
     errors::{self, conflict, invalid},
-    framework_packs::{Origin, families::family_of},
+    framework_packs::{
+        Origin,
+        families::{family_of, same_family_sql},
+    },
     limits::TITLE_MAX,
     validation::{parse_positive_id, single_line_text, valid_email},
     vendors::catalog::is_https_link,
@@ -86,7 +89,8 @@ pub(crate) struct PublicFramework {
     pub(crate) certificate: Option<PublicCertificate>,
 }
 
-/// One framework entry of a settings update.
+/// One framework entry of a settings update. A part of SOC 2 that names a document without a status is stored as
+/// `compliant` while another part is.
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FrameworkSetting {
@@ -642,8 +646,8 @@ pub(crate) async fn restate_unproven(
         // The caller's transaction ends here, so nothing above is kept.
         return Err(conflict(ErrorCode::FrameworkStatusUndecided));
     }
-    if expired && active > 0 {
-        restate_ended_families(&mut *connection, workspace_id, &proven, next).await?;
+    if active > 0 && !matches!(status, Some(UnprovenStatus::Keep)) {
+        restate_families(&mut *connection, workspace_id, &proven, next, expired).await?;
     }
     if active > 0 || inactive > 0 {
         // Settings opened before this must not write the old status or the withdrawn proof back.
@@ -664,37 +668,54 @@ pub(crate) async fn restate_unproven(
     })
 }
 
-/// Gives every part of the frameworks that packs `proven` belong to the status `next`, once their proof
-/// ended, also a part "In progress": the member gave one answer for the whole framework. The page had
-/// dropped "Compliant" for it, and the proof of another part must not bring it back.
-async fn restate_ended_families(
+/// Gives the parts of the frameworks that packs `proven` belong to the status `next`: the member gave one
+/// answer for the whole framework, so no part may keep "Compliant" with nothing behind it. A part that names
+/// another published document keeps its status, unless the withdrawn proof had `ended`. The page had then
+/// dropped "Compliant" for the framework, and the answer covers every part, also one "In progress". A part
+/// that is not active is on no page: with nothing behind it, its row goes, or it would bring the word back.
+async fn restate_families(
     connection: &mut PgConnection,
     workspace_id: &str,
     proven: &[i64],
     next: Option<&str>,
+    ended: bool,
 ) -> Result<(), AppError> {
-    let statement = format!(
-        "SELECT p.id, p.origin, p.framework
-         FROM {ACTIVE_FRAMEWORKS} WHERE p.workspace_id = $1"
-    );
-    let parts: Vec<(i64, Origin, String)> = sqlx::query_as(sqlx::AssertSqlSafe(&statement[..]))
+    let same_family = same_family_sql("own", "other");
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DELETE FROM trust_center_frameworks stated
+         USING framework_packs own, framework_packs other
+         WHERE stated.workspace_id = $1 AND stated.status = 'compliant'
+           AND (own.workspace_id, own.id) = (stated.workspace_id, stated.pack_id)
+           AND other.workspace_id = $1 AND other.id = ANY($2) AND {same_family}
+           AND stated.pack_id NOT IN (SELECT p.id FROM {ACTIVE_FRAMEWORKS} WHERE p.workspace_id = $1)
+           AND NOT EXISTS (
+               SELECT 1 FROM trust_center_documents t
+               WHERE (t.workspace_id, t.id) = (stated.workspace_id, stated.certificate_publication_id)
+                 AND t.withdrawn_at IS NULL
+           )"
+    )))
+    .bind(workspace_id)
+    .bind(proven)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_input)?;
+    let mut packs = framework_parts(&mut *connection, workspace_id, proven).await?;
+    if !ended {
+        packs = sqlx::query_scalar(
+            "SELECT f.pack_id FROM trust_center_frameworks f
+             WHERE f.workspace_id = $1 AND f.pack_id = ANY($2) AND f.status = 'compliant'
+               AND NOT EXISTS (
+                   SELECT 1 FROM trust_center_documents t
+                   WHERE (t.workspace_id, t.id) = (f.workspace_id, f.certificate_publication_id)
+                     AND t.withdrawn_at IS NULL
+               )",
+        )
         .bind(workspace_id)
+        .bind(&packs)
         .fetch_all(&mut *connection)
         .await
         .map_err(errors::database_unavailable)?;
-    let family = |origin: Origin, framework: &str| family_of(origin, framework).map(|it| it.name);
-    let ended: Vec<&str> = parts
-        .iter()
-        .filter(|(id, ..)| proven.contains(id))
-        .filter_map(|(_, origin, framework)| family(*origin, framework))
-        .collect();
-    let packs: Vec<i64> = parts
-        .iter()
-        .filter(|(_, origin, framework)| {
-            family(*origin, framework).is_some_and(|name| ended.contains(&name))
-        })
-        .map(|(id, ..)| *id)
-        .collect();
+    }
     // A row says a status, a document or both: a part left with neither has nothing to say.
     if next.is_none() {
         sqlx::query(
@@ -718,6 +739,37 @@ async fn restate_ended_families(
     .await
     .map_err(errors::database_input)?;
     Ok(())
+}
+
+/// The active packs `packs` names, with every other active part of the frameworks they belong to.
+async fn framework_parts(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    packs: &[i64],
+) -> Result<Vec<i64>, AppError> {
+    let statement = format!(
+        "SELECT p.id, p.origin, p.framework
+         FROM {ACTIVE_FRAMEWORKS} WHERE p.workspace_id = $1"
+    );
+    let active: Vec<(i64, Origin, String)> = sqlx::query_as(sqlx::AssertSqlSafe(&statement[..]))
+        .bind(workspace_id)
+        .fetch_all(connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let family = |origin: Origin, framework: &str| family_of(origin, framework).map(|it| it.name);
+    let named: Vec<&str> = active
+        .iter()
+        .filter(|(id, ..)| packs.contains(id))
+        .filter_map(|(_, origin, framework)| family(*origin, framework))
+        .collect();
+    Ok(active
+        .iter()
+        .filter(|(id, origin, framework)| {
+            packs.contains(id)
+                || family(*origin, framework).is_some_and(|name| named.contains(&name))
+        })
+        .map(|(id, ..)| *id)
+        .collect())
 }
 
 /// Replaces what the public page says about the workspace's frameworks. Each entry names an
@@ -770,6 +822,73 @@ pub(crate) async fn store_frameworks(
     distinct_cited.dedup();
     if active != pack_ids.len() as i64 || published != distinct_cited.len() as i64 {
         return Err(invalid());
+    }
+    // The status is stated for a whole framework, so a part that only names a document shares "Compliant" with the
+    // others. The day that document ends or is withdrawn then counts for the framework.
+    for index in 0..pack_ids.len() {
+        if statuses[index].is_some() || !statuses.contains(&Some("compliant")) {
+            continue;
+        }
+        let parts =
+            framework_parts(&mut *connection, workspace_id, &pack_ids[index..=index]).await?;
+        if pack_ids
+            .iter()
+            .zip(&statuses)
+            .any(|(id, status)| *status == Some("compliant") && parts.contains(id))
+        {
+            statuses[index] = Some("compliant");
+        }
+    }
+    // A proof past its last day had taken "Compliant" off the page for the whole framework. The word comes back only
+    // with a valid document on one of its parts.
+    let ended: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT f.pack_id FROM trust_center_frameworks f
+         JOIN trust_center_documents t
+           ON (t.workspace_id, t.id) = (f.workspace_id, f.certificate_publication_id)
+         WHERE f.workspace_id = $1 AND t.withdrawn_at IS NULL AND {EXPIRED}"
+    )))
+    .bind(workspace_id)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if !ended.is_empty() {
+        let expired: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT t.id FROM trust_center_documents t
+             WHERE t.workspace_id = $1 AND t.id = ANY($2) AND {EXPIRED}"
+        )))
+        .bind(workspace_id)
+        .bind(&cited)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+        for pack in ended {
+            let parts = framework_parts(&mut *connection, workspace_id, &[pack]).await?;
+            // What each part states after this save, and whether its document is past its day.
+            let next: Vec<(Option<&str>, Option<bool>)> = pack_ids
+                .iter()
+                .zip(statuses.iter().zip(&certificates))
+                .filter(|(id, _)| parts.contains(id))
+                .map(|(_, (status, certificate))| {
+                    let past = certificate.as_ref().map(|id| expired.contains(id));
+                    (*status, past)
+                })
+                .collect();
+            let states = |status: &str| next.iter().any(|(stated, _)| *stated == Some(status));
+            // The page drops the word itself while a part names an ended document.
+            if !states("compliant") || next.iter().any(|(_, past)| past.is_some()) {
+                continue;
+            }
+            if !states("in_progress") {
+                return Err(conflict(ErrorCode::FrameworkStatusUndecided));
+            }
+            // The page reads "In progress" while any part is. Every part says so from here on, or the word
+            // would come back once that part is off.
+            for (id, status) in pack_ids.iter().zip(&mut statuses) {
+                if parts.contains(id) {
+                    *status = Some("in_progress");
+                }
+            }
+        }
     }
     sqlx::query("DELETE FROM trust_center_frameworks WHERE workspace_id = $1")
         .bind(workspace_id)

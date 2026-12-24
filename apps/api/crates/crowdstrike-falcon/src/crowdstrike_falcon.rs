@@ -35,7 +35,7 @@ use crate::{
     connector_contract::{
         CheckResult, Provider,
         health::{self, HealthChange, HealthState},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
         store,
     },
     connector_inventory::{self, CollectionState, SecretReference},
@@ -542,8 +542,8 @@ pub fn deadline() -> tokio::time::Instant {
 /// A run's hold on the workspace's schedule row; only the newest claim may record.
 #[derive(Clone, Debug)]
 pub struct Claim {
-    workspace: String,
-    fence: i64,
+    pub(crate) workspace: String,
+    pub(crate) fence: i64,
 }
 
 /// Whether a multi-rule run finished without a connection or provider gap across all six checks.
@@ -913,13 +913,7 @@ pub async fn run(
     }
     .await;
     if recorded.is_err() {
-        let released = match pool.acquire().await {
-            Ok(mut connection) => release(&mut connection, claim).await,
-            Err(error) => Err(error),
-        };
-        if released.is_err() {
-            tracing::error!("CrowdStrike Falcon run lease could not be released");
-        }
+        release_unrecorded(pool, PROVIDER, &claim.workspace, claim.fence).await;
     }
     recorded
 }

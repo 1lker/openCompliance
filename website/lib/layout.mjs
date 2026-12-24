@@ -1,11 +1,10 @@
 import { analyticsEnabled, site, vercelInsightsEnabled } from "../site.config.mjs";
 import { facts } from "./facts.mjs";
-import { icon, logo, markup, raw } from "./html.mjs";
+import { icon, logo, markup, raw, stripTags } from "./html.mjs";
 import { t } from "./docs-i18n.mjs";
-import { directories, route } from "./paths.mjs";
 
 export function absolute(path) {
-  return site.url + route(path);
+  return site.url + path;
 }
 
 const nav = [
@@ -60,6 +59,10 @@ function footer() {
         <li><a href="/dora">DORA</a></li>
         <li><a href="/nist-csf">NIST CSF 2.0</a></li>
         <li><a href="/kvkk">KVKK</a></li>
+        <li><a href="/cmmc">CMMC 2.0</a></li>
+        <li><a href="/cyber-essentials">Cyber Essentials</a></li>
+        <li><a href="/cyber-resilience-act">Cyber Resilience Act</a></li>
+        <li><a href="/essential-eight">Essential Eight</a></li>
       </ul>
       <h2 class="footer-sub">Compare</h2>
       <ul>
@@ -116,20 +119,18 @@ ${vercelInsightsEnabled() && markup`<script src="/_vercel/insights/script.js" de
 <script src="/_vercel/speed-insights/script.js" defer></script>`}`;
 }
 
-export function layout(page, { stars, cssHref, jsHref }) {
-  const url = absolute(directories && page.output ? "/" + page.output : page.path);
+// What search engines, link previews and browsers read, the same on every page and guide.
+export function headMeta(page) {
+  const url = absolute(page.path);
   const ogImage = `${site.url}/og.png`;
-  return markup`<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
+  return markup`<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${page.title}</title>
 <meta name="description" content="${page.description}">
 <link rel="canonical" href="${url}">
 ${page.noindex ? markup`<meta name="robots" content="noindex">` : markup`<meta name="robots" content="index, follow, max-image-preview:large">`}
-<meta name="theme-color" content="#fbfaf7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#141311" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101116" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="${page.type === "article" ? "article" : "website"}">
 <meta property="og:site_name" content="Open Compliance">
 <meta property="og:title" content="${page.socialTitle ?? page.title}">
@@ -140,17 +141,27 @@ ${page.noindex ? markup`<meta name="robots" content="noindex">` : markup`<meta n
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Open Compliance: open-source compliance automation">
 <meta property="og:locale" content="en_US">
+${page.type === "article" && page.updated && markup`<meta property="article:modified_time" content="${page.updated}">`}
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${page.socialTitle ?? page.title}">
 <meta name="twitter:description" content="${page.description}">
 <meta name="twitter:image" content="${ogImage}">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
+${structuredData(page.schema)}`;
+}
+
+export function layout(page, { stars, cssHref, jsHref }) {
+  return markup`<!doctype html>
+<html lang="en">
+<head>
+${headMeta(page)}
 <link rel="preload" href="/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${cssHref}">
-${structuredData(page.schema)}
 </head>
 <body class="${page.bodyClass ?? ""}">
 <a class="skip" href="#main">Skip to content</a>
@@ -180,6 +191,29 @@ export function ctaBand({ title = "Run your compliance program on your own serve
     </div>
   </div>
 </section>`;
+}
+
+// The project behind the site, as the publisher of its pages.
+export const organization = {
+  "@type": "Organization",
+  "@id": `${site.url}/#organization`,
+  name: site.name,
+  url: `${site.url}/`,
+  logo: { "@type": "ImageObject", url: `${site.url}/icon-512.png`, width: 512, height: 512 },
+  sameAs: [site.repo],
+};
+
+// The questions a page shows, each as [question, answer as HTML].
+export function faqSchema(questions) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: questions.map(([question, answer]) => ({
+      "@type": "Question",
+      name: question,
+      acceptedAnswer: { "@type": "Answer", text: stripTags(String(answer)) },
+    })),
+  };
 }
 
 export function breadcrumbSchema(trail) {

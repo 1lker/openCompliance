@@ -1,5 +1,5 @@
 use open_compliance_audit::access_reviews::work::{
-    active, lacks_signer, left, left_for, may_sign_off, owner,
+    active, lacks_signer, left, left_again_for, left_for, may_sign_off, needs_other_decision, owner,
 };
 
 use super::super::{Source, WorkAction, WorkKind};
@@ -7,7 +7,8 @@ use crate::route_guard::{ANY_INTERNAL_MEMBER, MANAGE_PROGRAM};
 
 /// Open access reviews with accounts still to finish: asked of the reviewers, and of program
 /// management for the ones their reviewer cannot finish (only their own account is left, or
-/// they left the workspace). Nobody is asked about an account linked to them.
+/// they left the workspace), and for the decided ones that need a second person before the sign-off.
+/// Nobody is asked about an account linked to them.
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::AccessReview,
     action: WorkAction::ReviewAccess,
@@ -19,8 +20,9 @@ pub(super) const SOURCE: Source = Source {
 };
 
 /// Finished access reviews that wait for their sign-off, asked of the members who may sign: program
-/// management, without the reviewers and whoever decided one of the accounts. When that leaves
-/// nobody, all of program management is asked, because one of them has to bring a signer in.
+/// management without the reviewers and whoever decided one of the accounts, or when that leaves
+/// nobody, the program managers beside the review's reviewer. When nobody at all may sign, all of
+/// program management is asked, because one of them has to bring a signer in.
 pub(super) const SIGN_OFFS: Source = Source {
     kind: WorkKind::AccessReview,
     action: WorkAction::SignOffAccessReview,
@@ -39,9 +41,10 @@ fn open(count: &str, filter: &str) -> String {
                 review.system_name AS title,
                 CASE WHEN work.count=1 THEN '1 account left'
                      WHEN work.count>0 THEN work.count::text || ' accounts left'
+                     WHEN {needs_other_decision} THEN 'Needs somebody else to decide an account'
                      WHEN {lacks_signer} THEN 'Needs another manager to sign off'
                      ELSE 'Ready to sign off' END AS detail,
-                review.due_on AS due_on,NULL::date AS waiting_since,
+                review.due_on AS due_on,NULL::timestamptz AS waiting_since,
                 CASE WHEN work.count>0 THEN {owner} END AS owner_member_id,
                 CASE WHEN work.count>0 THEN {active} END AS owner_active,
                 FALSE AS can_move_due_date
@@ -50,12 +53,16 @@ fn open(count: &str, filter: &str) -> String {
          WHERE review.workspace_id=$1 AND review.signed_off_at IS NULL AND {filter}",
         owner = owner(),
         active = active(&owner()),
+        needs_other_decision = needs_other_decision(),
         lacks_signer = lacks_signer(),
     )
 }
 
 fn items() -> String {
-    open(&left_for("$2"), "work.count>0")
+    open(
+        &format!("{}+{}", left_for("$2"), left_again_for("$2")),
+        "work.count>0",
+    )
 }
 
 fn everyone() -> String {
@@ -66,9 +73,10 @@ fn sign_offs() -> String {
     open(
         &left(),
         &format!(
-            "work.count=0 AND ({} OR {})",
+            "work.count=0 AND ({} OR {}) AND {}=0",
             may_sign_off("$2"),
-            lacks_signer()
+            lacks_signer(),
+            left_again_for("$2"),
         ),
     )
 }

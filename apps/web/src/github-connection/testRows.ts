@@ -1,8 +1,8 @@
-import { translate } from "../i18n/securityOperations";
 import type { ConnectorTestRow } from "../connectors/connectorTestRow";
 import { connectorText } from "../connectors/connectorText";
 import { summarizeTargets } from "../connectors/targetResults";
-import { featureOffReason, scopeReason, testEntryNotNeeded } from "../test-catalog/display";
+import { CHANGE_APPROVAL_TEST } from "../test-catalog/constants";
+import { featureOffReason, isUnreadTarget, scopeReason, testEntryNotNeeded } from "../test-catalog/display";
 import type { TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import { permissionName, type CoverageReason, type SettingsReport, type SettingsTest, type TestTarget } from "./testResults";
@@ -43,10 +43,7 @@ function testGap(test: SettingsTest) {
 }
 
 /** One repository's result of a test. */
-export type RepositoryTestRow = ConnectorTestRow & {
-  /** The workspace does not follow the test, so its result counts nowhere. */
-  isUncounted?: boolean;
-};
+export type RepositoryTestRow = ConnectorTestRow;
 
 /** Why the targets with this result have it: in the settings run's words where that run read the test, else the catalogue's. */
 function reasonFor(ruleId: string, result: CheckResult, scopes: readonly TestScopeState[], tests: readonly SettingsTest[]): string | null {
@@ -66,7 +63,7 @@ function reasonFor(ruleId: string, result: CheckResult, scopes: readonly TestSco
 function recordedGaps(scopes: readonly TestScopeState[]) {
   const insufficient = scopes.filter((scope) => !scope.lapsed && scope.result === "insufficient_evidence");
   return {
-    coverageReasons: [...new Set(insufficient.flatMap((scope) => scope.coverageReasons))],
+    coverageReasons: [...new Set(insufficient.filter((scope) => !isUnreadTarget(scope)).flatMap((scope) => scope.coverageReasons))],
     unsetSettings: [...new Set(insufficient.flatMap((scope) => scope.unsetSettings ?? []))],
     overlappingSettings: [...new Set(insufficient.flatMap((scope) => scope.overlappingSettings ?? []))],
   };
@@ -83,7 +80,7 @@ function targetRow({ ruleId, title }: TestCatalogEntry, scope: TestScopeState | 
     isLapsed: scope?.lapsed,
     reason: reasonFor(ruleId, result, scopes, tests),
     ...recordedGaps(scopes),
-    checkedAt: scope?.checkedAt ?? null,
+    checkedAt: scope && !isUnreadTarget(scope) ? scope.checkedAt : null,
     checkId: scope?.checkId ?? null,
     checkLabel: connectorText("providers.github.openTheCheck", { v0: title }),
   };
@@ -99,15 +96,12 @@ const ORGANIZATION_TESTS: ReadonlySet<string> = new Set([
   "github.default-code-security-configuration",
 ]);
 
-/** Read from pull requests by the schedule, not by the settings run. */
-const CHANGE_APPROVAL_TEST = "github.change-approval";
-
 const githubEntries = (entries: readonly TestCatalogEntry[]) => entries.filter((entry) => entry.provider === "github");
 
 /**
- * Every GitHub test the workspace follows, once, over the organization and the selected repositories. The catalogue
+ * Every GitHub test once, over the organization and the selected repositories. The catalogue
  * decides which results count: a pass lapses with age or a disconnect. A selected repository without a result that
- * counts keeps a test from passing here, while the Tests page still ranks a pass above a missing result.
+ * counts keeps a test from passing, here as on the Tests page.
  */
 export function githubTestRows(
   report: SettingsReport | undefined,
@@ -120,16 +114,17 @@ export function githubTestRows(
     ...report.repositories.filter((target) => isSelected(target.targetId)),
     ...(report.organization ? [report.organization] : []),
   ].flatMap((target) => target.tests) : [];
-  return githubEntries(entries).filter((entry) => !testEntryNotNeeded(entry)).map((entry) => {
+  return githubEntries(entries).map((entry) => {
     const { ruleId, title, scopes } = entry;
+    const isUncounted = testEntryNotNeeded(entry);
     const owed = ORGANIZATION_TESTS.has(ruleId) ? undefined : selected;
     // The old result of a repository that was deselected since asks for nothing.
     const relevant = scopes.filter((scope) => !scope.lapsed || !owed || owed.has(scope.targetId));
     const targets = owed ? new Set([...owed, ...relevant.map((scope) => scope.targetId)]).size : Math.max(relevant.length, 1);
     const [only] = relevant;
-    if (only && targets === 1) return { ...targetRow(entry, only, read), facts: [only.targetName] };
-    const summary = summarizeTargets({ ruleId, title }, relevant, targets);
-    return { ...summary, ...recordedGaps(relevant), reason: reasonFor(ruleId, summary.result ?? "not_run", relevant, read) };
+    if (only && targets === 1) return { ...targetRow(entry, only, read), facts: [only.targetName], isUncounted };
+    const summary = summarizeTargets({ ruleId, title }, relevant.map((scope) => isUnreadTarget(scope) ? { ...scope, checkedAt: null } : scope), targets);
+    return { ...summary, isUncounted, ...recordedGaps(relevant), reason: reasonFor(ruleId, summary.result ?? "not_run", relevant, read) };
   });
 }
 
@@ -149,6 +144,6 @@ export function repositoryTestRows(
       const scope = entry.scopes.find((item) => item.targetId === repository.targetId);
       const row = targetRow(entry, scope, read);
       if (!testEntryNotNeeded(entry)) return [row];
-      return scope ? [{ ...row, isUncounted: true, facts: [translate("tests.notCounted")] }] : [];
+      return scope ? [{ ...row, isUncounted: true }] : [];
     });
 }

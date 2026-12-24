@@ -76,7 +76,8 @@ Leave all secret-, credential-, and data-exposing `Read` rows unset:
 
 > **Note on HR leaver checks:** `render-leavers-removed` and `render-members-linked-to-people`
 > read the shared workspace HR roster (`hr_rosters`) recorded by a connected HR connector (such as
-> Rippling). Configure `leaverGraceDays` to judge leaver removal timing.
+> Rippling). Configure `leaverGraceDays` to judge leaver removal timing. A leaver who matches no
+> member stays undecided while a member that is not inactive has no email address.
 
 ## 2. Optional: Organization Audit log API key (Scale / Enterprise)
 

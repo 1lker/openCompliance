@@ -1,6 +1,6 @@
 {
   "searchDocuments": "Belgelerde ara",
-  "searchRequests": "Erişim isteklerinde ara",
+  "searchRequests": "Erişim taleplerinde ara",
   "searchVendors": "Alt işleyenlerde ara",
   "searchFaqs": "Sorularda ara",
   "searchFrameworks": "Çerçevelerde ara",
@@ -28,12 +28,18 @@
   "done": "Tamam",
   "requests": {
     "titles": "Talep edilen belgeler: {{titles}}",
+    "unstamped": "PDF şifreli olduğu için indirilen kopyalarda talep eden kişinin adı yer almaz: {{titles}}",
+    "unstampedOne": "PDF şifreli olduğu için indirilen kopyalarda talep eden kişinin adı yer almaz.",
+    "unstampedAll": "PDF'ler şifreli olduğu için indirilen kopyalarda talep eden kişinin adı yer almaz.",
     "automatic": "<value/> alan adı için otomatik olarak onaylandı",
     "exempt": "<value/> için sözleşme istenmedi",
+    "exemptErased": "Sözleşme istenmedi",
     "accepted": "Sözleşme kabul edildi",
     "pending": "Sözleşme henüz kabul edilmedi",
     "download": "{{name}} tarafından imzalanan sözleşmeyi indir",
+    "downloadRecord": "{{name}} için kabul kaydını indir",
     "signed": "İmzalı sözleşme",
+    "record": "Kabul kaydı",
     "last": ", son indirme tarihi",
     "title": "Erişim talepleri",
     "waiting_one": "{{number}} talep bekliyor",
@@ -52,7 +58,9 @@
     "decline": "Reddet",
     "actions": "{{name}} için işlemler",
     "newLink": "Yeni bağlantı",
-    "revoke": "Erişimi iptal et"
+    "revoke": "Erişimi iptal et",
+    "erase": "İletişim bilgilerini sil",
+    "erased": "İletişim bilgileri silindi"
   },
   "access": {
     "daysError": "Gün sayısı için 1 ile {{max}} arasında bir tam sayı girin.",
@@ -167,13 +175,16 @@
     "actions": "{{question}} sorusu için işlemler",
     "up": "Yukarı taşı",
     "down": "Aşağı taşı",
-    "empty": "Henüz soru yok. Alıcıların en sık sorduğu soruları yanıtlayın, böylece size yazmadan önce yanıtları bulabilirler."
+    "empty": "Henüz soru yok",
+    "emptyHint": "Alıcıların en sık sorduğu soruları yanıtlayın, böylece size yazmadan önce yanıtları bulabilirler."
   },
   "framework": {
     "unset": "Belirtilmedi",
     "none": "Belge yok",
     "noProof": "Dayanak belge yok",
     "proofExpired": "{{date}} sonuna kadar geçerliydi. Ziyaretçiler yalnızca adı görür.",
+    "proofNeeded": "Kaldırdığınız belgenin geçerlilik süresi dolduğu için burada “Uyum beyan edildi” geçerli bir belge gerektirir.",
+    "endedDocument": "{{date}} sonuna kadar geçerliydi",
     "edit": "Çerçeve durumunu düzenle",
     "hint": "Herkese açık Güven Merkezi’nde her çerçevenin yanında gösterilir.",
     "status": "{{name}} durumu",
@@ -188,6 +199,11 @@
     "in_progress": "Devam ediyor"
   },
   "document": {
+    "column": {
+      "access": "Erişim",
+      "published": "Yayımlandı",
+      "downloads": "İndirmeler"
+    },
     "edit": "Yayımlanan belgeyi düzenle",
     "subtitle": "{{title}} · Sürüm {{version}}",
     "title": "Herkese açık başlık",
@@ -208,6 +224,8 @@
     "withdraw": "Belgeyi yayından kaldır",
     "missing": "Bu çalışma alanında böyle bir Güven Merkezi yayını bulunamadı.",
     "file": "Dosya",
+    "requester": "Talep eden kişinin adı",
+    "unstamped": "İndirilen kopyalarda yer almaz. PDF şifreli olduğu için olduğu gibi paylaşılır.",
     "publisher": "Yayımlayan",
     "editor": "Güncelleyen",
     "remover": "Yayından kaldıran",
@@ -261,11 +279,9 @@
     "reload": "Belge seçmek için Kanıtlar bölümündeki belgeleri yeniden yüklemeyi deneyin.",
     "upload": "Güven Merkezi’nde yayımlamadan önce bir kanıt belgesi yükleyin.",
     "searchAgain": "Belge seçmek için Kanıtlar bölümündeki belgelerde tekrar arama yapın.",
-    "choose": "Yayımlamadan önce bir kanıt belgesi seçin.",
     "waitVersions": "Belge sürümlerinin yüklenmesini bekleyin.",
     "reloadVersions": "Yayımlamadan önce belge sürümlerini yeniden yüklemeyi deneyin.",
     "noVersions": "Bu belgenin yayımlanabilecek bir sürümü yüklenmemiş.",
-    "selectVersion": "Yayımlamadan önce bir sürüm seçin.",
     "select": "Bir kanıt belgesi seçin.",
     "versionRequired": "Bir sürüm seçin.",
     "action": "Belge yayımla",
@@ -311,6 +327,11 @@
       "action": "Talep üzerine yayımla",
       "renamed": "“{{documentTitle}}” (Sürüm {{version}}, {{fileName}}) belgesinin sınıflandırması: {{classificationLabel}}. Belge “{{publicTitle}}” adıyla yayımlanacak. Belge Güven Merkezi’nde listelenir, yalnızca talebi onaylanan kişiler indirebilir. Belgeyi daha sonra yayından kaldırabilirsiniz.",
       "disclosure": "“{{documentTitle}}” (Sürüm {{version}}, {{fileName}}) belgesinin sınıflandırması: {{classificationLabel}}. Belge Güven Merkezi’nde listelenir, yalnızca talebi onaylanan kişiler indirebilir. Belgeyi daha sonra yayından kaldırabilirsiniz."
+    },
+    "unstamped": {
+      "confirm": "Bu PDF, talep eden kişinin adı olmadan paylaşılsın mı?",
+      "description": "Bu PDF şifreli olduğu için indirilen kopyalara talep eden kişinin adını içeren satır eklenemiyor. Erişimi onaylanan kişiler dosyayı yüklediğiniz haliyle alır. İndirmeleri erişim talebinde görünmeye devam eder.",
+      "action": "Olduğu gibi paylaş"
     }
   },
   "filter": {
@@ -340,7 +361,7 @@
     "list": "Güven Merkezi belgeleri"
   },
   "ready": {
-    "publish": "Trust Center’ı yayımla",
+    "publish": "Güven Merkezi’ni yayımla",
     "summary": "Başlığın altında bir özet",
     "addSummary": "Özet ekle",
     "document": "Yayımlanmış bir belge",
@@ -378,6 +399,7 @@
     "page": "Herkese açık sayfa kaydedildi",
     "declined": "Talep reddedildi",
     "revoked": "Erişim iptal edildi",
+    "erased": "İletişim bilgileri silindi",
     "access": "Erişim ayarları kaydedildi",
     "contact": "İletişim bilgileri ve bağlantılar kaydedildi",
     "added": "Soru eklendi",
@@ -410,11 +432,13 @@
     "declineAction": "Talebi reddet",
     "revoke": "{{name}} için erişim iptal edilsin mi?",
     "revokeHint": "Bağlantı hemen geçersiz olur. Talep, kabul edilen sözleşme ve indirme kayıtları saklanır.",
+    "erase": "{{name}} için iletişim bilgileri silinsin mi?",
+    "eraseHint": "Ad, e-posta, belirtilen amaç, ekibinizin ret notu ve imzalı sözleşme bu adresten gelen bütün taleplerden kalıcı olarak silinir. Açık erişim sona erer, bekleyen talepler reddedilir. Kurum, belgeler ve hangi sözleşmenin ne zaman kabul edildiği saklanır.",
     "remove": "Bu soru kaldırılsın mı?",
     "removeHint": "“{{question}}” sorusu herkese açık sayfadan kaldırılacak.",
     "removeAction": "Soruyu kaldır",
     "withdraw": "{{title}} yayından kaldırılsın mı?",
-    "withdrawHint": "Anonim ziyaretçilerin bu belgeye erişimi hemen sona erer. Kanıt belgesi Kanıtlar bölümünde kalır.",
+    "withdrawHint": "Tüm ziyaretçilerin bu belgeye erişimi hemen sona erer. Kanıt belgesi Kanıtlar bölümünde kalır.",
     "proofQuestion": "Ziyaretçiler bunun yerine ne görsün?",
     "proofHint": "{{names}}: “Uyum beyan edildi” ifadesinin dayanağı bu belge.",
     "proof_in_progress": "Devam ediyor",
@@ -465,9 +489,10 @@
     "changed": "Bu talep değişti. Güncel liste gösteriliyor.",
     "none": "Talep edilen belgelerin hiçbiri artık yayında değil.",
     "gone": "Bu talep artık mevcut değil.",
+    "held": "Yasal saklama bütün kişi kayıtlarını kapsıyor. Bu bilgileri silmeden önce onu kaldırın.",
     "days": "Gün sayısını kontrol edip tekrar deneyin.",
     "decision": "Karar kaydedilemedi. Tekrar deneyin.",
-    "encrypted": "Bu PDF şifreli olduğu için talep eden kişinin adını içeren satır eklenemiyor. Talep üzerine paylaşmak için şifresiz bir kopya yükleyin.",
+    "encrypted": "Bu PDF şifreli olduğu için talep eden kişinin adını içeren satır eklenemiyor. Yeniden deneyip “Olduğu gibi paylaş” seçeneğini kullanın veya şifresiz bir kopya yükleyin.",
     "unreadable": "Talep eden kişinin adını içeren satırı eklemek için PDF okunamadı. Belgeyi yeniden PDF olarak kaydedin, yeni bir sürüm olarak yükleyip tekrar deneyin.",
     "large": "Talep eden kişinin adını içeren satırı eklemek için bu PDF çok büyük. Talep üzerine paylaşmak için daha küçük bir kopya yükleyin.",
     "disclosure": "Bu özel kanıt belgesini yayımlamadan önce herkese açık hâle getirmeyi onaylayın.",
@@ -591,7 +616,8 @@
     "missingDescription": "Bir açıklama girin.",
     "editItem": "{{title}} öğesini düzenle",
     "actions": "{{title}} için işlemler",
-    "empty": "Henüz taahhüt yok. Verileri nasıl koruduğunuzu birkaç kısa kartla anlatın; ziyaretçiler belge açmadan önce okusun.",
+    "empty": "Henüz taahhüt yok",
+    "emptyHint": "Verileri nasıl koruduğunuzu birkaç kısa kartla anlatın; ziyaretçiler belge açmadan önce okusun.",
     "remove": "Bu taahhüt kaldırılsın mı?",
     "removeHint": "“{{title}}” herkese açık sayfadan kalkar.",
     "removeAction": "Taahhüdü kaldır",

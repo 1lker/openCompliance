@@ -7,7 +7,6 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../../api";
 import { useIsCompact } from "../../ui/breakpoints";
 import { DateText } from "../../ui/DateText";
@@ -77,6 +76,14 @@ export default function PublishedDocumentsSection({
 
   const showAccess = filtered.some((item) => item.access === "on_request");
   const showDownloads = filtered.some((item) => item.downloadCount > 0);
+  // The columns' names, in the order the rows give them; the phone's stacked rows say them in words.
+  const factHeaders = [
+    ...(showAccess ? [{ key: "access", label: t("document.column.access") }] : []),
+    { key: "file", label: t("document.file") },
+    { key: "version", label: t("document.version") },
+    { key: "published", label: t("document.column.published") },
+    ...(showDownloads ? [{ key: "downloads", label: t("document.column.downloads") }] : []),
+  ];
   const documentColumn: TableColumn<TrustCenterDocument> = {
     key: "document",
     header: t("document.name"),
@@ -101,15 +108,15 @@ export default function PublishedDocumentsSection({
           ...(showAccess ? [{
             key: "access",
             size: "short" as const,
-            content: item.access === "on_request" ? t("document.request") : undefined,
+            content: item.access === "on_request" ? t("document.request") : t("document.anyone"),
           }] : []),
           { key: "file", size: "text", content: <bdi>{item.fileName}</bdi> },
-          { key: "version", size: "short", content: t("document.number", { version: formatCount(item.documentVersion) }) },
-          { key: "published", size: "date", content: <>{t("filter.published")} <DateText value={item.publishedAt} /></> },
+          { key: "version", size: "short", content: formatCount(item.documentVersion) },
+          { key: "published", size: "date", content: <DateText value={item.publishedAt} /> },
           ...(showDownloads ? [{
             key: "downloads",
             size: "short" as const,
-            content: item.downloadCount > 0 ? t("totals.downloads", { count: item.downloadCount, number: formatCount(item.downloadCount) }) : undefined,
+            content: formatCount(item.downloadCount),
           }] : []),
         ]}
         meta={(
@@ -119,7 +126,7 @@ export default function PublishedDocumentsSection({
               t("document.number", { version: formatCount(item.documentVersion) }),
               <DateText value={item.publishedAt} />,
             ] : [
-              ...(item.access === "on_request" ? [t("document.request")] : []),
+              ...(showAccess ? [item.access === "on_request" ? t("document.request") : t("document.anyone")] : []),
               <bdi>{item.fileName}</bdi>,
               t("document.number", { version: formatCount(item.documentVersion) }),
               <>{t("filter.published")} <DateText value={item.publishedAt} /></>,
@@ -176,13 +183,8 @@ export default function PublishedDocumentsSection({
               tabs={STATUS_TABS.map((tab) => ({ ...tab, label: t(tab.label), href: trustCenterHref({ q: search.q, status: tab.id }) }))}
               currentId={filter}
               onSelect={(id) => { if (isFilter(id)) onFilterChange(id); }}
-              end={(
-                <Text type="supporting" color="secondary" hasTabularNumbers>
-                  {countText(filter, filtered.length)}
-                </Text>
-              )}
+              end={<FilterBar committedSearch={search.q} count={countText(filter, filtered.length)}>{search.input}</FilterBar>}
             />
-            <FilterBar committedSearch={search.q}>{search.input}</FilterBar>
             {filtered.length === 0 ? (
               <EmptyState
                 isCompact
@@ -198,6 +200,7 @@ export default function PublishedDocumentsSection({
                 data={filtered}
                 idKey="id"
                 columns={[documentColumn]}
+                factHeaders={factHeaders}
                 isOneColumnList
                 recentlySavedRowId={recentlySavedRowId}
                 onRecentlySavedEnd={onRecentlySavedEnd}

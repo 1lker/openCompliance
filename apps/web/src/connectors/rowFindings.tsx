@@ -13,7 +13,7 @@ import { connectorText } from "./connectorText";
 import type { ConnectorTestRow } from "./connectorTestRow";
 
 type Finding = Pick<CheckSummary, "title" | "finding" | "explanation">;
-type Row = Pick<ConnectorTestRow, "checkId" | "result" | "finding" | "status">;
+type Row = Pick<ConnectorTestRow, "checkId" | "result" | "finding">;
 const Findings = createContext<ReadonlyMap<string, Finding> | undefined>(undefined);
 
 /** The check summary endpoint's maximum page size (checks::MAX_PAGE_SIZE). */
@@ -30,7 +30,7 @@ export function useRowFindings(rows: readonly Row[]) {
   const parent = useContext(Findings);
   const { access } = useWorkspaceRoute();
   const ids = parent ? [] : [...new Set(rows.flatMap((row) =>
-    (row.result === "failed" || row.result === "insufficient_evidence") && row.checkId && !row.finding && (!row.status || row.status === "ready")
+    (row.result === "failed" || row.result === "insufficient_evidence") && row.checkId && !row.finding
       ? [row.checkId] : [],
   ))].sort();
   const batches: string[][] = [];

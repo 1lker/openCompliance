@@ -32,7 +32,7 @@ fn items() -> String {
                 COALESCE(receipt.evidence->>'title', fu.check_id) AS title,
                 fu.prompt AS detail,
                 NULL::date AS due_on,
-                (fu.requested_at AT TIME ZONE 'UTC')::date AS waiting_since,
+                fu.requested_at AS waiting_since,
                 NULL::text AS owner_member_id,
                 NULL::boolean AS owner_active,
                 FALSE AS can_move_due_date

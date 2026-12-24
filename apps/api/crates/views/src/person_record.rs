@@ -15,6 +15,7 @@ use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
     access_reviews::{AccessReviewAccountState, AccessReviewSource},
+    control_register::policies::audience::{PolicyDirectoryPerson, load_person},
     errors::{self, database_unavailable},
     people_register::{self, RegisterPerson},
     validation::positive_id,
@@ -58,8 +59,12 @@ pub struct PersonAccount {
     provider: Option<String>,
     /// The login in that system; for workspace members the member's ID.
     account: String,
+    /// The role a pasted list or the workspace gives the account.
     #[schema(required = true)]
     role: Option<String>,
+    /// The roles a connected system gives the account; null when it stated none.
+    #[schema(required = true)]
+    groups: Option<Vec<String>>,
     state: AccessReviewAccountState,
     /// The day the access was removed in the system.
     #[schema(required = true)]
@@ -76,6 +81,9 @@ pub struct PersonAccount {
 pub struct PersonRecord {
     access: Member,
     person: RegisterPerson,
+    /// The person as the directory lists them, with the app membership that marking them as left can
+    /// close and that undoing their departure opens again.
+    directory_person: PolicyDirectoryPerson,
     /// The person's newest checklist as a new hire; null when they have none.
     #[schema(required = true)]
     new_hire_id: Option<String>,
@@ -157,7 +165,7 @@ async fn accounts(
     shared_email: bool,
 ) -> Result<Vec<PersonAccount>, AppError> {
     sqlx::query_as::<_, PersonAccount>(sqlx::AssertSqlSafe(format!(
-        "SELECT review.id::text AS review_id, review.source, review.system_name, account.provider, account.account, account.role,
+        "SELECT review.id::text AS review_id, review.source, review.system_name, account.provider, account.account, account.role, account.groups,
                 CASE WHEN account.decision IS NULL THEN 'to_decide'
                      WHEN account.decision = 'keep' THEN 'kept'
                      WHEN account.decision = 'change' THEN 'changed'
@@ -210,6 +218,7 @@ pub async fn read(
     let shared_email = people_register::shares_email(&mut tx, workspace, id)
         .await?
         .ok_or_else(errors::not_found)?;
+    let directory_person = load_person(&mut tx, workspace, id).await?;
     let policies = policies(&mut tx, workspace, id).await?;
     let trainings = trainings(&mut tx, workspace, id).await?;
     let accounts = accounts(&mut tx, workspace, id, shared_email).await?;
@@ -234,6 +243,7 @@ pub async fn read(
     Ok(Json(PersonRecord {
         access: member,
         person,
+        directory_person,
         new_hire_id,
         policies,
         trainings,

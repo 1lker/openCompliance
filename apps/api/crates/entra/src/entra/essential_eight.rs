@@ -469,15 +469,6 @@ impl EssentialEightSettings {
         self
     }
 
-    pub fn with_no_approved_backup_admins(mut self) -> Self {
-        self.backup_roles = with_normalized(
-            self.backup_roles,
-            &APPROVED_BACKUP_ADMIN_PRINCIPALS,
-            SettingValue::Names { names: Vec::new() },
-        );
-        self
-    }
-
     pub fn with_restore_session_settings(
         mut self,
         workloads: &[&str],
@@ -773,7 +764,23 @@ fn evaluate_backup_roles(
         && snapshot.eligible_via_groups.value.is_ok();
 
     let mut holders: BTreeMap<String, (BTreeSet<&'static str>, bool)> = BTreeMap::new();
+    let mut principal_names: BTreeMap<String, &str> = BTreeMap::new();
     for holding in &holdings {
+        let name = snapshot
+            .users
+            .get(&holding.principal_id)
+            .and_then(|read| {
+                read.value
+                    .as_ref()
+                    .ok()?
+                    .as_ref()?
+                    .user_principal_name
+                    .as_deref()
+            })
+            .or(holding.display_name.as_deref());
+        if let Some(name) = name {
+            principal_names.insert(holding.principal_id.to_ascii_lowercase(), name);
+        }
         let template_id = template_for_role(snapshot, &holding.role_id);
         if let Some(backup_role) = backup_capable_role(&template_id) {
             let entry = holders
@@ -888,7 +895,10 @@ fn evaluate_backup_roles(
         Some(allowlist) => {
             for (principal_id, (role_names, can_modify_or_delete)) in &holders {
                 if !allowlist.contains(principal_id) {
-                    failed.push(principal_id.as_str());
+                    failed.push((
+                        principal_id.as_str(),
+                        principal_names.get(principal_id.as_str()).copied(),
+                    ));
                     let roles_text: Vec<&str> = role_names.iter().copied().collect();
                     let scope = if *can_modify_or_delete {
                         "access and modify/delete"
@@ -1486,7 +1496,7 @@ fn evaluate_device_os(
                 ));
             }
             SupportStatus::Unsupported => {
-                failed.push(device_id.clone());
+                failed.push((device_id.clone(), device.display_name.as_deref()));
                 noncompliant_facts.push(obs(
                     format!("device-noncompliant:{device_id}"),
                     "Unsupported active device OS",
@@ -1629,7 +1639,12 @@ fn evaluate_device_os(
         finished_at,
     );
     if complete {
-        super::rules::name_failures(check, config, "device", failed.iter().map(String::as_str))
+        super::rules::name_failures(
+            check,
+            config,
+            "device",
+            failed.iter().map(|(id, name)| (id.as_str(), *name)),
+        )
     } else {
         check
     }
@@ -1982,7 +1997,7 @@ fn evaluate_device_os_currency(
                 ));
             }
             CurrencyStatus::Outdated => {
-                failed.push(device_id.clone());
+                failed.push((device_id.clone(), device.display_name.as_deref()));
                 noncompliant_facts.push(obs(
                     format!("device-outdated:{device_id}"),
                     "Older active device OS release",
@@ -2125,7 +2140,12 @@ fn evaluate_device_os_currency(
         finished_at,
     );
     if complete {
-        super::rules::name_failures(check, config, "device", failed.iter().map(String::as_str))
+        super::rules::name_failures(
+            check,
+            config,
+            "device",
+            failed.iter().map(|(id, name)| (id.as_str(), *name)),
+        )
     } else {
         check
     }
@@ -2542,7 +2562,7 @@ fn evaluate_backup_policies(
             check,
             config,
             "backup-workload",
-            failed.iter().map(String::as_str),
+            failed.iter().map(|workload| (workload.as_str(), None)),
         )
     } else {
         check
@@ -3006,7 +3026,7 @@ fn evaluate_restore_sessions(
             check,
             config,
             "backup-workload",
-            failed.iter().map(String::as_str),
+            failed.iter().map(|workload| (workload.as_str(), None)),
         )
     } else {
         check

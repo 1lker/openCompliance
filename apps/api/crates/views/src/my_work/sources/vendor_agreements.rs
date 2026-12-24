@@ -20,7 +20,7 @@ fn query(extra: &str) -> String {
     format!(
         "SELECT a.id::text AS id,v.vendor_id::text AS parent_id,a.revision,
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,v.name AS title,
-                a.title AS detail,a.renewal_on AS due_on,NULL::date AS waiting_since,
+                a.title AS detail,a.renewal_on AS due_on,NULL::timestamptz AS waiting_since,
                 v.owner_member_id AS owner_member_id,({active}) AS owner_active,
                 FALSE AS can_move_due_date
          FROM vendor_current v

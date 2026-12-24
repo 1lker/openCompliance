@@ -23,7 +23,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Facts, InlineFacts, PageFailure, Rows, RowSummary } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, ListRow, PageFailure, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -46,6 +46,8 @@ import {
   type TrainingPersonStatus,
 } from "./transport";
 import { STALE_TIME } from "../shared/queryTiming";
+import { useMissingInput } from "../ui/forms/useMissingInput";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 
 type Opened =
   | { kind: "record"; person: TrainingPersonStatus }
@@ -57,7 +59,7 @@ function todayUtc(): ISODateString {
   return new Date().toISOString().slice(0, 10) as ISODateString;
 }
 
-/** What the end of a person's meta line says: when it is due, or when and how it was completed. */
+/** What the end of a person's meta line says: when it is due, with a completion that has lapsed, or when and how it was completed. */
 function personFacts(person: TrainingPersonStatus) {
   const { completion } = person;
   if (person.state === "complete" && completion) {
@@ -75,6 +77,7 @@ function personFacts(person: TrainingPersonStatus) {
   }
   if (person.state === "excluded") return [translate("trainingPeek.excludedFromTheDirectorySCounts")];
   return [person.dueOn ? <Fragment key="due">{translate("trainingPeek.due")} <DateText value={person.dueOn} /></Fragment> : null,
+    completion ? <Fragment key="done">{translate("trainingPeek.completed")} <DateText value={completion.completedOn} /></Fragment> : null,
     <Fragment key="assigned">{translate("trainingPeek.assigned")} <DateText value={person.assignedOn} /></Fragment>];
 }
 
@@ -141,8 +144,8 @@ export default function TrainingPeek({
 
   const fail = (failure: unknown, fallback: string) => {
     if (failure instanceof ControlScopeError || isAuthError(failure)) {
-      setOpened(null);
       onScopeError(failure);
+      closeAfterRefusal(failure, () => setOpened(null));
       return;
     }
     const code = apiErrorCode(failure);
@@ -207,6 +210,11 @@ export default function TrainingPeek({
   const detail = query.data;
   const training = detail?.training;
 
+  const { showMissing, missingStatus } = useMissingInput(opened?.kind !== "record" ? null
+    : !completedOn ? ["day", t("trainingPeek.enterTheDayItWasCompleted")]
+      : reference.trim().length > TRAINING_REFERENCE_MAX
+        ? ["reference", t("trainingPeek.referenceLimit", { value: inlineCount(TRAINING_REFERENCE_MAX) })]
+        : fileProblem ? ["file", fileProblem] : null, opened);
   return (
     <>
       <PeekPanel
@@ -265,23 +273,28 @@ export default function TrainingPeek({
               ) : (
                 <Rows aria-label={t("trainingPeek.assignedPeople")}>
                   {detail.people.map((person) => (
-                    <RowSummary
+                    <ListRow
                       key={person.personId}
                       title={<Text><bdi>{person.displayName}</bdi></Text>}
                       status={<PeopleStatus kind="training" state={person.state} />}
                       meta={<InlineFacts items={personFacts(person)} />}
+                      wrapMeta={person.state !== "complete" && Boolean(person.completion)}
                       menu={person.state === "excluded" ? undefined : (
                         <MoreMenu
                           alignment="end"
                           label={t("trainingPeek.actions", { name: person.displayName })}
-                          items={person.state === "complete" && person.completion
-                            ? [{ label: t("trainingPeek.withdrawCompletion"), onClick: () => { setError(""); setOpened({ kind: "withdraw", person }); } }]
-                            : [{ label: t("trainingPeek.recordCompletion"), onClick: () => {
+                          items={[
+                            ...(person.state === "complete" ? [] : [{ label: t("trainingPeek.recordCompletion"), onClick: () => {
                               setError("");
                               setCompletedOn(todayUtc());
                               setReference("");
                               setOpened({ kind: "record", person });
-                            } }]}
+                            } }]),
+                            // A completion that has lapsed can be a wrong date, so it can be withdrawn too.
+                            ...(person.completion
+                              ? [{ label: t("trainingPeek.withdrawCompletion"), onClick: () => { setError(""); setOpened({ kind: "withdraw", person }); } }]
+                              : []),
+                          ]}
                         />
                       )}
                       keepsMenuSlot
@@ -294,7 +307,7 @@ export default function TrainingPeek({
               <PeekBlock title={t("trainingPeek.activity")}>
                 <Rows aria-label={t("trainingPeek.activity")}>
                   {detail.activity.map((event) => (
-                    <RowSummary
+                    <ListRow
                       key={event.id}
                       title={<Text><bdi>{eventText(event)}</bdi></Text>}
                       meta={<InlineFacts items={[personFact(event.by), <DateText key="at" value={event.occurredAt} withTime />]} />}
@@ -317,15 +330,12 @@ export default function TrainingPeek({
             submitLabel={t("trainingPeek.recordCompletion")}
             isSubmitting={record.isPending}
             isDirty={Boolean(reference.trim() || file)}
-            disabledReason={!completedOn ? t("trainingPeek.enterTheDayItWasCompleted")
-              : reference.trim().length > TRAINING_REFERENCE_MAX
-                ? t("trainingPeek.referenceLimit", { value: inlineCount(TRAINING_REFERENCE_MAX) })
-                : fileProblem ? t("trainingPeek.chooseASmallerFile") : undefined}
+            onMissing={showMissing}
             error={error || undefined}
           >
-            <DateField label={t("trainingPeek.completedOn")} value={completedOn} onChange={setCompletedOn} isDisabled={record.isPending} />
+            <DateField label={t("trainingPeek.completedOn")} status={missingStatus("day")} value={completedOn} onChange={setCompletedOn} isDisabled={record.isPending} />
             <TextInput
-              label={t("trainingPeek.reference")}
+              label={t("trainingPeek.reference")} status={missingStatus("reference")}
               isOptional
               labelTooltip={t("trainingPeek.referenceHint")}
               value={reference}
@@ -334,12 +344,13 @@ export default function TrainingPeek({
             />
             {limits && (
               <FileInput
-                label={t("trainingPeek.proofOptional")}
+                label={t("trainingPeek.proof")}
+                isOptional
                 labelTooltip={t("trainingPeek.proofHint", { size: formatBytes(limits.maxBytes) })}
                 value={file}
                 onChange={(next) => setFile(Array.isArray(next) ? next[0] ?? null : next)}
                 accept={acceptedFiles(limits)}
-                status={fileProblem ? { type: "error", message: fileProblem } : undefined}
+                status={missingStatus("file") ?? (fileProblem ? { type: "error", message: fileProblem } : undefined)}
                 isDisabled={record.isPending}
               />
             )}

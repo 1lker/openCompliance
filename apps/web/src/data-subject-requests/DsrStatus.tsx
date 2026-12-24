@@ -4,7 +4,6 @@ import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/privacy";
 import { DateText } from "../ui/DateText";
 import { LateFact } from "../ui/layout/RowFacts";
-import { DueText, type TimeState } from "../ui/status/DueText";
 import { formOf, StatusMark, type StatusForm } from "../ui/status/StatusMark";
 import type {
   DataSubjectRequestSummary,
@@ -89,30 +88,18 @@ export function DsrQueueStateText({
 }
 
 /**
- * Statutory deadline cell for a data subject request.
- * When `showTimeState` is false (e.g. beside a dedicated Status column), renders the date plainly without
- * duplicating the queue state mark (DESIGN.md 2.4 "One fact, one mark").
+ * Statutory deadline cell for a data subject request: the date alone, because the queue state has its own mark
+ * beside it (DESIGN.md 2.4 "One fact, one mark").
  */
 export function DsrDeadlineText({
   request,
-  showTimeState = false,
 }: {
   request: Pick<
     DataSubjectRequestSummary,
-    "effectiveDueOn" | "queueState" | "extensionApplied" | "extensionMonths" | "clockPaused" | "respondedOn" | "answeredLate"
+    "effectiveDueOn" | "extensionApplied" | "extensionMonths" | "clockPaused"
   >;
-  showTimeState?: boolean;
 }) {
   const { t } = useTranslation("privacy");
-  if (showTimeState) {
-    const timeState: TimeState =
-      request.queueState === "overdue"
-        ? "overdue"
-        : request.queueState === "due_soon"
-          ? "due_soon"
-          : "none";
-    return <DueText date={request.effectiveDueOn} state={timeState} prefix={timeState === "none" ? t("dsr.due") : undefined} />;
-  }
   const modifier = request.clockPaused
     ? t("dsr.paused")
     : request.extensionApplied

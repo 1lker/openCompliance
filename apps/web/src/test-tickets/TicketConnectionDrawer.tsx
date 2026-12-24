@@ -7,6 +7,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
+import { NoEncryptionSecretBanner } from "../connectors/NoEncryptionSecretBanner";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { TICKET_PROVIDER_NAMES, ticketFailure } from "./text";
@@ -74,8 +75,8 @@ export function TicketConnectionDrawer({ access, settings, onSaved, onClose }: {
 
   const choices = found?.targets;
   const target = choices?.find((item) => item.id === targetId);
-  const required = (value: string, label: string) =>
-    (submitted && value.trim() === "" ? { type: "error" as const, message: t("taskSync.enter", { name: label }) } : undefined);
+  const required = (value: string) =>
+    (submitted && value.trim() === "" ? { type: "error" as const, message: t("taskSync.enter") } : undefined);
   const isDirty = token !== "" || provider !== (saved?.provider ?? "linear")
     || (jira && (site !== savedSite || email !== (saved?.accountEmail ?? ""))) || (choices !== undefined && targetId !== saved?.targetId);
   const title = saved ? t("tickets.editConnection") : t("tickets.connect");
@@ -148,14 +149,14 @@ export function TicketConnectionDrawer({ access, settings, onSaved, onClose }: {
       submitLabel={t("tickets.continue")}
       isSubmitting={targets.isPending}
       isDirty={isDirty}
-      error={targets.error ? ticketFailure(targets.error, provider, "save")
-        : settings.canSaveSecrets ? undefined : t("connectors.theServerHasNoEncryptionSecretSo")}
+      error={targets.error ? ticketFailure(targets.error, provider, "save") : undefined}
       onSubmit={() => {
         setSubmitted(true);
         if (complete) find();
       }}
       onClose={onClose}
     >
+      {!settings.canSaveSecrets && <NoEncryptionSecretBanner />}
       <RadioList label={t("tickets.tracker")} value={provider} isDisabled={targets.isPending}
         onChange={(next) => { setProvider(next as TicketProvider); setToken(""); setSubmitted(false); targets.reset(); }}>
         {TICKET_PROVIDERS.map((id) => <RadioListItem key={id} value={id} label={TICKET_PROVIDER_NAMES[id]} />)}
@@ -164,9 +165,9 @@ export function TicketConnectionDrawer({ access, settings, onSaved, onClose }: {
         {jira && (
           <>
             <TextInput label={t("tickets.site")} labelTooltip={t("tickets.siteHint")} value={site} onChange={setSite}
-              autoComplete="off" isDisabled={targets.isPending} status={required(site, t("tickets.site"))} />
+              autoComplete="off" isDisabled={targets.isPending} status={required(site)} />
             <TextInput label={t("tickets.email")} labelTooltip={t("tickets.emailHint")} type="email" value={email} onChange={setEmail}
-              autoComplete="off" isDisabled={targets.isPending} status={required(email, t("tickets.email"))} />
+              autoComplete="off" isDisabled={targets.isPending} status={required(email)} />
           </>
         )}
         <TextInput
@@ -179,7 +180,7 @@ export function TicketConnectionDrawer({ access, settings, onSaved, onClose }: {
           onChange={setToken}
           isOptional={keeps}
           isDisabled={targets.isPending}
-          status={keeps ? undefined : required(token, t(`tickets.token.${provider}`))}
+          status={keeps ? undefined : required(token)}
         />
       </FormSection>
     </FormDrawer>

@@ -207,6 +207,16 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 - **A split keeps the detail in view.** Side by side, a `SplitView` that is the page scrolls its list and its reading pane separately, and the page does not scroll. An `embedded` split (the requirement tree) scrolls its list with the page, and its reading pane is sticky beside it, no taller than what the page shows, scrolling on its own when its content is longer. In both, pass `detailKey`: the reading pane returns to its top when the record changes, so a row picked far down a list is read where it was picked.
 - **Scrollbars.** One style, set once in `ui/ui.css`: thin, no track, in the control-edge colour (`--color-border-emphasized`, 3:1 on the surface in both themes). Where a pointer can hover, a bar shows only while the pointer is over its scroller or the scroller is moving (`data-oc-scrolling`, set by `ui/scrollbars.ts`). No screen and no other stylesheet styles a scrollbar; the sidebar and the tab strips, which hide theirs, are the listed exceptions.
 
+### Enlarged text on a phone
+
+A 360 px phone with text at 200% is 11.25rem wide, because `rem` in a media query follows the reader's text size. `src/ui/large-text.css` holds every rule for it, inside `@media (width < 17rem)`; a 320 px phone at the usual size is 20rem wide, so nothing there changes for anybody else.
+
+- The text grows, the space around it stays: page edges keep 24 px and an icon button its 44 px.
+- What stood side by side goes under each other: a row's state and date under its name, a label over its value, a page's actions under its title.
+- No word is split, cut or covered. A button or a tab takes two lines before its label is shortened. A long identifier may break.
+
+Check it with the browser's own text size (`Page.setFontSizes` in Chromium), not with zoom.
+
 ## Motion
 
 Open Compliance uses one motion language and one corner-radius scale, driven directly from Astryx's documented theme options and CSS tokens. No screen invents durations, easing curves, keyframes, or corner radii.

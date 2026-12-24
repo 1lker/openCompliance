@@ -53,7 +53,7 @@ fn tester_query(member_filter: &str, latest: &str) -> String {
     format!(
         "SELECT finding.id AS id,NULL::text AS parent_id,NULL::int AS revision,NULL::text AS check_id,
                 NULL::text AS evidence_revision_digest,finding.title AS title,finding.scope AS detail,
-                NULL::date AS due_on,NULL::date AS waiting_since,
+                NULL::date AS due_on,NULL::timestamptz AS waiting_since,
                 assignment.member_id AS owner_member_id,
                 TRUE AS owner_active,FALSE AS can_move_due_date
          FROM external_findings finding
@@ -64,9 +64,9 @@ fn tester_query(member_filter: &str, latest: &str) -> String {
     )
 }
 
-/// SQL: the UTC day of the first report that says the finding aliased `finding` needs a fix, after
+/// SQL: when the first report that says the finding aliased `finding` needs a fix was recorded, after
 /// its last verified fix when it had one.
-const NEEDS_FIX_SINCE: &str = "(SELECT (min(report.recorded_at) AT TIME ZONE 'UTC')::date
+const NEEDS_FIX_SINCE: &str = "(SELECT min(report.recorded_at)
      FROM external_finding_reports report
      WHERE (report.workspace_id,report.finding_id)=(finding.workspace_id,finding.id)
        AND report.outcome IN ('finding_confirmed','still_open')

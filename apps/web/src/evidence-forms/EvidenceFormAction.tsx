@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { lazy, Suspense, useState } from "react";
-import { canPinDocumentToControl } from "../evidence-documents/controlPinning";
+import { canPinDocumentToControl } from "../evidence-documents/pinAccess";
 import { useEvidenceFormsAvailable } from "../evidence-documents/uploadRequests";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 

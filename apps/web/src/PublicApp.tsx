@@ -6,8 +6,8 @@ import { PublicPageRoot } from "./routes/PublicPageRoot";
 import { publicTrustCenterRoutes } from "./routes/publicTrustCenterRoutes";
 import { PublicTrustCenterView } from "./routes/screens/PublicTrustCenterScreen";
 import { trustCenterSiteSlug } from "./trust-center/public/embedded";
-import { PublicTrustCenterShell } from "./trust-center/public/PublicTrustCenterShell";
 import { PublicTrustCenterSkeleton } from "./trust-center/public/PublicTrustCenterSkeleton";
+import { PublicTrustCenterFrame } from "./ui/layout";
 
 const PublicTrustCenterAccessView = lazy(() => import("./routes/screens/PublicTrustCenterAccessScreen")
   .then((module) => ({ default: module.PublicTrustCenterAccessView })));
@@ -33,9 +33,9 @@ function TrustCenterSiteRoot({ slug }: { slug: string }) {
   return (
     <PublicPageRoot>
       <Suspense fallback={(
-        <PublicTrustCenterShell>
+        <PublicTrustCenterFrame>
           <PublicTrustCenterSkeleton />
-        </PublicTrustCenterShell>
+        </PublicTrustCenterFrame>
       )}
       >
         {accessToken === null

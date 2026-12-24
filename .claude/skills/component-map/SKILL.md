@@ -23,8 +23,8 @@ component you picked for its rules and its "Use instead / never" column.
 | --- | --- |
 | Inline link / standalone step / row title | `TextLink` / `ActionLink` / row `Link` |
 | Header actions | `PageHeader` `actions` with `PageHeaderMenu` |
-| Result and its actions | `ResultSection` + `ResultActions` on a record, `ResultCard` in a peek ([DESIGN §4.1](../../../docs/design/reference/pages.md#result-cards-and-actions)) |
-| Test summary and run history | `Tile variant="record"` followed by `Region` and `RegisterTable kind="log" frameRows` |
+| Result and its actions | `OutcomePanel` + `ResultActions` on a record, `ResultCard` in a peek ([DESIGN §4.1](../../../docs/design/reference/pages.md#result-cards-and-actions)) |
+| Test summary and run history | Plain paragraphs under their labels, then `Region` with `ProofList` and `ProofRow` |
 | Row actions | `RowHoverActions` (`⋯`) |
 | State of a record | `LifecycleText`, `CheckResultBadge`, `DueText`, `CoverageText`, `ConnectorHealthText`, `DispositionText` |
 | Titled part of a page | `Region` |

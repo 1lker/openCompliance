@@ -1,4 +1,5 @@
 import { Trans, useTranslation } from "react-i18next";
+import { testTitle } from "../i18n/testTitles";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { Text } from "@astryxdesign/core/Text";
 import { useState, type ReactNode } from "react";
@@ -26,6 +27,7 @@ import {
   type WorkGroupKey,
   type WorkItem,
   type WorkKind,
+  opensOwnAction,
 } from "./transport";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { useConnectionReasons } from "../connectors/useConnectionReasons";
@@ -83,7 +85,7 @@ export function rowTitle(item: WorkItem): string {
     return translate(`myWork.scheduled.${item.kind}`);
   }
   if (item.kind === "setup_step") return setupTitle(item);
-  return item.title;
+  return item.checkId ? testTitle(item.title) : item.title;
 }
 
 /** The view a remediation task's record opens in: its check's, its DSR's, its control's (a control review names a revision), its vendor's or a finding's. */
@@ -101,7 +103,7 @@ function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "
  * member cannot open it.
  */
 export function opensTaskInPlace(item: WorkItem, access: WorkspaceAccess): boolean {
-  if (opensFindingAssignment(item, access)) return true;
+  if (opensFindingAssignment(item, access) || opensOwnAction(item, access)) return true;
   if (item.kind !== "remediation_task" || isGroupedRow(item)) return false;
   const opensForFixFlow = Boolean(item.checkId) || !item.parentId || item.revision === null;
   if (opensForFixFlow && (item.primaryAction === "open_check" || item.primaryAction === "verify_fix")) return true;
@@ -272,7 +274,7 @@ function sharedTitles(rows: readonly QueueRow[]): ReadonlySet<string> {
 function homeRowEnd(item: QueueRow, asOf: string, showOwner: boolean): { status?: ReactNode; date?: ReactNode } {
   // A check's or a connection's date is its latest run or health event, so it reads as when it was checked.
   if (item.kind === "failed_check" || item.kind === "insufficient_evidence" || item.kind === "connector_attention") {
-    // The value is a calendar day, so the row counts days ("Today", "2 d ago") and keeps the date as the element's title.
+    // The row counts whole days ("Today", "2 d ago") and keeps the date as the element's title.
     return item.waitingSince ? { status: <UrgencyText><DaysAgo value={item.waitingSince} asOf={asOf} /></UrgencyText> } : {};
   }
   // A state that names a person (no owner) keeps the date its group sorts by, as My work shows it.
@@ -427,7 +429,8 @@ export function WorkRows({
         const step = item.kind === "finding" && findingSteps.has(item.primaryAction)
           ? t(`myWork.step.${item.primaryAction}`) : undefined;
         if (!isHome) {
-          const canComplete = (item.primaryAction === "complete_task" || item.primaryAction === "complete_training")
+          const canComplete = (item.primaryAction === "complete_task" || item.primaryAction === "complete_training"
+            || opensOwnAction(item, access))
             && item.owner?.id === access.memberId && item.ownerActive !== false && !isGroupedRow(item);
           const selectable = selection && isBulkSelectable(item);
           const selected = selection?.selectedKeys.has(item.rowKey) ?? false;

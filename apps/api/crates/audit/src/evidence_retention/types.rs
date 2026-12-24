@@ -12,11 +12,16 @@ pub use open_compliance_core::canonical_json::{
 
 use super::redactions::PROTECTED_CHECK_FIELDS;
 use crate::{
-    AppError, ErrorCode, access::Member, audit_engagement::MAX_SELECTIONS,
-    connector_contract::schedule::POLL_INTERVAL, errors, people::PersonRef,
-    validation::parse_positive_id,
+    AppError, ErrorCode, access::Member, audit_engagement::MAX_SELECTIONS, errors,
+    people::PersonRef, validation::parse_positive_id,
 };
 
+/// Pause between two scheduled retention passes. Periods are counted in whole days, so a pass
+/// every few minutes keeps them, and a pass looks again at every record that something holds.
+pub(crate) const RETENTION_INTERVAL: std::time::Duration = std::time::Duration::from_secs(600);
+/// Records one scheduled transaction deletes. A first run over a long history then commits its
+/// progress as it goes, and a restart does not begin again.
+pub(crate) const SCHEDULED_DELETIONS_PER_RUN: usize = 5000;
 /// Minimum retention period an operator may configure.
 pub const MIN_RETENTION_DAYS: i32 = 1;
 pub use open_compliance_core::limits::PAGE_SIZE;
@@ -48,7 +53,7 @@ pub struct EvidenceRetentionLimits {
     pub max_record_id_len: usize,
     /// Maximum target or retained-legal-basis selections per DSR erasure request (`50`).
     pub max_erasure_selections: usize,
-    /// Shared scheduler polling interval in seconds (`30`).
+    /// Pause between two scheduled retention passes in seconds (`600`).
     pub poll_interval_seconds: u64,
     /// Root check fields that redaction always preserves (`["id", "status", "rule", "checkedAt"]`).
     #[schema(value_type = Vec<String>)]
@@ -64,7 +69,7 @@ impl EvidenceRetentionLimits {
             max_preview_limit: MAX_PREVIEW_LIMIT,
             max_record_id_len: MAX_RECORD_ID_LEN,
             max_erasure_selections: MAX_SELECTIONS,
-            poll_interval_seconds: POLL_INTERVAL.as_secs(),
+            poll_interval_seconds: RETENTION_INTERVAL.as_secs(),
             protected_check_fields: PROTECTED_CHECK_FIELDS,
         }
     }
@@ -98,7 +103,9 @@ pub fn document_limits(contract: &mut utoipa::openapi::OpenApi) {
 ///   `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), vendor contacts (`vendor_contact:<id>`), training completion
 ///   snapshots (`training_snapshot:<provider>`), people-joins import rows
 ///   (`people_joins_screening_import:<id>` and `people_joins_training_import:<id>`), and accounts
-///   in the asset inventory (`account_asset:<asset_id>`). When a
+///   in the asset inventory (`account_asset:<asset_id>`), Okta and Microsoft Entra ID administrator
+///   accounts (`okta_admin:<user_id>` and `entra_admin:<object_id>`), and people without a
+///   membership (`person:<person_id>`); these three are erased on request and never by age. When a
 ///   code-host key would push its plain record ID past `256` characters or begins with `sha256:`,
 ///   the canonical compact form replaces the text key segment with `sha256:<64-lowercase-hex>`.
 /// - `activity_log`: workspace activity events (`<event_id>`).
@@ -376,6 +383,12 @@ pub enum CanonicalLockKey {
     VendorContact(i64),
     /// `PR.14`: `assets` of kind `account` — `(id ASC)`
     AccountAsset(i64),
+    /// `PR.15`: `okta_admin_accounts` — `(user_id COLLATE "C" ASC)`
+    OktaAdmin(String),
+    /// `PR.16`: `entra_admin_accounts` — `(object_id COLLATE "C" ASC)`
+    EntraAdmin(String),
+    /// `PR.17`: `policy_directory_people` of people without a membership — `(id ASC)`
+    Person(i64),
     /// `AL.0`: `access_events` — `(id ASC)`
     ActivityLog(i64),
 }
@@ -416,6 +429,9 @@ pub fn parse_connector_receipt_record_id(record_id: &str) -> Option<ConnectorRec
 /// - `people_joins_training_import:<id>`
 /// - `vendor_contact:<id>`
 /// - `account_asset:<asset_id>`
+/// - `okta_admin:<user_id>`
+/// - `entra_admin:<object_id>`
+/// - `person:<person_id>`
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PeopleRecordRef<'a> {
     Member(&'a str),
@@ -444,6 +460,9 @@ pub enum PeopleRecordRef<'a> {
     PeopleJoinsTrainingImport(i64),
     VendorContact(i64),
     AccountAsset(i64),
+    OktaAdmin(&'a str),
+    EntraAdmin(&'a str),
+    Person(i64),
 }
 
 /// Parses `<document_id>:v<version>` into canonical positive `(document_id, version)`.
@@ -515,6 +534,12 @@ pub fn parse_people_record_id(record_id: &str) -> Option<PeopleRecordRef<'_>> {
         parse_positive_id(id_part).map(PeopleRecordRef::PeopleJoinsTrainingImport)
     } else if let Some(id_part) = record_id.strip_prefix("account_asset:") {
         parse_positive_id(id_part).map(PeopleRecordRef::AccountAsset)
+    } else if let Some(user_id) = record_id.strip_prefix("okta_admin:") {
+        (!user_id.is_empty()).then_some(PeopleRecordRef::OktaAdmin(user_id))
+    } else if let Some(object_id) = record_id.strip_prefix("entra_admin:") {
+        (!object_id.is_empty()).then_some(PeopleRecordRef::EntraAdmin(object_id))
+    } else if let Some(id_part) = record_id.strip_prefix("person:") {
+        parse_positive_id(id_part).map(PeopleRecordRef::Person)
     } else {
         None
     }
@@ -795,8 +820,9 @@ pub struct PlaceLegalHoldRequest {
     /// `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<user_uuid>`,
     /// `gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,
     /// `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,
-    /// `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, and
-    /// `account_asset:<asset_id>` (using `:sha256:<64-hex>` for long code-host keys).
+    /// `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`,
+    /// `account_asset:<asset_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, and
+    /// `person:<person_id>` (using `:sha256:<64-hex>` for long code-host keys).
     #[serde(default)]
     #[schema(min_length = 1, max_length = 256)]
     pub record_id: Option<String>,
@@ -938,6 +964,15 @@ mod tests {
             parse_people_record_id("account_asset:12"),
             Some(PeopleRecordRef::AccountAsset(12))
         );
+        assert_eq!(
+            parse_people_record_id("person:12"),
+            Some(PeopleRecordRef::Person(12))
+        );
+        assert_eq!(parse_people_record_id("person:x"), None);
+        assert_eq!(
+            parse_people_record_id("okta_admin:u1"),
+            Some(PeopleRecordRef::OktaAdmin("u1"))
+        );
         assert_eq!(parse_people_record_id("account_asset:0"), None);
         assert_eq!(parse_people_record_id("account_asset:jane"), None);
 
@@ -1024,6 +1059,10 @@ mod tests {
         let mut keys = vec![
             CanonicalLockKey::ActivityLog(10),
             CanonicalLockKey::ActivityLog(2),
+            CanonicalLockKey::Person(10),
+            CanonicalLockKey::Person(2),
+            CanonicalLockKey::EntraAdmin("e1".to_owned()),
+            CanonicalLockKey::OktaAdmin("o1".to_owned()),
             CanonicalLockKey::AccountAsset(10),
             CanonicalLockKey::AccountAsset(2),
             CanonicalLockKey::VendorContact(10),
@@ -1087,6 +1126,10 @@ mod tests {
                 CanonicalLockKey::VendorContact(10),
                 CanonicalLockKey::AccountAsset(2),
                 CanonicalLockKey::AccountAsset(10),
+                CanonicalLockKey::OktaAdmin("o1".to_owned()),
+                CanonicalLockKey::EntraAdmin("e1".to_owned()),
+                CanonicalLockKey::Person(2),
+                CanonicalLockKey::Person(10),
                 CanonicalLockKey::ActivityLog(2),
                 CanonicalLockKey::ActivityLog(10),
             ]

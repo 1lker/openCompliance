@@ -83,11 +83,11 @@ Only managed Macs (`general.remoteManagement.managed = true`) outside `excluded_
 - **`jamf-pro.filevault-enabled`:**
   - **Pass:** Every in-scope Mac has an inventory report within `max_days_since_inventory_report` and reports `partitionFileVault2State = ENCRYPTED` on its boot volume, with complete inventory coverage (`totalCount` reached).
   - **Fail:** Any in-scope Mac with a fresh inventory report reports `UNENCRYPTED`, `DECRYPTED`, `DECRYPTING`, `DECRYPTING_PAUSED`, or `INELIGIBLE`.
-  - **Insufficient evidence:** `Read Computers` is missing, credentials or token are rejected, a page fails or `totalCount` is not reached, `max_days_since_inventory_report` is unset, no managed Mac is in scope, an inventory report is missing or stale, or any Mac reports `UNKNOWN`, `ENCRYPTING`, `ENCRYPTING_PAUSED`, `OPTIMIZING`, `RESTART_NEEDED`, or no FileVault state (in-progress or unknown states never pass).
+  - **Insufficient evidence:** `Read Computers` is missing, credentials or token are rejected, a page fails or `totalCount` is not reached, `max_days_since_inventory_report` is unset, no managed Mac is in scope, an inventory report is missing, stale or dated in the future, or any Mac reports `UNKNOWN`, `ENCRYPTING`, `ENCRYPTING_PAUSED`, `OPTIMIZING`, `RESTART_NEEDED`, or no FileVault state (in-progress or unknown states never pass).
 - **`jamf-pro.antimalware-installed`:**
   - **Pass:** Every in-scope Mac has a fresh inventory report and lists at least one application from `approved_antimalware_applications` (matched by `name` or `bundleId`), with complete coverage.
   - **Fail:** Any in-scope Mac with a fresh inventory report lists none of the approved applications.
-  - **Insufficient evidence:** Missing `Read Computers`, refused credentials/token, failed page or `totalCount` mismatch, unset `max_days_since_inventory_report` or unset/empty `approved_antimalware_applications`, stale inventory report, missing `APPLICATIONS` section, or zero managed Macs in scope.
+  - **Insufficient evidence:** Missing `Read Computers`, refused credentials/token, failed page or `totalCount` mismatch, unset `max_days_since_inventory_report` or unset/empty `approved_antimalware_applications`, an inventory report that is stale or dated in the future, missing `APPLICATIONS` section, or zero managed Macs in scope.
   - Note: This check verifies application **installation presence** only, not that the agent is running or that signatures are current. When an EDR connector is connected, prefer its sensor coverage check.
 
 ## Offline receipts and replay

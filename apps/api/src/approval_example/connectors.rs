@@ -30,6 +30,9 @@ const SOURCE: &str = "Example data";
 const GITHUB_REPOSITORY: i64 = 700_000_001;
 /// Runs recorded per rule, one a day, the latest today.
 const RUNS: i64 = 3;
+/// Days after which a public example's results are read again. A pass counts for 8 days, so this
+/// leaves the example a few days without a restart before its passes stop counting.
+const RENEW_AFTER_DAYS: i64 = 3;
 
 /// The example's connector results are complete once any connector health is recorded.
 pub(super) async fn seeded(pool: &PgPool) -> Result<bool, sqlx::Error> {
@@ -57,6 +60,12 @@ fn outcome(rule_id: &str, run: i64) -> (Outcome, Coverage) {
             Coverage::complete().and(false, CoverageReason::SourceUnavailable),
         );
     }
+    // The same reason as the connector's health, so its page tells one story.
+    let read_partly = if rule_id.starts_with("kandji") {
+        CoverageReason::MissingPermission
+    } else {
+        CoverageReason::RateLimit
+    };
     let spread = spread(rule_id);
     let latest = run == RUNS - 1;
     if spread.is_multiple_of(11) {
@@ -64,7 +73,7 @@ fn outcome(rule_id: &str, run: i64) -> (Outcome, Coverage) {
     } else if spread % 17 == 3 {
         (
             Outcome::InsufficientEvidence,
-            Coverage::complete().and(true, CoverageReason::RateLimit),
+            Coverage::complete().and(true, read_partly),
         )
     } else if !latest && spread % 5 == 1 {
         (Outcome::Failed, Coverage::complete())
@@ -109,6 +118,21 @@ fn health_of(provider: Provider) -> HealthChange {
 }
 
 fn result(rule: &CatalogRule, run: i64, now: DateTime<Utc>) -> CheckResult {
+    let offset = i64::try_from(spread(rule.rule.id) % 300).unwrap_or(0);
+    let finished_at = now - Duration::days(RUNS - 1 - run) - Duration::minutes(20 + offset);
+    let started_at = finished_at - Duration::seconds(40 + offset % 60);
+    let (evaluated, coverage) = outcome(rule.rule.id, run);
+    recorded(rule, (started_at, finished_at), evaluated, coverage, None)
+}
+
+/// One synthetic run of a rule, with what it found when the example says more than the verdict.
+fn recorded(
+    rule: &CatalogRule,
+    (started_at, finished_at): (DateTime<Utc>, DateTime<Utc>),
+    evaluated: Outcome,
+    coverage: Coverage,
+    found: Option<&str>,
+) -> CheckResult {
     let provider = rule.provider();
     let target_name = example::resources(provider)
         .into_iter()
@@ -123,10 +147,6 @@ fn result(rule: &CatalogRule, run: i64, now: DateTime<Utc>) -> CheckResult {
         },
         name: target_name.clone(),
     };
-    let offset = i64::try_from(spread(rule.rule.id) % 300).unwrap_or(0);
-    let finished_at = now - Duration::days(RUNS - 1 - run) - Duration::minutes(20 + offset);
-    let started_at = finished_at - Duration::seconds(40 + offset % 60);
-    let (evaluated, coverage) = outcome(rule.rule.id, run);
     let version = rule.versions.first();
     let verdict = match evaluated {
         Outcome::Passed => version.map(|version| version.passes_when),
@@ -136,13 +156,13 @@ fn result(rule: &CatalogRule, run: i64, now: DateTime<Utc>) -> CheckResult {
         }
     }
     .unwrap_or(rule.rule.statement);
-    let observations = vec![
+    let mut observations = vec![
         Observation {
             key: "example-scope".to_owned(),
             label: "Read".to_owned(),
             detail: format!(
                 "{} of the example account {target_name}. Synthetic data: no real account was read.",
-                rule.resource_scope
+                rule.resource_scope.trim_end_matches('.')
             ),
             source: SOURCE.to_owned(),
             observed_at: finished_at,
@@ -155,6 +175,15 @@ fn result(rule: &CatalogRule, run: i64, now: DateTime<Utc>) -> CheckResult {
             observed_at: finished_at,
         },
     ];
+    if let Some(found) = found {
+        observations.push(Observation {
+            key: "example-found".to_owned(),
+            label: "Found".to_owned(),
+            detail: found.to_owned(),
+            source: SOURCE.to_owned(),
+            observed_at: finished_at,
+        });
+    }
     let result = CheckResult::new(
         Collection {
             rule: rule.rule,
@@ -200,31 +229,44 @@ fn result(rule: &CatalogRule, run: i64, now: DateTime<Utc>) -> CheckResult {
     result
 }
 
+/// Records one run of a rule and, for a rule about the GitHub organization, the installation that
+/// read it.
+async fn record_run(
+    connection: &mut PgConnection,
+    rule: &CatalogRule,
+    run: i64,
+    now: DateTime<Utc>,
+) -> Result<(), Box<dyn Error>> {
+    let check_id = store::record(connection, WORKSPACE, &result(rule, run, now)).await?;
+    if ORGANIZATION_RULES
+        .iter()
+        .any(|organization| organization.id == rule.rule.id)
+    {
+        sqlx::query(
+            "INSERT INTO github_organization_reads (workspace_id, check_id, installation_id)
+             VALUES ($1, $2, $3::text::numeric) ON CONFLICT DO NOTHING",
+        )
+        .bind(WORKSPACE)
+        .bind(&check_id)
+        .bind(example::GITHUB_INSTALLATION.to_string())
+        .execute(&mut *connection)
+        .await?;
+    }
+    Ok(())
+}
+
 /// Records each connector's health and, for every shipped rule but the scheduled GitHub change
 /// approval, three daily runs. The scheduled rule gets one run of the example's GitHub schedule
 /// that reads the bundled pull requests. Health goes last: it marks the part done.
 pub(super) async fn seed(pool: &PgPool) -> Result<(), Box<dyn Error>> {
     let now = Utc::now();
     let mut connection = pool.acquire().await?;
-    let organization: Vec<&str> = ORGANIZATION_RULES.iter().map(|rule| rule.id).collect();
     for rule in SHIPPED {
         if rule.scheduled() {
             continue;
         }
         for run in 0..RUNS {
-            let check_id =
-                store::record(&mut connection, WORKSPACE, &result(rule, run, now)).await?;
-            if rule.provider() == Provider::Github && organization.contains(&rule.rule.id) {
-                sqlx::query(
-                    "INSERT INTO github_organization_reads (workspace_id, check_id, installation_id)
-                     VALUES ($1, $2, $3::text::numeric) ON CONFLICT DO NOTHING",
-                )
-                .bind(WORKSPACE)
-                .bind(&check_id)
-                .bind(example::GITHUB_INSTALLATION.to_string())
-                .execute(&mut *connection)
-                .await?;
-            }
+            record_run(&mut connection, rule, run, now).await?;
         }
     }
     github_schedule(&mut connection, now).await?;
@@ -233,6 +275,94 @@ pub(super) async fn seed(pool: &PgPool) -> Result<(), Box<dyn Error>> {
         health::record(&mut connection, WORKSPACE, provider, health_of(provider)).await?;
     }
     Ok(())
+}
+
+/// The Google Workspace tests whose newest run fails, with what it found. Both failures have one
+/// cause: a group of accounts outside the 2-Step Verification policy. Neither rule has a failed run
+/// in [`outcome`], so a failed one means these were recorded.
+const GOOGLE_FAILURES: [(&str, &str); 2] = [
+    (
+        "google-workspace.2sv-enforced-policy",
+        "2-Step Verification is not enforced for the organizational unit Contractors.",
+    ),
+    (
+        "google-workspace.all-users-2sv",
+        "1 of 3 active users is not enrolled in 2-Step Verification: ren@example.com, in the \
+         organizational unit Contractors.",
+    ),
+];
+
+/// The Google Workspace failures are complete once the last of them is recorded.
+pub(super) async fn google_failures_seeded(pool: &PgPool) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM connector_check_records record
+             JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+             WHERE record.workspace_id = $1 AND record.rule_id = $2 AND checks.status = 'failed')",
+    )
+    .bind(WORKSPACE)
+    .bind(GOOGLE_FAILURES[GOOGLE_FAILURES.len() - 1].0)
+    .fetch_one(pool)
+    .await
+}
+
+/// Records one more run of each of the [`GOOGLE_FAILURES`], newer than every earlier one.
+pub(super) async fn seed_google_failures(pool: &PgPool) -> Result<(), Box<dyn Error>> {
+    let mut connection = pool.acquire().await?;
+    let finished_at = Utc::now() - Duration::minutes(5);
+    let run = (finished_at - Duration::seconds(45), finished_at);
+    for (rule_id, found) in GOOGLE_FAILURES {
+        let rule = SHIPPED
+            .iter()
+            .find(|rule| rule.rule.id == rule_id)
+            .ok_or_else(|| std::io::Error::other("a Google Workspace test is not shipped"))?;
+        let failed = recorded(
+            rule,
+            run,
+            Outcome::Failed,
+            Coverage::complete(),
+            Some(found),
+        );
+        store::record(&mut connection, WORKSPACE, &failed).await?;
+    }
+    Ok(())
+}
+
+/// Records today's run of every rule [`seed`] records, with the verdict its latest run had, when the
+/// newest of them is over [`RENEW_AFTER_DAYS`] old. The Google Workspace failures go last, so they
+/// stay the newest.
+pub(super) async fn renew(pool: &PgPool) -> Result<(), Box<dyn Error>> {
+    let now = Utc::now();
+    let failures = GOOGLE_FAILURES.map(|(rule_id, _)| rule_id);
+    let renewed: Vec<&CatalogRule> = SHIPPED
+        .iter()
+        .filter(|rule| !rule.scheduled() && !failures.contains(&rule.rule.id))
+        .collect();
+    // Only the runs the example wrote itself count: its imported scan records findings under the
+    // rules they match, with the scan's own date.
+    let rule_ids: Vec<&str> = renewed.iter().map(|rule| rule.rule.id).collect();
+    let mut connection = pool.acquire().await?;
+    let aged: Option<bool> = sqlx::query_scalar(
+        "SELECT max(checks.checked_at) < $3
+         FROM connector_check_records record
+         JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+         WHERE record.workspace_id = $1 AND record.rule_id = ANY($2)
+           AND record.record #>> '{run,collectorVersion}' = $4",
+    )
+    .bind(WORKSPACE)
+    .bind(rule_ids)
+    .bind(now - Duration::days(RENEW_AFTER_DAYS))
+    .bind(COLLECTOR)
+    .fetch_one(&mut *connection)
+    .await?;
+    if aged != Some(true) {
+        return Ok(());
+    }
+    for rule in renewed {
+        record_run(&mut connection, rule, RUNS - 1, now).await?;
+    }
+    drop(connection);
+    seed_google_failures(pool).await
 }
 
 /// The example's one email domain, listed and read once a day like the other connectors, so the

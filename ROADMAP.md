@@ -1,6 +1,6 @@
 # Roadmap
 
-Open Compliance is young: the first release was in December 2026 and versions are still 0.1.x. This page says what we are working on and what comes next. It is a statement of direction, not a promise of dates; the [open issues](https://github.com/1lker/openCompliance/issues) are the detailed list, and [CHANGELOG.md](CHANGELOG.md) says what has shipped.
+Open Compliance is young: the first release was in December 2026 and versions are still 0.x. This page says what we are working on and what comes next. It is a statement of direction, not a promise of dates; the [open issues](https://github.com/1lker/openCompliance/issues) are the detailed list, and [CHANGELOG.md](CHANGELOG.md) says what has shipped.
 
 ## How releases work
 
@@ -8,18 +8,15 @@ A release is cut about once a week from `main`, after a maintainer has read the 
 
 ## Recently shipped
 
-[0.1.4](CHANGELOG.md#014-2026-12-19) (19 December 2026) added sign-in without an identity provider (password with an authenticator code, passkeys, password reset by email, sessions that end after a time without use), rotation of the server encryption secret, 14 more connectors and the ISO 22301 pack. Everything merged since 0.1.4 is under Unreleased in the changelog until the next release. [0.1.3](CHANGELOG.md#013-2026-12-18) (18 December 2026) completed the token API (service accounts, writes to controls, risks, policies, vendors and tasks, frameworks, record-event webhooks, the published OpenAPI document and generated clients), the post-quantum work (cryptography inventory, hybrid key exchange on outbound and inbound TLS, an ML-DSA signature on handoff packages), the platform API for shared installations and the embedded view.
+[0.3.0](CHANGELOG.md#030-2026-12-24) (24 December 2026) is the newest release. It added onboarding checklists for new hires, Linear and Jira tickets for failed tests, trends, vendors' public signals on a schedule, access reviews that a team of two can finish, and security questionnaires that go back in the customer's own Excel, Word or PDF form file. Earlier releases are in the [changelog](CHANGELOG.md).
 
 ## Now
 
 - **What you install matches what you read.** The README, the website and the published image name the same release, and the site's numbers come from one place.
-- **A fuller public demo.** The [live demo](https://compliance.secoa.ai) gets a richer library of example documents ([#1322](https://github.com/1lker/openCompliance/issues/1322)).
 
 ## Next
 
-- **Service accounts in access reviews.** Who answers for each workspace service account, its grants and last use, and a keep, revoke or reassign decision ([#1384](https://github.com/1lker/openCompliance/issues/1384)).
-- **Security questionnaires from real workbooks.** Read every sheet, show what was read and skipped, let you match the columns in any language the app supports, then write the answers back into the original workbook.
-- **Running Open Compliance for several companies.** Per-workspace connector settings ([#1338](https://github.com/1lker/openCompliance/issues/1338)), per-workspace limits and usage counts ([#1339](https://github.com/1lker/openCompliance/issues/1339)) and a recovery export of one workspace ([#1401](https://github.com/1lker/openCompliance/issues/1401)).
+- **Running Open Compliance for several companies.** Per-workspace settings for every connector ([#1338](https://github.com/1lker/openCompliance/issues/1338)) and a recovery export of one workspace ([#1401](https://github.com/1lker/openCompliance/issues/1401)).
 - **More connectors and framework packs**, led by what people ask for. Tell us which one you need in [Discussions](https://github.com/1lker/openCompliance/discussions).
 
 ## Later

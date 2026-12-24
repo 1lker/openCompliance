@@ -17,7 +17,7 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         FailingResource, Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
-        format_when,
+        checked_count, format_when,
         portable::{self, Judge, Judged},
         rebuilt_coverage,
     },
@@ -60,13 +60,13 @@ pub const RULES: [RuleIdentity; 2] = [FILEVAULT_RULE, ANTIMALWARE_RULE];
 pub const FILEVAULT_CATALOG: CatalogRule = CatalogRule {
     rule: FILEVAULT_RULE,
     resource_scope: "Managed computers (`remoteManagement.managed = true`) of one Jamf Pro server, excluding members of the operator's excluded computer groups.",
-    how_to_fix: "Deploy a FileVault configuration profile (Security & Privacy / FileVault payload) with key escrow to every managed Mac and confirm encryption completes. When evidence is insufficient, grant the API role the Read Computers privilege, set the Inventory report age window in this test's Settings section, and run the check again.",
+    how_to_fix: "Deploy a FileVault configuration profile (Security & Privacy / FileVault payload) with key escrow to every managed Mac and confirm encryption completes. Where a device's last contact is dated in the future, check the clocks of the Jamf Pro server and of the server that runs Open Compliance, and let the device report again. When evidence is insufficient, grant the API role the Read Computers privilege, set the Inventory report age window in this test's Settings section, and run the check again.",
     versions: &[RuleVersion {
         version: FILEVAULT_RULE_VERSION,
         checks: "Reads DISK_ENCRYPTION.bootPartitionEncryptionDetails.partitionFileVault2State, GENERAL.remoteManagement.managed, GENERAL.reportDate, and GROUP_MEMBERSHIPS from GET /api/v4/computers-inventory for every computer in the Jamf Pro server. Never reads recovery keys.",
         passes_when: "At least one managed Mac is in scope, every page up to totalCount was read in full, every in-scope computer has an inventory report within the operator's window, and every in-scope computer reports partitionFileVault2State = ENCRYPTED.",
         fails_when: "Any in-scope computer with a recent inventory report reports UNENCRYPTED, DECRYPTED, DECRYPTING, DECRYPTING_PAUSED, or INELIGIBLE.",
-        insufficient_when: "The API client lacks Read Computers, credentials or token were refused, a page failed or totalCount was not reached, the inventory report age window is not set, no managed Mac is in scope, a computer's inventory report is missing or older than the window, or a computer reports UNKNOWN, ENCRYPTING, ENCRYPTING_PAUSED, OPTIMIZING, RESTART_NEEDED, or no FileVault state.",
+        insufficient_when: "The API client lacks Read Computers, credentials or token were refused, a page failed or totalCount was not reached, the inventory report age window is not set, no managed Mac is in scope, a computer's inventory report is missing, older than the window, or dated in the future, or a computer reports UNKNOWN, ENCRYPTING, ENCRYPTING_PAUSED, OPTIMIZING, RESTART_NEEDED, or no FileVault state.",
         ..RuleVersion::BASE
     }],
 };
@@ -74,13 +74,13 @@ pub const FILEVAULT_CATALOG: CatalogRule = CatalogRule {
 pub const ANTIMALWARE_CATALOG: CatalogRule = CatalogRule {
     rule: ANTIMALWARE_RULE,
     resource_scope: "Managed computers (`remoteManagement.managed = true`) of one Jamf Pro server, excluding members of the operator's excluded computer groups.",
-    how_to_fix: "Deploy the organization's approved anti-malware or EDR application to every managed Mac and confirm it appears in Jamf Pro inventory. When evidence is insufficient, grant the API role the Read Computers privilege, set the Inventory report age window and Approved anti-malware applications in this test's Settings section, and run the check again.",
+    how_to_fix: "Deploy the organization's approved anti-malware or EDR application to every managed Mac and confirm it appears in Jamf Pro inventory. Where a device's last contact is dated in the future, check the clocks of the Jamf Pro server and of the server that runs Open Compliance, and let the device report again. When evidence is insufficient, grant the API role the Read Computers privilege, set the Inventory report age window and Approved anti-malware applications in this test's Settings section, and run the check again.",
     versions: &[RuleVersion {
         version: ANTIMALWARE_RULE_VERSION,
         checks: "Reads APPLICATIONS (name, bundleId, version), GENERAL.remoteManagement.managed, GENERAL.reportDate, and GROUP_MEMBERSHIPS from GET /api/v4/computers-inventory for every computer in the Jamf Pro server, checking whether at least one approved application is installed. Verifies presence only; prefer an EDR connector's sensor coverage test when connected.",
         passes_when: "At least one managed Mac is in scope, every page up to totalCount was read in full, every in-scope computer has an inventory report within the operator's window, and every in-scope computer lists at least one approved anti-malware or EDR application by name or bundle identifier.",
         fails_when: "Any in-scope computer with a recent inventory report lists none of the operator's approved anti-malware or EDR applications.",
-        insufficient_when: "The API client lacks Read Computers, credentials or token were refused, a page failed or totalCount was not reached, the inventory report age window or approved anti-malware applications list is unset or empty, no managed Mac is in scope, a computer's inventory report is missing or older than the window, or the APPLICATIONS section is missing.",
+        insufficient_when: "The API client lacks Read Computers, credentials or token were refused, a page failed or totalCount was not reached, the inventory report age window or approved anti-malware applications list is unset or empty, no managed Mac is in scope, a computer's inventory report is missing, older than the window, or dated in the future, or the APPLICATIONS section is missing.",
         ..RuleVersion::BASE
     }],
 };
@@ -471,7 +471,7 @@ pub enum FileVaultStanding {
     UndecidedState,
     /// In scope, recent inventory report, boot partition FileVault state missing or unrecognized.
     StateUnknown,
-    /// In scope, inventory report missing or older than the operator's window.
+    /// In scope, inventory report missing, older than the operator's window or in the future.
     InventoryStale,
     /// Jamf Pro did not report whether the computer is managed.
     ManagementUnknown,
@@ -558,7 +558,7 @@ pub enum AntimalwareStanding {
     Missing,
     /// In scope, recent inventory report, `APPLICATIONS` section absent from the computer record.
     ApplicationsUnknown,
-    /// In scope, inventory report missing or older than the operator's window.
+    /// In scope, inventory report missing, older than the operator's window or in the future.
     InventoryStale,
     /// Jamf Pro did not report whether the computer is managed.
     ManagementUnknown,
@@ -636,6 +636,14 @@ pub(crate) fn latest_by_id(computers: &[Computer]) -> Vec<&Computer> {
     latest.into_values().collect()
 }
 
+/// When a computer last sent its inventory; `None` when Jamf Pro reported no time or one in the
+/// future.
+fn known_report_date(computer: &Computer, observed_at: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    computer
+        .report_date
+        .filter(|reported| !device_roster::is_future_contact(*reported, observed_at))
+}
+
 fn excluded_by_group(computer: &Computer, excluded_group_ids: &[String]) -> bool {
     computer.group_ids.iter().any(|group_id| {
         let trimmed = group_id.trim();
@@ -696,6 +704,15 @@ fn filevault_standing(
         return (
             FileVaultStanding::ManagementUnknown,
             "Undecided: Jamf Pro did not report whether the computer is managed.".to_owned(),
+        );
+    }
+    if computer
+        .report_date
+        .is_some_and(|contact| device_roster::is_future_contact(contact, observed_at))
+    {
+        return (
+            FileVaultStanding::InventoryStale,
+            device_roster::FUTURE_CONTACT_REASON.to_owned(),
         );
     }
     let recent = computer
@@ -800,6 +817,16 @@ fn antimalware_standing(
             "Undecided: Jamf Pro did not report whether the computer is managed.".to_owned(),
         );
     }
+    if computer
+        .report_date
+        .is_some_and(|contact| device_roster::is_future_contact(contact, observed_at))
+    {
+        return (
+            AntimalwareStanding::InventoryStale,
+            None,
+            device_roster::FUTURE_CONTACT_REASON.to_owned(),
+        );
+    }
     let recent = computer
         .report_date
         .is_some_and(|reported| observed_at - reported <= Duration::days(i64::from(days)));
@@ -855,16 +882,6 @@ fn coverage(inputs: &Inputs) -> Coverage {
         coverage = coverage.and(!inputs.computers.is_empty(), coverage_reason(error));
     }
     coverage
-}
-
-fn checked_count<T>(items: &[T], predicate: impl Fn(&T) -> bool) -> Option<u32> {
-    let mut count = 0u32;
-    for item in items {
-        if predicate(item) {
-            count = count.checked_add(1)?;
-        }
-    }
-    Some(count)
 }
 
 pub(crate) fn source_error_reason(error: SourceError) -> String {
@@ -985,7 +1002,7 @@ pub fn assess_filevault(inputs: &Inputs) -> FileVaultAssessment {
         (
             Outcome::InsufficientEvidence,
             format!(
-                "{undecided} of {in_scope} managed Macs in scope are undecided (stale inventory or in-progress/unknown FileVault state)."
+                "{undecided} of {in_scope} managed Macs in scope are undecided (stale or future inventory date, or in-progress/unknown FileVault state)."
             ),
         )
     } else {
@@ -1089,7 +1106,7 @@ pub fn assess_antimalware(inputs: &Inputs) -> AntimalwareAssessment {
         (
             Outcome::InsufficientEvidence,
             format!(
-                "{undecided} of {in_scope} managed Macs in scope are undecided (stale inventory or missing application data)."
+                "{undecided} of {in_scope} managed Macs in scope are undecided (stale or future inventory date, or missing application data)."
             ),
         )
     } else {
@@ -1240,7 +1257,7 @@ impl FileVaultJudged {
                 judged.undecided = judged.undecided.checked_add(1)?;
                 continue;
             }
-            let Some(reported) = computer.report_date else {
+            let Some(reported) = known_report_date(computer, inputs.observed_at) else {
                 judged.undecided = judged.undecided.checked_add(1)?;
                 continue;
             };
@@ -1393,7 +1410,7 @@ impl AntimalwareJudged {
                 continue;
             }
             if computer.managed.is_none()
-                || computer.report_date.is_none()
+                || known_report_date(computer, inputs.observed_at).is_none()
                 || computer.applications.is_none()
             {
                 let entry = by_key.entry(None).or_insert_with(|| AntimalwareBucket {
@@ -1403,7 +1420,7 @@ impl AntimalwareJudged {
                 entry.undecided = entry.undecided.checked_add(1)?;
                 continue;
             }
-            let reported = computer.report_date?;
+            let reported = known_report_date(computer, inputs.observed_at)?;
             let apps = computer.applications.as_deref()?;
             let matched_key = first_matched_approved_key(apps, &approved);
             let entry = by_key
@@ -1672,11 +1689,15 @@ pub fn filevault_result(
     };
     with_failed_computers(
         workspace,
-        fit_check(workspace, listed.len(), keeping),
+        portable::fit_check(workspace, listed.len(), keeping),
         assessment.coverage,
-        listed
-            .iter()
-            .map(|computer| (computer.computer_id.as_str(), computer.outcome)),
+        listed.iter().map(|computer| {
+            let name = computer
+                .name
+                .as_deref()
+                .or(computer.serial_number.as_deref());
+            (computer.computer_id.as_str(), name, computer.outcome)
+        }),
     )
 }
 
@@ -1772,11 +1793,15 @@ pub fn antimalware_result(
     };
     with_failed_computers(
         workspace,
-        fit_check(workspace, listed.len(), keeping),
+        portable::fit_check(workspace, listed.len(), keeping),
         assessment.coverage,
-        listed
-            .iter()
-            .map(|computer| (computer.computer_id.as_str(), computer.outcome)),
+        listed.iter().map(|computer| {
+            let name = computer
+                .name
+                .as_deref()
+                .or(computer.serial_number.as_deref());
+            (computer.computer_id.as_str(), name, computer.outcome)
+        }),
     )
 }
 
@@ -1785,39 +1810,26 @@ fn with_failed_computers<'a>(
     workspace: &str,
     result: CheckResult,
     coverage: CoverageState,
-    computers: impl Iterator<Item = (&'a str, Option<Outcome>)>,
+    computers: impl Iterator<Item = (&'a str, Option<&'a str>, Option<Outcome>)>,
 ) -> CheckResult {
     if coverage != CoverageState::Complete || result.outcome() != ContractOutcome::Failed {
         return result;
     }
     let mut resources = Vec::new();
-    for (id, outcome) in computers {
+    for (id, name, outcome) in computers {
         match outcome {
             Some(Outcome::Passed) => continue,
             Some(Outcome::Failed) if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) => {
-                resources.push(FailingResource::new(format!("computer/{id}"), id));
+                resources.push(FailingResource::named_or_id(
+                    format!("computer/{id}"),
+                    name,
+                    id,
+                ));
             }
             _ => return result,
         }
     }
     portable::without_unfit_resources(workspace, result.with_failing_resources(Some(resources)))
-}
-
-fn fit_check(workspace: &str, count: usize, keeping: impl Fn(usize) -> CheckResult) -> CheckResult {
-    let whole = keeping(count);
-    if count == 0 || portable::fits(workspace, &whole) {
-        return whole;
-    }
-    let (mut fitting, mut over) = (0, count);
-    while over - fitting > 1 {
-        let middle = fitting + (over - fitting) / 2;
-        if portable::fits(workspace, &keeping(middle)) {
-            fitting = middle;
-        } else {
-            over = middle;
-        }
-    }
-    keeping(fitting)
 }
 
 /// The stored receipt of one Jamf Pro run: all observed inputs (no secrets, tokens, or recovery

@@ -20,7 +20,7 @@ export type ChangeOutcome = "successful" | "rolled_back" | "failed";
 
 export type ChangeSource = "manual" | "csv_import" | "automation_api";
 
-/** The register's order; every order but `newest` pages by page number instead of the cursor. */
+/** The register's order. The API also accepts a cursor for `newest`; the register pages every order by number. */
 export type ChangeSort = "needs_action" | "newest" | "title_asc" | "title_desc" | "date_desc" | "date_asc";
 
 export type EmergencyApprovalStatus =
@@ -156,8 +156,7 @@ export interface ChangeListFilters {
   systemId?: string | null;
   source?: ChangeSource | null;
   sort?: ChangeSort;
-  after?: string | null;
-  /** Page number (from 1) of every order but newest. */
+  /** Page number, from 1, in every order. */
   page?: number;
 }
 

@@ -176,6 +176,15 @@
     "processing-specifications": "infrastructure",
     "processing-integrity-checks": "infrastructure",
     "personal-data-disclosure-log": "privacy",
-    "personal-data-accuracy": "privacy"
+    "personal-data-accuracy": "privacy",
+    "program-operation": "program",
+    "program-risks-and-opportunities": "program",
+    "security-objectives": "program",
+    "planned-program-changes": "program",
+    "program-resources": "program",
+    "security-competence": "people_operations",
+    "operational-planning": "program",
+    "security-measurement": "program",
+    "continual-improvement": "program"
   }
 }

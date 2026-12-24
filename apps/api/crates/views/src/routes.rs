@@ -302,6 +302,10 @@ pub fn routes() -> ApiRoutes {
             route_guard::get(Members(READ_TESTS), test_catalog_routes::list),
         )
         .route(
+            "/test-catalog/outcomes",
+            route_guard::get(Members(READ_TESTS), test_catalog_routes::outcomes),
+        )
+        .route(
             "/test-catalog/custom-rules",
             route_guard::get(Members(READ_TESTS), custom_rule_view::catalog),
         )

@@ -285,8 +285,8 @@ async fn reactivating_deactivated_member_closes_departure_immediately_without_mu
     let rejoin_day = f.today_utc().await;
     let rejoin_day_str = rejoin_day.format("%Y-%m-%d").to_string();
 
-    // 2. Re-add erin in workspace_members and simulate past reactivation at -5d.
-    let _erin_cookie = f.participant("erin").await;
+    // 2. Simulate a past reactivation of erin at -5d, then re-add them in workspace_members. The
+    // grant alone would reactivate them today.
     sqlx::query(
         "UPDATE workspace_member_profiles
          SET deactivated_at = NULL,
@@ -299,6 +299,7 @@ async fn reactivating_deactivated_member_closes_departure_immediately_without_mu
     .execute(&f.pool)
     .await
     .unwrap();
+    let _erin_cookie = f.participant("erin").await;
 
     // 3. Immediately (BEFORE sync_people): DB directory rows are active and departures are closed.
     for (pid, label) in [(dave_pid, "dave"), (erin_pid, "erin")] {
@@ -1396,4 +1397,61 @@ async fn sync_people_composes_multiple_active_hr_rosters_skips_conflicts_and_fai
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{answer}");
+
+    // Two accounts of an erased person, gone from the directory: one was given to a new hire, who
+    // keeps it, and the other goes once no legal hold is open.
+    sqlx::query(
+        "WITH erased AS (
+             INSERT INTO policy_directory_people
+                 (workspace_id, display_name, active, left_on, left_at, details_erased_at)
+             VALUES ($1, 'Person', false, now(), now(), now()) RETURNING id),
+         hired AS (
+             INSERT INTO policy_directory_people (workspace_id, external_ref, display_name)
+             VALUES ($1, 'okta:given', 'New hire')),
+         held AS (
+             INSERT INTO evidence_legal_holds
+                 (workspace_id, evidence_class, title, reason, placed_by_member_id, request_id)
+             VALUES ($1, 'people_records', 'Hold', 'Case', 'operator', 'account-hold'))
+         INSERT INTO people_source_accounts
+             (workspace_id, provider, account_id, state, source_status, erased_person_id)
+         SELECT $1, 'okta', account, 'deleted', 'DELETED', erased.id
+         FROM erased, unnest(ARRAY['given', 'own']) AS account",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    for (step, left) in [
+        ("held", ["given", "own"].as_slice()),
+        ("released", &["given"]),
+    ] {
+        if step == "released" {
+            sqlx::query(
+                "UPDATE evidence_legal_holds
+                 SET released_at = now(), released_by_member_id = 'operator', release_reason = 'Closed'
+                 WHERE workspace_id = $1",
+            )
+            .bind(&f.workspace)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+        }
+        let mut connection = f.pool.acquire().await.unwrap();
+        open_compliance_connectors::people_source::remove_erased(
+            &mut connection,
+            &f.workspace,
+            open_compliance_connectors::connector_contract::Provider::Okta,
+        )
+        .await
+        .unwrap();
+        let accounts: Vec<String> = sqlx::query_scalar(
+            "SELECT account_id FROM people_source_accounts
+             WHERE workspace_id = $1 AND account_id IN ('given', 'own') ORDER BY account_id",
+        )
+        .bind(&f.workspace)
+        .fetch_all(&mut *connection)
+        .await
+        .unwrap();
+        assert_eq!(accounts, left, "{step}");
+    }
 }

@@ -35,7 +35,7 @@ pub use super::constants::{
     AUDIT_LOG_QUERIES_URL, AUDIT_LOGS_QUERY_ENTRA, AUDIT_LOGS_QUERY_EXCHANGE,
     AUDIT_LOGS_QUERY_ONEDRIVE, AUDIT_LOGS_QUERY_SHAREPOINT, BACKUP_CONFIGURATION, BACKUP_CONTROL,
     BACKUP_RESTORE, DEFENDER_XDR_LICENCE, DEVICES, ENTRA_ID_P2_LICENCE, IDENTITY_RISK_EVENT_READ,
-    M365_BACKUP_LICENCE, PURVIEW_AUDIT_LICENCE, RISK_DETECTIONS_MAX_TOP, RISK_DETECTIONS_URL,
+    M365_BACKUP_LICENCE, PURVIEW_AUDIT_LICENCE, RISK_DETECTIONS_URL,
     SECURE_SCORE_CONTROL_PROFILES_URL, SECURE_SCORE_LICENCE, SECURE_SCORES_LATEST_URL,
     SECURITY_ALERT_READ, SECURITY_ALERTS_V2_URL, SECURITY_EVENTS_READ, SHAREPOINT_ONLINE_LICENCE,
     SHAREPOINT_SETTINGS_URL, SHAREPOINT_TENANT_SETTINGS,
@@ -57,10 +57,10 @@ pub use super::m365::{
     M365_SHAREPOINT_EXTERNAL_SHARING, M365Settings, results as m365_results,
 };
 pub use super::risk_detections::{
-    CATALOG_RISK_DETECTIONS_TRIAGED, HIGH_RISK_SLA_HOURS, IDENTITY_PROTECTION_CATALOG,
-    IDENTITY_PROTECTION_JUDGES, IDENTITY_PROTECTION_PARAMETER_INPUTS,
-    IDENTITY_PROTECTION_PARAMETERS, IDENTITY_PROTECTION_RULES, IdentityProtectionSettings,
-    LOW_RISK_SLA_HOURS, MEDIUM_RISK_SLA_HOURS, MIN_RISK_LEVEL, RISK_DETECTIONS_TRIAGED,
+    CATALOG_RISK_DETECTIONS_TRIAGED, HIGH_RISK_SLA_HOURS, IDENTITY_PROTECTION_JUDGES,
+    IDENTITY_PROTECTION_PARAMETER_INPUTS, IDENTITY_PROTECTION_PARAMETERS,
+    IDENTITY_PROTECTION_RULES, IdentityProtectionSettings, LOW_RISK_SLA_HOURS,
+    MEDIUM_RISK_SLA_HOURS, MIN_RISK_LEVEL, RISK_DETECTIONS_TRIAGED,
     results as identity_protection_results,
 };
 
@@ -1403,12 +1403,13 @@ fn observations(snapshot: &Snapshot, evidence: &Evidence) -> Vec<Observation> {
 }
 
 /// Attach only a complete set, after fitting observations so names never displace evidence.
-/// Use the same normalized identifiers as the observations, without personal labels.
+/// Each is matched by the same normalized identifier as the observations, and named by what the
+/// tenant calls it when the run read a name.
 pub(super) fn name_failures<'a>(
     check: CheckResult,
     config: &Config,
     kind: &str,
-    ids: impl IntoIterator<Item = &'a str>,
+    failures: impl IntoIterator<Item = (&'a str, Option<&'a str>)>,
 ) -> CheckResult {
     if check.outcome() != Outcome::Failed
         || check.collection().coverage.state() != CoverageState::Complete
@@ -1416,7 +1417,7 @@ pub(super) fn name_failures<'a>(
         return check;
     }
     let mut resources = Vec::new();
-    for id in ids {
+    for (id, name) in failures {
         if resources.len() == FAILING_RESOURCES_MAX
             || id.trim().is_empty()
             || id.chars().any(char::is_control)
@@ -1424,7 +1425,11 @@ pub(super) fn name_failures<'a>(
         {
             return check;
         }
-        resources.push(FailingResource::new(format!("{kind}/{id}"), id));
+        resources.push(FailingResource::named_or_id(
+            format!("{kind}/{id}"),
+            name,
+            id,
+        ));
     }
     portable::without_unfit_resources(
         &config.workspace,
@@ -1485,7 +1490,15 @@ pub fn result_with_roster(
         .accounts
         .iter()
         .filter(|account| account.outcome == AccountOutcome::Failed)
-        .map(|account| account.object_id.as_str());
+        .map(|account| {
+            (
+                account.object_id.as_str(),
+                account
+                    .user_principal_name
+                    .as_deref()
+                    .or(account.display_name.as_deref()),
+            )
+        });
     let check = if complete {
         name_failures(check, config, "user", failed)
     } else {

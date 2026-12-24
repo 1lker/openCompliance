@@ -9,7 +9,7 @@
 //! `0267_audit_requests.sql`.
 
 use axum::{
-    Json,
+    Extension, Json,
     extract::{
         Path, Query, State,
         rejection::{JsonRejection, QueryRejection},
@@ -31,6 +31,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
     checks::reviewer_guard::deny_audit_record_access,
+    config::DueSoonWindow,
     errors::{self, conflict, forbidden, invalid, not_found},
     limits,
     people::{self, NamesPeople, PersonRef, person_sql},
@@ -307,6 +308,10 @@ pub struct AuditRequestDetail {
     answers: Vec<AuditRequestAnswer>,
     /// Oldest first. The audit team sees the shared thread only.
     messages: Vec<AuditRequestMessage>,
+    /// Operators only: whether another member may send an answer the reader prepared, so the
+    /// reader may not send it themselves.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    another_sender: Option<bool>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -408,7 +413,7 @@ pub struct PrepareAuditRequestAnswer {
 pub struct SendAuditRequestAnswer {
     workspace_id: String,
     member_id: String,
-    /// The preparer sends it themselves and says they are the only operator.
+    /// The preparer sends it themselves, as the only member who may answer audit requests.
     #[serde(default)]
     single_operator: bool,
 }
@@ -456,8 +461,18 @@ fn message(value: &str) -> Result<String, AppError> {
     multiline_text(value, limits::TEXT_MAX, ErrorCode::InvalidRequest)
 }
 
+/// Days before its date a request is due soon when neither the workspace nor the server sets a
+/// window.
+const DEFAULT_DUE_SOON_DAYS: i32 = 7;
+
+pub(super) fn due_soon_days(window: Option<Extension<DueSoonWindow>>) -> i32 {
+    window.map_or(DEFAULT_DUE_SOON_DAYS, |Extension(window)| {
+        i32::from(window.days())
+    })
+}
+
 /// Request columns aliased `r`; `$1` is the workspace and `$2` whether the reader is an operator.
-fn request_sql(where_clause: &str) -> String {
+fn request_sql(where_clause: &str, due_soon_days: i32) -> String {
     let owner = person_sql!("r.workspace_id", "r.owner_member_id");
     let requested_by = person_sql!("r.workspace_id", "r.requested_by_member_id");
     let due = |date: &str| {
@@ -465,7 +480,8 @@ fn request_sql(where_clause: &str) -> String {
             "CASE WHEN {date} IS NULL OR r.state NOT IN ('open', 'in_review', 'returned') THEN 'none'
                   WHEN {date} < (statement_timestamp() AT TIME ZONE 'UTC')::date THEN 'overdue'
                   WHEN {date} = (statement_timestamp() AT TIME ZONE 'UTC')::date THEN 'due_today'
-                  WHEN {date} <= (statement_timestamp() AT TIME ZONE 'UTC')::date + 7 THEN 'due_soon'
+                  WHEN {date} <= (statement_timestamp() AT TIME ZONE 'UTC')::date
+                       + {due_soon_days} THEN 'due_soon'
                   ELSE 'none' END"
         )
     };
@@ -510,9 +526,10 @@ async fn request_in_scope(
     member: &Member,
     engagement: &AuditEngagement,
     request_id: &str,
+    due_soon_days: i32,
 ) -> Result<AuditRequest, AppError> {
     let id = positive_id(request_id).map_err(|_| not_found())?;
-    let query = request_sql("r.engagement_id = $3 AND r.id = $4");
+    let query = request_sql("r.engagement_id = $3 AND r.id = $4", due_soon_days);
     let mut request = sqlx::query_as::<_, AuditRequest>(sqlx::AssertSqlSafe(query))
         .bind(&member.workspace_id)
         .bind(member.is_operator())
@@ -716,8 +733,9 @@ pub struct HandoffAuditRequest {
 pub(super) async fn for_handoff(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
+    due_soon_days: i32,
 ) -> Result<Vec<HandoffAuditRequest>, AppError> {
-    let query = request_sql("r.engagement_id = $3 ORDER BY r.number");
+    let query = request_sql("r.engagement_id = $3 ORDER BY r.number", due_soon_days);
     let mut requests = sqlx::query_as::<_, AuditRequest>(sqlx::AssertSqlSafe(query))
         .bind(&engagement.workspace_id)
         .bind(false)
@@ -746,17 +764,43 @@ async fn load_detail(
     member: Member,
     engagement: &AuditEngagement,
     request_id: &str,
+    due_soon_days: i32,
 ) -> Result<AuditRequestDetail, AppError> {
-    let request = request_in_scope(connection, &member, engagement, request_id).await?;
+    let request =
+        request_in_scope(connection, &member, engagement, request_id, due_soon_days).await?;
     let id = positive_id(&request.id)?;
     let answers = answers(connection, &member, id).await?;
     let messages = messages(connection, &member, id).await?;
+    let another_sender = if member.is_operator() {
+        Some(has_another_sender(connection, &member).await?)
+    } else {
+        None
+    };
     Ok(AuditRequestDetail {
         access: member,
         request,
         answers,
         messages,
+        another_sender,
     })
+}
+
+/// Whether anybody but `member` may answer audit requests now. A member who was invited and never signed in cannot yet.
+async fn has_another_sender(
+    connection: &mut PgConnection,
+    member: &Member,
+) -> Result<bool, AppError> {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS (SELECT 1 FROM workspace_members member
+                        WHERE member.workspace_id = $1 AND member.member_id <> $2 AND {} AND {})",
+        MANAGE_PROGRAM.member_sql("member"),
+        super::team::has_signed_in_sql!("member")
+    )))
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)
 }
 
 async fn require_room(
@@ -831,11 +875,13 @@ pub(super) async fn open_for_samples(
 pub async fn list(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
 ) -> Result<Json<EngagementAuditRequests>, AppError> {
+    let due_soon_days = due_soon_days(window);
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
-    let query = request_sql("r.engagement_id = $3 ORDER BY r.number");
+    let query = request_sql("r.engagement_id = $3 ORDER BY r.number", due_soon_days);
     let mut requests = sqlx::query_as::<_, AuditRequest>(sqlx::AssertSqlSafe(query))
         .bind(&member.workspace_id)
         .bind(member.is_operator())
@@ -872,10 +918,15 @@ async fn require_date_to_come(
     Ok(())
 }
 
+/// The same request, or the same message right after itself, from the same person within this many
+/// seconds is one sent twice.
+const RESEND_SECONDS: f64 = 120.0;
+
 #[utoipa::path(
     post, path = "/api/audit-engagements/{id}/requests", operation_id = "createAuditEngagementRequest",
     params(("id" = String, Path, description = "Audit engagement ID")), request_body = NewAuditRequest,
     responses(
+        (status = 200, description = "The same request sent again within two minutes: the first is returned and nothing is recorded", body = AuditRequestDetail),
         (status = 201, description = "Request recorded", body = AuditRequestDetail),
         (status = 400, description = "Invalid title, detail, control, sample or date", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
@@ -887,9 +938,11 @@ async fn require_date_to_come(
 pub async fn create(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<NewAuditRequest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<AuditRequestDetail>), AppError> {
+    let due_soon_days = due_soon_days(window);
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     actor(&input.workspace_id, &input.member_id, &member)?;
@@ -941,6 +994,44 @@ pub async fn create(
             return Err(not_found());
         }
     }
+    // The engagement row is locked, so a repeat of a send whose answer got lost finds the first one.
+    let repeated: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM audit_engagement_requests
+         WHERE workspace_id = $1 AND engagement_id = $2
+           AND requested_by_member_id = $3 AND title = $4 AND detail = $5
+           AND control_id IS NOT DISTINCT FROM $6
+           AND population_id IS NOT DISTINCT FROM $7
+           AND sample_ordinal IS NOT DISTINCT FROM $8
+           AND auditor_due_on IS NOT DISTINCT FROM $9
+           AND import_key IS NULL AND state <> 'withdrawn'
+           AND requested_at > statement_timestamp() - make_interval(secs => $10)
+         ORDER BY number DESC LIMIT 1",
+    )
+    .bind(&member.workspace_id)
+    .bind(&engagement.id)
+    .bind(&member.member_id)
+    .bind(&title)
+    .bind(&request_detail)
+    .bind(control_id)
+    .bind(sample.map(|(population, _)| population))
+    .bind(sample.map(|(_, ordinal)| ordinal))
+    .bind(input.auditor_due_on)
+    .bind(RESEND_SECONDS)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if let Some(first) = repeated {
+        let detail = load_detail(
+            &mut tx,
+            member,
+            &engagement,
+            &first.to_string(),
+            due_soon_days,
+        )
+        .await?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok((StatusCode::OK, Json(detail)));
+    }
     let last = require_room(&mut tx, &member, &engagement, 1).await?;
     let (request_id, sent_as): (i64, String) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO audit_engagement_requests AS request
@@ -983,7 +1074,7 @@ pub async fn create(
         },
     )
     .await?;
-    let detail = load_detail(&mut tx, member, &engagement, &request_key).await?;
+    let detail = load_detail(&mut tx, member, &engagement, &request_key, due_soon_days).await?;
     super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((StatusCode::CREATED, Json(detail)))
@@ -1098,11 +1189,13 @@ pub async fn import(
 pub async fn read(
     State(state): State<AppState>,
     Path((id, request_id)): Path<(String, String)>,
+    window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
 ) -> Result<Json<AuditRequestDetail>, AppError> {
+    let due_soon_days = due_soon_days(window);
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
-    let detail = load_detail(&mut tx, member, &engagement, &request_id).await?;
+    let detail = load_detail(&mut tx, member, &engagement, &request_id, due_soon_days).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
 }
@@ -1123,9 +1216,11 @@ pub async fn read(
 pub async fn assign(
     State(state): State<AppState>,
     Path((id, request_id)): Path<(String, String)>,
+    window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<AssignAuditRequest>, JsonRejection>,
 ) -> Result<Json<AuditRequestDetail>, AppError> {
+    let due_soon_days = due_soon_days(window);
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     actor(&input.workspace_id, &input.member_id, &member)?;
@@ -1166,13 +1261,10 @@ pub async fn assign(
         locked.owner_answers = true;
         notices::assigned(&mut tx, &member, &locked.about(&engagement)).await?;
     }
-    let detail = load_detail(&mut tx, member, &engagement, &request_key).await?;
+    let detail = load_detail(&mut tx, member, &engagement, &request_key, due_soon_days).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
 }
-
-/// The same text from the same person right after itself, within this many seconds, is one message sent twice.
-const MESSAGE_RESEND_SECONDS: f64 = 120.0;
 
 #[utoipa::path(
     post, path = "/api/audit-engagements/{id}/requests/{request_id}/messages", operation_id = "postAuditEngagementRequestMessage",
@@ -1191,9 +1283,11 @@ const MESSAGE_RESEND_SECONDS: f64 = 120.0;
 pub async fn post_message(
     State(state): State<AppState>,
     Path((id, request_id)): Path<(String, String)>,
+    window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<PostAuditRequestMessage>, JsonRejection>,
 ) -> Result<(StatusCode, Json<AuditRequestDetail>), AppError> {
+    let due_soon_days = due_soon_days(window);
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     actor(&input.workspace_id, &input.member_id, &member)?;
@@ -1223,12 +1317,19 @@ pub async fn post_message(
     .bind(thread)
     .bind(&member.member_id)
     .bind(&body)
-    .bind(MESSAGE_RESEND_SECONDS)
+    .bind(RESEND_SECONDS)
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
     if repeated {
-        let detail = load_detail(&mut tx, member, &engagement, &request.to_string()).await?;
+        let detail = load_detail(
+            &mut tx,
+            member,
+            &engagement,
+            &request.to_string(),
+            due_soon_days,
+        )
+        .await?;
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((StatusCode::OK, Json(detail)));
     }
@@ -1263,7 +1364,7 @@ pub async fn post_message(
         input.thread == AuditRequestThread::Internal,
     )
     .await?;
-    let detail = load_detail(&mut tx, member, &engagement, &request_key).await?;
+    let detail = load_detail(&mut tx, member, &engagement, &request_key, due_soon_days).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((StatusCode::CREATED, Json(detail)))
 }
@@ -1284,9 +1385,11 @@ pub async fn post_message(
 pub async fn prepare_answer(
     State(state): State<AppState>,
     Path((id, request_id)): Path<(String, String)>,
+    window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<PrepareAuditRequestAnswer>, JsonRejection>,
 ) -> Result<(StatusCode, Json<AuditRequestDetail>), AppError> {
+    let due_soon_days = due_soon_days(window);
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     actor(&input.workspace_id, &input.member_id, &member)?;
@@ -1357,7 +1460,7 @@ pub async fn prepare_answer(
         AuditTarget::Request(&id, &request_key),
     )
     .await?;
-    let detail = load_detail(&mut tx, member, &engagement, &request_key).await?;
+    let detail = load_detail(&mut tx, member, &engagement, &request_key, due_soon_days).await?;
     super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((StatusCode::CREATED, Json(detail)))
@@ -1397,7 +1500,7 @@ async fn waiting_answer(
         (status = 200, description = "Answer sent to the audit team", body = AuditRequestDetail),
         (status = 400, description = "singleOperator set by someone other than the preparer", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Actor binding refused, or the preparer sending without saying they are the only operator", body = ApiError),
+        (status = 403, description = "Actor binding refused, or the preparer sending without saying they are the only operator, or while another member may send it", body = ApiError),
         (status = 404, description = "Engagement, request or answer unavailable in this scope", body = ApiError),
         (status = 409, description = "The engagement or request is closed, or the answer was sent or discarded", body = ApiError)
     )
@@ -1405,9 +1508,11 @@ async fn waiting_answer(
 pub async fn send_answer(
     State(state): State<AppState>,
     Path((id, request_id, answer_id)): Path<(String, String, String)>,
+    window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<SendAuditRequestAnswer>, JsonRejection>,
 ) -> Result<Json<AuditRequestDetail>, AppError> {
+    let due_soon_days = due_soon_days(window);
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     actor(&input.workspace_id, &input.member_id, &member)?;
@@ -1422,6 +1527,9 @@ pub async fn send_answer(
     match (preparer == member.member_id, input.single_operator) {
         (true, false) => return Err(forbidden(ErrorCode::AnswerSenderIsPreparer)),
         (false, true) => return Err(invalid()),
+        (true, true) if has_another_sender(&mut tx, &member).await? => {
+            return Err(forbidden(ErrorCode::AnswerSenderIsPreparer));
+        }
         _ => {}
     }
     sqlx::query(
@@ -1446,7 +1554,7 @@ pub async fn send_answer(
     )
     .await?;
     notices::answered(&mut tx, &member, &locked.about(&engagement), answer).await?;
-    let detail = load_detail(&mut tx, member, &engagement, &request_key).await?;
+    let detail = load_detail(&mut tx, member, &engagement, &request_key, due_soon_days).await?;
     super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
@@ -1467,9 +1575,11 @@ pub async fn send_answer(
 pub async fn discard_answer(
     State(state): State<AppState>,
     Path((id, request_id, answer_id)): Path<(String, String, String)>,
+    window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<AuditRequestActor>, JsonRejection>,
 ) -> Result<Json<AuditRequestDetail>, AppError> {
+    let due_soon_days = due_soon_days(window);
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     actor(&input.workspace_id, &input.member_id, &member)?;
@@ -1505,7 +1615,7 @@ pub async fn discard_answer(
         set_state(&mut tx, &member, request, state).await?;
     }
     let request_key = request.to_string();
-    let detail = load_detail(&mut tx, member, &engagement, &request_key).await?;
+    let detail = load_detail(&mut tx, member, &engagement, &request_key, due_soon_days).await?;
     super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
@@ -1527,9 +1637,11 @@ pub async fn discard_answer(
 pub async fn decide_answer(
     State(state): State<AppState>,
     Path((id, request_id, answer_id)): Path<(String, String, String)>,
+    window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<DecideAuditRequestAnswer>, JsonRejection>,
 ) -> Result<Json<AuditRequestDetail>, AppError> {
+    let due_soon_days = due_soon_days(window);
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     actor(&input.workspace_id, &input.member_id, &member)?;
@@ -1591,7 +1703,7 @@ pub async fn decide_answer(
     if input.decision == AuditAnswerDecision::Returned {
         notices::returned(&mut tx, &member, &locked.about(&engagement), answer).await?;
     }
-    let detail = load_detail(&mut tx, member, &engagement, &request_key).await?;
+    let detail = load_detail(&mut tx, member, &engagement, &request_key, due_soon_days).await?;
     super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
@@ -1612,9 +1724,11 @@ pub async fn decide_answer(
 pub async fn withdraw(
     State(state): State<AppState>,
     Path((id, request_id)): Path<(String, String)>,
+    window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<AuditRequestActor>, JsonRejection>,
 ) -> Result<Json<AuditRequestDetail>, AppError> {
+    let due_soon_days = due_soon_days(window);
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     actor(&input.workspace_id, &input.member_id, &member)?;
@@ -1644,7 +1758,7 @@ pub async fn withdraw(
         AuditTarget::Request(&id, &request_key),
     )
     .await?;
-    let detail = load_detail(&mut tx, member, &engagement, &request_key).await?;
+    let detail = load_detail(&mut tx, member, &engagement, &request_key, due_soon_days).await?;
     super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))

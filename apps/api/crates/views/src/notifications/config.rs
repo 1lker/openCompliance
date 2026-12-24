@@ -259,19 +259,3 @@ pub fn configure_with(
     let config = configure_runtime_with(lookup, public_origin, due_soon_days)?;
     Ok(config.has_channel().then(|| Arc::new(config)))
 }
-
-/// Every setting this module reads, for the documentation check.
-#[cfg(any(test, feature = "test-support"))]
-pub const SETTINGS: [&str; 11] = [
-    SMTP_HOST,
-    SMTP_PORT,
-    SMTP_SECURITY,
-    SMTP_FROM,
-    SMTP_USERNAME,
-    SMTP_PASSWORD_FILE,
-    WEBHOOK_URL,
-    WEBHOOK_SECRET_FILE,
-    DIGEST_HOUR,
-    MAX_ATTEMPTS,
-    RETRY_SECONDS,
-];

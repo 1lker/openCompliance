@@ -7,6 +7,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
+import { notConfirmedMessage, useLostAnswers } from "../data/useLostAnswers";
 import { ApiError, apiErrorCode } from "../shared/apiError";
 import { isValidText, trimProgramText } from "../shared/decoders";
 import { BULK_SELECTION_MAX, TEXT_MAX } from "../shared/limits";
@@ -26,7 +27,7 @@ const ROLE_LABELS: Record<AssignableRole, string> = {
   get participant() { return translate("aParticipant"); },
 };
 
-function bulkFailureMessage(failure: unknown): string {
+function bulkFailureMessage(failure: unknown, unconfirmed: boolean): string {
   const code = apiErrorCode(failure);
   if (failure instanceof ApiError && failure.status === 404) {
     return translate("oneOfTheSelectedControlsOrTheChosen");
@@ -43,6 +44,7 @@ function bulkFailureMessage(failure: unknown): string {
   if (failure instanceof ApiError && failure.status === 400) {
     return translate("selectUpTo1ControlsAndCompleteEvery", { value: formatCount(BULK_SELECTION_MAX) });
   }
+  if (unconfirmed) return notConfirmedMessage();
   return translate("couldNotSendTheEvidenceRequestsNothingWas");
 }
 
@@ -55,6 +57,7 @@ export default function BulkRequestEvidenceDrawer({
   selectedIds,
   onClose,
   onSuccess,
+  onUnconfirmed,
   onAccessChange,
   returnFocusFallbackRef,
 }: {
@@ -62,6 +65,8 @@ export default function BulkRequestEvidenceDrawer({
   selectedIds: readonly string[];
   onClose: () => void;
   onSuccess: (created: EvidenceRequest[]) => void;
+  /** The drawer closes although requests may have been created: the register reads its controls again. */
+  onUnconfirmed: () => void;
   onAccessChange: (error?: ApiError) => void;
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
 }) {
@@ -79,6 +84,8 @@ export default function BulkRequestEvidenceDrawer({
   const { getRequestId, rotateRequestId } = useStableRequestId(
     JSON.stringify([selectedIds, assigneeMemberId, trimProgramText(prompt), dueOn ?? ""]),
   );
+
+  const { noteFailure, hasLost } = useLostAnswers();
 
   useEffect(() => () => mutation.current?.abort(), []);
 
@@ -113,11 +120,12 @@ export default function BulkRequestEvidenceDrawer({
     const controller = new AbortController();
     mutation.current = controller;
     setBusy(true);
+    const requestId = getRequestId("ctrl-ev-req");
     void bulkCreateEvidenceRequests(
       access,
       selectedIds,
       { assigneeMemberId, prompt: trimmedPrompt, dueOn },
-      getRequestId("ctrl-ev-req"),
+      requestId,
       withRequestTimeout(controller.signal),
     ).then(
       (created) => {
@@ -136,7 +144,7 @@ export default function BulkRequestEvidenceDrawer({
           return;
         }
         if (apiErrorCode(failure) === "request_id_reused") rotateRequestId();
-        setError(bulkFailureMessage(failure));
+        setError(bulkFailureMessage(failure, noteFailure(failure, requestId)));
       },
     ).finally(() => {
       if (mutation.current === controller) mutation.current = null;
@@ -152,7 +160,11 @@ export default function BulkRequestEvidenceDrawer({
       title={t("requestEvidence")}
       subtitle={countLabel}
       size="wide"
-      onClose={() => { if (!mutation.current) onClose(); }}
+      onClose={() => {
+        if (mutation.current) return;
+        if (hasLost()) onUnconfirmed();
+        onClose();
+      }}
       onSubmit={submit}
       submitLabel={t("send1Requests", { count, value: formatCount(count) })}
       isSubmitting={busy}

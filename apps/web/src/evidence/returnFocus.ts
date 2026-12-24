@@ -1,5 +1,5 @@
 /**
- * The check a narrow screen's way back leaves, so the list that replaces it gives focus back to that check's row.
+ * The row a check's way back leaves (its check ID, or the shared item's key), so the list gives focus back to it.
  * Kept outside React: the list may mount again after the navigation back.
  */
 let pendingCheckId: string | undefined;

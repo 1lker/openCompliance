@@ -250,10 +250,6 @@ impl FakeBitbucket {
         self.inner.lock().unwrap().refuse_token = true;
     }
 
-    pub fn revoke_scope(&self, scope: &str) {
-        self.inner.lock().unwrap().granted_scopes.remove(scope);
-    }
-
     pub fn hits(&self, path_and_query: &str) -> usize {
         self.inner
             .lock()

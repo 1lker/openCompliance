@@ -63,6 +63,7 @@ pub async fn get_settings(
     Ok(Json(ProwlerImportSettingsResponse {
         access: member,
         settings,
+        document_storage_available: state.evidence_store.is_some(),
         supported_version_range: versions::SUPPORTED_VERSION_RANGE,
         supported_releases: supported_releases_view(),
     }))
@@ -95,6 +96,7 @@ pub async fn update_settings(
     Ok(Json(ProwlerImportSettingsResponse {
         access: member,
         settings,
+        document_storage_available: state.evidence_store.is_some(),
         supported_version_range: versions::SUPPORTED_VERSION_RANGE,
         supported_releases: supported_releases_view(),
     }))

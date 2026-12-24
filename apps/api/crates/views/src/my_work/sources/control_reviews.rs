@@ -39,7 +39,7 @@ fn query(owner_filter: &str) -> String {
              SELECT control.id::text AS id,NULL::text AS parent_id,control.revision AS revision,
                     NULL::text AS check_id,NULL::text AS evidence_revision_digest,
                     control.definition->>'title' AS title,NULL::text AS detail,
-                    {due_on} AS due_on,NULL::date AS waiting_since,
+                    {due_on} AS due_on,NULL::timestamptz AS waiting_since,
                     control.definition->>'ownerMemberId' AS owner_member_id,
                     {owner_active} AS owner_active,
                     {movable} AS can_move_due_date

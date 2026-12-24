@@ -202,6 +202,9 @@ pub(crate) struct TrustCenterDocument {
     valid_until: Option<NaiveDate>,
     /// `validUntil` has passed, in UTC.
     expired: bool,
+    /// Whether it is shared on request as stored: it is an encrypted PDF, so its downloads do not
+    /// name their requester, and an operator accepted that.
+    unstamped: bool,
     /// Downloads recorded since publication, anonymous and through access requests.
     download_count: i64,
     status: TrustCenterDocumentStatus,
@@ -393,6 +396,10 @@ pub struct PublishTrustCenterDocument {
     /// The last day the document is valid, such as the end of a certificate; omitted for no end.
     #[serde(default)]
     valid_until: Option<NaiveDate>,
+    /// Accepts that a PDF shared on request is downloaded as stored, without the line that names
+    /// its requester, when it is encrypted and cannot carry one. Any other PDF is still stamped.
+    #[serde(default)]
+    allow_unstamped: bool,
 }
 
 /// Response after publishing or withdrawing a Trust Center document.
@@ -432,6 +439,10 @@ pub struct UpdateTrustCenterDocument {
     #[serde(default, deserialize_with = "deserialize_optional_nullable")]
     #[schema(value_type = Option<NaiveDate>)]
     valid_until: Option<Option<NaiveDate>>,
+    /// Accepts that a PDF this update shares on request is downloaded as stored, without the line
+    /// that names its requester, when it is encrypted and cannot carry one.
+    #[serde(default)]
+    allow_unstamped: bool,
     /// The publication's `updatedAt` as the editor read it, or its `publishedAt` when it had none.
     /// An update of a publication that changed since is refused with `revision_changed`. Required
     /// with a non-public disclosure acknowledgement, which confirms what the editor read.
@@ -583,6 +594,7 @@ struct StoredDocument {
     access: TrustCenterDocumentAccess,
     valid_until: Option<NaiveDate>,
     expired: bool,
+    unstamped: bool,
     download_count: i64,
     published_at: DateTime<Utc>,
     #[sqlx(json)]
@@ -616,6 +628,7 @@ impl From<StoredDocument> for TrustCenterDocument {
             access: row.access,
             valid_until: row.valid_until,
             expired: row.expired,
+            unstamped: row.unstamped,
             download_count: row.download_count,
             status,
             published_at: row.published_at,
@@ -851,6 +864,7 @@ fn document_select_sql() -> String {
                 '{DIGEST_PREFIX}' || t.content_digest AS digest,
                 t.public_title, t.public_summary, t.access, t.valid_until,
                 {expired} AS expired,
+                t.unstamped_confirmed_by_member_id IS NOT NULL AS unstamped,
                 (SELECT coalesce(sum(dl.downloads), 0) FROM trust_center_document_downloads dl
                  WHERE (dl.workspace_id, dl.trust_center_document_id) = (t.workspace_id, t.id))
                     AS download_count,
@@ -1133,7 +1147,7 @@ fn json_rejection(rejection: JsonRejection) -> AppError {
         (status = 400, description = "Invalid Trust Center settings", body = ApiError),
         (status = 403, description = "Changing public privacy intake requires workspace administration", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
-        (status = 409, description = "Another workspace already uses this custom domain, or the settings changed since they were read", body = ApiError),
+        (status = 409, description = "Another workspace already uses this custom domain, the settings changed since they were read, or a framework stays compliant while its document past the last valid day is removed (framework_status_undecided)", body = ApiError),
         (status = 413, description = "The settings update is larger than its limit", body = ApiError),
         (status = 422, description = "The PDF record of accepted terms could not show some characters of the new terms", body = crate::control_register::policies::pdf::MissingCharacters),
         (status = 500, description = "Trust Center settings could not be stored", body = ApiError)
@@ -1465,6 +1479,7 @@ fn matches_publish_request(
         && existing.public_summary == request.summary
         && existing.access == input.access
         && existing.valid_until == input.valid_until
+        && (input.allow_unstamped || !existing.unstamped)
 }
 
 /// A version a publication would share on request, with its file.
@@ -1473,6 +1488,13 @@ struct StampTarget {
     version: i32,
     content_type: String,
     content_digest: String,
+}
+
+/// A version checked before it is shared on request.
+struct Checked {
+    target: StampTarget,
+    /// It cannot carry its requester's line, and the operator accepted that it goes out without.
+    unstamped: bool,
 }
 
 /// One pass of a publish or an update: it answered, or it ended its transaction before writing
@@ -1484,14 +1506,31 @@ enum Pass<T> {
 
 /// Whether a pass must have `target` checked before it shares it on request: a PDF, unless an
 /// earlier pass checked that very version and file.
-fn needs_check(checked: Option<&StampTarget>, target: &StampTarget) -> bool {
-    access_requests::watermark::stamps(&target.content_type) && checked != Some(target)
+fn needs_check(checked: Option<&Checked>, target: &StampTarget) -> bool {
+    access_requests::watermark::stamps(&target.content_type)
+        && checked.map(|checked| &checked.target) != Some(target)
+}
+
+/// Who accepted that the version this pass shares on request goes out unstamped, if anyone had to.
+fn unstamped_by<'a>(
+    access: TrustCenterDocumentAccess,
+    checked: Option<&Checked>,
+    member: &'a Member,
+) -> Option<&'a str> {
+    (access == TrustCenterDocumentAccess::OnRequest
+        && checked.is_some_and(|checked| checked.unstamped))
+    .then_some(member.member_id.as_str())
 }
 
 /// Refuses a version shared on request when a grant download could not stamp its requester's
-/// line on it, and says why. It runs with no transaction open, so the stamp, and its wait for a
-/// stamp slot, holds no lock and no connection.
-async fn require_stampable(state: &AppState, target: &StampTarget) -> Result<(), AppError> {
+/// line on it, and says why. Only an encrypted file may go out without the line, and only when the
+/// operator accepted that: its lock is its author's, and a copy must not drop it. It runs with no
+/// transaction open, so the stamp, and its wait for a stamp slot, holds no lock and no connection.
+async fn check_stampable(
+    state: &AppState,
+    target: StampTarget,
+    allow_unstamped: bool,
+) -> Result<Checked, AppError> {
     let slot = access_requests::watermark::reserve(&target.content_type).await;
     let bytes = evidence_documents::storage(state)?
         .read(&target.content_digest)
@@ -1500,12 +1539,15 @@ async fn require_stampable(state: &AppState, target: &StampTarget) -> Result<(),
             tracing::error!("Trust Center document bytes are missing or changed");
             AppError::internal(ErrorCode::DocumentUnavailable)
         })?;
-    slot.check(bytes).await.map_err(|reason| match reason {
-        access_requests::watermark::Unstampable::InsufficientMemory => {
-            AppError::service_unavailable(reason.code())
+    let unstamped = match slot.check(bytes).await {
+        Ok(()) => false,
+        Err(access_requests::watermark::Unstampable::Encrypted) if allow_unstamped => true,
+        Err(reason @ access_requests::watermark::Unstampable::InsufficientMemory) => {
+            return Err(AppError::service_unavailable(reason.code()));
         }
-        _ => AppError::unprocessable(reason.code()),
-    })
+        Err(reason) => return Err(AppError::unprocessable(reason.code())),
+    };
+    Ok(Checked { target, unstamped })
 }
 
 /// The publication request as validated once for both passes.
@@ -1524,7 +1566,7 @@ struct PublishRequest {
         (status = 400, description = "Invalid publication request", body = ApiError),
         (status = 404, description = "Document version not found in this workspace", body = ApiError),
         (status = 409, description = "Non-public disclosure confirmation required, request ID reused with different inputs, this document version is already published, or a newer version was added while the PDF to share on request was checked (document_changed)", body = ApiError),
-        (status = 422, description = "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)", body = ApiError),
+        (status = 422, description = "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted, unless allowUnstamped accepts that), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)", body = ApiError),
         (status = 500, description = "Document could not be published", body = ApiError),
         (status = 503, description = "Not enough memory to watermark the PDF (pdf_insufficient_memory)", body = ApiError)
     )
@@ -1554,10 +1596,10 @@ pub async fn publish_document(
         Pass::Answered(answer) => return Ok(answer),
         Pass::CheckFirst(target) => target,
     };
-    require_stampable(&state, &target).await?;
+    let checked = check_stampable(&state, target, input.allow_unstamped).await?;
     let (tx, member) = access::guard(&state, &headers).await?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
-    match publish_pass(tx, member, &input, &request, Some(&target)).await? {
+    match publish_pass(tx, member, &input, &request, Some(&checked)).await? {
         Pass::Answered(answer) => Ok(answer),
         Pass::CheckFirst(_) => Err(conflict(ErrorCode::DocumentChanged)),
     }
@@ -1570,7 +1612,7 @@ async fn publish_pass(
     member: Member,
     input: &PublishTrustCenterDocument,
     request: &PublishRequest,
-    checked: Option<&StampTarget>,
+    checked: Option<&Checked>,
 ) -> Result<Pass<(StatusCode, Json<TrustCenterDocumentResponse>)>, AppError> {
     let document_id = request.document_id;
 
@@ -1712,8 +1754,8 @@ async fn publish_pass(
              (workspace_id, id, document_id, document_version, content_digest,
               public_title, public_summary, published_by_member_id, request_id,
               published_document_classification, disclosure_confirmed_by_member_id, access,
-              valid_until)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+              valid_until, unstamped_confirmed_by_member_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
          ON CONFLICT (workspace_id, published_by_member_id, request_id) DO NOTHING
          RETURNING id",
     )
@@ -1730,6 +1772,7 @@ async fn publish_pass(
     .bind(confirmed_by)
     .bind(input.access.as_str())
     .bind(input.valid_until)
+    .bind(unstamped_by(input.access, checked, &member))
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_input)?;
@@ -1755,8 +1798,8 @@ async fn publish_pass(
         "INSERT INTO access_events
              (workspace_id, member_id, kind, document_id, document_version,
               trust_center_document_id, disclosure_confirmed_by_member_id,
-              disclosure_document_classification)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+              disclosure_document_classification, trust_center_unstamped)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
@@ -1766,6 +1809,7 @@ async fn publish_pass(
     .bind(&inserted_id)
     .bind(confirmed_by)
     .bind(confirmed_classification)
+    .bind(unstamped_by(input.access, checked, &member).map(|_| true))
     .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -1799,7 +1843,7 @@ struct UpdateRequest {
         (status = 400, description = "Invalid document update request", body = ApiError),
         (status = 404, description = "Published document or requested version not found in this workspace", body = ApiError),
         (status = 409, description = "Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, target version is already published, the publication changed since expectedUpdatedAt (revision_changed), or it changed while the PDF to share on request was checked (document_changed)", body = ApiError),
-        (status = 422, description = "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)", body = ApiError),
+        (status = 422, description = "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted, unless allowUnstamped accepts that), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)", body = ApiError),
         (status = 500, description = "Document could not be updated", body = ApiError),
         (status = 503, description = "Not enough memory to watermark the PDF (pdf_insufficient_memory)", body = ApiError)
     )
@@ -1836,10 +1880,10 @@ pub async fn update_document(
         Pass::Answered(answer) => return Ok(answer),
         Pass::CheckFirst(target) => target,
     };
-    require_stampable(&state, &target).await?;
+    let checked = check_stampable(&state, target, input.allow_unstamped).await?;
     let (tx, member) = access::guard(&state, &headers).await?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
-    match update_pass(tx, member, &id, &input, &request, Some(&target)).await? {
+    match update_pass(tx, member, &id, &input, &request, Some(&checked)).await? {
         Pass::Answered(answer) => Ok(answer),
         Pass::CheckFirst(_) => Err(conflict(ErrorCode::DocumentChanged)),
     }
@@ -1853,7 +1897,7 @@ async fn update_pass(
     id: &str,
     input: &UpdateTrustCenterDocument,
     request: &UpdateRequest,
-    checked: Option<&StampTarget>,
+    checked: Option<&Checked>,
 ) -> Result<Pass<Json<TrustCenterDocumentResponse>>, AppError> {
     // Lock the parent evidence document before the publication row so concurrent publishes and
     // in-place updates acquire locks in the same order and never invert lock order.
@@ -2054,7 +2098,8 @@ async fn update_pass(
                  published_document_classification = $8,
                  disclosure_confirmed_by_member_id = $9,
                  access = $10,
-                 valid_until = $11
+                 valid_until = $11,
+                 unstamped_confirmed_by_member_id = $12
              WHERE workspace_id = $1 AND id = $2 AND withdrawn_at IS NULL",
         )
         .bind(&member.workspace_id)
@@ -2068,6 +2113,7 @@ async fn update_pass(
         .bind(confirmed_by)
         .bind(next_access.as_str())
         .bind(next_valid_until)
+        .bind(unstamped_by(next_access, checked, &member))
         .execute(&mut *tx)
         .await
         .map_err(errors::database_input)?;
@@ -2077,8 +2123,8 @@ async fn update_pass(
                  (workspace_id, member_id, kind, document_id, document_version,
                   trust_center_document_id, disclosure_confirmed_by_member_id,
                   disclosure_document_classification, trust_center_changed_fields,
-                  trust_center_previous_document_version)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+                  trust_center_previous_document_version, trust_center_unstamped)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
         )
         .bind(&member.workspace_id)
         .bind(&member.member_id)
@@ -2090,6 +2136,7 @@ async fn update_pass(
         .bind(confirmed_classification)
         .bind(&changed_fields)
         .bind(existing.document_version)
+        .bind(unstamped_by(next_access, checked, &member).map(|_| true))
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
@@ -2126,7 +2173,9 @@ async fn update_pass(
                      CASE WHEN $7 THEN $8 ELSE published_document_classification END,
                  disclosure_confirmed_by_member_id =
                      CASE WHEN $7 THEN $9 ELSE disclosure_confirmed_by_member_id END,
-                 valid_until = $10
+                 valid_until = $10,
+                 unstamped_confirmed_by_member_id =
+                     CASE WHEN $11 THEN $12 ELSE unstamped_confirmed_by_member_id END
              WHERE workspace_id = $1 AND id = $2 AND withdrawn_at IS NULL",
         )
         .bind(&member.workspace_id)
@@ -2139,6 +2188,8 @@ async fn update_pass(
         .bind(&doc_classification)
         .bind(confirmed_by)
         .bind(next_valid_until)
+        .bind(access_changed)
+        .bind(unstamped_by(next_access, checked, &member))
         .execute(&mut *tx)
         .await
         .map_err(errors::database_input)?;
@@ -2147,8 +2198,9 @@ async fn update_pass(
             "INSERT INTO access_events
                  (workspace_id, member_id, kind, document_id, document_version,
                   trust_center_document_id, trust_center_changed_fields,
-                  disclosure_confirmed_by_member_id, disclosure_document_classification)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+                  disclosure_confirmed_by_member_id, disclosure_document_classification,
+                  trust_center_unstamped)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
         )
         .bind(&member.workspace_id)
         .bind(&member.member_id)
@@ -2159,6 +2211,7 @@ async fn update_pass(
         .bind(&changed_fields)
         .bind(confirmed_by)
         .bind(confirmed_classification)
+        .bind(unstamped_by(next_access, checked, &member).map(|_| true))
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;

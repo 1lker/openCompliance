@@ -22,7 +22,9 @@ use futures_util::future::join_all;
 use open_compliance_core::signin_throttle::SYSTEM_MEMBER_ID;
 use open_compliance_email_domain::{
     email_domain::records::domain_valid,
-    public_signals::{DomainSignals, PublicSignalReader, READER_VERSION, SignalState},
+    public_signals::{
+        DomainSignals, HIDDEN_CONTACT, PublicSignalReader, READER_VERSION, SignalState,
+    },
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{Connection, FromRow, PgConnection};
@@ -88,6 +90,13 @@ pub struct VendorSignalDomain {
     /// the first of one of them.
     #[schema(required = true)]
     compared_since: Option<DateTime<Utc>>,
+    /// Whether the last read could not compare security.txt with earlier ones, because its only
+    /// contact holds hidden characters and no contact was ever shown.
+    security_txt_not_compared: bool,
+    /// The security and trust pages on this domain that the schedule last looked at and could not
+    /// read; empty when the vendor is not read on a schedule.
+    #[sqlx(json)]
+    pages_unread: Vec<String>,
 }
 
 impl NamesPeople for VendorSignalDomain {
@@ -282,8 +291,17 @@ async fn domains(
 ) -> Result<Vec<VendorSignalDomain>, AppError> {
     let sql = format!(
         "SELECT d.domain, d.added_at, {added_by} AS added_by, d.signals, d.next_read_at,
-                CASE WHEN d.compared_since < d.read_at THEN d.compared_since END AS compared_since
+                CASE WHEN d.compared_since < d.read_at THEN d.compared_since END AS compared_since,
+                COALESCE(d.signals->'securityTxt'->>'problem' = $3, false)
+                    AND NOT COALESCE((d.known_signals->>'hasShownContact')::boolean, false)
+                    AS security_txt_not_compared,
+                -- A page that the record no longer names and the website no longer links is not looked at again.
+                (SELECT COALESCE(jsonb_agg(page ORDER BY page), '[]')
+                 FROM jsonb_array_elements_text(d.known_signals->'pagesUnread') page
+                 WHERE page IN (vendor.security_page_url, vendor.trust_page_url,
+                                d.known_signals->>'websitePage')) AS pages_unread
          FROM vendor_signal_domains d
+         JOIN vendor_current vendor USING (workspace_id, vendor_id)
          WHERE (d.workspace_id, d.vendor_id) = ($1, $2)
          ORDER BY d.added_at, d.domain",
         added_by = person_json("d.workspace_id", "d.added_by_member_id"),
@@ -291,6 +309,7 @@ async fn domains(
     sqlx::query_as::<_, VendorSignalDomain>(sqlx::AssertSqlSafe(sql))
         .bind(workspace)
         .bind(vendor_id)
+        .bind(HIDDEN_CONTACT)
         .fetch_all(connection)
         .await
         .map_err(errors::database_unavailable)
@@ -310,6 +329,10 @@ pub(super) async fn respond(
     people::as_seen_by(member.role, domains.iter_mut());
     for domain in &mut domains {
         domain.next_read_at = domain.next_read_at.filter(|_| schedule.is_some());
+        if schedule.is_none() {
+            // Only the schedule looks at pages, so nothing would ever take the old answer back.
+            domain.pages_unread.clear();
+        }
     }
     let mut changes = signal_changes::listed(connection, &member.workspace_id, vendor_id).await?;
     people::as_seen_by(member.role, changes.iter_mut());
@@ -503,6 +526,8 @@ pub(super) async fn store_read(
                  THEN $5::jsonb || jsonb_build_object(
                      'breaches', signals->'breaches',
                      'breachesReadAt', COALESCE(signals->'breachesReadAt', signals->'readAt'))
+                     || jsonb_strip_nulls(jsonb_build_object(
+                         'breachesUnreadable', signals->'breachesUnreadable'))
                  ELSE $5::jsonb
              END
          WHERE (workspace_id, vendor_id, domain) = ($1, $2, $3)",
@@ -702,6 +727,17 @@ pub async fn remove_domain(
     if removed.rows_affected() == 0 {
         return Err(not_found());
     }
+    // A person's removal closes the domain's changes, also one that outlived a corrected website.
+    sqlx::query(
+        "UPDATE vendor_signal_changes SET outlives_domain = false
+         WHERE (workspace_id, vendor_id, domain) = ($1, $2, $3) AND outlives_domain",
+    )
+    .bind(&member.workspace_id)
+    .bind(vendor_id)
+    .bind(&domain)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     settle_domain(&mut tx, &member.workspace_id, vendor_id).await?;
     let response = respond(&mut tx, member, vendor_id, scope, schedule).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;

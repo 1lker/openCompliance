@@ -295,7 +295,7 @@ function DsrErasureDrawer({
       isSubmitting={busy}
       isSubmitDisabled={waitingForTarget}
       isDirty={isDirty}
-      disabledReason={waitingForTarget ? t("dsr.loadingVersions") : submitted && missing ? missing : undefined}
+      disabledReason={waitingForTarget ? t("dsr.loadingVersions") : undefined}
       error={errorKey ? t(errorKey) : undefined}
     >
       {blockedItems.length > 0 && (
@@ -335,7 +335,7 @@ function DsrErasureDrawer({
         value={recordId}
         onChange={(next) => handleTargetChange(activeEvidenceClass, next)}
         onWaitingChange={setWaitingForTarget}
-        status={submitted && recordIdError ? { type: "error", message: recordIdError } : undefined}
+        status={submitted && !waitingForTarget && recordIdError ? { type: "error", message: recordIdError } : undefined}
         isDisabled={busy}
         onAccessChange={onAccessChange}
       />

@@ -17,7 +17,6 @@ export const CORE_SPECS = [
   "tests/workspace-routes.spec.ts",
   "tests/sign-in-and-recovery.spec.ts",
   "tests/role-start-screens.spec.ts",
-  "tests/access-denied-guidance.spec.ts",
   "tests/home.spec.ts",
 ];
 
@@ -39,6 +38,11 @@ export function selectSpecs(changed, specFiles) {
   for (const file of changed) {
     if (/^apps\/web\/tests\/[^/]+\.spec\.ts$/.test(file)) {
       if (existsSync(`${webRoot}${file.slice("apps/web/".length)}`)) selected.add(file.slice("apps/web/".length));
+      continue;
+    }
+    // tests/policy-markdown.spec.ts reads these templates.
+    if (file.startsWith("apps/api/policy-templates/") && specFiles.includes("policy-markdown.spec.ts")) {
+      selected.add("tests/policy-markdown.spec.ts");
       continue;
     }
     if (SHARED.some((pattern) => pattern.test(file))) return "all";

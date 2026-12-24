@@ -288,6 +288,8 @@ pub struct ProwlerImportSettings {
 pub struct ProwlerImportSettingsResponse {
     pub access: Member,
     pub settings: ProwlerImportSettings,
+    /// Whether this server stores scan reports; without private evidence storage it refuses an import.
+    pub document_storage_available: bool,
     pub supported_version_range: &'static str,
     pub supported_releases: Vec<SupportedReleaseView>,
 }

@@ -109,6 +109,13 @@ fn unreadable_listing_and_missing_roster_stay_insufficient_evidence_never_pass()
     assert_eq!(check(&mixed).outcome(), Outcome::Failed.contract());
     assert!(check(&mixed).failing_resources().is_empty());
 
+    // A lastSeenAt in the future is unknown, not recent.
+    let mut ahead = inputs.clone();
+    ahead.endpoints[0].health_overall = Some("good".to_owned());
+    verify_portable(&ahead, &settings, Outcome::Passed);
+    ahead.endpoints[0].last_seen_at = Some(now + ChronoDuration::hours(1));
+    verify_portable(&ahead, &settings, Outcome::InsufficientEvidence);
+
     for (error, expected_reason) in [
         (
             SourceError::Authentication,

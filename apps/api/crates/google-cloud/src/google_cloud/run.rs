@@ -13,6 +13,7 @@ use super::{
     source::{Fetch, Google, SourceError},
 };
 use crate::{
+    checks,
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
@@ -34,6 +35,8 @@ pub struct Summary {
     /// Organization scope: the projects the walk listed, when it listed every one of them.
     /// The connection shows these as the projects in scope.
     pub listed: Option<Vec<String>>,
+    /// The projects this run read, whether or not the walk was complete.
+    pub read: Vec<String>,
     /// The connector's inventory change time when the run started. Every write checks the
     /// connector is still connected and unchanged since, so a disconnect and a reconnect during
     /// one project's read still stop the run. `None` before the run claimed one (only the
@@ -123,13 +126,16 @@ pub async fn collect_and_record(
         health_gap: first_gap,
         refused: false,
         listed: None,
+        read: listed
+            .projects
+            .iter()
+            .map(|project| project.id.clone())
+            .collect(),
         inventory_fence: Some(inventory_fence),
     };
-    let read: Vec<String> = listed
-        .projects
-        .iter()
-        .map(|project| project.id.clone())
-        .collect();
+    if let (Scope::Organization(_), Some(run)) = (&config.scope, run) {
+        note_walk(pool, &config.workspace, run, &summary).await?;
+    }
     let mut ancestors = AncestorPolicies::default();
     ancestors.walked(&listed);
     for project in listed.projects {
@@ -154,7 +160,7 @@ pub async fn collect_and_record(
         .await?;
     }
     if matches!(config.scope, Scope::Organization(_)) {
-        if read.is_empty() || !listed.gaps.is_empty() {
+        if summary.read.is_empty() || !listed.gaps.is_empty() {
             // A walk that missed projects, or found none, leaves every earlier result of a
             // project it did not read unproven rather than standing as the latest.
             let reason = listed
@@ -168,7 +174,7 @@ pub async fn collect_and_record(
                 pool,
                 &config.workspace,
                 run,
-                &read,
+                &summary.read.clone(),
                 reason,
                 &e8_settings,
                 started_at,
@@ -176,14 +182,16 @@ pub async fn collect_and_record(
             )
             .await?;
         } else {
-            summary.listed = Some(read);
+            summary.listed = Some(summary.read.clone());
         }
     }
     Ok(summary)
 }
 
 /// Records every test as insufficient evidence for each project of the workspace that has a
-/// Google Cloud record and was not read in this run. Returns how many projects it recorded.
+/// Google Cloud record, or that an earlier walk found, and was not read in this run, except one that
+/// is gone: nothing is expected of it, so its missing answer is no news. Returns how many projects it
+/// recorded.
 #[allow(clippy::too_many_arguments)]
 async fn record_unread(
     pool: &PgPool,
@@ -196,10 +204,22 @@ async fn record_unread(
     summary: &mut Summary,
 ) -> Result<usize, RunError> {
     let recorded = sqlx::query_as::<_, (String, String)>(
-        "SELECT DISTINCT ON (target_id) target_id, target_name
-         FROM connector_check_records
-         WHERE workspace_id = $1 AND provider = $2 AND NOT (target_id = ANY($3))
-         ORDER BY target_id",
+        "SELECT DISTINCT ON (target_id) target_id, COALESCE(target_name, target_id)
+         FROM (
+             SELECT record.target_id, record.target_name, checks.checked_at
+             FROM connector_check_records record
+             JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+             WHERE record.workspace_id = $1 AND record.provider = $2
+             UNION ALL
+             SELECT target_id, NULL, NULL FROM connector_known_targets($1, $2)
+         ) project
+         WHERE NOT (target_id = ANY($3))
+           AND NOT EXISTS (
+               SELECT 1 FROM connector_repositories_left known
+               WHERE (known.workspace_id, known.provider, known.repository_id)
+                     = ($1, $2, project.target_id)
+                 AND known.returned_at IS NULL)
+         ORDER BY target_id, checked_at DESC NULLS LAST",
     )
     .bind(workspace)
     .bind(Provider::GoogleCloud.as_str())
@@ -288,6 +308,38 @@ async fn require_connected(
     Ok(())
 }
 
+/// Records which projects the walk found before the first of them is read, so that a run cut short
+/// leaves no test passing on the projects it came to.
+async fn note_walk(
+    pool: &PgPool,
+    workspace: &str,
+    run: i64,
+    summary: &Summary,
+) -> Result<(), RunError> {
+    let mut tx = pool.begin().await?;
+    require_connected(&mut tx, workspace, summary.inventory_fence).await?;
+    if !schedule::renew_lease(&mut tx, workspace, run).await? {
+        return Err(RunError::Closed);
+    }
+    let started_at = sqlx::query_scalar::<_, DateTime<Utc>>(
+        "SELECT started_at FROM google_cloud_runs WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace)
+    .bind(run)
+    .fetch_one(&mut *tx)
+    .await?;
+    checks::note_targets_read(
+        &mut tx,
+        workspace,
+        Provider::GoogleCloud,
+        &summary.read,
+        started_at,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 /// Records one project's results. A run keeps its lease and holds itself open for the whole
 /// write; a run that was closed, or whose connector was disconnected, records nothing.
 async fn record(
@@ -351,6 +403,7 @@ pub async fn execute(
                 health_gap: Some(reason.reason()),
                 refused: matches!(error, AuthError::Unreadable | AuthError::Refused),
                 listed: None,
+                read: Vec::new(),
                 inventory_fence: Some(claim_fence(pool, &config.workspace).await?),
             };
             match &config.scope {
@@ -408,21 +461,44 @@ pub async fn finish(
 ) -> Result<(), RunError> {
     let mut tx = pool.begin().await?;
     require_connected(&mut tx, &config.workspace, summary.inventory_fence).await?;
-    let finished = sqlx::query(
+    let started_at = sqlx::query_scalar::<_, DateTime<Utc>>(
         "UPDATE google_cloud_runs
          SET finished_at = statement_timestamp(), projects = $3, complete = $4, listed_projects = $5
-         WHERE workspace_id = $1 AND id = $2 AND finished_at IS NULL",
+         WHERE workspace_id = $1 AND id = $2 AND finished_at IS NULL
+         RETURNING started_at",
     )
     .bind(&config.workspace)
     .bind(run_id)
     .bind(i32::try_from(summary.projects).unwrap_or(i32::MAX))
     .bind(summary.complete())
     .bind(summary.listed.as_deref())
-    .execute(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await?
-    .rows_affected();
-    if finished == 0 {
-        return Err(RunError::Closed);
+    .ok_or(RunError::Closed)?;
+    // Only the settings, or a walk that listed every project of the organization, say which are gone.
+    // Any other walk says which it read, so a project that had left is back.
+    let every = match &config.scope {
+        Scope::Projects(ids) => Some(ids),
+        Scope::Organization(_) => summary.listed.as_ref(),
+    };
+    if let Some(listed) = every {
+        checks::note_run_targets(
+            &mut tx,
+            &config.workspace,
+            Provider::GoogleCloud,
+            listed,
+            started_at,
+        )
+        .await?;
+    } else {
+        checks::note_targets_read(
+            &mut tx,
+            &config.workspace,
+            Provider::GoogleCloud,
+            &summary.read,
+            started_at,
+        )
+        .await?;
     }
     // A requested run holds off the scheduler while it reads. Consume a
     // pending read only when the run records, so an expired lease still

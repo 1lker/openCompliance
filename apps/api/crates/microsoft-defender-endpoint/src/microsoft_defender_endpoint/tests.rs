@@ -660,6 +660,21 @@ async fn no_secret_private_key_assertion_or_bearer_token_leaks_to_logs_debug_rec
     .with_subscriber(subscriber)
     .await;
 
+    assert_eq!(sec_run.receipt.assessment.outcome, Outcome::Passed);
+    // A lastSeen in the future is unknown, not recent.
+    let mut ahead = sec_run.receipt.inputs.clone();
+    for machine in &mut ahead.machines {
+        machine.last_seen = Some(ahead.observed_at + chrono::Duration::hours(1));
+    }
+    assert_eq!(
+        rules::assess(
+            &ahead,
+            &rules::Settings::from_test_settings(&sec_run.test_settings).unwrap()
+        )
+        .outcome,
+        Outcome::InsufficientEvidence
+    );
+
     let dummy_token = AccessToken::new("super-secret-bearer-sentinel-xyz").unwrap();
     let dummy_client = DefenderClient::new(fake.origin.clone(), fake.origin.clone()).unwrap();
     let dummy_creds = Credentials::ClientSecret {

@@ -23,6 +23,7 @@ import { FormDialog, InfoDialog } from "../ui/overlay/Dialogs";
 import { QrCode } from "../ui/QrCode";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import { signInErrorNotice } from "../workspace-session/signInError";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 /** What the server refused, in the reader's words. `wrong` names the proof this form asked for. */
 function refusalText(t: TFunction, failure: unknown, wrong: string): string {
@@ -30,6 +31,7 @@ function refusalText(t: TFunction, failure: unknown, wrong: string): string {
     if (failure.status === 429) return signInErrorNotice(failure).title;
     switch (failure.code) {
       case "credentials_invalid": return wrong;
+      case "authenticator_unreadable": return t("account.authenticatorUnreadable");
       case "password_too_short": return t("account.passwordTooShort", { count: PASSWORD_MIN_LENGTH });
       case "member_email_missing": return t("account.passwordNeedsEmail");
       case "member_email_shared": return t("account.passwordEmailShared");
@@ -84,6 +86,8 @@ function SetPasswordDialog({ access, isOpen, onClose, replaces, onCodes }: Dialo
   const [password, setPassword] = useState("");
   const [setup, setSetup] = useState<AuthenticatorSetup>();
   const [code, setCode] = useState("");
+  const [isWrongCode, setIsWrongCode] = useState(false);
+  const codeInput = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
   // The step outlives the setup it showed until the dialog has closed, so its title does not change under the reader.
   const [step, setStep] = useState<"password" | "app">("password");
@@ -112,6 +116,11 @@ function SetPasswordDialog({ access, isOpen, onClose, replaces, onCodes }: Dialo
     },
     onError: (failure) => {
       setCode("");
+      // The message goes on the code, not above the setup key, where it would push the code out of view.
+      if (failure instanceof ApiError && failure.code === "credentials_invalid" && failure.status !== 429) {
+        setIsWrongCode(true);
+        return;
+      }
       setError(failure instanceof ApiError && failure.status === 404
         ? t("account.passwordStartAgain")
         : refusalText(t, failure, t("account.wrongAppCode")));
@@ -121,6 +130,7 @@ function SetPasswordDialog({ access, isOpen, onClose, replaces, onCodes }: Dialo
     setPassword("");
     setSetup(undefined);
     setCode("");
+    setIsWrongCode(false);
     setError("");
     setStep("password");
     start.reset();
@@ -130,13 +140,24 @@ function SetPasswordDialog({ access, isOpen, onClose, replaces, onCodes }: Dialo
   const tooShort = [...password].length < PASSWORD_MIN_LENGTH;
   const app = step === "app";
 
+  // The code is disabled while it is checked, so it lost the keyboard; the next code is typed straight away.
+  useEffect(() => {
+    if (!isWrongCode || busy) return;
+    codeInput.current?.focus();
+    // Focus alone stops at the field's edge and leaves the message under it out of view on a phone.
+    codeInput.current?.scrollIntoView({ block: "center" });
+  }, [isWrongCode, busy]);
+
   function submit() {
     if (busy) return;
     setError("");
+    setIsWrongCode(false);
     if (setup) confirm.mutate();
     else if (!app) start.mutate();
   }
 
+  const { showMissing, missingStatus } = useMissingInput(app ? (code.trim() ? null : ["code", t("account.enterAppCode")])
+    : tooShort ? ["password", t("account.passwordTooShort", { count: PASSWORD_MIN_LENGTH })] : null, isOpen);
   return (
     <FormDialog
       isOpen={isOpen}
@@ -145,10 +166,7 @@ function SetPasswordDialog({ access, isOpen, onClose, replaces, onCodes }: Dialo
       cancelLabel={t("account.cancel")}
       submitLabel={t(app ? "account.confirmApp" : "account.continue")}
       isSubmitting={busy}
-      isSubmitDisabled={app ? !code.trim() : tooShort}
-      disabledReason={app
-        ? (code.trim() ? undefined : t("account.enterAppCode"))
-        : (tooShort ? t("account.passwordTooShort", { count: PASSWORD_MIN_LENGTH }) : undefined)}
+      onMissing={showMissing}
       isDirty={Boolean(setup) || password.length > 0}
       error={error || undefined}
       useFormLayout={false}
@@ -169,7 +187,9 @@ function SetPasswordDialog({ access, isOpen, onClose, replaces, onCodes }: Dialo
             />
           </SecretCard>
           <TextInput
+            ref={codeInput}
             label={t("account.appCode")}
+            status={missingStatus("code") ?? (isWrongCode ? { type: "error", message: t("account.wrongAppCode") } : undefined)}
             type="text"
             autoComplete="one-time-code"
             hasSpellCheck={false}
@@ -177,12 +197,12 @@ function SetPasswordDialog({ access, isOpen, onClose, replaces, onCodes }: Dialo
             isRequired
             isDisabled={busy}
             value={code}
-            onChange={setCode}
+            onChange={(value) => { setCode(value); setIsWrongCode(false); }}
           />
         </>
       ) : (
         <TextInput
-          label={t("account.newPassword")}
+          label={t("account.newPassword")} status={missingStatus("password")}
           type="password"
           autoComplete="new-password"
           hasAutoFocus
@@ -223,8 +243,8 @@ function ChangePasswordDialog({ access, isOpen, onClose }: DialogProps) {
     change.reset();
   });
   const tooShort = [...next].length < PASSWORD_MIN_LENGTH;
-  const blocked = !current ? t("account.enterCurrentPassword")
-    : tooShort ? t("account.passwordTooShort", { count: PASSWORD_MIN_LENGTH }) : undefined;
+  const { showMissing, missingStatus } = useMissingInput(!current ? ["current", t("account.enterCurrentPassword")]
+    : tooShort ? ["next", t("account.passwordTooShort", { count: PASSWORD_MIN_LENGTH })] : null, isOpen);
   return (
     <FormDialog
       isOpen={isOpen}
@@ -233,8 +253,7 @@ function ChangePasswordDialog({ access, isOpen, onClose }: DialogProps) {
       cancelLabel={t("account.cancel")}
       submitLabel={t("account.savePassword")}
       isSubmitting={change.isPending}
-      isSubmitDisabled={Boolean(blocked)}
-      disabledReason={blocked}
+      onMissing={showMissing}
       isDirty={current.length > 0 || next.length > 0}
       error={error || undefined}
       onClose={onClose}
@@ -244,9 +263,9 @@ function ChangePasswordDialog({ access, isOpen, onClose }: DialogProps) {
         change.mutate();
       }}
     >
-      <TextInput label={t("account.currentPassword")} type="password" autoComplete="current-password" hasAutoFocus
+      <TextInput label={t("account.currentPassword")} status={missingStatus("current")} type="password" autoComplete="current-password" hasAutoFocus
         isRequired isDisabled={change.isPending} value={current} onChange={setCurrent} />
-      <TextInput label={t("account.newPassword")} type="password" autoComplete="new-password" isRequired
+      <TextInput label={t("account.newPassword")} status={missingStatus("next")} type="password" autoComplete="new-password" isRequired
         isDisabled={change.isPending} value={next} onChange={setNext} />
     </FormDialog>
   );
@@ -283,6 +302,7 @@ function ProofDialog({ access, isOpen, onClose, kind, onCodes }: DialogProps & {
     act.reset();
   });
   const remove = kind === "remove";
+  const { showMissing, missingStatus } = useMissingInput(current ? null : ["current", t("account.enterCurrentPassword")], isOpen);
   return (
     <FormDialog
       isOpen={isOpen}
@@ -293,8 +313,7 @@ function ProofDialog({ access, isOpen, onClose, kind, onCodes }: DialogProps & {
       submitVariant={remove ? "destructive" : "primary"}
       autoFocusCancel={remove}
       isSubmitting={act.isPending}
-      isSubmitDisabled={!current}
-      disabledReason={current ? undefined : t("account.enterCurrentPassword")}
+      onMissing={showMissing}
       isDirty={current.length > 0}
       error={error || undefined}
       onClose={onClose}
@@ -304,7 +323,7 @@ function ProofDialog({ access, isOpen, onClose, kind, onCodes }: DialogProps & {
         act.mutate();
       }}
     >
-      <TextInput label={t("account.currentPassword")} type="password" autoComplete="current-password" hasAutoFocus={!remove}
+      <TextInput label={t("account.currentPassword")} status={missingStatus("current")} type="password" autoComplete="current-password" hasAutoFocus={!remove}
         isRequired isDisabled={act.isPending} value={current} onChange={setCurrent} />
     </FormDialog>
   );
@@ -321,6 +340,7 @@ function RecoveryCodesDialog({ codes, onClose }: { codes: string[]; onClose: () 
       hasHeaderClose={false}
       onClose={() => undefined}
       footer={<Button label={t("account.done")} variant={stored ? "primary" : "secondary"} isDisabled={!stored} onClick={onClose} />}
+      confirmation={<CheckboxInput label={t("account.codesStored")} value={stored} onChange={setStored} />}
     >
       <Banner status="warning" title={t("account.codesOnce")} description={t("account.codesUse")} />
       <SecretCard>
@@ -332,7 +352,6 @@ function RecoveryCodesDialog({ codes, onClose }: { codes: string[]; onClose: () 
           copyFailedMessage={t("account.copyFailed")}
         />
       </SecretCard>
-      <CheckboxInput label={t("account.codesStored")} value={stored} onChange={setStored} />
     </InfoDialog>
   );
 }

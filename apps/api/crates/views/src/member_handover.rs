@@ -10,7 +10,8 @@
 //! no longer open work of the member, or whose new owner was deactivated meanwhile, is skipped with
 //! its reason. A handover may name the membership change it leads to (deactivation or a role
 //! change): the change runs in the same transaction, so a refused change moves no work, and it is
-//! made only once every chosen item was handed over. A handover is kept with its answer under
+//! made only once every chosen item was handed over. What else the member owns, such as vendors and
+//! incidents, is only counted: a handover does not move it. A handover is kept with its answer under
 //! `(workspace_id, member_id, request_id)` in `member_handovers`, so an exact retry replays the answer
 //! and records nothing twice. The members who may take over a kind of work are listed for the same
 //! members, one page per search.
@@ -121,6 +122,72 @@ impl OwnedKind {
         }
     }
 }
+
+/// A kind of record a member can own that a handover does not move: its owner is changed on its own
+/// page. Work whose owner cannot be changed, an incident's follow-up or a management review's
+/// action, is not one: once its owner left it waits in the program managers' work queue.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum OtherOwnedKind {
+    Vendor,
+    ProcessingActivity,
+    DataSubjectRequest,
+    Incident,
+    Vulnerability,
+    /// An unfinished action of an open risk's treatment plan.
+    RiskTreatmentAction,
+    AuditRequest,
+    /// A task a member wrote, not one a check or a finding opened.
+    Task,
+    Asset,
+}
+
+/// SQL: how many records of each kind the handover does not move are in use or open and owned by
+/// member `$2` of workspace `$1`, as `(kind text, total bigint)`, without the kinds they own none
+/// of. An audit request counts while the organization still has to answer it in an engagement that
+/// did not end, as it does in the work queue. A vulnerability whose acceptance is in force has a
+/// fixed owner until that ends, so it does not count.
+const OTHER_OWNED_SQL: &str = "SELECT owned.kind, owned.total FROM (
+         SELECT 1 AS place, 'vendor' AS kind, count(*) AS total FROM vendor_current
+         WHERE workspace_id = $1 AND owner_member_id = $2 AND status <> 'ended'
+         UNION ALL
+         SELECT 2, 'processing_activity', count(*) FROM processing_activity_current
+         WHERE workspace_id = $1 AND owner_member_id = $2 AND status = 'active'
+         UNION ALL
+         SELECT 3, 'data_subject_request', count(*) FROM data_subject_requests
+         WHERE workspace_id = $1 AND owner_member_id = $2 AND closed_at IS NULL
+         UNION ALL
+         SELECT 4, 'incident', count(*) FROM incidents
+         WHERE workspace_id = $1 AND owner_member_id = $2 AND closed_at IS NULL
+         UNION ALL
+         SELECT 5, 'vulnerability', count(*) FROM vulnerabilities
+         WHERE workspace_id = $1 AND owner_member_id = $2
+           AND (status IN ('open', 'in_progress') OR (status = 'accepted'
+                AND accepted_expires_on < (statement_timestamp() AT TIME ZONE 'UTC')::date))
+         UNION ALL
+         SELECT 6, 'risk_treatment_action', count(*) FROM program_risk_treatment_items item
+         JOIN program_risks risk ON (risk.workspace_id, risk.id) = (item.workspace_id, item.risk_id)
+         WHERE item.workspace_id = $1 AND item.owner_member_id = $2
+           AND item.status <> 'completed' AND item.cancelled_at IS NULL AND risk.closed_at IS NULL
+         UNION ALL
+         SELECT 7, 'audit_request', count(*) FROM audit_engagement_requests request
+         JOIN audit_engagements engagement
+           ON (engagement.workspace_id, engagement.id) = (request.workspace_id, request.engagement_id)
+         WHERE request.workspace_id = $1 AND request.owner_member_id = $2
+           AND request.state IN ('open', 'in_review', 'returned')
+           AND engagement.revoked_at IS NULL AND engagement.completed_at IS NULL
+           AND (engagement.access_ends_on IS NULL
+                OR engagement.access_ends_on >= (now() AT TIME ZONE 'UTC')::date)
+         UNION ALL
+         SELECT 8, 'task', count(*) FROM ad_hoc_tasks
+         WHERE workspace_id = $1 AND owner_member_id = $2 AND outcome IS NULL
+         UNION ALL
+         SELECT 9, 'asset', count(*) FROM assets
+         WHERE workspace_id = $1 AND owner_member_id = $2 AND state = 'active'
+     ) owned
+     WHERE owned.total > 0
+     ORDER BY owned.place";
 
 /// SQL: the open items of `kind` that member `$2` of workspace `$1` owns, as
 /// `(id bigint, parent_id bigint, title text, detail text)`. Remediation tasks read the GitHub
@@ -234,6 +301,14 @@ pub struct OwnedWorkGroup {
     pub next_after: Option<String>,
 }
 
+/// How many records of a kind that a handover does not move a member owns.
+#[derive(Serialize, ToSchema, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct OtherOwnedWork {
+    pub kind: OtherOwnedKind,
+    pub total: i64,
+}
+
 /// The work a member owns, one group per kind.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -241,6 +316,9 @@ pub struct OwnedWork {
     pub access: Member,
     pub member_id: String,
     pub groups: Vec<OwnedWorkGroup>,
+    /// What else in use or open the member owns that a handover does not move, by kind; only kinds
+    /// they own something of. Empty when the request names one kind.
+    pub other_work: Vec<OtherOwnedWork>,
 }
 
 #[derive(Deserialize)]
@@ -678,7 +756,7 @@ async fn still_owned(
         ("presets" = Option<String>, Query, description = "With role=operator: comma-separated presets the member would hold; absent keeps an operator's presets")
     ),
     responses(
-        (status = 200, description = "Per kind: how many controls, open risks, evidence requests waiting for a submission, open remediation tasks, open corrective actions and policies in use the member owns, whether the member may own that kind, and up to 30 of them in ID order", body = OwnedWork),
+        (status = 200, description = "Per kind: how many controls, open risks, evidence requests waiting for a submission, open remediation tasks, open corrective actions and policies in use the member owns, whether the member may own that kind, and up to 30 of them in ID order; and how many other records in use or open, which a handover does not move, the member owns", body = OwnedWork),
         (status = 400, description = "Invalid kind, cursor, role or presets", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Only members who manage members may read owned work", body = ApiError),
@@ -748,11 +826,22 @@ pub async fn owned_work(
             next_after,
         });
     }
+    let other_work = if query.kind.is_none() {
+        sqlx::query_as::<_, OtherOwnedWork>(OTHER_OWNED_SQL)
+            .bind(&workspace)
+            .bind(&member_id)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        Vec::new()
+    };
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(OwnedWork {
         access: actor,
         member_id,
         groups,
+        other_work,
     }))
 }
 

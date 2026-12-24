@@ -16,7 +16,7 @@ The connector reads [users and roles](https://platform.claude.com/docs/en/api/or
 
 | Setting | Value |
 | --- | --- |
-| `OPEN_COMPLIANCE_ANTHROPIC_WORKSPACE` | Private workspace ID with shared OIDC sign-in |
+| `OPEN_COMPLIANCE_ANTHROPIC_WORKSPACE` | Private workspace ID, excluding `demo` |
 | `OPEN_COMPLIANCE_ANTHROPIC_ORGANIZATION` | Claude Console organization ID |
 | `OPEN_COMPLIANCE_ANTHROPIC_ADMIN_KEY_FILE` | Path to a regular file containing the Admin API key, at most 64 KiB |
 

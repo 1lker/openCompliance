@@ -7,10 +7,10 @@ use super::{
     Assessment, SafeguardStatus,
     catalogue::{HipaaSraCatalogue, Safeguard, Threat},
 };
-use crate::{
-    AppError, ErrorCode,
-    control_register::{policies::roster::csv_safe_cell, program_risks::RiskLevel},
-    people::PersonRef,
+use crate::{AppError, ErrorCode, control_register::program_risks::RiskLevel};
+use open_compliance_core::{
+    attachment::CSV_BOM,
+    csv_export::{CRLF, write_row},
 };
 
 const HEADER: [&str; 14] = [
@@ -49,14 +49,6 @@ fn band_label(level: RiskLevel) -> &'static str {
     }
 }
 
-fn who(person: &PersonRef) -> &str {
-    if person.display_name.is_empty() {
-        &person.id
-    } else {
-        &person.display_name
-    }
-}
-
 fn when(at: DateTime<Utc>) -> String {
     at.format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
@@ -91,7 +83,7 @@ fn safeguard_row(safeguard: &Safeguard, assessment: &Assessment) -> [String; 14]
         String::new(),
         answer.map(|a| a.note.clone()).unwrap_or_default(),
         answer
-            .map(|a| who(&a.answered_by).to_owned())
+            .map(|a| a.answered_by.name_or_id().to_owned())
             .unwrap_or_default(),
         answer.map(|a| when(a.answered_at)).unwrap_or_default(),
     ]
@@ -132,7 +124,7 @@ fn threat_row(threat: &Threat, assessment: &Assessment) -> [String; 14] {
         rating.and_then(|r| r.risk_id.clone()).unwrap_or_default(),
         rating.map(|r| r.note.clone()).unwrap_or_default(),
         rating
-            .map(|r| who(&r.rated_by).to_owned())
+            .map(|r| r.rated_by.name_or_id().to_owned())
             .unwrap_or_default(),
         rating.map(|r| when(r.rated_at)).unwrap_or_default(),
     ]
@@ -142,11 +134,9 @@ pub(super) fn render(
     catalogue: &HipaaSraCatalogue,
     assessment: &Assessment,
 ) -> Result<Vec<u8>, AppError> {
-    let mut writer = csv::WriterBuilder::new()
-        .terminator(csv::Terminator::CRLF)
-        .from_writer(Vec::new());
+    let mut out = CSV_BOM.as_bytes().to_vec();
     let fail = |_| AppError::internal(ErrorCode::AccessUnavailable);
-    writer.write_record(HEADER).map_err(fail)?;
+    write_row(&mut out, HEADER, CRLF).map_err(fail)?;
     let rows = catalogue
         .safeguards
         .iter()
@@ -158,11 +148,7 @@ pub(super) fn render(
                 .map(|threat| threat_row(threat, assessment)),
         );
     for row in rows {
-        writer
-            .write_record(row.iter().map(String::as_str).map(csv_safe_cell))
-            .map_err(fail)?;
+        write_row(&mut out, &row, CRLF).map_err(fail)?;
     }
-    writer
-        .into_inner()
-        .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))
+    Ok(out)
 }

@@ -40,7 +40,7 @@ pub async fn run_sweep(pool: PgPool) {
 /// active framework shown as compliant names, on a public page that lists its frameworks. Each last valid day is announced once before and once after it;
 /// one that was already long past when the sweep first saw it is not.
 pub async fn sweep(pool: &PgPool, workspace: Option<&str>) -> Result<(), sqlx::Error> {
-    let mut tx = pool.begin().await?;
+    let mut connection = pool.acquire().await?;
     let ending: Vec<(String, String, String, NaiveDate, bool)> =
         sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT t.workspace_id, t.id, t.public_title, t.valid_until, {EXPIRED}
@@ -63,7 +63,7 @@ pub async fn sweep(pool: &PgPool, workspace: Option<&str>) -> Result<(), sqlx::E
         .bind(workspace)
         .bind(ANNOUNCE_WITHIN_DAYS as i32)
         .bind(LEAD_DAYS)
-        .fetch_all(&mut *tx)
+        .fetch_all(&mut *connection)
         .await?;
     for (workspace, id, title, valid_until, expired) in ending {
         let kind = if expired {
@@ -87,7 +87,10 @@ pub async fn sweep(pool: &PgPool, workspace: Option<&str>) -> Result<(), sqlx::E
             RecipientScope::capability(Capability::ProgramManagement),
         )
         .with_payload(payload);
-        notification_events::emit(&mut tx, event).await?;
+        // One proof that cannot be announced must not hold back the others.
+        if let Err(error) = notification_events::emit_in_connection(&mut connection, event).await {
+            tracing::warn!(%error, workspace, "An ending Trust Center proof could not be announced");
+        }
     }
-    tx.commit().await
+    Ok(())
 }

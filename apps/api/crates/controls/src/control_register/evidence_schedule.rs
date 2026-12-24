@@ -16,6 +16,7 @@ use utoipa::{
 use super::TODAY_UTC;
 use crate::{
     AppError, ErrorCode, access,
+    checks::standing_failure,
     errors::{invalid, invalid_code},
     route_guard::{ASSIGNED_WORK, Admits},
     test_catalog, valid_id,
@@ -362,16 +363,25 @@ enum CheckResults {
     /// counts it.
     Reported,
     /// Passed results only. A person's evidence request closes on these alone: incomplete evidence
-    /// never passes by default.
+    /// never passes by default. A pass that a later failure had already replaced when it was linked
+    /// closes none; one linked before the failure still settles the requests of its period.
     Passed,
 }
 
 impl CheckResults {
     /// SQL predicate on a linked check row `link` (`control_evidence_links`).
-    const fn predicate(self) -> &'static str {
+    fn predicate(self) -> String {
         match self {
-            Self::Reported => "link.result<>'not_applicable'",
-            Self::Passed => "link.result='passed'",
+            Self::Reported => "link.result<>'not_applicable'".to_owned(),
+            Self::Passed => format!(
+                "link.result='passed' AND NOT EXISTS ({})",
+                standing_failure(
+                    "link.workspace_id",
+                    "link.check_id",
+                    "link.checked_at",
+                    Some("link.linked_at"),
+                )
+            ),
         }
     }
 }
@@ -433,9 +443,10 @@ pub(crate) fn control_test_rules(workspace: &str, control: &str, on: OnDay<'_>) 
 /// the Tests page reads a test: its worst result across the latest run on each of its targets
 /// (`live_connector_heads`, imported Prowler findings left out, and a pass that no longer counts,
 /// `result_counts`, left out as no result; a pass while a connected AWS account was never read, or a
-/// repository not since it is back in scope, counts as insufficient evidence, and so does that repository's own old
-/// result; a failing or insufficient run holds the control back until a later run on its target replaces it), with that run's `check_id`, `title` and `checked_at`, the
-/// time of its newest run as `latest_at`, and the test's `rule_id` and `provider`. A removed check, a run
+/// repository, subscription or project not since it was added or is back, counts as insufficient
+/// evidence, and so does that repository's own old result; a failing or insufficient run
+/// holds the control back until a later run on its target replaces it), with that run's `check_id`,
+/// `title` and `checked_at`, the time of its newest run as `latest_at`, and the test's `rule_id` and `provider`. A removed check, a run
 /// that was not applicable and a test the workspace does not count (`test_rule_needed`, read once per test) are left out. These are
 /// today's results only: a past day reads the ones its caller recorded ([`recorded_test_results`]),
 /// or the checks attached to the control alone.
@@ -487,6 +498,8 @@ fn test_results(workspace: &str, rules: &str) -> String {
     let unread = crate::checks::aws_account_unread(workspace, "listed.provider", "listed.rule_id");
     let repository_unread =
         crate::checks::repository_unread(workspace, "listed.provider", "listed.rule_id", None);
+    let never_read =
+        crate::checks::target_never_read(workspace, "listed.provider", "listed.rule_id");
     let target_unread = crate::checks::repository_unread(
         workspace,
         "counted.provider",
@@ -500,7 +513,7 @@ fn test_results(workspace: &str, rules: &str) -> String {
          FROM (
              -- Asked once per test, not once for each of its results.
              SELECT listed.provider,listed.rule_id,
-                    listed.rule_id NOT LIKE 'custom.%' AND ({unread} OR {repository_unread}) AS source_unread
+                    listed.rule_id NOT LIKE 'custom.%' AND ({unread} OR {repository_unread} OR {never_read}) AS source_unread
              FROM (
                  SELECT source.provider,named.rule_id FROM ({rules}) named
                  CROSS JOIN LATERAL (
@@ -542,6 +555,13 @@ fn test_results(workspace: &str, rules: &str) -> String {
         pull_requests = crate::connector_contract::github::RULE.id,
         unread_window = unread_github_window(workspace, "statement_timestamp()"),
     )
+}
+
+/// SQL condition: the attached check `linked` already says what the test's result `own` says, so only
+/// one of them counts. A pass that the test no longer reads as passed, for example while another
+/// repository was never read, does not say it, and the test's own result counts as well.
+pub(crate) fn already_said(own: &str, linked: &str) -> String {
+    format!("NOT ({own}.result='insufficient_evidence' AND {linked}.result='passed')")
 }
 
 /// SQL scalar expression (`bigint`): how many of the control's own tests ([`control_test_results`])
@@ -761,7 +781,8 @@ pub(crate) fn period_answer_on(
 /// passing check keeps the request closed when a failed check for the same period is linked
 /// after it, because the passing evidence still stands for that period (a new period asks
 /// again). A passed custom-rule result keeps counting after its rule is no longer reported, as
-/// the result recorded when it ran. The recurring-request job reads the same answer, so a
+/// the result recorded when it ran. Only a pass already replaced by a later failure of the same
+/// test on the same target when it was linked settles nothing. The recurring-request job reads the same answer, so a
 /// failed check linked before the period's request is created does not stop it.
 pub(crate) fn passing_period_answer(workspace: &str, control: &str, range: &str) -> String {
     period_answer_counting(

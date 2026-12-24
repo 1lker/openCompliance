@@ -29,6 +29,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
+import { InlineRow } from "./InlineFacts";
 import { useListKeyboard } from "./useListKeyboard";
 import { useIsNarrow } from "../breakpoints";
 import { Token } from "@astryxdesign/core/Token";
@@ -277,11 +278,24 @@ function enhanceToolbarControl(child: ReactNode): ReactNode {
     } else if (props.formatValue === undefined && usesCountDisplay) {
       patch.formatValue = formatMultiFilterValue;
     }
+    if (props.renderOption === undefined && hasMarkedOption(props.options)) {
+      patch.renderOption = renderMarkedOption;
+    }
     if (Object.keys(patch).length > 0) {
       return cloneElement(child as ReactElement<MultiSelectorProps>, patch);
     }
   }
   return child;
+}
+
+/** A choice that has its own mark, such as a person's initials, shows it: `MultiSelector` itself draws only the label. */
+function renderMarkedOption(option: SelectorOptionData): ReactNode {
+  if (!isValidElement(option.icon)) return option.label ?? option.value;
+  return <InlineRow>{option.icon}<Text as="span" type="inherit">{option.label ?? option.value}</Text></InlineRow>;
+}
+
+function hasMarkedOption(options: MultiSelectorProps["options"]): boolean {
+  return options.some((option) => typeof option === "object" && "icon" in option && isValidElement(option.icon));
 }
 
 function enhancePopoverFilter(child: ReactNode): ReactNode {
@@ -305,6 +319,9 @@ function enhancePopoverFilter(child: ReactNode): ReactNode {
     };
     if (props.formatValue === undefined && (props.triggerDisplay === undefined || props.triggerDisplay === "count")) {
       patch.formatValue = formatMultiFilterValue;
+    }
+    if (props.renderOption === undefined && hasMarkedOption(props.options)) {
+      patch.renderOption = renderMarkedOption;
     }
     return cloneElement(child as ReactElement<MultiSelectorProps>, patch);
   }
@@ -717,23 +734,25 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
       if (!(child instanceof HTMLElement)) continue;
       const slot = child.dataset.ocFilterSlot;
       const rectWidth = Math.ceil(child.getBoundingClientRect().width);
+      const { flexShrink, marginInlineStart, minWidth } = getComputedStyle(child);
+      const slotWidth = rectWidth + (Number.parseFloat(marginInlineStart) || 0);
       if (slot === "leading") {
-        leadingWidths.push(rectWidth);
-        const { flexShrink, minWidth } = getComputedStyle(child);
+        leadingWidths.push(slotWidth);
         if (Number.parseFloat(flexShrink) > 0) shrinkRoom += Math.max(0, rectWidth - (Number.parseFloat(minWidth) || 0));
       } else if (slot === "trailing") {
-        trailingWidths.push(rectWidth);
+        trailingWidths.push(slotWidth);
       } else if (slot === "filter") {
         const index = Number(child.dataset.ocFilterIndex);
         if (Number.isInteger(index) && index >= 0) {
-          filterWidthsRef.current[index] = rectWidth;
+          filterWidthsRef.current[index] = slotWidth;
         }
       }
     }
 
     if (overflowBtnRef.current) {
-      const measuredBtn = Math.ceil(overflowBtnRef.current.getBoundingClientRect().width);
-      if (measuredBtn > 0) {
+      const btnWidth = Math.ceil(overflowBtnRef.current.getBoundingClientRect().width);
+      if (btnWidth > 0) {
+        const measuredBtn = btnWidth + (Number.parseFloat(getComputedStyle(overflowBtnRef.current).marginInlineStart) || 0);
         const prevTierWidth = overflowWidthTier > 0 ? (overflowBtnWidthsRef.current[overflowWidthTier - 1] ?? 0) : 0;
         overflowBtnWidthsRef.current[overflowWidthTier] = Math.max(measuredBtn, prevTierWidth);
       }

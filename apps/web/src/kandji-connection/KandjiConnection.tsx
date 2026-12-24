@@ -522,7 +522,7 @@ export default function KandjiConnection({ access }: {
       notice={<KandjiNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}
       overlays={overlays}
-      results={{ rows: testRows, connection }}
+      results={{ rows: testRows.map((row) => ({ ...row, targetId: connection.apiHost ?? undefined })), connection }}
     >
       <KandjiManagedComputers
         parameters={connection.parameters}

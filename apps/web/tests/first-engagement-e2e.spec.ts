@@ -520,7 +520,7 @@ test(
       await expect(reviewDrawer).toBeVisible();
       await reviewDrawer.getByRole("radio", { name: /^Approve\b/ }).check();
       await reviewDrawer.getByLabel(/^Review reason/i).fill("Approved for workspace operations.");
-      await fillDate(reviewDrawer, "Effective from", await browserToday(page));
+      await fillDate(reviewDrawer, "Effective from (UTC)", await browserToday(page));
       await reviewDrawer.getByRole("button", { name: "Record review", exact: true }).click();
       const confirmApprove = page.getByRole("alertdialog");
       await expect(confirmApprove).toBeVisible();

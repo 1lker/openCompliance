@@ -28,10 +28,14 @@ use crate::{
     control_register::policies::pdf::require_printable,
     errors::{self, conflict, invalid, not_found},
     evidence_documents,
+    evidence_retention::{
+        EvidenceRetentionClass,
+        engine::{class_on_hold, lock_lifecycle_exclusive},
+    },
     limits::{BODY_LIMIT_2K, BODY_LIMIT_8K, TEXT_MAX, TITLE_MAX},
     notices::{self, Approvers, Change},
     notification_events::{ACCESS_REQUEST_TARGET, NotificationEventKind},
-    outbound_mail::Mailer,
+    outbound_mail::{Mailer, UNTRANSLATED},
     people::{PersonRef, person_json},
     route_guard::MANAGE_PROGRAM,
     valid_id,
@@ -65,6 +69,9 @@ const EVENT_APPROVED: &str = "trust_center_access_approved";
 const EVENT_DECLINED: &str = "trust_center_access_declined";
 const EVENT_REVOKED: &str = "trust_center_access_revoked";
 const EVENT_LINK_REISSUED: &str = "trust_center_access_link_reissued";
+const EVENT_REQUESTER_ERASED: &str = "trust_center_requester_erased";
+/// What stands in the record of an acceptance where the erased details of the requester were.
+const ERASED: &str = "—";
 
 /// Where an access request stands. `expired` is an approved request whose end has passed.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -90,6 +97,9 @@ pub struct AccessRequestDocument {
     document_version: Option<i32>,
     /// Whether the publication is still on the Trust Center.
     published: bool,
+    /// Whether the grant's downloads do not name the requester, because the PDF is encrypted and is
+    /// sent as stored; before a decision, whether they would not.
+    unstamped: bool,
     download_count: i64,
     #[schema(required = true)]
     last_downloaded_at: Option<DateTime<Utc>>,
@@ -100,8 +110,15 @@ pub struct AccessRequestDocument {
 #[serde(rename_all = "camelCase")]
 pub struct TrustCenterAccessRequest {
     id: String,
-    requester_name: String,
-    requester_email: String,
+    /// Null once the requester's details were erased.
+    #[schema(required = true)]
+    requester_name: Option<String>,
+    /// Null once the requester's details were erased.
+    #[schema(required = true)]
+    requester_email: Option<String>,
+    /// When a member erased the requester's details; null while they are here.
+    #[schema(required = true)]
+    requester_erased_at: Option<DateTime<Utc>>,
     organisation: String,
     #[schema(required = true)]
     purpose: Option<String>,
@@ -126,7 +143,7 @@ pub struct TrustCenterAccessRequest {
     nda_version: Option<i32>,
     #[schema(required = true)]
     nda_accepted_at: Option<DateTime<Utc>>,
-    /// Name the requester typed when accepting the terms.
+    /// Name the requester typed when accepting the terms; null also once their details were erased.
     #[schema(required = true)]
     nda_accepted_name: Option<String>,
     /// The address or work domain that let the grant open without the terms; null otherwise.
@@ -162,6 +179,10 @@ pub struct ApproveAccessRequest {
     /// Days the link stays open, 1 to 365; defaults to the Trust Center setting.
     #[serde(default)]
     days: Option<i32>,
+    /// `requestedAt` of the request as it was read. When sent, a request that changed since is
+    /// not approved.
+    #[serde(default)]
+    expected_requested_at: Option<DateTime<Utc>>,
 }
 
 /// Request body to decline a waiting access request.
@@ -175,7 +196,7 @@ pub struct DeclineAccessRequest {
     reason: Option<String>,
 }
 
-/// Request body to revoke an approved request or to issue it a new link.
+/// Request body to revoke an approved request, to issue it a new link or to erase its requester.
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AccessRequestAction {
@@ -272,8 +293,9 @@ pub struct AcceptAccessTerms {
 #[derive(FromRow)]
 struct StoredRequest {
     id: String,
-    requester_name: String,
-    requester_email: String,
+    requester_name: Option<String>,
+    requester_email: Option<String>,
+    requester_erased_at: Option<DateTime<Utc>>,
     organisation: String,
     purpose: Option<String>,
     status: String,
@@ -316,6 +338,7 @@ impl From<StoredRequest> for TrustCenterAccessRequest {
             id: row.id,
             requester_name: row.requester_name,
             requester_email: row.requester_email,
+            requester_erased_at: row.requester_erased_at,
             organisation: row.organisation,
             purpose: row.purpose,
             status,
@@ -342,7 +365,8 @@ impl From<StoredRequest> for TrustCenterAccessRequest {
 
 fn request_select_sql() -> String {
     format!(
-        "SELECT r.id, r.requester_name, r.requester_email, r.organisation, r.purpose, r.status,
+        "SELECT r.id, r.requester_name, r.requester_email, r.requester_erased_at, r.organisation,
+                r.purpose, r.status,
                 (r.status = 'approved' AND r.expires_at <= statement_timestamp()) AS expired,
                 r.requested_at, r.decided_at, {decided_by} AS decided_by,
                 r.auto_approved_domain, r.decline_reason,
@@ -355,6 +379,9 @@ fn request_select_sql() -> String {
                                'title', t.public_title,
                                'documentVersion', rd.document_version,
                                'published', t.withdrawn_at IS NULL,
+                               'unstamped', CASE WHEN rd.document_version IS NULL
+                                   THEN t.unstamped_confirmed_by_member_id IS NOT NULL
+                                   ELSE rd.unstamped END,
                                'downloadCount', coalesce(dl.download_count, 0),
                                'lastDownloadedAt', dl.last_downloaded_at
                            ) ORDER BY lower(t.public_title), t.id)
@@ -514,7 +541,7 @@ pub async fn list(
         (status = 200, description = "Request approved; the documents' current versions are pinned and the link is returned once", body = AccessRequestDecision),
         (status = 400, description = "Invalid approval", body = crate::ApiError),
         (status = 404, description = "Access request not found in this workspace", body = crate::ApiError),
-        (status = 409, description = "The request was already decided, or none of its documents is still published", body = crate::ApiError),
+        (status = 409, description = "The request was already decided, changed since expectedRequestedAt (revision_changed), or none of its documents is still published", body = crate::ApiError),
         (status = 500, description = "The approval could not be stored", body = crate::ApiError)
     )
 )]
@@ -550,8 +577,8 @@ pub async fn approve(
     if status != "pending" {
         return Err(conflict(ErrorCode::AccessRequestDecided));
     }
-    let requester_email: String = sqlx::query_scalar(
-        "SELECT requester_email FROM trust_center_access_requests
+    let (requester_email, requested_at): (String, DateTime<Utc>) = sqlx::query_as(
+        "SELECT requester_email, requested_at FROM trust_center_access_requests
          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(&member.workspace_id)
@@ -559,6 +586,13 @@ pub async fn approve(
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
+    // An approval covers the documents and details the member read.
+    if input
+        .expected_requested_at
+        .is_some_and(|expected| expected != requested_at)
+    {
+        return Err(conflict(ErrorCode::RevisionChanged));
+    }
     let (nda_version, nda_exempt_match) = terms_for(nda_version, &requester_email, &nda_exempt);
 
     // Pin the exact version each still-published document shows now.
@@ -566,7 +600,8 @@ pub async fn approve(
         "UPDATE trust_center_access_request_documents rd
          SET document_id = t.document_id,
              document_version = t.document_version,
-             content_digest = t.content_digest
+             content_digest = t.content_digest,
+             unstamped = t.unstamped_confirmed_by_member_id IS NOT NULL
          FROM trust_center_documents t
          WHERE (t.workspace_id, t.id) = (rd.workspace_id, rd.trust_center_document_id)
            AND rd.workspace_id = $1 AND rd.request_id = $2
@@ -788,6 +823,119 @@ pub async fn reissue_link(
     }))
 }
 
+#[utoipa::path(
+    post, path = "/api/trust-center/access-requests/{id}/erase-requester",
+    operation_id = "eraseTrustCenterRequester",
+    params(("id" = String, Path, description = "Access request ID")),
+    request_body = AccessRequestAction,
+    responses(
+        (status = 200, description = "The name, the email, the stated purpose, the team's note on a decline and the signed record are erased from every request of this requester's address. Open access ends and waiting requests are declined first. The decisions, the documents, the downloads, and the accepted version of the terms with its time stay", body = AccessRequestDecision),
+        (status = 400, description = "Invalid request", body = crate::ApiError),
+        (status = 404, description = "Access request not found in this workspace", body = crate::ApiError),
+        (status = 409, description = "The requester was already erased (invalid_state_transition), or a legal hold covers every people record (legal_hold_active)", body = crate::ApiError),
+        (status = 500, description = "The erasure could not be stored", body = crate::ApiError)
+    )
+)]
+pub async fn erase_requester(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<AccessRequestAction>, JsonRejection>,
+) -> Result<Json<AccessRequestDecision>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    if !valid_request_id(&id) {
+        return Err(not_found());
+    }
+    // As an erasure under Evidence retention does, so no hold is placed while this one runs.
+    lock_lifecycle_exclusive(
+        &mut tx,
+        &member.workspace_id,
+        &[EvidenceRetentionClass::PeopleRecords],
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    // One person can have asked more than once: every request of the address is locked, in one order.
+    // now() is the same in both statements, so what is recorded is what was changed.
+    let requests: Vec<(String, String, bool)> = sqlx::query_as(
+        "SELECT r.id, r.status, coalesce(r.expires_at <= now(), false)
+         FROM trust_center_access_requests r
+         WHERE r.workspace_id = $1 AND r.requester_erased_at IS NULL
+           AND lower(r.requester_email) = (
+               SELECT lower(asked.requester_email) FROM trust_center_access_requests asked
+               WHERE asked.workspace_id = $1 AND asked.id = $2)
+         ORDER BY r.id
+         FOR UPDATE OF r",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if !requests.iter().any(|(found, ..)| *found == id) {
+        lock_request(&mut tx, &member.workspace_id, &id).await?;
+        return Err(conflict(ErrorCode::InvalidStateTransition));
+    }
+    // A hold names either one people record or all of them; a request is no record it can name.
+    let held = class_on_hold(
+        &mut tx,
+        &member.workspace_id,
+        EvidenceRetentionClass::PeopleRecords,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    if held {
+        return Err(conflict(ErrorCode::LegalHoldActive));
+    }
+    let ids: Vec<&str> = requests.iter().map(|(id, ..)| id.as_str()).collect();
+    sqlx::query(
+        "UPDATE trust_center_access_requests
+         SET decided_by_member_id = CASE status WHEN 'pending' THEN $3 ELSE decided_by_member_id END,
+             decided_at = CASE status WHEN 'pending' THEN statement_timestamp() ELSE decided_at END,
+             revoked_by_member_id = CASE WHEN status = 'approved' AND expires_at > now()
+                 THEN $3 ELSE revoked_by_member_id END,
+             revoked_at = CASE WHEN status = 'approved' AND expires_at > now()
+                 THEN statement_timestamp() ELSE revoked_at END,
+             status = CASE WHEN status = 'pending' THEN 'declined'
+                 WHEN status = 'approved' AND expires_at > now() THEN 'revoked'
+                 ELSE status END,
+             requester_name = NULL, requester_email = NULL, purpose = NULL,
+             decline_reason = NULL,
+             nda_accepted_name = NULL, nda_pdf = NULL,
+             nda_exempt_match = CASE WHEN nda_exempt_match LIKE '%@%' THEN $4 ELSE nda_exempt_match END,
+             requester_erased_at = statement_timestamp()
+         WHERE workspace_id = $1 AND id = ANY($2)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&ids)
+    .bind(&member.member_id)
+    .bind(ERASED)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_input)?;
+    for (id, status, expired) in &requests {
+        match status.as_str() {
+            "pending" => {
+                record_event(&mut tx, &member, EVENT_DECLINED, id).await?;
+                drop_waiting_notice(&mut tx, &member.workspace_id, id).await?;
+            }
+            "approved" if !expired => record_event(&mut tx, &member, EVENT_REVOKED, id).await?,
+            _ => {}
+        }
+        record_event(&mut tx, &member, EVENT_REQUESTER_ERASED, id).await?;
+    }
+    let request = load_request(&mut tx, &member.workspace_id, &id)
+        .await?
+        .ok_or_else(not_found)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(AccessRequestDecision {
+        access: member,
+        request,
+        access_url: None,
+    }))
+}
+
 /// A workspace whose public Trust Center may be read, or 404.
 fn public_slug(state: &AppState, slug: &str) -> Result<(), AppError> {
     state.access.require_private_mode()?;
@@ -869,9 +1017,11 @@ pub async fn create(
         return Err(invalid());
     }
 
+    // Locked, so that a decision made meanwhile leaves this submission a request of its own.
     let existing: Option<String> = sqlx::query_scalar(
         "SELECT id FROM trust_center_access_requests
-         WHERE workspace_id = $1 AND lower(requester_email) = lower($2) AND status = 'pending'",
+         WHERE workspace_id = $1 AND lower(requester_email) = lower($2) AND status = 'pending'
+         FOR UPDATE",
     )
     .bind(&slug)
     .bind(&email)
@@ -948,9 +1098,14 @@ pub async fn create(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
+    // A restored copy that nobody confirmed yet approves nothing on its own and mails no link to
+    // the documents: the request waits for a member.
+    let paused = open_compliance_core::installation_identity::is_paused_held(&mut tx)
+        .await
+        .map_err(errors::database_unavailable)?;
     let approval = match &mailer {
-        Some(_) => approve_by_domain(&mut tx, &slug, &request_id, &email).await?,
-        None => None,
+        Some(_) if !paused => approve_by_domain(&mut tx, &slug, &request_id, &email).await?,
+        _ => None,
     };
     if is_new && approval.is_none() {
         tell_managers(&mut tx, &slug, &request_id).await?;
@@ -970,7 +1125,11 @@ pub async fn create(
             Some(stored) => stored.print().await,
             None => None,
         };
-        if mailer.send(&email, subject, body, logo).await.is_err() {
+        if mailer
+            .send(&email, UNTRANSLATED, subject, body, logo)
+            .await
+            .is_err()
+        {
             // The visitor never received the link: the request waits for a member instead.
             return_to_pending(&state, &slug, &request_id, &approval.digest).await?;
         }
@@ -1046,7 +1205,8 @@ async fn approve_by_domain(
         "UPDATE trust_center_access_request_documents rd
          SET document_id = t.document_id,
              document_version = t.document_version,
-             content_digest = t.content_digest
+             content_digest = t.content_digest,
+             unstamped = t.unstamped_confirmed_by_member_id IS NOT NULL
          FROM trust_center_documents t
          WHERE (t.workspace_id, t.id) = (rd.workspace_id, rd.trust_center_document_id)
            AND rd.workspace_id = $1 AND rd.request_id = $2
@@ -1121,7 +1281,8 @@ async fn return_to_pending(
     if reset.rows_affected() == 1 {
         sqlx::query(
             "UPDATE trust_center_access_request_documents
-             SET document_id = NULL, document_version = NULL, content_digest = NULL
+             SET document_id = NULL, document_version = NULL, content_digest = NULL,
+                 unstamped = false
              WHERE workspace_id = $1 AND request_id = $2",
         )
         .bind(slug)
@@ -1230,7 +1391,8 @@ struct StoredGrant {
     nda_accepted_at: Option<DateTime<Utc>>,
 }
 
-/// The grant a token opens. An unknown token answers 404, a revoked or expired one 410.
+/// The grant a token opens. An unknown token answers 404, a revoked or expired one 410: also one
+/// whose requester was erased, which is always revoked or past its end.
 async fn open_grant(
     connection: &mut PgConnection,
     slug: &str,
@@ -1239,7 +1401,9 @@ async fn open_grant(
 ) -> Result<StoredGrant, AppError> {
     let digest = access::digest_token(token).ok_or_else(not_found)?;
     let statement = format!(
-        "SELECT r.id, coalesce(s.title, $3) AS title, r.requester_name, r.requester_email,
+        "SELECT r.id, coalesce(s.title, $3) AS title,
+                coalesce(r.requester_name, '') AS requester_name,
+                coalesce(r.requester_email, '') AS requester_email,
                 r.organisation, r.status,
                 r.expires_at, r.expires_at <= statement_timestamp() AS expired,
                 n.body AS nda_text, r.nda_version, r.nda_accepted_at
@@ -1453,7 +1617,7 @@ pub async fn accept_terms(
         ("id" = String, Path, description = "Trust Center publication ID")
     ),
     responses(
-        (status = 200, description = "The version pinned at approval, verified against its digest; the download is recorded. A PDF carries a line naming the requester, the day and the Trust Center on every page, appended after the stored file. A HEAD request answers as a GET would and is not recorded", content_type = "application/octet-stream", body = Vec<u8>),
+        (status = 200, description = "The version pinned at approval, verified against its digest; the download is recorded. A PDF carries a line naming the requester, the day and the Trust Center on every page, appended after the stored file, unless it is encrypted and an operator accepted that it goes out as stored. A HEAD request answers as a GET would and is not recorded", content_type = "application/octet-stream", body = Vec<u8>),
         (status = 403, description = "The confidentiality terms must be accepted first", body = crate::ApiError),
         (status = 404, description = "Unknown link, or the document is not part of this grant or was withdrawn", body = crate::ApiError),
         (status = 410, description = "The link was revoked or its access has ended", body = crate::ApiError),
@@ -1479,8 +1643,14 @@ pub async fn download(
     if !terms_accepted(&grant) {
         return Err(AppError::forbidden(ErrorCode::NdaAcceptanceRequired));
     }
-    let (version, digest, content_type, file_name): (i32, String, String, String) = sqlx::query_as(
-        "SELECT rd.document_version, rd.content_digest, v.content_type, v.file_name
+    let (version, digest, content_type, file_name, unstamped): (
+        i32,
+        String,
+        String,
+        String,
+        bool,
+    ) = sqlx::query_as(
+        "SELECT rd.document_version, rd.content_digest, v.content_type, v.file_name, rd.unstamped
              FROM trust_center_access_request_documents rd
              JOIN trust_center_documents t
                ON (t.workspace_id, t.id) = (rd.workspace_id, rd.trust_center_document_id)
@@ -1500,7 +1670,11 @@ pub async fn download(
     .ok_or_else(not_found)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
 
-    let slot = watermark::reserve(&content_type).await;
+    // An operator accepted that this encrypted file goes out without the line, so it is sent as stored.
+    let slot = match unstamped {
+        true => None,
+        false => Some(watermark::reserve(&content_type).await),
+    };
     let store = evidence_documents::storage(&state)?;
     let bytes = store.read(&digest).await.map_err(|_| {
         tracing::error!("Granted Trust Center document bytes are missing or changed");
@@ -1508,23 +1682,26 @@ pub async fn download(
     })?;
     // A HEAD request is stamped too, so that it answers as a GET would; it sends no file, so it
     // is not a download.
-    let bytes = slot
-        .served(
-            bytes,
-            watermark::line(&grant.requester_email, &grant.title, Utc::now()),
-        )
-        .await
-        .map_err(|reason| {
-            tracing::warn!(
-                reason = reason.code().as_str(),
-                "A granted Trust Center PDF could not be watermarked and was not served"
-            );
-            if reason == watermark::Unstampable::InsufficientMemory {
-                AppError::service_unavailable(reason.code())
-            } else {
-                AppError::internal(reason.code())
-            }
-        })?;
+    let bytes = match slot {
+        None => bytes,
+        Some(slot) => slot
+            .served(
+                bytes,
+                watermark::line(&grant.requester_email, &grant.title, Utc::now()),
+            )
+            .await
+            .map_err(|reason| {
+                tracing::warn!(
+                    reason = reason.code().as_str(),
+                    "A granted Trust Center PDF could not be watermarked and was not served"
+                );
+                if reason == watermark::Unstampable::InsufficientMemory {
+                    AppError::service_unavailable(reason.code())
+                } else {
+                    AppError::internal(reason.code())
+                }
+            })?,
+    };
     if method != Method::HEAD {
         record_download(&state, &slug, &id, version, Some(&grant.id)).await;
     }
@@ -1536,7 +1713,8 @@ pub async fn download(
 }
 
 /// The stored PDF record of a grant's acceptance. A grant accepted before records were kept
-/// gets one rendered from what it stored, with the same content.
+/// gets one rendered from what it stored, with the same content, and so does one whose requester
+/// was erased, without their details.
 async fn nda_record_bytes(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -1546,10 +1724,10 @@ async fn nda_record_bytes(
     struct Row {
         nda_pdf: Option<Vec<u8>>,
         title: String,
-        requester_name: String,
-        requester_email: String,
+        requester_name: Option<String>,
+        requester_email: Option<String>,
         organisation: String,
-        nda_accepted_name: String,
+        nda_accepted_name: Option<String>,
         nda_accepted_at: DateTime<Utc>,
         nda_version: i32,
         nda_text: String,
@@ -1576,10 +1754,10 @@ async fn nda_record_bytes(
                 nda_pdf::render(&nda_pdf::NdaRecord {
                     trust_center_title: &row.title,
                     request_id: id,
-                    requester_name: &row.requester_name,
-                    requester_email: &row.requester_email,
+                    requester_name: row.requester_name.as_deref().unwrap_or(ERASED),
+                    requester_email: row.requester_email.as_deref().unwrap_or(ERASED),
                     organisation: &row.organisation,
-                    accepted_name: &row.nda_accepted_name,
+                    accepted_name: row.nda_accepted_name.as_deref().unwrap_or(ERASED),
                     accepted_at: row.nda_accepted_at,
                     nda_version: row.nda_version,
                     nda_text: &row.nda_text,

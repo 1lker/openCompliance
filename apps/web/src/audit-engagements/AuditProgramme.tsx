@@ -4,7 +4,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
@@ -26,6 +26,7 @@ import { EngagementPicker } from "./EngagementPicker";
 import { engagementHref, isMember, isValidIsoDate } from "./helpers";
 import { fetchJson } from "./http";
 import { EngagementApiError } from "./types";
+import { MissingNote, useMissingInput } from "../ui/forms/useMissingInput";
 
 type Plan = components["schemas"]["PlannedAudit"];
 type Editor = { mode: "edit" | "link"; plan: Plan };
@@ -58,10 +59,9 @@ function byStartYear(audits: Plan[]) {
   return years;
 }
 
-export function AuditProgramme({ access, toolbar, onAccessChange }: {
+export function AuditProgramme({ access, toolbar }: {
   access: WorkspaceAccess;
   toolbar: ReactNode;
-  onAccessChange: () => void;
 }) {
   const { t } = useTranslation();
   const narrow = useIsNarrow();
@@ -93,10 +93,6 @@ export function AuditProgramme({ access, toolbar, onAccessChange }: {
       if (error instanceof EngagementApiError && error.status === 409) void query.refetch();
     },
   });
-  const failure = query.error ?? save.error;
-  useEffect(() => {
-    if (failure instanceof EngagementApiError && [401, 403].includes(failure.status)) onAccessChange();
-  }, [failure, onAccessChange]);
 
   function open(next: Editor) {
     save.reset();
@@ -133,7 +129,14 @@ export function AuditProgramme({ access, toolbar, onAccessChange }: {
       ) : !query.data ? (
         <DividerRowsSkeleton label={t("programme.loading")} rows={4} />
       ) : query.data.length === 0 ? (
-        <EmptyState variant="first-use">{t("programme.empty")}</EmptyState>
+        <EmptyState
+          variant="first-use"
+          headingLevel={2}
+          hint={t("programme.emptyHint")}
+          action={<Button data-create-action="true" variant="secondary" label={t("programme.new")} onClick={add} />}
+        >
+          {t("programme.empty")}
+        </EmptyState>
       ) : (
         <RowSections>
           {Array.from(byStartYear(query.data), ([year, plans]) => (
@@ -187,10 +190,14 @@ function PlanDrawer({ editor, access, frameworks, onClose, onSave, saving, error
   const [plan, setPlan] = useState(editor.plan);
   const update = (patch: Partial<Plan>) => setPlan((current) => ({ ...current, ...patch }));
   const linking = editor.mode === "link";
-  const missing = !plan.framework || !plan.scope.trim() || !plan.auditType.trim() || !plan.targetStart || !plan.targetEnd;
-  const reason = linking ? (!plan.engagementId ? t("programme.choose") : undefined)
-    : plan.auditType.length > 100 ? t("programme.typeLimit")
-    : missing ? t("programme.required") : plan.targetEnd < plan.targetStart ? t("programme.order") : undefined;
+  const { showMissing, missingStatus } = useMissingInput(linking ? (plan.engagementId ? null : ["engagement", t("programme.choose")])
+    : !plan.framework ? ["framework", t("programme.missingFramework")]
+      : !plan.scope.trim() ? ["scope", t("programme.missingScope")]
+        : !plan.auditType.trim() ? ["type", t("programme.missingType")]
+          : plan.auditType.length > 100 ? ["type", t("programme.typeLimit")]
+            : !plan.targetStart ? ["start", t("programme.missingStart")]
+              : !plan.targetEnd ? ["end", t("programme.missingEnd")]
+                : plan.targetEnd < plan.targetStart ? ["end", t("programme.order")] : null);
   return (
     <FormDrawer
       title={linking ? t("programme.link") : plan.revision ? t("programme.edit") : t("programme.new")}
@@ -198,28 +205,31 @@ function PlanDrawer({ editor, access, frameworks, onClose, onSave, saving, error
       size="wide"
       isDirty={plan !== editor.plan}
       isSubmitting={saving}
-      disabledReason={reason}
+      onMissing={showMissing}
       error={error}
       submitLabel={linking ? t("programme.link") : t("programme.save")}
       cancelLabel={t("programme.cancel")}
       onClose={onClose}
-      onSubmit={() => { if (!reason) onSave(plan); }}
+      onSubmit={() => { onSave(plan); }}
     >
       {linking ? (
-        <EngagementPicker access={access} selected={plan.engagementId} onChange={(engagementId) => update({ engagementId })} />
+        <>
+          <EngagementPicker access={access} selected={plan.engagementId} onChange={(engagementId) => update({ engagementId })} />
+          <MissingNote status={missingStatus("engagement")} />
+        </>
       ) : (
         <>
-          <Selector label={t("programme.framework")} options={frameworks} value={plan.framework}
+          <Selector label={t("programme.framework")} status={missingStatus("framework")} options={frameworks} value={plan.framework}
             onChange={(value) => update({ framework: value ?? "" })} />
-          <TextArea rows={2} label={t("programme.scope")} value={plan.scope} maxLength={500}
+          <TextArea rows={2} label={t("programme.scope")} status={missingStatus("scope")} value={plan.scope} maxLength={500}
             onChange={(scope) => update({ scope })} />
           <TextInput label={t("programme.type")} labelTooltip={t("programme.example")} value={plan.auditType}
             onChange={(auditType) => update({ auditType })}
-            status={plan.auditType.length > 100 ? { type: "error", message: t("programme.typeLimit") } : undefined} />
+            status={missingStatus("type") ?? (plan.auditType.length > 100 ? { type: "error", message: t("programme.typeLimit") } : undefined)} />
           <FormRow>
-            <DateField label={t("programme.start")} utcSuffix={false} value={toDateValue(plan.targetStart)}
+            <DateField label={t("programme.start")} status={missingStatus("start")} utcSuffix={false} value={toDateValue(plan.targetStart)}
               onChange={(value) => update({ targetStart: value ?? "" })} />
-            <DateField label={t("programme.end")} utcSuffix={false} value={toDateValue(plan.targetEnd)}
+            <DateField label={t("programme.end")} status={missingStatus("end")} utcSuffix={false} value={toDateValue(plan.targetEnd)}
               onChange={(value) => update({ targetEnd: value ?? "" })} />
           </FormRow>
           {plan.engagementId && (

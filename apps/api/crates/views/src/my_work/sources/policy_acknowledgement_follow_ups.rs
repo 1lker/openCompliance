@@ -61,7 +61,7 @@ const ACTIVE_ROUNDS: &str = "FROM policy_distribution_rounds round
 fn overdue(owner_filter: &str) -> String {
     format!(
         "SELECT {columns},overdue.count::text||' overdue' AS detail,
-                overdue.due_on AS due_on,NULL::date AS waiting_since
+                overdue.due_on AS due_on,NULL::timestamptz AS waiting_since
          {ACTIVE_ROUNDS}
          JOIN LATERAL (
              SELECT count(*) AS count,min(recipient.due_on) AS due_on
@@ -80,7 +80,7 @@ fn overdue(owner_filter: &str) -> String {
 fn renewals(owner_filter: &str) -> String {
     format!(
         "SELECT {columns},NULL::text AS detail,
-                round.next_renewal_on AS due_on,NULL::date AS waiting_since
+                round.next_renewal_on AS due_on,NULL::timestamptz AS waiting_since
          {ACTIVE_ROUNDS}
          WHERE round.workspace_id=$1
            AND round.next_renewal_on IS NOT NULL

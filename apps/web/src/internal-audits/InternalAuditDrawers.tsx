@@ -41,6 +41,7 @@ import {
   type InternalAuditStatus,
   type SaveInternalAuditInput,
 } from "./types";
+import { type MissingInput, useMissingInput } from "../ui/forms/useMissingInput";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -236,27 +237,27 @@ export function InternalAuditFormDrawer({
   const auditorNameTooLong = auditorName.trim().length > GOVERNANCE_TITLE_MAX;
   const auditorAffiliationTooLong = auditorAffiliation.trim().length > GOVERNANCE_TITLE_MAX;
 
-  const missing = (() => {
-    if (!title.trim()) return t("enterAnAuditTitle");
-    if (titleTooLong) return t("auditTitleLimit", { limit: GOVERNANCE_TITLE_MAX });
-    if (!scope.trim()) return t("describeTheAuditScope");
-    if (!criteria.trim()) return t("describeTheAuditCriteria");
-    if (frameworkCodesError) return frameworkCodesError;
-    if (auditedControlsError) return auditedControlsError;
-    if (scopeEntriesError) return scopeEntriesError;
-    if (!ISO_DATE.test(plannedDate)) return t("chooseThePlannedDate");
-    if (!auditorName.trim()) return t("enterTheAuditorSName");
-    if (auditorNameTooLong) return t("auditorLimit", { limit: GOVERNANCE_TITLE_MAX });
-    if (auditorAffiliationTooLong) return t("affiliationLimit", { limit: GOVERNANCE_TITLE_MAX });
-    if (!independenceNote.trim()) return t("enterTheIndependenceNote");
+  const missing = ((): MissingInput<string> | null => {
+    if (!title.trim()) return ["title", t("enterAnAuditTitle")];
+    if (titleTooLong) return ["title", t("auditTitleLimit", { limit: GOVERNANCE_TITLE_MAX })];
+    if (!ISO_DATE.test(plannedDate)) return ["plannedDate", t("chooseThePlannedDate")];
+    if (!scope.trim()) return ["scope", t("describeTheAuditScope")];
+    if (!criteria.trim()) return ["criteria", t("describeTheAuditCriteria")];
+    if (frameworkCodesError) return ["frameworks", frameworkCodesError];
+    if (auditedControlsError) return ["controls", auditedControlsError];
+    if (scopeEntriesError) return ["scopeEntries", scopeEntriesError];
+    if (!auditorName.trim()) return ["auditorName", t("enterTheAuditorSName")];
+    if (auditorNameTooLong) return ["auditorName", t("auditorLimit", { limit: GOVERNANCE_TITLE_MAX })];
+    if (auditorAffiliationTooLong) return ["affiliation", t("affiliationLimit", { limit: GOVERNANCE_TITLE_MAX })];
+    if (!independenceNote.trim()) return ["independence", t("enterTheIndependenceNote")];
     if (hasConflict && !conflictReason.trim()) {
-      return t("acknowledgeTheAuditorIndependenceConflictWithAReason");
+      return ["conflict", t("acknowledgeTheAuditorIndependenceConflictWithAReason")];
     }
     if (status === "completed") {
-      if (!ISO_DATE.test(auditDate)) return t("chooseTheAuditDateBeforeMarkingCompleted");
-      if (auditDate > todayUtcDate()) return t("dateAfterToday");
-      if (!areasCovered.trim()) return t("recordTheAreasCoveredBeforeMarkingCompleted");
-      if (!evidenceReviewed.trim()) return t("recordTheEvidenceReviewedBeforeMarkingCompleted");
+      if (!ISO_DATE.test(auditDate)) return ["auditDate", t("chooseTheAuditDateBeforeMarkingCompleted")];
+      if (auditDate > todayUtcDate()) return ["auditDate", t("dateAfterToday")];
+      if (!areasCovered.trim()) return ["areas", t("recordTheAreasCoveredBeforeMarkingCompleted")];
+      if (!evidenceReviewed.trim()) return ["evidence", t("recordTheEvidenceReviewedBeforeMarkingCompleted")];
     }
     return null;
   })();
@@ -345,6 +346,7 @@ export function InternalAuditFormDrawer({
   const showFieldwork = status !== "planned"
     || Boolean(auditDate || areasCovered.trim() || evidenceReviewed.trim() || summary.trim());
 
+  const { showMissing, missingStatus } = useMissingInput(missing);
   return (
     <FormDrawer
       title={existing ? t("reviseInternalAudit") : t("planInternalAudit")}
@@ -358,7 +360,7 @@ export function InternalAuditFormDrawer({
       submitLabel={existing ? t("saveRevision") : t("planInternalAudit")}
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={missing ?? undefined}
+      onMissing={showMissing}
       error={error || undefined}
     >
       <FormSection title={t("basics")} description={existing ? undefined : t("recordScopeCriteriaAndAuditorIndependence")}>
@@ -366,7 +368,7 @@ export function InternalAuditFormDrawer({
           label={t("auditTitle")}
           value={title}
           onChange={setTitle}
-          status={titleTooLong ? { type: "error", message: t("auditTitleLimit", { limit: GOVERNANCE_TITLE_MAX }) } : undefined}
+          status={missingStatus("title") ?? (titleTooLong ? { type: "error", message: t("auditTitleLimit", { limit: GOVERNANCE_TITLE_MAX }) } : undefined)}
           isDisabled={busy}
         />
         <FieldPair>
@@ -380,7 +382,7 @@ export function InternalAuditFormDrawer({
             isDisabled={busy}
           />
           <DateField
-            label={t("plannedDateUTC")}
+            label={t("plannedDateUTC")} status={missingStatus("plannedDate")}
             value={toDateValue(plannedDate)}
             onChange={(value) => setPlannedDate(value ?? "")}
             isDisabled={busy}
@@ -389,7 +391,7 @@ export function InternalAuditFormDrawer({
       </FormSection>
       <FormSection title={t("scope")}>
         <TextArea
-          label={t("auditScope")}
+          label={t("auditScope")} status={missingStatus("scope")}
           labelTooltip={t("systemsTeamsProcessesOrLocationsCovered")}
           value={scope}
           onChange={setScope}
@@ -398,7 +400,7 @@ export function InternalAuditFormDrawer({
           isDisabled={busy}
         />
         <TextArea
-          label={t("auditCriteria")}
+          label={t("auditCriteria")} status={missingStatus("criteria")}
           labelTooltip={t("policiesStandardsOrControlRequirementsEvaluatedAgainst")}
           value={criteria}
           onChange={setCriteria}
@@ -417,7 +419,7 @@ export function InternalAuditFormDrawer({
           options={frameworkOptions}
           value={frameworkCodes}
           onChange={setFrameworkCodes}
-          status={frameworkCodesError ? { type: "error", message: frameworkCodesError } : undefined}
+          status={missingStatus("frameworks") ?? (frameworkCodesError ? { type: "error", message: frameworkCodesError } : undefined)}
           isOptional
           isLoading={frameworks.isLoading}
           isDisabled={busy}
@@ -434,7 +436,7 @@ export function InternalAuditFormDrawer({
             setAuditedControlIds(next);
             setServerConflicts([]);
           }}
-          status={auditedControlsError ? { type: "error", message: auditedControlsError } : undefined}
+          status={missingStatus("controls") ?? (auditedControlsError ? { type: "error", message: auditedControlsError } : undefined)}
           isOptional
           isLoading={loadingOptions}
           isDisabled={busy}
@@ -447,7 +449,7 @@ export function InternalAuditFormDrawer({
           options={scopeOptions}
           value={scopeEntryIds}
           onChange={setScopeEntryIds}
-          status={scopeEntriesError ? { type: "error", message: scopeEntriesError } : undefined}
+          status={missingStatus("scopeEntries") ?? (scopeEntriesError ? { type: "error", message: scopeEntriesError } : undefined)}
           isOptional
           isLoading={loadingOptions}
           isDisabled={busy}
@@ -471,7 +473,7 @@ export function InternalAuditFormDrawer({
           label={t("auditorName")}
           value={auditorName}
           onChange={setAuditorName}
-          status={auditorNameTooLong ? { type: "error", message: t("auditorLimit", { limit: GOVERNANCE_TITLE_MAX }) } : undefined}
+          status={missingStatus("auditorName") ?? (auditorNameTooLong ? { type: "error", message: t("auditorLimit", { limit: GOVERNANCE_TITLE_MAX }) } : undefined)}
           isDisabled={busy}
         />
         <TextInput
@@ -479,12 +481,12 @@ export function InternalAuditFormDrawer({
           labelTooltip={t("teamOrExternalFirm")}
           value={auditorAffiliation}
           onChange={setAuditorAffiliation}
-          status={auditorAffiliationTooLong ? { type: "error", message: t("affiliationLimit", { limit: GOVERNANCE_TITLE_MAX }) } : undefined}
+          status={missingStatus("affiliation") ?? (auditorAffiliationTooLong ? { type: "error", message: t("affiliationLimit", { limit: GOVERNANCE_TITLE_MAX }) } : undefined)}
           isOptional
           isDisabled={busy}
         />
         <TextArea
-          label={t("independenceNote")}
+          label={t("independenceNote")} status={missingStatus("independence")}
           labelTooltip={t("confirmThatTheAuditorDoesNotAuditTheir")}
           value={independenceNote}
           onChange={setIndependenceNote}
@@ -501,7 +503,7 @@ export function InternalAuditFormDrawer({
               description={t("independenceWarning", { controls: activeConflicts.map((item) => item.title).join(", ") })}
             />
             <TextArea
-              label={t("reasonForAcknowledgingIndependenceConflict")}
+              label={t("reasonForAcknowledgingIndependenceConflict")} status={missingStatus("conflict")}
               labelTooltip={t("requiredWhenTheAuditorIsTheOwnerOf")}
               value={conflictReason}
               onChange={setConflictReason}
@@ -530,12 +532,12 @@ export function InternalAuditFormDrawer({
               label={t("auditDateUTC")}
               value={toDateValue(auditDate)}
               onChange={(value) => setAuditDate(value ?? "")}
-              status={status === "completed" && auditDate > todayUtcDate() ? { type: "error", message: t("dateAfterToday") } : undefined}
+              status={missingStatus("auditDate") ?? (status === "completed" && auditDate > todayUtcDate() ? { type: "error", message: t("dateAfterToday") } : undefined)}
               isOptional={status !== "completed"}
               isDisabled={busy}
             />
             <TextArea
-              label={t("areasCovered")}
+              label={t("areasCovered")} status={missingStatus("areas")}
               value={areasCovered}
               onChange={setAreasCovered}
               rows={3}
@@ -544,7 +546,7 @@ export function InternalAuditFormDrawer({
               isDisabled={busy}
             />
             <TextArea
-              label={t("evidenceReviewed")}
+              label={t("evidenceReviewed")} status={missingStatus("evidence")}
               value={evidenceReviewed}
               onChange={setEvidenceReviewed}
               rows={3}
@@ -583,7 +585,7 @@ export function RecordFindingDrawer({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("audit-review");
-  const [grade, setGrade] = useState<FindingGrade>("minor_nonconformity");
+  const [grade, setGrade] = useState<FindingGrade | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [controlId, setControlId] = useState("");
@@ -601,24 +603,26 @@ export function RecordFindingDrawer({
 
   const titleTooLong = title.trim().length > GOVERNANCE_TITLE_MAX;
   const clauseRefTooLong = clauseRef.trim().length > GOVERNANCE_CLAUSE_REF_MAX;
-  const missing = !title.trim()
-    ? t("enterAFindingTitle")
-    : titleTooLong
-      ? t("findingTitleLimit", { limit: GOVERNANCE_TITLE_MAX })
-      : clauseRefTooLong
-        ? t("clauseLimit", { limit: GOVERNANCE_CLAUSE_REF_MAX })
-        : !description.trim()
-          ? t("describeTheFinding")
-          : null;
+  const missing: MissingInput<string> | null = !grade
+    ? ["grade", t("common:field.fillIn", { name: t("grade") })]
+    : !title.trim()
+      ? ["title", t("enterAFindingTitle")]
+      : titleTooLong
+        ? ["title", t("findingTitleLimit", { limit: GOVERNANCE_TITLE_MAX })]
+        : clauseRefTooLong
+          ? ["clause", t("clauseLimit", { limit: GOVERNANCE_CLAUSE_REF_MAX })]
+          : !description.trim()
+            ? ["description", t("describeTheFinding")]
+            : null;
 
-  const isDirty = grade !== "minor_nonconformity"
+  const isDirty = grade !== null
     || title !== ""
     || description !== ""
     || controlId !== ""
     || clauseRef !== "";
 
   async function submit() {
-    if (missing || busy) return;
+    if (!grade || missing || busy) return;
     const controller = new AbortController();
     controllerRef.current = controller;
     setBusy(true);
@@ -652,6 +656,7 @@ export function RecordFindingDrawer({
     }
   }
 
+  const { showMissing, missingStatus } = useMissingInput(missing);
   return (
     <FormDrawer
       title={t("recordAuditFinding")}
@@ -663,13 +668,14 @@ export function RecordFindingDrawer({
       submitLabel={t("recordFinding")}
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={missing ?? undefined}
+      onMissing={showMissing}
       error={error || undefined}
     >
       <Selector
         label={t("grade")}
         options={FINDING_GRADE_OPTIONS}
-        value={grade}
+        value={grade ?? ""}
+        status={missingStatus("grade")}
         onChange={(value) => {
           if (
             value === "major_nonconformity"
@@ -686,11 +692,11 @@ export function RecordFindingDrawer({
         label={t("findingTitle")}
         value={title}
         onChange={setTitle}
-        status={titleTooLong ? { type: "error", message: t("findingTitleLimit", { limit: GOVERNANCE_TITLE_MAX }) } : undefined}
+        status={missingStatus("title") ?? (titleTooLong ? { type: "error", message: t("findingTitleLimit", { limit: GOVERNANCE_TITLE_MAX }) } : undefined)}
         isDisabled={busy}
       />
       <TextArea
-        label={t("description")}
+        label={t("description")} status={missingStatus("description")}
         value={description}
         onChange={setDescription}
         rows={4}
@@ -712,7 +718,7 @@ export function RecordFindingDrawer({
         labelTooltip={t("forExample92OrA535")}
         value={clauseRef}
         onChange={setClauseRef}
-        status={clauseRefTooLong ? { type: "error", message: t("clauseLimit", { limit: GOVERNANCE_CLAUSE_REF_MAX }) } : undefined}
+        status={missingStatus("clause") ?? (clauseRefTooLong ? { type: "error", message: t("clauseLimit", { limit: GOVERNANCE_CLAUSE_REF_MAX }) } : undefined)}
         isOptional
         isDisabled={busy}
       />

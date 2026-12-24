@@ -10,6 +10,7 @@ import type { CoverageReason } from "../test-catalog/transport";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import type { WorkspaceView } from "../workspace-session/types";
 import { isConnectorSchedule, postConnectorAction } from "./requests";
+import { testCatalogKey } from "../test-catalog/queries";
 
 /** What every scheduled connector's connection answers, whatever it collects. */
 export type BaseRun = {
@@ -140,7 +141,7 @@ function decodeConnection<C extends BaseConnection>(
 export function connectorQueryKeys(view: WorkspaceView, access: WorkspaceAccess) {
   return {
     connection: [`${view}-connection`, ...sessionScopeKey(access)] as const,
-    tests: [`${view}-tests`, ...sessionScopeKey(access)] as const,
+    tests: testCatalogKey(access),
   };
 }
 

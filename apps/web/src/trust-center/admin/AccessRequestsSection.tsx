@@ -12,7 +12,7 @@ import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { TrustStatus } from "../TrustStatus";
 import { WrittenText } from "../../ui/WrittenText";
 import { ndaRecordPath } from "../transport";
-import type { TrustCenterAccessRequest } from "../types";
+import { ERASED_DETAIL, requesterLabel, type TrustCenterAccessRequest } from "../types";
 import { EmptyState as OcEmptyState } from "../../ui/states";
 
 /** A waiting request whose documents were all withdrawn: the server refuses its approval, and a new publication does not bring it back. */
@@ -23,9 +23,15 @@ function onlyWithdrawn(request: TrustCenterAccessRequest): boolean {
 function RequestDetails({ request }: { request: TrustCenterAccessRequest }) {
   const { t } = useTranslation("trust-center");
   const titles = request.documents.map((doc) => doc.title).join(", ");
+  const unstamped = request.documents.filter((doc) => doc.unstamped);
+  // The line above already names every document, so this one names them only when some of them are stamped.
+  const unstampedText = unstamped.length < request.documents.length
+    ? t("requests.unstamped", { titles: unstamped.map((doc) => doc.title).join(", ") })
+    : t(unstamped.length === 1 ? "requests.unstampedOne" : "requests.unstampedAll");
   return (
     <>
       <Text color="secondary">{t("requests.titles", { titles })}</Text>
+      {unstamped.length > 0 && <Text color="secondary">{unstampedText}</Text>}
       {onlyWithdrawn(request) && <Text>{t("requests.withdrawn")}</Text>}
       {request.purpose && <WrittenText color="secondary">{request.purpose}</WrittenText>}
       {(request.status === "approved" || request.status === "expired" || request.status === "revoked") && (
@@ -37,7 +43,9 @@ function RequestDetails({ request }: { request: TrustCenterAccessRequest }) {
           )}
           {request.ndaExemptMatch && (
             <InlineFact>
-              <Trans t={t} i18nKey="requests.exempt" components={{ value: <bdi>{request.ndaExemptMatch}</bdi> }} />
+              {request.ndaExemptMatch === ERASED_DETAIL
+                ? t("requests.exemptErased")
+                : <Trans t={t} i18nKey="requests.exempt" components={{ value: <bdi>{request.ndaExemptMatch}</bdi> }} />}
             </InlineFact>
           )}
           {request.ndaVersion !== null && (
@@ -52,9 +60,9 @@ function RequestDetails({ request }: { request: TrustCenterAccessRequest }) {
               <Link
                 href={ndaRecordPath(request.id)}
                 download
-                aria-label={t("requests.download", { name: request.requesterName })}
+                aria-label={t(request.requesterErasedAt ? "requests.downloadRecord" : "requests.download", { name: requesterLabel(request) })}
               >
-                {t("requests.signed")}
+                {t(request.requesterErasedAt ? "requests.record" : "requests.signed")}
               </Link>
             </InlineFact>
           )}
@@ -82,6 +90,7 @@ export default function AccessRequestsSection({
   onDecline,
   onNewLink,
   onRevoke,
+  onErase,
 }: {
   requests: readonly TrustCenterAccessRequest[] | undefined;
   status: "loading" | "ready" | "error";
@@ -92,12 +101,16 @@ export default function AccessRequestsSection({
   onDecline: (request: TrustCenterAccessRequest) => void;
   onNewLink: (request: TrustCenterAccessRequest) => void;
   onRevoke: (request: TrustCenterAccessRequest) => void;
+  onErase: (request: TrustCenterAccessRequest) => void;
 }) {
   const { t } = useTranslation("trust-center");
   const search = useListSearch(t("searchRequests"));
   const visible = requests?.filter((request) => search.matches(request.requesterName, request.organisation,
     request.requesterEmail, request.purpose, ...request.documents.map((doc) => doc.title))) ?? [];
   const pending = requests?.filter((request) => request.status === "pending").length ?? 0;
+  const erase = (request: TrustCenterAccessRequest) => ({
+    label: t("requests.erase"), variant: "destructive" as const, isDisabled: busy, onClick: () => onErase(request),
+  });
   return (
     <Region
       title={t("requests.title")}
@@ -124,7 +137,7 @@ export default function AccessRequestsSection({
               key={request.id}
               summary={(
                 <ItemLines
-                  lead={<Text weight="semibold"><bdi>{request.requesterName}</bdi>, <bdi>{request.organisation}</bdi></Text>}
+                  lead={<Text weight="semibold"><bdi>{request.requesterName ?? t("requests.erased")}</bdi>, <bdi>{request.organisation}</bdi></Text>}
                   supporting={(
                     <InlineFacts>
                       <InlineFact>
@@ -136,7 +149,7 @@ export default function AccessRequestsSection({
                             : undefined}
                         />
                       </InlineFact>
-                      <InlineFact><bdi>{request.requesterEmail}</bdi></InlineFact>
+                      {request.requesterEmail && <InlineFact><bdi>{request.requesterEmail}</bdi></InlineFact>}
                       <InlineFact>{t("requests.asked")} <DateText value={request.requestedAt} /></InlineFact>
                     </InlineFacts>
                   )}
@@ -149,25 +162,35 @@ export default function AccessRequestsSection({
                     label={t("requests.approve")}
                     variant="secondary"
                     isDisabled={busy || onlyWithdrawn(request)}
-                    aria-label={t("requests.approveFor", { name: request.requesterName })}
+                    aria-label={t("requests.approveFor", { name: requesterLabel(request) })}
                     onClick={() => onApprove(request)}
                   />
                   <MoreMenu
-                    label={t("requests.more", { name: request.requesterName })}
+                    label={t("requests.more", { name: requesterLabel(request) })}
                     alignment="end"
-                    items={[{ label: t("requests.decline"), variant: "destructive", isDisabled: busy, onClick: () => onDecline(request) }]}
+                    items={[
+                      { label: t("requests.decline"), variant: "destructive", isDisabled: busy, onClick: () => onDecline(request) },
+                      erase(request),
+                    ]}
                   />
                 </>
               ) : request.status === "approved" ? (
                 <MoreMenu
-                  label={t("requests.actions", { name: request.requesterName })}
+                  label={t("requests.actions", { name: requesterLabel(request) })}
                   alignment="end"
                   items={[
                     { label: t("requests.newLink"), isDisabled: busy, onClick: () => onNewLink(request) },
                     { label: t("requests.revoke"), variant: "destructive", isDisabled: busy, onClick: () => onRevoke(request) },
+                    erase(request),
                   ]}
                 />
-              ) : undefined}
+              ) : request.requesterErasedAt ? undefined : (
+                <MoreMenu
+                  label={t("requests.actions", { name: requesterLabel(request) })}
+                  alignment="end"
+                  items={[erase(request)]}
+                />
+              )}
             />
           ))}
         </DividerRows>

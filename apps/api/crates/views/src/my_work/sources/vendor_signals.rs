@@ -32,7 +32,7 @@ fn query(extra: &str) -> String {
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,v.name AS title,
                 CASE WHEN count(*)=1 THEN CASE min(c.kind){one} END
                      ELSE count(*)||'{many}' END AS detail,
-                NULL::date AS due_on,(min(c.found_at) AT TIME ZONE 'UTC')::date AS waiting_since,
+                NULL::date AS due_on,min(c.found_at) AS waiting_since,
                 v.owner_member_id AS owner_member_id,({active}) AS owner_active,
                 FALSE AS can_move_due_date
          FROM vendor_current v

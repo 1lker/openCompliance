@@ -6,7 +6,7 @@ use chrono::{DateTime, Datelike, Utc};
 use open_compliance_core::net_guard::{self, HttpGuardPolicy};
 use reqwest::{StatusCode, header};
 
-use super::{Lookup, SecurityTxtSignal, SignalState, guard_problem};
+use super::{Lookup, SecurityTxtSignal, SignalState, guard_problem, is_plain};
 
 /// Redirects followed before the file is reported as not found.
 const MAX_REDIRECTS: usize = 3;
@@ -18,6 +18,11 @@ const MAX_BYTES: usize = 32 * 1024;
 const MAX_CONTACTS: usize = 5;
 const MAX_FIELD: usize = 300;
 
+/// The only problem of a file whose every contact holds a control character or one that hides or
+/// reorders text. The comparison of two reads tells it from a contact that was taken out.
+pub const HIDDEN_CONTACT: &str =
+    "The file's contact holds hidden or control characters, so it is not shown.";
+
 /// The years of a date the database reads back.
 pub(super) const STORABLE_YEARS: std::ops::RangeInclusive<i32> = 1..=9999;
 
@@ -25,6 +30,8 @@ pub(super) const STORABLE_YEARS: std::ops::RangeInclusive<i32> = 1..=9999;
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Parsed {
     pub contacts: Vec<String>,
+    /// Whether the file lists a contact that is left out for the characters it holds.
+    pub has_hidden_contact: bool,
     pub policy: Option<String>,
     pub expires: Option<DateTime<Utc>>,
 }
@@ -50,9 +57,12 @@ pub fn parse(body: &str) -> Parsed {
             continue;
         }
         match field.trim().to_ascii_lowercase().as_str() {
+            "contact" if is_contact(value) && !value.chars().all(is_plain) => {
+                parsed.has_hidden_contact = true;
+            }
             "contact"
                 if parsed.contacts.len() < MAX_CONTACTS
-                    && contact_valid(value)
+                    && is_contact(value)
                     && !parsed.contacts.iter().any(|known| known == value) =>
             {
                 parsed.contacts.push(value.to_owned());
@@ -60,7 +70,7 @@ pub fn parse(body: &str) -> Parsed {
             "policy"
                 if parsed.policy.is_none()
                     && value.starts_with("https://")
-                    && !value.chars().any(char::is_control) =>
+                    && value.chars().all(is_plain) =>
             {
                 parsed.policy = Some(value.to_owned());
             }
@@ -77,22 +87,22 @@ pub fn parse(body: &str) -> Parsed {
     parsed
 }
 
-/// A contact the record may show: an email, web or telephone address with no control
-/// characters.
-fn contact_valid(value: &str) -> bool {
+/// Whether a contact is an email, web or telephone address.
+fn is_contact(value: &str) -> bool {
     let lower = value.to_ascii_lowercase();
-    (lower.starts_with("mailto:") || lower.starts_with("https://") || lower.starts_with("tel:"))
-        && !value.chars().any(char::is_control)
+    lower.starts_with("mailto:") || lower.starts_with("https://") || lower.starts_with("tel:")
 }
 
 /// What a parsed file amounts to at `now`: met with a contact and an expiry still ahead.
 pub fn judge(url: String, parsed: Parsed, now: DateTime<Utc>) -> SecurityTxtSignal {
-    let problem = if parsed.contacts.is_empty() {
+    let problem = if parsed.contacts.is_empty() && !parsed.has_hidden_contact {
         Some("The file lists no Contact field.")
     } else if parsed.expires.is_none() {
         Some("The file has no valid Expires field.")
     } else if parsed.expires.is_some_and(|expires| expires <= now) {
         Some("The file has expired.")
+    } else if parsed.contacts.is_empty() {
+        Some(HIDDEN_CONTACT)
     } else {
         None
     };

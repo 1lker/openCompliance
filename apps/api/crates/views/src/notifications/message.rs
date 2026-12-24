@@ -4,9 +4,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::Sha256;
 
+use open_compliance_core::{account_mail::fill, outbound_mail::UNTRANSLATED};
+
+use super::notice_mail::{self, Said};
+
 use crate::{
     my_work::DueWork,
     notification_events::{NotificationCategory, NotificationEventKind},
+    test_title_search,
 };
 
 /// Version of the webhook payload and of its signature scheme.
@@ -37,23 +42,6 @@ static POLICY_MAIL: std::sync::LazyLock<std::collections::HashMap<String, Policy
         serde_json::from_str(include_str!("policy-link.json")).expect("policy email catalogue")
     });
 
-/// Fills the `{{name}}` places of a policy mail text. Only the original template is
-/// substituted: a title containing a placeholder is literal.
-fn fill_policy_mail(template: &str, values: &[(&str, &str)]) -> String {
-    let mut parts = template.split("{{");
-    let mut text = parts.next().unwrap_or_default().to_owned();
-    for part in parts {
-        let (key, rest) = part.split_once("}}").expect("checked mail placeholder");
-        let (_, value) = values
-            .iter()
-            .find(|(name, _)| *name == key)
-            .expect("checked mail placeholder");
-        text.push_str(value);
-        text.push_str(rest);
-    }
-    text
-}
-
 /// The workspace supplies the language for a reader without an account. One mail names every
 /// policy that waits for its reader, each with its own link.
 pub(super) fn policy_links_email(
@@ -78,7 +66,7 @@ pub(super) fn policy_links_email(
         let policy = sanitize_single_line(&delivery.title);
         let revision = delivery.revision.to_string();
         let render = |template: &str, workspace: &str, policy: &str| {
-            fill_policy_mail(
+            fill(
                 template,
                 &[
                     ("workspace", workspace),
@@ -106,7 +94,7 @@ pub(super) fn policy_links_email(
     }
     let count = deliveries.len().to_string();
     let render = |template: &str, workspace: &str| {
-        fill_policy_mail(
+        fill(
             template,
             &[
                 ("workspace", workspace),
@@ -120,7 +108,7 @@ pub(super) fn policy_links_email(
     let subject = render(&copy.subject_many, &clamp_chars(&workspace, budget));
     let mut body = render(&copy.body_many, &workspace);
     for delivery in deliveries {
-        let item = fill_policy_mail(
+        let item = fill(
             &copy.item_many,
             &[
                 ("policy", &sanitize_single_line(&delivery.title)),
@@ -146,6 +134,9 @@ pub struct DigestLine {
     /// Whether the title is a new hire's name.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     new_hire: bool,
+    /// Whether nothing reads what the task is about any more, so it can be closed without proof.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    source_gone: bool,
 }
 
 impl DigestLine {
@@ -212,11 +203,27 @@ fn full_line(kind: NotificationEventKind, headline: &str) -> String {
 #[serde(rename_all = "camelCase")]
 pub struct UpdateLine {
     pub(crate) text: String,
+    /// The same for the reader's language. Not known for a line stored before this was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) said: Option<Said>,
     pub(crate) link_path: String,
     /// Its kind of event, to check again whether the member may open it. Not known for a line stored
     /// before this was kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) category: Option<NotificationCategory>,
+}
+
+/// A mention or a reply for the reader's language.
+fn comment_said(what: &str, record_kind: &str, title: &str, author: &str) -> Said {
+    let kind = match record_kind {
+        "evidence_request" => "evidence_request_for",
+        "control" | "policy" | "risk" | "vendor" | "test" => record_kind,
+        _ => "record",
+    };
+    Said {
+        author: Some(author.to_owned()),
+        ..Said::about(format!("{what}.{kind}"), title)
+    }
 }
 
 /// Hours a digest may name the member's due work after it was put together. One sent later, after
@@ -251,9 +258,15 @@ pub enum Message {
         kind: NotificationEventKind,
         category: NotificationCategory,
         headline: String,
+        /// The headline for the reader's language. Not known for an event stored before this was kept.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        said: Option<Said>,
         /// The records a batch names, when it names more than one.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         items: Vec<String>,
+        /// The same items for the reader's language, when the server wrote them.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        items_said: Vec<Said>,
         #[serde(default, skip_serializing_if = "is_zero")]
         more: i64,
         target_kind: String,
@@ -278,6 +291,16 @@ pub enum Message {
     /// sign-in-gated path, and who wrote the comment; never the comment itself.
     #[serde(rename_all = "camelCase")]
     Mention {
+        comment_id: i64,
+        record_kind: String,
+        record_title: String,
+        author_name: String,
+        link_path: String,
+    },
+    /// Someone replied in a comment thread the member wrote in, without mentioning them. Carries
+    /// what [`Self::Mention`] carries.
+    #[serde(rename_all = "camelCase")]
+    CommentReply {
         comment_id: i64,
         record_kind: String,
         record_title: String,
@@ -323,6 +346,7 @@ impl Message {
                     overdue: item.overdue,
                     leaver: Some(item.leaver),
                     new_hire: item.new_hire,
+                    source_gone: item.source_gone,
                 })
                 .collect(),
             more: work.more,
@@ -357,13 +381,17 @@ impl Message {
     pub(crate) fn shared(&self) -> Self {
         let mut message = self.clone();
         match &mut message {
-            Self::Update { headline, .. } => *headline = without_name(headline).to_owned(),
+            Self::Update { headline, said, .. } => {
+                *headline = without_name(headline).to_owned();
+                *said = None;
+            }
             Self::WorkDigest { lines, updates, .. } => {
                 for line in lines {
                     line.title = line.shared_title().to_owned();
                 }
                 for update in updates {
                     update.text = without_name(&update.text).to_owned();
+                    update.said = None;
                 }
             }
             _ => {}
@@ -392,6 +420,11 @@ impl Message {
                 record_kind,
                 comment_id,
                 ..
+            }
+            | Self::CommentReply {
+                record_kind,
+                comment_id,
+                ..
             } => (record_kind.clone(), comment_id.to_string()),
             Self::PolicyAcknowledgementReminder { policy_id, .. } => {
                 ("policy".to_owned(), policy_id.to_string())
@@ -406,6 +439,7 @@ impl Message {
             Self::CollectionIncomplete { .. } => "collection_incomplete",
             Self::PolicyAcknowledgementReminder { .. } => "policy_acknowledgement_reminder",
             Self::Mention { .. } => "mention",
+            Self::CommentReply { .. } => "comment_reply",
             Self::Update { kind, .. } => kind.as_str(),
             Self::Record { topic, .. } => topic,
             Self::Test => "test",
@@ -417,7 +451,9 @@ impl Message {
             Self::WorkDigest { .. } => Some(NotificationCategory::WorkDigest),
             Self::CollectionIncomplete { .. } => Some(NotificationCategory::ConnectorHealth),
             Self::PolicyAcknowledgementReminder { .. } => Some(NotificationCategory::DueReminders),
-            Self::Mention { .. } => Some(NotificationCategory::Assignments),
+            Self::Mention { .. } | Self::CommentReply { .. } => {
+                Some(NotificationCategory::Assignments)
+            }
             Self::Update { category, .. } => Some(*category),
             Self::Record { .. } | Self::Test => None,
         }
@@ -448,9 +484,9 @@ impl Message {
                 assignment_id: None,
                 ..
             } => "/assigned-policies".to_owned(),
-            Self::Mention { link_path, .. } | Self::Update { link_path, .. } => {
-                notification_path(link_path).to_owned()
-            }
+            Self::Mention { link_path, .. }
+            | Self::CommentReply { link_path, .. }
+            | Self::Update { link_path, .. } => notification_path(link_path).to_owned(),
             Self::Record { link, .. } => link.clone(),
             Self::Test => "/settings/notifications".to_owned(),
         }
@@ -496,6 +532,11 @@ impl Message {
                 record_title,
                 ..
             } => format!("{PRODUCT}: {author_name} mentioned you on {record_title}"),
+            Self::CommentReply {
+                author_name,
+                record_title,
+                ..
+            } => format!("{PRODUCT}: {author_name} replied to you on {record_title}"),
             Self::Update { headline, .. } => format!("{PRODUCT}: {headline}"),
             Self::Record { topic, .. } => topic.clone(),
             Self::Test => format!("{PRODUCT}: test message"),
@@ -543,7 +584,7 @@ impl Message {
                     format_date(*due_on)
                 )
             }
-            Self::Mention { .. } => self.mention_line(),
+            Self::Mention { .. } | Self::CommentReply { .. } => self.comment_line(),
             Self::Update {
                 kind,
                 headline,
@@ -566,32 +607,106 @@ impl Message {
         }
     }
 
-    /// What a mention says, in one sentence: who mentioned the member, and on which record.
-    fn mention_line(&self) -> String {
-        match self {
+    /// What a mention or a reply says, in one sentence: who wrote it, and on which record.
+    fn comment_line(&self) -> String {
+        let (record_kind, record_title, author_name, did) = match self {
             Self::Mention {
                 record_kind,
                 record_title,
                 author_name,
                 ..
-            } => {
-                let kind = match record_kind.as_str() {
-                    "evidence_request" => "the evidence request for",
-                    "control" => "the control",
-                    "policy" => "the policy",
-                    "risk" => "the risk",
-                    "vendor" => "the vendor",
-                    "test" => "the test",
-                    _ => "the record",
-                };
-                format!("{author_name} mentioned you in a comment on {kind} {record_title}.")
-            }
-            _ => String::new(),
+            } => (
+                record_kind,
+                record_title,
+                author_name,
+                "mentioned you in a comment",
+            ),
+            Self::CommentReply {
+                record_kind,
+                record_title,
+                author_name,
+                ..
+            } => (
+                record_kind,
+                record_title,
+                author_name,
+                "replied in your comment thread",
+            ),
+            _ => return String::new(),
+        };
+        let kind = match record_kind.as_str() {
+            "evidence_request" => "the evidence request for",
+            "control" => "the control",
+            "policy" => "the policy",
+            "risk" => "the risk",
+            "vendor" => "the vendor",
+            "test" => "the test",
+            _ => "the record",
+        };
+        format!("{author_name} {did} on {kind} {record_title}.")
+    }
+
+    /// What the message says, for its reader's language. An event stored before its words were kept has none.
+    pub(super) fn said(&self) -> Option<Said> {
+        match self {
+            Self::Update { said, .. } => said.clone(),
+            Self::CollectionIncomplete { runs, raised_at } => Some(Said {
+                count: Some(*runs),
+                date: Some(raised_at.date_naive()),
+                ..Said::new("collection")
+            }),
+            Self::PolicyAcknowledgementReminder {
+                policy_title,
+                revision,
+                due_on,
+                overdue,
+                ..
+            } => Some(Said {
+                revision: Some(*revision),
+                date: Some(*due_on),
+                ..Said::about(
+                    if *overdue {
+                        "reminder_overdue"
+                    } else {
+                        "reminder"
+                    },
+                    policy_title,
+                )
+            }),
+            Self::Mention {
+                record_kind,
+                record_title,
+                author_name,
+                ..
+            } => Some(comment_said(
+                "mention",
+                record_kind,
+                record_title,
+                author_name,
+            )),
+            Self::CommentReply {
+                record_kind,
+                record_title,
+                author_name,
+                ..
+            } => Some(comment_said(
+                "reply",
+                record_kind,
+                record_title,
+                author_name,
+            )),
+            Self::WorkDigest { .. } | Self::Record { .. } | Self::Test => None,
         }
     }
 
-    /// Subject (sanitized against header injection) and plain text body of the email.
-    pub fn email(&self, origin: &str) -> (String, String) {
+    /// Subject (sanitized against header injection) and plain text body of the email, in the
+    /// reader's language. What members wrote, and an event stored in English alone, stays as it is.
+    pub fn email(&self, origin: &str, language: &str) -> (String, String) {
+        let words = notice_mail::words(language);
+        let said = self.said().filter(|_| language != UNTRANSLATED);
+        let headline = said.as_ref().and_then(|said| said.subject(language));
+        let told = said.as_ref().and_then(|said| said.text(language));
+        let mut subject = headline.map(|headline| format!("{PRODUCT}: {headline}"));
         let mut body = String::new();
         match self {
             Self::WorkDigest {
@@ -601,87 +716,103 @@ impl Message {
                 more_updates,
                 ..
             } => {
+                let count = lines.len() as i64 + more;
+                let update_count = updates.len() as i64 + more_updates;
+                let counted: Vec<String> = [
+                    (count > 0 || update_count == 0).then(|| words.digest_items.of(count)),
+                    (update_count > 0).then(|| words.digest_updates.of(update_count)),
+                ]
+                .into_iter()
+                .flatten()
+                .collect();
+                subject = Some(format!("{PRODUCT}: {}", counted.join(&words.join)));
                 if !lines.is_empty() {
-                    body.push_str("Work assigned to you that is due soon or overdue:\n\n");
+                    body.push_str(&format!("{}\n\n", words.work));
                     for line in lines {
-                        let state = if line.overdue { "Overdue" } else { "Due soon" };
-                        body.push_str(&format!(
-                            "- {} ({state}, due {})\n",
-                            line.title,
-                            format_date(line.due_on)
-                        ));
+                        // A failed check is listed under its test's title.
+                        let title = test_title_search::translated(&line.title, language);
+                        let title = title.as_deref().unwrap_or(&line.title);
+                        let mut text = words.due_line(title, line.due_on, line.overdue);
+                        if line.source_gone {
+                            text = format!("{} {}", words.sentence(&text), words.source_gone);
+                        }
+                        body.push_str(&format!("- {text}\n"));
                     }
                     if *more > 0 {
-                        body.push_str(&format!("- and {more} more\n"));
+                        body.push_str(&format!("- {}\n", words.more(*more)));
                     }
                 } else if *more > 0 {
-                    body.push_str(&format!("{} assigned to you due soon or overdue.\n", plural(*more, "item")));
+                    body.push_str(&format!("{}\n", words.work_count.of(*more)));
                 }
                 if !updates.is_empty() {
                     if !body.is_empty() {
                         body.push('\n');
                     }
-                    body.push_str("Updates since your last digest:\n\n");
+                    body.push_str(&format!("{}\n\n", words.updates));
                     for update in updates {
-                        body.push_str(&format!(
-                            "- {}\n  {origin}{}\n",
-                            update.text, update.link_path
-                        ));
+                        let text = update
+                            .said
+                            .as_ref()
+                            .filter(|_| language != UNTRANSLATED)
+                            .and_then(|said| said.text(language))
+                            .unwrap_or_else(|| update.text.clone());
+                        body.push_str(&format!("- {text}\n  {origin}{}\n", update.link_path));
                     }
                     if *more_updates > 0 {
-                        body.push_str(&format!("- and {more_updates} more\n"));
+                        body.push_str(&format!("- {}\n", words.more(*more_updates)));
                     }
                 } else if *more_updates > 0 {
-                    body.push_str(&format!("{} since your last digest.\n", plural(*more_updates, "update")));
+                    body.push_str(&format!("{}\n", words.update_count.of(*more_updates)));
                 }
-            }
-            Self::CollectionIncomplete { runs, raised_at } => body.push_str(&format!(
-                "The scheduled GitHub collection was incomplete {runs} times in a row, most recently on {}.\n",
-                format_date(raised_at.date_naive())
-            )),
-            Self::PolicyAcknowledgementReminder {
-                policy_title,
-                revision,
-                due_on,
-                overdue,
-                ..
-            } => {
-                let state = if *overdue { "overdue" } else { "due" };
-                body.push_str(&format!(
-                    "Please review and acknowledge {policy_title} (version {revision}), which is {state} on {}.\n",
-                    format_date(*due_on)
-                ));
-            }
-            Self::Mention { .. } => {
-                body.push_str(&self.mention_line());
-                body.push('\n');
             }
             Self::Update {
                 kind,
                 headline,
                 items,
+                items_said,
                 more,
                 ..
             } => {
-                body.push_str(&format!("{}.\n", full_line(*kind, headline)));
+                let told = told.map_or_else(
+                    || format!("{}.", full_line(*kind, headline)),
+                    |told| words.sentence(&told),
+                );
+                body.push_str(&format!("{told}\n"));
                 if !items.is_empty() {
                     body.push('\n');
-                    for item in items {
+                    for (index, item) in items.iter().enumerate() {
+                        let item = items_said
+                            .get(index)
+                            .filter(|_| language != UNTRANSLATED)
+                            .and_then(|said| said.text(language))
+                            .or_else(|| {
+                                (*kind == NotificationEventKind::CheckFailed)
+                                    .then(|| test_title_search::translated(item, language))?
+                            })
+                            .unwrap_or_else(|| item.clone());
                         body.push_str(&format!("- {item}\n"));
                     }
                     if *more > 0 {
-                        body.push_str(&format!("- and {more} more\n"));
+                        body.push_str(&format!("- {}\n", words.more(*more)));
                     }
                 }
             }
-            Self::Record { .. } => {},
-            Self::Test => body.push_str("Notifications from this workspace reach you.\n"),
+            Self::Record { .. } => {}
+            Self::Test => {
+                subject = Some(format!("{PRODUCT}: {}", words.test_subject));
+                body.push_str(&format!("{}\n", words.test_body));
+            }
+            Self::CollectionIncomplete { .. }
+            | Self::PolicyAcknowledgementReminder { .. }
+            | Self::Mention { .. }
+            | Self::CommentReply { .. } => {
+                let told = told.unwrap_or_else(|| self.summary());
+                body.push_str(&format!("{told}\n"));
+            }
         }
-        body.push_str(&format!(
-            "\nOpen {PRODUCT} to see the details (sign-in required):\n{}\n",
-            self.link(origin)
-        ));
-        (sanitize_email_header(&self.title()), body)
+        body.push_str(&format!("\n{}\n{}\n", words.open, self.link(origin)));
+        let subject = subject.unwrap_or_else(|| self.title());
+        (sanitize_email_header(&subject), body)
     }
 
     /// The versioned custom webhook payload. Carries titles, counts, dates, and sign-in-gated
@@ -737,11 +868,15 @@ impl Message {
                 payload["items"] = lines
                     .iter()
                     .map(|line| {
-                        json!({
+                        let mut item = json!({
                             "title": line.title,
                             "dueOn": line.due_on,
                             "overdue": line.overdue,
-                        })
+                        });
+                        if line.source_gone {
+                            item["sourceGone"] = json!(true);
+                        }
+                        item
                     })
                     .collect();
                 payload["more"] = json!(more);
@@ -795,6 +930,12 @@ impl Message {
                 record_kind,
                 record_title,
                 ..
+            }
+            | Self::CommentReply {
+                comment_id,
+                record_kind,
+                record_title,
+                ..
             } => {
                 payload["commentId"] = json!(comment_id.to_string());
                 payload["recordKind"] = json!(record_kind);
@@ -812,12 +953,15 @@ impl Message {
         let header_text = clamp_chars(&title, SLACK_HEADER_MAX);
         let summary = sanitize_single_line(&self.summary());
         let link = self.link(origin);
-        let fallback = format!("{title} — {summary} ({link})");
-        let section_text = format!(
-            "{}\n<{}|Open in {PRODUCT}>",
-            escape_slack_mrkdwn(&summary),
-            escape_slack_mrkdwn(&link),
-        );
+        let open = format!("<{}|Open in {PRODUCT}>", escape_slack_mrkdwn(&link));
+        let (fallback, section_text) = if says_the_same(&header_text, &summary) {
+            (format!("{title} ({link})"), open)
+        } else {
+            (
+                format!("{title} — {summary} ({link})"),
+                format!("{}\n{open}", escape_slack_mrkdwn(&summary)),
+            )
+        };
         let context_text = format!(
             "{PRODUCT} · Workspace `{}` · Event `{}`",
             escape_slack_mrkdwn(workspace),
@@ -859,9 +1003,30 @@ impl Message {
     /// Microsoft Teams Workflows (Power Automate) Adaptive Card v1.4 envelope. Never emits the
     /// retired legacy Office 365 Connector `MessageCard` format.
     pub fn teams(&self, origin: &str, workspace: &str) -> Vec<u8> {
-        let title = escape_card_markdown(&sanitize_single_line(&self.title()));
-        let summary = escape_card_markdown(&sanitize_single_line(&self.summary()));
+        let title = sanitize_single_line(&self.title());
+        let summary = sanitize_single_line(&self.summary());
         let link = self.link(origin);
+        let mut body = vec![json!({
+            "type": "TextBlock",
+            "size": "Medium",
+            "weight": "Bolder",
+            "text": escape_card_markdown(&title),
+            "wrap": true,
+        })];
+        if !says_the_same(&title, &summary) {
+            body.push(json!({
+                "type": "TextBlock",
+                "text": escape_card_markdown(&summary),
+                "wrap": true,
+            }));
+        }
+        body.push(json!({
+            "type": "FactSet",
+            "facts": [
+                { "title": "Workspace", "value": workspace },
+                { "title": "Event", "value": self.event() },
+            ],
+        }));
         json!({
             "type": "message",
             "attachments": [
@@ -872,27 +1037,7 @@ impl Message {
                         "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
                         "type": "AdaptiveCard",
                         "version": "1.4",
-                        "body": [
-                            {
-                                "type": "TextBlock",
-                                "size": "Medium",
-                                "weight": "Bolder",
-                                "text": title,
-                                "wrap": true,
-                            },
-                            {
-                                "type": "TextBlock",
-                                "text": summary,
-                                "wrap": true,
-                            },
-                            {
-                                "type": "FactSet",
-                                "facts": [
-                                    { "title": "Workspace", "value": workspace },
-                                    { "title": "Event", "value": self.event() },
-                                ],
-                            },
-                        ],
+                        "body": body,
                         "actions": [
                             {
                                 "type": "Action.OpenUrl",
@@ -907,6 +1052,15 @@ impl Message {
         .to_string()
         .into_bytes()
     }
+}
+
+/// Whether a chat message's heading already says its summary: one event is its own headline, so the
+/// message would read the same sentence twice.
+fn says_the_same(heading: &str, summary: &str) -> bool {
+    heading
+        .strip_prefix(PRODUCT)
+        .and_then(|rest| rest.strip_prefix(": "))
+        .is_some_and(|rest| rest.trim_end_matches('.') == summary.trim_end_matches('.'))
 }
 
 /// Strips CR, LF, NUL, C0/C1 control characters, and Unicode line/paragraph separators
@@ -1025,13 +1179,91 @@ mod tests {
             overdue: false,
             assignment_id: None,
         };
-        let (subject, _) = injected.email("https://app.example");
+        let (subject, _) = injected.email("https://app.example", UNTRANSLATED);
         assert!(!subject.contains('\r'));
         assert!(!subject.contains('\n'));
         assert!(!subject.contains('\0'));
         assert!(!subject.contains('\u{2028}'));
         assert!(!subject.contains('\u{0085}'));
         assert!(subject.chars().count() <= EMAIL_SUBJECT_MAX);
+
+        // Every language keeps the link and the title, and has words for every event: a missing one would go out
+        // in English. The header stays clean there too.
+        for language in ["en", "tr", "de", "fr", "es", "it", "pt-BR", "nl", "ja"] {
+            let (subject, body) = injected.email("https://app.example", language);
+            assert!(
+                !subject.contains(['\r', '\n', '\0', '\u{2028}']),
+                "{language}"
+            );
+            assert!(body.contains("\nhttps://app.example/assigned-policies\n"));
+            assert!(body.contains("evil@example.com"));
+            let headline = |key: &str| Said::about(format!("headline.{key}"), "Title");
+            let batch = |key: &str| Said {
+                count: Some(2),
+                provider: Some("Slack".to_owned()),
+                ..Said::new(format!("batch.{key}"))
+            };
+            let told = NotificationEventKind::ALL
+                .into_iter()
+                .filter(|kind| *kind != NotificationEventKind::VendorSignalChanged)
+                .map(|kind| headline(kind.as_str()))
+                .chain(["check_undecided", "revoked", "engagement_invited"].map(headline))
+                .chain(
+                    [
+                        "failed",
+                        "providerFailed",
+                        "undecided",
+                        "providerUndecided",
+                        "assigned",
+                        "approvals",
+                        "trustAccess",
+                        "vendorSignals",
+                    ]
+                    .map(batch),
+                )
+                .chain(
+                    [
+                        "control",
+                        "policy",
+                        "risk",
+                        "vendor",
+                        "test",
+                        "evidence_request",
+                        "other",
+                    ]
+                    .into_iter()
+                    .flat_map(|kind| {
+                        ["mention", "reply"].map(|what| comment_said(what, kind, "Title", "Ana"))
+                    }),
+                )
+                .chain(
+                    [
+                        "breach_listed",
+                        "certificate_expired",
+                        "tls_lost",
+                        "email_lost",
+                        "security_txt_lost",
+                        "security_page_gone",
+                    ]
+                    .map(|kind| Said {
+                        signal: Some(kind.to_owned()),
+                        domain: Some("example.com".to_owned()),
+                        ..Said::about("signal_line", "Title")
+                    }),
+                );
+            let failed = Said::about("headline.check_failed", "Change approval #71");
+            let failed = failed.text(language).unwrap();
+            assert!(failed.ends_with(" #71"));
+            assert_eq!(failed.contains("Change approval"), language == "en");
+            for said in told {
+                let said = Said {
+                    date: NaiveDate::from_ymd_opt(2026, 4, 1),
+                    ..said
+                };
+                assert!(said.text(language).is_some(), "{language} {said:?}");
+                assert!(said.subject(language).is_some(), "{language} {said:?}");
+            }
+        }
 
         let long_title = "A".repeat(400);
         let sanitized = sanitize_email_header(&long_title);
@@ -1041,6 +1273,7 @@ mod tests {
         // an address the server wrote becomes a link.
         let page = super::super::email_html::html(
             "<img src=x onerror=alert(1)> \"quoted\" & javascript:alert(1)\n\nhttps://app.example/a?b=1&c=\"2\".",
+            "en",
             "Acme\"><script>",
             400,
             100,

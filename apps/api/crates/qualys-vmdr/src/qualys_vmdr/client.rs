@@ -751,13 +751,6 @@ impl QualysClient {
         self
     }
 
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn with_max_response_body_bytes(mut self, max_bytes: usize) -> Self {
-        assert!(max_bytes > 0);
-        self.max_response_body_bytes = max_bytes;
-        self
-    }
-
     fn endpoint_url(&self, path: &str, query: &[(&str, &str)]) -> Result<Url, SourceError> {
         let mut url = self.base_url.clone();
         url.set_path(path);

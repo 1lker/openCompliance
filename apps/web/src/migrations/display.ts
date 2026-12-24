@@ -1,5 +1,4 @@
-import { formatNumber, i18n } from "../i18n";
-import english from "../i18n/en/workspace-admin.json";
+import { englishMessage, formatNumber, i18n } from "../i18n";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { formatDate } from "../ui/format";
 import { entityTypeKeys, FRAMEWORK_SLUGS, type MigrationLimitSettings } from "./labels";
@@ -57,10 +56,14 @@ export function fileInputDescription(
     });
 }
 
+function englishLabels(kind: "reason" | "detail"): Record<string, string> {
+  return englishMessage<Record<string, string>>("workspace-admin", `migrations.labels.${kind}`) ?? {};
+}
+
 // Some API details repeat the finding summary. Match those before localizing so they still collapse.
 const detailKeys = new Map<string, string>([
-  ...Object.entries(english.migrations.labels.reason).map(([code, text]) => [text, `migrations.labels.reason.${code}`] as const),
-  ...Object.entries(english.migrations.labels.detail).map(([code, text]) => [text, `migrations.labels.detail.${code}`] as const),
+  ...Object.entries(englishLabels("reason")).map(([code, text]) => [text, `migrations.labels.reason.${code}`] as const),
+  ...Object.entries(englishLabels("detail")).map(([code, text]) => [text, `migrations.labels.detail.${code}`] as const),
 ]);
 
 /** Replaces raw Open Compliance framework pack slugs with readable names. */
@@ -80,7 +83,7 @@ export function entityTypeLabel(kind: string): string {
 }
 
 export function reasonCodeLabel(code: string): string {
-  return Object.hasOwn(english.migrations.labels.reason, code)
+  return Object.hasOwn(englishLabels("reason"), code)
     ? translate(`migrations.labels.reason.${code}`)
     : code.replaceAll("_", " ");
 }

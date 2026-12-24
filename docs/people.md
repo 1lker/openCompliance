@@ -1,0 +1,44 @@
+# People, onboarding and offboarding
+
+**People** holds everyone who works for you, with the policies and trainings each still owes, their devices and their manager. People who manage the program can open it.
+
+## Choose where people come from
+
+Open **People → Source** and choose **Choose a source**. People come from Google Workspace, Okta, Microsoft Entra ID or your connected HR systems, one source at a time. The connectors need no extra permission for it. An identity provider is read when you choose it, every 24 hours and with **Read now**.
+
+Suspended and deleted accounts wait under **To confirm** until someone answers whether the person left. Guests and shared addresses are left out, and you can correct that. [People from an identity provider](connectors/people-joins-setup.md#people-from-an-identity-provider) explains each answer.
+
+You can also use **Add person**, or **Import from CSV** in the page's menu on a computer or tablet. An import matches people by work email and only adds: see [Add records from a CSV file](migrations.md#add-records-from-a-csv-file).
+
+A person's side panel has **Open full record**: what they still owe, and the accounts the newest access review of each system lists for them, also after they left.
+
+## Follow new hires
+
+**New hires** gives everyone who starts one checklist. People who already worked for you when the source was first read are not listed. Use **Add new hire** for someone your source does not list.
+
+Four steps are read from your records: policies acknowledged, trainings completed, background screening, and a device that meets your security settings. Under **Onboarding steps** you choose which of them are tracked and add your own, each with an owner and a due date counted from the start date. The owner finds an open step in **My work**. Nobody marks their own step done.
+
+**Not a new hire** takes someone off the list, with a reason. **Export CSV** downloads the list.
+
+## Record that someone left
+
+A departure comes from your source of people, or from **Mark left** in the menu of the person's own page or of their row under **Groups & exclusions**. When a first day is on record, a leaving day before it is pointed out, since somebody may withdraw before they start. When the person is also a member of the app, the form offers to close that membership, and the box is ticked. The last administrator, the SAML recovery account and your own membership stay open, and the form says so.
+
+**Leavers** then lists what must end:
+
+- each connected system with a leaver check. A complete run that finds no active account proves the removal;
+- each system you track by hand, and each shared account whose password must change. A program manager other than the leaver confirms it, with the day and, where required, a reference;
+- the checklist items you added, such as a returned laptop;
+- the service accounts the person answered for, until each is revoked, expires or is handed to someone else.
+
+**Offboarding settings** (named **Systems & deadline** until you add a checklist item) holds the systems, the items and the deadline for removing access. A removal after the deadline stays recorded as late. A removal cannot be dated before a known first day. A leaver no system or item applies to reads **Nothing to check**, never as removed on time.
+
+If the departure was a mistake, use **Undo departure** on the person's page or in the leaver's side panel. It also opens the app membership that closed with the departure, unless something else ended it. [When somebody leaves](sign-in-and-access.md#when-somebody-leaves) lists what comes back and what does not.
+
+## Assign trainings
+
+**Trainings → New training** takes text, a video, a link or a file. **Built-in trainings** has ready lessons in English and Turkish that you can adapt. Set the days to complete it and whether it repeats, then assign it to everyone, a group or single people. They complete it in **My work**. You can also record a completion with its date and proof.
+
+**Groups & exclusions** keeps the groups you assign to, and the people left out of policies and trainings with the reason.
+
+To check the accounts people hold in each system, start an [access review](access-reviews.md).

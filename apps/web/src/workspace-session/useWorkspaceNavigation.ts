@@ -64,7 +64,7 @@ import type { WorkspaceView } from "./types";
  * its `beforeLoad` redirect lands on for the signed-in member, so clicking the already-active
  * container link in the outer rail takes the fast-path and clears `arrivalOrigin` immediately.
  */
-function resolveCanonicalRailHref(
+export function resolveCanonicalRailHref(
   targetHref: string,
   targetView: WorkspaceView,
   access: WorkspaceAccess | undefined,

@@ -44,8 +44,6 @@ use crate::{
 pub const RULE_VERSION: &str = "microsoft-defender-endpoint-alerts-triaged@1";
 /// Required Microsoft Graph read-only application permission for this rule.
 pub const PERMISSIONS: [&str; 1] = [SECURITY_ALERT_READ_ALL_PERMISSION];
-/// Canonical Microsoft Graph `security.serviceSource` value for Microsoft Defender for Endpoint.
-pub const MDE_SERVICE_SOURCE: &str = "microsoftDefenderForEndpoint";
 /// Allowed choices for the minimum alert severity threshold setting.
 pub const MIN_SEVERITY_OPTIONS: &[&str] = &["high", "medium", "low"];
 
@@ -1604,6 +1602,6 @@ pub fn result(
                     AlertStanding::OverdueTriage | AlertStanding::OverdueInvestigation
                 )
             })
-            .map(|a| ("alert", a.id.as_str())),
+            .map(|a| (("alert", a.id.as_str()), a.title.as_deref())),
     )
 }

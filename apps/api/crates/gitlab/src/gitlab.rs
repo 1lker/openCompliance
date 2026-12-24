@@ -17,14 +17,16 @@ use std::{
     sync::Arc,
 };
 
+use chrono::{DateTime, Utc};
 use ring::aead::LessSafeKey;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 
 use self::client::AccessToken;
 use crate::{
     access,
     config::{Lookup, invalid_setting, setting},
-    connector_contract::schedule::POLL_INTERVAL,
+    connector_contract::{Provider, schedule::POLL_INTERVAL},
+    saved_settings,
     secret_file::{self, SecretFileError},
     server_secret::{self, EncryptionSecret, Purpose},
     valid_id,
@@ -218,10 +220,69 @@ impl Config {
         })))
     }
 
-    /// Reads the GitLab access token from the configured operator-managed secret file.
-    pub(crate) async fn read_token_file(&self) -> Result<AccessToken, SecretFileError> {
-        let buffer = secret_file::read(&self.token_file).await?;
-        AccessToken::parse(buffer.as_str()).ok_or(SecretFileError::Unreadable)
+    /// Reads the GitLab access token as it is saved now: from the app's settings, or from the
+    /// operator-managed secret file when the environment names one.
+    pub(crate) async fn read_token(&self) -> Option<AccessToken> {
+        saved_settings::credential(
+            Provider::Gitlab,
+            TOKEN_FILE_SETTING,
+            &self.token_file,
+            AccessToken::parse,
+        )
+        .await
+    }
+
+    /// Digests of the tokens that belong to the address a connection leaves: the one it used, and
+    /// the one its token file holds now. `None` when the one it used cannot be read.
+    pub(crate) async fn digests_at_disconnect(
+        &self,
+        base_url: &str,
+        sealed_token: Option<&[u8]>,
+    ) -> Option<Vec<Vec<u8>>> {
+        let used = self.seal.open(&self.workspace, base_url, sealed_token?)?;
+        let mut digests = vec![used.digest(&self.workspace)];
+        digests.extend(self.digest_in_file().await);
+        Some(digests)
+    }
+
+    /// Digest of the token the token file holds now.
+    pub(crate) async fn digest_in_file(&self) -> Option<Vec<u8>> {
+        let token = self.token_in_file().await?;
+        Some(token.digest(&self.workspace))
+    }
+
+    async fn token_in_file(&self) -> Option<AccessToken> {
+        let file = secret_file::read(&self.token_file).await.ok()?;
+        AccessToken::parse(file.as_str())
+    }
+
+    /// Whether the access token was replaced after `since`: saved again in the app, or a token
+    /// outside `earlier` written to the file the environment names. A file counts as kept when it
+    /// cannot be read or `earlier` is not known.
+    pub(crate) async fn token_replaced_since(
+        &self,
+        conn: &mut PgConnection,
+        since: DateTime<Utc>,
+        earlier: Option<&[Vec<u8>]>,
+    ) -> Result<bool, sqlx::Error> {
+        if let Some(saved) =
+            saved_settings::saved_at(conn, Provider::Gitlab, TOKEN_FILE_SETTING).await?
+        {
+            return Ok(saved > since);
+        }
+        let Some(earlier) = earlier else {
+            return Ok(false);
+        };
+        let written = tokio::fs::metadata(&self.token_file)
+            .await
+            .and_then(|file| file.modified());
+        if !written.is_ok_and(|written| DateTime::<Utc>::from(written) > since) {
+            return Ok(false);
+        }
+        Ok(self
+            .digest_in_file()
+            .await
+            .is_some_and(|digest| !earlier.contains(&digest)))
     }
 
     /// Test fixture configuration (non-secure loopback allowed for local fake GitLab servers).

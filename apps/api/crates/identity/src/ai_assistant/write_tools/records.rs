@@ -322,6 +322,7 @@ pub(super) const TOOLS: &[WriteTool] = &[
             optional("impact_score", "impactScore", Integer),
             optional("likelihood", "likelihood", RISK_LEVEL),
             optional("likelihood_score", "likelihoodScore", Integer),
+            optional("next_review_on", "nextReviewOn", Date),
             required("owner_member_id", "ownerMemberId", Line(LINE_MAX)),
             optional("residual_impact", "residualImpact", RISK_LEVEL),
             optional("residual_impact_score", "residualImpactScore", Integer),
@@ -346,7 +347,7 @@ pub(super) const TOOLS: &[WriteTool] = &[
     WriteTool {
         name: "update_risk",
         title: "Update risk",
-        description: "Append a full risk revision including assessment, treatment and scope links.",
+        description: "Append a full risk revision including assessment, treatment and scope links. A next review date records the risk as reviewed; without one the date stays.",
         path: "/program/risks/{risk_id}/revisions",
         arguments: &[
             path("risk_id"),
@@ -356,6 +357,7 @@ pub(super) const TOOLS: &[WriteTool] = &[
             optional("impact_score", "impactScore", Integer),
             optional("likelihood", "likelihood", RISK_LEVEL),
             optional("likelihood_score", "likelihoodScore", Integer),
+            optional("next_review_on", "nextReviewOn", Date),
             required("owner_member_id", "ownerMemberId", Line(LINE_MAX)),
             optional("residual_impact", "residualImpact", RISK_LEVEL),
             optional("residual_impact_score", "residualImpactScore", Integer),
@@ -1512,7 +1514,7 @@ pub(super) const EXTENDED: &[WriteTool] = &[
         ],
         filled: &[Filled::Workspace, Filled::Member, Filled::Request],
         idempotent: false,
-        admits: &route_guard::MANAGE_PROGRAM,
+        admits: &route_guard::ANY_INTERNAL_MEMBER,
     },
     WriteTool {
         name: "create_internal_audit",
@@ -2567,7 +2569,7 @@ pub(super) const EXTENDED: &[WriteTool] = &[
     WriteTool {
         name: "create_questionnaire",
         title: "Create questionnaire",
-        description: "Create a questionnaire from a base64 CSV or XLSX file. Maximum 60 KiB of base64 (45 KiB decoded). The entire JSON-RPC request must fit in 64 KiB.",
+        description: "Create a questionnaire from a base64 CSV, XLSX or DOCX file or PDF form. Maximum 60 KiB of base64 (45 KiB decoded). The entire JSON-RPC request must fit in 64 KiB.",
         put: false,
         record_change: true,
         extended: true,
@@ -2575,6 +2577,7 @@ pub(super) const EXTENDED: &[WriteTool] = &[
         arguments: &[
             optional("due_on", "dueOn", Date),
             required("file", "file", Line(60 * 1024)),
+            optional("file_name", "fileName", Line(LINE_MAX)),
             required("requester", "requester", Text(TEXT_MAX)),
             required("title", "title", Line(TITLE_MAX)),
         ],
@@ -2594,6 +2597,7 @@ pub(super) const EXTENDED: &[WriteTool] = &[
             path("questionnaire_id"),
             path("position"),
             optional("answer", "answer", Text(TEXT_MAX)),
+            optional("choice", "choice", Line(LINE_MAX)),
             optional("clear_source", "clearSource", Flag),
             optional("library_answer_id", "libraryAnswerId", Line(LINE_MAX)),
             required("revision", "revision", Integer),

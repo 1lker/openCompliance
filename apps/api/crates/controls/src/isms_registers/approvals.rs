@@ -28,8 +28,8 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     control_register::PAGE_SIZE,
-    control_register::policies::pdf::{MissingCharacters, isolated},
-    document_files::{self, Block, Document},
+    control_register::policies::pdf::MissingCharacters,
+    document_files::{self, Block, DOCX, Document, day, instant},
     errors::{conflict, database_input, database_unavailable, forbidden, invalid, not_found},
     limits,
     people::{self, NamesPeople, PersonRef, person_sql},
@@ -38,7 +38,6 @@ use crate::{
 };
 
 const CONTENT_DIGEST_HEADER: HeaderName = HeaderName::from_static("x-content-digest");
-const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const OPINION: &str = "An approval records the organisation's own sign-off of this register. The \
     audit opinion or certification decision belongs to the independent auditor or certification \
     body.";
@@ -748,11 +747,13 @@ pub async fn export(
     bind(&member, &input.workspace_id, &input.member_id)?;
     let approval_id = input.approval_id.as_deref().map(positive_id).transpose()?;
     let kind = input.kind;
+    let mut overtaken = None;
     let (approval, records) = match approval_id {
         Some(id) => {
             let (approval, records) = read_approval(&mut tx, &member, kind, Some(id))
                 .await?
                 .ok_or_else(not_found)?;
+            overtaken = overtaken_by(&mut tx, &member, kind, &approval, &records).await?;
             (Some(approval), records)
         }
         None => (
@@ -778,7 +779,14 @@ pub async fn export(
     // The document is written with no transaction open: the sign-in policy row is held again
     // only to record the export once the file exists.
     tx.commit().await.map_err(database_unavailable)?;
-    let document = register_document(kind, &records, &named, approval.as_ref(), as_of);
+    let document = register_document(
+        kind,
+        &records,
+        &named,
+        approval.as_ref(),
+        overtaken.as_ref(),
+        as_of,
+    );
     let format = input.format;
     let allow_missing_characters = input.allow_missing_characters;
     let bytes = tokio::task::spawn_blocking(move || {
@@ -822,7 +830,9 @@ pub async fn export(
             None,
         ),
     };
-    let mut tx = state.pool.begin().await.map_err(database_unavailable)?;
+    let mut tx = open_compliance_core::connection_wait::begin(&state.pool)
+        .await
+        .map_err(database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     record_event(&mut tx, &member, "isms_register_exported", &item).await?;
     tx.commit().await.map_err(database_unavailable)?;
@@ -832,6 +842,38 @@ pub async fn export(
         bytes,
         digest.map(|digest| (CONTENT_DIGEST_HEADER, digest)),
     ))
+}
+
+/// Why an approval no longer describes its register.
+enum Overtaken {
+    /// A later approval of the register, by its sequence.
+    Approved { sequence: i32, at: DateTime<Utc> },
+    /// The register's records changed since this approval, the latest.
+    Changed,
+}
+
+/// Whether the register moved on since `approval` of the `approved` records: a later approval, or
+/// changes the register's own page lists.
+async fn overtaken_by(
+    db: &mut PgConnection,
+    member: &Member,
+    kind: IsmsRegisterKind,
+    approval: &IsmsRegisterApproval,
+    approved: &[FrozenRecord],
+) -> Result<Option<Overtaken>, AppError> {
+    // The records are read first: an approval saved between the two reads is then found as the later
+    // one, never mistaken for changes nobody approved.
+    let current = current_records(db, &member.workspace_id, kind).await?;
+    if let Some((latest, _)) = read_approval(db, member, kind, None).await?
+        && latest.sequence > approval.sequence
+    {
+        return Ok(Some(Overtaken::Approved {
+            sequence: latest.sequence,
+            at: latest.approved_at,
+        }));
+    }
+    let changes = changes_since(approved, &current);
+    Ok((!changes.is_empty()).then_some(Overtaken::Changed))
 }
 
 /// Each member's display name in the workspace, with a note when they left it.
@@ -853,16 +895,7 @@ async fn names(
     Ok(people
         .into_iter()
         .map(|DbJson(person)| {
-            let name = if person.display_name.trim().is_empty() {
-                "Name not set".to_owned()
-            } else {
-                person.display_name.clone()
-            };
-            let name = if person.active == Some(false) {
-                format!("{} (left the workspace)", isolated(&name))
-            } else {
-                name
-            };
+            let name = document_files::person_name(&person);
             (person.id, name)
         })
         .collect())
@@ -915,19 +948,12 @@ fn labels(kind: IsmsRegisterKind) -> Labels {
     }
 }
 
-fn day(date: NaiveDate) -> String {
-    date.format("%-d %b %Y").to_string()
-}
-
-fn instant(at: DateTime<Utc>) -> String {
-    at.format("%-d %b %Y, %H:%M UTC").to_string()
-}
-
 fn register_document(
     kind: IsmsRegisterKind,
     records: &[FrozenRecord],
     names: &HashMap<String, String>,
     approval: Option<&IsmsRegisterApproval>,
+    overtaken: Option<&Overtaken>,
     as_of: DateTime<Utc>,
 ) -> Document {
     let labels = labels(kind);
@@ -958,6 +984,22 @@ fn register_document(
                 "Approval",
                 format!("Approval {} of this register", approval.sequence),
             ));
+            if let Some(overtaken) = overtaken {
+                blocks.push(field(
+                    "Since this approval",
+                    match overtaken {
+                        Overtaken::Approved { sequence, at } => format!(
+                            "Replaced by approval {sequence} of {}. Checked on {}",
+                            instant(*at),
+                            instant(as_of)
+                        ),
+                        Overtaken::Changed => format!(
+                            "The register's records changed and are not approved again. Checked on {}",
+                            instant(as_of)
+                        ),
+                    },
+                ));
+            }
             if let Some(note) = &approval.note {
                 blocks.push(field("Approval note", note.clone()));
             }

@@ -60,6 +60,7 @@ import {
 } from "./definition";
 import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
 import { latestScope, timestampMs } from "../connectors/latestScope";
+import { CountedRows } from "../connectors/countedRows";
 
 type ScheduleChange = { intervalHours: number; enabled: boolean };
 type CatalogLoadState = "loading" | "error" | "ready";
@@ -148,7 +149,8 @@ function buildTestRows<C extends BaseConnection>(
       rows.push(toRow(entry.ruleId, entry.title));
     }
   }
-  return rows;
+  const targetId = definition.exactTarget ? definition.targetId(connection) : null;
+  return targetId === null ? rows : rows.map((row) => ({ ...row, targetId }));
 }
 
 /** Reasons a source gap explains; the page's notice says that gap in the server's own words. */
@@ -163,7 +165,7 @@ const SOURCE_GAP_REASONS: ReadonlySet<CoverageReason> = new Set<CoverageReason>(
 function rowReason(row: ScreenTestRow, settingsNamed: boolean, sourceNamed: boolean): string | null {
   const reasons = row.coverageReasons.filter((reason) => !(settingsNamed && reason === "setting_not_set")
     && !(sourceNamed && SOURCE_GAP_REASONS.has(reason)));
-  return reasons.length > 0 ? reasonText(reasons, row.unsetSettings) : null;
+  return reasons.length > 0 ? reasonText(reasons, row.unsetSettings, undefined, row.ruleId) : null;
 }
 
 const GRANT_SEPARATORS = /(?<=[:,])/;
@@ -243,7 +245,7 @@ function AccessRegion({ label, grants, noun, description, pressing = false, read
   );
 }
 
-type ConnectionPage = Omit<PageProps, "type" | "mark" | "actions" | "primaryAction" | "secondaryActions" | "phoneActions"> & {
+type ConnectionPage = Omit<PageProps, "type" | "mark" | "actions" | "primaryAction" | "secondaryActions" | "phoneActions" | "plainFacts"> & {
   actions?: ConnectorActions | null;
   /** Additional setup command supplied alongside the shared Connect control. */
   setupAction?: ReactNode;
@@ -286,7 +288,7 @@ function ConnectionContent({ provider, health, healthReason, settingsMissing, st
   );
   return (
     <Page
-      {...(showConnection ? { ...page, plainFacts: page.plainFacts ?? results !== undefined } : { title: page.title, notice: page.notice, plainFacts: true })}
+      {...(showConnection ? page : { title: page.title, notice: page.notice })}
       type="connection"
       mark={mark}
       headingId={setup ? headingId : page.headingId}
@@ -657,11 +659,11 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
       actions={headerActions}
       notice={<ConnectorScreenNotice definition={definition} connection={connection} dataFailure={dataFailure} />}
       facts={facts}
-      plainFacts
       overlays={overlays}
     >
+      <CountedRows rows={testRows} disconnected={disconnected}>{(rows) => (<>
       <ConnectorOutcome
-        rows={testRows}
+        rows={rows}
         reads={{
           name: label,
           disconnected,
@@ -672,7 +674,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
       />
       <OutcomeBody>
       <ConnectorTestGroups
-        rows={testRows}
+        rows={rows}
         reasonOf={(row) => rowReason(row as ScreenTestRow, settingsNamedFor.has(row.ruleId), sourceNamed)}
       />
       {Details && (
@@ -691,6 +693,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
         />
       )}
       </OutcomeBody>
+      </>)}</CountedRows>
     </ConnectorScreen>
   );
 }

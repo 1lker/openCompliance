@@ -23,12 +23,14 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
 import { WrittenText } from "../ui/WrittenText";
+import { isScopeDecision } from "../connectors/providerDisplay";
 import { reachesSection } from "../workspace-session/capabilities";
 import AssignTaskDrawer, { SEVERITY_LABEL } from "./AssignTaskDrawer";
 import type { RemediationTask } from "./transport";
 import { useConnectorRemediation, type ConnectorRemediationController } from "./useConnectorRemediation";
 import { TextLink } from "../ui/layout/TextLink";
 import { TASK_OWNER } from "../shared/ownerEligibility";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 /** How the task closed: the later complete passing run (linked), or the member who verified the recorded fix. */
 function Closure({ task }: { task: RemediationTask }) {
@@ -241,7 +243,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
     return (
       <ContentStack as="section" aria-labelledby="connector-remediation-heading">
         <InlineRow>
-          <Heading level={3} id="connector-remediation-heading">{t("connectors.remediation")}</Heading>
+          <Heading level={2} id="connector-remediation-heading">{t("connectors.remediation")}</Heading>
           <Text type="supporting" color="secondary">{t("connectors.readOnly")}</Text>
         </InlineRow>
         <Text as="p" color="secondary">{t("connectors.managedByWorkspaceOperators")}</Text>
@@ -252,7 +254,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
   return (
     <ContentStack as="section" aria-labelledby="connector-remediation-heading">
       <InlineRow justify="between" wrap={onlyMenuAction ? "nowrap" : "wrap"}>
-        <Heading level={3} id="connector-remediation-heading" tabIndex={-1} ref={headingRef}>{t("connectors.remediation")}</Heading>
+        <Heading level={2} id="connector-remediation-heading" tabIndex={-1} ref={headingRef}>{t("connectors.remediation")}</Heading>
         {hasActions && (
           <Actions align="end" stretchBelow={onlyMenuAction ? undefined : "narrow"}>
             {actionControls}
@@ -274,9 +276,9 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
 
       {(task === null || failedAgain) && (
         <Text as="p" color="secondary">
-          {outOfScope ? t("controls-frameworks:outOfScopeNoFix") : mayAssign
-            ? t("connectors.noOneOwnsTheFixYetAssign")
-            : t("connectors.noOneOwnsTheFixYetOperators")}
+          {outOfScope
+            ? t(isScopeDecision(check) ? "controls-frameworks:outOfScopeNoFix" : "controls-frameworks:sourceLeftNoFix")
+            : t(mayAssign ? "connectors.noOneOwnsTheFixYetAssign" : "connectors.noOneOwnsTheFixYetOperators")}
         </Text>
       )}
 
@@ -408,8 +410,8 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
             currentCheckId={check.id}
             onClose={() => setFixDrawerOpen(false)}
             onAccessError={(failure) => {
-              setFixDrawerOpen(false);
               onAccessChange(failure as ApiError | undefined);
+              stopUnlessDeferred(() => setFixDrawerOpen(false));
             }}
             onFixed={(message) => {
               setFixDrawerOpen(false);

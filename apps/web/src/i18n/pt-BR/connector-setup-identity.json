@@ -12,13 +12,13 @@
     "permissions": "Permissões"
   },
   "googleWorkspace": {
-    "apis": "Ative cinco APIs no projeto do Google Cloud em que você vai criar o cliente OAuth: Admin SDK, Cloud Identity, Chrome Policy, Chrome Management e Alert Center. O link ativa todas; ou troque PROJECT_ID e cole isto no Cloud Shell.",
+    "apis": "No projeto do Google Cloud da sua organização, ative as APIs Admin SDK, Cloud Identity, Chrome Policy e Chrome Management. O link e o comando também ativam a API opcional Alert Center, que precisa de uma conta de serviço separada. No Cloud Shell, substitua primeiro PROJECT_ID.",
     "enableApis": "Ativar as cinco APIs",
-    "consentScreen": "No Google Auth Platform, crie a tela de consentimento com público Internal. Em Data Access, adicione estes nove escopos somente leitura.",
+    "consentScreen": "Em Google Auth Platform > Branding, escolha Get Started se for solicitado. Defina Audience como Internal. Em Data Access > Add or Remove Scopes, adicione estes nove escopos somente leitura.",
     "openAuthPlatform": "Abrir Google Auth Platform",
-    "client": "Em Clients, crie um cliente do tipo Web application. Adicione como URI de redirecionamento autorizado o endereço que o formulário de conexão mostra e copie o ID e a chave secreta do cliente.",
+    "client": "Acesse Clients > Create Client e selecione Web application. Em Authorized redirect URIs, escolha Add URI e cole o endereço de redirecionamento do formulário de conexão. Escolha Create e copie na hora o ID do cliente e o segredo. O Google mostra o segredo uma única vez.",
     "openClients": "Abrir Clients",
-    "customerId": "Como superadministrador, abra o Google Admin Console, vá em Configurações da conta > Perfil e copie o ID do cliente, como C01234567.",
+    "customerId": "No Google Admin Console, acesse Account > Account settings > Profile e copie o Customer ID, como C01234567. Você precisa do privilégio Domain settings.",
     "openAdminConsole": "Abrir Google Admin Console",
     "connect": "Escolha {{button}}, cole o ID do cliente Google, o ID e a chave secreta do cliente OAuth e salve. Depois escolha {{pageButton}} de novo e permita o acesso como superadministrador."
   },
@@ -28,51 +28,51 @@
     "secret": "Em Certificates & secrets, crie um segredo do cliente e copie agora o Value, não o ID: ele aparece uma vez só. Ou envie um certificado RSA e use o PEM com a chave privada."
   },
   "entra": {
-    "register": "Em App registrations, escolha New registration somente para esta organização. Copie de Overview o ID do aplicativo (cliente) e o ID do diretório (locatário).",
-    "permissions": "Em API permissions, adicione estas permissões de aplicativo do Microsoft Graph. O guia lista as outras, que liberam as demais verificações.",
-    "connect": "Escolha {{button}}, preencha os valores e salve. Depois execute e confirme ou exclua cada administrador."
+    "register": "No centro de administração do Microsoft Entra, abra Entra ID > App registrations > New registration. Dê um nome ao aplicativo, selecione Single tenant only para o seu locatário e escolha Register. Copie Application (client) ID e Directory (tenant) ID em Overview.",
+    "permissions": "Escolha API permissions > Add a permission > Microsoft Graph > Application permissions. Selecione estas para a MFA de administradores. Para outras verificações, adicione somente as permissões que o guia indica para elas. Escolha Add permissions.",
+    "connect": "Escolha {{button}}. Informe os IDs do locatário e do cliente e o valor do segredo ou o certificado PEM com sua chave privada RSA. Salve, execute a verificação e confirme ou exclua cada administrador."
   },
   "intune": {
-    "register": "Em App registrations, escolha New registration somente para esta organização. Copie de Overview o ID do aplicativo (cliente) e o ID do diretório (locatário).",
-    "permissions": "Em API permissions, adicione estas duas permissões de aplicativo do Microsoft Graph.",
+    "register": "Use um locatário com uma licença ativa do Intune e uma conta que possa registrar aplicativos. Em Entra ID > App registrations > New registration, dê um nome ao aplicativo, selecione Single tenant only para o seu locatário e escolha Register. Copie Application (client) ID e Directory (tenant) ID em Overview.",
+    "permissions": "Escolha API permissions > Add a permission > Microsoft Graph > Application permissions. Selecione as duas permissões abaixo e escolha Add permissions.",
     "connect": "Escolha {{button}}, preencha os valores e salve."
   },
   "defender": {
-    "register": "Em App registrations, registre um aplicativo separado somente para esta organização. Copie de Overview o ID do aplicativo (cliente) e o ID do diretório (locatário).",
-    "permissions": "Em API permissions, adicione estas permissões de aplicativo. WindowsDefenderATP fica em APIs my organization uses. Machine.Read.All é obrigatória; cada uma das outras libera uma verificação.",
+    "register": "Use uma conta que possa registrar aplicativos. Em Entra ID > App registrations > New registration, dê um nome a um aplicativo separado, selecione Single tenant only para o seu locatário e escolha Register. Copie Application (client) ID e Directory (tenant) ID em Overview.",
+    "permissions": "Escolha API permissions > Add a permission > APIs my organization uses > WindowsDefenderATP > Application permissions. Selecione Machine.Read.All para máquinas e varreduras, e também Vulnerability.Read.All para as verificações de vulnerabilidades. Escolha Add permissions. Repita em Microsoft Graph > Application permissions para os alertas e incidentes do Defender XDR. Adicione ThreatHunting.Read.All somente para as consultas opcionais de busca avançada (advanced hunting).",
     "connect": "Escolha {{button}}, preencha os valores e salve."
   },
   "okta": {
-    "app": "Como superadministrador no Okta Admin Console, vá em Applications > Create App Integration e escolha API Services. Copie o Client ID.",
-    "key": "Defina Client authentication como Public key / Private key, adicione uma chave com Generate new key e copie-a como PEM: o Okta a mostra uma vez só. Desmarque a exigência de DPoP.",
+    "app": "Como Super Admin, abra Applications and Resources > Applications > Create App Integration no Okta Admin Console. Fora do Integrator Free Plan, escolha Classic experience. Selecione API Services, escolha Next, dê um nome ao aplicativo e escolha Save. Copie o Client ID em General.",
+    "key": "Em General, na seção Client Credentials, escolha Edit > Public key/Private key. Mantenha Save keys in Okta. Escolha Add key > Generate new key > PEM. Copie a chave privada na hora. A Okta a mostra uma única vez. Escolha Done, depois Save, e confirme. Desmarque o requisito DPoP se estiver selecionado.",
     "scopes": "Em Okta API Scopes, conceda estes quatro. Adicione okta.logStreams.read para a verificação de streaming de logs.",
-    "roles": "Em Admin roles, atribua Read-only Administrator e uma função personalizada com View roles, resources, and admin assignments.",
+    "roles": "Em Admin Roles > Edit assignments, atribua Read-only Administrator e uma função personalizada com View roles, resources, and admin assignments. Escolha Save Changes.",
     "connect": "Escolha {{button}}, informe seu endereço Okta sem -admin, o ID do cliente e a chave PEM e salve. Depois execute e confirme ou exclua cada administrador."
   },
   "auth0": {
-    "app": "No painel do Auth0, vá em Applications > Create Application e escolha Machine to Machine Applications.",
+    "app": "No Auth0 Dashboard, acesse Applications > Applications > Create Application. Dê um nome ao aplicativo, selecione Machine to Machine Applications e escolha Create.",
     "openDashboard": "Abrir painel do Auth0",
-    "scopes": "Autorize-o para a Auth0 Management API com somente estas duas permissões.",
-    "values": "Na aba Settings do aplicativo, copie Domain, Client ID e Client Secret. Use o domínio próprio do locatário, não um domínio personalizado.",
+    "scopes": "Selecione Auth0 Management API. Em Permissions, selecione somente os dois escopos abaixo e escolha Authorize.",
+    "values": "Na aba Settings do aplicativo, copie Domain e Client ID. Selecione Reveal Client Secret e copie Client Secret. Informe o domínio do locatário sem https:// e sem caminho.",
     "connect": "Escolha {{button}}, preencha os valores e salve."
   },
   "jumpcloud": {
-    "admin": "No JumpCloud Admin Portal, vá em Settings > Administrators e adicione um administrador com a função Read Only e Enable API access ativado.",
+    "admin": "Peça a um Administrator with Billing que abra Settings > Administrators > + Admin > As New no JumpCloud Admin Portal. Em Permissions, selecione Read Only e marque Enable API access.",
     "openAdminPortal": "Abrir JumpCloud Admin Portal",
-    "key": "Entre como esse administrador, abra o menu da conta no canto inferior esquerdo > My API Key e gere uma chave. Ela começa com jca_ e expira em 90 dias por padrão.",
+    "key": "Entre com o novo administrador. No menu da conta, no canto inferior esquerdo, selecione My API Key > Generate New API Key. Copie a chave (jca_…) e anote a data de expiração. O padrão é 90 dias.",
     "connect": "Escolha {{button}}, cole a chave, defina Region como eu ou in se sua organização estiver na UE ou na Índia e salve.",
     "finish": "Escolha {{pageButton}} nesta página mais uma vez. Um administrador de vários locatários escolhe a organização ali."
   },
   "onepassword": {
-    "app": "No 1Password Business ou Enterprise, vá em Integrations > Directory > OAuth Application, escolha Client credentials e dê somente View users e View audit events.",
+    "app": "Você precisa de permissão para gerenciar integrações no 1Password Business ou Enterprise. A Users API não oferece suporte a provisionamento automatizado. Abra Integrations e depois Directory, se já houver integrações. Escolha OAuth Application > Client credentials > Next.",
     "openAdminConsole": "Abrir 1Password",
-    "values": "Copie o ID e a chave secreta do cliente (a chave aparece uma vez) e anote seu Account ID de 26 caracteres e o endereço de API da sua região.",
+    "values": "Dê um nome ao aplicativo, selecione somente View users e View audit events e escolha Next. Copie o ID do cliente e o segredo (mostrado uma única vez). Anote o seu Account ID de 26 caracteres e o endereço da API da sua região.",
     "connect": "Escolha {{button}}, preencha os valores e salve."
   },
   "tailscale": {
-    "tailnet": "No console de administração do Tailscale, copie o nome da tailnet em Settings > General, como example.com.",
+    "tailnet": "No console de administração do Tailscale, abra Settings > General e copie o Tailnet ID. Use esse ID, não o nome de exibição nem o Legacy ID.",
     "openGeneral": "Abrir Settings > General",
-    "credential": "Em Settings > Trust credentials, escolha Credential > OAuth, marque só Devices: Core com Read e gere. Copie o ID e a chave secreta do cliente: a chave aparece uma vez.",
+    "credential": "Como Owner, Admin ou IT admin, abra Settings > Trust credentials e escolha Credential > OAuth. Selecione somente Devices: Core com Read e escolha Generate credential. Copie o ID do cliente e o segredo. O segredo é mostrado uma única vez.",
     "openTrustCredentials": "Abrir Trust credentials",
     "connect": "Escolha {{button}}, preencha os valores e salve."
   }

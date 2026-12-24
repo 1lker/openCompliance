@@ -48,6 +48,11 @@ const CELL_PADDING: f32 = 4.0;
 const PARAGRAPH_GAP: f32 = 6.0;
 const ITEM_GAP: f32 = 2.0;
 const FACT_GAP: f32 = 12.0;
+/// The space above and under a heading, as shares of its size.
+const HEADING_GAP_ABOVE: f32 = 0.8;
+const HEADING_GAP_BELOW: f32 = 0.3;
+/// The longest paragraph, in lines, that moves to a new page with the heading over it and the table under it.
+const TABLE_INTRODUCTION_LINES: usize = 6;
 
 /// The box the workspace's logo fits in, and how far its top edge sits below the page's: it
 /// stands in the top margin, above the first line, flush with the right edge of the text.
@@ -327,6 +332,65 @@ fn plain(style: Style, text: &str) -> Vec<Span> {
     }]
 }
 
+/// One line of plain text in a box, for a writer that places it itself.
+pub(crate) struct BoxLine {
+    pub(crate) width: f32,
+    /// The paragraph runs from right to left, so it stands at the right edge.
+    pub(crate) is_right_to_left: bool,
+    /// Its parts from left to right, each with its distance from the line's start.
+    pub(crate) parts: Vec<(f32, String)>,
+}
+
+/// The lines plain `text` takes in a box `max` wide. Each paragraph has its own direction.
+pub(crate) fn box_lines(fonts: &Fonts, text: &str, size: f32, max: f32) -> Vec<BoxLine> {
+    text.split('\n')
+        .flat_map(|paragraph| wrap(fonts, &plain(Style::Regular, paragraph), size, max))
+        .map(|line| {
+            let mut x = 0.0;
+            let parts = line
+                .drawn(fonts, size)
+                .into_iter()
+                .map(|piece| {
+                    let start = x;
+                    x += piece.width;
+                    (start, piece.text)
+                })
+                .collect();
+            BoxLine {
+                width: line.width,
+                is_right_to_left: line.is_right_to_left,
+                parts,
+            }
+        })
+        .collect()
+}
+
+/// A table's column widths, and its header and rows as wrapped cells.
+struct TableLayout {
+    widths: Vec<f32>,
+    header: Option<Vec<Vec<Line>>>,
+    body: Vec<Vec<Vec<Line>>>,
+}
+
+fn bold(spans: &[Span]) -> Vec<Span> {
+    spans
+        .iter()
+        .map(|span| Span {
+            style: span.style.bold(),
+            text: span.text.clone(),
+        })
+        .collect()
+}
+
+/// The lines of a table row's tallest cell, at least one.
+fn line_count(cells: &[Vec<Line>]) -> usize {
+    cells.iter().map(Vec::len).max().unwrap_or(1).max(1)
+}
+
+fn row_height(cells: &[Vec<Line>]) -> f32 {
+    line_count(cells) as f32 * line_height(TABLE_SIZE) + 2.0 * CELL_PADDING
+}
+
 fn line_height(size: f32) -> f32 {
     size * LEADING
 }
@@ -441,9 +505,7 @@ impl<'f> Composer<'f> {
         self.rule(MARGIN, MARGIN + CONTENT_WIDTH, y);
         self.y -= FACT_GAP;
         let blocks = markdown::blocks(&document.content);
-        for block in &blocks {
-            self.block(block);
-        }
+        self.blocks(&blocks);
     }
 
     fn facts(&mut self, facts: &[(&'static str, String)]) {
@@ -482,23 +544,78 @@ impl<'f> Composer<'f> {
         }
     }
 
+    fn blocks(&mut self, blocks: &[Block]) {
+        for (index, block) in blocks.iter().enumerate() {
+            // The first of several headings in a row answers for the others.
+            if index == 0 || !matches!(blocks[index - 1], Block::Heading { .. }) {
+                self.keep_with_table(&blocks[index..]);
+            }
+            self.block(block);
+        }
+    }
+
+    /// Moves headings to a new page with the table they introduce, and the one short paragraph
+    /// between them, when the page has no room for them and the table's first rows. What does not
+    /// fit on one page stays where it is.
+    fn keep_with_table(&mut self, blocks: &[Block]) {
+        let page = TOP - self.bottom;
+        let mut needed = 0.0;
+        let mut rest = blocks;
+        while let [Block::Heading { level, spans }, after @ ..] = rest {
+            let (size, lines) = self.heading(*level, spans);
+            needed += lines.len() as f32 * line_height(size)
+                + size * (HEADING_GAP_ABOVE + HEADING_GAP_BELOW);
+            if needed > page {
+                return;
+            }
+            rest = after;
+        }
+        if rest.len() == blocks.len() {
+            return;
+        }
+        if let [Block::Paragraph { depth, spans, .. }, after @ ..] = rest {
+            let width = CONTENT_WIDTH - f32::from(*depth) * INDENT;
+            let lines = wrap(self.fonts, spans, BODY_SIZE, width).len();
+            if lines > TABLE_INTRODUCTION_LINES {
+                return;
+            }
+            needed += lines as f32 * line_height(BODY_SIZE) + PARAGRAPH_GAP;
+            rest = after;
+        }
+        let [
+            Block::Table {
+                depth,
+                header,
+                rows,
+            },
+            ..,
+        ] = rest
+        else {
+            return;
+        };
+        if let Some(table) = self.table_layout(f32::from(*depth) * INDENT, header, rows) {
+            needed += self.first_rows_height(&table);
+            if needed <= page {
+                self.ensure(needed);
+            }
+        }
+    }
+
+    /// A heading's size and its wrapped lines.
+    fn heading(&self, level: u8, spans: &[Span]) -> (f32, Vec<Line>) {
+        let size = HEADING_SIZES[usize::from(level.saturating_sub(1)).min(5)];
+        (size, wrap(self.fonts, &bold(spans), size, CONTENT_WIDTH))
+    }
+
     fn block(&mut self, block: &Block) {
         match block {
             Block::Heading { level, spans } => {
-                let size = HEADING_SIZES[usize::from(level.saturating_sub(1)).min(5)];
-                let spans: Vec<Span> = spans
-                    .iter()
-                    .map(|span| Span {
-                        style: span.style.bold(),
-                        text: span.text.clone(),
-                    })
-                    .collect();
-                let lines = wrap(self.fonts, &spans, size, CONTENT_WIDTH);
-                self.gap(size * 0.8);
+                let (size, lines) = self.heading(*level, spans);
+                self.gap(size * HEADING_GAP_ABOVE);
                 // Keep a heading with the first lines under it.
                 self.ensure(lines.len() as f32 * line_height(size) + 2.0 * line_height(BODY_SIZE));
                 self.lines(&lines, MARGIN, size, TEXT_GRAY);
-                self.y -= size * 0.3;
+                self.y -= size * HEADING_GAP_BELOW;
             }
             Block::Paragraph {
                 depth,
@@ -571,7 +688,13 @@ impl<'f> Composer<'f> {
         }
     }
 
-    fn table(&mut self, offset: f32, header: &[Cell], rows: &[Vec<Cell>]) {
+    /// A table's column widths and wrapped cells, or none for a table without columns.
+    fn table_layout(
+        &self,
+        offset: f32,
+        header: &[Cell],
+        rows: &[Vec<Cell>],
+    ) -> Option<TableLayout> {
         let columns = rows
             .iter()
             .map(Vec::len)
@@ -579,20 +702,10 @@ impl<'f> Composer<'f> {
             .max()
             .unwrap_or(0);
         if columns == 0 {
-            return;
+            return None;
         }
         let available = CONTENT_WIDTH - offset;
-        let header: Vec<Cell> = header
-            .iter()
-            .map(|cell| {
-                cell.iter()
-                    .map(|span| Span {
-                        style: span.style.bold(),
-                        text: span.text.clone(),
-                    })
-                    .collect()
-            })
-            .collect();
+        let header: Vec<Cell> = header.iter().map(|cell| bold(cell)).collect();
         let natural: Vec<f32> = (0..columns)
             .map(|column| {
                 std::iter::once(&header)
@@ -621,18 +734,38 @@ impl<'f> Composer<'f> {
                 })
                 .collect()
         };
-        let header_cells = if header.is_empty() {
-            None
+        let header = (!header.is_empty()).then(|| cells(&header));
+        let body = rows.iter().map(|row| cells(row.as_slice())).collect();
+        Some(TableLayout {
+            widths,
+            header,
+            body,
+        })
+    }
+
+    /// The room a table needs to start on a page: its header with the first row under it, or with
+    /// that row's first line when the row is taller than a page.
+    fn first_rows_height(&self, table: &TableLayout) -> f32 {
+        let head = table.header.as_deref().map_or(0.0, row_height);
+        let first = table.body.first().map_or(0.0, |row| row_height(row));
+        head + if head + first <= TOP - self.bottom {
+            first
         } else {
-            Some(cells(&header))
-        };
-        let body: Vec<Vec<Vec<Line>>> = rows.iter().map(|row| cells(row.as_slice())).collect();
-        let x = MARGIN + offset;
-        if let Some(head) = &header_cells {
-            self.row(x, &widths, head, true, None);
+            row_height(&[])
         }
-        for row in &body {
-            self.row(x, &widths, row, false, header_cells.as_deref());
+    }
+
+    fn table(&mut self, offset: f32, header: &[Cell], rows: &[Vec<Cell>]) {
+        let Some(table) = self.table_layout(offset, header, rows) else {
+            return;
+        };
+        let x = MARGIN + offset;
+        if let Some(head) = &table.header {
+            self.ensure(self.first_rows_height(&table));
+            self.row(x, &table.widths, head, true, None);
+        }
+        for row in &table.body {
+            self.row(x, &table.widths, row, false, table.header.as_deref());
         }
         self.y -= PARAGRAPH_GAP;
     }
@@ -648,8 +781,13 @@ impl<'f> Composer<'f> {
         repeat: Option<&[Vec<Line>]>,
     ) {
         let height = line_height(TABLE_SIZE);
-        let total = cells.iter().map(Vec::len).max().unwrap_or(1).max(1);
+        let total = line_count(cells);
         let fresh = ((TOP - self.bottom - 2.0 * CELL_PADDING) / height).floor() as usize;
+        let repeat = repeat.filter(|head| line_count(head) * 2 <= fresh);
+        let fresh_under_header =
+            ((TOP - self.bottom - repeat.map_or(0.0, row_height) - 2.0 * CELL_PADDING) / height)
+                .floor()
+                .max(0.0) as usize;
         let mut start = 0;
         let mut moved = false;
         while start < total {
@@ -657,16 +795,14 @@ impl<'f> Composer<'f> {
                 .floor()
                 .max(0.0) as usize;
             let left = total - start;
-            // A row that fits on a page of its own moves there whole, once; a longer one splits.
-            let short_row_would_split = !moved && start == 0 && room < left && left <= fresh;
+            // A row that fits on a page under the repeated header moves there whole, once; a longer one splits.
+            let short_row_would_split =
+                !moved && start == 0 && room < left && left <= fresh_under_header;
             if (room == 0 || short_row_would_split) && !self.at_top() {
                 self.new_page();
                 moved = true;
                 if let Some(head) = repeat {
-                    let head_lines = head.iter().map(Vec::len).max().unwrap_or(1);
-                    if head_lines * 2 <= fresh {
-                        self.row(x, widths, head, true, None);
-                    }
+                    self.row(x, widths, head, true, None);
                 }
                 continue;
             }
@@ -728,9 +864,7 @@ pub(crate) fn flow(
         y,
         bottom,
     };
-    for block in blocks {
-        composer.block(block);
-    }
+    composer.blocks(blocks);
     *pages = composer.pages;
     composer.y
 }

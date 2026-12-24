@@ -377,6 +377,8 @@ export function ProwlerScanRecordPage({
       headingRef={headingRef}
       notice={notice}
       isBusy={record.isFetching}
+      plainFacts
+      leadFacts={[t("prowler.awsAccount"), t("prowler.findings")]}
       facts={<ScanRecordFacts scan={scan} scopeAssessments={detail.scopeAssessments} />}
       overlays={(
         <ProwlerFindingVerificationDrawer

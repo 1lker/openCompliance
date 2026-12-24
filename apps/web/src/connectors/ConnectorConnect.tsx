@@ -17,6 +17,7 @@ import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   readAgainAfterConnectorReload,
+  readAgainNow,
   connectorSettingsKey,
   connectorSettingsQueryOptions,
   isMultilineSecret,
@@ -155,13 +156,20 @@ function isFilled(field: ConnectorSettingField, draft: Draft, removed: ReadonlyS
 }
 
 /**
- * The fields still empty after this submit: each required one, and every alternative when none of them is filled
- * (an API key or an OAuth app, a client secret or a certificate: the connector needs one).
+ * The fields of which the connector needs one (an API key or an OAuth app, a client secret or a certificate). A form
+ * that names neither a required field nor alternatives needs one of its secrets, as the server counts it.
  */
+function alternativesOf(fields: readonly ConnectorSettingField[]): ConnectorSettingField[] {
+  const named = fields.filter((field) => field.alternative);
+  if (named.length > 0 || fields.some((field) => !field.optional)) return named;
+  return fields.filter((field) => field.secret);
+}
+
+/** The fields still empty after this submit: each required one, and every alternative when none of them is filled. */
 function missingOf(fields: readonly ConnectorSettingField[], draft: Draft, removed: ReadonlySet<string>): ConnectorSettingField[] {
-  const alternatives = fields.filter((field) => field.alternative);
+  const alternatives = alternativesOf(fields);
   const needsAlternative = alternatives.length > 0 && !alternatives.some((field) => isFilled(field, draft, removed));
-  return fields.filter((field) => field.alternative
+  return fields.filter((field) => alternatives.includes(field)
     ? needsAlternative
     : !field.optional && field.source === "unset" && (draft[field.key] ?? "").trim() === "");
 }
@@ -238,7 +246,22 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   });
 
   const turn = useMutation({
-    mutationFn: (on: boolean) => switchConnector(access, provider, on),
+    mutationFn: async (on: boolean) => {
+      // Already on, turned on from another page: the server then loads nothing again, so there is nothing to wait for.
+      const before = on ? await queryClient.fetchQuery({ ...connectorSettingsQueryOptions(access, provider), staleTime: 0 }).catch(() => undefined) : undefined;
+      const next = await switchConnector(access, provider, on);
+      if (!on || missingOf(next.fields, {}, new Set()).length > 0) return next;
+      if (before && !before.turnedOff) {
+        await readAgainNow(queryClient);
+        return next;
+      }
+      // It still has what it needs to connect. The page waits until it can show the connection, instead of offering
+      // Connect for a moment and closing the form somebody opened meanwhile.
+      waiting.current = new AbortController();
+      const reloaded = await settingsAfterReload(access, provider, next.loadedAt, waiting.current.signal);
+      if (reloaded) await readAgainNow(queryClient);
+      return reloaded ?? next;
+    },
     onSuccess: (next, on) => {
       readAgainAfterReload(next);
       toast.done(on ? t("connectors.turnedOn", { name: label }) : t("connectors.turnedOffItsTestsStopRunning", { name: label }));
@@ -249,7 +272,8 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   const setActions = useContext(SetupActionsContext);
   const { mutate: switchConnectorState, isPending: switching } = turn;
   const fields = settings.status === "success" ? settings.data.fields : undefined;
-  const turnedOff = settings.data?.turnedOff;
+  const turningOn = switching && turn.variables === true;
+  const turnedOff = settings.data?.turnedOff || turningOn;
   const connectLabel = t("connectors.connectDetail");
   const connectName = t("connectors.connect", { name: label });
   const turnOffLabel = t("connectors.turnOff");
@@ -297,6 +321,10 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
       .map((field) => ({ ...field, optional: false, alternative: false })),
   } : settings.data;
 
+  // The form leaves the account fields out when it only replaces a key, so it says how to change the account.
+  const keepsAccount = replacing && settings.data.fields.some((field) => field.source === "app" && !field.secret
+    && !current.fields.some((shown) => shown.key === field.key));
+
   function submit() {
     setSubmitted(true);
     if (save.isPending || missingOf(current.fields, draft, removed).length > 0) return;
@@ -313,7 +341,7 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
     save.mutate(changes);
   }
 
-  if (current.turnedOff) {
+  if (turnedOff) {
     return (
       <ContentStack>
         <Banner
@@ -354,8 +382,9 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
     </>
   );
 
+  const alternatives = alternativesOf(current.fields);
   const alternativeNames = new Intl.ListFormat(i18n.language, { type: "disjunction" }).format(
-    current.fields.filter((field) => field.alternative).map((field) => t(`connectors.fields.${field.key.slice("OPEN_COMPLIANCE_".length)}.label`, { defaultValue: field.label })),
+    alternatives.map((field) => t(`connectors.fields.${field.key.slice("OPEN_COMPLIANCE_".length)}.label`, { defaultValue: field.label })),
   );
 
   const drawer = (
@@ -380,7 +409,9 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
             <Code>{redirectAddress}</Code>
           </ContentStack>
         )}
-        <FormSection title={t("providers.common.credentials")} description={t("connectors.keysAreEncryptedOnTheServerAnd")}>
+        <FormSection title={t("providers.common.credentials")} isDescriptionShown={keepsAccount} description={keepsAccount
+          ? `${t("connectors.keysAreEncryptedOnTheServerAnd")} ${t("connectors.accountStaysOnReplacement")}`
+          : t("connectors.keysAreEncryptedOnTheServerAnd")}>
         {zendeskSetup && (
           <InlineRow role="group" aria-label={t("connectors.zendeskMethod")}>
             {["oauth", "token"].map((value) => (
@@ -404,16 +435,19 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
           const name = field.key.slice("OPEN_COMPLIANCE_".length);
           const label = t(`connectors.fields.${name}.label`, { defaultValue: field.label });
           const isRemoved = removed.has(field.key);
+          const isAlternative = alternatives.includes(field);
+          // The message names every alternative, so only the first one carries it.
+          const namesAlternatives = alternatives.find((other) => missing.has(other.key)) === field;
           const shared = {
             label,
             description: fieldDescription(field, name, isRemoved),
             value: isRemoved ? "" : draft[field.key] ?? "",
             onChange: (value: string) => setDraft((before) => ({ ...before, [field.key]: value })),
             // One of the alternatives is needed, so none of them reads "Optional".
-            isOptional: (field.optional && !field.alternative) || (field.secret && field.source === "app"),
+            isOptional: (field.optional && !isAlternative) || (field.secret && field.source === "app"),
             isDisabled: save.isPending || field.source === "environment" || isRemoved,
-            status: missing.has(field.key)
-              ? { type: "error" as const, message: field.alternative ? t("connectors.fillInOneOf", { names: alternativeNames }) : t("connectors.enterThe", { name: i18n.language === "en" ? label.toLowerCase() : label }) }
+            status: missing.has(field.key) && (!isAlternative || namesAlternatives)
+              ? { type: "error" as const, message: isAlternative ? t("connectors.fillInOneOf", { names: alternativeNames }) : t("common:field.fillIn", { name: label }) }
               : undefined,
           };
           // A connector that takes one of two credentials refuses both: the saved one must be removable here.
@@ -438,7 +472,7 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
           }
           return (
             <TightStack key={field.key}>
-              <TextArea {...shared} />
+              <TextArea {...shared} data-oc-secret />
               {removal}
               <SecretFileButton
                 label={label}

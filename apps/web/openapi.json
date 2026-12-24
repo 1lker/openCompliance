@@ -127,11 +127,11 @@
             }
           },
           "400": {
-            "description": "Invalid review, a pasted list with no accounts or a repeated account, a repeat of a list that cannot be read again, or a reviewer who is not an internal member (access_review_reviewer_not_eligible)",
+            "description": "Invalid review, a pasted list with no accounts or a repeated account, a repeat of a list that cannot be read again, a CSV that cannot be read (invalid_csv, with what is wrong and in which row), or a reviewer who is not an internal member (access_review_reviewer_not_eligible)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/AccessReviewStartRefused"
                 }
               }
             }
@@ -535,7 +535,7 @@
             }
           },
           "403": {
-            "description": "Cannot confirm own account; or the route does not admit the member's role",
+            "description": "Cannot confirm own account, or somebody other than who decided this account has to decide it first, because nobody could sign the review off otherwise (second_person_required); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -1148,7 +1148,7 @@
             }
           },
           "403": {
-            "description": "The viewer's own account (access_review_own_account), or the session does not match; or the route does not admit the member's role",
+            "description": "The viewer's own account (access_review_own_account), somebody other than who decided this account has to decide it first, because nobody could sign the review off otherwise (second_person_required), or the session does not match; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -1250,7 +1250,7 @@
             }
           },
           "403": {
-            "description": "Program management required, the signer is a reviewer of it (access_review_signer_is_reviewer) or decided one of its accounts (access_review_signer_decided), or the session does not match; or the route does not admit the member's role",
+            "description": "Program management required, the signer is a reviewer of it (access_review_signer_is_reviewer) or decided one of its accounts (access_review_signer_decided) and somebody else can sign or has to, or the session does not match; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -4077,6 +4077,15 @@
             "name": "search",
             "in": "query",
             "description": "Text matched case-insensitively across candidate titles, references and identifiers.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "description": "Interface language code, for example tr. With it, search also matches a built-in test's\ntitle as that language shows it.",
             "required": false,
             "schema": {
               "type": "string"
@@ -9117,6 +9126,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "The same request sent again within two minutes: the first is returned and nothing is recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRequestDetail"
+                }
+              }
+            }
+          },
           "201": {
             "description": "Request recorded",
             "content": {
@@ -9866,7 +9885,7 @@
             }
           },
           "403": {
-            "description": "Actor binding refused, or the preparer sending without saying they are the only operator; or the route does not admit the member's role",
+            "description": "Actor binding refused, or the preparer sending without saying they are the only operator, or while another member may send it; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -12857,6 +12876,15 @@
             }
           },
           {
+            "name": "language",
+            "in": "query",
+            "description": "Interface language code, for example tr. With it, search also matches a built-in test's title as that language shows it.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "result",
             "in": "query",
             "description": "Comma-separated check results to keep: passed, failed, insufficient_evidence, not_applicable. Absent keeps every result.",
@@ -12887,6 +12915,15 @@
             "name": "current",
             "in": "query",
             "description": "true keeps only current checks, which the overview totals count: the latest run of each rule on each target, without a pass that is over 8 days old or whose source is disconnected, and every self-reported check. Absent or false keeps earlier runs too.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "newerResults",
+            "in": "query",
+            "description": "true names on each check the newest later result of the same rule on the same target or subject, for a member who reads every check of the workspace. Defaults to false.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -15560,7 +15597,7 @@
             }
           },
           "201": {
-            "description": "Comment added; each mentioned member is asked in My work and notified, and the author's open mentions on the record are done",
+            "description": "Comment added; each mentioned member is asked in My work and notified, the others who wrote in the thread are told of a reply, and the author's open mentions on the record are done",
             "content": {
               "application/json": {
                 "schema": {
@@ -22892,7 +22929,7 @@
         },
         "responses": {
           "200": {
-            "description": "Every settings test ran for each selected repository and the organization; what could not be read is recorded as insufficient evidence",
+            "description": "Every settings test ran for each selected repository and the organization; what could not be read is recorded as insufficient evidence. Pull requests merged since the last collection are read after the answer; the schedule reports `running` until then",
             "content": {
               "application/json": {
                 "schema": {
@@ -23256,7 +23293,7 @@
             }
           },
           "400": {
-            "description": "Invalid GitLab URL, forbidden address, private CA PEM, scope, or unexpected credential field",
+            "description": "Invalid GitLab URL, forbidden address, private CA PEM, scope, or unexpected credential field, or a new address with the token kept from the previous one",
             "content": {
               "application/json": {
                 "schema": {
@@ -38939,7 +38976,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The control's own tests with today's result, and its health read with them. A test with no result to count is only numbered, and one already linked to the current revision as a check is left out",
+            "description": "The control's own tests with today's result, and its health read with them. A test with no result to count is only numbered, and one whose result a check linked to the current revision already gives is left out",
             "content": {
               "application/json": {
                 "schema": {
@@ -39974,7 +40011,16 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Use nextBefore from the preceding page",
+            "description": "Use nextBefore from the preceding page; cannot be combined with page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number; cannot be combined with before",
             "required": false,
             "schema": {
               "type": "string"
@@ -40985,7 +41031,7 @@
         "tags": [
           "data_subject_requests"
         ],
-        "description": "Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, and `account_asset:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
+        "description": "Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, `account_asset:`, `okta_admin:`, `entra_admin:`, and `person:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
         "operationId": "executeDataSubjectRequestErasure",
         "parameters": [
           {
@@ -47043,7 +47089,7 @@
             }
           },
           "409": {
-            "description": "Pack inactive or requirement is a section",
+            "description": "Pack inactive",
             "content": {
               "application/json": {
                 "schema": {
@@ -47755,7 +47801,7 @@
           {
             "name": "due",
             "in": "query",
-            "description": "overdue, upcoming (next 30 days), or unscheduled",
+            "description": "overdue, upcoming (today or due soon), or unscheduled",
             "required": false,
             "schema": {
               "type": "string"
@@ -49057,7 +49103,7 @@
             }
           },
           "409": {
-            "description": "The newest version is completed (assessment_version_completed), or the threat is not rated applicable (threat_not_applicable)",
+            "description": "The newest version is completed (assessment_version_completed), the threat is not rated applicable (threat_not_applicable), or it already has another linked risk (threat_already_linked)",
             "content": {
               "application/json": {
                 "schema": {
@@ -49713,7 +49759,16 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Cursor from nextBefore on the preceding page",
+            "description": "Cursor from nextBefore on the preceding page; cannot be combined with page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number; cannot be combined with before",
             "required": false,
             "schema": {
               "type": "string"
@@ -49759,7 +49814,7 @@
             }
           },
           "400": {
-            "description": "Invalid filter or cursor",
+            "description": "Invalid filter, cursor or page",
             "content": {
               "application/json": {
                 "schema": {
@@ -50985,7 +51040,7 @@
         },
         "responses": {
           "200": {
-            "description": "Follow-up item marked completed",
+            "description": "Follow-up item marked completed by its owner or a member who manages the program",
             "content": {
               "application/json": {
                 "schema": {
@@ -51025,7 +51080,7 @@
             }
           },
           "404": {
-            "description": "Incident or follow-up item not found in this workspace",
+            "description": "Incident or follow-up item not found in this workspace, or owned by somebody else when the member does not manage the program",
             "content": {
               "application/json": {
                 "schema": {
@@ -51055,7 +51110,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "any_internal_member"
       }
     },
     "/api/incidents/{id}/owner": {
@@ -56367,7 +56422,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Per kind: how many controls, open risks, evidence requests waiting for a submission, open remediation tasks, open corrective actions and policies in use the member owns, whether the member may own that kind, and up to 30 of them in ID order",
+            "description": "Per kind: how many controls, open risks, evidence requests waiting for a submission, open remediation tasks, open corrective actions and policies in use the member owns, whether the member may own that kind, and up to 30 of them in ID order; and how many other records in use or open, which a handover does not move, the member owns",
             "content": {
               "application/json": {
                 "schema": {
@@ -57548,11 +57603,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "description": "Interface language code, for example tr. With it, q also matches a built-in test's title as that language shows it.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Open work grouped as overdue, due today, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group",
+            "description": "Open work grouped as overdue, due today, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group, and the waiting work counted by kind",
             "content": {
               "application/json": {
                 "schema": {
@@ -57874,6 +57938,15 @@
             "name": "q",
             "in": "query",
             "description": "Case-insensitive substring of the work title",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "description": "Interface language code, for example tr. With it, q also matches a built-in test's title as that language shows it.",
             "required": false,
             "schema": {
               "type": "string"
@@ -60226,6 +60299,17 @@
       "get": {
         "tags": [],
         "operationId": "getWorkspaceOverview",
+        "parameters": [
+          {
+            "name": "sourceCounts",
+            "in": "query",
+            "description": "false leaves out repositoryCount and tenantCount, which read every recorded check. Defaults to true.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Totals for the authorized current checks (the latest run of each rule on each target, without a pass that is over 8 days old or whose source is disconnected, and every self-reported check), up to five recent check summaries, and the nearest open audit engagement milestone",
@@ -60233,6 +60317,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Overview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "sourceCounts is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -62632,7 +62726,16 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Use nextBefore from the preceding page.",
+            "description": "Use nextBefore from the preceding page; cannot be combined with page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number; cannot be combined with before.",
             "required": false,
             "schema": {
               "type": "string"
@@ -62739,7 +62842,7 @@
             }
           },
           "400": {
-            "description": "Invalid filter, search, or page cursor",
+            "description": "Invalid filter, search, page cursor, or page",
             "content": {
               "application/json": {
                 "schema": {
@@ -65970,7 +66073,8 @@
                 "overdue",
                 "late",
                 "open",
-                "on_time"
+                "on_time",
+                "nothing_to_check"
               ]
             }
           },
@@ -66507,7 +66611,7 @@
             }
           },
           "400": {
-            "description": "Invalid item, reference, or a day in the future or before 2000 (offboarding_removal_date_invalid)",
+            "description": "Invalid item, reference, a day in the future or before 2000 (offboarding_removal_date_invalid), or a day before the person started (offboarding_removal_before_start)",
             "content": {
               "application/json": {
                 "schema": {
@@ -66718,6 +66822,15 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "erasable",
+            "in": "query",
+            "description": "Only people whose details a privacy request can erase through their entry.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -74688,7 +74801,7 @@
         },
         "responses": {
           "200": {
-            "description": "Canonical JSON attachment of the frozen risk assessment snapshot",
+            "description": "The frozen risk assessment snapshot as an attachment: canonical JSON, or a report as PDF or DOCX",
             "headers": {
               "Content-Disposition": {
                 "schema": {
@@ -74707,6 +74820,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RiskAssessmentSnapshotExport"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
                 }
               }
             }
@@ -74752,11 +74885,11 @@
             }
           },
           "422": {
-            "description": "Snapshot exceeds 8 MiB export limit",
+            "description": "The PDF cannot show some characters of the text (pdf_characters_missing), or the file exceeds the 8 MiB export limit (export_too_large)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/MissingCharacters"
                 }
               }
             }
@@ -75507,6 +75640,108 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/risks/{id}/reviews": {
+      "post": {
+        "tags": [
+          "control_register::program_risks::reviews"
+        ],
+        "operationId": "recordProgramRiskReview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordProgramRiskReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Review or new review date recorded without a new risk revision; an exact retry answers the same",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramRiskResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields, or a next review date that is not after today (invalid_review_date)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Risk unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "risk_closed, revision_changed or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The review could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/risks/{id}/revisions": {
       "get": {
         "tags": [
@@ -76222,6 +76457,95 @@
       }
     },
     "/api/program/risks/{id}/treatment-items/{item_id}": {
+      "get": {
+        "tags": [
+          "control_register::program_risks::treatment_items"
+        ],
+        "operationId": "readRiskTreatmentItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "description": "Treatment plan item ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The treatment plan item, for its owner or a member who manages the program",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskTreatmentItemResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid identifiers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Item unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Treatment plan item could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      },
       "put": {
         "tags": [
           "control_register::program_risks::treatment_items"
@@ -76441,6 +76765,117 @@
           }
         },
         "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/risks/{id}/treatment-items/{item_id}/complete": {
+      "post": {
+        "tags": [
+          "control_register::program_risks::treatment_items"
+        ],
+        "operationId": "completeRiskTreatmentItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "description": "Treatment plan item ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteRiskTreatmentItem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Treatment plan item completed by its owner or a member who manages the program, or already completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskTreatmentItemResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid identifiers or revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Risk or item unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "item_already_cancelled, revision_changed or risk_closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Treatment plan item could not be completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
       }
     },
     "/api/program/risks/{id}/vendor-findings": {
@@ -79972,7 +80407,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The version pinned at approval, verified against its digest; the download is recorded. A PDF carries a line naming the requester, the day and the Trust Center on every page, appended after the stored file. A HEAD request answers as a GET would and is not recorded",
+            "description": "The version pinned at approval, verified against its digest; the download is recorded. A PDF carries a line naming the requester, the day and the Trust Center on every page, appended after the stored file, unless it is encrypted and an operator accepted that it goes out as stored. A HEAD request answers as a GET would and is not recorded",
             "content": {
               "application/octet-stream": {
                 "schema": {
@@ -82843,7 +83278,7 @@
         "tags": [
           "evidence_retention::legal_holds"
         ],
-        "description": "Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, and `account_asset:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
+        "description": "Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, `account_asset:`, `okta_admin:`, `entra_admin:`, and `person:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
         "operationId": "placeLegalHold",
         "requestBody": {
           "content": {
@@ -83195,7 +83630,7 @@
           {
             "name": "record_id",
             "in": "path",
-            "description": "Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, or `account_asset:<asset_id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log)",
+            "description": "Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, `account_asset:<asset_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, or `person:<person_id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log)",
             "required": true,
             "schema": {
               "type": "string"
@@ -83745,7 +84180,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields or sheets, a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long)",
+            "description": "Invalid fields or sheets, a file that is not an Excel workbook, a Word document, a PDF or CSV (questionnaire_file_unreadable), a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long)",
             "content": {
               "application/json": {
                 "schema": {
@@ -83836,7 +84271,7 @@
         },
         "responses": {
           "200": {
-            "description": "Every sheet of the file, where its questions were found and how many there are; nothing is stored",
+            "description": "Every sheet of the file or the form of a PDF, where its questions were found and how many there are; nothing is stored",
             "content": {
               "application/json": {
                 "schema": {
@@ -83846,7 +84281,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields, or a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable)",
+            "description": "Invalid fields, or a file that is not an Excel workbook, a Word document, a PDF or CSV (questionnaire_file_unreadable), or a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields)",
             "content": {
               "application/json": {
                 "schema": {
@@ -83979,6 +84414,103 @@
           },
           "500": {
             "description": "Security questionnaire could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/security-questionnaires/{id}/answered-file": {
+      "get": {
+        "tags": [
+          "security_questionnaires::original"
+        ],
+        "operationId": "downloadAnsweredSecurityQuestionnaire",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Security questionnaire ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The customer's own Excel or Word file or PDF form with every approved answer in its place; the place of an answer that is not approved is left as the customer sent it",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid questionnaire ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Security questionnaire unavailable in this scope, or its own file is not kept (originalName is null)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Security questionnaire could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The file could not be read or filled in; export the answers as CSV (export_unavailable)",
             "content": {
               "application/json": {
                 "schema": {
@@ -84223,7 +84755,7 @@
             }
           },
           "400": {
-            "description": "Invalid answer, or approving no answer",
+            "description": "Invalid answer or choice, or approving no answer, one longer than the customer's file takes, or a question with choices without one",
             "content": {
               "application/json": {
                 "schema": {
@@ -88139,6 +88671,67 @@
         "x-required-capability": "contribution:own_controls | test_settings:workspace | reviewer"
       }
     },
+    "/api/test-catalog/outcomes": {
+      "get": {
+        "tags": [
+          "test_catalog::routes"
+        ],
+        "operationId": "listTestOutcomes",
+        "responses": {
+          "200": {
+            "description": "The entries of /api/test-catalog with only what counts them by result: whether each runs and is followed, and the different latest results it has",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCatalogOutcomes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator or reviewer access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The catalog could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls | test_settings:workspace | reviewer"
+      }
+    },
     "/api/test-catalog/{ruleId}": {
       "get": {
         "tags": [
@@ -89620,7 +90213,7 @@
             }
           },
           "409": {
-            "description": "The request was already decided, or none of its documents is still published",
+            "description": "The request was already decided, changed since expectedRequestedAt (revision_changed), or none of its documents is still published",
             "content": {
               "application/json": {
                 "schema": {
@@ -89733,6 +90326,108 @@
           },
           "500": {
             "description": "The decision could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/trust-center/access-requests/{id}/erase-requester": {
+      "post": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "eraseTrustCenterRequester",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessRequestAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The name, the email, the stated purpose, the team's note on a decline and the signed record are erased from every request of this requester's address. Open access ends and waiting requests are declined first. The decisions, the documents, the downloads, and the accepted version of the terms with its time stay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequestDecision"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Access request not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The requester was already erased (invalid_state_transition), or a legal hold covers every people record (legal_hold_active)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The erasure could not be stored",
             "content": {
               "application/json": {
                 "schema": {
@@ -90195,7 +90890,7 @@
             }
           },
           "422": {
-            "description": "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)",
+            "description": "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted, unless allowUnstamped accepts that), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)",
             "content": {
               "application/json": {
                 "schema": {
@@ -90317,7 +91012,7 @@
             }
           },
           "422": {
-            "description": "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)",
+            "description": "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted, unless allowUnstamped accepts that), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)",
             "content": {
               "application/json": {
                 "schema": {
@@ -90520,7 +91215,7 @@
             }
           },
           "409": {
-            "description": "Another workspace already uses this custom domain, or the settings changed since they were read",
+            "description": "Another workspace already uses this custom domain, the settings changed since they were read, or a framework stays compliant while its document past the last valid day is removed (framework_status_undecided)",
             "content": {
               "application/json": {
                 "schema": {
@@ -97415,7 +98110,7 @@
             }
           },
           "409": {
-            "description": "The vendor has ended, or already lists five domains",
+            "description": "The vendor has ended, or already lists five domains; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -97608,7 +98303,7 @@
             }
           },
           "409": {
-            "description": "The vendor has ended",
+            "description": "The vendor has ended; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -98155,7 +98850,7 @@
             }
           },
           "201": {
-            "description": "VendorReview recorded; the vendor's next review date moves by its tier's interval. The vendor's listed domains not read in the last minute are read again first, and the review keeps what their signals showed",
+            "description": "VendorReview recorded; the vendor's next review date moves by its tier's interval. The vendor's listed domains not read in the last minute are read again first, except on a restored or drill copy whose collection is paused, and the review keeps what their signals showed",
             "content": {
               "application/json": {
                 "schema": {
@@ -102382,6 +103077,15 @@
             }
           },
           {
+            "name": "id",
+            "in": "query",
+            "description": "One event by its ID. Read/\"viewed\" events are then included unless `reads` says otherwise.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "actor",
             "in": "query",
             "description": "Comma-separated actor member IDs (matches the actor who performed the event).",
@@ -102768,6 +103472,15 @@
             }
           },
           {
+            "name": "language",
+            "in": "query",
+            "description": "Interface language code, for example tr. With it, a search for a test or a check also matches a\nbuilt-in test's title as that language shows it.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "recordId",
             "in": "query",
             "description": "Answers this one record, to name a record that is already selected.",
@@ -103062,7 +103775,7 @@
           {
             "name": "state",
             "in": "query",
-            "description": "Comma-separated states: collected, due_soon, overdue, stale, never_provided",
+            "description": "Comma-separated states: collected, due_soon, overdue, stale, not_accepted, never_provided",
             "required": false,
             "schema": {
               "type": "string"
@@ -104186,7 +104899,7 @@
           {
             "name": "scope",
             "in": "query",
-            "description": "Open (default) for pending and approved, closed for expired, lapsed, rejected, withdrawn and undecidable",
+            "description": "Open (default) for pending and approved, closed for expired, lapsed, rejected, withdrawn and undecidable, and for approved ones whose test has passed since",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/ExceptionReadinessScope"
@@ -104917,7 +105630,7 @@
         "operationId": "readSetupChecklist",
         "responses": {
           "200": {
-            "description": "Each stage of a first audit with its steps, every step counted from the workspace's records: done out of total, for the workspace or for each active framework, and whether it is done, to do or not available yet",
+            "description": "Each stage of a first audit with its steps, every step counted from the workspace's records: done out of total, for the workspace or for each active framework, and whether it is done, to do or asks nothing of the workspace (not available)",
             "content": {
               "application/json": {
                 "schema": {
@@ -105695,7 +106408,7 @@
       },
       "AccessRequestAction": {
         "type": "object",
-        "description": "Request body to revoke an approved request or to issue it a new link.",
+        "description": "Request body to revoke an approved request, to issue it a new link or to erase its requester.",
         "required": [
           "workspaceId",
           "memberId"
@@ -105740,6 +106453,7 @@
           "title",
           "documentVersion",
           "published",
+          "unstamped",
           "downloadCount",
           "lastDownloadedAt"
         ],
@@ -105773,6 +106487,10 @@
           },
           "title": {
             "type": "string"
+          },
+          "unstamped": {
+            "type": "boolean",
+            "description": "Whether the grant's downloads do not name the requester, because the PDF is encrypted and is\nsent as stored; before a decision, whether they would not."
           }
         }
       },
@@ -105814,6 +106532,7 @@
           "status",
           "signedOffBy",
           "signedOffAt",
+          "signerTookPart",
           "accountCount",
           "decidedCount",
           "revokedCount",
@@ -105892,6 +106611,10 @@
               }
             ]
           },
+          "signerTookPart": {
+            "type": "boolean",
+            "description": "Whether whoever signed off also decided accounts of the review or reviewed one of its\nsystems, because no program manager was left who had not."
+          },
           "source": {
             "$ref": "#/components/schemas/AccessReviewSource"
           },
@@ -105939,6 +106662,7 @@
           "removalRecordedBy",
           "removalRecordedAt",
           "own",
+          "decideAgain",
           "serviceAccount"
         ],
         "properties": {
@@ -105975,6 +106699,10 @@
               "null"
             ],
             "format": "date"
+          },
+          "decideAgain": {
+            "type": "boolean",
+            "description": "Whether somebody other than who decided it has to decide it again before anybody may sign\nthe open review off: they could be the signer, and nobody else looked at it."
           },
           "decidedAt": {
             "type": [
@@ -106177,7 +106905,11 @@
           "allAccounts",
           "canDecide",
           "canSignOff",
+          "signsAsParticipant",
           "lacksSigner",
+          "needsOtherDecision",
+          "participantSigns",
+          "formerManagers",
           "evidence",
           "suggestedControl"
         ],
@@ -106202,7 +106934,7 @@
           },
           "canSignOff": {
             "type": "boolean",
-            "description": "Whether the viewer may sign the review off once it is ready: a program manager who is not\na reviewer of it and decided none of its accounts."
+            "description": "Whether the viewer may sign the review off once it is ready: a program manager who is not\na reviewer of it and decided none of its accounts, or while there is nobody like that,\nanother program manager than the review's reviewer."
           },
           "evidence": {
             "oneOf": [
@@ -106214,6 +106946,13 @@
                 "type": "null"
               }
             ]
+          },
+          "formerManagers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessReviewFormerManager"
+            },
+            "description": "When somebody who took part signs or signed: the program managers who could have signed\ninstead, but lost that role or left the workspace after the review started. Empty for a viewer\nwho reads only a part of the review."
           },
           "lacksSigner": {
             "type": "boolean",
@@ -106227,8 +106966,20 @@
             "format": "date-time",
             "description": "When the newest decision on one of these accounts was recorded."
           },
+          "needsOtherDecision": {
+            "type": "boolean",
+            "description": "Whether it lacks a signer only until somebody else decides the accounts with `decideAgain`\nagain."
+          },
+          "participantSigns": {
+            "type": "boolean",
+            "description": "Whether everybody who may sign the open review off took part in it, so that the signed-off\nreview will say so. The same for every viewer."
+          },
           "review": {
             "$ref": "#/components/schemas/AccessReview"
+          },
+          "signsAsParticipant": {
+            "type": "boolean",
+            "description": "Whether the viewer may sign off although they took part, because no program manager is\nleft who did not. The signed-off review then says so."
           },
           "suggestedControl": {
             "oneOf": [
@@ -106295,6 +107046,23 @@
           },
           "documentId": {
             "type": "string"
+          }
+        }
+      },
+      "AccessReviewFormerManager": {
+        "type": "object",
+        "description": "A program manager who lost that role, or left the workspace, while a review was open.",
+        "required": [
+          "person",
+          "endedAt"
+        ],
+        "properties": {
+          "endedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "person": {
+            "$ref": "#/components/schemas/PersonRef"
           }
         }
       },
@@ -106518,6 +107286,73 @@
           "csv"
         ]
       },
+      "AccessReviewStartRefused": {
+        "type": "object",
+        "description": "Why a review was not started. A refused account list also says what is wrong and in which row of\nthe file, counted as a spreadsheet counts it, with the column names in row 1.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "column": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "field": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccountFileField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "firstRow": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccountFileProblem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "row": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "AccessReviewStatus": {
         "type": "string",
         "description": "Whether a review is still being worked on or signed off.",
@@ -106567,6 +107402,31 @@
             }
           }
         }
+      },
+      "AccountFileField": {
+        "type": "string",
+        "description": "The field a problem is about.",
+        "enum": [
+          "account",
+          "name",
+          "role"
+        ]
+      },
+      "AccountFileProblem": {
+        "type": "string",
+        "description": "Why an uploaded account list was refused.",
+        "enum": [
+          "not_utf8",
+          "no_account_column",
+          "repeated_column",
+          "no_accounts",
+          "unclosed_quote",
+          "column_count",
+          "account_missing",
+          "too_long",
+          "not_one_line",
+          "repeated_account"
+        ]
       },
       "AccountSignIn": {
         "type": "object",
@@ -107006,6 +107866,17 @@
               "null"
             ]
           },
+          "controlReviewOutcome": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ControlReviewOutcome",
+                "description": "What a `control_reviewed` event's review found."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "controlRevision": {
             "type": [
               "integer",
@@ -107019,6 +107890,13 @@
               "null"
             ],
             "description": "Title of the control the event is about, in the revision the event names."
+          },
+          "customRoleName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The custom role an event created, deleted, assigned or removed, by the name it had then."
           },
           "customRuleId": {
             "type": [
@@ -107270,6 +108148,17 @@
             "type": "string",
             "description": "Recorded member. For access issuance and revocation this is the affected member."
           },
+          "nameChange": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ActivityNameChange",
+                "description": "A member's or the workspace's name before and after `member_name_changed` or\n`workspace_name_changed`. Absent when it was not kept, or once the member was erased."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "newHireName": {
             "type": [
               "string",
@@ -107343,6 +108232,15 @@
             ],
             "description": "Title of the policy the event is about, in the revision the event names (or the latest\nrevision when the event targets the policy without a specific revision)."
           },
+          "presets": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Preset"
+            }
+          },
           "previousDueOn": {
             "type": [
               "string",
@@ -107376,6 +108274,16 @@
               "null"
             ],
             "description": "Member whose session an example role switch ended."
+          },
+          "previousPresets": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Preset"
+            },
+            "description": "What the member could do beside the role, before and after a membership change."
           },
           "previousRole": {
             "oneOf": [
@@ -107568,6 +108476,13 @@
               "null"
             ]
           },
+          "taskTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The title now of the task `syncRecord` names."
+          },
           "testRuleId": {
             "type": [
               "string",
@@ -107634,6 +108549,13 @@
             ],
             "description": "What visitors read about the frameworks a withdrawn Trust Center document proved: still compliant (`keep`),\n`in_progress`, or the name only (`unset`). Absent when it proved none."
           },
+          "trustCenterUnstamped": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "True when the member accepted that an encrypted PDF shared on request is downloaded as uploaded, without the\nline that names its requester. Absent otherwise."
+          },
           "typedName": {
             "type": [
               "string",
@@ -107682,6 +108604,25 @@
           "singleOperator": {
             "type": "boolean",
             "description": "The proposer or owner approved it without an independent approver."
+          }
+        }
+      },
+      "ActivityNameChange": {
+        "type": "object",
+        "description": "A name before and after it was changed. AI assistants never receive either.",
+        "required": [
+          "previousName",
+          "currentName"
+        ],
+        "properties": {
+          "currentName": {
+            "type": "string"
+          },
+          "previousName": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -108802,6 +109743,211 @@
         },
         "additionalProperties": false
       },
+      "AnswerPlace": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A cell of an Excel sheet. In a dropdown it takes the choice, and the text goes into the\ncomment cell when the sheet has one.",
+            "required": [
+              "sheet",
+              "cell",
+              "commentCell",
+              "header",
+              "commentHeader",
+              "hidden",
+              "replaces",
+              "kind"
+            ],
+            "properties": {
+              "cell": {
+                "type": "string",
+                "description": "The cell, such as D5."
+              },
+              "commentCell": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "commentHeader": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "header": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The header above the cell, so that a person sees which column was found."
+              },
+              "hidden": {
+                "type": "boolean",
+                "description": "Whether the workbook hides the cell: its sheet, row or column."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "cell"
+                ]
+              },
+              "replaces": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The start of the text the cell already has, which the answer replaces."
+              },
+              "sheet": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A cell of a table in a Word document, or the content control in it.",
+            "required": [
+              "table",
+              "row",
+              "column",
+              "commentColumn",
+              "header",
+              "commentHeader",
+              "replaces",
+              "kind"
+            ],
+            "properties": {
+              "column": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The column, from 0.",
+                "minimum": 0
+              },
+              "commentColumn": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "minimum": 0
+              },
+              "commentHeader": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "header": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The header above the cell."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "table_cell"
+                ]
+              },
+              "replaces": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The start of the text the cell already has, which the answer replaces."
+              },
+              "row": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The row, from 1.",
+                "minimum": 0
+              },
+              "table": {
+                "type": "string",
+                "description": "The table's name: the line above it, or `#` and its number."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The empty paragraph below a question written as text in a Word document, or a new one.",
+            "required": [
+              "question",
+              "heading",
+              "kind"
+            ],
+            "properties": {
+              "heading": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The heading the question stands under. Places stored before it was read have none."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "below"
+                ]
+              },
+              "question": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The question among the written ones, from 1.",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A form field of a PDF. It takes the text, or the choice when it offers any.",
+            "required": [
+              "name",
+              "page",
+              "maxLength",
+              "replaces",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "field"
+                ]
+              },
+              "maxLength": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "description": "The most characters it takes.",
+                "minimum": 0
+              },
+              "name": {
+                "type": "string",
+                "description": "The field's full name in the form."
+              },
+              "page": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The page it is on, from 1.",
+                "minimum": 0
+              },
+              "replaces": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The start of the text or the choice the field already has, which the answer replaces."
+              }
+            }
+          }
+        ],
+        "description": "Where one answer goes in the customer's file."
+      },
       "AnswerSecurityQuestion": {
         "type": "object",
         "description": "Saves one answer: new text, a library entry's text, or no answer.",
@@ -108822,6 +109968,13 @@
           "approved": {
             "type": "boolean",
             "description": "Approve the answer as ready to send."
+          },
+          "choice": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One of the question's choices, which goes into the customer's file beside the answer. A\nchoice with no answer text is the whole answer. A question with choices is approved only\nwith one."
           },
           "clearSource": {
             "type": "boolean",
@@ -110045,6 +111198,14 @@
             ],
             "format": "int32",
             "description": "Days the link stays open, 1 to 365; defaults to the Trust Center setting."
+          },
+          "expectedRequestedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "`requestedAt` of the request as it was read. When sent, a request that changed since is\nnot approved."
           },
           "memberId": {
             "type": "string"
@@ -113401,6 +114562,13 @@
           "access": {
             "$ref": "#/components/schemas/Member"
           },
+          "anotherSender": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Operators only: whether another member may send an answer the reader prepared, so the\nreader may not send it themselves."
+          },
           "answers": {
             "type": "array",
             "items": {
@@ -116204,7 +117372,7 @@
           },
           "lapsed": {
             "type": "boolean",
-            "description": "The result no longer counts: it is too old, or its source was disconnected since."
+            "description": "The result no longer counts: it is too old, or since it was read a member disconnected the\nsource, turned it off or removed its settings."
           },
           "result": {
             "$ref": "#/components/schemas/CheckStatus"
@@ -120374,7 +121542,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/RepositoryOutOfScope",
-                "description": "The decision that keeps the check's repository out of scope, while it does. Its result then\ncounts nowhere."
+                "description": "Since when the check's repository is out of scope by a member's decision, or its subscription,\nproject, email domain or account is no longer read. Its result then counts nowhere."
               },
               {
                 "type": "null"
@@ -120989,6 +122157,17 @@
           },
           "id": {
             "type": "string"
+          },
+          "newerResult": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NewerResult",
+                "description": "The newest later result of the same rule on the same target or subject, when the request asks\nfor it and there is one."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "provider": {
             "oneOf": [
@@ -122402,7 +123581,8 @@
           "administrator",
           "email",
           "possibleDuplicate",
-          "expiresAt"
+          "expiresAt",
+          "language"
         ],
         "properties": {
           "administrator": {
@@ -122428,6 +123608,10 @@
           "id": {
             "type": "string"
           },
+          "language": {
+            "type": "string",
+            "description": "The language the registration page was read in."
+          },
           "possibleDuplicate": {
             "type": "boolean",
             "description": "Another pending request or a signed-in administrator uses this address."
@@ -122447,6 +123631,14 @@
           },
           "email": {
             "type": "string"
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language the page is read in, such as `pt-BR`. English when it is missing or has no emails.",
+            "maxLength": 16
           },
           "name": {
             "type": "string"
@@ -122619,6 +123811,28 @@
             ],
             "format": "date",
             "description": "The day it was completed (UTC), not in the future; today when left out."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CompleteRiskTreatmentItem": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "expectedRevision"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
           },
           "memberId": {
             "type": "string"
@@ -125266,7 +126480,7 @@
       },
       "ControlLatestCheck": {
         "type": "object",
-        "description": "The newest non-tombstoned check receipt pinned to a control's current revision.",
+        "description": "The newest non-tombstoned check receipt pinned to a control's current revision, with the result\nit counts with: a pass that a later failure replaced reads failed, at that failure's time.",
         "required": [
           "checkId",
           "checkTitle",
@@ -128759,6 +129973,14 @@
           "memberId": {
             "type": "string"
           },
+          "nextReviewOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "UTC date after today on which the risk is reviewed next. On a reassessment, leaving the key\nout keeps the date the risk has, and sending it, also as null, records a review."
+          },
           "ownerMemberId": {
             "type": "string"
           },
@@ -129030,7 +130252,14 @@
           },
           "file": {
             "type": "string",
-            "description": "The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx) or CSV text."
+            "description": "The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx), a Word document\n(.docx), a PDF with form fields or CSV text."
+          },
+          "fileName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The file's name, which it keeps when it is given back with the answers. Absent names it\nafter the title."
           },
           "memberId": {
             "type": "string"
@@ -129050,7 +130279,7 @@
             "items": {
               "$ref": "#/components/schemas/QuestionnaireSheetChoice"
             },
-            "description": "The sheets to read and where their questions are, as a preview found them or the person\nchanged them. Absent reads every sheet with a question header (or, when none has one,\nevery plain list of questions)."
+            "description": "The sheets to read and where their questions are, as a preview found them or the person\nchanged them. Absent reads every sheet with a question header (or, when none has one,\nevery plain list of questions). A PDF has none."
           },
           "title": {
             "type": "string"
@@ -137387,7 +138616,7 @@
             "items": {
               "$ref": "#/components/schemas/BreachNotice"
             },
-            "description": "Breaches the public catalogue listed for the domain at readAt; empty when it listed none.\nAbsent when the catalogue could not be read, is switched off, or the read is older."
+            "description": "Breaches the public catalogue listed for the domain at readAt; empty when it listed none that\ncould be read, so `breachesUnreadable` says whether it listed others.\nAbsent when the catalogue could not be read, is switched off, or the read is older."
           },
           "breachesReadAt": {
             "type": [
@@ -137396,6 +138625,15 @@
             ],
             "format": "date-time",
             "description": "When `breaches` was read, set only when a later read could not read the catalogue and the\nstored notices were kept."
+          },
+          "breachesUnreadable": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How many breaches the catalogue lists for the domain that could not be read, so they are\nnot among `breaches`. Absent when there are none.",
+            "minimum": 0
           },
           "email": {
             "$ref": "#/components/schemas/EmailSignal"
@@ -139245,7 +140483,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Server-configured due-soon window (`OPEN_COMPLIANCE_DUE_SOON_DAYS`), or `null` when unset.",
+            "description": "Due-soon window in days: the workspace's, else the server's (`OPEN_COMPLIANCE_DUE_SOON_DAYS`), or\n`null` when there is none.",
             "minimum": 0
           },
           "retentionDays": {
@@ -140844,6 +142082,13 @@
               "null"
             ]
           },
+          "invitationIssued": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether a sign-in link was issued since the reviewer last became a member, as the member list says it. False\nfor a member a directory provisioned, whom nobody invited. Only in the engagement that an operator reads."
+          },
           "invitedAt": {
             "type": "string",
             "format": "date-time"
@@ -140883,6 +142128,13 @@
           "signedIn": {
             "type": "boolean",
             "description": "Whether the reviewer has signed in at least once. In OIDC mode the invitation completes then."
+          },
+          "signsInWithProvider": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the reviewer signs in through the identity provider, and so cannot get a sign-in link. Only in the\nengagement that an operator reads."
           }
         }
       },
@@ -141790,7 +143042,7 @@
           },
           "recordId": {
             "type": "string",
-            "description": "Record identifier within `evidenceClass`: check ID (`connector_receipts`),\n`<document_id>:v<version>` (`uploaded_documents`), `<event_id>` (`activity_log`), or under\n`people_records`: `member:<member_id>`, `google_admin:<user_id>`, `hr_roster:<provider>`,\n`azure_devops_identity:<identity_key>`, `azure_devops_pr_author:<repository_id>:<pr_id>`,\n`bitbucket_identity:<user_uuid>`, `gitlab_identity:<project_id>:<username_lower>`,\n`gitlab_mr_author:<project_id>:<mr_iid>`,\n`gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,\n`people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, or\n`account_asset:<asset_id>` (with deterministic `:sha256:<64-hex>` compact form when a\ncode-host key exceeds 256 characters or starts with `sha256:`).",
+            "description": "Record identifier within `evidenceClass`: check ID (`connector_receipts`),\n`<document_id>:v<version>` (`uploaded_documents`), `<event_id>` (`activity_log`), or under\n`people_records`: `member:<member_id>`, `google_admin:<user_id>`, `hr_roster:<provider>`,\n`azure_devops_identity:<identity_key>`, `azure_devops_pr_author:<repository_id>:<pr_id>`,\n`bitbucket_identity:<user_uuid>`, `gitlab_identity:<project_id>:<username_lower>`,\n`gitlab_mr_author:<project_id>:<mr_iid>`,\n`gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,\n`people_joins_screening_import:<id>`, `people_joins_training_import:<id>`,\n`account_asset:<asset_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, or\n`person:<person_id>` (with deterministic `:sha256:<64-hex>` compact form when a\ncode-host key exceeds 256 characters or starts with `sha256:`).",
             "maxLength": 256,
             "minLength": 1
           }
@@ -141850,6 +143102,7 @@
           "audit_request_closed",
           "audit_request_limit_reached",
           "audit_selection_limit",
+          "authenticator_unreadable",
           "automated_rule_unknown",
           "aware_at_required",
           "aws_account_already_connected",
@@ -142243,6 +143496,7 @@
           "knowbe4_run_in_progress",
           "last_operator",
           "lead_reviewer_required",
+          "legal_hold_active",
           "legal_hold_already_released",
           "library_changed",
           "linear_run_in_progress",
@@ -142306,6 +143560,7 @@
           "oauth_redirect_unregistered",
           "offboarding_already_confirmed",
           "offboarding_period_invalid",
+          "offboarding_removal_before_start",
           "offboarding_removal_date_invalid",
           "offboarding_removal_days_invalid",
           "offboarding_self_confirmation",
@@ -142375,11 +143630,13 @@
           "prowler_source_unavailable",
           "prowler_storage_unavailable",
           "prowler_suggestion_invalid",
+          "pull_request_not_found",
           "qualys_vmdr_run_in_progress",
           "questionnaire_completed",
           "questionnaire_file_unreadable",
           "questionnaire_has_no_questions",
           "questionnaire_not_ready",
+          "questionnaire_pdf_has_no_fields",
           "questionnaire_text_too_long",
           "rate_limited",
           "rationale_required",
@@ -142521,6 +143778,7 @@
           "tenant_and_client_required",
           "test_not_failing",
           "text_required",
+          "threat_already_linked",
           "threat_not_applicable",
           "ticket_already_open",
           "ticket_may_exist",
@@ -143528,7 +144786,8 @@
               "latestCheck": {
                 "oneOf": [
                   {
-                    "$ref": "#/components/schemas/LinkedEvidenceCheck"
+                    "$ref": "#/components/schemas/LinkedEvidenceCheck",
+                    "description": "The newest linked check, with the result and time it counts with: a pass that a later failure\nreplaced reads failed, at that failure's time."
                   },
                   {
                     "type": "null"
@@ -144055,6 +145314,17 @@
           },
           "linkedByMemberId": {
             "type": "string"
+          },
+          "newerResult": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NewerResult",
+                "description": "The newest later result of the same rule on the same target or subject, in the list only; absent\nwhen the linked check is the newest. The link itself keeps the result it was made with."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "result": {
             "$ref": "#/components/schemas/CheckStatus",
@@ -144862,7 +146132,7 @@
       },
       "EvidenceRetentionClass": {
         "type": "string",
-        "description": "Evidence classes governed by per-workspace retention rules and legal holds.\n\n- `connector_receipts`: recorded connector checks (`checks`).\n- `uploaded_documents`: uploaded evidence document versions (`<document_id>:v<version>`).\n- `people_records`: deactivated workspace member profiles (`member:<member_id>`), Google\n  Workspace admin accounts (`google_admin:<user_id>`), HR rosters (`hr_roster:<provider>`),\n  code-host identity records (`azure_devops_identity:<identity_key>`,\n  `azure_devops_pr_author:<repository_id>:<pull_request_id>`, `bitbucket_identity:<user_uuid>`,\n  `gitlab_identity:<project_id>:<username_lower>`,\n  `gitlab_mr_author:<project_id>:<merge_request_iid>`, and\n  `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), vendor contacts (`vendor_contact:<id>`), training completion\n  snapshots (`training_snapshot:<provider>`), people-joins import rows\n  (`people_joins_screening_import:<id>` and `people_joins_training_import:<id>`), and accounts\n  in the asset inventory (`account_asset:<asset_id>`). When a\n  code-host key would push its plain record ID past `256` characters or begins with `sha256:`,\n  the canonical compact form replaces the text key segment with `sha256:<64-lowercase-hex>`.\n- `activity_log`: workspace activity events (`<event_id>`).",
+        "description": "Evidence classes governed by per-workspace retention rules and legal holds.\n\n- `connector_receipts`: recorded connector checks (`checks`).\n- `uploaded_documents`: uploaded evidence document versions (`<document_id>:v<version>`).\n- `people_records`: deactivated workspace member profiles (`member:<member_id>`), Google\n  Workspace admin accounts (`google_admin:<user_id>`), HR rosters (`hr_roster:<provider>`),\n  code-host identity records (`azure_devops_identity:<identity_key>`,\n  `azure_devops_pr_author:<repository_id>:<pull_request_id>`, `bitbucket_identity:<user_uuid>`,\n  `gitlab_identity:<project_id>:<username_lower>`,\n  `gitlab_mr_author:<project_id>:<merge_request_iid>`, and\n  `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), vendor contacts (`vendor_contact:<id>`), training completion\n  snapshots (`training_snapshot:<provider>`), people-joins import rows\n  (`people_joins_screening_import:<id>` and `people_joins_training_import:<id>`), and accounts\n  in the asset inventory (`account_asset:<asset_id>`), Okta and Microsoft Entra ID administrator\n  accounts (`okta_admin:<user_id>` and `entra_admin:<object_id>`), and people without a\n  membership (`person:<person_id>`); these three are erased on request and never by age. When a\n  code-host key would push its plain record ID past `256` characters or begins with `sha256:`,\n  the canonical compact form replaces the text key segment with `sha256:<64-lowercase-hex>`.\n- `activity_log`: workspace activity events (`<event_id>`).",
         "enum": [
           "connector_receipts",
           "uploaded_documents",
@@ -144917,7 +146187,7 @@
           "pollIntervalSeconds": {
             "type": "integer",
             "format": "int64",
-            "description": "Shared scheduler polling interval in seconds (`30`).",
+            "description": "Pause between two scheduled retention passes in seconds (`600`).",
             "minimum": 0
           },
           "protectedCheckFields": {
@@ -145097,6 +146367,7 @@
         "required": [
           "pending",
           "approved",
+          "passed",
           "rejected",
           "expired",
           "lapsed",
@@ -145106,7 +146377,8 @@
         "properties": {
           "approved": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Approved, before its date, and its test has not passed since."
           },
           "expired": {
             "type": "integer",
@@ -145117,6 +146389,11 @@
             "type": "integer",
             "format": "int64",
             "description": "Proposed, never decided, and past its date."
+          },
+          "passed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Approved, before its date, and its test has passed since."
           },
           "pending": {
             "type": "integer",
@@ -145218,7 +146495,8 @@
           "recordedDecision",
           "decidedAs",
           "singleOperator",
-          "hasVerifiedRetest"
+          "hasVerifiedRetest",
+          "passedAt"
         ],
         "properties": {
           "checkId": {
@@ -145261,6 +146539,14 @@
           "ownerMemberId": {
             "type": "string"
           },
+          "passedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "For an approved exception before its expiry: when its test first passed again. It covers no\nfailure after that, so it is listed among the closed ones."
+          },
           "pinnedCheckResult": {
             "$ref": "#/components/schemas/PinnedExceptionCheckResult"
           },
@@ -145302,7 +146588,9 @@
           "earlierNextBefore",
           "coveredBy",
           "failingResources",
-          "partlyAccepted"
+          "partlyAccepted",
+          "laterPass",
+          "retestAvailable"
         ],
         "properties": {
           "access": {
@@ -145360,6 +146648,17 @@
             },
             "description": "The resources this run failed on, which a proposal may accept one by one; empty when the\nrun names none and an exception can only accept its whole rule and target."
           },
+          "laterPass": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LaterPass",
+                "description": "The first complete passing run of the check's rule and target after this failed run: an\nexception decided on this run covers no failure after it. Operators and approvers only."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "latestExpiresAt": {
             "type": [
               "string",
@@ -145393,6 +146692,10 @@
               "null"
             ],
             "description": "The exception, proposed on another run of the check's rule and target, that a proposal or\nrenewal on this check waits for while an approver can still decide it. Set on the read, not\non write responses, and only when that exception is listed in `earlier`."
+          },
+          "retestAvailable": {
+            "type": "boolean",
+            "description": "Whether a remediation task of this check has a passing retest that the exception can link.\nOperators only."
           }
         }
       },
@@ -145757,6 +147060,14 @@
           "memberId"
         ],
         "properties": {
+          "allowMissingCharacters": {
+            "type": "boolean",
+            "description": "Take a PDF with a mark in the place of each character it cannot show. Without it such a file\nis refused with those characters named."
+          },
+          "format": {
+            "$ref": "#/components/schemas/RiskSnapshotExportFormat",
+            "description": "Leave it out for the JSON file."
+          },
           "memberId": {
             "type": "string"
           },
@@ -147738,7 +149049,7 @@
       },
       "FrameworkSetting": {
         "type": "object",
-        "description": "One framework entry of a settings update.",
+        "description": "One framework entry of a settings update. A part of SOC 2 that names a document without a status is stored as\n`compliant` while another part is.",
         "required": [
           "packId"
         ],
@@ -147934,6 +149245,16 @@
               }
             ]
           },
+          "impactScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Inherent impact from 1 to 5, absent like `likelihoodScore`.",
+            "maximum": 5,
+            "minimum": 1
+          },
           "likelihood": {
             "oneOf": [
               {
@@ -147944,11 +149265,29 @@
               }
             ]
           },
+          "likelihoodScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Inherent likelihood from 1 to 5; absent when not assessed, or on a snapshot frozen before\nscores were kept.",
+            "maximum": 5,
+            "minimum": 1
+          },
           "linkedControls": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/FrozenLinkedControl"
             }
+          },
+          "nextReviewOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day the risk's next review was due; absent when none was set, or on a snapshot frozen\nbefore review dates were kept."
           },
           "owner": {
             "$ref": "#/components/schemas/PersonRef"
@@ -147976,6 +149315,16 @@
               }
             ]
           },
+          "residualImpactScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Residual impact from 1 to 5, absent like `likelihoodScore`.",
+            "maximum": 5,
+            "minimum": 1
+          },
           "residualLikelihood": {
             "oneOf": [
               {
@@ -147985,6 +149334,16 @@
                 "type": "null"
               }
             ]
+          },
+          "residualLikelihoodScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Residual likelihood from 1 to 5, absent like `likelihoodScore`.",
+            "maximum": 5,
+            "minimum": 1
           },
           "riskId": {
             "type": "string"
@@ -150467,7 +151826,7 @@
           },
           "lapsed": {
             "type": "boolean",
-            "description": "The result no longer counts: it is too old, or its source was disconnected since."
+            "description": "The result no longer counts: it is too old, or since it was read a member disconnected the\nsource, turned it off or removed its settings."
           },
           "result": {
             "$ref": "#/components/schemas/CheckStatus"
@@ -157332,6 +158691,7 @@
           "description",
           "measurementMethod",
           "targetOn",
+          "overdue",
           "ownerMemberId",
           "owner",
           "ownerActive",
@@ -157370,6 +158730,10 @@
           },
           "measurementMethod": {
             "type": "string"
+          },
+          "overdue": {
+            "type": "boolean",
+            "description": "Active, with a target date before today in UTC."
           },
           "owner": {
             "$ref": "#/components/schemas/PersonRef"
@@ -162866,6 +164230,51 @@
           }
         }
       },
+      "LastRiskReview": {
+        "type": "object",
+        "required": [
+          "reviewedAt",
+          "reviewedByMemberId",
+          "reviewedBy",
+          "note"
+        ],
+        "properties": {
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the reviewer found, up to 2,000 characters."
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "reviewedByMemberId": {
+            "type": "string"
+          }
+        }
+      },
+      "LaterPass": {
+        "type": "object",
+        "description": "The first complete passing run after a failed one, which ends what an exception covers.",
+        "required": [
+          "checkId",
+          "checkedAt"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "LatestRelease": {
         "type": "object",
         "required": [
@@ -165783,6 +167192,7 @@
           "deactivatedAt",
           "identityLinked",
           "codeExpiresAt",
+          "invitationIssued",
           "lastSignedInAt",
           "exampleRoster",
           "standing"
@@ -165824,6 +167234,10 @@
           },
           "identityLinked": {
             "type": "boolean"
+          },
+          "invitationIssued": {
+            "type": "boolean",
+            "description": "Whether an invitation or sign-in link was ever issued since the membership began. False for\na member a directory or an identity subject provisioned, whom nobody invited."
           },
           "lastSignedInAt": {
             "type": [
@@ -170444,7 +171858,9 @@
           "asOf",
           "dueSoonDays",
           "asked",
-          "groups"
+          "groups",
+          "waitingKinds",
+          "waitingMore"
         ],
         "properties": {
           "access": {
@@ -170467,7 +171883,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Days ahead of today that count as due soon; null when the deployment sets no window.",
+            "description": "Days ahead of today that count as due soon; null when neither the workspace nor the\nserver sets a window.",
             "minimum": 0
           },
           "groups": {
@@ -170476,6 +171892,20 @@
           "scope": {
             "$ref": "#/components/schemas/WorkScope",
             "description": "Queue scope returned: `mine`, `everyone`, or `no_owner`."
+          },
+          "waitingKinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WaitingKind"
+            },
+            "description": "The kinds of work in the waiting group with their records, which add up to the group's `records`."
+          },
+          "waitingMore": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkItem"
+            },
+            "description": "The first five waiting items of each kind that the waiting group's first page does not hold, in\nthe group's order, so a kind is never missing because another fills the page."
           }
         }
       },
@@ -171683,6 +173113,28 @@
           }
         },
         "additionalProperties": false
+      },
+      "NewerResult": {
+        "type": "object",
+        "description": "A later result of what a check judged: the same rule on the same target or, for a rule a script\nreports, on the same subject.",
+        "required": [
+          "result",
+          "checkedAt",
+          "replacesPass"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "replacesPass": {
+            "type": "boolean",
+            "description": "Whether it is a failure that replaces an earlier pass. Read it only when the check itself passed."
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus"
+          }
+        }
       },
       "NextAuditMilestone": {
         "type": "object",
@@ -173745,7 +175197,7 @@
           },
           "state": {
             "$ref": "#/components/schemas/OffboardingState",
-            "description": "The worst state of its systems; on time when no system applies."
+            "description": "The worst state of its systems; nothing to check when no system applies."
           },
           "undoable": {
             "type": "boolean",
@@ -173841,7 +175293,8 @@
           "overdue",
           "late",
           "open",
-          "on_time"
+          "on_time",
+          "nothing_to_check"
         ]
       },
       "OffboardingSummary": {
@@ -173852,7 +175305,8 @@
           "overdue",
           "late",
           "open",
-          "onTime"
+          "onTime",
+          "nothingToCheck"
         ],
         "properties": {
           "late": {
@@ -173862,6 +175316,11 @@
           "leavers": {
             "type": "integer",
             "format": "int64"
+          },
+          "nothingToCheck": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Leavers no system or task applies to."
           },
           "onTime": {
             "type": "integer",
@@ -174388,7 +175847,8 @@
           "running",
           "scopes",
           "latestRun",
-          "roster"
+          "roster",
+          "knownLogins"
         ],
         "properties": {
           "access": {
@@ -174404,6 +175864,13 @@
           },
           "health": {
             "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "knownLogins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OktaKnownLogin"
+            },
+            "description": "Logins earlier runs read, for the accounts the latest run lists without one."
           },
           "latestRun": {
             "oneOf": [
@@ -174521,6 +175988,22 @@
           }
         },
         "additionalProperties": false
+      },
+      "OktaKnownLogin": {
+        "type": "object",
+        "description": "The login an account had when an earlier run read it.",
+        "required": [
+          "userId",
+          "login"
+        ],
+        "properties": {
+          "login": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          }
+        }
       },
       "OktaMfaPart": {
         "type": "object",
@@ -176517,6 +178000,38 @@
           "custom"
         ]
       },
+      "OtherOwnedKind": {
+        "type": "string",
+        "description": "A kind of record a member can own that a handover does not move: its owner is changed on its own\npage. Work whose owner cannot be changed, an incident's follow-up or a management review's\naction, is not one: once its owner left it waits in the program managers' work queue.",
+        "enum": [
+          "vendor",
+          "processing_activity",
+          "data_subject_request",
+          "incident",
+          "vulnerability",
+          "risk_treatment_action",
+          "audit_request",
+          "task",
+          "asset"
+        ]
+      },
+      "OtherOwnedWork": {
+        "type": "object",
+        "description": "How many records of a kind that a handover does not move a member owns.",
+        "required": [
+          "kind",
+          "total"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/OtherOwnedKind"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "OtherRevisionEvidence": {
         "type": "object",
         "description": "Evidence records that cover a period but were recorded on another control revision than the\none the period is judged by. Records on a later revision count for the period; records on an\nearlier revision never do.",
@@ -176691,8 +178206,6 @@
           "passed",
           "failed",
           "insufficientEvidence",
-          "repositoryCount",
-          "tenantCount",
           "latestCheckedAt",
           "recentChecks"
         ],
@@ -176758,14 +178271,20 @@
             }
           },
           "repositoryCount": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64",
-            "description": "Distinct repositories among checks whose source is neither a Google Workspace tenant nor a\ncustom rule's self-reported subject."
+            "description": "Distinct repositories among checks whose source is neither a Google Workspace tenant nor a\ncustom rule's self-reported subject. Absent when the request leaves the source counts out."
           },
           "tenantCount": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64",
-            "description": "Distinct Google Workspace tenants among checks."
+            "description": "Distinct Google Workspace tenants among checks. Absent when the request leaves the source\ncounts out."
           },
           "total": {
             "type": "integer",
@@ -176792,7 +178311,8 @@
         "required": [
           "access",
           "memberId",
-          "groups"
+          "groups",
+          "otherWork"
         ],
         "properties": {
           "access": {
@@ -176806,6 +178326,13 @@
           },
           "memberId": {
             "type": "string"
+          },
+          "otherWork": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OtherOwnedWork"
+            },
+            "description": "What else in use or open the member owns that a handover does not move, by kind; only kinds\nthey own something of. Empty when the request names one kind."
           }
         }
       },
@@ -180403,6 +181930,7 @@
           "provider",
           "account",
           "role",
+          "groups",
           "state",
           "removedOn",
           "changedOn",
@@ -180426,6 +181954,16 @@
             "format": "date",
             "description": "The day a requested change was made in the system."
           },
+          "groups": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The roles a connected system gives the account; null when it stated none."
+          },
           "provider": {
             "type": [
               "string",
@@ -180448,7 +181986,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The role a pasted list or the workspace gives the account."
           },
           "source": {
             "$ref": "#/components/schemas/AccessReviewSource"
@@ -180571,6 +182110,7 @@
         "required": [
           "access",
           "person",
+          "directoryPerson",
           "newHireId",
           "policies",
           "trainings",
@@ -180587,6 +182127,10 @@
             "items": {
               "$ref": "#/components/schemas/PersonAccount"
             }
+          },
+          "directoryPerson": {
+            "$ref": "#/components/schemas/PolicyDirectoryPerson",
+            "description": "The person as the directory lists them, with the app membership that marking them as left can\nclose and that undoing their departure opens again."
           },
           "newHireId": {
             "type": [
@@ -181567,7 +183111,7 @@
               "string",
               "null"
             ],
-            "description": "Optional target record ID within `evidenceClass` (omit or `null` for a class-wide hold).\nFormats: check ID (`connector_receipts`), `<document_id>:v<version>` (`uploaded_documents`),\n`<event_id>` (`activity_log`), or for `people_records`: `member:<id>`, `google_admin:<uid>`,\n`hr_roster:<provider>`, `azure_devops_identity:<key>`,\n`azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<user_uuid>`,\n`gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,\n`gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,\n`people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, and\n`account_asset:<asset_id>` (using `:sha256:<64-hex>` for long code-host keys).",
+            "description": "Optional target record ID within `evidenceClass` (omit or `null` for a class-wide hold).\nFormats: check ID (`connector_receipts`), `<document_id>:v<version>` (`uploaded_documents`),\n`<event_id>` (`activity_log`), or for `people_records`: `member:<id>`, `google_admin:<uid>`,\n`hr_roster:<provider>`, `azure_devops_identity:<key>`,\n`azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<user_uuid>`,\n`gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,\n`gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,\n`people_joins_screening_import:<id>`, `people_joins_training_import:<id>`,\n`account_asset:<asset_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, and\n`person:<person_id>` (using `:sha256:<64-hex>` for long code-host keys).",
             "maxLength": 256,
             "minLength": 1
           },
@@ -182680,6 +184224,7 @@
           "department",
           "active",
           "joinedOn",
+          "firstDay",
           "leftOn",
           "leftAt",
           "appMembership",
@@ -182763,6 +184308,14 @@
               "string",
               "null"
             ]
+          },
+          "firstDay": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The person's first day where one is known. `joinedOn` falls back to the day they were added."
           },
           "groups": {
             "type": "array",
@@ -183362,6 +184915,13 @@
           "templateId"
         ],
         "properties": {
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the template text to adapt; English when left out."
+          },
           "templateId": {
             "type": "string"
           }
@@ -184385,7 +185945,8 @@
           "placeholders",
           "guidance",
           "sources",
-          "content"
+          "content",
+          "translations"
         ],
         "properties": {
           "content": {
@@ -184452,6 +186013,13 @@
           },
           "title": {
             "type": "string"
+          },
+          "translations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TemplateTranslation"
+            },
+            "description": "The same template in other languages. The catalog file itself holds none: they come from\nthe language files."
           },
           "version": {
             "type": "integer",
@@ -184523,6 +186091,7 @@
         "required": [
           "id",
           "version",
+          "language",
           "title",
           "latestVersion"
         ],
@@ -184530,20 +186099,24 @@
           "id": {
             "type": "string"
           },
+          "language": {
+            "type": "string",
+            "description": "The language of the template text the policy was started from."
+          },
           "latestVersion": {
             "type": [
               "integer",
               "null"
             ],
             "format": "int32",
-            "description": "The version this release ships; null when this release no longer ships the template. Higher\nthan `version` when a newer template text is available to compare."
+            "description": "The version this release ships; null when `title` is. Higher than `version` when a newer\ntemplate text is available to compare."
           },
           "title": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The template's title in this release; null when this release no longer ships the template."
+            "description": "The template's title in that language in this release; null when this release no longer\nships the template in that language."
           },
           "version": {
             "type": "integer",
@@ -185836,7 +187409,7 @@
         "properties": {
           "file": {
             "type": "string",
-            "description": "The file, base64-encoded: an Excel workbook (.xlsx) or CSV text."
+            "description": "The file, base64-encoded: an Excel workbook (.xlsx), a Word document (.docx), a PDF with\nform fields or CSV text."
           },
           "memberId": {
             "type": "string"
@@ -186988,7 +188561,8 @@
           "revisedBy",
           "exceptions",
           "acceptance",
-          "ownerAcceptance"
+          "ownerAcceptance",
+          "review"
         ],
         "properties": {
           "acceptance": {
@@ -187144,6 +188718,10 @@
             "maximum": 5,
             "minimum": 1
           },
+          "review": {
+            "$ref": "#/components/schemas/RiskReviewSchedule",
+            "description": "When the risk is reviewed next and when it last was."
+          },
           "revisedAt": {
             "type": "string",
             "format": "date-time"
@@ -187261,7 +188839,8 @@
           "revisions",
           "nextBefore",
           "lifecycleEvents",
-          "handovers"
+          "handovers",
+          "reviews"
         ],
         "properties": {
           "access": {
@@ -187286,6 +188865,13 @@
               "string",
               "null"
             ]
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskReviewRecord"
+            },
+            "description": "Reviews and changes of the review date recorded on the revisions in this page, newest first."
           },
           "revisions": {
             "type": "array",
@@ -188334,12 +189920,17 @@
         "required": [
           "access",
           "settings",
+          "documentStorageAvailable",
           "supportedVersionRange",
           "supportedReleases"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "documentStorageAvailable": {
+            "type": "boolean",
+            "description": "Whether this server stores scan reports; without private evidence storage it refuses an import."
           },
           "settings": {
             "$ref": "#/components/schemas/ProwlerImportSettings"
@@ -189204,6 +190795,10 @@
           "access": {
             "$ref": "#/components/schemas/TrustCenterDocumentAccess",
             "description": "Who may download it; defaults to anyone."
+          },
+          "allowUnstamped": {
+            "type": "boolean",
+            "description": "Accepts that a PDF shared on request is downloaded as stored, without the line that names\nits requester, when it is encrypted and cannot carry one. Any other PDF is still stamped."
           },
           "confirmNonPublicDisclosure": {
             "type": "boolean",
@@ -190511,6 +192106,41 @@
         ],
         "description": "One saved answer in a vendor review questionnaire draft: a string for scalar questions or a\nlist of option IDs for multi-choice questions."
       },
+      "QuestionnaireFileProblem": {
+        "type": "string",
+        "description": "Why a questionnaire's own file is not kept to be given back with the answers. The answers are\nstill exported as CSV.",
+        "enum": [
+          "not_excel",
+          "unsafe",
+          "no_answer_cells",
+          "no_storage"
+        ]
+      },
+      "QuestionnaireFormPreview": {
+        "type": "object",
+        "description": "What the form fields of a PDF ask.",
+        "required": [
+          "questionCount",
+          "withoutField",
+          "unnamedFields"
+        ],
+        "properties": {
+          "questionCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unnamedFields": {
+            "type": "integer",
+            "description": "Fields that do not say what they ask, so they are not read as questions.",
+            "minimum": 0
+          },
+          "withoutField": {
+            "type": "integer",
+            "description": "How many of them have no field an answer can go into, when the file can be given back.",
+            "minimum": 0
+          }
+        }
+      },
       "QuestionnaireSheetChoice": {
         "type": "object",
         "description": "A sheet to read and where its questions are.",
@@ -190519,6 +192149,24 @@
           "questionColumn"
         ],
         "properties": {
+          "answerColumn": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The column the answers go into when the file is given back, from 0.",
+            "minimum": 0
+          },
+          "commentColumn": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The column for a comment beside a chosen answer, from 0. Needs answerColumn.",
+            "minimum": 0
+          },
           "headerRow": {
             "type": [
               "integer",
@@ -190555,20 +192203,43 @@
         "description": "One sheet of a questionnaire file, as an upload would read it.",
         "required": [
           "name",
+          "tableNumber",
           "headerRow",
           "questionColumn",
           "sectionColumn",
+          "answerColumn",
+          "commentColumn",
+          "hidden",
           "columns",
           "questionCount",
+          "withoutCell",
           "problem",
           "readByDefault"
         ],
         "properties": {
+          "answerColumn": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The column the answers go into, when one was found.",
+            "minimum": 0
+          },
           "columns": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/QuestionnaireColumnPreview"
             }
+          },
+          "commentColumn": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The column for a comment beside a chosen answer, when one was found.",
+            "minimum": 0
           },
           "headerRow": {
             "type": [
@@ -190579,9 +192250,13 @@
             "description": "The header row's number (from 1), found or suggested. Null reads every row.",
             "minimum": 0
           },
+          "hidden": {
+            "type": "boolean",
+            "description": "Whether the workbook hides the sheet."
+          },
           "name": {
             "type": "string",
-            "description": "The sheet's name; empty for CSV text."
+            "description": "The sheet's name; in a Word document the line above a table. Empty for CSV text, and for\nthe questions a document asks outside its tables."
           },
           "problem": {
             "oneOf": [
@@ -190618,6 +192293,20 @@
               "null"
             ],
             "format": "int32",
+            "minimum": 0
+          },
+          "tableNumber": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The number of a Word document's table, when no line above names it.",
+            "minimum": 0
+          },
+          "withoutCell": {
+            "type": "integer",
+            "description": "How many of them have no cell for their answer in the file, when it can be given back.",
             "minimum": 0
           }
         }
@@ -191976,6 +193665,57 @@
         },
         "additionalProperties": false
       },
+      "RecordProgramRiskReview": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedRevision",
+          "kind",
+          "nextReviewOn"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The risk's current revision.",
+            "minimum": 1
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RiskReviewKind"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "nextReviewOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "UTC date after today on which the risk is reviewed next, or null for no planned review.\nThe key is required."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the reviewer found, up to 2,000 characters after trimming. Only for `reviewed`.",
+            "maxLength": 2000
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "RecordRemediationFix": {
         "type": "object",
         "required": [
@@ -192828,6 +194568,7 @@
           "dueSoon",
           "overdue",
           "stale",
+          "notAccepted",
           "neverProvided",
           "total"
         ],
@@ -192844,6 +194585,10 @@
             "type": "integer",
             "format": "int64"
           },
+          "notAccepted": {
+            "type": "integer",
+            "format": "int64"
+          },
           "overdue": {
             "type": "integer",
             "format": "int64"
@@ -192855,7 +194600,7 @@
           "total": {
             "type": "integer",
             "format": "int64",
-            "description": "Every request the counts cover; the five states add up to it."
+            "description": "Every request the counts cover; the six states add up to it."
           }
         }
       },
@@ -193089,7 +194834,8 @@
           "trainings",
           "screening",
           "screeningCompletedOn",
-          "section"
+          "section",
+          "erasable"
         ],
         "properties": {
           "active": {
@@ -193109,6 +194855,10 @@
               "string",
               "null"
             ]
+          },
+          "erasable": {
+            "type": "boolean",
+            "description": "Whether a privacy request can erase their details through this entry (`person:<id>`): they left,\ndetails of them are still here, and they never had an account or their account was erased before."
           },
           "excludedReason": {
             "type": [
@@ -193191,7 +194941,8 @@
           "state",
           "awaitingSubmission",
           "requirements",
-          "lastSubmittedAt"
+          "lastSubmittedAt",
+          "lastDecision"
         ],
         "properties": {
           "assignee": {
@@ -193225,6 +194976,17 @@
           },
           "id": {
             "type": "string"
+          },
+          "lastDecision": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReviewDecision",
+                "description": "What the reviewer decided on the latest submission; null while it waits for review and before\nthe first submission."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "lastSubmittedAt": {
             "type": [
@@ -193298,12 +195060,13 @@
       },
       "RegisterState": {
         "type": "string",
-        "description": "Where a request stands, by the evidence-freshness rule of its control (the rule readiness\nuses). A request still waiting for a submission past its due date is overdue. Otherwise it is\nstale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted\nits latest submission as control evidence, or passing evidence covers the period it asks for\nbefore anyone answered it, and that evidence is fresh. Any other request, whether it still\nwaits, waits for review or was rejected, is due soon while its control is due soon and never\nprovided otherwise.",
+        "description": "Where a request stands, by the evidence-freshness rule of its control (the rule readiness\nuses). A request still waiting for a submission past its due date is overdue. Otherwise it is\nstale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted\nits latest submission as control evidence, or passing evidence covers the period it asks for\nbefore anyone answered it, and that evidence is fresh. Any other request, whether it still\nwaits, waits for review or was rejected, is due soon while its control is due soon. Otherwise it\nis not accepted while evidence was submitted for it that no reviewer accepted, and never\nprovided when none was, or when the control was revised after the evidence was accepted and has\nnone on its current revision.",
         "enum": [
           "collected",
           "due_soon",
           "overdue",
           "stale",
+          "not_accepted",
           "never_provided"
         ]
       },
@@ -196397,7 +198160,7 @@
       },
       "RepositoryOutOfScope": {
         "type": "object",
-        "description": "The decision that keeps a repository out of scope.",
+        "description": "What keeps a repository out of scope: a member's decision. Without one, the subscription, project,\nemail domain or account is no longer read.",
         "required": [
           "since",
           "decidedBy"
@@ -196913,7 +198676,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MappedControl"
-            }
+            },
+            "description": "The controls mapped to it. On a section, the ones mapped before a release divided it, which\ncount for none of the requirements inside it until the team maps them there."
           },
           "description": {
             "type": [
@@ -196952,7 +198716,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/RequirementReadiness",
-                "description": "Where the requirement stands under the readiness rule; absent on a section."
+                "description": "Where the requirement stands under the readiness rule. A section has none, except an ISO/IEC\n27001 clause, which sums up the sub-clauses inside it."
               },
               {
                 "type": "null"
@@ -197102,6 +198866,14 @@
             ],
             "format": "date",
             "description": "The date it starts to apply to the products the source's Annex I lists."
+          },
+          "appliesFromRev5": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The date it starts to apply to holders of a FedRAMP Rev5 certification, where the source\ngives them a later one than holders of a 20x certification."
           },
           "baselines": {
             "type": [
@@ -199494,6 +201266,14 @@
           "memberId": {
             "type": "string"
           },
+          "nextReviewOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "UTC date after today on which the risk is reviewed next, or null for no planned review. A\nreassessment that sends the key counts as a review; leaving it out keeps the date."
+          },
           "ownerMemberId": {
             "type": "string"
           },
@@ -200815,6 +202595,108 @@
           "closed"
         ]
       },
+      "RiskReviewKind": {
+        "type": "string",
+        "description": "What one record in a risk's review history says happened.",
+        "enum": [
+          "reviewed",
+          "scheduled"
+        ]
+      },
+      "RiskReviewRecord": {
+        "type": "object",
+        "description": "One review, or one change of the review date, in a risk's history.",
+        "required": [
+          "id",
+          "riskRevision",
+          "kind",
+          "note",
+          "nextReviewOn",
+          "recordedAt",
+          "recordedByMemberId",
+          "recordedBy",
+          "withRevision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RiskReviewKind"
+          },
+          "nextReviewOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The date it set for the next review; null when it left none planned."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "recordedByMemberId": {
+            "type": "string"
+          },
+          "riskRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The risk's revision when it was recorded."
+          },
+          "withRevision": {
+            "type": "boolean",
+            "description": "Whether it was saved together with the risk or its reassessment, not on its own."
+          }
+        }
+      },
+      "RiskReviewSchedule": {
+        "type": "object",
+        "description": "When a risk is reviewed next and when it last was.",
+        "required": [
+          "nextReviewOn",
+          "dueOn",
+          "lastReview"
+        ],
+        "properties": {
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The date that counts: the review date of the approved acceptance of this revision, otherwise\n`nextReviewOn`. A closed risk keeps it, but nothing is due on a closed risk."
+          },
+          "lastReview": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LastRiskReview",
+                "description": "The latest review; null when none was recorded."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextReviewOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The UTC date set on the risk itself; null when none is set."
+          }
+        }
+      },
       "RiskRevisionHandover": {
         "type": "object",
         "description": "The reason a member handover gave for the owner change a risk revision records.",
@@ -200918,6 +202800,15 @@
           }
         },
         "additionalProperties": false
+      },
+      "RiskSnapshotExportFormat": {
+        "type": "string",
+        "description": "The file a risk assessment snapshot is downloaded as.",
+        "enum": [
+          "json",
+          "pdf",
+          "docx"
+        ]
       },
       "RiskTreatment": {
         "type": "object",
@@ -202027,6 +203918,7 @@
           "memberId",
           "configured",
           "requiresScopeRefresh",
+          "running",
           "coverage",
           "repositories",
           "runs"
@@ -202068,6 +203960,10 @@
           },
           "requiresScopeRefresh": {
             "type": "boolean"
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a scheduled or manual run is collecting pull requests now."
           },
           "runs": {
             "type": "array",
@@ -203081,6 +204977,9 @@
           "section",
           "question",
           "answer",
+          "choices",
+          "choice",
+          "answerPlace",
           "state",
           "source",
           "sourceAnswerId",
@@ -203107,6 +205006,31 @@
               "null"
             ],
             "description": "The language of the answer (an ISO 639-1 code) when it is not the question's language.\nNull when they are the same or the texts are too short to tell."
+          },
+          "answerPlace": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnswerPlace",
+                "description": "Where the answer goes in the customer's file. Null when the file has no place for it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "choice": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The choice that goes into the file beside the answer."
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The choices the customer's file offers for this question; empty when it takes any text."
           },
           "draftSources": {
             "type": [
@@ -203231,7 +205155,9 @@
           "questionCount",
           "approvedCount",
           "suggestedCount",
-          "overdue"
+          "overdue",
+          "originalName",
+          "originalProblem"
         ],
         "properties": {
           "approvedCount": {
@@ -203271,6 +205197,24 @@
           },
           "id": {
             "type": "string"
+          },
+          "originalName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of the customer's own file, when it is kept to be given back with the answers."
+          },
+          "originalProblem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuestionnaireFileProblem",
+                "description": "Why the customer's own file cannot be given back with the answers. Null when it can, and for\na questionnaire uploaded before files were kept."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "overdue": {
             "type": "boolean",
@@ -203354,20 +205298,45 @@
       },
       "SecurityQuestionnairePreview": {
         "type": "object",
-        "description": "The sheets of a questionnaire file.",
+        "description": "The sheets of a questionnaire file, or its form.",
         "required": [
           "access",
-          "sheets"
+          "sheets",
+          "form",
+          "fileProblem"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
           },
+          "fileProblem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuestionnaireFileProblem",
+                "description": "Why the file cannot be given back with the answers, whichever columns are chosen."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "form": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuestionnaireFormPreview",
+                "description": "The form of a PDF; null for any other file."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "sheets": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/QuestionnaireSheetPreview"
-            }
+            },
+            "description": "Empty for a PDF."
           }
         }
       },
@@ -204729,7 +206698,7 @@
           },
           "singleOperator": {
             "type": "boolean",
-            "description": "The preparer sends it themselves and says they are the only operator."
+            "description": "The preparer sends it themselves, as the only member who may answer audit requests."
           },
           "workspaceId": {
             "type": "string"
@@ -206318,6 +208287,7 @@
         "required": [
           "access",
           "offered",
+          "sealsSecrets",
           "redirectUrl",
           "providers"
         ],
@@ -206338,6 +208308,10 @@
           "redirectUrl": {
             "type": "string",
             "description": "The address to register with the provider as the redirect address of its client."
+          },
+          "sealsSecrets": {
+            "type": "boolean",
+            "description": "Whether the server has an encryption secret, so it keeps sign-in secrets encrypted."
           }
         }
       },
@@ -206442,7 +208416,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The independent signer's explicit second decision for each unlinked account kept."
+            "description": "The signer's explicit second decision for each unlinked account kept."
           },
           "expectedLatestDecisionAt": {
             "type": "string",
@@ -209976,7 +211950,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The text of an uploaded CSV; required for one, absent otherwise. Its first row names the\ncolumns: the account (`account`, `email` or another usual name for it), and optionally the\nname and the role. Other columns are left out."
           },
           "dueOn": {
             "type": "string",
@@ -210116,7 +212091,8 @@
           "note",
           "packs",
           "entries",
-          "mappingUpdates"
+          "mappingUpdates",
+          "ownCoverage"
         ],
         "properties": {
           "access": {
@@ -210140,6 +212116,13 @@
           },
           "note": {
             "type": "string"
+          },
+          "ownCoverage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequirementRef"
+            },
+            "description": "Requirements of active shipped frameworks that a control the team wrote itself is mapped to,\ndirectly or through a section above them. A starter control for them could double that one."
           },
           "packs": {
             "type": "array",
@@ -210804,7 +212787,7 @@
           },
           "file": {
             "type": "string",
-            "description": "Base64 of a CSV or XLSX file, up to 1 MiB before encoding."
+            "description": "Base64 of a CSV, XLSX or DOCX file or a PDF with form fields, up to 1 MiB before encoding."
           },
           "fileName": {
             "type": "string"
@@ -210870,7 +212853,14 @@
         "type": "string",
         "enum": [
           "en",
-          "tr"
+          "tr",
+          "de",
+          "fr",
+          "es",
+          "it",
+          "pt-BR",
+          "nl",
+          "ja"
         ]
       },
       "SubscriptionToken": {
@@ -212215,6 +214205,10 @@
           "id": {
             "type": "string"
           },
+          "language": {
+            "type": "string",
+            "description": "The language of the template text the draft was started from; English when left out."
+          },
           "version": {
             "type": "integer",
             "format": "int32",
@@ -212222,6 +214216,54 @@
           }
         },
         "additionalProperties": false
+      },
+      "TemplateTranslation": {
+        "type": "object",
+        "description": "One template's texts in another language. Its controls, frameworks and sources are the\ntemplate's own.",
+        "required": [
+          "language",
+          "title",
+          "purpose",
+          "scope",
+          "ownerRole",
+          "placeholders",
+          "guidance",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "guidance": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "language": {
+            "type": "string",
+            "description": "Language code of these texts, such as `tr`."
+          },
+          "ownerRole": {
+            "type": "string"
+          },
+          "placeholders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The template's placeholders in this language, in the template's own order."
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "TenableVmAssetScanStatus": {
         "type": "string",
@@ -213287,6 +215329,25 @@
           }
         }
       },
+      "TestCatalogOutcomes": {
+        "type": "object",
+        "description": "What a count of the tests by result needs of the catalog: every entry in its order, without the\nplaces it read.",
+        "required": [
+          "entries",
+          "access"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestOutcomes"
+            }
+          }
+        }
+      },
       "TestDetachedControl": {
         "type": "object",
         "description": "A control the workspace adopted from a starter entry that names the rule, whose current\nrevision no longer names it.",
@@ -213333,6 +215394,55 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "TestOutcome": {
+        "type": "object",
+        "description": "The places a test read whose latest results are the same, as one.",
+        "required": [
+          "result",
+          "checkedAt"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the oldest of them was checked."
+          },
+          "lapsed": {
+            "type": "boolean",
+            "description": "Present and true when the results no longer count, as in the catalog's `lapsed`."
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "unread": {
+            "type": "boolean",
+            "description": "Present and true when no run has read the places yet, so `checkedAt` is not when one did."
+          }
+        }
+      },
+      "TestOutcomes": {
+        "type": "object",
+        "required": [
+          "state",
+          "needed",
+          "scopes"
+        ],
+        "properties": {
+          "needed": {
+            "type": "boolean",
+            "description": "Whether the workspace follows the test's results, as in the catalog's `needed`."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestOutcome"
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/TestRuleState"
           }
         }
       },
@@ -213896,9 +216006,14 @@
             },
             "description": "Labels of the settings a pass rests on although the source does not report their value:\nthey were entered in the workspace and are not checked."
           },
+          "exceptionUntil": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Until when an approved exception in force accepts everything the failed result found. The\nresult stays failed and keeps counting as such. Left out for a reviewer."
+          },
           "lapsed": {
             "type": "boolean",
-            "description": "Present and true when the result no longer counts: it passed and is too old or its source was\ndisconnected, turned off or set up again since, or, whatever it says, its repository was taken\nout of scope. It counts under no result."
+            "description": "Present and true when the result no longer counts: it passed and is too old or its source was\ndisconnected, turned off or set up again since, or, whatever it says, its repository was taken\nout of scope or its subscription, project, email domain or account is no\nlonger read. It counts under no result."
           },
           "lastCompleteRunAt": {
             "type": [
@@ -217604,6 +219719,7 @@
           "id",
           "requesterName",
           "requesterEmail",
+          "requesterErasedAt",
           "organisation",
           "purpose",
           "status",
@@ -217703,7 +219819,7 @@
               "string",
               "null"
             ],
-            "description": "Name the requester typed when accepting the terms."
+            "description": "Name the requester typed when accepting the terms; null also once their details were erased."
           },
           "ndaExemptMatch": {
             "type": [
@@ -217738,10 +219854,26 @@
             "format": "date-time"
           },
           "requesterEmail": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null once the requester's details were erased."
+          },
+          "requesterErasedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a member erased the requester's details; null while they are here."
           },
           "requesterName": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null once the requester's details were erased."
           },
           "revokedAt": {
             "type": [
@@ -217843,6 +219975,7 @@
           "access",
           "validUntil",
           "expired",
+          "unstamped",
           "downloadCount",
           "status",
           "publishedAt",
@@ -217908,6 +220041,10 @@
           },
           "status": {
             "$ref": "#/components/schemas/TrustCenterDocumentStatus"
+          },
+          "unstamped": {
+            "type": "boolean",
+            "description": "Whether it is shared on request as stored: it is an encrypted PDF, so its downloads do not\nname their requester, and an operator accepted that."
           },
           "updatedAt": {
             "type": [
@@ -218500,7 +220637,7 @@
         "properties": {
           "membershipLost": {
             "type": "boolean",
-            "description": "Whether that membership stays closed: its custom role is gone, its details were erased, or\nit was ended again since, under Members or by the directory."
+            "description": "Whether the person has no app membership now although they had one: it was ended separately,\nunder Members or by the directory, its custom role is gone or its details were erased."
           },
           "membershipOpened": {
             "type": "boolean",
@@ -219921,6 +222058,10 @@
                 "type": "null"
               }
             ]
+          },
+          "allowUnstamped": {
+            "type": "boolean",
+            "description": "Accepts that a PDF this update shares on request is downloaded as stored, without the line\nthat names its requester, when it is encrypted and cannot carry one."
           },
           "confirmNonPublicDisclosure": {
             "type": "boolean",
@@ -222170,7 +224311,9 @@
           "addedBy",
           "signals",
           "nextReadAt",
-          "comparedSince"
+          "comparedSince",
+          "securityTxtNotCompared",
+          "pagesUnread"
         ],
         "properties": {
           "addedAt": {
@@ -222198,6 +224341,17 @@
             ],
             "format": "date-time",
             "description": "When the schedule reads it next; null when it is not read on a schedule."
+          },
+          "pagesUnread": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The security and trust pages on this domain that the schedule last looked at and could not\nread; empty when the vendor is not read on a schedule."
+          },
+          "securityTxtNotCompared": {
+            "type": "boolean",
+            "description": "Whether the last read could not compare security.txt with earlier ones, because its only\ncontact holds hidden characters and no contact was ever shown."
           },
           "signals": {
             "oneOf": [
@@ -224033,6 +226187,24 @@
           "false_positive"
         ]
       },
+      "WaitingKind": {
+        "type": "object",
+        "description": "How much of the waiting group one kind of work holds.",
+        "required": [
+          "kind",
+          "records"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/WorkKind"
+          },
+          "records": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records of this kind in the group, counted like the group's `records`."
+          }
+        }
+      },
       "WebsiteFinding": {
         "type": "object",
         "required": [
@@ -224584,6 +226756,7 @@
           "decide_vulnerability_acceptance",
           "confirm_false_positive",
           "open_risk_treatment",
+          "review_risk",
           "record_policy_review",
           "revise_policy",
           "sign_document",
@@ -224823,6 +226996,14 @@
             ],
             "format": "date",
             "description": "UTC date the member was asked, for work that waits on them without a deadline; null otherwise."
+          },
+          "waitingSinceAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The instant behind `waiting_since`, so a reader sees the day it was in their own time zone; left out with it."
           }
         }
       },
@@ -224901,6 +227082,7 @@
           "change_approval",
           "vulnerability_decision",
           "risk_treatment_item",
+          "risk_review",
           "policy_review",
           "policy_publication",
           "policy_changes",
@@ -226019,7 +228201,7 @@
     "maxRecordIdLen": 256,
     "minRetentionDays": 1,
     "pageSize": 30,
-    "pollIntervalSeconds": 30,
+    "pollIntervalSeconds": 600,
     "protectedCheckFields": [
       "id",
       "status",

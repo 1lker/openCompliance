@@ -8,10 +8,9 @@ import { EmptyState, InlineFacts, ItemLines, PageFailure, Region, RegisterTable,
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { memberOfPeopleRecord } from "./peopleRecordSources";
+import { blockerLabel, blockerReason } from "./blockerText";
 import {
   blockerKindLabel,
-  blockerLabel,
-  blockerReason,
   type RetentionBlocker,
   type RetentionHeldItem,
   type RetentionPreviewItem,

@@ -90,6 +90,7 @@ type ApproveIso27001SoaBody = components["schemas"]["ApproveIso27001Soa"];
 type ExportIso27001SoaRequestBody = components["schemas"]["ExportIso27001SoaRequest"];
 type UpsertRiskAssessmentMethodBody = components["schemas"]["UpsertRiskAssessmentMethod"];
 type CreateRiskAssessmentSnapshotBody = components["schemas"]["CreateRiskAssessmentSnapshot"];
+export type RiskSnapshotFormat = components["schemas"]["RiskSnapshotExportFormat"];
 type ExportRiskSnapshotRequestBody = components["schemas"]["ExportRiskSnapshotRequest"];
 type CreateIsmsObjectiveBody = components["schemas"]["CreateIsmsObjective"];
 type UpdateIsmsObjectiveBody = components["schemas"]["UpdateIsmsObjective"];
@@ -697,6 +698,11 @@ function decodeFrozenLinkedControl(value: unknown): FrozenLinkedControl {
   };
 }
 
+function decodeFrozenReviewDate(value: unknown): string {
+  if (!isControlDate(value)) throw new Iso27001ScopeError("Invalid next review date");
+  return value;
+}
+
 export function decodeFrozenRiskEntry(value: unknown): FrozenRiskEntry {
   if (
     !isRecord(value)
@@ -726,6 +732,7 @@ export function decodeFrozenRiskEntry(value: unknown): FrozenRiskEntry {
     annexACodes: value.annexACodes.map((code) => asNonEmptyString(code, "annexACode")),
     treatmentItems: value.treatmentItems.map(decodeFrozenTreatmentItem),
     linkedControls: value.linkedControls.map(decodeFrozenLinkedControl),
+    ...(value.nextReviewOn == null ? {} : { nextReviewOn: decodeFrozenReviewDate(value.nextReviewOn) }),
     acceptance: decodeRiskAcceptance(value.acceptance, value.riskRevision),
     ownerAcceptance: decodeFrozenOwnerAcceptance(value.ownerAcceptance),
   };
@@ -997,6 +1004,7 @@ export function decodeIsmsObjective(value: unknown): IsmsObjective {
     description: asString(value.description, "objective.description"),
     measurementMethod: asString(value.measurementMethod, "objective.measurementMethod"),
     targetOn: value.targetOn,
+    overdue: asBool(value.overdue, "overdue"),
     ownerMemberId,
     owner: decodePersonRequired(value.owner, ownerMemberId),
     ownerActive: asBool(value.ownerActive, "ownerActive"),
@@ -1326,11 +1334,15 @@ export async function createRiskAssessmentSnapshot(
 export async function exportRiskAssessmentSnapshot(
   access: WorkspaceAccess,
   id: string,
+  format: RiskSnapshotFormat,
   signal: AbortSignal,
+  allowMissingCharacters = false,
 ): Promise<DownloadedExport> {
   const body: ExportRiskSnapshotRequestBody = {
     workspaceId: access.workspaceId,
     memberId: access.memberId,
+    format,
+    allowMissingCharacters,
   };
   const response = await fetch(`${RISK_SNAPSHOTS_PATH}/${encodeURIComponent(id)}/export`, {
     method: "POST",
@@ -1345,7 +1357,7 @@ export async function exportRiskAssessmentSnapshot(
   signal.throwIfAborted();
   const filename = parseAttachmentFilename(
     response.headers.get("content-disposition"),
-    `risk-assessment-snapshot-${id}.json`,
+    `risk-assessment-snapshot-${id}.${format}`,
   );
   const digest = response.headers.get("x-content-digest");
   return { blob, filename, digest };

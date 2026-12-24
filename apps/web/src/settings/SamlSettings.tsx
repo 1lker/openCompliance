@@ -20,6 +20,10 @@ import { Facts, InlineRow, Notice, SettingRow, SettingsGroup } from "../ui/layou
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import { deleteSaml, readSaml, samlKey, saveSaml, SAML_TEST_NOT_FINISHED, testSaml, type SamlSettings } from "./saml";
+import { useMissingInput } from "../ui/forms/useMissingInput";
+
+/** An email domain in lower case, such as `mail.example.com`: labels with a dot between them. */
+const DOMAIN_NAME = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
 
 export function SamlRow({ access }: { access: WorkspaceAccess }) {
   const { t } = useTranslation();
@@ -105,14 +109,6 @@ function SamlDrawer({ settings, access, close, saved }: {
   const changed = !!upload || !!metadataUrl || email !== (c?.emailAttribute ?? "email") || name !== (c?.nameAttribute ?? "name")
     || domains !== (c?.domains.join(", ") ?? "");
   const canEnforce = !!c?.testedAt && !changed;
-  const problem = step === 1
-    ? upload && upload.size > 192 * 1024 ? t("saml.fileTooLarge")
-      : metadataUrl && !metadataUrl.startsWith("https://") ? t("saml.httpsRequired")
-        : !c && !upload && !metadataUrl ? t("saml.metadataRequired") : undefined
-    : !email.trim() || !name.trim() || email.trim() === name.trim() ? t("saml.distinctAttributes")
-      : !domainList.length || domainList.some((d) => !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(d)) ? t("saml.invalidDomains")
-        : !settings.administrators.some((admin) => admin.memberId === recovery) ? t("saml.chooseAdmin")
-          : enforced && !canEnforce ? t("saml.optionalFirst") : undefined;
   const save = useMutation({
     mutationFn: async () => saveSaml(access, {
       revision: c?.revision, metadataUrl: metadataUrl || undefined, metadataXml: await upload?.text(),
@@ -121,14 +117,24 @@ function SamlDrawer({ settings, access, close, saved }: {
     onSuccess: (result) => { toast.done(enforced ? t("saml.enforcementSaved") : t("saml.saved")); saved(result); },
   });
 
+  const { showMissing, missingStatus } = useMissingInput(step === 1
+    ? (upload && upload.size > 192 * 1024 ? ["metadata", t("saml.fileTooLarge")]
+      : metadataUrl && !metadataUrl.startsWith("https://") ? ["metadata", t("saml.httpsRequired")]
+        : !c && !upload && !metadataUrl ? ["metadata", t("saml.metadataRequired")] : null)
+    : !email.trim() ? ["email", t("saml.distinctAttributes")]
+      : !name.trim() || email.trim() === name.trim() ? ["name", t("saml.distinctAttributes")]
+        // Reviewed: the dots leave one way to split the text, so the time grows only with its length.
+        : !domainList.length || domainList.some((d) => !DOMAIN_NAME.test(d)) ? ["domains", t("saml.invalidDomains")] // nosemgrep
+          : !settings.administrators.some((admin) => admin.memberId === recovery) ? ["recovery", t("saml.chooseAdmin")]
+            : enforced && !canEnforce ? ["enforced", t("saml.optionalFirst")] : null, step);
   return (
     <FormDrawer size="wide" cancelLabel={t("saml.cancel")} title={step === 1 ? t("saml.connection") : t("saml.identityAccess")} stepKey={String(step)}
       submitLabel={step === 1 ? t("saml.continue") : t("saml.save")} onClose={close}
       onBack={step === 2 ? () => setStep(1) : undefined}
       isSubmitting={save.isPending} isDirty={changed || allowIdpInitiated !== !!c?.allowIdpInitiated || recovery !== (c?.recoveryMember ?? member) || enforced !== !!c?.enforced}
-      disabledReason={problem} isSubmitDisabled={!!problem}
+      onMissing={showMissing}
       error={save.isError ? t("saml.saveFailed") : undefined}
-      onSubmit={() => { if (!problem) { if (step === 1) setStep(2); else save.mutate(); } }}
+      onSubmit={() => { if (step === 1) setStep(2); else save.mutate(); }}
     >
       {step === 1 ? <>
         <SettingsGroup title={t("saml.serviceProvider")}>
@@ -145,30 +151,30 @@ function SamlDrawer({ settings, access, close, saved }: {
             <RadioListItem value="file" label={t("saml.upload")} />
           </RadioList>
           {source === "url"
-            ? <TextInput label={c ? t("saml.replacement") : t("saml.url")} type="url" value={url} onChange={setUrl}
+            ? <TextInput label={c ? t("saml.replacement") : t("saml.url")} status={missingStatus("metadata")} type="url" value={url} onChange={setUrl}
                 placeholder={t("saml.urlPlaceholder")} isOptional={!!c} labelTooltip={t("saml.importOnce")} />
-            : <FileInput label={t("saml.xml")} accept=".xml,application/xml,text/xml" value={file}
+            : <FileInput label={t("saml.xml")} status={missingStatus("metadata")} accept=".xml,application/xml,text/xml" value={file}
                 labelTooltip={t("saml.xmlHint")} onChange={(next) => setFile(Array.isArray(next) ? next[0] ?? null : next)} />}
         </SettingsGroup>
       </> : <>
         <SettingsGroup title={t("saml.mapping")} asForm>
           <FormLayout defaultOptionality="required" direction={narrow ? "vertical" : "horizontal"}>
-            <TextInput label={t("saml.email")} value={email} onChange={setEmail} isRequired />
-            <TextInput label={t("saml.name")} value={name} onChange={setName} isRequired />
+            <TextInput label={t("saml.email")} status={missingStatus("email")} value={email} onChange={setEmail} isRequired />
+            <TextInput label={t("saml.name")} status={missingStatus("name")} value={name} onChange={setName} isRequired />
           </FormLayout>
           <Text color="secondary">{t("saml.matching")}</Text>
         </SettingsGroup>
         <SettingsGroup title={t("saml.policy")}>
           <FormLayout defaultOptionality="required">
-            <TextInput label={t("saml.domains")} placeholder={t("saml.domainsPlaceholder")} value={domains} onChange={setDomains}
+            <TextInput label={t("saml.domains")} status={missingStatus("domains")} placeholder={t("saml.domainsPlaceholder")} value={domains} onChange={setDomains}
               labelTooltip={t("saml.domainsHint")} isRequired />
-            <Selector label={t("saml.recoveryAdmin")} value={recovery} isRequired
+            <Selector label={t("saml.recoveryAdmin")} status={missingStatus("recovery")} value={recovery} isRequired
               options={settings.administrators.map((a) => ({ value: a.memberId, label: a.displayName ?? t("saml.unnamed") }))}
               onChange={(value) => setRecovery(value ?? "")} />
             <Text color="secondary">{t("saml.recoveryHint")}</Text>
             <CheckboxInput label={t("saml.allowLaunch")} value={allowIdpInitiated} onChange={setAllowIdpInitiated}
               description={t("saml.launchHint")} />
-            <RadioList label={t("saml.signIn")} value={enforced ? "required" : "optional"} onChange={(value) => setEnforced(value === "required")}>
+            <RadioList label={t("saml.signIn")} status={missingStatus("enforced")} value={enforced ? "required" : "optional"} onChange={(value) => setEnforced(value === "required")}>
               <RadioListItem value="optional" label={t("saml.optional")} />
               <RadioListItem value="required" label={t("saml.required")} isDisabled={!canEnforce} />
             </RadioList>

@@ -41,6 +41,7 @@ export default function BulkInviteResultsDialog({ outcomes, onClose }: { outcome
       hasHeaderClose={false}
       onClose={() => undefined}
       footer={<Button label={t("members.done")} variant={!mustStore || stored ? "primary" : "secondary"} isDisabled={mustStore && !stored} onClick={onClose} />}
+      confirmation={mustStore && <CheckboxInput label={t("members.bulk.copied", { count: links.length })} value={stored} onChange={setStored} />}
     >
       {emailed.length > 0 && (
         <Text as="p" color="secondary">
@@ -80,7 +81,6 @@ export default function BulkInviteResultsDialog({ outcomes, onClose }: { outcome
               {outcome.emailFailureKey && <Text type="supporting" color="secondary">{t(outcome.emailFailureKey)}</Text>}
             </SecretCard>
           ))}
-          <CheckboxInput label={t("members.bulk.copied", { count: links.length })} value={stored} onChange={setStored} />
         </>
       )}
     </InfoDialog>

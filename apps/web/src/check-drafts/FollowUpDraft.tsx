@@ -176,7 +176,7 @@ export function FollowUpDraft({
   return (
     <Region
       title={t("drafts.requestTitle")}
-      level={3}
+      level={2}
       headingId="follow-up-heading"
       isFocusTarget
       aria-busy={load.kind === "loading"}

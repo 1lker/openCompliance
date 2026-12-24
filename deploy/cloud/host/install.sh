@@ -21,6 +21,9 @@ DOCKER_KEY_FINGERPRINT=9DC858229FC7DD38854AE2D88D81803C0EBFCD88
 GITHUB_CLI_SIGNER=2C6106201985B60E6C7AC87323F3D4EA75716059
 # Docker's default address pools: only the bundled proxy reaches the app on these networks.
 TRUSTED_PROXY_IPS=172.16.0.0/12,192.168.0.0/16
+# How long a start may take, in seconds: the app answers only after its migrations. The same as the
+# health check's start period in the Dockerfile. An app that exits ends the wait at once.
+START_WAIT_SECONDS=1800
 
 log() { printf '[opencompliance] %s\n' "$*" >&2; }
 fail() { log "ERROR: $*"; exit 1; }
@@ -500,14 +503,39 @@ secret_files_problem() {
 
 compose() { (cd "$SRC" && docker compose "$@"); }
 
+# A tag such as main moves to the new image on every update and leaves the old one on the disk without a tag.
+# Called only once the new image runs, so a failed update removes nothing. The newest untagged image stays:
+# usually the version before, or after a failed update the one that never started. Any version can be pulled again.
+# An image pulled by its digest is not "dangling" to Docker, so look for images that no version tag names.
+remove_replaced_images() {
+    local id
+    docker image ls -a -q --no-trunc --filter 'label=org.opencontainers.image.title=Open Compliance' | awk '!seen[$0]++' \
+        | while IFS= read -r id; do
+            docker image inspect --format '{{range .RepoTags}}{{println .}}{{end}}' "$id" | grep -qE '^[^@]+$' || printf '%s\n' "$id"
+        done | tail -n +2 \
+        | while IFS= read -r id; do
+            docker image rm "$id" >/dev/null || log "could not remove the replaced image $id"
+        done
+}
+
+# Gets the image. With the check on, the registry's image is checked first, then exactly those bytes are
+# pulled and only then does the version's tag move to them. A refused or interrupted check leaves the tag,
+# and so every later start, on the image the server ran.
 pull_image() {
-    local attempt
+    local attempt reference="$OC_IMAGE:$OC_VERSION" digest
+    if wants_verification; then
+        digest=$(verify_image "$OC_VERSION") || exit 1
+        reference="$OC_IMAGE@$digest"
+    fi
     for attempt in 1 2 3 4 5 6; do
-        if docker pull -q "$OC_IMAGE:$OC_VERSION" >/dev/null; then return 0; fi
-        log "could not pull $OC_IMAGE:$OC_VERSION (attempt $attempt)"
+        if docker pull -q "$reference" >/dev/null; then
+            [ "$reference" = "$OC_IMAGE:$OC_VERSION" ] || docker tag "$reference" "$OC_IMAGE:$OC_VERSION"
+            return 0
+        fi
+        log "could not pull $reference (attempt $attempt)"
         sleep 20
     done
-    fail "could not pull $OC_IMAGE:$OC_VERSION. Is the package public on GitHub?"
+    fail "could not pull $reference. Is the package public on GitHub?"
 }
 
 # GitHub's CLI checks the image's build provenance (OC_VERIFY_IMAGE, `opencompliance update --verify`).
@@ -516,7 +544,7 @@ install_gh() {
     log "installing the GitHub CLI from cli.github.com"
     local keyring=/etc/apt/keyrings/githubcli-archive-keyring.gpg arch
     install -d -m 0755 /etc/apt/keyrings
-    curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o "$keyring.new"
+    curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o "$keyring.new" || return 1
     gpg --show-keys --with-colons "$keyring.new" | grep -q "^fpr:::::::::$GITHUB_CLI_SIGNER:" \
         || fail "the GitHub CLI's signing key does not have the expected fingerprint"
     mv "$keyring.new" "$keyring"
@@ -524,30 +552,80 @@ install_gh() {
     arch=$(dpkg --print-architecture)
     printf 'deb [arch=%s signed-by=%s] https://cli.github.com/packages stable main\n' "$arch" "$keyring" \
         >/etc/apt/sources.list.d/github-cli.list
-    apt-get update -q
+    apt-get update -q || return 1
     apt_install gh
 }
 
-# The digest the registry gave for the pulled tag: it names exactly the bytes on this server.
-image_digest() {
-    docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$OC_IMAGE:$1" 2>/dev/null \
-        | grep -m 1 -E "^${OC_IMAGE//./\\.}@sha256:[0-9a-f]{64}$"
+# The signer an image tag must have, as a pattern for the certificate's identity: the image workflow of
+# OC_VERIFY_REPOSITORY, run for the Git tag or branch that publishes that image tag.
+image_signer() {
+    local version=$1 ref number='[0-9]+'
+    if [[ "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?)$ ]]; then
+        # The example image X.Y.Z-demo is built from the release's own tag.
+        ref="tags/v${version%-demo}"
+        ref=${ref//./\\.}
+    elif [[ "$version" =~ ^[0-9]+\.[0-9]+$ ]]; then
+        ref="tags/v${version//./\\.}\\.$number"
+    elif [ "$version" = latest ]; then
+        ref="tags/v$number\\.$number\\.$number"
+    elif [ "$version" = main ] || [[ "$version" =~ ^sha-[0-9a-f]+$ ]]; then
+        ref=heads/main
+    else
+        # The operator's own tag, for example of a fork's branch: any run of the workflow.
+        ref='.+'
+    fi
+    # GitHub compares owner and repository names without regard to case.
+    printf '^https://github\\.com/(?i:%s)/\\.github/workflows/image\\.yml@refs/%s$' "${OC_VERIFY_REPOSITORY//./\\.}" "$ref"
 }
 
-# Refuses a pulled image unless GitHub's build provenance shows OC_VERIFY_REPOSITORY's image workflow
-# built it. The attestation is read from the registry next to the image.
+# How often a check is tried, and the wait in between: a server that just started may not reach GitHub's
+# package server, the registry or Sigstore yet. A wrong signer is refused at the last try like at the first.
+VERIFY_ATTEMPTS=4
+VERIFY_RETRY_SECONDS=15
+# What the check reads: the GitHub CLI's package, the registry, and the keys that signatures are checked against.
+VERIFY_HOSTS="cli.github.com ghcr.io pkg-containers.githubusercontent.com tuf-repo.github.com tuf-repo-cdn.sigstore.dev"
+
+# scripts/verify-image.sh, which has no server to go on with, replaces this.
+say_how_to_go_on() {
+    # The command exists once an install has finished, so without it this is a first install.
+    if [ -e /usr/local/bin/opencompliance ]; then
+        log "the server keeps the version it runs; to try again: sudo opencompliance update"
+    else
+        log "the install stopped here; to go on once this is fixed: sudo $SRC/deploy/cloud/host/install.sh"
+    fi
+}
+
+# Prints the digest of the registry's image for a version, once GitHub's build provenance shows that
+# OC_VERIFY_REPOSITORY's image workflow built it for the tag or branch the version stands for. Fails
+# otherwise. The attestation is read from the registry next to the image.
 verify_image() {
-    local version=$1 digest
-    install_gh
-    digest=$(image_digest "$version") || fail "the image $OC_IMAGE:$version has no registry digest to verify"
-    log "checking the build provenance of $digest"
+    local version=$1 attempt line result digest errors
+    errors=$(mktemp)
+    log "checking who built $OC_IMAGE:$version"
     # The attestation comes from the registry, so no GitHub account is needed; gh still refuses to run
     # without a token, and reads none with --bundle-from-oci.
-    if ! GH_TOKEN=${GH_TOKEN:-unused} gh attestation verify "oci://$digest" --bundle-from-oci --repo "$OC_VERIFY_REPOSITORY" \
-        --signer-workflow "$OC_VERIFY_REPOSITORY/.github/workflows/image.yml" >/dev/null; then
-        fail "$OC_IMAGE:$version was not built by $OC_VERIFY_REPOSITORY's image workflow; nothing was changed"
+    for ((attempt = 1; attempt <= VERIFY_ATTEMPTS; attempt++)); do
+        if (install_gh) >"$errors" 2>&1 \
+            && result=$(GH_TOKEN=${GH_TOKEN:-unused} gh attestation verify "oci://$OC_IMAGE:$version" --bundle-from-oci \
+                --repo "$OC_VERIFY_REPOSITORY" --cert-identity-regex "$(image_signer "$version")" --format json 2>"$errors") \
+            && digest=$(jq -er '.[0].verificationResult.statement.subject[0].digest.sha256' <<<"$result" 2>"$errors") \
+            && [[ "$digest" =~ ^[0-9a-f]{64}$ ]]; then
+            rm -f "$errors"
+            log "verified: $OC_IMAGE:$version was built by $OC_VERIFY_REPOSITORY's image workflow"
+            printf 'sha256:%s\n' "$digest"
+            return 0
+        fi
+        [ "$attempt" = "$VERIFY_ATTEMPTS" ] || { log "could not verify the image (attempt $attempt)"; sleep "$VERIFY_RETRY_SECONDS"; }
+    done
+    if grep -q 'verifying with issuer' "$errors"; then
+        log "the image is signed, but not by $OC_VERIFY_REPOSITORY's image workflow for version $version: do not run it"
+    else
+        while IFS= read -r line; do [ -z "$line" ] || log "  $line"; done < <(tail -n 20 "$errors")
+        log "if an address is out of reach: the check needs $VERIFY_HOSTS"
     fi
-    log "verified: $OC_IMAGE:$version was built by $OC_VERIFY_REPOSITORY's image workflow"
+    rm -f "$errors"
+    say_how_to_go_on
+    fail "could not show that $OC_IMAGE:$version was built by $OC_VERIFY_REPOSITORY's image workflow for that version; the new image was not started"
 }
 
 wants_verification() { [ "$OC_VERIFY_IMAGE" = true ] || [ "${OC_VERIFY_ONCE:-}" = 1 ]; }
@@ -652,7 +730,7 @@ start_stack() {
     refuse_unfinished_restore
     log "starting Open Compliance"
     block_metadata_from_containers
-    compose up -d --remove-orphans --wait --wait-timeout 600 \
+    compose up -d --remove-orphans --wait --wait-timeout "$START_WAIT_SECONDS" \
         || { compose ps; compose logs --tail 80; log "the stack did not become healthy"; return 1; }
 }
 
@@ -681,7 +759,6 @@ main() {
     install_docker
     resolve_domain
     pull_image
-    if wants_verification; then verify_image "$OC_VERSION"; fi
     if align_checkout && [ -z "${OC_REEXEC:-}" ]; then
         flock -u 9
         OC_REEXEC=1 exec "$SRC/deploy/cloud/host/install.sh"
@@ -703,6 +780,7 @@ main() {
     [ "$OC_DEMO" = true ] || systemctl enable --quiet --now opencompliance-site.timer
     [ "$started" != unfinished ] || refuse_unfinished_restore
     [ "$started" = true ] || fail "Open Compliance did not start; see sudo opencompliance logs"
+    remove_replaced_images || log "could not list replaced images; see sudo docker system df"
     announce
 }
 

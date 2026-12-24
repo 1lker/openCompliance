@@ -20,7 +20,7 @@ import { lacksViewCapability } from "../workspace-session/capabilities";
 import HrRosterRegion, { type PeriodFailure } from "../hr-roster/HrRosterRegion";
 import BambooHRAccessRegion from "./BambooHRAccessRegion";
 import BambooHRNotice, { type DataFailure } from "./BambooHRNotice";
-import { bamboohrConnectionKeys, bamboohrConnectionQuery, bamboohrTestsQuery } from "./queries";
+import { bamboohrConnectionKeys, bamboohrConnectionQuery, bamboohrTestsQuery, isCatalogForbidden } from "./queries";
 import {
   loadBamboohrJoinersAndLeavers,
   ROSTER_COMPLETE_RULE_ID,
@@ -213,14 +213,14 @@ export default function BambooHRConnection({ access }: {
   const testsQuery = useQuery(bamboohrTestsQuery(access, configured));
   const catalogState: CatalogLoadState = !canReadCatalog
     ? "forbidden"
-    : testsQuery.data?.status === "forbidden"
+    : isCatalogForbidden(testsQuery.error)
       ? "forbidden"
-      : testsQuery.data?.status === "ready"
+      : testsQuery.data
         ? "ready"
         : testsQuery.isError && !testsQuery.isFetching
           ? "error"
           : "loading";
-  const catalogEntries = testsQuery.data?.status === "ready" ? testsQuery.data.entries : undefined;
+  const catalogEntries = testsQuery.data?.entries;
 
   const isRunning = query.data?.running ?? false;
   const wasRunning = useRef(false);

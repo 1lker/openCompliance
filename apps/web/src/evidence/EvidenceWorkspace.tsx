@@ -1,20 +1,21 @@
 import { useTranslation } from "react-i18next";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { ApiError, Check, CheckCursor, CheckPage, CheckSummary, WorkspaceAccess } from "../api";
 import type { ConfirmedReview404, ReviewNotFoundScope } from "../AuditorReview";
-import { CheckDetailPending, WorkspacePending } from "../WorkspaceFeedback";
 import type { RetentionBlocker } from "../evidence-retention/types";
 import { hrefForViewSearch } from "../routes/paths";
 import { COMPACT_MEDIA_QUERY } from "../ui/breakpoints";
 import { useRecordTitle } from "../ui/documentTitle";
 import { ContentStack, Page, PageFailure } from "../ui/layout";
 import { RecordNotFound } from "../ui/states";
-import { CheckDetail } from "./CheckDetail";
+import { PageSkeleton } from "../ui/states/PageSkeleton";
+import { CheckDetail, checkCrumbs } from "./CheckDetail";
 import CheckPeek from "./CheckPeek";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { CheckFilters, CheckTable, useCheckSearch } from "./CheckTable";
 import { EMPTY_EVIDENCE_FILTERS, evidencePageSearch, openCheckSearch, type EvidenceFilters } from "./route";
 import { useCheckDetailData } from "./useCheckDetailData";
+import { testTitle } from "../i18n/testTitles";
 
 function focusCompactDetail(target: HTMLElement | null) {
   if (window.matchMedia(COMPACT_MEDIA_QUERY).matches) target?.focus();
@@ -108,7 +109,7 @@ export default function EvidenceWorkspace({
   // opens a check in the standard side peek instead (`?peek=`), like every other list (Linear's peek).
   const isFullRecord = Boolean(fullRecordId || check || openingId || detailFailed || missingCheckId);
   const search = useCheckSearch({ cursor, filters, active: !isFullRecord, onFiltersChange });
-  useRecordTitle(missingCheckId ? t("evidence.checkNotFound") : openDetail ? check?.title : undefined);
+  useRecordTitle(missingCheckId ? t("evidence.checkNotFound") : openDetail && check ? testTitle(check.title) : undefined);
 
   const detailData = useCheckDetailData({
     check,
@@ -122,14 +123,8 @@ export default function EvidenceWorkspace({
     onAccessChange,
   });
 
-  // Hold the whole first-load split skeleton until the initial check's sub-queries settle so the
-  // check list and detail regions appear together in one step with zero layout shift. Once shown,
-  // switching checks keeps the list mounted and shows CheckDetailPending only in the detail pane.
-  const [revealed, setRevealed] = useState(() => !check || !detailData.initialPending);
-  if (!revealed && (!check || !detailData.initialPending)) {
-    setRevealed(true);
-  }
-  const detailReady = revealed && !detailData.initialPending;
+  // The record appears in one step once its sub-queries settle.
+  const detailReady = !detailData.initialPending;
 
   // The full record replaces the list (opened from its peek, a link, Back or Forward), so focus moves to the record
   // at every width.
@@ -168,56 +163,48 @@ export default function EvidenceWorkspace({
     }
   }, [detailReady, onFocusRestored, restoreSelectionFocus]);
 
-  if (!revealed) {
-    return <WorkspacePending view="evidence" />;
-  }
-
   const checksHref = hrefForViewSearch(evidencePageSearch(cursor, filters));
   const pageSearch = evidencePageSearch(cursor, filters);
 
   if (isFullRecord) {
-    return (
-      <Page type="register" tabs={tabs?.(undefined)}>
-        {check ? (
-          detailData.initialPending ? (
-            <CheckDetailPending />
-          ) : (
-            <CheckDetail
-              key={check.id}
-              check={check}
-              checks={checks}
-              checksHref={checksHref}
-              retentionDueAt={retentionDueAt ?? checks.find((item) => item.id === check.id)?.retentionDueAt ?? null}
-              access={access}
-              followUpId={followUpId}
-              confirmedReview404={confirmedReview404}
-              detailData={detailData}
-              headingRef={headingRef}
-              showBack
-              onEvidenceSynced={onEvidenceSynced}
-              onReviewNotFound={onReviewNotFound}
-              onAccessChange={onAccessChange}
-            />
-          )
-        ) : openingId ? (
-          <CheckDetailPending />
-        ) : detailFailed ? (
-          <ContentStack as="section" aria-label={t("evidence.couldNotLoadCheck")} tabIndex={-1} containerRef={failedDetailRef}>
-            <PageFailure
-              kind="load"
-              headingLevel={2}
-              title={t("evidence.couldNotLoadCheck")}
-              description={t("evidence.thisCheckCouldNotBeRetrievedTry")}
-              onRetry={onRetryDetail}
-            />
-          </ContentStack>
-        ) : missingCheckId ? (
-          <RecordNotFound title={t("evidence.checkNotFound")} back={{ href: checksHref, label: t("evidence.backToChecks") }} />
-        ) : (
-          <CheckDetailPending />
-        )}
-      </Page>
-    );
+    const crumbs = checkCrumbs(checksHref, t("evidence.check"));
+    if (check && detailReady) {
+      return (
+        <CheckDetail
+          key={check.id}
+          check={check}
+          checks={checks}
+          checksHref={checksHref}
+          retentionDueAt={retentionDueAt ?? checks.find((item) => item.id === check.id)?.retentionDueAt ?? null}
+          access={access}
+          followUpId={followUpId}
+          confirmedReview404={confirmedReview404}
+          detailData={detailData}
+          headingRef={headingRef}
+          onEvidenceSynced={onEvidenceSynced}
+          onReviewNotFound={onReviewNotFound}
+          onAccessChange={onAccessChange}
+        />
+      );
+    }
+    if (!check && !openingId && (detailFailed || missingCheckId)) {
+      return (
+        <Page type="record" keepsHeaderEmbedded title={t("evidence.check")} breadcrumbs={crumbs}>
+          {detailFailed ? (
+            <ContentStack as="section" aria-label={t("evidence.couldNotLoadCheck")} tabIndex={-1} containerRef={failedDetailRef}>
+              <PageFailure
+                kind="load"
+                headingLevel={2}
+                title={t("evidence.couldNotLoadCheck")}
+                description={t("evidence.thisCheckCouldNotBeRetrievedTry")}
+                onRetry={onRetryDetail}
+              />
+            </ContentStack>
+          ) : <RecordNotFound title={t("evidence.checkNotFound")} back={{ href: checksHref, label: t("evidence.backToChecks") }} />}
+        </Page>
+      );
+    }
+    return <PageSkeleton kind="record" hasOutcome label={t("evidence.loadingCheck")} breadcrumbs={crumbs} />;
   }
 
   const checkFilters = onFiltersChange ? (

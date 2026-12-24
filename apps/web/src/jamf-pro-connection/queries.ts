@@ -4,11 +4,12 @@ import { sessionScopeKey } from "../shared/access";
 import { readCatalog } from "../test-catalog/transport";
 import { loadJamfProConnection } from "./transport";
 import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
+import { testCatalogKey } from "../test-catalog/queries";
 
 /** Query keys of the Jamf Pro connection, all scoped to the signed-in session. */
 export const jamfProConnectionKeys = {
   connection: (access: WorkspaceAccess) => ["jamf-pro-connection", ...sessionScopeKey(access)] as const,
-  tests: (access: WorkspaceAccess) => ["jamf-pro-tests", ...sessionScopeKey(access)] as const,
+  tests: testCatalogKey,
 };
 
 /** The Jamf Pro connection, read again while a run holds the lease so its result appears when it ends. */

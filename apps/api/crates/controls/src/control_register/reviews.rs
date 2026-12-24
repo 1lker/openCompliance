@@ -38,16 +38,18 @@ const DUE_IN_RANGE: &str = "program_control_review_due_in_range";
 
 /// SQL: the UTC day the next review of control `control` in workspace `workspace` is due, given
 /// its definition `definition`; null when its latest review left the date empty. The rule is
-/// `program_control_review_due_on` in the database.
+/// `program_control_review_schedule` in the database, a function PostgreSQL reads as part of the
+/// statement: a call of `program_control_review_due_on`, the same rule for a single control, costs
+/// about ten times as much per control.
 pub fn review_due_on(workspace: &str, control: &str, definition: &str) -> String {
     format!(
-        "program_control_review_due_on({workspace},{control},({definition}->>'nextReviewOn')::date)"
+        "(SELECT schedule.due_on FROM program_control_review_schedule({workspace},{control},({definition}->>'nextReviewOn')::date) schedule)"
     )
 }
 
 /// SQL predicate: whether `control`'s review due date in `workspace` can be moved by revising
 /// `definition.nextReviewOn`. True only when the control has no effective review interval
-/// (matching `program_control_review_due_on`: latest revision's `definition.reviewIntervalMonths`
+/// (matching `program_control_review_schedule`: latest revision's `definition.reviewIntervalMonths`
 /// when present, else `program_controls.review_interval_months`) and no prior review decided
 /// the next review date (`sets_next_review`).
 pub fn review_due_date_movable(workspace: &str, control: &str, definition: &str) -> String {
@@ -198,7 +200,7 @@ pub struct ControlReviewInput {
 }
 
 /// A key that is present, null or not, apart from one that is missing.
-fn stated<'de, D: Deserializer<'de>>(
+pub(super) fn stated<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<Option<NaiveDate>>, D::Error> {
     Option::<NaiveDate>::deserialize(deserializer).map(Some)
@@ -477,9 +479,17 @@ pub async fn record(
     .bind(&input.request_id)
     .bind(input.next_review_on.is_some())
     .bind(input.next_review_on.flatten())
-    .fetch_one(connection)
+    .fetch_one(&mut *connection)
     .await
     .map_err(|error| refuse_out_of_range(error, StatusCode::CONFLICT))?;
+    record_activity(
+        connection,
+        member,
+        id,
+        current,
+        ControlActivity::Reviewed(review_id),
+    )
+    .await?;
     Ok(Recorded {
         review_id,
         created: true,

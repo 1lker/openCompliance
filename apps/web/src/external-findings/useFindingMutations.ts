@@ -1,7 +1,7 @@
 import { formatCount } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { useCallback, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
-import { uploadFailureMessages } from "../evidence-documents/DocumentUploadDrawer";
+import { uploadFailureMessages } from "../evidence-documents/uploadText";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";

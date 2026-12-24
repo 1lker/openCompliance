@@ -211,7 +211,7 @@ pub const OSCONFIG_WINDOWS_INVENTORY: RuleIdentity = rule(
     &["compute.instances.list", "osconfig.inventories.list"],
     "gcp-osconfig-windows-inventory",
     "Windows Compute Engine VMs do not have Internet Explorer 11 or .NET Framework 3.5 installed",
-    "Every running Windows Compute Engine VM reports a full VM Manager OS Config inventory free of standalone Internet Explorer 11 and .NET Framework 3.5 (including 2.0 and 3.0).",
+    "No running Compute Engine VM reports standalone Internet Explorer 11 or .NET Framework 3.5 (including 2.0 and 3.0) in its VM Manager OS Config inventory, which does not list Windows features.",
 );
 
 pub const VM_OS_VERSION_AND_EOL_V1: RuleIdentity = rule(
@@ -493,13 +493,13 @@ pub const CATALOG_OSCONFIG_APP_CONTROL_POLICIES: CatalogRule = CatalogRule {
 pub const CATALOG_OSCONFIG_WINDOWS_INVENTORY: CatalogRule = CatalogRule {
     rule: OSCONFIG_WINDOWS_INVENTORY,
     resource_scope: "Full VM Manager OS Config inventories of running Windows Compute Engine VMs in each Google Cloud project.",
-    how_to_fix: "Disable or remove standalone Internet Explorer 11 and .NET Framework 3.5 (including 2.0 and 3.0) on all Windows Compute Engine VMs and ensure VM Manager OS Inventory is enabled.",
+    how_to_fix: "Disable or remove standalone Internet Explorer 11 and .NET Framework 3.5 (including 2.0 and 3.0) on all Windows Compute Engine VMs and ensure VM Manager OS Inventory is enabled. VM Manager does not list Windows features, so for each Windows VM also add the output of Get-WindowsOptionalFeature -Online as evidence on the related control, to show that both programs are off.",
     versions: &[RuleVersion {
         version: OSCONFIG_WINDOWS_INVENTORY.version,
         checks: "Reads full VM Manager OS Config inventories for running Compute Engine VMs and inspects Windows installed applications for standalone Internet Explorer 11 (ISM-1654) and .NET Framework 3.5 / 3.0 / 2.0 (ISM-1655).",
-        passes_when: "Every running Compute Engine VM reports an OS Config inventory and no Windows VM has Internet Explorer 11 or .NET Framework 3.5 (incl. 2.0/3.0) installed. Not applicable when the project runs no Compute Engine VM (earlier releases recorded this as a pass).",
+        passes_when: "Every running Compute Engine VM reports an OS Config inventory that names its operating system, and none runs Windows. Not applicable when the project runs no Compute Engine VM (earlier releases recorded this as a pass).",
         fails_when: "Any running Windows Compute Engine VM reports standalone Internet Explorer 11 or .NET Framework 3.5 / 3.0 / 2.0 installed.",
-        insufficient_when: "Any running VM lacks a full OS Config inventory record or its inventory does not state the operating system, or Compute Engine / OS Config APIs are disabled or unreadable. A VM whose status Google does not state counts as running.",
+        insufficient_when: "Any running VM lacks a full OS Config inventory record or its inventory does not state the operating system, a running VM runs Windows without either program among its installed applications (the inventory does not list Windows features), or Compute Engine / OS Config APIs are disabled or unreadable. A VM whose status Google does not state counts as running. For each Windows VM, add the output of Get-WindowsOptionalFeature -Online as evidence on the related control, to show that both programs are off.",
         ..RuleVersion::BASE
     }],
 };
@@ -1417,10 +1417,6 @@ impl EssentialEightSettings {
         self
     }
 
-    pub fn with_no_approved_backup_admins(self) -> Self {
-        self.with_approved_backup_admins(&[])
-    }
-
     pub fn with_app_control_policy_assignment_ids(mut self, ids: &[&str]) -> Self {
         self.osconfig_app_control = self.osconfig_app_control.with_for(
             PARAMETERS[1].parameters,
@@ -1430,36 +1426,6 @@ impl EssentialEightSettings {
             },
         );
         self
-    }
-
-    pub fn with_vm_os_support_date_overrides(mut self, overrides: &[&str]) -> Self {
-        self.vm_os_version_and_eol = self.vm_os_version_and_eol.with_for(
-            PARAMETERS[2].parameters,
-            VM_OS_SUPPORT_DATE_OVERRIDES.key,
-            SettingValue::Names {
-                names: overrides.iter().map(|entry| (*entry).to_owned()).collect(),
-            },
-        );
-        self
-    }
-
-    pub fn with_no_vm_os_support_date_overrides(self) -> Self {
-        self.with_vm_os_support_date_overrides(&[])
-    }
-
-    pub fn with_vm_os_release_currency_overrides(mut self, overrides: &[&str]) -> Self {
-        self.vm_os_release_currency = self.vm_os_release_currency.with_for(
-            PARAMETERS[10].parameters,
-            VM_OS_RELEASE_CURRENCY_OVERRIDES.key,
-            SettingValue::Names {
-                names: overrides.iter().map(|entry| (*entry).to_owned()).collect(),
-            },
-        );
-        self
-    }
-
-    pub fn with_no_vm_os_release_currency_overrides(self) -> Self {
-        self.with_vm_os_release_currency_overrides(&[])
     }
 
     pub fn with_plan_min_backup_retention_days(mut self, days: u16) -> Self {
@@ -1551,22 +1517,6 @@ impl EssentialEightSettings {
             SettingValue::Days { days },
         );
         self
-    }
-
-    pub fn with_runtime_support_date_overrides(mut self, overrides: &[&str]) -> Self {
-        self.unsupported_online_service_runtimes =
-            self.unsupported_online_service_runtimes.with_for(
-                PARAMETERS[9].parameters,
-                RUNTIME_SUPPORT_DATE_OVERRIDES.key,
-                SettingValue::Names {
-                    names: overrides.iter().map(|entry| (*entry).to_owned()).collect(),
-                },
-            );
-        self
-    }
-
-    pub fn with_no_runtime_support_date_overrides(self) -> Self {
-        self.with_runtime_support_date_overrides(&[])
     }
 
     fn with_scc_threat_triage_label(mut self, key: &str, label: String) -> Self {
@@ -3569,6 +3519,7 @@ fn osconfig_windows_inventory(snapshot: &Snapshot) -> Evaluation {
         };
         let mut keys: Vec<&String> = items.keys().collect();
         keys.sort();
+        let (mut ie11_found, mut dotnet_found) = (false, false);
         for (pkg_index, key) in keys.into_iter().enumerate() {
             let app = &items[key]["installedPackage"]["windowsApplication"];
             if !app.is_object() {
@@ -3579,6 +3530,7 @@ fn osconfig_windows_inventory(snapshot: &Snapshot) -> Evaluation {
             let name_lower = display_name.trim().to_ascii_lowercase();
             let ver_lower = display_version.trim().to_ascii_lowercase();
             if is_ie11_application(&name_lower, &ver_lower) {
+                ie11_found = true;
                 failed = true;
                 resources.vm(&snapshot.project, vm);
                 facts.push(Fact {
@@ -3591,6 +3543,7 @@ fn osconfig_windows_inventory(snapshot: &Snapshot) -> Evaluation {
                 });
             }
             if is_legacy_dotnet_application(&name_lower, &ver_lower) {
+                dotnet_found = true;
                 failed = true;
                 resources.vm(&snapshot.project, vm);
                 facts.push(Fact {
@@ -3603,6 +3556,24 @@ fn osconfig_windows_inventory(snapshot: &Snapshot) -> Evaluation {
                 });
             }
         }
+        // The inventory lists installed applications and updates, not Windows features, and
+        // Windows installs both programs as features.
+        // Reference: https://docs.cloud.google.com/compute/docs/instances/os-inventory-management
+        let unproven = match (ie11_found, dotnet_found) {
+            (true, true) => continue,
+            (true, false) => ".NET Framework 3.5 is",
+            (false, true) => "Internet Explorer 11 is",
+            (false, false) => "Internet Explorer 11 and .NET Framework 3.5 are",
+        };
+        undecided = true;
+        facts.push(Fact {
+            key: format!("windows-features-not-listed-{vm_index}"),
+            label: "Windows features not listed",
+            detail: format!(
+                "The OS inventory of Windows VM {vm_name} lists installed applications, not Windows features, so it cannot show that {unproven} absent."
+            ),
+            source: OS_CONFIG_INVENTORY_SOURCE,
+        });
     }
 
     if undecided {

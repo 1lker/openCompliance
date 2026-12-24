@@ -29,7 +29,7 @@ fn items() -> String {
                     NULLIF(btrim({AUDIT_FEEDBACK_ITEM_TITLE}), '') || ' · ' || engagement.title,
                     engagement.title
                 ) AS title,f.message AS detail,
-                NULL::date AS due_on,(f.recorded_at AT TIME ZONE 'UTC')::date AS waiting_since,
+                NULL::date AS due_on,f.recorded_at AS waiting_since,
                 NULL::text AS owner_member_id,NULL::boolean AS owner_active,FALSE AS can_move_due_date
          FROM audit_engagement_feedback f
          JOIN audit_engagements engagement

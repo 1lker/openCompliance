@@ -6,6 +6,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import type { Check, WorkspaceAccess } from "../api";
+import { testTitle } from "../i18n/testTitles";
 import ExceptionGovernance from "../check-exceptions/ExceptionGovernance";
 import { sessionScopeKey } from "../shared/access";
 import type { ApiError } from "../shared/apiError";
@@ -137,7 +138,7 @@ export default function AuditorReview({
     <ContentStack as="section" aria-labelledby="independent-review-heading">
       <InlineRow justify="between" vAlign="center">
         <InlineRow>
-          <Heading level={3} id="independent-review-heading">{t("independentReview")}</Heading>
+          <Heading level={2} id="independent-review-heading">{t("independentReview")}</Heading>
           {headerDisposition && (
             <DispositionText disposition={headerDisposition} />
           )}
@@ -285,7 +286,7 @@ export default function AuditorReview({
                 key={JSON.stringify([...sessionScopeKey(access), checkId, state.review.evidenceRevisionDigest])}
                 access={access}
                 checkId={checkId}
-                checkTitle={state.review.evidence.title}
+                checkTitle={testTitle(state.review.evidence.title)}
                 digest={state.review.evidenceRevisionDigest}
                 revalidateSession={revalidateSession}
                 onCheckUnavailable={onAccessChange}

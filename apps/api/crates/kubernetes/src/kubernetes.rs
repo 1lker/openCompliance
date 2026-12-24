@@ -9,8 +9,9 @@ pub mod store;
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
+use open_compliance_connectors::http_support::https_host_origin;
 use serde::{Deserialize, Serialize};
-use url::{Host, Url};
+use url::Url;
 use utoipa::ToSchema;
 
 use self::{
@@ -19,7 +20,7 @@ use self::{
 };
 pub use self::{
     schedule::{deadline, run, run_logged, schedule},
-    store::{Claim, RunError, claim_due, claim_now, rule_scope_decided, store_run},
+    store::{Claim, RunError, claim_due, rule_scope_decided, store_run},
 };
 use crate::{
     access,
@@ -64,29 +65,7 @@ impl fmt::Debug for Config {
 /// Validates a Kubernetes address: strict `https://` origin with a DNS hostname and an optional
 /// port (no userinfo, path, query, fragment, localhost, or IP literals, to prevent SSRF).
 pub(crate) fn api_origin(value: &str) -> Option<Url> {
-    let url = Url::parse(value.trim()).ok()?;
-    if url.scheme() != "https"
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || !matches!(url.path(), "" | "/")
-        || url.query().is_some()
-        || url.fragment().is_some()
-    {
-        return None;
-    }
-    let Host::Domain(domain) = url.host()? else {
-        return None;
-    };
-    let lower = domain.trim_end_matches('.').to_ascii_lowercase();
-    if lower.is_empty()
-        || lower == "localhost"
-        || lower.ends_with(".localhost")
-        || lower.ends_with(".local")
-        || !lower.contains('.')
-    {
-        return None;
-    }
-    Some(url)
+    https_host_origin(value)
 }
 
 impl Config {

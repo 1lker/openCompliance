@@ -5,7 +5,7 @@ export type FirstSetupInput = {
   setupCode: string;
   workspaceName?: string;
   displayName: string;
-  contactEmail?: string;
+  contactEmail: string;
 };
 
 export type FirstAdministrator = {

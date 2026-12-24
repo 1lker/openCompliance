@@ -457,6 +457,13 @@ fn evaluate_domain(
         Some(error) => Coverage::interrupted(true, coverage_reason(error)),
         None => Coverage::complete(),
     };
+    if inputs
+        .unseen_projects
+        .iter()
+        .any(|key| project_set.contains(&normalize_token(key)))
+    {
+        coverage = coverage.and(true, CoverageReason::MissingPermission);
+    }
 
     let mut counts = DomainCounts {
         judged: true,
@@ -898,12 +905,4 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
     )
     .map(|(assessment, _)| assessment)
     .unwrap_or_else(|_| Assessment::overflow_fallback())
-}
-
-/// Evaluates access-request `inputs` under `settings`.
-pub fn assess_access(inputs: &Inputs, settings: &Settings) -> Assessment {
-    let parameters = AccessParameters::from_settings(settings);
-    evaluate_access_checked(inputs, &parameters)
-        .map(|(assessment, _)| assessment)
-        .unwrap_or_else(|_| Assessment::overflow_fallback())
 }

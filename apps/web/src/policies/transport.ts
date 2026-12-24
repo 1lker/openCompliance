@@ -8,6 +8,7 @@ import { peopleOf, personOf, type OptionalPeople } from "../people/personRecord"
 import { decodeDescendingCursorPage, isProgramRecordId, listProgramRecords, type ScopePage } from "../program-scope/transport";
 import { ALLOW_MISSING_CHARACTERS } from "../pdf-characters/missingCharacters";
 import { readApiError } from "../shared/apiError";
+import { isPolicyRecipientState } from "./recipientState";
 import {
   codePointLength,
   isNonNegativeSafeInteger,
@@ -142,11 +143,11 @@ function positiveVersion(value: unknown): value is number {
 /** The template a policy came from: absent for a policy written from scratch, and refused when malformed. */
 function decodeTemplateOrigin(value: unknown): PolicyTemplateOrigin | undefined {
   if (value === undefined || value === null) return undefined;
-  const { id, version, title, latestVersion } = record(value);
-  if (typeof id !== "string" || id === "" || !positiveVersion(version)) throw new ControlScopeError();
+  const { id, version, language, title, latestVersion } = record(value);
+  if (typeof id !== "string" || id === "" || typeof language !== "string" || language === "" || !positiveVersion(version)) throw new ControlScopeError();
   if ((title !== null && !validTitle(title)) || (latestVersion !== null && !positiveVersion(latestVersion))) throw new ControlScopeError();
   if ((title === null) !== (latestVersion === null)) throw new ControlScopeError();
-  return { id, version, title, latestVersion };
+  return { id, version, language, title, latestVersion };
 }
 
 /** True when this release ships a newer text of the template the policy was started from. */
@@ -676,13 +677,6 @@ export async function downloadPoliciesInForce(
 }
 
 const SHA256_PATTERN = /^sha256:[0-9a-f]{64}$/;
-const RECIPIENT_STATES: ReadonlySet<string> = new Set<PolicyRecipientState>([
-  "pending",
-  "acknowledged",
-  "overdue",
-  "excluded",
-  "not_required",
-]);
 
 function isDigest(value: unknown): value is string {
   return typeof value === "string" && SHA256_PATTERN.test(value);
@@ -699,10 +693,6 @@ function isRosterPersonId(value: unknown): value is string {
       value.startsWith("member:") &&
       isValidMemberId(value.slice("member:".length)))
   );
-}
-
-export function isPolicyRecipientState(value: unknown): value is PolicyRecipientState {
-  return typeof value === "string" && RECIPIENT_STATES.has(value);
 }
 
 export function decodeRosterCounts(value: unknown): PolicyRosterCounts {

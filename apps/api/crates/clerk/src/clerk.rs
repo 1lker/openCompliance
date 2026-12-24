@@ -19,7 +19,7 @@ use self::{
 };
 pub use self::{
     schedule::{deadline, run, run_logged, schedule},
-    store::{Claim, RunError, claim_due, claim_now, rule_scope_decided, store_run},
+    store::{Claim, RunError, claim_due, rule_scope_decided, store_run},
 };
 use crate::{
     access,

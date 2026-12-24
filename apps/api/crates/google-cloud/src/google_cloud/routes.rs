@@ -71,7 +71,8 @@ pub(crate) struct TestResult {
     coverage: CoverageState,
     coverage_reasons: Vec<CoverageReason>,
     checked_at: DateTime<Utc>,
-    /// The result no longer counts: it is too old, or its source was disconnected since.
+    /// The result no longer counts: it is too old, or since it was read a member disconnected the
+    /// source, turned it off or removed its settings.
     lapsed: bool,
     check_id: String,
 }
@@ -263,23 +264,27 @@ async fn read_connection(
             .await?
         }
     };
+    // Asked of the newest results only: a long history would run the rule over every stored one.
     let counts = result_counts(
-        "record.workspace_id",
-        "record.provider",
-        "record.target_id",
-        "checks.status::text",
-        "checks.checked_at",
+        "newest.workspace_id",
+        "newest.provider",
+        "newest.target_id",
+        "newest.result::text",
+        "newest.checked_at",
     );
     let rows = sqlx::query_as::<_, ResultRow>(sqlx::AssertSqlSafe(format!(
-        "SELECT DISTINCT ON (record.target_id, record.rule_id)
+        "SELECT newest.*, NOT {counts} AS lapsed FROM (
+         SELECT DISTINCT ON (record.target_id, record.rule_id)
+                record.workspace_id, record.provider,
                 record.target_id, record.target_name, record.rule_id, checks.status AS result,
-                record.coverage, record.coverage_reasons, checks.checked_at, record.check_id,
-                NOT {counts} AS lapsed
+                record.coverage, record.coverage_reasons, checks.checked_at, record.check_id
          FROM connector_check_records record
          JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
          WHERE record.workspace_id = $1 AND record.provider = $2
            AND ($3::text[] IS NULL OR record.target_id = ANY($3))
-         ORDER BY record.target_id, record.rule_id, checks.checked_at DESC, record.check_id DESC",
+         ORDER BY record.target_id, record.rule_id, checks.checked_at DESC, record.check_id DESC
+         ) newest
+         ORDER BY newest.target_id, newest.rule_id",
     )))
     .bind(workspace)
     .bind(Provider::GoogleCloud.as_str())

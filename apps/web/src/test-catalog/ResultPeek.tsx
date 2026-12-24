@@ -1,15 +1,16 @@
 import { Button } from "@astryxdesign/core/Button";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { lazy, Suspense, useState } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { Check, WorkspaceAccess } from "../api";
 import { proposalHref } from "../check-exceptions/route";
 import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
-import { checkDetailQuery, failingFinding } from "../evidence/checkFinding";
+import { checkDetailQuery, isImportedCheck, openingFinding } from "../evidence/checkFinding";
 import { readsChecks } from "../evidence/FailingFinding";
+import { githubConnectionKeys } from "../github-connection/queries";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { ApiError } from "../shared/apiError";
-import { STALE_TIME } from "../shared/queryTiming";
+import { REVALIDATE_INTERVAL_MS, STALE_TIME } from "../shared/queryTiming";
 import { useActionToast } from "../ui/feedback";
 import { formatCount } from "../ui/format";
 import { TextLink } from "../ui/layout/TextLink";
@@ -17,22 +18,21 @@ import type { CheckResult } from "../ui/status/CheckResultBadge";
 import { ResultCard } from "../ui/overlay/ResultCard";
 import { reachesSection } from "../workspace-session/capabilities";
 import { PEEK_FINDING_ITEMS } from "./constants";
-import { enteredSettingsText, firstSentence, lapsedText, reasonText, rosterAction, scopeReason, testEntryResult } from "./display";
+import { coveredText, enteredSettingsText, firstSentence, isUnreadTarget, lapsedText, reasonText, rosterAction, scopeReason, testEntryResult } from "./display";
 import { answeredGaps } from "./gapSteps";
 import { testRecordHref } from "./route";
-import { runFromPeek } from "./runFromPeek";
+import { isGitHubRunning, mayRunFromPeek, runFromPeek } from "./runFromPeek";
 import { changesSettings } from "./TestSettings";
 import type { TestCatalogEntry } from "./transport";
-
-const PeekWindow = lazy(() => import("./PeekWindow"));
 
 function normalized(text: string) {
   return text.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-/** A summary may include a preamble before quoting the entire rule. Neither is a finding. */
+/** A summary may include a preamble before quoting the entire rule, and an imported one describes its test. Neither is a finding. */
 function recordedFinding(run: Check, entry?: TestCatalogEntry) {
-  const finding = failingFinding(run);
+  if (isImportedCheck(run)) return undefined;
+  const finding = openingFinding(run);
   if (!finding) return undefined;
   const text = normalized(finding.text);
   const ruleText = [run.rule, entry?.current.checks, entry?.current.passesWhen, entry?.resourceScope];
@@ -69,8 +69,10 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
   // A test that ran, but whose last result is only kept: its source is gone, or was connected again or not read since.
   const lapsed = !check && result === "not_run" && scopes.length > 0 && entry !== undefined && entry.state !== "never_run"
     && testEntryResult(entry) === null;
-  const primary = scopes.find((scope) => (lapsed || scope.result === result) && scope.checkId)
-    ?? scopes.find((scope) => scope.result === result);
+  // The card speaks of a result that still counts, as the steps under it do, and first of a failure no exception covers.
+  const deciding = lapsed ? scopes : scopes.filter((scope) => !scope.lapsed && scope.result === result);
+  const primary = deciding.find((scope) => scope.checkId && !scope.exceptionUntil)
+    ?? deciding.find((scope) => scope.checkId) ?? deciding.find((scope) => scope.result === result);
   const failed = result === "failed";
   const gap = result === "insufficient_evidence";
   const checkId = check?.id ?? primary?.checkId;
@@ -86,14 +88,11 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
   const provider = entry?.provider ?? check?.source?.provider;
   const display = provider && providerDisplay[provider];
   const setup = provider && canOpenProviderSetup(access, provider) ? display?.setup.href : null;
-  const mayRun = !!provider && !!setup && access.workspaceId !== "demo" && entry?.state !== "disabled"
-    && entry?.connectorHealth !== "revoked" && entry?.connectorHealth !== "not_configured"
-    && check?.source?.health !== "revoked" && check?.source?.health !== "not_configured";
+  const mayRun = mayRunFromPeek(access, entry, check);
   const toast = useActionToast();
-  const [windowOpen, setWindowOpen] = useState(false);
   const start = useMutation({
     mutationFn: async () => {
-      if (mayRun) await runFromPeek(access, provider);
+      if (mayRun && provider) await runFromPeek(access, provider);
     },
     onSuccess: () => {
       toast.done(connector("providers.common.runStarted"));
@@ -105,7 +104,28 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
     },
   });
 
-  const reasons = run?.source?.coverageReasons.length ? run.source.coverageReasons : primary?.coverageReasons ?? [];
+  // GitHub's pull requests are read after the run has answered: follow it, and show its result when it ends. A question
+  // that fails is asked again.
+  const follow = useQuery({
+    queryKey: githubConnectionKeys.running(access, start.submittedAt),
+    queryFn: ({ signal }) => isGitHubRunning(signal),
+    enabled: provider === "github" && start.isSuccess,
+    refetchInterval: ({ state }) => (state.data === false ? false : REVALIDATE_INTERVAL_MS),
+    meta: { shellBackground: true },
+  });
+  const isFollowing = provider === "github" && start.isSuccess && follow.data !== false;
+  const reload = useRef(onReload);
+  useLayoutEffect(() => {
+    reload.current = onReload;
+  });
+  const hasEnded = follow.data === false;
+  useEffect(() => {
+    if (hasEnded) reload.current?.();
+  }, [hasEnded]);
+
+  const reasons = run?.source?.coverageReasons.length ? run.source.coverageReasons
+    // No run has asked the source about it, so nothing was unavailable.
+    : primary && !isUnreadTarget(primary) ? primary.coverageReasons : [];
   const missingPermission = reasons.includes("missing_permission");
   const missingSetting = reasons.some((reason) => reason === "setting_not_set" || reason === "overlapping_settings");
   const ruleId = entry?.ruleId ?? check?.source?.ruleId;
@@ -120,7 +140,7 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
   const setupLabel = sourceGaps.every((reason) => answeredGaps.has(reason)) ? "tests.openConnector" : "tests.peekFix";
   const limitation = limited && display ? (
     <>
-      {missingPermission ? t("tests.peekPermission", { provider: display.label }) : completeSentence(reasonText(reasons), i18n.language)}
+      {missingPermission ? t("tests.peekPermission", { provider: display.label }) : completeSentence(reasonText(reasons, undefined, undefined, ruleId ?? check?.source?.provider), i18n.language)}
       {setup && !fix && <>{" "}<TextLink href={setup}>{t(setupLabel)}</TextLink></>}
     </>
   ) : undefined;
@@ -144,53 +164,46 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
   }
   if (gap && !sentence && !limited) {
     sentence = run?.selfReported?.coverageReason || (primary ? scopeReason(primary, ruleId ?? undefined)
-      : reasonText(reasons, run?.source?.unsetSettings, run?.source?.overlappingSettings));
+      : reasonText(reasons, run?.source?.unsetSettings, run?.source?.overlappingSettings, ruleId ?? check?.source?.provider));
   }
   if (lapsed && display) {
     sentence = entry.state === "disabled" ? t("tests.resultNoLongerCounts", { provider: display.label }) : lapsedText(entry.provider);
   }
   const entered = result === "passed"
     ? enteredSettingsText(run?.source?.enteredSettings ?? primary?.enteredSettings) : undefined;
+  // Several targets each say it on their own row.
+  const covered = failed && !check && primary && scopes.length === 1 ? coveredText(primary) : undefined;
   const href = mayRead && checkId ? openHref ?? evidenceHref(checkId) : undefined;
-  const propose = failed && mayRead && checkId && access.workspaceId !== "demo" && reachesSection(access, "proposeException");
+  const propose = failed && !(!check && primary?.exceptionUntil) && mayRead && checkId && access.workspaceId !== "demo" && reachesSection(access, "proposeException");
   const items = (failed || gap) && finding ? finding.itemLabels.slice(0, PEEK_FINDING_ITEMS) : [];
-  // Change approval needs a repository and a collection window chosen on the GitHub page.
-  const needsWindow = provider === "github" && (!ruleId || ruleId === "github.change-approval");
   const runLabel = connector(result === "not_run" ? "providers.common.runNow" : "providers.common.runAgain");
   return (
-    <>
-      <ResultCard
-        result={result}
-        word={lapsed ? t("tests.noCurrentResult") : undefined}
-        ran={result === "not_run" ? undefined : check?.checkedAt ?? primary?.checkedAt}
-        lastComplete={lastComplete}
-        sentence={completeSentence(sentence, i18n.language)}
-        items={items}
-        remaining={finding ? finding.failing - items.length : 0}
-        href={href}
-        limitation={limitation ?? completeSentence(entered, i18n.language)}
-        actions={(
-          <>
-            {fix && <Button variant="primary" href={fix} label={t(fixSettings ? "tests.peekFixSetting" : "tests.peekFixAccess")} />}
-            {roster && <Button variant={fix || hasPrimaryAction ? "secondary" : "primary"} {...roster} />}
-            {href && !openHref && <Button variant={fix || roster || hasPrimaryAction || (lapsed && mayRun) ? "secondary" : "primary"} href={href} label={t("tests.openCheck")} />}
-            {propose && <Button variant="secondary" href={proposalHref(checkId)} label={t("tests.proposeException")} />}
-            {mayRun && result !== "not_applicable" && (
-              <Button
-                variant={result === "not_run" ? "primary" : "secondary"}
-                label={runLabel}
-                isLoading={start.isPending}
-                onClick={() => needsWindow ? setWindowOpen(true) : start.mutate()}
-              />
-            )}
-          </>
-        )}
-      />
-      {windowOpen && mayRun && needsWindow && (
-        <Suspense fallback={null}>
-          <PeekWindow access={access} title={runLabel} onClose={() => setWindowOpen(false)} onReload={onReload} />
-        </Suspense>
+    <ResultCard
+      result={result}
+      word={lapsed ? t("tests.noCurrentResult") : undefined}
+      ran={result === "not_run" ? undefined : check?.checkedAt ?? (primary && !isUnreadTarget(primary) ? primary.checkedAt : undefined)}
+      lastComplete={lastComplete}
+      sentence={completeSentence(sentence, i18n.language)}
+      items={items}
+      remaining={finding ? finding.failing - items.length : 0}
+      href={href}
+      limitation={limitation ?? completeSentence(entered ?? covered, i18n.language)}
+      actions={(
+        <>
+          {fix && <Button variant="primary" href={fix} label={t(fixSettings ? "tests.peekFixSetting" : "tests.peekFixAccess")} />}
+          {roster && <Button variant={fix || hasPrimaryAction ? "secondary" : "primary"} {...roster} />}
+          {href && !openHref && <Button variant={fix || roster || hasPrimaryAction || (lapsed && mayRun) ? "secondary" : "primary"} href={href} label={t("tests.openCheck")} />}
+          {propose && <Button variant="secondary" href={proposalHref(checkId)} label={t("tests.proposeException")} />}
+          {mayRun && result !== "not_applicable" && (
+            <Button
+              variant={result === "not_run" ? "primary" : "secondary"}
+              label={runLabel}
+              isLoading={start.isPending || isFollowing}
+              onClick={() => start.mutate()}
+            />
+          )}
+        </>
       )}
-    </>
+    />
   );
 }

@@ -1,5 +1,6 @@
 import type { components, paths } from "./generated/schema";
 import { clearAccessEnded, noteSessionRefusal } from "./access-ended/accessEnded";
+import { i18n } from "./i18n";
 import { providerDisplay } from "./connectors/providerDisplay";
 import { isPersonOf } from "./people/personRecord";
 import { ApiError } from "./shared/apiError";
@@ -242,7 +243,7 @@ export function decodeCheckSource(value: unknown): CheckSource {
   };
 }
 
-/** The decision that keeps the check's repository out of scope. */
+/** Since when the check's repository is out of scope, and by whom, or its subscription, project, email domain or account is no longer read. */
 function isOutOfScope(value: unknown): value is NonNullable<Check["outOfScope"]> {
   return isRecord(value)
     && isTimestamp(value.since)
@@ -418,8 +419,6 @@ function decodeOverview(value: unknown): Overview {
     || !isNonNegativeSafeInteger(value.passed)
     || !isNonNegativeSafeInteger(value.failed)
     || !isNonNegativeSafeInteger(value.insufficientEvidence)
-    || !isNonNegativeSafeInteger(value.repositoryCount)
-    || (value.tenantCount !== undefined && !isNonNegativeSafeInteger(value.tenantCount))
     || (value.latestCheckedAt !== null && !isTimestamp(value.latestCheckedAt))
     || !Array.isArray(value.recentChecks)
     || value.recentChecks.length > 5
@@ -440,8 +439,6 @@ function decodeOverview(value: unknown): Overview {
     passed: value.passed,
     failed: value.failed,
     insufficientEvidence: value.insufficientEvidence,
-    repositoryCount: value.repositoryCount,
-    tenantCount: value.tenantCount ?? 0,
     latestCheckedAt: value.latestCheckedAt,
     recentChecks: value.recentChecks.map(decodeCheckSummary),
     ...(nextAuditMilestone !== undefined ? { nextAuditMilestone } : {}),
@@ -504,7 +501,8 @@ function decodeCheckDetail(value: unknown): CheckDetail {
 }
 
 export async function loadOverview(signal?: AbortSignal): Promise<Overview> {
-  const response = await fetch("/api/overview", { signal, cache: "no-store" });
+  // No screen shows the repository and tenant counts, and they read every recorded check.
+  const response = await fetch("/api/overview?sourceCounts=false", { signal, cache: "no-store" });
   if (!response.ok) {
     throw new ApiError(response.status);
   }
@@ -528,7 +526,10 @@ export type CheckPageRequest = {
 export async function loadCheckPage(request: CheckPageRequest, signal?: AbortSignal): Promise<CheckPage> {
   const params = new URLSearchParams();
   if (request.findingIds?.length) params.set("findingIds", request.findingIds.join(","));
-  if (request.search) params.set("search", request.search);
+  if (request.search) {
+    params.set("search", request.search);
+    params.set("language", i18n.language);
+  }
   if (request.results?.length) params.set("result", request.results.join(","));
   if (request.providers?.length) params.set("provider", request.providers.join(","));
   if (request.repository) params.set("repository", request.repository);

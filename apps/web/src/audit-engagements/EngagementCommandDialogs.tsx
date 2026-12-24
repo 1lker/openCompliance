@@ -14,7 +14,7 @@ import { DateField } from "../ui/DateField";
 import { clearToasts } from "../ui/feedback";
 import { formatCount, formatDate, isOpenEnded } from "../ui/format";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
-import { isValidIsoDate } from "./helpers";
+import { isValidIsoDate, wasInvited } from "./helpers";
 import { auditEngagementKeys } from "./queries";
 import { isActive, listRequests } from "./requestsTransport";
 import type { AuditEngagement, EngagementReviewer, ReviewSummary } from "./types";
@@ -103,8 +103,8 @@ export function revokeConsequence(
   }
   const active = activeReviewersSorted(reviewers);
   if (active.length === 0) return revokeNoActiveReviewers();
-  const signedIn = active.filter((reviewer) => reviewer.signedIn).map((reviewer) => memberInSentence(reviewer));
-  const invitedOnly = active.filter((reviewer) => !reviewer.signedIn).map((reviewer) => memberInSentence(reviewer));
+  const signedIn = active.filter((reviewer) => reviewer.signedIn || !wasInvited(reviewer)).map((reviewer) => memberInSentence(reviewer));
+  const invitedOnly = active.filter((reviewer) => !reviewer.signedIn && wasInvited(reviewer)).map((reviewer) => memberInSentence(reviewer));
   if (signedIn.length > 0 && invitedOnly.length > 0) {
     const invitedClause = translate("pendingInvite", { count: invitedOnly.length, invitedOnly: joinNames(invitedOnly) });
     return translate("signedinValueAccessNowAndInvitedClauseCancelledRecordedWork", { signedIn: joinNames(signedIn), value: translate("losesAccess", { count: signedIn.length }), invitedClause });
@@ -167,7 +167,6 @@ function ReasonDialog({ isOpen, engagementId, title, description, submitLabel, b
         : currentEnd && !isOpenEnded(currentEnd) && endsOn <= currentEnd
           ? auditT("chooseADayAfterCurrentEnd", { currentEnd: formatDate(currentEnd) })
           : "";
-  const disabledReason = endError || reasonError || undefined;
 
   function submit() {
     setSubmitted(true);
@@ -183,7 +182,6 @@ function ReasonDialog({ isOpen, engagementId, title, description, submitLabel, b
       onSubmit={submit}
       submitLabel={submitLabel}
       isSubmitting={busy}
-      disabledReason={disabledReason}
       error={error || undefined}
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
@@ -316,7 +314,7 @@ export function EngagementCommandDialogs({ access, open, engagement, reviewers, 
         busy={busy} error={open === "extend" ? error : ""} returnFocusFallbackRef={menuTriggerRef}
         onSubmit={onExtend} onClose={onClose} />
       <ReasonDialog isOpen={open === "reopen"} engagementId={engagement.id} title={auditT("reopenTitle", { title: engagement.title })} submitLabel={auditT("reopen")} withEndDate={false}
-        description={auditT("selectionsAndDispositionsCanChangeAgainExtendAccessIf")}
+        description={`${auditT("selectionsAndDispositionsCanChangeAgainExtendAccessIf")} ${auditT("reviewersMayNeedANewLink")}`}
         busy={busy} error={open === "reopen" ? error : ""} returnFocusFallbackRef={menuTriggerRef}
         onSubmit={onReopen} onClose={onClose} />
       <ConfirmDialog

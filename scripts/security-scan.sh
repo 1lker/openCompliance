@@ -717,8 +717,10 @@ PY
   fi
   web_dir="$temp_web"
 
-  if [[ -x "$web_dir/node_modules/.bin/tsc" ]]; then
-    (cd "$web_dir" && ./node_modules/.bin/tsc --noEmit) > "$dir/tsc-baseline.txt" 2>&1 || true
+  # The compiler `pnpm typecheck` runs. Two TypeScript versions are installed, so .bin/tsc could be either.
+  local tsc="node_modules/typescript-native/bin/tsc"
+  if [[ -f "$web_dir/$tsc" ]]; then
+    (cd "$web_dir" && node "$tsc" --noEmit --checkers 2) > "$dir/tsc-baseline.txt" 2>&1 || true
     (cd "$web_dir" && ./node_modules/.bin/eslint .) > "$dir/eslint-baseline.txt" 2>&1 || true
 
     local strict_cfg="$web_dir/tsconfig.strict-audit.json"
@@ -739,11 +741,11 @@ PY
 }
 EOF
     cp "$strict_cfg" "$dir/tsconfig.strict-audit.json"
-    (cd "$web_dir" && ./node_modules/.bin/tsc -p ./tsconfig.strict-audit.json --noEmit) > "$dir/tsc-strict.txt" 2>&1 || true
+    (cd "$web_dir" && node "$tsc" -p ./tsconfig.strict-audit.json --noEmit --checkers 2) > "$dir/tsc-strict.txt" 2>&1 || true
 
     node "$HELPER_DIR/ts_ast_audit.mjs" "$web_dir" "$dir/ts-ast-audit.json" || true
   else
-    warn "TypeScript binary not found in $web_dir/node_modules/.bin/tsc; skipping web tsc/AST audit"
+    warn "TypeScript binary not found in $web_dir/$tsc; skipping web tsc/AST audit"
   fi
   log "Area 2 complete -> $dir"
 }

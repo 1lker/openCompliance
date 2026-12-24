@@ -4,224 +4,34 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { FollowUpTurnStateText } from "../audit-engagements/FollowUpThreadPanel";
-import {
-  engagementHref,
-  feedbackSelectionKey,
-  followUpsForTarget,
-  isReviewerInspectableSelection,
-  latestDispositionsByTarget,
-  pinnedSelectionLabel,
-  type TargetDispositionSummary,
-  type TargetFollowUpSummary,
-} from "../audit-engagements/helpers";
-import { PinnedEvidencePanel } from "../audit-engagements/PinnedEvidencePanel";
-import {
-  ReviewerFeedbackDrawers,
-  ReviewerFeedbackForms,
-  type FeedbackDrawerKind,
-} from "../audit-engagements/ReviewerFeedbackForms";
-import { pinnedCheckEngagementHref } from "../audit-engagements/reviewerRunLinks";
-import {
-  getAuditEngagement,
-  listAuditEngagementFeedback,
-  listAuditEngagements,
-  readAuditCheckRevision,
-} from "../audit-engagements/transport";
-import type {
-  AuditCheckEvidence,
-  AuditEngagement,
-  AuditFeedbackEvent,
-  FollowUpTurnState,
-  PinnedSelection,
-} from "../audit-engagements/types";
+import { isReviewerInspectableSelection, pinnedSelectionLabel } from "../audit-engagements/helpers";
+import { ReviewerFeedbackDrawers, type FeedbackDrawerKind } from "../audit-engagements/ReviewerFeedbackForms";
+import { readAuditCheckRevision } from "../audit-engagements/transport";
+import type { AuditCheckEvidence, AuditEngagement } from "../audit-engagements/types";
 import { ControlScopeError } from "../controls/transport";
+import { testTitle } from "../i18n/testTitles";
 import { myWorkKeys } from "../my-work/queries";
 import { hrefForViewSearch } from "../routes/paths";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError, isRecordLevelForbiddenError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useRecordTitle } from "../ui/documentTitle";
-import {
-  ContentStack,
-  EmptyState,
-  InlineFacts,
-  ListRow,
-  Page,
-  PageFailure,
-  ProseMeasure,
-  RowGroup,
-  RowGroups,
-  Rows,
-  SplitView,
-} from "../ui/layout";
+import { EmptyState, InlineFacts, ListRow, Page, PageFailure, RowGroup, RowGroups, Rows } from "../ui/layout";
 import { Region } from "../ui/Region";
+import { RecordNotFound } from "../ui/states";
+import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { DISPOSITION_FORMS, DispositionText } from "../ui/status/DispositionText";
-import { formOf } from "../ui/status/StatusMark";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { WrittenText } from "../ui/WrittenText";
+import { formOf } from "../ui/status/StatusMark";
 import { views } from "../workspace-nav";
-import { CheckDetailPending, WorkspacePending } from "../WorkspaceFeedback";
+import { WorkspacePending } from "../WorkspaceFeedback";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
-import { evidencePageSearch, openCheckSearch } from "./route";
-import { RecordNotFound } from "../ui/states";
-import { ActionLink } from "../ui/layout/ActionLink";
-
-type PinnedCheckSelection = Extract<PinnedSelection, { kind: "check" }>;
-
-type SharedCheckFollowUp = TargetFollowUpSummary & {
-  turnState: FollowUpTurnState;
-};
-
-type SharedCheckItem = {
-  key: string;
-  engagement: AuditEngagement;
-  selection: PinnedCheckSelection;
-  disposition?: TargetDispositionSummary;
-  followUps: SharedCheckFollowUp[];
-};
-
-type LoadedSharedChecks = {
-  items: SharedCheckItem[];
-  failedCount: number;
-};
-
-function isOpenForReviewer(engagement: AuditEngagement): boolean {
-  return !engagement.revokedAt && (engagement.state === "released" || engagement.state === "in_review");
-}
-
-async function listAllOpenReviewerEngagements(
-  access: WorkspaceAccess,
-  signal: AbortSignal,
-): Promise<AuditEngagement[]> {
-  const engagements: AuditEngagement[] = [];
-  const seenIds = new Set<string>();
-  const seenCursors = new Set<string>();
-  let after: string | undefined;
-
-  while (true) {
-    const page = await listAuditEngagements(after, withRequestTimeout(signal));
-    if (!sameMemberScope(page.access, access)) throw new ControlScopeError();
-    for (const engagement of page.engagements) {
-      if (seenIds.has(engagement.id)) continue;
-      seenIds.add(engagement.id);
-      if (isOpenForReviewer(engagement)) engagements.push(engagement);
-    }
-    const next = page.nextAfter ?? undefined;
-    if (!next || seenCursors.has(next)) break;
-    seenCursors.add(next);
-    after = next;
-  }
-
-  return engagements;
-}
-
-async function listAllEngagementFeedback(
-  engagementId: string,
-  access: WorkspaceAccess,
-  signal: AbortSignal,
-): Promise<{ entries: AuditFeedbackEvent[]; followUpStates: Record<string, FollowUpTurnState> }> {
-  const entries: AuditFeedbackEvent[] = [];
-  const followUpStates: Record<string, FollowUpTurnState> = {};
-  const seenIds = new Set<string>();
-  const seenCursors = new Set<string>();
-  let before: string | undefined;
-
-  while (true) {
-    const page = await listAuditEngagementFeedback(engagementId, before, withRequestTimeout(signal));
-    if (!sameMemberScope(page.access, access)) throw new ControlScopeError();
-    for (const entry of page.entries) {
-      if (seenIds.has(entry.id)) continue;
-      seenIds.add(entry.id);
-      entries.push(entry);
-    }
-    if (page.followUpStates) {
-      for (const [id, state] of Object.entries(page.followUpStates)) {
-        if (!(id in followUpStates)) followUpStates[id] = state;
-      }
-    }
-    const next = page.nextBefore ?? undefined;
-    if (!next || seenCursors.has(next)) break;
-    seenCursors.add(next);
-    before = next;
-  }
-
-  return { entries, followUpStates };
-}
-
-async function loadSharedChecks(
-  access: WorkspaceAccess,
-  signal: AbortSignal,
-): Promise<LoadedSharedChecks> {
-  const engagements = await listAllOpenReviewerEngagements(access, signal);
-  if (engagements.length === 0) return { items: [], failedCount: 0 };
-
-  const settled = await Promise.allSettled(
-    engagements.map(async (engagement) => {
-      const [detail, feedback] = await Promise.all([
-        getAuditEngagement(engagement.id, withRequestTimeout(signal)),
-        listAllEngagementFeedback(engagement.id, access, signal),
-      ]);
-      if (!sameMemberScope(detail.access, access)) {
-        throw new ControlScopeError();
-      }
-      return { detail, feedback };
-    }),
-  );
-  signal.throwIfAborted();
-
-  let firstError: unknown;
-  let failedCount = 0;
-  let fulfilled = 0;
-  const items: SharedCheckItem[] = [];
-
-  for (const result of settled) {
-    if (result.status === "rejected") {
-      if (
-        result.reason instanceof ControlScopeError
-        || (isAuthError(result.reason) && !isRecordLevelForbiddenError(result.reason))
-      ) {
-        throw result.reason;
-      }
-      if (isNotFoundError(result.reason)) {
-        continue;
-      }
-      failedCount += 1;
-      if (firstError === undefined) firstError = result.reason;
-      continue;
-    }
-    fulfilled += 1;
-    const { detail, feedback } = result.value;
-    if (!isOpenForReviewer(detail.engagement)) continue;
-    const dispositions = latestDispositionsByTarget(feedback.entries);
-    const statesById = feedback.followUpStates;
-    for (const selection of detail.selections) {
-      if (selection.kind !== "check") continue;
-      const targetKey = feedbackSelectionKey(selection);
-      const followUps = followUpsForTarget(feedback.entries, selection).map((entry) => ({
-        ...entry,
-        turnState:
-          statesById[entry.id]
-          ?? (entry.resolved
-            ? "resolved"
-            : entry.replyCount > 0
-              ? "waiting_on_reviewer"
-              : "waiting_on_operator"),
-      }));
-      items.push({
-        key: `${detail.engagement.id}:${selection.checkId}:${selection.evidenceRevisionDigest}`,
-        engagement: detail.engagement,
-        selection,
-        disposition: dispositions.get(targetKey),
-        followUps,
-      });
-    }
-  }
-
-  if (fulfilled === 0 && firstError !== undefined) throw firstError;
-  return { items, failedCount };
-}
+import { checkCrumbs } from "./CheckDetail";
+import { clearReturnFocus, pendingReturnFocus, rememberReturnFocus } from "./returnFocus";
+import { evidencePageSearch, openCheckSearch, SHARED_CHECK_DIGEST_PARAM, SHARED_CHECK_ENGAGEMENT_PARAM } from "./route";
+import { SharedCheckRecord } from "./SharedCheckRecord";
+import { loadSharedChecks, type PinnedCheckSelection, type SharedCheckFollowUp, type SharedCheckItem } from "./sharedChecks";
 
 function checkSelectionStatus(selection: PinnedCheckSelection) {
   if (selection.withdrawnAt) return <LifecycleText kind="retention" state="withdrawn" />;
@@ -242,6 +52,14 @@ function rowFollowUpFact(followUps: readonly SharedCheckFollowUp[]): string | nu
   if (answered > 0) return evidenceCount("answered", answered);
   if (waitingOp === 0) return null;
   return evidenceCount("waiting", waitingOp);
+}
+
+/** The Evidence URL of one shared check, at its revision in its engagement. */
+function sharedCheckSearch({ engagement, selection }: SharedCheckItem): string {
+  const params = new URLSearchParams(openCheckSearch(evidencePageSearch(null), { id: selection.checkId }));
+  params.set(SHARED_CHECK_ENGAGEMENT_PARAM, engagement.id);
+  params.set(SHARED_CHECK_DIGEST_PARAM, selection.evidenceRevisionDigest);
+  return `?${params}`;
 }
 
 type EngagementChecks = { engagement: AuditEngagement; items: SharedCheckItem[] };
@@ -267,24 +85,28 @@ function checkLoadErrorText(error: unknown): string {
 }
 
 /**
- * Reviewer `/evidence` workspace: lists checks pinned to the reviewer's open audit engagements and
- * renders the selected pinned revision with disposition and follow-up controls while keeping the
- * engagement's pinned-revision and redaction boundaries intact.
+ * Reviewer `/evidence` workspace: lists checks pinned to the reviewer's open audit engagements. A check named in the
+ * URL (`?check=`) is a page of its own, at its pinned revision and inside the engagement's redaction boundaries.
  */
 export default function ReviewerSharedEvidence({
   access,
   requestedCheckId,
+  requestedEngagementId,
+  requestedDigest,
   onNavigateSearch,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   requestedCheckId?: string;
+  /** The engagement whose copy of the check is meant; a link without it opens the first one. */
+  requestedEngagementId?: string;
+  /** The revision that engagement holds; without it, or once it is replaced, the engagement's first copy opens. */
+  requestedDigest?: string;
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const queryClient = useQueryClient();
-  const [selectedKey, setSelectedKey] = useState<string | undefined>(undefined);
   const [feedbackDrawer, setFeedbackDrawer] = useState<FeedbackDrawerKind>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -310,27 +132,20 @@ export default function ReviewerSharedEvidence({
   const items = useMemo(() => sharedQuery.data?.items ?? [], [sharedQuery.data?.items]);
   const failedCount = sharedQuery.data?.failedCount ?? 0;
 
+  const groups = useMemo(() => groupByEngagement(items), [items]);
+  const ordered = useMemo(() => groups.flatMap((group) => group.items), [groups]);
+
+  /** The check the URL names, at the revision and in the engagement it names: a check can be shared more than once. */
   const activeItem = useMemo(() => {
-    if (items.length === 0) return undefined;
-    if (requestedCheckId) {
-      if (selectedKey) {
-        const pinnedMatch = items.find(
-          (item) => item.key === selectedKey && item.selection.checkId === requestedCheckId,
-        );
-        if (pinnedMatch) return pinnedMatch;
-      }
-      return items.find((item) => item.selection.checkId === requestedCheckId);
-    }
-    if (selectedKey) {
-      const match = items.find((item) => item.key === selectedKey);
-      if (match) return match;
-    }
-    return items.find((item) => isReviewerInspectableSelection(item.selection)) ?? items[0];
-  }, [items, requestedCheckId, selectedKey]);
+    if (!requestedCheckId) return undefined;
+    const matches = ordered.filter((item) => item.selection.checkId === requestedCheckId);
+    const inEngagement = matches.filter((item) => item.engagement.id === requestedEngagementId);
+    return inEngagement.find((item) => item.selection.evidenceRevisionDigest === requestedDigest) ?? inEngagement[0] ?? matches[0];
+  }, [ordered, requestedCheckId, requestedEngagementId, requestedDigest]);
 
   const missingRequestedCheck = Boolean(requestedCheckId && sharedQuery.isSuccess && !activeItem);
   const canInspectActive = Boolean(activeItem && isReviewerInspectableSelection(activeItem.selection));
-  useRecordTitle(missingRequestedCheck ? t("evidence.checkNotFound") : requestedCheckId ? activeItem?.selection.title : undefined);
+  useRecordTitle(missingRequestedCheck ? t("evidence.checkNotFound") : requestedCheckId && activeItem ? testTitle(activeItem.selection.title) : undefined);
 
   const checkQuery = useQuery<AuditCheckEvidence>({
     queryKey: [
@@ -367,11 +182,16 @@ export default function ReviewerSharedEvidence({
     }
   }, [checkQuery.error, queryClient, queryKey]);
 
+  // The record replaces the list, so focus moves to its heading once the revision is read.
+  const openedKey = activeItem && !(canInspectActive && checkQuery.isPending) ? activeItem.key : undefined;
+  useEffect(() => {
+    if (openedKey) headingRef.current?.focus();
+  }, [openedKey]);
+
   const handleSelectItem = useCallback(
     (item: SharedCheckItem) => {
-      setSelectedKey(item.key);
       setFeedbackDrawer(null);
-      onNavigateSearch(openCheckSearch("?view=evidence", { id: item.selection.checkId }), { settled: true });
+      onNavigateSearch(sharedCheckSearch(item), { settled: true });
     },
     [onNavigateSearch],
   );
@@ -382,7 +202,10 @@ export default function ReviewerSharedEvidence({
   }, [access, queryClient]);
 
   if (sharedQuery.isPending) {
-    return <WorkspacePending view="evidence" />;
+    return requestedCheckId
+      ? <PageSkeleton kind="record" hasOutcome label={t("evidence.loadingCheck")}
+          breadcrumbs={checkCrumbs(hrefForViewSearch(evidencePageSearch(null)), t("evidence.check"))} />
+      : <WorkspacePending view="evidence" />;
   }
 
   if (sharedQuery.isError) {
@@ -427,6 +250,13 @@ export default function ReviewerSharedEvidence({
     );
   }
 
+  /** The way back from a check gives the keyboard back to its row. */
+  const focusReturnRow = (node: HTMLAnchorElement | null) => {
+    if (!node || pendingReturnFocus() === undefined) return;
+    clearReturnFocus();
+    node.focus();
+  };
+
   /** Title, the result at the end of its line, and one muted line: the review's state, a follow-up, the repository. */
   const renderCheckRow = (item: SharedCheckItem) => {
     const reviewState = item.disposition
@@ -449,102 +279,12 @@ export default function ReviewerSharedEvidence({
           />
         ) : undefined}
         metaTitle={[reviewState, followUp, item.selection.repository].filter(Boolean).join(", ")}
-        href={hrefForViewSearch(openCheckSearch("?view=evidence", { id: item.selection.checkId }))}
-        isCurrent={activeItem?.key === item.key}
+        href={hrefForViewSearch(sharedCheckSearch(item))}
         onActivate={() => handleSelectItem(item)}
+        triggerRef={item.key === pendingReturnFocus() ? focusReturnRow : undefined}
       />
     );
   };
-
-  const openFollowUps = activeItem?.followUps.filter((fu) => fu.turnState !== "resolved") ?? [];
-
-  const listPane = (
-    <Region
-      title={t("evidence.sharedChecks")}
-      headingId="shared-checks-heading"
-      meta={
-        <Text type="supporting" color="secondary" hasTabularNumbers>
-          {evidenceCount("checks", items.length)}
-        </Text>
-      }
-    >
-      <RowGroups>
-        {groupByEngagement(items).map((group) => (
-          <RowGroup key={group.engagement.id} label={group.engagement.title}>
-            <Rows aria-label={group.engagement.title}>{group.items.map(renderCheckRow)}</Rows>
-          </RowGroup>
-        ))}
-      </RowGroups>
-    </Region>
-  );
-
-  const detailPane = missingRequestedCheck ? (
-    <RecordNotFound title={t("evidence.checkNotFound")} back={{ href: views.evidence.href, label: t("evidence.backToChecks") }} />
-  ) : activeItem ? (
-    canInspectActive && checkQuery.isPending ? (
-      <CheckDetailPending />
-    ) : (
-      <ContentStack>
-        <PinnedEvidencePanel
-          engagementId={activeItem.engagement.id}
-          selection={activeItem.selection}
-          pinnedSelection={activeItem.selection}
-          checkEvidence={canInspectActive ? checkQuery.data : undefined}
-          loading={canInspectActive && checkQuery.isPending}
-          error={canInspectActive && checkQuery.isError ? checkLoadErrorText(checkQuery.error) : undefined}
-          viewer={access}
-          headingRef={headingRef}
-          headerActions={
-            canInspectActive && !checkQuery.isError ? (
-              <ReviewerFeedbackForms onOpenMode={(mode) => setFeedbackDrawer(mode)} />
-            ) : undefined
-          }
-          onRetry={() => void checkQuery.refetch()}
-          onClearInvalid={() => onNavigateSearch(evidencePageSearch(null), { settled: true })}
-          isInvalidItem={false}
-        />
-
-        <Region
-          title={t("evidence.auditEngagement")}
-          level={3}
-          actions={
-            <ActionLink href={pinnedCheckEngagementHref(
-                activeItem.engagement.id,
-                activeItem.selection.checkId,
-                activeItem.selection.evidenceRevisionDigest,
-              )} label={t("evidence.openInEngagement")} />
-          }
-        >
-          <InlineFacts
-            items={[
-              activeItem.engagement.title,
-              activeItem.disposition && <DispositionText disposition={activeItem.disposition.disposition} />,
-            ]}
-          />
-        </Region>
-
-        {openFollowUps.length > 0 && (
-          <Region title={t("evidence.followUps")} level={3}>
-            <Rows kind="log" aria-label={t("evidence.openFollowUpsOnThisCheck")}>
-              {openFollowUps.map((fu) => (
-                <ListRow
-                  key={fu.id}
-                  title={<FollowUpTurnStateText state={fu.turnState} />}
-                  href={engagementHref({
-                    engagementId: activeItem.engagement.id,
-                    section: "feedback",
-                    followUpId: fu.id,
-                  })}
-                  activateHint={t("evidence.openThread")}
-                  body={fu.prompt ? <ProseMeasure><WrittenText>{fu.prompt}</WrittenText></ProseMeasure> : undefined}
-                />
-              ))}
-            </Rows>
-          </Region>
-        )}
-      </ContentStack>
-    )
-  ) : undefined;
 
   const overlays = activeItem && canInspectActive ? (
     <ReviewerFeedbackDrawers
@@ -563,14 +303,64 @@ export default function ReviewerSharedEvidence({
     />
   ) : undefined;
 
-  return (
-    <Page type="split" notice={partialFailureNotice} overlays={overlays}>
-      <SplitView
-        list={listPane}
-        detail={detailPane}
-        detailKey={activeItem?.key ?? requestedCheckId}
-        detailLabel={t("evidence.selectedCheck")}
+  const checksHref = hrefForViewSearch(evidencePageSearch(null));
+
+  if (missingRequestedCheck) {
+    return (
+      <Page type="record" keepsHeaderEmbedded title={t("evidence.check")} breadcrumbs={checkCrumbs(checksHref, t("evidence.check"))}
+        notice={partialFailureNotice}>
+        <RecordNotFound title={t("evidence.checkNotFound")} back={{ href: checksHref, label: t("evidence.backToChecks") }} />
+      </Page>
+    );
+  }
+
+  if (activeItem) {
+    const index = ordered.indexOf(activeItem);
+    const previous = ordered[index - 1];
+    const next = ordered[index + 1];
+    return (
+      <SharedCheckRecord
+        key={activeItem.key}
+        item={activeItem}
+        evidence={canInspectActive && !checkQuery.isError ? checkQuery.data : undefined}
+        isPending={canInspectActive && checkQuery.isPending}
+        loadError={canInspectActive && checkQuery.isError ? checkLoadErrorText(checkQuery.error) : undefined}
+        onRetry={() => void checkQuery.refetch()}
+        onOpenFeedback={setFeedbackDrawer}
+        checksHref={checksHref}
+        onLeave={() => rememberReturnFocus(activeItem.key)}
+        headingRef={headingRef}
+        notice={partialFailureNotice}
+        overlays={overlays}
+        navigation={ordered.length > 1 ? {
+          position: index + 1,
+          total: ordered.length,
+          onPrevious: previous && (() => handleSelectItem(previous)),
+          onNext: next && (() => handleSelectItem(next)),
+        } : undefined}
       />
+    );
+  }
+
+  return (
+    <Page type="register" notice={partialFailureNotice}>
+      <Region
+        title={t("evidence.sharedChecks")}
+        headingId="shared-checks-heading"
+        meta={(
+          <Text type="supporting" color="secondary" hasTabularNumbers>
+            {evidenceCount("checks", items.length)}
+          </Text>
+        )}
+      >
+        <RowGroups>
+          {groups.map((group) => (
+            <RowGroup key={group.engagement.id} label={group.engagement.title}>
+              <Rows aria-label={group.engagement.title}>{group.items.map(renderCheckRow)}</Rows>
+            </RowGroup>
+          ))}
+        </RowGroups>
+      </Region>
     </Page>
   );
 }

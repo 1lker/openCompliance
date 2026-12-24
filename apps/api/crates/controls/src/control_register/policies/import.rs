@@ -212,30 +212,3 @@ pub async fn import(
         }),
     ))
 }
-
-/// Test helper: a Word document of plain paragraphs; a paragraph with a heading level is a
-/// heading of that level.
-#[cfg(any(test, feature = "test-support"))]
-pub fn word_document(paragraphs: &[(Option<u8>, &str)]) -> Vec<u8> {
-    use std::io::Write;
-
-    let body: String = paragraphs
-        .iter()
-        .map(|(level, text)| {
-            let outline = level.map_or_else(String::new, |level| {
-                format!("<w:pPr><w:outlineLvl w:val=\"{}\"/></w:pPr>", level - 1)
-            });
-            format!("<w:p>{outline}<w:r><w:t xml:space=\"preserve\">{text}</w:t></w:r></w:p>")
-        })
-        .collect();
-    let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
-    writer.start_file("word/document.xml", options).unwrap();
-    write!(
-        writer,
-        "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>{body}</w:body></w:document>"
-    )
-    .unwrap();
-    writer.finish().unwrap().into_inner()
-}

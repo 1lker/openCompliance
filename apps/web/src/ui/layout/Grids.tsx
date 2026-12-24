@@ -52,18 +52,8 @@ type TileLink =
   }
   | { href?: undefined; linkLabel?: undefined };
 
-/**
- * Count tiles use the project card inset and can link to another page.
- * A record summary uses the row inset and separates its paragraphs by the same step.
- */
-export function Tile(props: ((TileLink & { variant?: undefined }) | { variant: "record" }) & { children?: ReactNode }) {
-  if (props.variant === "record") {
-    return (
-      <Card padding={3} className="oc-record-tile">
-        <VStack gap={3}>{props.children}</VStack>
-      </Card>
-    );
-  }
+/** Count tiles use the project card inset and can link to another page. */
+export function Tile(props: TileLink & { children?: ReactNode }) {
   const content = <VStack gap={1}>{props.children}</VStack>;
   if (props.href !== undefined) {
     return <ClickableCard href={props.href} label={props.linkLabel} padding={4}>{content}</ClickableCard>;

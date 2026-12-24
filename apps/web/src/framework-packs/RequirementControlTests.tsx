@@ -1,4 +1,5 @@
 import { PeekBand } from "../ui/overlay/ResultCard";
+import { testTitle } from "../i18n/testTitles";
 import { useTranslation } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
@@ -109,7 +110,7 @@ export default function RequirementControlTests({
                     <Link href={coverageHref(test.provider)} color="inherit">{providerDisplay[test.provider].label}</Link>
                   </Text>
                 </Mark>
-                <Text type="supporting" color="secondary">{test.title}</Text>
+                <Text type="supporting" color="secondary">{testTitle(test.title)}</Text>
                 {connection && (
                   <ConnectorHealthText state={connection.health} reason={connection.detail} size="supporting" />
                 )}

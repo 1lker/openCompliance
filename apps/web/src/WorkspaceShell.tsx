@@ -1,6 +1,7 @@
 import { i18n } from "./i18n";
 import { useTranslation } from "react-i18next";
 import { useCreateCommands } from "./command-search/createCommands";
+import { usePageCommands } from "./command-search/pageCommands";
 import { useRecordSearch } from "./command-search/recordSearch";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useContext, useEffect, useId, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
@@ -48,7 +49,6 @@ import {
   viewIcons,
   viewLabel,
   views,
-  workflowNavGroups,
   type View,
 } from "./workspace-nav";
 import { reachesSection } from "./workspace-session/capabilities";
@@ -59,7 +59,7 @@ import { STALE_TIME } from "./shared/queryTiming";
 
 const t = i18n.getFixedT(null, "shell-home");
 
-export { resolvePinnedSettingsItem, resolveWorkflowNavGroups, views, workflowNavGroups };
+export { resolvePinnedSettingsItem, resolveWorkflowNavGroups, views };
 
 function readCachedPrivacyRecords(queryClient: QueryClient, access: WorkspaceAccess | undefined): boolean {
   if (!access) return false;
@@ -360,7 +360,7 @@ export default function WorkspaceShell({
       if (canReadDsrs) {
         let page: DataSubjectRequestPage | null = null;
         try {
-          page = await listDataSubjectRequests(EMPTY_DSR_FILTERS, null, signal);
+          page = await listDataSubjectRequests(EMPTY_DSR_FILTERS, 1, signal);
         } catch (error) {
           if (signal.aborted) throw error;
         }
@@ -373,7 +373,7 @@ export default function WorkspaceShell({
         }
       }
       if (canReadActivities) {
-        const page = await listProcessingActivities(access, { status: "all" }, null, signal);
+        const page = await listProcessingActivities(access, { status: "all" }, 1, signal);
         if (page.summary.totalActive > 0 || page.activities.length > 0) return true;
       }
       if (!dsrSucceeded) throw new Error("Could not check data subject request records");
@@ -492,6 +492,7 @@ export default function WorkspaceShell({
   if (pinnedFooterNav) areaHrefs[t("nav.settings").trim().toLowerCase()] = pinnedFooterNav.href;
   const appearanceCommands = useAppearanceCommands();
   const createCommands = useCreateCommands(access);
+  const pageCommands = usePageCommands(access, view, search, navGroups);
   const searchRecords = useRecordSearch(access);
 
   const footer = access && roleLabel ? (
@@ -515,6 +516,7 @@ export default function WorkspaceShell({
     <WorkspaceShellFrame
       commands={appearanceCommands}
       createCommands={createCommands}
+      pageCommands={pageCommands}
       searchRecords={access ? searchRecords : undefined}
       publicLinks={publicLinks}
       navGroups={navGroups}

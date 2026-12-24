@@ -4,6 +4,7 @@ import { requestControlPayload } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
 import { isRecord } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
+import { refusalReasonText } from "./serverText";
 import { setConnected, type ConnectorProvider } from "./transport";
 
 /** Where a connection setting's value comes from. */
@@ -42,21 +43,26 @@ export type ConnectorSettings = {
  */
 const CONNECTOR_RELOAD_READS_MS = [2500, 8000] as const;
 
-const reloadListeners = new Set<() => void>();
+/** A listener may answer with a promise that settles once its screen has read again. */
+type ReloadListener = () => unknown;
+
+const reloadListeners = new Set<ReloadListener>();
 
 /**
  * For a screen that keeps a connector's state outside the query cache (the Connectors list, the GitHub and Google
  * Workspace pages): runs `listener` each time the server has loaded its connectors again. Returns the unsubscribe.
  */
-export function onConnectorsReloaded(listener: () => void): () => void {
+export function onConnectorsReloaded(listener: ReloadListener): () => void {
   reloadListeners.add(listener);
   return () => { reloadListeners.delete(listener); };
 }
 
-/** Reads the workspace again once the server has loaded its connectors: the query cache and the screens above. */
-export function readAgainNow(queryClient: QueryClient): void {
-  void queryClient.invalidateQueries();
-  for (const listener of [...reloadListeners]) listener();
+/**
+ * Reads the workspace again once the server has loaded its connectors: the query cache and the screens above. Settles
+ * when they have read, whether or not a read failed.
+ */
+export async function readAgainNow(queryClient: QueryClient): Promise<void> {
+  await Promise.allSettled([queryClient.invalidateQueries(), ...[...reloadListeners].map((listener) => listener())]);
 }
 
 /**
@@ -66,7 +72,7 @@ export function readAgainNow(queryClient: QueryClient): void {
  */
 export function readAgainAfterConnectorReload(queryClient: QueryClient): void {
   for (const wait of CONNECTOR_RELOAD_READS_MS) {
-    window.setTimeout(() => readAgainNow(queryClient), wait);
+    window.setTimeout(() => void readAgainNow(queryClient), wait);
   }
 }
 
@@ -98,7 +104,7 @@ export async function settingsAfterReload(access: WorkspaceAccess, provider: Con
 
 /** A refusal names settings by their server names; the form shows each by its label. */
 export function refusalText(refusal: string, fields: readonly ConnectorSettingField[]): string {
-  return fields.reduce((text, field) => text.split(field.key).join(`"${field.label}"`), refusal);
+  return refusalReasonText(fields.reduce((text, field) => text.split(field.key).join(`"${field.label}"`), refusal));
 }
 
 /** One field of a save: a new value, or null to forget the saved one. */

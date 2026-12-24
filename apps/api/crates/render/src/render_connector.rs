@@ -46,7 +46,7 @@ use crate::{
     connector_contract::{
         CheckResult, CoverageReason, CoverageState, LiveProbeOutcome, Provider,
         health::{self, HealthChange, HealthState},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
         store as check_store,
     },
     connector_inventory::{
@@ -1390,13 +1390,7 @@ async fn run_scheduled_claim(
     }
     .await;
     if outcome.is_err() {
-        let released = match pool.acquire().await {
-            Ok(mut conn) => store::release(&mut conn, claim).await,
-            Err(error) => Err(error),
-        };
-        if released.is_err() {
-            tracing::error!(workspace = %workspace, "Render scheduled run lease could not be released");
-        }
+        release_unrecorded(pool, Provider::Render, &claim.workspace, claim.fence).await;
     }
     outcome
 }
