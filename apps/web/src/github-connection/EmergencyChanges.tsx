@@ -100,7 +100,13 @@ export function EmergencyChangesRegion({ access, canRecord, onRecord }: {
     key: "change",
     header: t("providers.common.pullRequest2"),
     width: proportional(1),
-    renderCell: (row) => <TightStack>{change(row)}{approval(row)}{last(row)}</TightStack>,
+    renderCell: (row) => (
+      <TightStack>
+        {change(row)}
+        {approval(row)}
+        {row.kind === "approved" ? <Text>{t("providers.github.recordedBy")} <Person person={row.recordedBy} inline /></Text> : last(row)}
+      </TightStack>
+    ),
   }];
 
   return (
