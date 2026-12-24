@@ -205,6 +205,7 @@ const ACCOUNTS: &str = "WITH connected AS (
               = ($1, shown.provider, shown.scope)
          JOIN system_accounts account
            ON (account.workspace_id, account.provider) = (source.workspace_id, source.provider)
+             AND account.superseded_at IS NULL
      ), matches AS (
          SELECT account.id AS account_id, person.id, person.active
          FROM connected account

@@ -9,18 +9,16 @@ CREATE TABLE system_account_sources (
     -- The digest of what the kept list was read from, such as the organization. A list read from
     -- another one is not shown, and an account it does not name has not lost its access.
     scope text CHECK (length(scope) = 64),
-    -- The digest of the connection it was read through, which a new secret changes too.
-    connection text CHECK (length(connection) = 64),
     -- As of when the kept list is: the end of the last read that was complete.
     read_at timestamptz,
-    -- The connection of the latest attempt, whether it read anything or not.
+    -- The digest of the connection of the latest attempt, which a new secret changes, whether it read anything or not.
     attempted_connection text NOT NULL CHECK (length(attempted_connection) = 64),
     attempted_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     -- Whether the latest attempt read nothing. The list of the last complete read stays.
     failed boolean NOT NULL DEFAULT false,
     next_read_at timestamptz NOT NULL,
     PRIMARY KEY (workspace_id, provider),
-    CHECK ((scope IS NULL) = (read_at IS NULL) AND (connection IS NULL) = (read_at IS NULL))
+    CHECK ((scope IS NULL) = (read_at IS NULL))
 );
 
 CREATE TABLE system_accounts (
@@ -50,6 +48,9 @@ CREATE TABLE system_accounts (
     blocked_at timestamptz,
     -- The first complete read that no longer listed it.
     closed_at timestamptz,
+    -- The first read that no longer covered it, such as after a change of the organization. It is not
+    -- listed, says nothing about access, and stays only while a legal hold covers it.
+    superseded_at timestamptz,
     -- The person whose details were erased while the system still listed it: it goes once it is closed.
     erased_person_id bigint,
     PRIMARY KEY (workspace_id, id),
@@ -58,5 +59,6 @@ CREATE TABLE system_accounts (
         REFERENCES system_account_sources (workspace_id, provider) ON DELETE CASCADE,
     CHECK (last_listed_at >= first_listed_at),
     CHECK (closed_at > last_listed_at),
+    CHECK (closed_at IS NULL OR superseded_at IS NULL),
     CHECK (blocked_at IS NULL OR blocked)
 );

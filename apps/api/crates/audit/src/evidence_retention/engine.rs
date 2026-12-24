@@ -1885,7 +1885,7 @@ async fn erase_person_details(
     for statement in [
         format!(
             "DELETE FROM system_accounts account USING policy_directory_people person
-             WHERE {accounts} AND account.closed_at IS NOT NULL"
+             WHERE {accounts} AND COALESCE(account.closed_at, account.superseded_at) IS NOT NULL"
         ),
         format!(
             "UPDATE system_accounts account SET erased_person_id = person.id

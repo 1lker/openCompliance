@@ -6,6 +6,7 @@
 use std::time::Duration;
 
 use axum::http::Extensions;
+use chrono::{DateTime, Utc};
 use open_compliance_connectors::{
     connector_contract::{Provider, schedule::POLL_INTERVAL},
     connector_inventory::accounts::{self, READERS},
@@ -78,7 +79,8 @@ pub async fn read_due(
 /// What a reader was opened for.
 #[derive(PartialEq)]
 pub(super) struct Connection {
-    /// The digest of what it reads, such as the organization, since the system was last disconnected.
+    /// The digest of what it reads, such as the organization, since it was last disconnected or
+    /// its settings last came to name an account that may be another one.
     pub(super) scope: String,
     /// The digest of the scope and of everything else an administrator can change, such as the secret.
     digest: String,
@@ -107,16 +109,19 @@ pub(super) async fn connection(
     } else {
         Vec::new()
     };
-    let generation: Option<i64> = sqlx::query_scalar(
-        "SELECT connection_generation FROM connector_inventory
-         WHERE (workspace_id, provider) = ($1, $2)",
+    // Not every system names the account behind a key, so the settings record when it may have changed.
+    let since: (i64, Option<DateTime<Utc>>) = sqlx::query_as(
+        "SELECT COALESCE((SELECT connection_generation FROM connector_inventory
+                          WHERE (workspace_id, provider) = ($1, $2)), 0),
+                (SELECT max(removed_at) FROM connector_settings_removals
+                 WHERE (workspace_id, provider) = ($1, $2))",
     )
     .bind(workspace)
     .bind(provider.as_str())
-    .fetch_optional(db)
+    .fetch_one(db)
     .await
     .map_err(database_unavailable)?;
-    let scope = serde_json::json!([reader.scope(), account, generation.unwrap_or_default()]);
+    let scope = serde_json::json!([reader.scope(), account, since]);
     let whole = serde_json::json!([scope, reader.connection(), aws_accounts]);
     aws_accounts.push(account);
     Ok(Connection {
@@ -146,7 +151,7 @@ async fn read_one(
     {
         Source::Connected(reader) => reader,
         Source::NotConnected => {
-            remove_erased(&mut tx, workspace, provider, false).await?;
+            remove_dropped(&mut tx, workspace, provider, false).await?;
             return tx.commit().await.map_err(database_unavailable);
         }
         Source::Unreadable => {
@@ -242,8 +247,8 @@ async fn fail(
 
 /// Brings the kept list in line with a complete one. An account missing from it lost its access
 /// between the two reads, but only when both read the same scope: otherwise the new list says nothing
-/// about the accounts of the earlier one, and they go. After a change of connection, such as a new
-/// secret, the scope counts as the same only when an account of the earlier list is still there.
+/// about the accounts of the earlier one, and they are superseded. A list that names no account of
+/// the earlier one could come from anywhere, so it closes nothing either.
 async fn keep(
     db: &mut PgConnection,
     workspace: &str,
@@ -251,9 +256,8 @@ async fn keep(
     connection: &Connection,
     snapshot: Snapshot,
 ) -> Result<(), AppError> {
-    let current: Option<(bool, bool, bool)> = sqlx::query_as(
-        "SELECT scope IS NOT DISTINCT FROM $5, connection IS NOT DISTINCT FROM $3,
-                COALESCE(read_at > $4, false)
+    let current: Option<(bool, bool)> = sqlx::query_as(
+        "SELECT scope IS NOT DISTINCT FROM $5, COALESCE(read_at > $4, false)
          FROM system_account_sources
          WHERE (workspace_id, provider) = ($1, $2) AND attempted_connection = $3
          FOR UPDATE",
@@ -266,7 +270,7 @@ async fn keep(
     .fetch_optional(&mut *db)
     .await
     .map_err(database_unavailable)?;
-    let Some((same_scope, same_connection, false)) = current else {
+    let Some((same_scope, false)) = current else {
         return Ok(());
     };
     let linked = snapshot.linked(&mut *db, workspace).await?;
@@ -302,7 +306,7 @@ async fn keep(
              blocked_at = CASE WHEN NOT excluded.blocked THEN NULL
                                WHEN kept.blocked THEN kept.blocked_at
                                ELSE excluded.last_listed_at END,
-             closed_at = NULL",
+             closed_at = NULL, superseded_at = NULL",
     )
     .bind(workspace)
     .bind(provider.as_str())
@@ -313,31 +317,29 @@ async fn keep(
     .execute(&mut *db)
     .await
     .map_err(database_input)?;
-    // An account an erasure marked goes through `remove_erased`, which keeps it under a legal hold.
     sqlx::query(
-        "DELETE FROM system_accounts
+        "UPDATE system_accounts SET superseded_at = $3
          WHERE (workspace_id, provider) = ($1, $2) AND closed_at IS NULL AND last_listed_at < $3
-           AND erased_person_id IS NULL
            AND (NOT $4
                 OR ($2 = 'aws' AND position('/' IN account_key) > 0
-                    AND split_part(account_key, '/', 1) <> ALL ($6))
-                OR (NOT $5 AND NOT EXISTS (
+                    AND split_part(account_key, '/', 1) <> ALL ($5))
+                OR NOT EXISTS (
                     SELECT 1 FROM system_accounts still
                     WHERE (still.workspace_id, still.provider) = ($1, $2)
-                      AND still.last_listed_at = $3 AND still.first_listed_at < $3)))",
+                      AND still.last_listed_at = $3 AND still.first_listed_at < $3))",
     )
     .bind(workspace)
     .bind(provider.as_str())
     .bind(snapshot.fetched_at)
     .bind(same_scope)
-    .bind(same_connection)
     .bind(&connection.aws_accounts)
     .execute(&mut *db)
     .await
     .map_err(database_unavailable)?;
     sqlx::query(
         "UPDATE system_accounts SET closed_at = $3
-         WHERE (workspace_id, provider) = ($1, $2) AND closed_at IS NULL AND last_listed_at < $3",
+         WHERE (workspace_id, provider) = ($1, $2) AND closed_at IS NULL AND superseded_at IS NULL
+           AND last_listed_at < $3",
     )
     .bind(workspace)
     .bind(provider.as_str())
@@ -345,29 +347,29 @@ async fn keep(
     .execute(&mut *db)
     .await
     .map_err(database_unavailable)?;
-    remove_erased(&mut *db, workspace, provider, true).await?;
+    remove_dropped(&mut *db, workspace, provider, true).await?;
     sqlx::query(
         "UPDATE system_account_sources
-         SET connection = $3, scope = $6, read_at = $4, failed = false,
+         SET scope = $3, read_at = $4, failed = false,
              next_read_at = statement_timestamp() + make_interval(secs => $5)
          WHERE (workspace_id, provider) = ($1, $2)",
     )
     .bind(workspace)
     .bind(provider.as_str())
-    .bind(&connection.digest)
+    .bind(&connection.scope)
     .bind(snapshot.fetched_at)
     .bind(READ_EVERY.as_secs_f64())
-    .bind(&connection.scope)
     .execute(db)
     .await
     .map_err(database_unavailable)?;
     Ok(())
 }
 
-/// Removes the accounts an erasure marked while their system still listed them, once it no longer
-/// does or is no longer connected. Somebody who works here again, or to whom the account was given
-/// since, keeps it. An open legal hold keeps the account until a look after its release.
-async fn remove_erased(
+/// Removes the superseded accounts, and those an erasure marked while their system still listed them
+/// once it no longer does or is no longer connected. Somebody who works here again, or to whom the
+/// account was given since, keeps a marked one. An open legal hold keeps either until a look after
+/// its release.
+async fn remove_dropped(
     db: &mut PgConnection,
     workspace: &str,
     provider: Provider,
@@ -386,18 +388,22 @@ async fn remove_erased(
     .execute(&mut *db)
     .await
     .map_err(database_unavailable)?;
-    sqlx::query(
-        "DELETE FROM system_accounts account USING policy_directory_people person
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DELETE FROM system_accounts account
          WHERE (account.workspace_id, account.provider) = ($1, $2)
-           AND (person.workspace_id, person.id) = (account.workspace_id, account.erased_person_id)
-           AND (account.closed_at IS NOT NULL OR NOT $3)
+           AND (account.superseded_at IS NOT NULL
+                OR (account.erased_person_id IS NOT NULL
+                    AND (account.closed_at IS NOT NULL OR NOT $3)))
            AND NOT EXISTS (
                SELECT 1 FROM evidence_legal_holds hold
                WHERE hold.workspace_id = account.workspace_id
                  AND hold.evidence_class = 'people_records' AND hold.released_at IS NULL
-                 AND (hold.record_id IS NULL
-                      OR hold.record_id IN ('person:' || person.id, 'member:' || person.member_id)))",
-    )
+                 AND (hold.record_id IS NULL OR EXISTS (
+                     SELECT 1 FROM policy_directory_people person
+                     WHERE person.workspace_id = account.workspace_id
+                       AND hold.record_id IN ('person:' || person.id, 'member:' || person.member_id)
+                       AND (person.id = account.erased_person_id OR {PERSON_ACCOUNT}))))"
+    )))
     .bind(workspace)
     .bind(provider.as_str())
     .bind(is_connected)
