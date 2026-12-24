@@ -20,8 +20,8 @@ const APPS_MAX: usize = 2_000;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct App {
     pub name: String,
-    /// Set up by the organisation itself, such as its own internal tool. It is kept only when the
-    /// starter catalog knows its name.
+    /// Named by whoever set it up rather than taken from the provider's own catalog, such as an
+    /// internal tool. It is kept only when the starter catalog knows its name.
     pub is_custom: bool,
 }
 
@@ -113,6 +113,22 @@ pub async fn record(
     .execute(&mut *write)
     .await?;
     write.commit().await
+}
+
+/// Whether the last run found the optional permission granted, also when it could not read the list.
+pub async fn is_granted(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM vendor_app_sources
+                        WHERE workspace_id = $1 AND provider = $2 AND state <> 'not_granted')",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .fetch_one(connection)
+    .await
 }
 
 /// Removes what was read of a provider's app list, for a connection that ended.

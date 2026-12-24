@@ -29889,6 +29889,14 @@ export interface components {
             code: string;
             state: string;
         };
+        /** @description What the administrator chose before leaving for Google. Without a body, nothing optional. */
+        GoogleConsentRequest: {
+            /**
+             * @description Also ask for the optional read-only scope that lists the apps people sign in to with
+             *     Google, which only suggests vendors.
+             */
+            suggestVendors?: boolean;
+        };
         GoogleConsentStart: {
             authorizationUrl: string;
         };
@@ -30130,6 +30138,11 @@ export interface components {
             /** @description An operator asked for a run under the stored grant and it has not been recorded yet. */
             runRequested: boolean;
             schedule: components["schemas"]["GoogleWorkspaceSchedule"] | null;
+            /**
+             * @description Whether the apps people sign in to with Google are read to suggest vendors: the optional
+             *     scope was granted at the latest consent.
+             */
+            suggestsVendors: boolean;
             unattended: components["schemas"]["GoogleUnattendedCollection"];
         };
         GovernanceCadence: {
@@ -71957,7 +71970,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GoogleConsentRequest"] | null;
+            };
+        };
         responses: {
             /** @description One-time operator consent URL */
             200: {
@@ -71967,6 +71984,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["GoogleConsentStart"];
                 };
+            };
+            /** @description Invalid choice */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Sign-in required; or a current session is required */
             401: {

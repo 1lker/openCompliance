@@ -77,6 +77,7 @@ export type NarrowedGoogleAdminRun = RecordedRunBase & { receipt: NarrowedGoogle
 export type NarrowedGoogleRecordedRun = NarrowedGoogleSelectedListRun | NarrowedGoogleAdminRun;
 
 export type GoogleWorkspaceStatus = Schemas["GoogleWorkspaceStatus"];
+export type GoogleConsentRequest = Schemas["GoogleConsentRequest"];
 export type GoogleRosterDecision = Schemas["GoogleRosterDecision"];
 export type GoogleRosterDifferenceView = Schemas["GoogleRosterDifferenceView"];
 export type GoogleRosterEntry = Schemas["GoogleRosterEntry"];

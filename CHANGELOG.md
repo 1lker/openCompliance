@@ -307,6 +307,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   added through the vendor form or dismissed, and a dismissed one is not suggested again. No permission is added to a
   connection you have, and no list says who uses a service
   ([Vendor suggestions](docs/vendor-register.md#vendor-suggestions)).
+- Vendors can also be suggested from the apps people sign in to with Google. An administrator turns it on under
+  **Vendor suggestions** on the **Google Workspace** page and allows one more read-only permission. It is off until
+  then, and nobody else is asked to approve anything again. Only app names are asked for, never who uses them
+  ([Vendor suggestions](docs/connectors/google-workspace-setup.md#vendor-suggestions)). Migration
+  `0713_google_vendor_apps`.
 
 ## 0.3.0 (2026-12-24)
 

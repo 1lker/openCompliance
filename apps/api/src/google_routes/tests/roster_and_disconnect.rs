@@ -7,14 +7,14 @@ use std::{
 };
 
 use axum::http::StatusCode;
-use open_compliance_google_workspace::{Directory, oauth::OAuth};
+use open_compliance_google_workspace::{Directory, SCOPES, oauth::OAuth, signed_in_apps};
 use ring::digest::SHA256_OUTPUT_LEN;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use url::Url;
 
 use super::{
-    fake_google::{self, REFRESH, User},
+    fake_google::{self, APPROVED_BY, REFRESH, User},
     unattended::{BASE, Client, ORIGIN, Seen, force_due, kinds, latest_run, sign_in},
 };
 use crate::{
@@ -169,6 +169,17 @@ impl Setup {
     async fn grants(&self) -> i64 {
         self.count("SELECT count(*) FROM google_workspace_grants WHERE workspace_id = $1")
             .await
+    }
+
+    /// The app names kept to suggest vendors.
+    async fn vendor_apps(&self) -> Vec<String> {
+        sqlx::query_scalar(
+            "SELECT name FROM vendor_app_sightings WHERE workspace_id = $1 ORDER BY name",
+        )
+        .bind(&self.workspace)
+        .fetch_all(&self.pool)
+        .await
+        .unwrap()
     }
 
     async fn inventory_disconnected(&self) -> bool {
@@ -670,6 +681,70 @@ async fn only_an_operator_of_the_workspace_disconnects_google_from_the_connector
     }
 }
 
+/// The optional scope is asked for and the apps are read only when the administrator turns it on.
+/// Only names the starter catalog knows are kept and never a person; a refused read keeps them and
+/// changes neither the missing scopes nor the health.
+async fn vendor_apps_are_read_only_once_turned_on(setup: &Setup) {
+    // The first disconnect turned the schedule off.
+    setup.enable_schedule().await;
+    let before = setup.status().await;
+    assert_eq!(before["suggestsVendors"], false);
+    {
+        let mut google = setup.directory.lock().unwrap();
+        assert!(!google.requests.contains(&"approved_apps".to_owned()));
+        google.approved_apps = ["Slack", "Robin Approver's notes", "Notion"]
+            .map(str::to_owned)
+            .into();
+        google.consent_scopes.push(signed_in_apps::SCOPE.to_owned());
+    }
+    let scopes = format!("{} {}", SCOPES.join(" "), signed_in_apps::SCOPE);
+    let consent = setup
+        .client
+        .start_consent_asking(
+            &setup.operator,
+            Some(json!({"suggestVendors": true})),
+            &scopes,
+        )
+        .await;
+    let (code, _) = setup
+        .client
+        .complete_consent(&setup.operator, &consent)
+        .await;
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(setup.vendor_apps().await, ["Notion", "Slack"]);
+    let on = setup.status().await;
+    assert_eq!(on["suggestsVendors"], true);
+    assert_eq!(on["missingScopes"], before["missingScopes"]);
+
+    setup.directory.lock().unwrap().approved_apps_refusal = Some(StatusCode::FORBIDDEN);
+    setup.scheduled_run().await;
+    assert_eq!(setup.vendor_apps().await, ["Notion", "Slack"]);
+    assert_eq!(setup.status().await["health"], on["health"]);
+    let seen = String::from_utf8_lossy(&setup.client.seen.0.lock().unwrap()).into_owned();
+    assert!(!seen.contains(APPROVED_BY));
+
+    // A consent without it stops the reading and removes what was read.
+    setup
+        .directory
+        .lock()
+        .unwrap()
+        .consent_scopes
+        .retain(|scope| scope != signed_in_apps::SCOPE);
+    let (code, _) = setup.client.consent(&setup.operator).await;
+    assert_eq!(code, StatusCode::OK);
+    assert!(setup.vendor_apps().await.is_empty());
+    assert_eq!(setup.status().await["suggestsVendors"], false);
+
+    // Turned on again, so that the disconnect has something to delete.
+    {
+        let mut google = setup.directory.lock().unwrap();
+        google.approved_apps_refusal = None;
+        google.consent_scopes.push(signed_in_apps::SCOPE.to_owned());
+    }
+    setup.scheduled_run().await;
+    assert_eq!(setup.vendor_apps().await, ["Notion", "Slack"]);
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn disconnecting_from_either_screen_revokes_and_deletes_the_token() {
@@ -726,6 +801,7 @@ async fn disconnecting_from_either_screen_revokes_and_deletes_the_token() {
     let (code, _) = setup.client.consent(&setup.operator).await;
     assert_eq!(code, StatusCode::OK);
     assert_eq!(setup.grants().await, 1);
+    vendor_apps_are_read_only_once_turned_on(&setup).await;
     let (code, body) = setup
         .client
         .send("POST", &format!("{BASE}/disconnect"), &setup.operator, None)
@@ -744,6 +820,7 @@ async fn disconnecting_from_either_screen_revokes_and_deletes_the_token() {
             .await,
         2
     );
+    assert!(setup.vendor_apps().await.is_empty());
 }
 
 #[tokio::test]

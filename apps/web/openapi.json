@@ -24475,6 +24475,22 @@
           "google_routes"
         ],
         "operationId": "startGoogleWorkspaceConsent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/GoogleConsentRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "One-time operator consent URL",
@@ -24485,6 +24501,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Invalid choice"
           },
           "401": {
             "description": "Sign-in required; or a current session is required"
@@ -152597,6 +152616,17 @@
           }
         }
       },
+      "GoogleConsentRequest": {
+        "type": "object",
+        "description": "What the administrator chose before leaving for Google. Without a body, nothing optional.",
+        "properties": {
+          "suggestVendors": {
+            "type": "boolean",
+            "description": "Also ask for the optional read-only scope that lists the apps people sign in to with\nGoogle, which only suggests vendors."
+          }
+        },
+        "additionalProperties": false
+      },
       "GoogleConsentStart": {
         "type": "object",
         "required": [
@@ -153368,6 +153398,7 @@
           "requestedScopes",
           "grant",
           "missingScopes",
+          "suggestsVendors",
           "health",
           "schedule",
           "runRequested",
@@ -153419,6 +153450,10 @@
                 "type": "null"
               }
             ]
+          },
+          "suggestsVendors": {
+            "type": "boolean",
+            "description": "Whether the apps people sign in to with Google are read to suggest vendors: the optional\nscope was granted at the latest consent."
           },
           "unattended": {
             "$ref": "#/components/schemas/GoogleUnattendedCollection"

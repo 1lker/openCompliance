@@ -4282,7 +4282,17 @@
       "runDetails": "Details van de uitvoering",
       "allPermissionsGranted_one": "{{amount}} machtiging verleend",
       "allPermissionsGranted_other": "Alle {{amount}} machtigingen verleend",
-      "signInAndRun": "Aanmelden bij Google en uitvoeren"
+      "signInAndRun": "Aanmelden bij Google en uitvoeren",
+      "vendorSuggestions": "Leveranciersvoorstellen",
+      "suggestVendors": "Leveranciers voorstellen op basis van apps waarbij mensen inloggen met Google",
+      "suggestVendorsHint": "Optioneel. Voegt een machtiging toe om de auditrapporten van Google te lezen, die nergens anders voor wordt gebruikt. Open Compliance vraagt alleen de namen van de apps op, nooit wie ze gebruikt.",
+      "readAuditReports": "Auditrapporten lezen voor leveranciersvoorstellen",
+      "turnOnVendorSuggestions": "Inschakelen",
+      "turnOnVendorSuggestionsName": "Leveranciersvoorstellen inschakelen",
+      "turnOffVendorSuggestions": "Uitschakelen",
+      "turnOffVendorSuggestionsName": "Leveranciersvoorstellen uitschakelen",
+      "vendorSuggestionsOn": "Aan",
+      "vendorSuggestionsOff": "Uit"
     },
     "intune": {
       "0DevicesInScope": "0 apparaten binnen bereik",

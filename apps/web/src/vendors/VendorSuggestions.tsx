@@ -25,6 +25,7 @@ type Decision = { suggestion: VendorSuggestion; action: "dismiss" | "restore" };
 const APP_LIST_GUIDES: Partial<Record<VendorAppList["provider"], string>> = {
   okta: "connectors/okta-setup",
   entra: "connectors/microsoft-entra-id-setup",
+  google_workspace: "connectors/google-workspace-setup",
 };
 
 const decisionId = ({ key }: VendorSuggestion) => `vendor-suggestion-${key}`;

@@ -55,7 +55,7 @@ These APIs need no extra licence. Without the Chrome APIs only the Chrome and de
    https://www.googleapis.com/auth/chrome.management.reports.readonly
    ```
 
-   All nine are read-only. Step 2 of the server steps below says what each one reads.
+   All nine are read-only. Step 2 of the server steps below says what each one reads. `https://www.googleapis.com/auth/admin.reports.audit.readonly` is optional and only [suggests vendors](#vendor-suggestions).
 
 **5. Create the OAuth client**
 
@@ -92,7 +92,7 @@ The Alert Center triage test is optional and set up on the server only: follow [
 The numbered steps below set the same connector up on the server instead.
 
 1. Select an organization-owned Google Cloud project and enable the Admin SDK API, the Cloud Identity API, the Chrome Policy API, and the Chrome Management API.
-2. Configure the OAuth audience with exactly these read-only scopes, and nothing broader:
+2. Configure the OAuth audience with exactly these read-only scopes, and nothing broader but the optional one for [vendor suggestions](#vendor-suggestions):
    - `https://www.googleapis.com/auth/admin.directory.user.readonly` reads each account's `isEnrolledIn2Sv`, `isEnforcedIn2Sv`, `isAdmin`, `suspended`, `archived`, `orgUnitPath` and `lastLoginTime` fields, and its `primaryEmail` and `name.fullName` so operators decide on people rather than numeric IDs. It also reads the account's `aliases` and `nonEditableAliases`, the other addresses the leaver test matches a work email to. It reads every user of the customer for the enrollment, super admin count and leaver tests, and the roster accounts for the administrator test. While Google Workspace is chosen as the [source of people](people-joins-setup.md#people-from-an-identity-provider), it also reads each account's department and title.
    - `https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly` reads roles and role assignments, which name super admins and delegated administrators.
    - `https://www.googleapis.com/auth/admin.directory.group.member.readonly` reads the members of groups that hold an administrator role.
@@ -128,6 +128,17 @@ Google's [Alert Center API](https://developers.google.com/workspace/admin/alertc
 
 Collection calls `GET https://alertcenter.googleapis.com/v1beta1/alerts` ([Alert Center `alerts.list` reference](https://developers.google.com/workspace/admin/alertcenter/reference/rest/v1beta1/alerts/list)), following `nextPageToken` until absent and retrying HTTP 503 quota errors with exponential backoff starting at 5 seconds ([Alert Center usage limits](https://developers.google.com/workspace/admin/alertcenter/guides/limits)). Private keys and bearer tokens are never stored in the database, logged, returned in responses, or written to receipts.
 
+## Vendor suggestions
+
+Turn on **Vendor suggestions** to have **Vendors** > **Suggested** offer the apps people sign in to with their Google account that the vendor register does not hold. It is off until an administrator turns it on, and nothing else uses its permission: no check, no health and no missing scope depends on it.
+
+1. In the Google Cloud console, under **Data Access**, add `https://www.googleapis.com/auth/admin.reports.audit.readonly`.
+2. On the **Google Workspace** page, choose **Turn on** next to **Vendor suggestions** under **Access**, or tick **Suggest vendors from the apps people sign in to with Google** while you connect. Then choose **Continue to Google** and allow it. Only the administrator who connects Google Workspace approves it: nobody else is asked, and a connection that leaves it off is not asked again.
+
+The scope lets its holder read Google's audit reports, which say who did what. Open Compliance uses it for one request, `GET /admin/reports/v1/activity/users/all/applications/token` with `eventName=authorize`, and tells Google with `fields` to send only the event's name and its parameters, so the person, the address and the time of a sign-in never reach the server. Of the parameters only `app_name` is kept, and only when the starter catalog knows that name: anyone can name an app anything, also after a person. Each run reads the newest 10,000 approvals at most; Google [keeps them for six months](https://knowledge.workspace.google.com/admin/reports/data-retention-and-lag-times) and lists a new one within a few hours. An app that was allowed earlier and not since is not suggested.
+
+Choose **Turn off** and approve again without it to stop: that run deletes the stored names. Disconnecting deletes them at once. A suggestion never becomes a vendor by itself: see [Vendor suggestions](../vendor-register.md#vendor-suggestions).
+
 ## Consent and the encrypted refresh token
 
 Register the installation's exact public origin followed by `/api/connectors/google-workspace/callback` as the Google client redirect. Set `OPEN_COMPLIANCE_GOOGLE_WORKSPACE`, `OPEN_COMPLIANCE_GOOGLE_CUSTOMER` and `OPEN_COMPLIANCE_GOOGLE_CLIENT_ID`. Mount the client secret read-only and point `OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE` to its container path.
@@ -136,7 +147,7 @@ A signed-in workspace operator starts a collection on the Google Workspace scree
 
 When the encryption secret is set, consent asks Google for offline access and Open Compliance keeps the refresh token Google returns. The token is sealed with AES-256-GCM under a key derived from the server secret with HKDF-SHA256 and the info string `open-compliance/google-refresh-token/v1`, with a fresh nonce for every seal and the workspace and connection bound in as associated data. Only the sealed bytes are stored in PostgreSQL; the token never appears in a response, log, Activity entry, export or backup listing. A later consent replaces the stored token. Back the secret up with the database: a token sealed under a lost or changed secret cannot be opened, and the next scheduled run treats it as revoked.
 
-`GET /api/connectors/google-workspace/status` returns, for operators only, whether scheduled collection is available, the stored grant (who consented, when, and the scopes Google granted, never the token), scopes the grant lacks, connection health, the schedule and the administrator roster. Activity records each consent and the collection it ran, each schedule change, roster decision and disconnect. Scheduled runs, like scheduled GitHub runs, are recorded as runs and checks, not as Activity under a person's name.
+`GET /api/connectors/google-workspace/status` returns, for operators only, whether scheduled collection is available, the stored grant (who consented, when, and the scopes Google granted, never the token), scopes the grant lacks, whether vendor suggestions are on, connection health, the schedule and the administrator roster. Activity records each consent and the collection it ran, each schedule change, roster decision and disconnect. Scheduled runs, like scheduled GitHub runs, are recorded as runs and checks, not as Activity under a person's name.
 
 ## Scheduled collection
 
