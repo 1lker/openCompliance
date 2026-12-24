@@ -2751,5 +2751,29 @@
     "google_cloud_credential_refused": "O Google recusou a credencial. Se o login padrão da aplicação expirou ou foi revogado, entre novamente com gcloud auth application-default login neste host. Caso contrário, conceda à identidade conectada a função Service Account Token Creator na conta de serviço do conector ou substitua o arquivo de chave.",
     "google_cloud_google_unreachable": "Não foi possível acessar os endpoints de tokens do Google. Verifique o acesso HTTPS de saída deste host a oauth2.googleapis.com e iamcredentials.googleapis.com.",
     "response_too_large": "A resposta excedeu o tamanho permitido nesta instalação."
+  },
+  "applicability": {
+    "mark": "Marcar como não aplicável",
+    "title": "Aplicabilidade",
+    "marked": "Marcado como não aplicável",
+    "takenBack": "Decisão desfeita",
+    "takeBack": "Desfazer",
+    "answered": "Terminou em <date/>, quando uma execução passou ou falhou",
+    "reason": "Motivo",
+    "placeholder": "Por exemplo, nosso plano não inclui este recurso.",
+    "consequence": "O teste continua sendo executado, mas deixa de contar e nunca conta como aprovado. A decisão termina quando uma execução passa ou falha.",
+    "takeBackTitle": "Desfazer esta decisão?",
+    "takeBackBody": "O teste volta a contar, com o resultado da última execução. A decisão fica no histórico.",
+    "saved": "Teste marcado como não aplicável.",
+    "savedBack": "O teste volta a contar.",
+    "reasonMissing": "Informe por que o teste não se aplica.",
+    "couldNotSave": "Não foi possível salvar a decisão. Tente novamente.",
+    "gaveAnswer": "Este teste passou ou falhou em pelo menos um alvo, portanto se aplica. Para uma falha que você aceita, proponha uma exceção.",
+    "canAnswer": "Este teste só aguarda uma configuração, uma permissão ou uma lista de pessoas, portanto se aplica. Complete primeiro o que falta.",
+    "lead": "Este teste não se aplica aqui.",
+    "uncounted": "Ele continua sendo executado e seus resultados não contam.",
+    "loadError": "Não foi possível carregar as decisões por trás desta verificação",
+    "peopleList": "Lista de pessoas",
+    "listConfirmed": "Mantida manualmente e confirmada"
   }
 }

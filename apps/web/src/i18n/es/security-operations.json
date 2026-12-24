@@ -2751,5 +2751,29 @@
     "google_cloud_credential_refused": "Google rechazó la credencial. Si el inicio de sesión predeterminado de la aplicación caducó o se revocó, vuelva a iniciar sesión con gcloud auth application-default login en este host. En caso contrario, conceda a la identidad autenticada el rol Service Account Token Creator en la cuenta de servicio del conector o sustituya el archivo de claves.",
     "google_cloud_google_unreachable": "No se pudo acceder a los puntos de conexión de tokens de Google. Compruebe el acceso HTTPS saliente a oauth2.googleapis.com e iamcredentials.googleapis.com desde este host.",
     "response_too_large": "La respuesta superó el tamaño permitido por la instalación."
+  },
+  "applicability": {
+    "mark": "Marcar como no aplicable",
+    "title": "Aplicabilidad",
+    "marked": "Marcada como no aplicable",
+    "takenBack": "Decisión retirada",
+    "takeBack": "Retirar",
+    "answered": "Terminó el <date/>, cuando una ejecución pasó o falló",
+    "reason": "Motivo",
+    "placeholder": "Por ejemplo, nuestro plan no incluye esta función.",
+    "consequence": "La prueba se sigue ejecutando, pero deja de contar y nunca cuenta como superada. La decisión termina cuando una ejecución pasa o falla.",
+    "takeBackTitle": "¿Retirar esta decisión?",
+    "takeBackBody": "La prueba vuelve a contar, con el resultado de su última ejecución. La decisión queda en el historial.",
+    "saved": "Prueba marcada como no aplicable.",
+    "savedBack": "La prueba vuelve a contar.",
+    "reasonMissing": "Indique por qué la prueba no es aplicable.",
+    "couldNotSave": "No se pudo guardar la decisión. Inténtelo de nuevo.",
+    "gaveAnswer": "Esta prueba pasó o falló en al menos un destino, así que es aplicable. Para un fallo que acepta, proponga una excepción.",
+    "canAnswer": "Esta prueba solo espera un ajuste, un permiso o una lista de personas, así que es aplicable. Complete primero lo que falta.",
+    "lead": "Esta prueba no es aplicable aquí.",
+    "uncounted": "Se sigue ejecutando y sus resultados no cuentan.",
+    "loadError": "No se pudieron cargar las decisiones en las que se basa esta comprobación",
+    "peopleList": "Lista de personas",
+    "listConfirmed": "Mantenida a mano y confirmada"
   }
 }

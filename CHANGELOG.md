@@ -346,6 +346,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Vendor agreements, services, subprocessors and stakeholders: when a colleague changed the same section while your form
   was open, a change to another entry no longer stops you, and the form names what you both changed in yours. An entry
   they removed stays in your form and can be saved again as a new one.
+- Tests that could only say "insufficient evidence" now have two ways out, both with a reason and a history an auditor
+  can read. A workspace without an HR system or directory can confirm the people list it keeps by hand (**People**,
+  **Source**): tests about people judge by it for 90 days. A test that cannot give an answer, for example because the
+  product is not in use, can be marked as not applicable; it never counts as passed, and it counts again when a run
+  passes or fails. Both can be undone. Upgrade applies migration `0651_reasoned_ways_out`.
 
 ## 0.3.1 (2026-12-24)
 

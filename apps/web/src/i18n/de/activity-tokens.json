@@ -659,7 +659,11 @@
     "access_review_signed_off": "Zugriffsüberprüfung abgezeichnet",
     "access_review_signed_off_by_participant": "Zugriffsüberprüfung von einer mitwirkenden Person abgezeichnet",
     "access_review_repeat_started": "Wiederholung der Zugriffsüberprüfung eingerichtet",
-    "access_review_repeat_stopped": "Wiederholung der Zugriffsüberprüfung beendet"
+    "access_review_repeat_stopped": "Wiederholung der Zugriffsüberprüfung beendet",
+    "people_list_confirmed": "Von Hand geführte Personenliste bestätigt",
+    "people_list_confirmation_withdrawn": "Bestätigung der Personenliste zurückgezogen",
+    "test_not_applicable": "Test als nicht anwendbar markiert",
+    "test_applicable_again": "Test wieder als anwendbar markiert"
   },
   "evidenceClass": "Nachweisklasse",
   "evidenceRequest": "Nachweisanfrage",

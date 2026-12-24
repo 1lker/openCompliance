@@ -21,8 +21,8 @@ pub mod workspace_export_jobs;
 
 use open_compliance_connectors::{checks, connector_contract, test_settings, test_title_search};
 use open_compliance_controls::{
-    check_review, check_review_store, control_register, evidence_documents, external_findings,
-    framework_packs, new_hires, offboarding,
+    check_basis, check_review, check_review_store, control_register, evidence_documents,
+    external_findings, framework_packs, new_hires, offboarding,
 };
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, attachment, canonical_json, capabilities,
