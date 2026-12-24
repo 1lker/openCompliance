@@ -19,6 +19,7 @@ use crate::{
     access::Member,
     checks::reviewer_guard::deny_audit_record_access,
     errors::{self, conflict, invalid, not_found},
+    evidence_documents::require_nameable,
     people::{person_sql, profile_display_name_sql},
     validation::positive_id,
 };
@@ -457,6 +458,7 @@ pub(super) async fn verify_attachment_document(
     document_id: i64,
     version: i32,
 ) -> Result<(), AppError> {
+    require_nameable(&mut *connection, member, document_id).await?;
     let tombstoned: Option<Option<chrono::DateTime<chrono::Utc>>> = sqlx::query_scalar(
         "SELECT tombstoned_at FROM evidence_document_versions
          WHERE workspace_id = $1 AND document_id = $2 AND version = $3",

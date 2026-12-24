@@ -159,6 +159,10 @@ async fn eligible(
     };
     Ok(crate::route_guard::ADMINISTER.admits(&actor)
         && members::routes::changeable(&state.access, &actor, member).is_ok()
+        && members::store::beyond_rights(conn, w, &[member], &actor)
+            .await
+            .map_err(db)?
+            .is_empty()
         && !access::ended::has_ended(conn, w, member)
             .await
             .map_err(db)?)

@@ -957,6 +957,7 @@
     "membershipRecoveryAccount": "Inloggen blijft mogelijk met het account dat de werkruimte opent wanneer inloggen via SAML niet werkt. Kies eerst een ander herstelaccount en sluit dit lidmaatschap daarna onder Leden.",
     "membershipOwn": "Je eigen app-lidmaatschap blijft open. Een andere beheerder kan het sluiten.",
     "membershipSeveralAccounts": "Deze persoon kan nog inloggen: meer dan één open account heeft dit e-mailadres. Sluit het juiste onder Leden.",
+    "accountHasMoreRights": "Dit account heeft rechten die jij niet hebt. Laat het app-lidmaatschap open of vraag het een beheerder die ze wel heeft.",
     "membershipStays": "Dit lidmaatschap kan nu niet worden gesloten. Sluit het formulier en open het opnieuw om de reden te zien.",
     "accountChanged": "Deze persoon heeft nu een ander account. Sluit het formulier en open het opnieuw om het te zien.",
     "entriesClosed_one": "{{value}} openstaand item is als niet vereist afgesloten.",

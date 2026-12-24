@@ -705,6 +705,7 @@
     "dueDays": "Binnenkort te voltooien (dagen)",
     "dueHelp": "Werk dat binnen dit aantal dagen af moet, geldt op alle pagina's en in overzichten als binnenkort te voltooien. Bij een leeg veld tonen overzichten alleen achterstallig werk.",
     "emailSetup": {
+      "administratorsOnly": "Alleen leden met de rechten Beheerder kunnen de e-mailinstellingen wijzigen.",
       "title": "E-mailverzending",
       "setUp": "Instellen",
       "edit": "Bewerken",

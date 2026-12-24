@@ -27,7 +27,7 @@ export type Severity = "critical" | "high" | "medium" | "low";
 
 export const severities: readonly Severity[] = ["critical", "high", "medium", "low"];
 
-export type FixDocument = { id: string; version: number; title: string; uploadedThrough?: string };
+export type FixDocument = { id: string; version: number; title?: string; uploadedThrough?: string };
 
 export type RemediationHistoryEntry = {
   /** "fixed": the assignee recorded the fix document; "returned": program management sent it back; "verified": the task closed; "closed_without_proof": program management closed a disconnected connector's task with a note. */
@@ -134,7 +134,7 @@ function isOptionalPerson(value: unknown): value is PersonRecord | null | undefi
 function decodeFixDocument(value: unknown): FixDocument | null {
   if (value === null || value === undefined) return null;
   if (!isRecord(value) || typeof value.id !== "string"
-    || typeof value.version !== "number" || typeof value.title !== "string") {
+    || typeof value.version !== "number" || (value.title !== undefined && typeof value.title !== "string")) {
     throw new ApiError(500);
   }
   const { uploadedThrough } = value;

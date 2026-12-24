@@ -1265,6 +1265,7 @@
     "emailTaken": "Diese E-Mail-Adresse gehört unter „Personen“ inzwischen jemand anderem. Korrigieren Sie zuerst einen der beiden Einträge.",
     "memberExists": "Diese E-Mail-Adresse gehört jetzt einem anderen Mitglied. Ändern Sie sie zuerst unter „Mitglieder“.",
     "administratorOnly": "Die App-Mitgliedschaft wurde mit diesem Austritt geschlossen. Ein Administrator kann ihn rückgängig machen.",
+    "permissionsBeyondYours": "Die Mitgliedschaft dieser Person erlaubt mehr, als Sie vergeben dürfen. Ein Administrator mit diesen Berechtigungen kann den Austritt rückgängig machen.",
     "roleBeyondYours": "Die benutzerdefinierte Rolle dieser Person erlaubt mehr, als Sie vergeben dürfen. Ein Administrator mit diesen Berechtigungen kann den Austritt rückgängig machen.",
     "directOnly": "Die App-Mitgliedschaft wurde mit diesem Austritt geschlossen. Melden Sie sich direkt in der App an, um ihn rückgängig zu machen.",
     "failed": "Der Austritt konnte nicht rückgängig gemacht werden. Versuchen Sie es erneut.",

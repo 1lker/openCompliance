@@ -16,6 +16,7 @@ import { documentSearch } from "../evidence-documents/route";
 import { acceptedFiles, formatBytes } from "../evidence-documents/transport";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
 import { apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
+import { documentName } from "../shared/documentName";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
@@ -82,8 +83,8 @@ function proof(item: OffboardingItem, linksDocuments: boolean): ReactNode[] {
           <Fragment key={`proof-${document.id}`}>
             {translate("leaverPeek.proof")}{" "}
             {linksDocuments
-              ? <Link href={hrefForViewSearch(documentSearch(document.id))} color="inherit"><bdi>{document.title}</bdi></Link>
-              : <bdi>{document.title}</bdi>}
+              ? <Link href={hrefForViewSearch(documentSearch(document.id))} color="inherit"><bdi>{documentName(document.title)}</bdi></Link>
+              : <bdi>{documentName(document.title)}</bdi>}
           </Fragment>
         )),
       ] : [translate("leaverPeek.confirmed")];

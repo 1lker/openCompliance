@@ -1293,6 +1293,7 @@
     "emailTaken": "Otra persona usa ahora este correo en Personas. Corrija primero uno de los dos.",
     "memberExists": "Otro miembro usa ahora este correo. Cámbielo primero en Miembros.",
     "administratorOnly": "Su acceso a la aplicación se cerró con esta baja. Un administrador puede deshacerla.",
+    "permissionsBeyondYours": "El acceso de esta persona permite más de lo que usted puede conceder. Un administrador con esos permisos puede deshacer esta baja.",
     "roleBeyondYours": "Su rol personalizado permite más de lo que usted puede conceder. Un administrador con esos permisos puede deshacer esta baja.",
     "directOnly": "Su acceso a la aplicación se cerró con esta baja. Inicie sesión en la propia aplicación para deshacerla.",
     "failed": "No se pudo deshacer la baja. Inténtelo de nuevo.",

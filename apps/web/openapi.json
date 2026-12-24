@@ -2952,7 +2952,7 @@
             }
           },
           "403": {
-            "description": "Request origin is not allowed; or the route does not admit the member's role",
+            "description": "Request origin is not allowed, or the caller may not make a token with one of the scopes: a SCIM token needs the Administrator permissions; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -44581,7 +44581,7 @@
             }
           },
           "403": {
-            "description": "Workspace administration access or request origin was refused; or the route does not admit the member's role",
+            "description": "The Administrator permissions are required, or the request origin was refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -44611,7 +44611,7 @@
             }
           }
         },
-        "x-required-capability": "workspace_administration:workspace"
+        "x-required-capability": "administrator_preset"
       },
       "delete": {
         "tags": [
@@ -44640,7 +44640,7 @@
             }
           },
           "403": {
-            "description": "Workspace administration access or request origin was refused; or the route does not admit the member's role",
+            "description": "The Administrator permissions are required, or the request origin was refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -44670,7 +44670,7 @@
             }
           }
         },
-        "x-required-capability": "workspace_administration:workspace"
+        "x-required-capability": "administrator_preset"
       }
     },
     "/api/email-settings/test": {
@@ -44721,7 +44721,7 @@
             }
           },
           "403": {
-            "description": "Workspace administration access or request origin was refused; or the route does not admit the member's role",
+            "description": "The Administrator permissions are required, or the request origin was refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -44761,7 +44761,7 @@
             }
           }
         },
-        "x-required-capability": "workspace_administration:workspace"
+        "x-required-capability": "administrator_preset"
       }
     },
     "/api/embed/finish": {
@@ -55919,7 +55919,7 @@
             }
           },
           "409": {
-            "description": "Member ID, identity or contact email already in use by a member who is not deactivated, or the request ID was used for a different request",
+            "description": "Member ID, identity or contact email already in use by a member who is not deactivated, the role has permissions the administrator lacks, or the request ID was used for a different request",
             "content": {
               "application/json": {
                 "schema": {
@@ -56021,7 +56021,7 @@
             }
           },
           "409": {
-            "description": "The workspace signs in with OIDC and the member's identity is already linked, the member belongs to the example roster, or the request ID was used for a different request",
+            "description": "The workspace signs in with OIDC and the member's identity is already linked, the member has permissions the administrator lacks or belongs to the example roster, or the request ID was used for a different request",
             "content": {
               "application/json": {
                 "schema": {
@@ -56123,7 +56123,7 @@
             }
           },
           "409": {
-            "description": "The workspace would have no operator, the member belongs to the example roster, or the request ID was used for a different request",
+            "description": "The workspace would have no operator, the member has permissions the administrator lacks or belongs to the example roster, or the request ID was used for a different request",
             "content": {
               "application/json": {
                 "schema": {
@@ -56564,7 +56564,7 @@
             }
           },
           "409": {
-            "description": "Role unchanged, the workspace would have no operator, the member belongs to the example roster, or the request ID was used for a different request",
+            "description": "Role unchanged, the workspace would have no operator, the member or the new role has permissions the administrator lacks, the member belongs to the example roster, or the request ID was used for a different request",
             "content": {
               "application/json": {
                 "schema": {
@@ -67558,7 +67558,7 @@
             }
           },
           "409": {
-            "description": "Somebody else has this person's email now, in People (person_email_taken) or as a member (member_exists), or the custom role holds more than the member may give (custom_role_beyond_member)",
+            "description": "Somebody else has this person's email now, in People (person_email_taken) or as a member (member_exists), or the custom role (custom_role_beyond_member) or the permissions (permissions_not_held) hold more than the member may give",
             "content": {
               "application/json": {
                 "schema": {
@@ -105160,7 +105160,7 @@
             "description": "Unknown role or internal member"
           },
           "409": {
-            "description": "Request ID reused, duplicate or excessive roles, or conflicting assignment"
+            "description": "Request ID reused, duplicate or excessive roles, conflicting assignment, or a member with permissions the administrator lacks"
           }
         },
         "x-required-capability": "workspace_administration:workspace"
@@ -105251,7 +105251,7 @@
             }
           }
         },
-        "x-required-capability": "workspace_administration:workspace"
+        "x-required-capability": "administrator_preset"
       },
       "delete": {
         "tags": [
@@ -105299,7 +105299,7 @@
             }
           }
         },
-        "x-required-capability": "workspace_administration:workspace"
+        "x-required-capability": "administrator_preset"
       }
     },
     "/api/workspace/saml/test": {
@@ -105339,7 +105339,7 @@
             }
           }
         },
-        "x-required-capability": "workspace_administration:workspace"
+        "x-required-capability": "administrator_preset"
       }
     },
     "/api/workspace/scim": {
@@ -105435,7 +105435,7 @@
             "description": "Unknown group"
           },
           "409": {
-            "description": "Request ID reused"
+            "description": "Request ID reused, or the old or new preset has permissions the administrator lacks"
           }
         },
         "x-required-capability": "workspace_administration:workspace"
@@ -105771,7 +105771,7 @@
             }
           },
           "403": {
-            "description": "Only an administrator connects a sign-in provider; or the route does not admit the member's role",
+            "description": "Only a member with the Administrator permissions connects a sign-in provider; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -105801,7 +105801,7 @@
             }
           }
         },
-        "x-required-capability": "workspace_administration:workspace"
+        "x-required-capability": "administrator_preset"
       }
     },
     "/api/workspace/sign-in-providers/{kind}": {
@@ -105844,7 +105844,7 @@
             }
           },
           "403": {
-            "description": "Only an administrator removes a sign-in provider; or the route does not admit the member's role",
+            "description": "Only a member with the Administrator permissions removes a sign-in provider; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -105864,7 +105864,7 @@
             }
           }
         },
-        "x-required-capability": "workspace_administration:workspace"
+        "x-required-capability": "administrator_preset"
       }
     },
     "/api/workspace/trends": {
@@ -110794,6 +110794,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "replaceAdvised": {
+            "type": "boolean",
+            "description": "Whether to make a new token in its place: it provisions members, and its creator could not\nmake such a token today. It keeps working. Only the provisioning settings say so."
           },
           "responsible": {
             "oneOf": [
@@ -120353,9 +120357,7 @@
         "type": "object",
         "required": [
           "documentId",
-          "title",
           "classification",
-          "fileName",
           "version",
           "linkedAt",
           "linkedBy"
@@ -120372,7 +120374,8 @@
             "type": "string"
           },
           "fileName": {
-            "type": "string"
+            "type": "string",
+            "description": "Absent when the member may not open the document."
           },
           "linkedAt": {
             "type": "string",
@@ -120382,7 +120385,8 @@
             "$ref": "#/components/schemas/PersonRef"
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "description": "Absent when the member may not open the document."
           },
           "version": {
             "type": "integer",
@@ -140967,15 +140971,15 @@
         "type": "object",
         "required": [
           "documentId",
-          "version",
-          "title"
+          "version"
         ],
         "properties": {
           "documentId": {
             "type": "string"
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "description": "Absent when the member may not open the document."
           },
           "version": {
             "type": "integer",
@@ -143312,6 +143316,7 @@
           "pdf_characters_missing",
           "people_source_changed",
           "people_source_not_connected",
+          "permissions_not_held",
           "person_changed",
           "person_account_changed",
           "person_email_taken",
@@ -143523,6 +143528,7 @@
           "member_email_missing",
           "member_email_shared",
           "member_exists",
+          "member_has_more_rights",
           "mention_not_readable",
           "metrics_token_invalid",
           "metrics_token_required",
@@ -146272,19 +146278,19 @@
         "type": "object",
         "required": [
           "documentId",
-          "version",
-          "title",
-          "fileName"
+          "version"
         ],
         "properties": {
           "documentId": {
             "type": "string"
           },
           "fileName": {
-            "type": "string"
+            "type": "string",
+            "description": "Absent when the member may not open the document."
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "description": "Absent when the member may not open the document."
           },
           "uploadedThrough": {
             "type": "string",
@@ -148017,15 +148023,15 @@
         "type": "object",
         "required": [
           "id",
-          "version",
-          "title"
+          "version"
         ],
         "properties": {
           "id": {
             "type": "string"
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "description": "Absent when the member may not open the document."
           },
           "uploadedThrough": {
             "type": "string",
@@ -155815,7 +155821,6 @@
         "type": "object",
         "required": [
           "id",
-          "title",
           "classification"
         ],
         "properties": {
@@ -155826,7 +155831,8 @@
             "type": "string"
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "description": "Absent when the member may not open the document."
           }
         }
       },
@@ -167042,12 +167048,20 @@
           "access",
           "signInMethod",
           "members",
+          "givablePresets",
           "totals",
           "nextAfter"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "givablePresets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Preset"
+            },
+            "description": "The presets the administrator who asks may give."
           },
           "members": {
             "type": "array",
@@ -167242,6 +167256,10 @@
           "exampleRoster": {
             "type": "boolean",
             "description": "A member of the example roster: role, sign-in code and membership cannot be changed."
+          },
+          "hasMoreRights": {
+            "type": "boolean",
+            "description": "The member may do more than the administrator who asks, who therefore cannot change them."
           },
           "identityLinked": {
             "type": "boolean"
@@ -174852,8 +174870,7 @@
         "type": "object",
         "description": "An evidence document a confirmation names as its proof.",
         "required": [
-          "id",
-          "title"
+          "id"
         ],
         "properties": {
           "id": {
@@ -174861,7 +174878,8 @@
             "description": "The evidence document's ID."
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "description": "Absent when the member may not open the document."
           }
         }
       },
@@ -204254,6 +204272,7 @@
         "type": "object",
         "required": [
           "access",
+          "givablePresets",
           "groups",
           "events",
           "tokens",
@@ -204271,6 +204290,13 @@
           },
           "expiry": {
             "$ref": "#/components/schemas/ApiTokenExpiryChoice"
+          },
+          "givablePresets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Preset"
+            },
+            "description": "The presets the administrator who asks may give a group or take from it."
           },
           "groups": {
             "type": "array",
@@ -211187,8 +211213,6 @@
           "revision",
           "documentId",
           "documentVersion",
-          "title",
-          "fileName",
           "addedBy",
           "addedAt"
         ],
@@ -211208,7 +211232,8 @@
             "format": "int32"
           },
           "fileName": {
-            "type": "string"
+            "type": "string",
+            "description": "Absent when the member may not open the document."
           },
           "id": {
             "type": "string"
@@ -211218,7 +211243,8 @@
             "format": "int32"
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "description": "Absent when the member may not open the document."
           }
         }
       },
@@ -218529,7 +218555,6 @@
         "required": [
           "documentId",
           "version",
-          "title",
           "evidenceOn"
         ],
         "properties": {
@@ -218541,7 +218566,8 @@
             "format": "date"
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "description": "Absent when the member may not open the document."
           },
           "version": {
             "type": "integer",
@@ -219264,15 +219290,15 @@
         "type": "object",
         "description": "The evidence document a completion names as its proof.",
         "required": [
-          "id",
-          "title"
+          "id"
         ],
         "properties": {
           "id": {
             "type": "string"
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "description": "Absent when the member may not open the document."
           }
         }
       },

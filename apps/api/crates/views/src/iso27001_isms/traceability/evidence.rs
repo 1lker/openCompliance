@@ -329,7 +329,7 @@ pub(super) async fn load_control_evidence(
             .push(TraceDocumentEvidence {
                 document_id: row.document_id.to_string(),
                 version: row.version,
-                title: row.title,
+                title: Some(row.title),
                 evidence_on: row.evidence_on,
             });
     }

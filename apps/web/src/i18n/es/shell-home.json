@@ -725,6 +725,7 @@
     "dueDays": "Próximo vencimiento (días)",
     "dueHelp": "El trabajo que vence en este plazo se considera próximo a vencer en todas las páginas y en los resúmenes. Si deja el campo vacío, los resúmenes solo incluyen el trabajo vencido.",
     "emailSetup": {
+      "administratorsOnly": "Solo los miembros con los permisos de Administrador pueden cambiar los ajustes de correo electrónico.",
       "title": "Envío de correo",
       "setUp": "Configurar",
       "edit": "Editar",

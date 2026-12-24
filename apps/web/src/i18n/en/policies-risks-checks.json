@@ -957,6 +957,7 @@
     "membershipRecoveryAccount": "They can still sign in with the account that opens the workspace when SAML sign-in fails. Choose another recovery account, then close this membership under Members.",
     "membershipOwn": "Your own app membership stays open. Another administrator can close it.",
     "membershipSeveralAccounts": "They can still sign in: more than one open account has this email. Close the right one under Members.",
+    "accountHasMoreRights": "This account has permissions that you do not have. Leave its app membership open, or ask an administrator who has them.",
     "membershipStays": "This membership cannot be closed now. Close this form and open it again to see why.",
     "accountChanged": "This person has another account now. Close this form and open it again to see it.",
     "entriesClosed_one": "{{value}} pending entry was closed as not required.",

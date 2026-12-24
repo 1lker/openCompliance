@@ -40,8 +40,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - On Kubernetes an update of a large database has 30 minutes for its migrations, as with Docker Compose, instead of 10.
   Until now a single step that took longer was stopped and started over each time. Give `helm upgrade` a `--timeout`
   of 35 minutes.
-- Every file of a release is signed, and one lists the app's dependencies (`open-compliance-X.Y.Z-sbom.cdx.json`).
-  The image tags `latest` and `X.Y` only move to the newest release, never back to an older one.
 - On a new install the app's role in the bundled PostgreSQL is no superuser any more. An install you have already
   works as before; `scripts/restrict-database-role.sh` makes the same change there when you want it
   ([Rights of the app in the bundled database](docs/self-hosting.md#rights-of-the-app-in-the-bundled-database)).
@@ -98,7 +96,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   on the test's page, and no longer offers a second exception. Under Evidence > Exceptions a pending exception
   opens the check where it is decided. When the test passes again, its approved exception moves to Closed with the
   time of the passing run. "Choose verified retest" shows only when there is a verified retest to link.
-- In Task sync, the Asana, Slack commands and Tickets tabs open their own page; they opened Home.
 - More forms in the registers, Settings and the connectors' setup name the field they still need. Two of them
   answered an empty form as if it had saved: adding a Trust Center domain said that the domain was removed, and
   connecting Azure DevOps closed the form.
@@ -197,6 +194,50 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A risk form that was open while a colleague pressed **Mark reviewed** no longer replaces the new review date without
   a word: it shows the new date and keeps what you typed. API clients can send the date they read in
   `expectedNextReviewOn` and then get `409 revision_changed`.
+
+## 0.3.1 (2026-12-24)
+
+A small release with fixes only. If your workspace uses custom roles, or scripts that use the API, read the first part
+before you update. Everyone whose workspace uses custom roles should update.
+
+**What changes for custom roles**
+
+Members with the built-in roles, the Administrator permissions included, see no difference.
+
+- **Managing members.** An administrator by a custom role manages the members whose permissions they hold, and gives
+  only permissions they hold. For other members, **Members** offers no actions.
+- **Sign-in, email and SCIM.** Only members with the Administrator permissions change the sign-in providers, the SAML
+  connection and the email settings, and create SCIM tokens. A custom role still reads these settings. Existing
+  connections, tokens and group mappings keep working. If **SCIM provisioning** advises you to replace a token, create a
+  new one, use it at your identity provider, then revoke the old one.
+- **Linked documents.** A custom role without access to documents reads that a document is linked to a record, without
+  its title. The link itself stays.
+- **Deletion preview.** It lists due records only to members whose permissions cover them; everyone else sees
+  the counts.
+
+**Before you update**
+
+- Make sure at least one person who sets up sign-in, email or SCIM has the Administrator permissions, not only a custom
+  role.
+- Take a backup, as before every update ([Before an update](docs/updates.md#before-an-update)).
+- **Scripts that use the API.** `title` and `fileName` of a document linked to another record are now optional: they are
+  absent when the reader has no access to documents. Managing a member can answer `409` with `member_has_more_rights` or
+  `permissions_not_held`.
+
+**Migrations** the update applies: none.
+
+**Coming from 0.2.0 or older:** you can go straight to 0.3.1. Read the notes of 0.3.0 first, above all "Before you
+update".
+
+**Fixed**
+
+- *Task sync:* the tabs Asana, Slack commands and Tickets under **Connectors**, **Task sync** open again. In 0.3.0 a
+  click on them opened Home.
+
+**Releases**
+
+- Every file of a release is signed, and one lists the app's dependencies (`open-compliance-0.3.1-sbom.cdx.json`).
+- The image tags `latest` and `0.3` move only to a newer release, never back to an older one.
 
 ## 0.3.0 (2026-12-24)
 

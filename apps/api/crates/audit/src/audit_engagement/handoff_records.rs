@@ -173,7 +173,7 @@ pub(super) async fn files(
             let Some(held) = document(&linked.document_id, linked.version) else {
                 return false;
             };
-            linked.file_name.clone_from(&held.file_name);
+            linked.file_name = Some(held.file_name.clone());
             linked.digest = Some(held.digest.clone());
             true
         });
