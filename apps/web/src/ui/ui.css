@@ -801,7 +801,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 /* A reason starts under the name, past the framework mark and its gap. */
 .oc-setup-group-heading + .astryx-checkbox-list .astryx-text[data-type="supporting"] {
   display: block;
-  padding-inline-start: calc(var(--spacing-5) + var(--spacing-2));
+  padding-inline-start: calc(var(--spacing-6) + var(--spacing-0-5));
 }
 
 .oc-selection-footer {
@@ -1783,6 +1783,11 @@ textarea::placeholder {
   column-gap: var(--spacing-4);
 }
 
+/* An action that wraps under its text stands clear of it. */
+.oc-inline-row:has(> .oc-actions) {
+  row-gap: var(--spacing-2);
+}
+
 .oc-inline-row-nowrap {
   flex-wrap: nowrap;
 }
@@ -1915,6 +1920,15 @@ time:not(:has(.oc-date-part)) {
   white-space: nowrap;
   padding-inline: var(--spacing-1-5);
   box-shadow: inset 0 0 0 1px var(--color-border);
+}
+
+/* Beside its label on a phone a digest is wider than its column, so it wraps instead of leaving the screen. */
+@media (width < 40rem) {
+  .oc-facts dd > .oc-identifier code {
+    min-inline-size: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 /* An identifier a written sentence names stays in the sentence's line. */
@@ -2800,6 +2814,11 @@ a:has(.oc-break-at-separators) {
  */
 .oc-picker-checkbox {
   --color-text-disabled: var(--color-text-secondary);
+}
+
+/* On a phone the result and the date stand under the record's title, not under its box. */
+.oc-picker-record-facts {
+  padding-inline-start: calc(var(--spacing-6) + var(--spacing-0-5));
 }
 
 /*
