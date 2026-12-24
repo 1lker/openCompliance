@@ -523,20 +523,32 @@ export function useWorkspaceSession() {
   /**
    * Without an error, a reply did not fit the session, so the session is read again: another account may have signed in
    * in another tab. When the same page asks again at once for the same account, that was not the reason, and the screen
-   * keeps its own failure instead of reading in a loop. Pressing "Recheck access" always reads again.
+   * keeps its own failure instead of reading in a loop. That repeat still compares the session without touching the
+   * screen, so an account that did change is read again. Pressing "Recheck access" always reads again.
    */
   const onAccessChange = useCallback((error?: ApiError) => {
     if (error) {
       onFailure(error);
       return;
     }
-    const key = JSON.stringify([navRevisionRef.current, accessRef.current && sessionScopeKey(accessRef.current)]);
+    const held = accessRef.current;
+    const key = JSON.stringify([navRevisionRef.current, held && sessionScopeKey(held)]);
+    const recheck = () => {
+      lastRecheck.current = { key, at: Date.now() };
+      discardScope({ kind: "loading" });
+      setAttempt((value) => value + 1);
+    };
     const previous = lastRecheck.current;
     const isRepeat = previous?.key === key && Date.now() - previous.at < REPEATED_RECHECK_MS;
-    if (isRepeat && window.event?.type !== "click") return;
-    lastRecheck.current = { key, at: Date.now() };
-    discardScope({ kind: "loading" });
-    setAttempt((value) => value + 1);
+    if (!isRepeat || window.event?.type === "click") {
+      recheck();
+      return;
+    }
+    if (!held) return;
+    const revision = scopeRevision.current;
+    void loadSession().then((session) => {
+      if (revision === scopeRevision.current && !sameAccess(held, session)) recheck();
+    }).catch(() => undefined);
   }, [accessRef, discardScope, navRevisionRef, onFailure]);
 
   const searchRef = useRef(search);

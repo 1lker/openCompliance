@@ -272,6 +272,7 @@ export function useGitHubSchedule(
       (next) => {
         if (controller.signal.aborted) return;
         if (!sameScope(next, workspaceId, memberId)) {
+          setInitialError(true);
           onAccessChange();
           return;
         }
