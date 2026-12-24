@@ -7,7 +7,8 @@ import { translate } from "../i18n/controlsFrameworks";
 import { testTitle } from "../i18n/testTitles";
 import { Button } from "@astryxdesign/core/Button";
 import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
-import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
+import { Icon } from "@astryxdesign/core/Icon";
+import type { MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -15,6 +16,7 @@ import { flushSync } from "react-dom";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { DocumentPinDrawer } from "../controls/DocumentPinDrawer";
+import { UnlinkEvidenceDialog, unlinkItem, type LinkedEvidence } from "../controls/UnlinkEvidenceDialog";
 import type { ControlTest } from "../controls/controlTestsTransport";
 import { checkReading, controlTestRow, type ControlProof } from "../controls/useControlProof";
 import type { EvidenceInterval } from "../controls/transport";
@@ -61,6 +63,9 @@ const failureMessages: Record<string, string> = {
 /** How many rows of what stands show before the rest is one press away. */
 const PROOF_PREVIEW = 6;
 
+/** Astryx caps a menu at 300 px, which hid the last action of an item's menu on a phone. In px; the viewport still bounds it. */
+const ITEM_MENU_MAX_HEIGHT = 520;
+
 function linkFailureMessage(failure: unknown, afterUpload: boolean): string {
   const code = apiErrorCode(failure);
   const refusal = code === "evidence_item_retired"
@@ -99,6 +104,7 @@ type Submission = {
 
 type Task =
   | { kind: "add" | "library" }
+  | { kind: "unlink"; item: EvidenceItem; evidence: LinkedEvidence }
   | { kind: "edit" | "not_applicable" | "applicable" | "link" | "link_check" | "retire" | "history"; item: EvidenceItem };
 
 type DatedResult = { checkedAt: string; result: NonNullable<EvidenceItem["testResult"]>["result"] };
@@ -230,6 +236,14 @@ function proofFacts(item: EvidenceItem, linkedPolicies: readonly PolicyControlLi
   ];
 }
 
+function documentOf({ pinId, title, documentId, version }: NonNullable<EvidenceItem["latestDocument"]>): LinkedEvidence {
+  return { kind: "document", id: pinId, title, documentId, version };
+}
+
+function checkOf({ linkId, checkTitle }: NonNullable<EvidenceItem["latestCheck"]>): LinkedEvidence {
+  return { kind: "check", id: linkId, title: testTitle(checkTitle) };
+}
+
 function ItemRow({ item, controlInterval, busy, canChange, isRetired, isSettled, linkedPolicies, onTask }: {
   item: EvidenceItem;
   controlInterval?: EvidenceInterval | null;
@@ -285,6 +299,9 @@ function ItemRow({ item, controlInterval, busy, canChange, isRetired, isSettled,
       ? { label: t("markNotApplicable"), onClick: () => onTask({ kind: "not_applicable", item }) }
       : { label: t("markApplicable"), onClick: () => onTask({ kind: "applicable", item }) },
     { type: "divider" as const },
+    ...(item.latestDocument ? [unlinkItem(t("unlinkDocument"), () => onTask({ kind: "unlink", item, evidence: documentOf(item.latestDocument!) }))] : []),
+    // Of several checks the row names none, so each is unlinked under Linked checks.
+    ...(item.latestCheck && item.linkedCheckIds?.length === 1 ? [unlinkItem(t("unlinkCheck"), () => onTask({ kind: "unlink", item, evidence: checkOf(item.latestCheck!) }))] : []),
     { label: t("retire"), variant: "destructive" as const, onClick: () => onTask({ kind: "retire", item }) },
   ] : [];
 
@@ -302,10 +319,18 @@ function ItemRow({ item, controlInterval, busy, canChange, isRetired, isSettled,
         ? { label: t("add"), isDisabled: busy, onClick: () => onTask(primaryTask) }
         : undefined}
       menu={menuItems.length > 0 ? (
-        <MoreMenu
-          label={t("moreActionsFor1", { value: item.name })}
-          isDisabled={busy}
+        <DropdownMenu
+          button={{
+            label: t("moreActionsFor1", { value: item.name }),
+            tooltip: t("moreActionsFor1", { value: item.name }),
+            icon: <Icon icon="moreHorizontal" />,
+            variant: "ghost",
+            isIconOnly: true,
+            isDisabled: busy,
+          }}
+          hasChevron={false}
           items={menuItems}
+          menuMaxHeight={ITEM_MENU_MAX_HEIGHT}
         />
       ) : undefined}
     />
@@ -699,6 +724,22 @@ export default function ControlEvidenceItems({
         {(activeItem) => (
           <ItemHistoryDrawer access={access} controlId={controlId} item={activeItem}
             onClose={() => setTask(undefined)} onAccessError={onAccessError} />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={task?.kind === "unlink" ? task.evidence : null}>
+        {(evidence) => (
+          <UnlinkEvidenceDialog
+            access={access}
+            controlId={controlId}
+            evidence={evidence}
+            onAccessError={onAccessError}
+            onClose={() => setTask(undefined)}
+            onUnlinked={() => {
+              setTask(undefined);
+              void queryClient.invalidateQueries({ queryKey: key, exact: true });
+              onEvidenceChange?.(evidence.kind);
+            }}
+          />
         )}
       </OverlayPresence>
       <OverlayPresence value={task?.kind === "retire" ? task.item : null}>

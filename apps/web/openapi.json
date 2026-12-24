@@ -34682,6 +34682,107 @@
         "x-required-capability": "contribution:own_controls"
       }
     },
+    "/api/controls/{id}/document-pins/{pin}": {
+      "delete": {
+        "tags": [
+          "control_register::document_pins"
+        ],
+        "operationId": "removeControlDocumentPin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pin",
+            "in": "path",
+            "description": "Document pin ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The document no longer counts for the control or its evidence item; the pin stays as history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceRemovedResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control or pin ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control or pin unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Control is retired, or the pin was already removed (link_already_ended)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The pin could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
     "/api/controls/{id}/evidence-items": {
       "get": {
         "tags": [
@@ -35735,6 +35836,107 @@
           },
           "500": {
             "description": "The evidence revision or its link could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
+    "/api/controls/{id}/evidence-links/{link}": {
+      "delete": {
+        "tags": [
+          "control_register::evidence_links"
+        ],
+        "operationId": "removeControlEvidenceLink",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "link",
+            "in": "path",
+            "description": "Evidence link ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The check no longer counts for the control or its evidence items; the link stays as history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceRemovedResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control or link ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control or link unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Control is retired, or the link was already removed (link_already_ended)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The link could not be removed",
             "content": {
               "application/json": {
                 "schema": {
@@ -108369,6 +108571,17 @@
             "type": "string",
             "format": "date-time"
           },
+          "removedEvidence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ActivityRemovedEvidence",
+                "description": "What a `control_evidence_removed` event took off the control, and who had linked it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "reportFileId": {
             "type": [
               "string",
@@ -108814,6 +109027,36 @@
           "removed",
           "deleted"
         ]
+      },
+      "ActivityRemovedEvidence": {
+        "type": "object",
+        "description": "Evidence a member took off a control.",
+        "required": [
+          "title",
+          "linkedBy",
+          "linkedAt"
+        ],
+        "properties": {
+          "linkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "linkedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "title": {
+            "type": "string",
+            "description": "The document's or the check's title."
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The document version; absent for a check."
+          }
+        }
       },
       "ActivityResponsibility": {
         "type": "object",
@@ -145818,6 +146061,18 @@
           }
         }
       },
+      "EvidenceRemovedResponse": {
+        "type": "object",
+        "description": "The answer to taking a document or a check off a control.",
+        "required": [
+          "access"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          }
+        }
+      },
       "EvidenceRequest": {
         "type": "object",
         "required": [
@@ -165861,6 +166116,7 @@
         "type": "object",
         "description": "The newest document linked to an item.",
         "required": [
+          "pinId",
           "documentId",
           "title",
           "version",
@@ -165874,6 +166130,10 @@
             "type": "string",
             "format": "date",
             "description": "The date the document is evidence for."
+          },
+          "pinId": {
+            "type": "string",
+            "description": "The document's pin on the control, which `DELETE /api/controls/{id}/document-pins/{pin}` removes."
           },
           "title": {
             "type": "string"

@@ -231,6 +231,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   task sync, the sites that may embed the app, the areas in the menu, the repositories a connector reads, and a test's
   list settings. API clients can send what they read (`expectedUpdatedAt`, `expectedOrigins`, `expectedHidden`,
   `expectedResources`, `expectedNames`) and then get `409 revision_changed`.
+- A document or check linked to a control by mistake can be unlinked: **Unlink document** and **Unlink check** in the
+  menu of its row on the control. It stops counting as evidence from then on. **Activity** records who unlinked it and
+  when, and who had linked it and when. An audit that already includes it keeps its copy, and past days of the readiness
+  history stay as they were. The document or check itself is not deleted, and it can be linked again. Members who may
+  change the control may unlink. API: `DELETE /api/controls/{id}/document-pins/{pin}` and
+  `DELETE /api/controls/{id}/evidence-links/{link}`. Upgrade applies migration `0690_control_evidence_removal`.
 
 ## 0.3.0 (2026-12-24)
 

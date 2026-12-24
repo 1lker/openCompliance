@@ -6147,6 +6147,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/{id}/document-pins/{pin}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removeControlDocumentPin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/controls/{id}/evidence-items": {
         parameters: {
             query?: never;
@@ -6238,6 +6254,22 @@ export interface paths {
         put?: never;
         post: operations["attachControlEvidence"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/controls/{id}/evidence-links/{link}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removeControlEvidenceLink"];
         options?: never;
         head?: never;
         patch?: never;
@@ -16957,6 +16989,7 @@ export interface components {
             recordComment?: components["schemas"]["ActivityRecordComment"] | null;
             /** Format: date-time */
             recordedAt: string;
+            removedEvidence?: components["schemas"]["ActivityRemovedEvidence"] | null;
             /** @description Stored report file a report file download read. */
             reportFileId?: string | null;
             responsibility?: components["schemas"]["ActivityResponsibility"] | null;
@@ -17078,6 +17111,19 @@ export interface components {
          * @enum {string}
          */
         ActivityRecordState: "retired" | "exercise" | "revoked" | "removed" | "deleted";
+        /** @description Evidence a member took off a control. */
+        ActivityRemovedEvidence: {
+            /** Format: date-time */
+            linkedAt: string;
+            linkedBy: components["schemas"]["PersonRef"];
+            /** @description The document's or the check's title. */
+            title: string;
+            /**
+             * Format: int32
+             * @description The document version; absent for a check.
+             */
+            version?: number | null;
+        };
         /** @description A program responsibility after a change of holder. */
         ActivityResponsibility: {
             holder?: components["schemas"]["PersonRef"] | null;
@@ -27836,6 +27882,10 @@ export interface components {
             /** @description Up to 30 requests, earliest due first. */
             requests: components["schemas"]["RegisterRequest"][];
         };
+        /** @description The answer to taking a document or a check off a control. */
+        EvidenceRemovedResponse: {
+            access: components["schemas"]["Member"];
+        };
         EvidenceRequest: {
             /** @description The assignee by display name. */
             assignee: components["schemas"]["PersonRef"];
@@ -33611,6 +33661,8 @@ export interface components {
              * @description The date the document is evidence for.
              */
             evidenceOn: string;
+            /** @description The document's pin on the control, which `DELETE /api/controls/{id}/document-pins/{pin}` removes. */
+            pinId: string;
             title: string;
             /**
              * @description The name of the API token the linked version was uploaded through; absent when a member
@@ -80557,6 +80609,85 @@ export interface operations {
             };
         };
     };
+    removeControlDocumentPin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+                /** @description Document pin ID */
+                pin: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The document no longer counts for the control or its evidence item; the pin stays as history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceRemovedResponse"];
+                };
+            };
+            /** @description Invalid control or pin ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control or pin unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control is retired, or the pin was already removed (link_already_ended) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The pin could not be removed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listControlEvidenceItems: {
         parameters: {
             query?: {
@@ -81385,6 +81516,85 @@ export interface operations {
                 };
             };
             /** @description The evidence revision or its link could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    removeControlEvidenceLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+                /** @description Evidence link ID */
+                link: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The check no longer counts for the control or its evidence items; the link stays as history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceRemovedResponse"];
+                };
+            };
+            /** @description Invalid control or link ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control or link unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control is retired, or the link was already removed (link_already_ended) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The link could not be removed */
             500: {
                 headers: {
                     [name: string]: unknown;

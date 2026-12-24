@@ -451,7 +451,7 @@ pub(crate) async fn load_workspace_snapshot_for(
          JOIN evidence_document_versions v
            ON (v.workspace_id, v.document_id, v.version)
             = (p.workspace_id, p.document_id, p.document_version)
-         WHERE p.workspace_id = $1
+         WHERE p.workspace_id = $1 AND p.removed_at IS NULL
            AND v.tombstoned_at IS NULL
          ORDER BY p.id ASC",
     )

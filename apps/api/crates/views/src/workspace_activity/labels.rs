@@ -324,6 +324,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Scope assignment removed from control",
     ),
     ("control_evidence_attached", "Evidence linked to control"),
+    ("control_evidence_removed", "Evidence unlinked from control"),
     (
         "control_manual_evidence_recorded",
         "Manual evidence recorded for control",
