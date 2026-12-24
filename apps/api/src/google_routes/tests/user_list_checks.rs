@@ -851,6 +851,9 @@ async fn a_person_who_left_with_an_active_account_after_the_grace_days_fails_unt
         [
             ("aicpa-soc2-security", "CC6.2"),
             ("aicpa-soc2-security", "CC6.3"),
+            ("cmmc", "AC.L1-b.1.i"),
+            ("cmmc", "AC.L2-3.1.1"),
+            ("cmmc", "PS.L2-3.9.2"),
             ("eu-dora", "RTS-1774-ART-20"),
             ("eu-dora", "RTS-1774-ART-21"),
             ("eu-dora", "RTS-1774-ART-33"),

@@ -17,6 +17,9 @@
     "noOwner": "Sin responsable",
     "left": "Dejó el espacio de trabajo",
     "formerOperator": "Ya no es operador",
+    "cannotOpen": "No puede abrir este registro",
+    "cannotOpenNamed": "{{name}} no puede abrir este registro.",
+    "ownerRefused": "Elija como responsable a un miembro activo de este espacio de trabajo.",
     "unnamed": "Nombre sin definir",
     "you": "Usted"
   },

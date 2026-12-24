@@ -12,9 +12,12 @@ use open_compliance_core::canonical_json::hex_lower;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 
-use super::{MAX_BATCH_IDS, bind_actor, pdf, record_event, require_policy, revision_number};
+use super::{
+    MAX_BATCH_IDS, bind_actor, pdf, record_event, require_policy, revision_number,
+    second_text::{self, PolicyLanguages, SecondText, second_text_sql},
+};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
@@ -44,7 +47,9 @@ pub const ASSIGNMENT_SELECT: &str = concat!(
         ELSE 'pending'
     END AS state,
     assignment.revision AS stored_revision,
-    draft.content AS effective_content
+    draft.content AS effective_content,ack.acknowledged_language,",
+    second_text_sql!("draft"),
+    " AS second_text
     FROM policy_acknowledgement_assignments assignment
     LEFT JOIN policy_distribution_rounds round
       ON (round.workspace_id,round.id)=(assignment.workspace_id,assignment.round_id)
@@ -103,6 +108,10 @@ pub struct AcknowledgePolicy {
     member_id: String,
     request_id: String,
     revision_digest: String,
+    /// The language of the text that was read: required for a policy with two texts, and refused for
+    /// a policy with one.
+    #[serde(default)]
+    read_language: Option<String>,
 }
 
 /// One outstanding assignment and the digest of the revision text its reader was shown.
@@ -111,6 +120,9 @@ pub struct AcknowledgePolicy {
 pub struct AcknowledgeAllItem {
     id: String,
     revision_digest: String,
+    /// The language of the text that was read, for a policy with two texts.
+    #[serde(default)]
+    read_language: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -181,6 +193,12 @@ struct PolicyAcknowledgementAssignment {
     round_number: Option<i32>,
     revision_digest: String,
     state: ParticipantAcknowledgementState,
+    /// The languages of the revision; absent when it has one text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    languages: Option<PolicyLanguages>,
+    /// The language that was read; absent for a policy with one text and when it was not recorded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    acknowledged_language: Option<String>,
 }
 
 #[derive(FromRow)]
@@ -202,6 +220,9 @@ struct AssignmentRow {
     round_number: Option<i32>,
     revision_digest: String,
     state: ParticipantAcknowledgementState,
+    acknowledged_language: Option<String>,
+    #[sqlx(json(nullable))]
+    second_text: Option<SecondText>,
 }
 
 impl AssignmentRow {
@@ -218,6 +239,7 @@ impl AssignmentRow {
                     self.revision,
                     &self.title,
                     &self.effective_content,
+                    self.second_text.as_ref(),
                 )?
             } else {
                 self.revision_digest
@@ -237,6 +259,8 @@ impl AssignmentRow {
             round_number: self.round_number,
             revision_digest,
             state: self.state,
+            languages: self.second_text.as_ref().map(PolicyLanguages::from),
+            acknowledged_language: self.acknowledged_language,
         })
     }
 }
@@ -266,6 +290,8 @@ pub struct PolicyAcknowledgementPage {
 struct PublishedText {
     title: String,
     content: String,
+    #[sqlx(json(nullable))]
+    second_text: Option<SecondText>,
     published_at: DateTime<Utc>,
     effective_from: NaiveDate,
 }
@@ -288,12 +314,26 @@ struct AssignedPolicyText {
     revision: i32,
     title: String,
     content: String,
+    /// The same policy in a second language; absent for a policy with one text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    second_text: Option<SecondText>,
     published_at: DateTime<Utc>,
     effective_from: NaiveDate,
     #[schema(required = true)]
     due_on: Option<NaiveDate>,
     revision_digest: String,
     agreement_statement: String,
+}
+
+/// How an assigned policy is downloaded.
+#[derive(Default, Deserialize, IntoParams)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct AssignedPdfQuery {
+    /// Take the file with a mark in the place of each character it cannot show. Without it such a
+    /// file is refused with those characters named.
+    allow_missing_characters: bool,
+    /// Which of a policy's two texts to download; the prevailing one when left out.
+    language: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -431,6 +471,7 @@ pub async fn assign(
             revision,
             &policy.title,
             &policy.content,
+            policy.second_text.as_ref(),
         )?;
         let created = sqlx::query_scalar::<_, i64>(
             "INSERT INTO policy_acknowledgement_assignments
@@ -567,7 +608,7 @@ pub async fn detail(
 
 #[utoipa::path(
     get,path="/api/policy-acknowledgements/{id}/pdf",operation_id="downloadAssignedPolicyPdf",
-    params(("id"=String,Path,description="Policy acknowledgement assignment ID"),pdf::PdfQuery),
+    params(("id"=String,Path,description="Policy acknowledgement assignment ID"),AssignedPdfQuery),
     responses(
         (status=200,description="PDF of the exact assigned published policy text",content_type="application/pdf",body=Vec<u8>),
         (status=400,description="Invalid assignment ID",body=ApiError),
@@ -580,7 +621,7 @@ pub async fn detail(
 pub async fn assigned_pdf(
     State(state): State<AppState>,
     Path(id): Path<String>,
-    query: Result<Query<pdf::PdfQuery>, QueryRejection>,
+    query: Result<Query<AssignedPdfQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -600,21 +641,26 @@ pub async fn assigned_pdf(
     if let Some(due) = policy.due_on {
         facts.push(("Acknowledge by", pdf::date(due)));
     }
+    let (title, content) = second_text::in_language(
+        policy.title,
+        policy.content,
+        policy.second_text,
+        query.language.as_deref(),
+    )?;
     let file_name = format!(
         "policy-{}-revision-{}.pdf",
         policy.policy_id, policy.revision
     );
     let document = pdf::Document {
-        footer: format!(
-            "{}, revision {}",
-            pdf::isolated(&policy.title),
-            policy.revision
-        ),
-        title: policy.title.clone(),
+        footer: format!("{}, revision {}", pdf::isolated(&title), policy.revision),
+        title: title.clone(),
         facts,
-        content: policy.content,
+        content,
     };
-    pdf::respond(policy.title, vec![document], &file_name, logo, &query).await
+    let query = pdf::PdfQuery {
+        allow_missing_characters: query.allow_missing_characters,
+    };
+    pdf::respond(title, vec![document], &file_name, logo, &query).await
 }
 
 #[utoipa::path(
@@ -655,6 +701,7 @@ pub async fn acknowledge(
         id,
         &input.request_id,
         &input.revision_digest,
+        input.read_language.as_deref(),
     )
     .await?;
     let mut assignment = assignment(&mut tx, &member, id).await?;
@@ -701,17 +748,30 @@ pub async fn acknowledge_all(
         if !check_review::valid_revision(&item.revision_digest) {
             return Err(invalid());
         }
-        items.push((positive_id(&item.id)?, item.revision_digest.as_str()));
+        items.push((
+            positive_id(&item.id)?,
+            item.revision_digest.as_str(),
+            item.read_language.as_deref(),
+        ));
     }
     // One order for every request, so two of them never wait on each other's rows.
-    items.sort_by_key(|(id, _)| *id);
+    items.sort_by_key(|(id, _, _)| *id);
     if items.windows(2).any(|pair| pair[0].0 == pair[1].0) {
         return Err(invalid());
     }
     let mut acknowledged = Vec::new();
     let mut skipped = Vec::new();
-    for (id, digest) in items {
-        match acknowledge_assignment(&mut tx, &member, id, &input.request_id, digest).await {
+    for (id, digest, read_language) in items {
+        match acknowledge_assignment(
+            &mut tx,
+            &member,
+            id,
+            &input.request_id,
+            digest,
+            read_language,
+        )
+        .await
+        {
             Ok(_) => acknowledged.push(assignment(&mut tx, &member, id).await?),
             Err(error) => {
                 let reason = if error.is_not_found() {
@@ -748,36 +808,43 @@ pub async fn acknowledge_assignment(
     id: i64,
     request_id: &str,
     revision_digest: &str,
+    read_language: Option<&str>,
 ) -> Result<StatusCode, AppError> {
     let grant = live_assignment(&mut *connection, member, id, true).await?;
     let policy = pinned_text(&mut *connection, member, &grant).await?;
     if policy.revision_digest != revision_digest {
         return Err(errors::conflict(ErrorCode::PolicyRevisionDigestMismatch));
     }
-    let previous = sqlx::query_scalar::<_, String>(
-        "SELECT request_id FROM policy_acknowledgements WHERE workspace_id=$1 AND assignment_id=$2",
+    let read_language =
+        second_text::acknowledged_language(policy.second_text.as_ref(), read_language)?;
+    let previous = sqlx::query_as::<_, (String, Option<String>)>(
+        "SELECT request_id,acknowledged_language FROM policy_acknowledgements WHERE workspace_id=$1 AND assignment_id=$2",
     )
     .bind(&member.workspace_id)
     .bind(id)
     .fetch_optional(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
-    let status = if let Some(previous) = previous {
+    let status = if let Some((previous, recorded_language)) = previous {
         if previous != request_id {
             return Err(errors::conflict(ErrorCode::PolicyAlreadyAcknowledged));
+        }
+        if recorded_language.as_deref() != read_language {
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         StatusCode::OK
     } else {
         let acknowledged_at: DateTime<Utc> = sqlx::query_scalar(
             "INSERT INTO policy_acknowledgements
-                 (workspace_id,assignment_id,request_id,acknowledged_revision,acknowledged_revision_digest)
-             VALUES ($1,$2,$3,$4,$5) RETURNING acknowledged_at",
+                 (workspace_id,assignment_id,request_id,acknowledged_revision,acknowledged_revision_digest,acknowledged_language)
+             VALUES ($1,$2,$3,$4,$5,$6) RETURNING acknowledged_at",
         )
         .bind(&member.workspace_id)
         .bind(id)
         .bind(request_id)
         .bind(grant.effective_revision)
         .bind(&policy.revision_digest)
+        .bind(read_language)
         .fetch_one(&mut *connection)
         .await
         .map_err(errors::database_input)?;
@@ -785,7 +852,8 @@ pub async fn acknowledge_assignment(
             let updated: Option<(i64, i64)> = sqlx::query_as(
                 "UPDATE policy_distribution_recipients
                  SET acknowledged_at = $3,
-                     acknowledged_revision_digest = $4
+                     acknowledged_revision_digest = $4,
+                     acknowledged_language = $5
                  WHERE workspace_id = $1
                    AND assignment_id = $2
                    AND acknowledged_at IS NULL
@@ -796,6 +864,7 @@ pub async fn acknowledge_assignment(
             .bind(id)
             .bind(acknowledged_at)
             .bind(&policy.revision_digest)
+            .bind(read_language)
             .fetch_optional(&mut *connection)
             .await
             .map_err(errors::database_unavailable)?;
@@ -907,10 +976,11 @@ async fn published_text(
     revision: i32,
 ) -> Result<PublishedText, AppError> {
     sqlx::query_as(
-        "SELECT draft.title,draft.content,publication.published_at,publication.effective_from
+        concat!("SELECT draft.title,draft.content,publication.published_at,publication.effective_from,",
+         second_text_sql!("draft"), " AS second_text
          FROM program_policy_publications publication
          JOIN program_policy_revisions draft USING (workspace_id,policy_id,revision)
-         WHERE publication.workspace_id=$1 AND publication.policy_id=$2 AND publication.revision=$3",
+         WHERE publication.workspace_id=$1 AND publication.policy_id=$2 AND publication.revision=$3"),
     )
     .bind(&member.workspace_id)
     .bind(id)
@@ -939,6 +1009,7 @@ async fn pinned_text(
         grant.effective_revision,
         &policy.title,
         &policy.content,
+        policy.second_text.as_ref(),
     )?;
     if (grant.already_acknowledged || grant.effective_revision == grant.stored_revision)
         && digest != grant.stored_digest
@@ -950,6 +1021,7 @@ async fn pinned_text(
         revision: grant.effective_revision,
         title: policy.title,
         content: policy.content,
+        second_text: policy.second_text,
         published_at: policy.published_at,
         effective_from: policy.effective_from,
         due_on: grant.due_on,
@@ -958,18 +1030,38 @@ async fn pinned_text(
     })
 }
 
-/// Deterministic SHA-256 digest of a policy revision's identity, title, and body text.
+/// Deterministic SHA-256 digest of a policy revision's identity, title, and body text, and of its
+/// second text, the languages and the prevailing one when it has two.
 pub fn revision_digest(
     workspace: &str,
     id: i64,
     revision: i32,
     title: &str,
     content: &str,
+    second: Option<&SecondText>,
 ) -> Result<String, AppError> {
-    let bytes = serde_json::to_vec(&(workspace, id, revision, title, content))
-        .map_err(|_| AppError::internal(ErrorCode::PolicyRevisionUnavailable))?;
+    let (domain, bytes): (&[u8], _) = match second {
+        None => (
+            b"oc-policy-acknowledgement-v1\0",
+            serde_json::to_vec(&(workspace, id, revision, title, content)),
+        ),
+        Some(second) => (
+            b"oc-policy-acknowledgement-v2\0",
+            serde_json::to_vec(&(
+                (workspace, id, revision, title, content),
+                (
+                    &second.first_language,
+                    &second.language,
+                    &second.title,
+                    &second.content,
+                    &second.prevailing_language,
+                ),
+            )),
+        ),
+    };
+    let bytes = bytes.map_err(|_| AppError::internal(ErrorCode::PolicyRevisionUnavailable))?;
     let mut digest = Sha256::new();
-    digest.update(b"oc-policy-acknowledgement-v1\0");
+    digest.update(domain);
     digest.update(bytes);
     Ok(format!("sha256:{}", hex_lower(digest.finalize())))
 }
