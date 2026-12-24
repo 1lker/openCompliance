@@ -2284,5 +2284,22 @@
   "scopeSetFor_one": "Geltungsbereich für {{number}} Asset festgelegt.",
   "scopeSetFor_other": "Geltungsbereich für {{number}} Assets festgelegt.",
   "assetsDownloaded_one": "{{number}} Asset heruntergeladen.",
-  "assetsDownloaded_other": "{{number}} Assets heruntergeladen."
+  "assetsDownloaded_other": "{{number}} Assets heruntergeladen.",
+  "assetTests": {
+    "leaveOut": "Von Tests ausnehmen",
+    "title": "Tests",
+    "leftOut": "Von Tests ausgenommen",
+    "leftOutFact": "Ausgenommen",
+    "back": "Wieder in den Tests",
+    "testAgain": "Wieder testen",
+    "consequence": "Ab dem nächsten Lauf bewerten die Tests dieses Asset nicht mehr. Es gilt nie als bestanden: Die Tests führen es mit Ihrer Begründung und Ihrem Namen auf.",
+    "reason": "Begründung",
+    "placeholder": "Zum Beispiel: Das ist ein Testserver ohne echte Daten.",
+    "reasonMissing": "Geben Sie an, warum es ausgenommen wird.",
+    "saved": "{{name}} ist ab dem nächsten Lauf ausgenommen.",
+    "savedAgain": "{{name}} wird ab dem nächsten Lauf wieder getestet.",
+    "againTitle": "{{name}} wieder testen?",
+    "againBody": "Der nächste Lauf bewertet es wieder. Die Entscheidung bleibt im Verlauf.",
+    "alwaysTested": "Es kann gerade nicht ausgenommen werden, weil seine Quelle es nicht mehr aufführt."
+  }
 }

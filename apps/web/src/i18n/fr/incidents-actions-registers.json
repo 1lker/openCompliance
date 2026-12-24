@@ -2333,5 +2333,22 @@
   "scopeSetFor_other": "Périmètre défini pour {{number}} actifs.",
   "assetsDownloaded_one": "{{number}} actif téléchargé.",
   "assetsDownloaded_many": "{{number}} actifs téléchargés.",
-  "assetsDownloaded_other": "{{number}} actifs téléchargés."
+  "assetsDownloaded_other": "{{number}} actifs téléchargés.",
+  "assetTests": {
+    "leaveOut": "Exclure des tests",
+    "title": "Tests",
+    "leftOut": "Exclu des tests",
+    "leftOutFact": "Exclu",
+    "back": "De nouveau dans les tests",
+    "testAgain": "Tester à nouveau",
+    "consequence": "Dès la prochaine exécution, les tests ne l’évaluent plus. Il ne compte jamais comme réussi : les tests l’affichent avec votre motif et votre nom.",
+    "reason": "Motif",
+    "placeholder": "Par exemple, c’est un serveur d’essai sans données réelles.",
+    "reasonMissing": "Indiquez pourquoi il est exclu.",
+    "saved": "{{name}} est exclu dès la prochaine exécution.",
+    "savedAgain": "{{name}} est de nouveau testé dès la prochaine exécution.",
+    "againTitle": "Tester à nouveau {{name}} ?",
+    "againBody": "La prochaine exécution l’évalue de nouveau. La décision reste dans l’historique.",
+    "alwaysTested": "Il ne peut pas être exclu pour le moment, car sa source ne le liste plus."
+  }
 }

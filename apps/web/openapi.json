@@ -4217,6 +4217,98 @@
         "x-required-capability": "workspace_administration:workspace | program_management:workspace"
       }
     },
+    "/api/assets/{id}/tests": {
+      "put": {
+        "tags": [
+          "asset_inventory::routes"
+        ],
+        "operationId": "decideAssetTests",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The asset",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideAssetTests"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The asset. The tests follow the decision from their next run; what they leave out never counts as passed and is listed on each result with the reason and who decided. Repeating the decision in force changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The reason is missing or too long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management, approval or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such asset in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The asset can't be left out (`asset_always_tested`): its tests do not judge it on its own, or its source no longer lists it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace & approval:workspace"
+      }
+    },
     "/api/audit-engagements": {
       "get": {
         "tags": [
@@ -114575,6 +114667,7 @@
         "required": [
           "access",
           "asset",
+          "tests",
           "history"
         ],
         "properties": {
@@ -114589,6 +114682,17 @@
             "items": {
               "$ref": "#/components/schemas/AssetEvent"
             }
+          },
+          "tests": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AssetTests",
+                "description": "Whether the tests of its source judge it; null when it can't be left out of them."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -114619,7 +114723,7 @@
           },
           "event": {
             "type": "string",
-            "description": "appeared, renamed, changed, not_seen, removed, returned, recorded, owner_assigned,\nscope_assigned, classified, described, review_scheduled or retired."
+            "description": "appeared, renamed, changed, not_seen, removed, returned, recorded, owner_assigned,\nscope_assigned, classified, described, review_scheduled, left_out_of_tests, tested_again\nor retired."
           },
           "id": {
             "type": "string"
@@ -114682,6 +114786,27 @@
           "device",
           "system"
         ]
+      },
+      "AssetLeftOutOfTests": {
+        "type": "object",
+        "description": "Why a resource is left out of the tests, and who decided it.",
+        "required": [
+          "reason",
+          "decidedBy",
+          "decidedAt"
+        ],
+        "properties": {
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
       },
       "AssetList": {
         "type": "object",
@@ -114891,6 +115016,26 @@
           "source": {
             "type": "string",
             "description": "The installation, customer or account inside the provider; empty when it has none."
+          }
+        }
+      },
+      "AssetTests": {
+        "type": "object",
+        "description": "Whether the tests of the asset's source judge it.",
+        "required": [
+          "leftOut"
+        ],
+        "properties": {
+          "leftOut": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AssetLeftOutOfTests",
+                "description": "The decision that leaves it out; null while it is tested."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -124120,7 +124265,8 @@
         "required": [
           "ruleId",
           "peopleList",
-          "applicability"
+          "applicability",
+          "leftOut"
         ],
         "properties": {
           "applicability": {
@@ -124133,6 +124279,13 @@
                 "type": "null"
               }
             ]
+          },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutResource"
+            },
+            "description": "The resources a member had left out of the tests when the check ran, by name. None of them\ncounts as passed."
           },
           "peopleList": {
             "oneOf": [
@@ -136733,6 +136886,28 @@
         },
         "additionalProperties": false
       },
+      "DecideAssetTests": {
+        "type": "object",
+        "required": [
+          "tested"
+        ],
+        "properties": {
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it is left out. Needed unless `tested` is true.",
+            "maxLength": 2000,
+            "minLength": 1
+          },
+          "tested": {
+            "type": "boolean",
+            "description": "False leaves the asset out of the tests, true has it tested again."
+          }
+        },
+        "additionalProperties": false
+      },
       "DecideAuditRequestAnswer": {
         "type": "object",
         "required": [
@@ -146354,6 +146529,7 @@
           "extension_notice_outside_initial_month",
           "extension_notification_date_required",
           "extension_reason_required",
+          "asset_always_tested",
           "test_gave_answer",
           "test_can_answer",
           "false_positive_already_decided",
@@ -167893,6 +168069,44 @@
           "version": {
             "type": "string",
             "description": "The newest release, such as `0.1.6`."
+          }
+        }
+      },
+      "LeftOutResource": {
+        "type": "object",
+        "description": "A resource a run did not test, with the decision it followed.",
+        "required": [
+          "assetId",
+          "name",
+          "service",
+          "region",
+          "reason",
+          "decidedBy",
+          "decidedAt"
+        ],
+        "properties": {
+          "assetId": {
+            "type": "string"
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string",
+            "description": "The product it belongs to, such as RDS."
           }
         }
       },
@@ -220196,6 +220410,7 @@
         "required": [
           "entry",
           "applicability",
+          "leftOut",
           "runs",
           "controls",
           "intendedControls",
@@ -220241,6 +220456,13 @@
               "$ref": "#/components/schemas/TestIntendedControl"
             },
             "description": "Controls whose current revision names this rule, whether or not it has run."
+          },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutResource"
+            },
+            "description": "The resources the results of `entry` left out because a member decided so, by name. None of\nthem counts as passed."
           },
           "nextAfter": {
             "type": [

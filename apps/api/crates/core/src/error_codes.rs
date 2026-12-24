@@ -278,6 +278,7 @@ define_error_codes! {
     ExtensionNoticeOutsideInitialMonth => "extension_notice_outside_initial_month",
     ExtensionNotificationDateRequired => "extension_notification_date_required",
     ExtensionReasonRequired => "extension_reason_required",
+    AssetAlwaysTested => "asset_always_tested",
     TestGaveAnswer => "test_gave_answer",
     TestCanAnswer => "test_can_answer",
     FalsePositiveAlreadyDecided => "false_positive_already_decided",

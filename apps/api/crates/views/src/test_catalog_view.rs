@@ -24,7 +24,7 @@ use crate::{
         starter_controls::library::{Library, LibraryEntry},
     },
     github_tests::rules::ORGANIZATION_RULES,
-    people, test_applicability,
+    left_out_resources, people, test_applicability,
     test_catalog::{CatalogRule, DirectMappings, LibraryRule, RuleVersion, find},
     test_exceptions,
 };
@@ -632,6 +632,9 @@ pub struct RuleDetail {
     pub(crate) entry: CatalogEntry,
     /// What members decided about whether the test applies to the workspace.
     applicability: test_applicability::Applicability,
+    /// The resources the results of `entry` left out because a member decided so, by name. None of
+    /// them counts as passed.
+    left_out: Vec<left_out_resources::LeftOutResource>,
     runs: Vec<Run>,
     /// Pass as `after` to read older runs.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1905,12 +1908,20 @@ pub async fn rule(
     let mut applicability =
         test_applicability::of_rule(connection, viewer.workspace, catalog_rule.rule.id).await?;
     entry.not_applicable = applicability.not_applicable;
+    let shown: Vec<&str> = entry
+        .scopes
+        .iter()
+        .filter_map(|scope| scope.check_id.as_deref())
+        .collect();
+    let mut left_out = left_out_resources::of_checks(connection, viewer.workspace, &shown).await?;
     if viewer.reviewer.is_some() {
         people::as_seen_by(Role::Reviewer, &mut applicability.decisions);
+        people::as_seen_by(Role::Reviewer, &mut left_out);
     }
     Ok(RuleDetail {
         entry,
         applicability,
+        left_out,
         runs,
         next_after: next_after.flatten(),
         controls,

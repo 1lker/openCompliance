@@ -2722,6 +2722,8 @@
     "uncounted": "It keeps running, and its results do not count.",
     "loadError": "Could not load the decisions behind this check",
     "peopleList": "People list",
-    "listConfirmed": "Kept by hand and confirmed"
+    "listConfirmed": "Kept by hand and confirmed",
+    "leftOut": "Left out of this test",
+    "leftOutHint": "Someone decided that these are not tested. None of them counts as passed."
   }
 }

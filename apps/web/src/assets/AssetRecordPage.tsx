@@ -44,6 +44,7 @@ import { WrittenText } from "../ui/WrittenText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { AssetOutcome } from "./AssetOutcome";
+import { AssetTestsDialog, canLeaveOut, canTestAgain, TestsFact } from "./AssetTests";
 import { ClassificationField, ScopeEntryField, useAssetWrite } from "./AssetFields";
 import { assetKindText, AssetStateText } from "./AssetsPage";
 import { useAssetCacheSync, useAssetDetail } from "./queries";
@@ -72,7 +73,7 @@ import {
 import { TextLink } from "../ui/layout/TextLink";
 import { useMissingInput } from "../ui/forms/useMissingInput";
 
-type Task = "scope" | "classification" | "description" | "review" | "retire";
+type Task = "scope" | "classification" | "description" | "review" | "retire" | "leaveOut" | "testAgain";
 
 function Classification({ tags }: { tags: readonly string[] }) {
   const { t } = useTranslation("incidents-actions-registers");
@@ -193,7 +194,9 @@ function History({ asset, history }: { asset: Asset; history: readonly AssetEven
             <DateText key="at" value={event.at} withTime />,
           ]}
           changes={eventChanges(event)}
-        />
+        >
+          {event.event === "left_out_of_tests" && <WrittenText as="p">{String(field(event.after, "reason") ?? "")}</WrittenText>}
+        </TimelineEntry>
       ))}
     </Rows>
   );
@@ -280,7 +283,7 @@ function taskDraft(asset: Asset): TaskDraft {
 
 /** One fact changed in a `FormDialog` (DESIGN.md 1.8): the scope entry, the tags, the description or the review date. */
 function TaskDialog({ task, asset: current, access, onClose, onSaved, onStale, onAccessChange }: {
-  task: Exclude<Task, "retire">;
+  task: Exclude<Task, "retire" | "leaveOut" | "testAgain">;
   asset: Asset;
   access: WorkspaceAccess;
   onClose: () => void;
@@ -471,13 +474,16 @@ function AssetRecordPage({ access, assetId, search, onNavigateSearch, onAccessCh
 
   const retired = asset.state === "retired";
   const manual = isManual(asset);
+  const leftOut = detail.data?.tests?.leftOut;
   const saved = (next: AssetDetail, message?: string) => {
     sync(next);
     setTask(null);
     if (message) toast.done(message);
   };
 
-  const menu: MoreMenuProps["items"] = retired ? [] : [
+  const testAgain = detail.data && canTestAgain(access, detail.data)
+    ? [{ label: t("assetTests.testAgain"), onClick: () => setTask("testAgain") }] : [];
+  const menu: MoreMenuProps["items"] = retired ? testAgain : [
     // A repository's scope is the decision on the GitHub screen, so it is not changed here.
     ...(scopedOnGitHub(asset) ? [] : [{ label: t("changeScopeEntry"), onClick: () => setTask("scope") }]),
     { label: t("changeClassification"), onClick: () => setTask("classification") },
@@ -487,6 +493,8 @@ function AssetRecordPage({ access, assetId, search, onNavigateSearch, onAccessCh
         { label: t("changeReviewDate"), onClick: () => setTask("review") },
       ]
       : []),
+    ...(detail.data && canLeaveOut(access, detail.data) ? [{ label: t("assetTests.leaveOut"), onClick: () => setTask("leaveOut") }] : []),
+    ...testAgain,
     { type: "divider" as const },
     { label: t("retireAction"), variant: "destructive" as const, onClick: () => setTask("retire") },
   ];
@@ -523,6 +531,7 @@ function AssetRecordPage({ access, assetId, search, onNavigateSearch, onAccessCh
           value: <ScopeFact asset={asset} access={access} />,
         },
         { label: t("classification"), value: <Classification tags={asset.classification} /> },
+        ...(leftOut ? [{ label: t("assetTests.title"), value: <TestsFact leftOut={leftOut} /> }] : []),
         manual
           ? { label: t("nextReview"), value: asset.reviewDueOn ? <DateText value={asset.reviewDueOn} /> : <Text color="secondary">{t("noDate")}</Text> }
           : { label: t("lastListed"), value: <DateText value={asset.lastSeenAt} /> },
@@ -558,6 +567,11 @@ function AssetRecordPage({ access, assetId, search, onNavigateSearch, onAccessCh
   let overlay: ReactNode = null;
   if (task === "retire") {
     overlay = <RetireDialog asset={asset} access={access} onClose={() => setTask(null)} onSaved={saved} onStale={detail.retry} onAccessChange={onAccessChange} />;
+  } else if (task === "leaveOut" || task === "testAgain") {
+    overlay = (
+      <AssetTestsDialog asset={asset} access={access} testsAgain={task === "testAgain"} onClose={() => setTask(null)} onSaved={saved}
+        onStale={detail.retry} onAccessChange={onAccessChange} />
+    );
   } else if (task) {
     overlay = (
       <TaskDialog key={task} task={task} asset={asset} access={access} onClose={() => setTask(null)} onSaved={saved} onStale={detail.retry}
@@ -577,7 +591,7 @@ function AssetRecordPage({ access, assetId, search, onNavigateSearch, onAccessCh
       tabPanel={{ id: panelId(route.tab), labelledBy: tabId(route.tab) }}
       facts={facts}
       plainFacts
-      leadFacts={[t("owner"), t("scopeEntry")]}
+      leadFacts={[t("owner"), t("scopeEntry"), ...(leftOut ? [t("assetTests.title")] : [])]}
       notice={notice}
       isBusy={detail.isFetching}
       overlays={overlay}

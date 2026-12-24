@@ -89,17 +89,18 @@ export function ScopeEntryField({ access, value, onChange, isDisabled, isRequire
 }
 
 /** What a write does, for the words its failure shows. */
-export type AssetWriteKind = "record" | "update" | "retire";
+export type AssetWriteKind = "record" | "update" | "retire" | "tests";
 
 /** The words a failed asset write shows in its form. */
 export function assetWriteMessage(error: unknown, kind: AssetWriteKind = "update"): string {
   if (error instanceof ApiError) {
-    if (error.status === 404 && kind === "retire") return translate("thisAssetNoLongerExists");
+    if (error.status === 404 && (kind === "retire" || kind === "tests")) return translate("thisAssetNoLongerExists");
     if (error.status === 404) return translate("theOwnerOrTheScopeEntryIs");
     if (error.status === 409 && error.code === "request_id_reused") return translate("thisRequestConflictsWithAnEarlierOne");
     if (error.status === 409 && error.code === "connector_scope_set_by_repository_selection") {
       return translate("itsScopeChangedOnTheGitHubScreen");
     }
+    if (error.status === 409 && error.code === "asset_always_tested") return translate("assetTests.alwaysTested");
     if (error.status === 409) return translate("thisAssetIsRetiredSoItCan");
     if (error.status === 400) return translate("checkTheFieldsAndTryAgain");
   }

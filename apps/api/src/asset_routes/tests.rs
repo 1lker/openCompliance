@@ -42,6 +42,10 @@ async fn put(app: &Router, path: &str, cookie: &str, mut body: Value) -> (Status
         let (_, read) = call(app, path, Some(cookie), None).await;
         body["expectedChangedAt"] = read["asset"]["changedAt"].clone();
     }
+    put_as(app, path, cookie, body).await
+}
+
+async fn put_as(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Value) {
     let response = app
         .clone()
         .oneshot(
@@ -373,6 +377,54 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(hidden, missing);
 
+    // Only an approver of the workspace leaves a resource out of the tests, with a reason. What its
+    // source lists again after it was gone is tested again.
+    let tests = format!("{ASSETS}/{id}/tests");
+    let leave = json!({"tested": false, "reason": "A trial bucket."});
+    let decide = |path: String, cookie: String, body: Value| {
+        let app = app.clone();
+        async move { put_as(&app, &path, &cookie, body).await }
+    };
+    let (status, _) = decide(tests.clone(), reviewer.clone(), leave.clone()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, hidden) = decide(tests.clone(), foreign.clone(), leave.clone()).await;
+    assert_eq!((status, &hidden), (StatusCode::NOT_FOUND, &missing));
+    let repository = decide(
+        format!("{ASSETS}/{api}/tests"),
+        operator.clone(),
+        leave.clone(),
+    );
+    assert_eq!(repository.await.0, StatusCode::CONFLICT);
+    let gone = decide(tests.clone(), operator.clone(), leave.clone()).await;
+    assert_eq!(gone.0, StatusCode::CONFLICT, "{}", gone.1);
+    let listed_on = |days: u64, listing: &'static [&'static str]| {
+        let (pool, workspace, bucket) = (pool.clone(), workspace.clone(), bucket.clone());
+        async move {
+            let rows: Vec<Observed> = listing.iter().map(|_| bucket.clone()).collect();
+            let mut connection = pool.acquire().await.unwrap();
+            let at = now + Days::new(days);
+            asset_inventory::reconcile(&mut connection, &workspace, source, at, Some(&rows))
+                .await
+                .unwrap();
+        }
+    };
+    listed_on(41, &["example-archive"]).await;
+    let (status, _) = decide(tests.clone(), operator.clone(), json!({"tested": false})).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, left_out) = decide(tests.clone(), operator.clone(), leave.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{left_out}");
+    let decision = &left_out["tests"]["leftOut"];
+    assert_eq!(decision["reason"], "A trial bucket.");
+    assert_eq!(decision["decidedBy"]["id"], "priya");
+    let (_, tested) = decide(tests.clone(), operator.clone(), json!({"tested": true})).await;
+    assert_eq!(tested["tests"]["leftOut"], Value::Null);
+    assert!(tested["history"].to_string().contains("tested_again"));
+    decide(tests.clone(), operator.clone(), leave).await;
+    listed_on(42, &[]).await;
+    listed_on(43, &["example-archive"]).await;
+    let (_, returned) = call(&app, &format!("{ASSETS}/{id}"), Some(&operator), None).await;
+    assert_eq!(returned["tests"]["leftOut"], Value::Null);
+
     // The filters and the file read one workspace, and find a system by its cloud account and type.
     let place = "?account=210987654321&region=eu-central-1&type=storage";
     let (_, stored) = call(&app, &format!("{ASSETS}{place}"), Some(&operator), None).await;
@@ -403,7 +455,7 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
     let (status, _) = call(&app, &owners, Some(&operator), Some(partly)).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let (_, untouched) = call(&app, &format!("{ASSETS}/{id}"), Some(&operator), None).await;
-    assert_eq!(untouched, detail);
+    assert_eq!(untouched, returned);
     let owned = batch("ownerMemberId", "omar", "owners", &[&api, &web, id]);
     let (status, first) = call(&app, &owners, Some(&operator), Some(owned.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{first}");
@@ -432,11 +484,19 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
     let (_, decided) = call(&app, &format!("{ASSETS}/{id}"), Some(&operator), None).await;
     assert_eq!(decided["asset"]["owner"]["id"], "omar");
     assert_eq!(decided["asset"]["scopeEntry"]["id"], scope_id);
-    let events = decided["history"].as_array().unwrap();
-    assert_eq!(events.len(), 5);
-    // The runs above are dated days ahead, so their two events stand before today's decisions.
-    assert_eq!(events[2]["event"], "scope_assigned");
-    assert_eq!(events[3]["event"], "owner_assigned");
+    let events = |detail: &Value| {
+        let history = detail["history"].as_array().unwrap().iter();
+        let mut events: Vec<String> = history.map(|entry| entry["event"].to_string()).collect();
+        events.sort();
+        events
+    };
+    let mut expected = events(&returned);
+    expected.extend([
+        json!("owner_assigned").to_string(),
+        json!("scope_assigned").to_string(),
+    ]);
+    expected.sort();
+    assert_eq!(events(&decided), expected);
 
     // An imported file adds the systems that are missing, names what is wrong with a row by its
     // line, and leaves what is recorded, retired or listed by a connector as it is.

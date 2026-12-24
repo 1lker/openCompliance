@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- One AWS database, file system or storage bucket, such as a trial server, can be left out of the tests with a reason.
+  A member who manages the program and may approve does it on the asset's record. From the next run the AWS tests no
+  longer judge it, and it never counts as passed: every test and check lists what it left out, with the reason, the
+  person and the day, and an auditor reads the same ([Tests](docs/tests.md#leave-one-resource-out)). Upgrade applies
+  migration `0661_resources_left_out_of_tests`.
 - Administrators can add or change a member's email under Members. Replacing an address signs the member out and ends the
   links sent to the old one. Both addresses are told by email, in the member's language, and neither email names the other.
 - The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,

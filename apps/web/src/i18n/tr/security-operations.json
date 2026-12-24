@@ -2722,6 +2722,8 @@
     "uncounted": "Çalışmaya devam ediyor, sonuçları sayılmıyor.",
     "loadError": "Bu kontrolün dayandığı kararlar yüklenemedi",
     "peopleList": "Kişi listesi",
-    "listConfirmed": "Elle tutuluyor ve onaylandı"
+    "listConfirmed": "Elle tutuluyor ve onaylandı",
+    "leftOut": "Bu testin dışında bırakılanlar",
+    "leftOutHint": "Birisi bunların test edilmemesine karar verdi. Hiçbiri geçti sayılmaz."
   }
 }

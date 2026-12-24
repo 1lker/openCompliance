@@ -2333,5 +2333,22 @@
   "scopeSetFor_other": "Ambito impostato per {{number}} risorse.",
   "assetsDownloaded_one": "{{number}} risorsa scaricata.",
   "assetsDownloaded_many": "{{number}} risorse scaricate.",
-  "assetsDownloaded_other": "{{number}} risorse scaricate."
+  "assetsDownloaded_other": "{{number}} risorse scaricate.",
+  "assetTests": {
+    "leaveOut": "Escludi dai test",
+    "title": "Test",
+    "leftOut": "Escluso dai test",
+    "leftOutFact": "Escluso",
+    "back": "Di nuovo nei test",
+    "testAgain": "Testa di nuovo",
+    "consequence": "Dalla prossima esecuzione i test non lo valutano più. Non conta mai come superato: i test lo elencano con il motivo e il nome di chi ha deciso.",
+    "reason": "Motivo",
+    "placeholder": "Ad esempio, è un server di prova senza dati reali.",
+    "reasonMissing": "Indica perché viene escluso.",
+    "saved": "{{name}} è escluso dalla prossima esecuzione.",
+    "savedAgain": "{{name}} viene testato di nuovo dalla prossima esecuzione.",
+    "againTitle": "Testare di nuovo {{name}}?",
+    "againBody": "La prossima esecuzione lo valuta di nuovo. La decisione resta nella cronologia.",
+    "alwaysTested": "Al momento non può essere escluso, perché la sua fonte non lo elenca più."
+  }
 }

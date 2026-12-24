@@ -196,6 +196,8 @@
     "api_token_status_read": "Status gelezen met een API-token",
     "asset_recorded": "Bedrijfsmiddel vastgelegd",
     "asset_retired": "Bedrijfsmiddel buiten gebruik gesteld",
+    "asset_left_out_of_tests": "Bedrijfsmiddel uitgesloten van tests",
+    "asset_tested_again": "Bedrijfsmiddel weer in de tests",
     "asset_updated": "Bedrijfsmiddel bijgewerkt",
     "auditStatementRead": "Vastgezette verklaring bekeken",
     "audit_access_extended": "Toegang van auditteam verlengd",

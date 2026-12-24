@@ -196,6 +196,8 @@
     "api_token_status_read": "APIトークンで状態を取得",
     "asset_recorded": "資産を記録",
     "asset_retired": "資産を廃止",
+    "asset_left_out_of_tests": "資産をテストから除外",
+    "asset_tested_again": "資産をテストの対象に戻しました",
     "asset_updated": "資産を更新",
     "auditStatementRead": "固定済みの適用宣言書を表示",
     "audit_access_extended": "監査チームのアクセス期間を延長",

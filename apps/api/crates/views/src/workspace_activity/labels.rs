@@ -836,6 +836,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("asset_recorded", "Asset recorded"),
     ("asset_updated", "Asset updated"),
     ("asset_retired", "Asset retired"),
+    ("asset_left_out_of_tests", "Asset left out of the tests"),
+    ("asset_tested_again", "Asset tested again"),
     ("ad_hoc_task_recorded", "Task recorded"),
     ("ad_hoc_task_created", "Task created"),
     ("ad_hoc_task_updated", "Task updated"),

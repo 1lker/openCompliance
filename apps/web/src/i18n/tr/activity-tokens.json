@@ -196,6 +196,8 @@
     "api_token_status_read": "Durum API anahtarıyla okundu",
     "asset_recorded": "Varlık kaydedildi",
     "asset_retired": "Varlık kullanımdan kaldırıldı",
+    "asset_left_out_of_tests": "Varlık testlerin dışında bırakıldı",
+    "asset_tested_again": "Varlık yeniden testlere alındı",
     "asset_updated": "Varlık güncellendi",
     "auditStatementRead": "Sabitlenen beyan görüntülendi",
     "audit_access_extended": "Denetim ekibinin erişim süresi uzatıldı",

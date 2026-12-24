@@ -5,8 +5,9 @@ use open_compliance_core::api_tokens::Scope;
 use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::{DirectMembers, Members, Public, Token};
 use open_compliance_core::route_guard::{
-    self, ADMINISTER, ADMINISTER_OR_MANAGE_PROGRAM, ANY_MEMBER, ApiRoutes, MANAGE_PROGRAM,
-    MANAGE_SIGN_IN, OWN_CONTROLS, READ_TESTS, SET_TEST_SETTINGS, automation, record_writes,
+    self, ADMINISTER, ADMINISTER_OR_MANAGE_PROGRAM, ANY_MEMBER, APPROVE_AND_MANAGE_PROGRAM,
+    ApiRoutes, MANAGE_PROGRAM, MANAGE_SIGN_IN, OWN_CONTROLS, READ_TESTS, SET_TEST_SETTINGS,
+    automation, record_writes,
 };
 
 use crate::{
@@ -168,6 +169,11 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/assets/{id}/retire",
             route_guard::post(Members(ADMINISTER_OR_MANAGE_PROGRAM), asset_routes::retire),
+        )
+        .route(
+            "/assets/{id}/tests",
+            route_guard::put(Members(APPROVE_AND_MANAGE_PROGRAM), asset_routes::tests::decide)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
         .route(
             "/workspace/setup-checklist",

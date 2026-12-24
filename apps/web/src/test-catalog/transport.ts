@@ -4,6 +4,7 @@ import type { components } from "../generated/schema";
 import { sameMemberScope } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
 import { isRecord } from "../shared/decoders";
+import { isLeftOutResource } from "./applicability";
 import { decodeSettings, type TestSetting } from "./settings";
 
 export type TestCatalog = components["schemas"]["TestCatalog"];
@@ -64,7 +65,8 @@ export async function readRule(access: WorkspaceAccess, ruleId: string, after: s
   const payload = await read(`${catalogPath}/${encodeURIComponent(ruleId)}${query}`, access, signal);
   if (!isRecord(payload.entry) || !Array.isArray(payload.runs) || !Array.isArray(payload.controls)
     || !Array.isArray(payload.intendedControls) || !Array.isArray(payload.starterControls)
-    || !Array.isArray(payload.detachedControls)) throw new ApiError(500);
+    || !Array.isArray(payload.detachedControls)
+    || !Array.isArray(payload.leftOut) || !payload.leftOut.every(isLeftOutResource)) throw new ApiError(500);
   let settings: TestSetting[];
   try {
     settings = decodeSettings(payload.settings);

@@ -2284,5 +2284,22 @@
   "scopeSetFor_one": "Scope set for {{number}} asset.",
   "scopeSetFor_other": "Scope set for {{number}} assets.",
   "assetsDownloaded_one": "{{number}} asset downloaded.",
-  "assetsDownloaded_other": "{{number}} assets downloaded."
+  "assetsDownloaded_other": "{{number}} assets downloaded.",
+  "assetTests": {
+    "leaveOut": "Leave out of tests",
+    "title": "Tests",
+    "leftOut": "Left out of tests",
+    "leftOutFact": "Left out",
+    "back": "Back in the tests",
+    "testAgain": "Test again",
+    "consequence": "From the next run, the tests no longer judge it. It never counts as passed: the tests list it with your reason and your name.",
+    "reason": "Reason",
+    "placeholder": "For example, this is a trial server without real data.",
+    "reasonMissing": "Say why it is left out.",
+    "saved": "{{name}} is left out from the next run.",
+    "savedAgain": "{{name}} is tested again from the next run.",
+    "againTitle": "Test {{name}} again?",
+    "againBody": "The next run judges it again. The decision stays in the history.",
+    "alwaysTested": "It can't be left out now, because its source no longer lists it."
+  }
 }
