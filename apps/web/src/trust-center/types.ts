@@ -22,6 +22,8 @@ export type TrustCenterLink = components["schemas"]["TrustCenterLink"];
 export type FrameworkStatus = components["schemas"]["FrameworkStatus"];
 export type FrameworkSetting = components["schemas"]["FrameworkSetting"];
 export type TrustCenterAccessRequest = components["schemas"]["TrustCenterAccessRequest"];
+/** What the API answers in place of an exempt address that was erased with its requester. */
+export const ERASED_DETAIL = "—";
 /** Who a request is from: their name, or their organisation once their details were erased. */
 export const requesterLabel = (request: TrustCenterAccessRequest) => request.requesterName ?? request.organisation;
 export type AccessRequestStatus = components["schemas"]["AccessRequestStatus"];

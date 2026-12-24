@@ -12,7 +12,7 @@ import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { TrustStatus } from "../TrustStatus";
 import { WrittenText } from "../../ui/WrittenText";
 import { ndaRecordPath } from "../transport";
-import { requesterLabel, type TrustCenterAccessRequest } from "../types";
+import { ERASED_DETAIL, requesterLabel, type TrustCenterAccessRequest } from "../types";
 import { EmptyState as OcEmptyState } from "../../ui/states";
 
 /** A waiting request whose documents were all withdrawn: the server refuses its approval, and a new publication does not bring it back. */
@@ -43,7 +43,9 @@ function RequestDetails({ request }: { request: TrustCenterAccessRequest }) {
           )}
           {request.ndaExemptMatch && (
             <InlineFact>
-              <Trans t={t} i18nKey="requests.exempt" components={{ value: <bdi>{request.ndaExemptMatch}</bdi> }} />
+              {request.ndaExemptMatch === ERASED_DETAIL
+                ? t("requests.exemptErased")
+                : <Trans t={t} i18nKey="requests.exempt" components={{ value: <bdi>{request.ndaExemptMatch}</bdi> }} />}
             </InlineFact>
           )}
           {request.ndaVersion !== null && (
@@ -58,9 +60,9 @@ function RequestDetails({ request }: { request: TrustCenterAccessRequest }) {
               <Link
                 href={ndaRecordPath(request.id)}
                 download
-                aria-label={t("requests.download", { name: requesterLabel(request) })}
+                aria-label={t(request.requesterErasedAt ? "requests.downloadRecord" : "requests.download", { name: requesterLabel(request) })}
               >
-                {t("requests.signed")}
+                {t(request.requesterErasedAt ? "requests.record" : "requests.signed")}
               </Link>
             </InlineFact>
           )}
