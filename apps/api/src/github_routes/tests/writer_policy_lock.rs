@@ -2998,7 +2998,7 @@ async fn blocked_by(pool: &sqlx::PgPool, holder: i32) -> bool {
     .unwrap()
 }
 
-fn template_writers() -> [Writer; 287] {
+fn template_writers() -> [Writer; 3] {
     [
         Writer {
             name: "create a message template",
