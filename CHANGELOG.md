@@ -123,6 +123,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   sub-clauses**, so today's readiness can drop after the update. Evidence, tests and applicability choices stay on the
   controls, and an audit whose period has ended keeps its 100 requirements and its figure, as do earlier days in Trends.
   Upgrade applies migration `0641_iso_27001_sub_clauses`.
+- With the keyboard, Tab stays inside a side panel that lies over the page instead of moving to buttons hidden behind it,
+  and clearing filters or a selection keeps your place in the list instead of losing the focus.
 
 ## 0.3.0 (2026-12-24)
 
