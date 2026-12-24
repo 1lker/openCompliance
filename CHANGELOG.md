@@ -209,6 +209,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - An access review keeps the decisions that a later one replaced, each with its reason, who made it and when. They show
   on the account and in the exported evidence, whose CSV has a new column `earlier_decisions`. Decisions replaced
   before this update were not kept.
+- Changing one item of a shared list keeps what a colleague added or removed meanwhile: the people and linked records of
+  task sync, the sites that may embed the app, the areas in the menu, the repositories a connector reads, and a test's
+  list settings. API clients can send what they read (`expectedUpdatedAt`, `expectedOrigins`, `expectedHidden`,
+  `expectedResources`, `expectedNames`) and then get `409 revision_changed`.
 
 ## 0.3.0 (2026-12-24)
 

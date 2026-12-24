@@ -7,16 +7,21 @@ import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import { sessionScopeKey } from "../shared/access";
 import { ApiError } from "../shared/apiError";
+import { applyListChanges, saveOverRead } from "../shared/savedChanges";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { SettingRow } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 
-async function frameOrigins(access: WorkspaceAccess, signal: AbortSignal, origins?: string[]): Promise<string[]> {
+async function frameOrigins(
+  access: WorkspaceAccess,
+  signal: AbortSignal,
+  change?: { origins: string[]; expectedOrigins: string[] },
+): Promise<string[]> {
   const data = await requestControlPayload("/api/workspace/frame-origins", access, {
     signal,
-    ...(origins && { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ origins }) }),
+    ...(change && { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change) }),
   });
   if (!Array.isArray(data.origins) || !data.origins.every((item) => typeof item === "string")) {
     throw new Error("Invalid frame origins");
@@ -31,8 +36,18 @@ export function FrameOrigins({ access }: { access: WorkspaceAccess }) {
   const queryKey = ["frame-origins", ...sessionScopeKey(access)];
   const query = useQuery({ queryKey, queryFn: ({ signal }) => frameOrigins(access, signal) });
   const [draft, setDraft] = useState<string>();
+  /** The sites the dialog opened on. */
+  const [opened, setOpened] = useState<string[]>([]);
   const save = useMutation({
-    mutationFn: (origins: string[]) => frameOrigins(access, withRequestTimeout(), origins),
+    // Only the sites this person added or removed change: a site someone else added meanwhile stays.
+    mutationFn: (origins: string[]) => saveOverRead({
+      opened,
+      save: (read) => frameOrigins(access, withRequestTimeout(), {
+        origins: applyListChanges(opened, origins, read), expectedOrigins: read,
+      }),
+      reload: () => frameOrigins(access, withRequestTimeout()),
+      changesForm: () => false,
+    }),
     onSuccess: (origins) => {
       client.setQueryData(queryKey, origins);
       setDraft(undefined);
@@ -40,13 +55,13 @@ export function FrameOrigins({ access }: { access: WorkspaceAccess }) {
     },
   });
   const invalid = save.error instanceof ApiError && save.error.status === 400;
-  const initial = query.data?.join("\n") ?? "";
+  const initial = opened.join("\n");
   return <>
     <SettingRow label={t("frames.title")}
       description={query.isError ? t("frames.failed") : query.data?.length ? t("frames.enabled") : t("frames.off")}
       value={query.isPending ? <InlineTextSkeleton label={t("frames.loading")} />
         : query.isError ? <Button variant="secondary" label={t("frames.retry")} onClick={() => void query.refetch()} />
-        : <Button variant="secondary" label={t("frames.edit")} onClick={() => { save.reset(); setDraft(initial); }} />} />
+        : <Button variant="secondary" label={t("frames.edit")} onClick={() => { save.reset(); setOpened(query.data); setDraft(query.data.join("\n")); }} />} />
     <FormDialog isOpen={draft !== undefined} title={t("frames.title")} cancelLabel={t("cancel")}
       submitLabel={t("frames.save")} isSubmitting={save.isPending} isDirty={draft !== initial}
       onClose={() => setDraft(undefined)} error={save.isError && !invalid ? t("frames.saveFailed") : undefined}

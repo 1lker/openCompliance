@@ -2,7 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
-import { isRecord } from "../shared/decoders";
+import { isRecord, isTimestamp } from "../shared/decoders";
 
 export const TASK_SYNC_PROVIDERS = ["linear", "asana", "slack"] as const;
 export type TaskSyncProvider = (typeof TASK_SYNC_PROVIDERS)[number];
@@ -25,8 +25,10 @@ export type TaskSyncTracker = {
   users: TaskSyncMappedUser[];
   links: TaskSyncLink[];
   readable: boolean;
+  /** When it was last saved in the app; absent when the server's file sets it. */
+  updatedAt?: string;
 };
-export type TaskSyncSlack = { team: string; users: TaskSyncMappedUser[]; readable: boolean };
+export type TaskSyncSlack = { team: string; users: TaskSyncMappedUser[]; readable: boolean; updatedAt?: string };
 
 export type TaskSyncSettings = {
   /** `file`: the server's JSON file sets task sync and the app shows it read-only. */
@@ -74,13 +76,17 @@ function isOptionalText(value: unknown): value is string | undefined {
   return value === undefined || typeof value === "string";
 }
 
+function isOptionalTimestamp(value: unknown): value is string | undefined {
+  return value === undefined || isTimestamp(value);
+}
+
 function decodeTracker(value: unknown): TaskSyncTracker | undefined {
   if (value === undefined) return undefined;
   if (
     !isRecord(value) || !isOptionalText(value.openState) || !isOptionalText(value.doneState)
     || !Array.isArray(value.users) || !value.users.every(isUser)
     || !Array.isArray(value.links) || !value.links.every(isLink)
-    || typeof value.readable !== "boolean"
+    || typeof value.readable !== "boolean" || !isOptionalTimestamp(value.updatedAt)
   ) {
     throw new Error("Invalid task sync tracker");
   }
@@ -90,6 +96,7 @@ function decodeTracker(value: unknown): TaskSyncTracker | undefined {
     users: value.users,
     links: value.links,
     readable: value.readable,
+    ...(value.updatedAt === undefined ? {} : { updatedAt: value.updatedAt }),
   };
 }
 
@@ -98,10 +105,16 @@ function decodeSlack(value: unknown): TaskSyncSlack | undefined {
   if (
     !isRecord(value) || typeof value.team !== "string"
     || !Array.isArray(value.users) || !value.users.every(isUser) || typeof value.readable !== "boolean"
+    || !isOptionalTimestamp(value.updatedAt)
   ) {
     throw new Error("Invalid task sync Slack settings");
   }
-  return { team: value.team, users: value.users, readable: value.readable };
+  return {
+    team: value.team,
+    users: value.users,
+    readable: value.readable,
+    ...(value.updatedAt === undefined ? {} : { updatedAt: value.updatedAt }),
+  };
 }
 
 export function decodeTaskSyncSettings(payload: unknown): TaskSyncSettings {
@@ -134,15 +147,25 @@ export const taskSyncKeys = {
 export function taskSyncSettingsQuery(access: WorkspaceAccess) {
   return queryOptions({
     queryKey: taskSyncKeys.settings(access),
-    queryFn: async ({ signal }) => decodeTaskSyncSettings(await requestControlPayload(SETTINGS_PATH, access, { signal })),
+    queryFn: ({ signal }) => readTaskSyncSettings(access, signal),
   });
 }
 
-export async function saveTaskSync(access: WorkspaceAccess, provider: TaskSyncProvider, save: TaskSyncSave): Promise<TaskSyncSettings> {
+export async function readTaskSyncSettings(access: WorkspaceAccess, signal: AbortSignal): Promise<TaskSyncSettings> {
+  return decodeTaskSyncSettings(await requestControlPayload(SETTINGS_PATH, access, { signal }));
+}
+
+/** Refused with `revision_changed` when someone saved the provider since `read`. */
+export async function saveTaskSync(
+  access: WorkspaceAccess,
+  provider: TaskSyncProvider,
+  save: TaskSyncSave,
+  read: TaskSyncSettings,
+): Promise<TaskSyncSettings> {
   return decodeTaskSyncSettings(await requestControlPayload(`${SETTINGS_PATH}/${provider}`, access, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(save),
+    body: JSON.stringify({ ...save, expectedUpdatedAt: read[provider]?.updatedAt ?? null }),
   }));
 }
 
@@ -167,4 +190,35 @@ export function savedOf(settings: TaskSyncSettings, provider: TaskSyncProvider):
     users: tracker.users.map(plainUser),
     links: tracker.links.map(({ kind, id, remote }) => ({ kind, id, remote })),
   };
+}
+
+/** The people with one more; the same pair is not added twice when a save that went through is sent again. */
+export function withUser(users: readonly TaskSyncUser[], user: TaskSyncUser): TaskSyncUser[] {
+  return [...users.filter((item) => item.remote !== user.remote || item.memberId !== user.memberId), user];
+}
+
+/** The linked records with one more, never the same link twice. */
+export function withLink(links: NonNullable<TaskSyncSave["links"]>, link: NonNullable<TaskSyncSave["links"]>[number]) {
+  return [...links.filter((item) => item.remote !== link.remote || item.kind !== link.kind || item.id !== link.id), link];
+}
+
+/** The settings an administrator types in the connection form; people and links are changed one at a time. */
+const CONNECTION_FIELDS = ["openState", "doneState", "team"] as const;
+
+/** What the connection form opened on, and what was typed in it. */
+export type ConnectionEdit = { opened: TaskSyncSave | undefined; typed: Partial<TaskSyncSave> };
+
+/** What was typed, over what is saved now: a field the person left as it was takes the saved value. */
+export function connectionOver({ opened, typed }: ConnectionEdit, saved: TaskSyncSave | undefined): Partial<TaskSyncSave> {
+  const next = { ...typed };
+  for (const field of CONNECTION_FIELDS) {
+    if (typed[field] !== undefined && typed[field] === opened?.[field]) next[field] = saved?.[field];
+  }
+  return next;
+}
+
+/** The first field that someone else changed and that the person changed too, to another value. */
+export function connectionConflict({ opened, typed }: ConnectionEdit, saved: TaskSyncSave | undefined) {
+  return CONNECTION_FIELDS.find((field) => typed[field] !== undefined && typed[field] !== opened?.[field]
+    && saved?.[field] !== opened?.[field] && saved?.[field] !== typed[field]);
 }

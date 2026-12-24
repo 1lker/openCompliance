@@ -6105,6 +6105,7 @@
     "setByTheServerFile": "Görev eşitlemeyi sunucudaki dosya belirliyor",
     "setByTheServerFileDetail": "OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE ayarının gösterdiği dosyada değiştirin ya da görev eşitlemeyi buradan yönetmek için o ayarı kaldırın.",
     "aValueIsMissingOrAlreadyUsed": "Bir değer eksik, çok uzun veya zaten kullanılıyor.",
+    "settingChanged": "Başka biri {{field}} alanını {{value}} olarak değiştirdi. Değişikliğiniz kaydedilmedi. Kendi değerinizi kullanmak için yeniden kaydedin.",
     "theChangeWasNotSaved": "Değişiklik kaydedilmedi. Tekrar deneyin.",
     "couldNotBeLoaded": "Görev eşitleme yüklenemedi",
     "enterTheSecretsAgain": "Sunucunun şifreleme anahtarı değişti. Bağlantıyı düzenleyip {{name}} anahtarlarını yeniden girin.",

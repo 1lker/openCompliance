@@ -463,7 +463,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
         {(activeTask) => (
           <ConnectorDrawer task={activeTask.kind} connector={activeTask.connector} busy={vm.busy} error={activeTask.error}
             onClose={() => setTask(undefined)}
-            onScope={(resources) => void save(() => vm.changeScope(activeTask.connector.provider, resources), t("connectors.scopeSaved"))}
+            onScope={(resources) => void save(() => vm.changeScope(activeTask.connector, resources), t("connectors.scopeSaved"))}
             onRotate={(reference) => void save(() => vm.rotate(activeTask.connector.provider, reference),
               t("connectors.secretReferenceRotatedTheNextRunUses"))} />
         )}

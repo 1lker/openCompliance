@@ -1876,6 +1876,81 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
 mod record_writes;
 mod scim;
 
+/// A list or connection saved over one that someone changed since it was read is refused, and what they saved stays.
+async fn newer_lists_stay(pool: &PgPool, app: &Router, w: &str, admin: &str, origin: &str) {
+    const ORIGINS: &str = "/api/workspace/frame-origins";
+    const AREAS: &str = "/api/workspace/areas";
+    const SLACK: &str = "/api/task-sync-settings/slack";
+    let read_at = "2026-01-05T09:00:00.123456Z";
+    sqlx::query(
+        "INSERT INTO task_sync_settings(workspace_id, provider, sealed_secret, team, users,
+                updated_by_member_id, updated_at)
+         VALUES ($1, 'slack', 'sealed', 'T1', '{}', 'admin', $2::timestamptz)",
+    )
+    .bind(w)
+    .bind(read_at)
+    .execute(pool)
+    .await
+    .unwrap();
+    let slack = |read: Value| json!({"team":"T2","users":[],"expectedUpdatedAt":read});
+    for (path, body, expected) in [
+        (
+            ORIGINS,
+            json!({"origins":["https://other.example.org"],"expectedOrigins":[]}),
+            StatusCode::CONFLICT,
+        ),
+        // A save that went through is repeated without a refusal.
+        (
+            ORIGINS,
+            json!({"origins":[origin],"expectedOrigins":[]}),
+            StatusCode::OK,
+        ),
+        (
+            AREAS,
+            json!({"hidden":["governance"],"expectedHidden":[]}),
+            StatusCode::OK,
+        ),
+        (
+            AREAS,
+            json!({"hidden":["privacy"],"expectedHidden":[]}),
+            StatusCode::CONFLICT,
+        ),
+        (SLACK, slack(Value::Null), StatusCode::CONFLICT),
+        (
+            SLACK,
+            slack(json!("2026-01-05T08:00:00Z")),
+            StatusCode::CONFLICT,
+        ),
+        // The time that was read passes this check; the seeded secret cannot be opened, so the save stops at the next.
+        (SLACK, slack(json!(read_at)), StatusCode::BAD_REQUEST),
+    ] {
+        let answer = send(
+            app,
+            Method::PUT,
+            path,
+            Credentials::Session(admin),
+            Some(body.clone()),
+        )
+        .await;
+        assert_eq!(answer.status, expected, "{path} {body}: {}", answer.body);
+        if expected == StatusCode::CONFLICT {
+            assert_eq!(answer.body["error"], "revision_changed", "{path} {body}");
+        }
+    }
+    let kept: (Vec<String>, Vec<String>, String) = sqlx::query_as(
+        "SELECT w.frame_origins, w.hidden_areas, s.team FROM workspaces w
+         JOIN task_sync_settings s ON s.workspace_id = w.id WHERE w.id = $1",
+    )
+    .bind(w)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        kept,
+        (vec![origin.into()], vec!["governance".into()], "T1".into())
+    );
+}
+
 async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
     const SETTINGS: &str = "/api/workspace/frame-origins";
     const ISSUE: &str = "/api/v1/embed-links";
@@ -1920,6 +1995,7 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
         .status,
         StatusCode::OK
     );
+    newer_lists_stay(pool, app, w, admin, origin).await;
     let expiry = register(app, admin).await.body["expiry"]["defaultExpiresOn"].clone();
     let created=send(app,Method::POST,TOKENS,Credentials::Session(admin),Some(json!({"serviceAccount":true,"requestId":"embed-token","name":"Portal","scopes":["embed_sign_in"],"expiresOn":expiry}))).await;
     assert_eq!(created.status, StatusCode::OK);

@@ -532,6 +532,10 @@ pub(crate) const HIDEABLE_AREAS: &[&str] =
 pub struct WorkspaceAreas {
     /// The areas to leave out of the navigation; an empty list shows every area.
     hidden: Vec<String>,
+    /// The hidden areas as they were read. If someone changed them since, nothing is saved and the answer is
+    /// `revision_changed`.
+    #[serde(default)]
+    expected_hidden: Option<Vec<String>>,
 }
 
 /// The hidden areas as stored: known names only, once each, in the navigation's order.
@@ -559,6 +563,7 @@ pub(crate) fn hidden_areas_value(hidden: &[String]) -> Result<Vec<String>, AppEr
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Only workspace administrators choose the areas, or the request origin or session binding is wrong", body = ApiError),
         (status = 404, description = "Unavailable in this mode", body = ApiError),
+        (status = 409, description = "The hidden areas changed since expectedHidden (revision_changed)", body = ApiError),
         (status = 500, description = "The areas could not be saved", body = ApiError)
     )
 )]
@@ -570,6 +575,19 @@ pub async fn set_areas(
     let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     let hidden = hidden_areas_value(&input.hidden)?;
+    if let Some(read) = input.expected_hidden {
+        let read = hidden_areas_value(&read)?;
+        // `guard_locking_workspace` holds the row, so the comparison stands until the commit.
+        let current: Vec<String> =
+            sqlx::query_scalar("SELECT hidden_areas FROM workspaces WHERE id = $1")
+                .bind(&member.workspace_id)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(errors::database_unavailable)?;
+        if current != hidden && current != read {
+            return Err(errors::conflict(ErrorCode::RevisionChanged));
+        }
+    }
     let changed = sqlx::query(
         "UPDATE workspaces SET hidden_areas = $2 WHERE id = $1 AND hidden_areas IS DISTINCT FROM $2",
     )

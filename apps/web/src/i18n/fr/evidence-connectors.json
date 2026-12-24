@@ -6226,6 +6226,7 @@
     "setByTheServerFile": "Le fichier du serveur définit la synchronisation des tâches",
     "setByTheServerFileDetail": "Modifiez-la dans le fichier désigné par OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE, ou retirez ce réglage pour la gérer ici.",
     "aValueIsMissingOrAlreadyUsed": "Une valeur est manquante, trop longue ou déjà utilisée.",
+    "settingChanged": "Une autre personne a remplacé {{field}} par {{value}}. Votre modification n'a pas été enregistrée. Enregistrez à nouveau pour utiliser la vôtre.",
     "theChangeWasNotSaved": "La modification n'a pas été enregistrée. Réessayez.",
     "couldNotBeLoaded": "La synchronisation des tâches n'a pas pu être chargée",
     "enterTheSecretsAgain": "Le secret de chiffrement du serveur a changé. Modifiez la connexion et saisissez à nouveau les secrets {{name}}.",
