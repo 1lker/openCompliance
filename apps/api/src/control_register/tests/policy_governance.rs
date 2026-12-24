@@ -636,6 +636,49 @@ async fn in_place_draft_edits_preserve_author_enforce_independence_and_keep_appe
         (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
     );
 
+    // Saving only the text in the second language counts as well: the draft Alice read before it is not sent for review.
+    let (status, second_saved) = call(
+        &app,
+        &revisions_path,
+        Some(&bob),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "bob",
+            "requestId": "rev2-bob-second-text",
+            "expectedRevision": 2,
+            "title": "Change control policy",
+            "content": "Rev 2 edited in place by Bob.",
+            "secondText": {
+                "firstLanguage": "en",
+                "language": "tr",
+                "title": "Değişiklik politikası",
+                "content": "Bob'un düzenlediği metin.",
+                "prevailingLanguage": "en"
+            },
+            "inPlace": true,
+            "expectedDraftEdits": 1
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{second_saved}");
+    assert_eq!(second_saved["revision"]["draftEdits"], 2);
+    let (status, refused) = call(
+        &app,
+        &format!("{revisions_path}/2/submit"),
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "alice-stale-submit-2",
+            "expectedDraftEdits": 1
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, refused),
+        (StatusCode::CONFLICT, json!({"error": "revision_changed"}))
+    );
+
     let (status, bob_single) = call(
         &app,
         &format!("{revisions_path}/2/review"),
@@ -644,7 +687,7 @@ async fn in_place_draft_edits_preserve_author_enforce_independence_and_keep_appe
             "workspaceId": workspace,
             "memberId": "bob",
             "requestId": "bob-single-op-2",
-            "expectedDraftEdits": 1,
+            "expectedDraftEdits": 2,
             "decision": "approved",
             "reason": "Single-operator approval after editing.",
             "singleOperator": true,

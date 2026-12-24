@@ -982,6 +982,7 @@ fn person(id: &str) -> PersonRef {
         id: id.into(),
         display_name: String::new(),
         active: Some(true),
+        can_open: None,
     }
 }
 

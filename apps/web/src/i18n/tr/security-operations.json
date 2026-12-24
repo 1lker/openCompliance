@@ -1153,7 +1153,6 @@
     "invalidDate": "Geçerli bir tespit tarihi girin (YYYY-AA-GG).",
     "invalidDueDate": "Hesaplanan son tarih 9999 yılını aşıyor. Çalışma alanı politikasındaki süreyi kısaltın veya daha erken bir tespit tarihi seçin.",
     "invalidDeadline": "Her önem derecesi için gün sayısını pozitif bir tam sayı olarak girin.",
-    "ownerMissing": "Sorumlu olarak bu çalışma alanının etkin üyelerinden birini seçin.",
     "scopeMissing": "Bu çalışma alanındaki mevcut Program kapsamı kayıtlarından birini seçin.",
     "scopeExcluded": "Şu anda kapsam dahilinde olan etkin bir Program kapsamı kaydı seçin.",
     "closedReopen": "Bu değişiklikten önce güvenlik açığını yeniden açın.",

@@ -227,7 +227,7 @@ function ActivityText({ label, value, supporting = false }: { label: string; val
 
 /** Who had linked the evidence that was unlinked, and when. */
 export function RemovedEvidenceLink({ event }: { event: ActivityEvent }) {
-  if (!event.removedEvidence) return null;
+  if (!event.removedEvidence?.linkedAt) return null;
   const { linkedAt, linkedBy } = event.removedEvidence;
   return (
     <Text type="supporting" color="secondary">

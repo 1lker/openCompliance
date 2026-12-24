@@ -44,6 +44,19 @@ export async function listDocumentPins(
   return { access, pins, nextBefore };
 }
 
+/** Every document attached to the control, newest first. */
+export async function listAllDocumentPins(access: WorkspaceAccess, controlId: string, signal: AbortSignal): Promise<DocumentPin[]> {
+  const all: DocumentPin[] = [];
+  let before: string | null = null;
+  do {
+    const page: DocumentPinPage = await listDocumentPins(access, controlId, before, signal);
+    if (page.nextBefore !== null && page.pins.length === 0) throw new Error("Invalid document pin page");
+    all.push(...page.pins);
+    before = page.nextBefore;
+  } while (before !== null);
+  return all;
+}
+
 export async function pinDocumentVersion(
   access: WorkspaceAccess,
   controlId: string,

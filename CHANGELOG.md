@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,
+  on the record and in the lists. Anyone on the team can still be chosen as owner. New vulnerabilities from Snyk,
+  Tenable and Qualys go to a member who can open them, and that member is told.
 - An incident counts the reports NIS2 and DORA ask for, next to the 72 hours for personal data breaches. A person says
   whether each law applies and when the team became aware; the incident then shows every deadline with its article, and
   the next report is in the owner's My work ([Incidents](docs/response.md#count-the-reports-nis2-and-dora-ask-for)).
@@ -23,6 +26,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Invitation, sign-in link, password reset and company registration emails come in the reader's language, in all nine
   languages of the app: the one they chose in Settings, or else the workspace's default. A company that registers
   gets its emails, and its new workspace, in the language it read the registration page in. Migration `0635`.
+- A policy can hold its text in two languages, approved together, with one of them named as the text that prevails.
+  People read and acknowledge it in their own language, and the acknowledgement, the roster and the audit package say
+  which text was read. When only one text changes, the approver sees that the other may be out of date. A policy with
+  one text, its fingerprint and its earlier acknowledgements do not change. Upgrade applies
+  migration `0651_policy_second_language`.
 - All 32 starter policy templates are also in Turkish. The template drawer has a **Policy language** field that opens on
   the language you read the app in when the templates have it.
 - Eight English templates have a new version with legal corrections: the three KVKK templates and those for incident
@@ -293,7 +301,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   removes evidence for good.
 - The main button of the sign-in pages can always be pressed: an empty field is named and takes the focus, and a field
   that a password manager filled counts as filled.
-- The HIPAA Security Rule shows the automated tests that support it: 206 tests for 18 of its 74 requirements, instead of
+- The HIPAA Security Rule shows the automated tests that support it: 203 tests for 18 of its 74 requirements, instead of
   one test for one. They cover leavers, background checks, access requests, training, anti-malware, password rules,
   incidents, backups and restores, access control, idle sessions, encryption, activity logs, sign-in and TLS. The other
   56 requirements stay manual, among them the risk analysis, business associate contracts and physical safeguards. A
@@ -346,6 +354,33 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Vendor agreements, services, subprocessors and stakeholders: when a colleague changed the same section while your form
   was open, a change to another entry no longer stops you, and the form names what you both changed in yours. An entry
   they removed stays in your form and can be saved again as a new one.
+- The answer to an audit request and **Mark vulnerability fixed** search all evidence documents and load older ones.
+  Until now they offered only the newest 30.
+- An AI assistant is shown about 35 everyday tools instead of all of them, so clients that limit the number of tools can
+  connect. It finds and runs the others itself, with the same permissions and Activity records
+  ([AI assistants](docs/api.md#ai-assistants-mcp-server)). If a saved assistant setup names a tool that is no longer
+  listed, add `?tools=all` to the server address.
+- PCI DSS shows the automated tests that support it: 143 tests for 37 of its 279 requirements, instead of none. They cover
+  network access, encrypted connections, anti-malware, code review, patches, access rights, multi-factor authentication,
+  audit logs and internal scans. The links rest on the summaries this project wrote, not on the standard's own text, so
+  check them against your copy. A test cannot tell which systems hold card data. In a workspace that uses PCI DSS and
+  counts only the tests its frameworks need, these tests now count, so failures that already exist can appear on Home,
+  in My work and as tasks of the tests' owners, and the readiness of every framework that shares their controls can go
+  up or down after the update. Workspaces without PCI DSS see no change in their figures. There is no migration.
+- CMMC 2.0 shows the automated tests that support it: 273 tests for 44 of its 149 requirements, instead of one test for
+  one. The links follow the text of NIST SP 800-171 Revision 2, which CMMC uses. Level 3 has no automated test, and no
+  test shows that cryptography is FIPS-validated. In a workspace that uses CMMC and counts only the tests its frameworks
+  need, these tests now count, so failures that already exist can appear on Home, in My work and as tasks of the tests'
+  owners, and the readiness of every framework that shares their controls can go up or down after the update. Workspaces
+  without CMMC see no change in their figures. There is no migration.
+- An approved policy counts as evidence without uploading it again. An evidence item that asks for a policy or for the
+  Statement of Applicability rests on the approved one, always in the version in force, and is missing again once it
+  is retired. A policy made from the template an item asks for is linked when it is published; for any other, press
+  **Use policy** on the item or choose **Link approved policy** in its menu. The link can be ended and stays in the
+  history. Migration `0652_evidence_item_records` links the published policies and approved statement you already have,
+  so some items turn from Missing to Current after the update. A control with recurring evidence still asks for the
+  record of each period.
+- A document already on a control can be linked to one of its evidence items without attaching it a second time.
 
 ## 0.3.1 (2026-12-24)
 
