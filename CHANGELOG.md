@@ -194,6 +194,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   changed, in `expected_updated_at`. The app already sent it.
 - Reload any page that was open before the update. Until then it cannot submit a change, submit a policy draft that was
   saved again after it was started, or reopen a closed incident; the attempt is refused and changes nothing.
+- A risk form that was open while a colleague pressed **Mark reviewed** no longer replaces the new review date without
+  a word: it shows the new date and keeps what you typed. API clients can send the date they read in
+  `expectedNextReviewOn` and then get `409 revision_changed`.
 
 ## 0.3.0 (2026-12-24)
 

@@ -75920,7 +75920,7 @@
             }
           },
           "409": {
-            "description": "Expected revision is stale or request ID belongs to a different reassessment",
+            "description": "Expected revision or review date is stale, or request ID belongs to a different reassessment",
             "content": {
               "application/json": {
                 "schema": {
@@ -120558,7 +120558,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/IncidentState",
-                "description": "The state the member read. An incident that moved to another state since is refused with `revision_changed`.\nRequired to reopen a closed incident."
+                "description": "The state the member read. An incident that moved to another state since is refused with `revision_changed`.\nRequired to reopen a closed incident.\nLeft out of the request's fingerprint when absent, so a request sent before this field existed can be repeated."
               },
               {
                 "type": "null"
@@ -201233,6 +201233,14 @@
               "type": "string"
             },
             "maxItems": 93
+          },
+          "expectedNextReviewOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The risk's `review.nextReviewOn` as it was read, null for none. A review recorded since can move the date without\na new revision; a reassessment that would then replace it is refused with `revision_changed`."
           },
           "expectedRevision": {
             "type": "integer",

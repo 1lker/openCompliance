@@ -43859,6 +43859,12 @@ export interface components {
         };
         ReviseProgramRisk: {
             annexACodes?: string[];
+            /**
+             * Format: date
+             * @description The risk's `review.nextReviewOn` as it was read, null for none. A review recorded since can move the date without
+             *     a new revision; a reassessment that would then replace it is refused with `revision_changed`.
+             */
+            expectedNextReviewOn?: string | null;
             /** Format: int32 */
             expectedRevision: number;
             impact?: components["schemas"]["RiskLevel"] | null;
@@ -112608,7 +112614,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Expected revision is stale or request ID belongs to a different reassessment */
+            /** @description Expected revision or review date is stale, or request ID belongs to a different reassessment */
             409: {
                 headers: {
                     [name: string]: unknown;
