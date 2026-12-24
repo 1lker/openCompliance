@@ -85,6 +85,10 @@ pub struct UpdateExportRestrictionsRequest {
     pub restricted_export_classes: Vec<RestrictedExportClass>,
     #[schema(min_length = 1, max_length = 2000)]
     pub reason: String,
+    /// The restrictions as the member read them. If someone changed them since, nothing is saved and the answer is
+    /// `revision_changed`.
+    #[serde(default)]
+    pub expected_export_classes: Option<Vec<RestrictedExportClass>>,
 }
 
 /// Response for `PUT /api/audit-engagements/{id}/export-restrictions`.
@@ -108,7 +112,7 @@ pub struct EngagementExportRestrictionsResponse {
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management capability or session binding required", body = ApiError),
         (status = 404, description = "Engagement unavailable in this scope", body = ApiError),
-        (status = 409, description = "Engagement is already completed or revoked", body = ApiError),
+        (status = 409, description = "Engagement is already completed or revoked, or its restrictions changed since expectedExportClasses (revision_changed)", body = ApiError),
         (status = 500, description = "Export restrictions could not be updated", body = ApiError)
     )
 )]
@@ -128,6 +132,16 @@ pub async fn update_export_restrictions(
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     if engagement.completed_at.is_some() || engagement.revoked_at.is_some() {
         return Err(conflict(ErrorCode::EngagementClosed));
+    }
+    let current = normalize(&engagement.restricted_export_classes_vec());
+    // A repeat of a save whose answer got lost finds its own restrictions, not a colleague's.
+    if current != restricted_export_classes
+        && input
+            .expected_export_classes
+            .as_deref()
+            .is_some_and(|read| normalize(read) != current)
+    {
+        return Err(conflict(ErrorCode::RevisionChanged));
     }
 
     sqlx::query(

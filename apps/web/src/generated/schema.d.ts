@@ -16450,6 +16450,8 @@ export interface components {
             decidedBy: components["schemas"]["PersonRef"] | null;
             decision: components["schemas"]["AccessDecision"] | null;
             displayName: string | null;
+            /** @description The decisions this one replaced, oldest first. */
+            earlierDecisions: components["schemas"]["EarlierAccessDecision"][];
             email?: string | null;
             /** Format: date-time */
             fetchedAt?: string | null;
@@ -26534,6 +26536,14 @@ export interface components {
              * @description Today in UTC by the server clock; a task cannot start with a due date before it.
              */
             today: string;
+        };
+        /** @description A decision on an account that a later one replaced. */
+        EarlierAccessDecision: {
+            /** Format: date-time */
+            decidedAt: string;
+            decidedBy: components["schemas"]["PersonRef"];
+            decision: components["schemas"]["AccessDecision"];
+            reason: string | null;
         };
         EarlierExceptionPage: {
             access: components["schemas"]["Member"];
@@ -41493,6 +41503,12 @@ export interface components {
         RecordAccessDecision: {
             accountId: string;
             decision: components["schemas"]["AccessDecision"];
+            /**
+             * Format: date-time
+             * @description The account's `decidedAt` as the member read it, null when nobody had decided it. If someone decided it since,
+             *     nothing is saved and the answer is `revision_changed`.
+             */
+            expectedDecidedAt?: string | null;
             memberId: string;
             reason?: string | null;
             workspaceId: string;
@@ -49777,6 +49793,12 @@ export interface components {
             workspaceId: string;
         };
         UpdateDsrIdentity: {
+            /**
+             * Format: date-time
+             * @description The request's `updatedAt` as the member read it. If someone changed the request since, nothing is saved and the
+             *     answer is `revision_changed`.
+             */
+            expectedUpdatedAt?: string | null;
             memberId: string;
             method?: string | null;
             status: components["schemas"]["DsrVerificationStatus"];
@@ -49798,6 +49820,12 @@ export interface components {
             assessmentDone?: boolean | null;
             deliveryDone?: boolean | null;
             executionDone?: boolean | null;
+            /**
+             * Format: date-time
+             * @description The request's `updatedAt` as the member read it. If someone changed the request since, nothing is saved and the
+             *     answer is `revision_changed`.
+             */
+            expectedUpdatedAt?: string | null;
             intakeDone?: boolean | null;
             memberId: string;
             systemUpdates?: components["schemas"]["DsrSystemExecutionUpdate"][];
@@ -49813,6 +49841,11 @@ export interface components {
         };
         /** @description Request body for `PUT /api/audit-engagements/{id}/export-restrictions`. */
         UpdateExportRestrictionsRequest: {
+            /**
+             * @description The restrictions as the member read them. If someone changed them since, nothing is saved and the answer is
+             *     `revision_changed`.
+             */
+            expectedExportClasses?: components["schemas"]["RestrictedExportClass"][] | null;
             memberId: string;
             reason: string;
             restrictedExportClasses: components["schemas"]["RestrictedExportClass"][];
@@ -49847,6 +49880,12 @@ export interface components {
         UpdateGovernanceCadence: {
             /** Format: int32 */
             effectivenessCheckDays?: number | null;
+            /**
+             * Format: date-time
+             * @description The cadences' `updatedAt` as the member read it, null when nobody had set any. If they changed since, nothing
+             *     is saved and the answer is `revision_changed`.
+             */
+            expectedUpdatedAt?: string | null;
             /** Format: int32 */
             internalAuditIntervalMonths?: number | null;
             /** Format: date */
@@ -52346,7 +52385,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The review is signed off (access_review_completed), or the account's removal is already recorded (access_review_removal_recorded) */
+            /** @description The review is signed off (access_review_completed), the account's removal is already recorded (access_review_removal_recorded), or somebody decided the account since expectedDecidedAt (revision_changed) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -56646,7 +56685,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Engagement is already completed or revoked */
+            /** @description Engagement is already completed or revoked, or its restrictions changed since expectedExportClasses (revision_changed) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -85781,7 +85820,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Request is already closed */
+            /** @description Request is already closed, or revision_changed when it changed since expectedUpdatedAt */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -86328,7 +86367,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Request already closed, or executionStatus cannot be changed manually for an affected system controlled by a linked remediation task (dsr_task_controls_system_status) */
+            /** @description Request already closed, or executionStatus cannot be changed manually for an affected system controlled by a linked remediation task (dsr_task_controls_system_status), or revision_changed when the request changed since expectedUpdatedAt */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -90940,6 +90979,15 @@ export interface operations {
             };
             /** @description Workspace unavailable */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The cadences changed since expectedUpdatedAt (revision_changed) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

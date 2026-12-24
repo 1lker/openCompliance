@@ -11,7 +11,10 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
-use super::{AccessDecision, AccessReview, AccessReviewDetail, bound_to_session, read_detail};
+use super::{
+    AccessDecision, AccessReview, AccessReviewDetail, EarlierAccessDecision, bound_to_session,
+    read_detail,
+};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
@@ -183,6 +186,28 @@ fn yes_or_no(value: bool) -> String {
     if value { "yes" } else { "no" }.to_owned()
 }
 
+fn decision_word(decision: AccessDecision) -> &'static str {
+    match decision {
+        AccessDecision::Keep => "keep",
+        AccessDecision::Change => "change",
+        AccessDecision::Revoke => "revoke",
+    }
+}
+
+/// A replaced decision in one cell: the decision, who took it, when, and the reason they gave.
+fn earlier_decision(earlier: &EarlierAccessDecision) -> String {
+    let reason = earlier
+        .reason
+        .as_ref()
+        .map_or_else(String::new, |reason| format!(": {reason}"));
+    format!(
+        "{} by {} at {}{reason}",
+        decision_word(earlier.decision),
+        earlier.decided_by.display_name,
+        earlier.decided_at.to_rfc3339()
+    )
+}
+
 /// The signed-off review as CSV: one line for each account, each naming the review it belongs to.
 fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
     let AccessReviewDetail {
@@ -230,6 +255,7 @@ fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
             "signer_took_part",
             "decided_by_signer",
             "uninvolved_managers_who_lost_the_role_during_the_review",
+            "earlier_decisions",
         ],
         CRLF,
     )
@@ -262,13 +288,7 @@ fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
                 }
                 .to_owned(),
                 instant(account.last_activity),
-                match account.decision {
-                    Some(AccessDecision::Keep) => "keep",
-                    Some(AccessDecision::Change) => "change",
-                    Some(AccessDecision::Revoke) => "revoke",
-                    None => "",
-                }
-                .to_owned(),
+                account.decision.map_or("", decision_word).to_owned(),
                 text(account.reason.as_deref()),
                 person(Some(reviewer)),
                 person(account.decided_by.as_ref()),
@@ -296,6 +316,12 @@ fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
                         == review.signed_off_by.as_ref().map(|signer| &signer.id),
                 ),
                 former_managers.clone(),
+                account
+                    .earlier_decisions
+                    .iter()
+                    .map(earlier_decision)
+                    .collect::<Vec<_>>()
+                    .join("; "),
             ],
             CRLF,
         )

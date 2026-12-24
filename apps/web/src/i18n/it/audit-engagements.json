@@ -186,6 +186,8 @@
   "noReviewersInThisWorkspaceYet": "Nessun revisore nell’area di lavoro",
   "restrictExportToRedactedCopies": "Limita l’esportazione alle copie oscurate",
   "optionalForTheChosenRecordTypesReviewersAndHandoff": "Facoltativo. Per i tipi di record scelti, i revisori e i pacchetti di audit ricevono solo copie oscurate.",
+  "yes": "Sì",
+  "no": "No",
   "uploadedDocuments": "Documenti caricati",
   "connectorCheckReceipts": "Ricevute delle verifiche dei connettori",
   "optionalReviewersSeeTheVersionsYouPickHereEven": "Facoltativo. I revisori vedono le versioni scelte qui anche in caso di modifiche successive.",
