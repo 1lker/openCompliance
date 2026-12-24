@@ -3,8 +3,10 @@ import { formatInlineCount } from "../i18n/workspaceAdmin";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { accountSignInQuery } from "../password-sign-in/transport";
 import { workspaceHref } from "../routes/paths";
 import { EMAIL_MAX, REGISTER_PAGE_SIZE, SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { useActionToast } from "../ui/feedback";
@@ -17,6 +19,7 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import AddMemberDialog, { type BulkInvitation } from "./AddMemberDialog";
 import BulkInviteResultsDialog, { type BulkInviteOutcome } from "./BulkInviteResultsDialog";
 import { invitationEmailFailureKey, sendInvitationEmail, useInvitationEmailAvailable } from "./invitationEmail";
+import ChangeEmailDialog from "./ChangeEmailDialog";
 import ChangePresetsDialog from "./ChangePresetsDialog";
 import ChangeRoleDialog from "./ChangeRoleDialog";
 import HandoverDrawer, { type HandoverInput, type HandoverPurpose, type HandoverWaiting } from "./HandoverDrawer";
@@ -64,6 +67,7 @@ type WorkToHandOver = { groups: OwnedWorkGroup[]; otherWork: OtherOwnedWork[] };
 type Task =
   | { kind: "role"; member: MemberRow & { role: MemberRole }; fromPeek?: boolean }
   | { kind: "presets"; member: MemberRow; fromPeek?: boolean }
+  | { kind: "email"; member: MemberRow; errorKey?: string; fromPeek?: boolean }
   | { kind: "deactivate"; member: MemberRow; otherWork: OtherOwnedWork[]; errorKey?: string; fromPeek?: boolean }
   | {
     kind: "handover";
@@ -130,6 +134,7 @@ export default function MembersView({
   const handover = useHandover(access);
   const [checking, setChecking] = useState(false);
   const toast = useActionToast();
+  const queryClient = useQueryClient();
   const [adding, setAdding] = useState(false);
   const [addErrorKey, setAddErrorKey] = useState("");
   const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(null);
@@ -275,6 +280,7 @@ export default function MembersView({
     if (action !== "code") toast.clearFailures();
     if (action === "role" && member.role) setTask({ kind: "role", member: { ...member, role: member.role }, fromPeek });
     else if (action === "presets") setTask({ kind: "presets", member, fromPeek });
+    else if (action === "email") setTask({ kind: "email", member, fromPeek });
     else if (action === "deactivate") void startDeactivation(member, fromPeek);
     else if (action === "code") void reissue(member, fromPeek);
   }
@@ -435,6 +441,19 @@ export default function MembersView({
     if (member.memberId === access.memberId) onAccessChange();
   }
 
+  async function changeEmail(member: MemberRow, email: string, fromPeek = false) {
+    const result = await vm.changeEmail(member.memberId, email);
+    if (isFailure(result)) {
+      if (memberChanged(result, () => closeTask({ kind: "heading" }))) return;
+      if (result.messageKey) setTask({ kind: "email", member, errorKey: result.messageKey, fromPeek });
+      return;
+    }
+    // Settings › Account and the shell's password notice read the member's own email.
+    if (member.memberId === access.memberId) void queryClient.invalidateQueries({ queryKey: accountSignInQuery(access).queryKey, exact: true });
+    toast.done(t("members.editEmail.saved", { name: memberInSentence(member) }));
+    closeTask(fromPeek ? { kind: "peek" } : { kind: "menu", memberId: member.memberId });
+  }
+
   async function deactivate(member: MemberRow, otherWork: OtherOwnedWork[], fromPeek = false) {
     const result = await vm.deactivate(member.memberId);
     if (isFailure(result)) {
@@ -590,6 +609,7 @@ export default function MembersView({
   ) : undefined;
   const roleTask = task?.kind === "role" ? task : null;
   const presetsTask = task?.kind === "presets" ? task : null;
+  const emailTask = task?.kind === "email" ? task : null;
   const deactivateTask = task?.kind === "deactivate" ? task : null;
   const handoverTask = task?.kind === "handover" ? task : null;
   const codeTask = task?.kind === "code" ? task : null;
@@ -644,6 +664,20 @@ export default function MembersView({
             error={roleError}
             onClose={() => closeTask(active.fromPeek ? { kind: "peek" } : { kind: "menu", memberId: active.member.memberId })}
             onSubmit={(presets) => void changePresets(active.member, presets, active.fromPeek)}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={emailTask}>
+        {(active) => (
+          <ChangeEmailDialog
+            access={access}
+            member={active.member}
+            isSelf={active.member.memberId === access.memberId}
+            method={directory.signInMethod}
+            busy={vm.busy}
+            error={active.errorKey ? t(active.errorKey) : ""}
+            onClose={() => closeTask(active.fromPeek ? { kind: "peek" } : { kind: "menu", memberId: active.member.memberId })}
+            onSubmit={(email) => void changeEmail(active.member, email, active.fromPeek)}
           />
         )}
       </OverlayPresence>

@@ -20,6 +20,7 @@ import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { policyLanguageName } from "./secondText";
 import {
   exportPolicyRevisionRoster,
   readPolicyRevisionRoster,
@@ -191,6 +192,7 @@ export default function PolicyRosterDrawer({
       return (
         <Text type="supporting" color="secondary">
           <Trans ns="policies-risks-checks" i18nKey="policies.acknowledgedAt" components={{ date: <DateText value={row.acknowledgedAt} withTime /> }} />
+          {row.acknowledgedLanguage && ` · ${t("policies.readInLanguage", { language: policyLanguageName(row.acknowledgedLanguage) })}`}
         </Text>
       );
     }

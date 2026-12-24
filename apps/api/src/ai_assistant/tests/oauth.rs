@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 use url::Url;
 
-use super::{control_with_missing_evidence, rpc, sign_in, turn};
+use super::{MCP, control_with_missing_evidence, rpc, sign_in, turn};
 use crate::{
     access::{self, Role},
     api_tokens::tests::{Answer, Credentials, app, database, send},
@@ -534,7 +534,14 @@ async fn connected(
 }
 
 async fn lists_tool(app: &Router, access_token: &str, name: &str) -> bool {
-    let listed = rpc(app, access_token, 1, "tools/list", json!({})).await;
+    let listed = send(
+        app,
+        Method::POST,
+        &format!("{MCP}?tools=all"),
+        Credentials::Token(access_token),
+        Some(json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}})),
+    )
+    .await;
     assert_eq!(listed.status, StatusCode::OK, "{}", listed.text);
     listed.body["result"]["tools"]
         .as_array()

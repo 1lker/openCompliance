@@ -5191,6 +5191,12 @@ async fn custom_roles_are_scoped_rechecked_on_assignment_and_logged() {
     for (path, id, extra, refusal) in [
         ("members/lead/access-code", "link", json!({}), more_rights),
         ("members/owner/access-code", "owner", json!({}), more_rights),
+        (
+            "members/owner/email",
+            "email",
+            json!({"contactEmail":"desk@example.test"}),
+            more_rights,
+        ),
         ("members/kay/role", "raise", as_admin.clone(), not_held),
         // Without presets the member would get every one.
         (

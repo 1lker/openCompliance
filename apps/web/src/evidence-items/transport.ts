@@ -22,9 +22,15 @@ export type EvidenceItemStatus = components["schemas"]["EvidenceItemStatus"];
 type AddInput = components["schemas"]["AddEvidenceItem"];
 type ReviseInput = components["schemas"]["ReviseEvidenceItem"];
 type LinkInput = components["schemas"]["LinkItemDocument"];
+type LinkRecordInput = components["schemas"]["LinkItemRecord"];
+type UnlinkRecordInput = components["schemas"]["UnlinkItemRecord"];
 type LinkCheckInput = components["schemas"]["LinkItemCheck"];
 export type ItemDocumentChoice = Pick<LinkInput, "documentId" | "version" | "evidenceOn">;
 export type ItemCheckChoice = Pick<LinkCheckInput, "checkId" | "evidenceRevisionDigest">;
+
+/** An approved policy, or the approved Statement of Applicability, linked to an item. */
+export type LinkedRecord = components["schemas"]["LinkedEvidenceRecord"];
+export type ItemRecordChoice = components["schemas"]["EvidenceRecordChoice"];
 
 export const ITEM_TYPE_LABELS: Record<EvidenceItemType, string> = {
   get document() { return evidenceText("evidence.document"); },
@@ -110,6 +116,25 @@ function isTestResult(value: unknown) {
     && isTimestamp(value.checkedAt));
 }
 
+/** A policy is named by its ID; the workspace has one statement, which needs none. */
+function isRecordName(value: Record<string, unknown>) {
+  return typeof value.title === "string" && (value.kind === "policy"
+    ? typeof value.policyId === "string" && recordId.test(value.policyId)
+    : value.kind === "statement" && value.policyId === null);
+}
+
+function isLinkedRecord(value: unknown): value is LinkedRecord {
+  return isRecord(value) && typeof value.linkId === "string" && recordId.test(value.linkId) && isRecordName(value)
+    && (value.inForce === null || (isRecord(value.inForce)
+      && typeof value.inForce.recordId === "string" && recordId.test(value.inForce.recordId)
+      && isPositiveSafeInteger(value.inForce.version) && isControlDate(value.inForce.evidenceOn)))
+    && isTimestamp(value.linkedAt) && (value.linkedBy === null || isPerson(value.linkedBy));
+}
+
+function isRecordChoice(value: unknown): value is ItemRecordChoice {
+  return isRecord(value) && isRecordName(value) && isPositiveSafeInteger(value.version) && isControlDate(value.evidenceOn);
+}
+
 export function isEvidenceItem(value: unknown): value is EvidenceItem {
   if (!isRecord(value)) return false;
   const item = value;
@@ -123,6 +148,7 @@ export function isEvidenceItem(value: unknown): value is EvidenceItem {
     && (item.dueOn === null || isControlDate(item.dueOn))
     && isLinkedDocument(item.latestDocument)
     && isNonNegativeSafeInteger(item.documentCount)
+    && Array.isArray(item.records) && item.records.every(isLinkedRecord)
     && isLinkedCheck(item.latestCheck)
     && isTestResult(item.testResult)
     && isNonNegativeSafeInteger(item.checkCount)
@@ -198,6 +224,32 @@ export async function linkEvidenceItemCheck(
 ) {
   const body: LinkCheckInput = { ...choice, requestId, workspaceId: access.workspaceId, memberId: access.memberId };
   const item = await write(`${itemsPath(controlId)}/${encodeURIComponent(itemId)}/checks`, access, body, signal);
+  if (item.id !== itemId) throw new ControlScopeError();
+  return item;
+}
+
+/** What the member can link to an item of the control: the policies in force and the approved statement. */
+export async function listItemRecordChoices(access: WorkspaceAccess, controlId: string, signal: AbortSignal) {
+  const { choices } = await requestControlPayload(`${itemsPath(controlId)}/record-choices`, access, { signal });
+  if (!Array.isArray(choices) || !choices.every(isRecordChoice)) throw new Error("Invalid evidence record choices");
+  return choices;
+}
+
+export async function linkEvidenceItemRecord(
+  access: WorkspaceAccess, controlId: string, itemId: string, { kind, policyId }: Pick<ItemRecordChoice, "kind" | "policyId">, requestId: string,
+) {
+  const body: LinkRecordInput = { kind, policyId, requestId, workspaceId: access.workspaceId, memberId: access.memberId };
+  const item = await write(`${itemsPath(controlId)}/${encodeURIComponent(itemId)}/records`, access, body);
+  if (item.id !== itemId) throw new ControlScopeError();
+  return item;
+}
+
+export async function unlinkEvidenceItemRecord(
+  access: WorkspaceAccess, controlId: string, itemId: string, linkId: string, requestId: string,
+) {
+  const body: UnlinkRecordInput = { requestId, workspaceId: access.workspaceId, memberId: access.memberId };
+  const path = `${itemsPath(controlId)}/${encodeURIComponent(itemId)}/records/${encodeURIComponent(linkId)}/unlink`;
+  const item = await write(path, access, body);
   if (item.id !== itemId) throw new ControlScopeError();
   return item;
 }

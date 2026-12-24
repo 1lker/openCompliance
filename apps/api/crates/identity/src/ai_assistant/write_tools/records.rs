@@ -627,7 +627,7 @@ pub(super) const TOOLS: &[WriteTool] = &[
     WriteTool {
         name: "update_corrective_action",
         title: "Update corrective action",
-        description: "Revise the full action and its status. Mark action_completed when work is done. Closure requires an effectiveness review in the app.",
+        description: "Revise the corrective action of a nonconformity and its status. Mark action_completed when work is done. Closure requires an effectiveness review in the app.",
         path: "/nonconformities/{action_id}/revisions",
         arguments: &[
             path("action_id"),

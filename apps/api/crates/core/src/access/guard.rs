@@ -124,6 +124,26 @@ pub async fn require_workspace_role(
     Ok(())
 }
 
+/// [`require_admitted_member`] for the new owner of a record, refused with a code of its own, so a
+/// form that also names other records can say that it is the owner. It tells no more than that: a
+/// person of another workspace, an unknown one and one without the permission read the same.
+pub async fn require_owner(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member_id: &str,
+    admits: &route_guard::Admits,
+) -> Result<(), AppError> {
+    require_admitted_member(connection, workspace, member_id, admits)
+        .await
+        .map_err(|error| {
+            if error.is_not_found() {
+                AppError::not_found_code(ErrorCode::OwnerNotFound)
+            } else {
+                error
+            }
+        })
+}
+
 /// Refuses as not found unless `member_id` is a member of `workspace` whom `admits` admits by
 /// their role and presets, and holds their row against a concurrent change until the
 /// transaction ends: for naming the owner or assignee of a record, who must be able to act on it.

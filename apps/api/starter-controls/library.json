@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 89,
+  "version": 90,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -2554,7 +2554,7 @@
         "kubernetes.privileged-pods@1",
         "google-cloud.iam-basic-roles-not-used@1",
         "slack.admins-2fa-or-sso@1",
-        "slack.owner-admin-count@1",
+        "slack.owner-admin-count@2",
         "aws-root-mfa@1",
         "aws-root-no-access-keys@1",
         "microsoft-entra-id-admin-mfa@1",

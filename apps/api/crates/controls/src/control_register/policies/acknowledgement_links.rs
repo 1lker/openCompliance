@@ -15,7 +15,12 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{ACKNOWLEDGEMENT_LINK_DAYS, acknowledgements::revision_digest, bind_session};
+use super::{
+    ACKNOWLEDGEMENT_LINK_DAYS,
+    acknowledgements::revision_digest,
+    bind_session,
+    second_text::{self, SecondText, second_text_sql},
+};
 use crate::control_register::{PAGE_SIZE, text};
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -240,6 +245,8 @@ struct Live {
     revision: i32,
     title: String,
     content: String,
+    #[sqlx(json(nullable))]
+    second_text: Option<SecondText>,
     email: Option<String>,
     due_on: NaiveDate,
     workspace_name: Option<String>,
@@ -253,6 +260,7 @@ impl Live {
             self.revision,
             &self.title,
             &self.content,
+            self.second_text.as_ref(),
         )
     }
 }
@@ -270,7 +278,8 @@ async fn live(db: &mut PgConnection, workspace: &str, id: i64) -> Result<Live, A
     .await
     .map_err(errors::database_unavailable)?;
     sqlx::query_as(
-        "SELECT r.round_id,r.policy_id,a.active_revision AS revision,d.title,d.content,p.email,r.due_on,org.display_name AS workspace_name
+        concat!("SELECT r.round_id,r.policy_id,a.active_revision AS revision,d.title,d.content,p.email,r.due_on,org.display_name AS workspace_name,",
+        second_text_sql!("d"), " AS second_text
         FROM policy_distribution_recipients r
         JOIN policy_distribution_active_rounds a USING (workspace_id,round_id,policy_id)
         JOIN program_policy_revisions d ON (d.workspace_id,d.policy_id,d.revision)=(r.workspace_id,r.policy_id,a.active_revision)
@@ -279,7 +288,7 @@ async fn live(db: &mut PgConnection, workspace: &str, id: i64) -> Result<Live, A
         JOIN workspace_lifecycle w ON w.workspace_id=r.workspace_id
         WHERE r.workspace_id=$1 AND r.id=$2 AND r.closed_state IS NULL AND r.acknowledged_at IS NULL
           AND p.active AND p.member_id IS NULL AND r.member_id IS NULL AND w.suspended_at IS NULL
-        FOR UPDATE OF r FOR SHARE OF p,w")
+        FOR UPDATE OF r FOR SHARE OF p,w"))
     .bind(workspace)
     .bind(id)
     .fetch_optional(db)
@@ -345,6 +354,10 @@ pub struct LinkProof {
 pub struct LinkAcceptance {
     proof: LinkProof,
     typed_name: String,
+    /// The language of the text that was read: required for a policy with two texts, and refused for
+    /// a policy with one.
+    #[serde(default)]
+    read_language: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -359,6 +372,9 @@ pub struct PublicPolicy {
     workspace_logo: Option<String>,
     title: String,
     content: String,
+    /// The same policy in a second language; absent for a policy with one text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    second_text: Option<SecondText>,
 }
 
 async fn resolve(
@@ -458,6 +474,7 @@ pub async fn read(
         workspace_logo,
         title: row.title,
         content: row.content,
+        second_text: row.second_text,
     }))
 }
 
@@ -469,7 +486,7 @@ pub struct PolicyLinkReceipt {
 
 #[utoipa::path(post,path="/api/public/policy-acknowledgements/accept",operation_id="acceptPolicyByLink",
     request_body=LinkAcceptance,responses((status=200,description="Time of the recorded acknowledgement",body=PolicyLinkReceipt),
-    (status=400,description="Invalid name",body=ApiError),(status=403,description="Origin refused",body=ApiError),
+    (status=400,description="Invalid name or language",body=ApiError),(status=403,description="Origin refused",body=ApiError),
     (status=404,description="Link unavailable",body=ApiError),(status=429,description="Too many requests",body=ApiError)))]
 pub async fn accept(
     State(state): State<AppState>,
@@ -488,10 +505,14 @@ pub async fn accept(
     let (workspace, id, row, digest) = resolve(&mut tx, input.proof).await?;
     let name = validation::person_name(&input.typed_name, limits::TITLE_MAX)
         .ok_or_else(errors::invalid)?;
+    let read_language = second_text::acknowledged_language(
+        row.second_text.as_ref(),
+        input.read_language.as_deref(),
+    )?;
     let at:DateTime<Utc>=sqlx::query_scalar("UPDATE policy_distribution_recipients SET
-        acknowledged_at=clock_timestamp(),acknowledged_revision_digest=$3,acknowledgement_method='by_link',typed_name=$4
+        acknowledged_at=clock_timestamp(),acknowledged_revision_digest=$3,acknowledgement_method='by_link',typed_name=$4,acknowledged_language=$5
         WHERE workspace_id=$1 AND id=$2 AND acknowledged_at IS NULL AND closed_state IS NULL RETURNING acknowledged_at")
-        .bind(&workspace).bind(id).bind(&digest).bind(&name)
+        .bind(&workspace).bind(id).bind(&digest).bind(&name).bind(read_language)
         .fetch_optional(&mut *tx).await.map_err(errors::database_unavailable)?.ok_or_else(errors::not_found)?;
     sqlx::query(
         "INSERT INTO policy_distribution_events

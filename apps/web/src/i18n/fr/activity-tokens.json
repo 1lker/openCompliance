@@ -470,6 +470,7 @@
     "management_review_created": "Revue de direction créée",
     "management_review_revised": "Revue de direction révisée",
     "member_added": "Membre ajouté",
+    "member_email_changed": "E-mail du membre modifié",
     "member_role_changed": "Rôle du membre modifié",
     "microsoft_defender_endpoint_collected": "Vérification Microsoft Defender for Endpoint exécutée",
     "microsoft_defender_endpoint_schedule_configured": "Planification Microsoft Defender for Endpoint mise à jour",
