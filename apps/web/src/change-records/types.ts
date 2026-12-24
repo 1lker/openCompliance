@@ -156,7 +156,6 @@ export interface ChangeListFilters {
   systemId?: string | null;
   source?: ChangeSource | null;
   sort?: ChangeSort;
-  after?: string | null;
   /** Page number (from 1) of every order but newest. */
   page?: number;
 }

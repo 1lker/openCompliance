@@ -976,11 +976,7 @@ async fn compliance_manager_reviewer_directory_reports_oidc_and_invites_with_sub
     use crate::{access::OidcSessionPolicy, capabilities::Preset};
 
     let url = std::env::var(DATABASE).unwrap();
-    ScratchDatabase::run(&url, "engagement_reviewers_oidc", |pool| async move {
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+    ScratchDatabase::run(ScratchDatabase::migrated(&url, &open_compliance_migrations::MIGRATOR), "engagement_reviewers_oidc", |pool| async move {
         let workspace = access::random_token().unwrap();
         let issuer = "https://issuer.example.invalid";
         let acr = "fixture";

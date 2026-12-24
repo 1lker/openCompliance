@@ -498,52 +498,53 @@ async fn permissions_cross_workspace_concurrency_disconnect_schedule_and_secret_
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn restored_install_pauses_datadog_runs_and_schedule_claims() {
     let base_url = std::env::var(DATABASE).unwrap();
-    ScratchDatabase::run(&base_url, "oc_dd_pause", |pool| async move {
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
-        let workspace = access::random_token().unwrap();
-        let fake = FakeDatadog::start().await;
-        fake.serve_passing();
-        let (_dir, api_key_file, app_key_file) = key_files();
-        let config = Config::fixture(&workspace, fake.origin.clone(), api_key_file, app_key_file);
-        let deployment = app(&pool, None).layer(Extension(config));
-        let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    ScratchDatabase::run(
+        ScratchDatabase::migrated(&base_url, &open_compliance_migrations::MIGRATOR),
+        "oc_dd_pause",
+        |pool| async move {
+            let workspace = access::random_token().unwrap();
+            let fake = FakeDatadog::start().await;
+            fake.serve_passing();
+            let (_dir, api_key_file, app_key_file) = key_files();
+            let config =
+                Config::fixture(&workspace, fake.origin.clone(), api_key_file, app_key_file);
+            let deployment = app(&pool, None).layer(Extension(config));
+            let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
 
-        sqlx::query(
-            "INSERT INTO datadog_check_schedules
+            sqlx::query(
+                "INSERT INTO datadog_check_schedules
                  (workspace_id, interval_hours, enabled, next_due_at, updated_by_member_id)
              VALUES ($1, 6, true, '2026-01-01T00:00:00Z', 'priya')",
-        )
-        .bind(&workspace)
-        .execute(&pool)
-        .await
-        .unwrap();
-
-        let backup_taken_at: DateTime<Utc> = "2026-12-06T18:30:00Z".parse().unwrap();
-        let mut tx = pool.begin().await.unwrap();
-        installation_identity::mark_restored(&mut tx, backup_taken_at, None)
+            )
+            .bind(&workspace)
+            .execute(&pool)
             .await
             .unwrap();
-        tx.commit().await.unwrap();
-        let reconciled = installation_identity::reconcile_on_startup(&pool, ROUTER_ORIGIN)
-            .await
-            .unwrap();
-        assert!(reconciled.collection_paused);
 
-        let (status, err) = post(
-            &deployment,
-            "/api/connectors/datadog/runs",
-            &operator,
-            json!({ "workspaceId": workspace, "memberId": "priya" }),
-        )
-        .await;
-        assert_eq!(status, StatusCode::CONFLICT, "{err}");
-        assert_eq!(err["error"], "collection_paused");
-        assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
-        assert_eq!(fake.validate_hits(), 0);
-    })
+            let backup_taken_at: DateTime<Utc> = "2026-12-06T18:30:00Z".parse().unwrap();
+            let mut tx = pool.begin().await.unwrap();
+            installation_identity::mark_restored(&mut tx, backup_taken_at, None)
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+            let reconciled = installation_identity::reconcile_on_startup(&pool, ROUTER_ORIGIN)
+                .await
+                .unwrap();
+            assert!(reconciled.collection_paused);
+
+            let (status, err) = post(
+                &deployment,
+                "/api/connectors/datadog/runs",
+                &operator,
+                json!({ "workspaceId": workspace, "memberId": "priya" }),
+            )
+            .await;
+            assert_eq!(status, StatusCode::CONFLICT, "{err}");
+            assert_eq!(err["error"], "collection_paused");
+            assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
+            assert_eq!(fake.validate_hits(), 0);
+        },
+    )
     .await;
 }
 

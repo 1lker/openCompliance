@@ -35,7 +35,7 @@ async function search(kind: Exclude<Relation, "controls">, access: WorkspaceAcce
       return { items: page.vendors.map(({ id, name }) => ({ id, title: name })), hasMore: Boolean(page.nextBefore) };
     }
     case "activities": {
-      const page = await listProcessingActivities(access, { q }, null, signal);
+      const page = await listProcessingActivities(access, { q }, 1, signal);
       return { items: page.activities.map(({ id, name }) => ({ id, title: name })), hasMore: Boolean(page.nextBefore) };
     }
   }

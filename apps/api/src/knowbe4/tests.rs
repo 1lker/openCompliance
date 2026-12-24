@@ -857,39 +857,39 @@ async fn permissions_cross_workspace_schedule_disconnect_lease_conflict_and_secr
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn paused_installation_refuses_manual_knowbe4_run_with_409_collection_paused() {
     let base_url = std::env::var(DATABASE).unwrap();
-    ScratchDatabase::run(&base_url, "oc_kb4_paused", |pool| async move {
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
-        let workspace = access::random_token().unwrap();
-        let fake = FakeKnowBe4::start().await;
-        fake.serve_all_completed(Utc::now());
-        let (_dir, key_path) = secret_file();
-        let config = Config::fixture(&workspace, fake.origin.clone(), key_path);
+    ScratchDatabase::run(
+        ScratchDatabase::migrated(&base_url, &open_compliance_migrations::MIGRATOR),
+        "oc_kb4_paused",
+        |pool| async move {
+            let workspace = access::random_token().unwrap();
+            let fake = FakeKnowBe4::start().await;
+            fake.serve_all_completed(Utc::now());
+            let (_dir, key_path) = secret_file();
+            let config = Config::fixture(&workspace, fake.origin.clone(), key_path);
 
-        let deployment = app(&pool, None).layer(Extension(config));
-        let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+            let deployment = app(&pool, None).layer(Extension(config));
+            let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
 
-        {
-            let mut tx = pool.begin().await.unwrap();
-            installation_identity::mark_restored(&mut tx, Utc::now(), Some(&"a".repeat(64)))
-                .await
-                .unwrap();
-            tx.commit().await.unwrap();
-        }
+            {
+                let mut tx = pool.begin().await.unwrap();
+                installation_identity::mark_restored(&mut tx, Utc::now(), Some(&"a".repeat(64)))
+                    .await
+                    .unwrap();
+                tx.commit().await.unwrap();
+            }
 
-        let (status, body) = post(
-            &deployment,
-            "/api/connectors/knowbe4/runs",
-            &operator,
-            json!({ "workspaceId": workspace, "memberId": "priya" }),
-        )
-        .await;
-        assert_eq!(status, StatusCode::CONFLICT, "{body}");
-        assert_eq!(body["error"], "collection_paused");
-        assert!(fake.uris().is_empty());
-    })
+            let (status, body) = post(
+                &deployment,
+                "/api/connectors/knowbe4/runs",
+                &operator,
+                json!({ "workspaceId": workspace, "memberId": "priya" }),
+            )
+            .await;
+            assert_eq!(status, StatusCode::CONFLICT, "{body}");
+            assert_eq!(body["error"], "collection_paused");
+            assert!(fake.uris().is_empty());
+        },
+    )
     .await;
 }
 

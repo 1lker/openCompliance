@@ -84629,8 +84629,10 @@ export interface operations {
     listDataSubjectRequests: {
         parameters: {
             query?: {
-                /** @description Use nextBefore from the preceding page */
+                /** @description Use nextBefore from the preceding page; cannot be combined with page */
                 before?: string;
+                /** @description 1-based page number; cannot be combined with before */
+                page?: string;
                 /** @description Filter by queue or closure timeliness state */
                 queueState?: components["schemas"]["DsrQueueState"];
                 /** @description Filter by GDPR right type */
@@ -92180,8 +92182,10 @@ export interface operations {
     listIncidentFollowUps: {
         parameters: {
             query?: {
-                /** @description Cursor from nextBefore on the preceding page */
+                /** @description Cursor from nextBefore on the preceding page; cannot be combined with page */
                 before?: string;
+                /** @description 1-based page number; cannot be combined with before */
+                page?: string;
                 /** @description Filter by owner member ID */
                 owner?: string;
                 /** @description Filter by status: open or completed */
@@ -92204,7 +92208,7 @@ export interface operations {
                     "application/json": components["schemas"]["IncidentFollowUpPage"];
                 };
             };
-            /** @description Invalid filter or cursor */
+            /** @description Invalid filter, cursor or page */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -102326,8 +102330,10 @@ export interface operations {
     listProcessingActivities: {
         parameters: {
             query?: {
-                /** @description Use nextBefore from the preceding page. */
+                /** @description Use nextBefore from the preceding page; cannot be combined with page. */
                 before?: string;
+                /** @description 1-based page number; cannot be combined with before. */
+                page?: string;
                 /** @description Case-insensitive search across name, purpose, and controller details. */
                 q?: string;
                 /** @description Filter by controller or processor role. */
@@ -102358,7 +102364,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProcessingActivityPage"];
                 };
             };
-            /** @description Invalid filter, search, or page cursor */
+            /** @description Invalid filter, search, page cursor, or page */
             400: {
                 headers: {
                     [name: string]: unknown;

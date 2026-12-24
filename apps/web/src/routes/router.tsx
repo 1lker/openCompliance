@@ -328,7 +328,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const incidentsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.incidents,
-    validateSearch: searchParams("q", "kind", "severity", "state", "mode", "sort", "group", "hide", "before", "page", "peek", "new", "followUp", "owner"),
+    validateSearch: searchParams("q", "kind", "severity", "state", "mode", "sort", "group", "hide", "page", "peek", "new", "followUp", "owner"),
     ...screenOptions("incidents", () => import("./screens/IncidentsScreen")),
   });
   const incidentDetailRoute = createRoute({
@@ -432,13 +432,13 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const changesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.changes,
-    validateSearch: searchParams("q", "from", "to", "state", "type", "category", "source", "sort", "group", "hide", "after", "page", "peek"),
+    validateSearch: searchParams("q", "from", "to", "state", "type", "category", "source", "sort", "group", "hide", "page", "peek"),
     ...screenOptions("changes", () => import("./screens/ChangeRecordsScreen")),
   });
   const changeDetailRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: `${viewPaths.changes}/$changeId`,
-    validateSearch: searchParams("tab", "q", "from", "to", "state", "type", "category", "source", "sort", "group", "hide", "after", "page"),
+    validateSearch: searchParams("tab", "q", "from", "to", "state", "type", "category", "source", "sort", "group", "hide", "page"),
     ...screenOptions("changes", () => import("./screens/ChangeRecordDetailScreen")),
   });
   const frameworksRoute = createRoute({
@@ -926,7 +926,6 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       "dpiaStatus",
       "missingLegalBasis",
       "missingRetention",
-      "before",
       "page",
       "peek",
       "new",
@@ -948,7 +947,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       "requestType",
       "verificationStatus",
       "outcome",
-      "before",
+      "page",
       "peek",
       "request",
       "tab",
@@ -970,7 +969,6 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       "foundFrom",
       "foundTo",
       "sort", "group", "hide",
-      "before",
       "page",
       "peek",
     ),

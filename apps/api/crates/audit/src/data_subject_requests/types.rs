@@ -860,6 +860,7 @@ pub struct DsrExportRow {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ListDsrQuery {
     pub before: Option<String>,
+    pub page: Option<String>,
     pub queue_state: Option<DsrQueueState>,
     pub request_type: Option<DsrRightType>,
     pub verification_status: Option<DsrVerificationStatus>,

@@ -565,55 +565,55 @@ async fn wrong_role_refused_403_and_other_workspace_isolated_404() {
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn restored_installation_pause_blocks_manual_and_scheduled_linear_runs() {
     let base_url = std::env::var(DATABASE).unwrap();
-    ScratchDatabase::run(&base_url, "oc_linear_pause", |pool| async move {
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
-        let workspace = access::random_token().unwrap();
-        let fake = FakeLinear::start().await;
-        fake.serve_approved(Utc::now());
-        let (_dir, token_path) = token_file();
-        let config = Config::fixture(&workspace, fake.origin.clone(), ORGANIZATION, token_path);
-        let deployment = app(&pool, None).layer(Extension(config));
-        let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    ScratchDatabase::run(
+        ScratchDatabase::migrated(&base_url, &open_compliance_migrations::MIGRATOR),
+        "oc_linear_pause",
+        |pool| async move {
+            let workspace = access::random_token().unwrap();
+            let fake = FakeLinear::start().await;
+            fake.serve_approved(Utc::now());
+            let (_dir, token_path) = token_file();
+            let config = Config::fixture(&workspace, fake.origin.clone(), ORGANIZATION, token_path);
+            let deployment = app(&pool, None).layer(Extension(config));
+            let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
 
-        sqlx::query(
-            "INSERT INTO linear_check_schedules
+            sqlx::query(
+                "INSERT INTO linear_check_schedules
                  (workspace_id, interval_hours, enabled, next_due_at, updated_by_member_id)
              VALUES ($1, 6, true, '2026-01-01T00:00:00Z', 'priya')",
-        )
-        .bind(&workspace)
-        .execute(&pool)
-        .await
-        .unwrap();
-
-        {
-            let mut tx = pool.begin().await.unwrap();
-            installation_identity::mark_restored(&mut tx, Utc::now(), None)
-                .await
-                .unwrap();
-            tx.commit().await.unwrap();
-        }
-        installation_identity::reconcile_on_startup(&pool, ROUTER_ORIGIN)
+            )
+            .bind(&workspace)
+            .execute(&pool)
             .await
             .unwrap();
 
-        // Scheduled claim returns None while paused.
-        assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
+            {
+                let mut tx = pool.begin().await.unwrap();
+                installation_identity::mark_restored(&mut tx, Utc::now(), None)
+                    .await
+                    .unwrap();
+                tx.commit().await.unwrap();
+            }
+            installation_identity::reconcile_on_startup(&pool, ROUTER_ORIGIN)
+                .await
+                .unwrap();
 
-        // Manual run refused by post_collecting guard with 409 collection_paused.
-        let (status, paused) = post(
-            &deployment,
-            "/api/connectors/linear/runs",
-            &operator,
-            json!({ "workspaceId": workspace, "memberId": "priya" }),
-        )
-        .await;
-        assert_eq!(status, StatusCode::CONFLICT, "{paused}");
-        assert_eq!(paused["error"], "collection_paused");
-        assert_eq!(fake.queries().len(), 0);
-    })
+            // Scheduled claim returns None while paused.
+            assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
+
+            // Manual run refused by post_collecting guard with 409 collection_paused.
+            let (status, paused) = post(
+                &deployment,
+                "/api/connectors/linear/runs",
+                &operator,
+                json!({ "workspaceId": workspace, "memberId": "priya" }),
+            )
+            .await;
+            assert_eq!(status, StatusCode::CONFLICT, "{paused}");
+            assert_eq!(paused["error"], "collection_paused");
+            assert_eq!(fake.queries().len(), 0);
+        },
+    )
     .await;
 }
 

@@ -398,10 +398,12 @@ pub struct ConnectRequest {
     /// Test-only loopback override; absent in production builds.
     #[cfg(any(test, feature = "test-support"))]
     #[serde(default)]
+    #[schema(ignore)]
     pub api_base_url: Option<String>,
     /// Test-only loopback override; absent in production builds.
     #[cfg(any(test, feature = "test-support"))]
     #[serde(default)]
+    #[schema(ignore)]
     pub token_endpoint_url: Option<String>,
     /// Optional operator confirmation that organisation auditing policy is turned `"off"`.
     #[serde(default)]

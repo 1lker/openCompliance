@@ -1606,15 +1606,11 @@ impl open_compliance_core::outbound_mail::OutboundMail for Outbox {
 async fn a_paused_copy_approves_nothing_by_domain() {
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
     open_compliance_core::scratch_database::ScratchDatabase::run_scratch_pool(
-        &url,
+        open_compliance_core::scratch_database::ScratchDatabase::migrated(&url, &open_compliance_migrations::MIGRATOR),
         "trust_paused",
         5,
         |scratch| async move {
             let pool = scratch.pool();
-            open_compliance_migrations::MIGRATOR
-                .run(pool)
-                .await
-                .unwrap();
             let mut fx = fixture_on(pool.clone()).await;
             let outbox = std::sync::Arc::new(Outbox::default());
             let mailer: open_compliance_core::outbound_mail::Mailer = outbox.clone();

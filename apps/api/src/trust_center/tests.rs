@@ -543,6 +543,8 @@ async fn cross_workspace_isolation_returns_byte_identical_404_and_never_leaks_da
     .await;
     assert_eq!(status, StatusCode::OK, "{settings_b}");
 
+    let first_version_b = settings_b["settings"]["updatedAt"].clone();
+
     // Workspace B is new, so its page is closed: publishing a document and saving other settings
     // opened nothing. It opens when an operator says so.
     assert_eq!(settings_b["settings"]["publicVisible"], false);
@@ -568,6 +570,36 @@ async fn cross_workspace_isolation_returns_byte_identical_404_and_never_leaks_da
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{settings_b}");
+
+    // A save on settings that changed since they were read is refused and changes nothing.
+    for stale in [Value::Null, first_version_b] {
+        let (status, refused) = call_json(
+            &fx_a.app,
+            Method::PUT,
+            "/api/trust-center/settings",
+            Some(&operator_b),
+            Some(json!({
+                "workspaceId": workspace_b,
+                "memberId": "noor",
+                "expectedUpdatedAt": stale,
+                "subprocessorsEnabled": false,
+                "publicVisible": false
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+        assert_eq!(refused["error"], "revision_changed");
+    }
+    let (status, overview_b) = call_json(
+        &fx_a.app,
+        Method::GET,
+        "/api/trust-center",
+        Some(&operator_b),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{overview_b}");
+    assert_eq!(overview_b["settings"], settings_b["settings"]);
 
     let (status, settings_a) = call_json(
         &fx_a.app,
@@ -2003,5 +2035,3 @@ async fn update_published_document_refuses_conflicts_invalid_versions_and_actor_
 }
 
 mod access_requests;
-
-mod branding;

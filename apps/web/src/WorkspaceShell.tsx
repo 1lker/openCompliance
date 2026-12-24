@@ -360,7 +360,7 @@ export default function WorkspaceShell({
       if (canReadDsrs) {
         let page: DataSubjectRequestPage | null = null;
         try {
-          page = await listDataSubjectRequests(EMPTY_DSR_FILTERS, null, signal);
+          page = await listDataSubjectRequests(EMPTY_DSR_FILTERS, 1, signal);
         } catch (error) {
           if (signal.aborted) throw error;
         }
@@ -373,7 +373,7 @@ export default function WorkspaceShell({
         }
       }
       if (canReadActivities) {
-        const page = await listProcessingActivities(access, { status: "all" }, null, signal);
+        const page = await listProcessingActivities(access, { status: "all" }, 1, signal);
         if (page.summary.totalActive > 0 || page.activities.length > 0) return true;
       }
       if (!dsrSucceeded) throw new Error("Could not check data subject request records");
