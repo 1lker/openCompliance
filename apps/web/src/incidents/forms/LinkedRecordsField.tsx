@@ -54,7 +54,6 @@ function LinkedRecordPicker({
   buttonLabel,
   hideLabel,
   noun,
-  kindLabel,
   recordHeader,
   description,
   searchDescription,
@@ -69,7 +68,6 @@ function LinkedRecordPicker({
   buttonLabel: string;
   hideLabel: string;
   noun: string;
-  kindLabel: string;
   recordHeader: string;
   description?: string;
   searchDescription: string;
@@ -159,9 +157,9 @@ function LinkedRecordPicker({
     () => loaded.map((item) => ({
       key: item.id,
       title: item.label,
-      kind: item.detail ?? kindLabel,
+      kind: item.detail ?? "",
     })),
-    [kindLabel, loaded],
+    [loaded],
   );
 
   const columns: PickerColumns = useMemo(
@@ -300,7 +298,6 @@ export function AffectedSystemsField({
       buttonLabel={t("chooseAffectedSystems")}
       hideLabel={t("hideAffectedSystems")}
       noun={t("scopeEntries")}
-      kindLabel={t("scopeEntry")}
       recordHeader={t("scopeEntry")}
       description={t("systemsEntitiesOrEnvironmentsFromProgramScope")}
       searchDescription={t("pressEnterToSearchScopeEntries")}
@@ -338,7 +335,7 @@ export function LinkedControlsField({
       items: page.controls.map((control) => ({
         id: control.id,
         label: control.title,
-        detail: control.externalCode ? t("controlCode", { externalCode: control.externalCode }) : t("controlLabel"),
+        detail: control.externalCode ? t("controlCode", { externalCode: control.externalCode }) : undefined,
       })),
       nextToken: page.hasMore ? String(pageNum + 1) : null,
     };
@@ -350,7 +347,6 @@ export function LinkedControlsField({
       buttonLabel={t("chooseControls")}
       hideLabel={t("hideControls")}
       noun={t("controlsNoun")}
-      kindLabel={t("controlLabel")}
       recordHeader={t("controlLabel")}
       searchDescription={t("pressEnterToSearchControls")}
       selected={selected}
@@ -397,7 +393,6 @@ export function LinkedRisksField({
       buttonLabel={t("chooseRisks")}
       hideLabel={t("hideRisks")}
       noun={t("risksNoun")}
-      kindLabel={t("riskLabel")}
       recordHeader={t("riskLabel")}
       searchDescription={t("pressEnterToSearchRisks")}
       selected={selected}
@@ -443,7 +438,6 @@ export function LinkedDocumentsField({
       buttonLabel={t("chooseEvidenceDocuments")}
       hideLabel={t("hideEvidenceDocuments")}
       noun={t("evidenceDocuments")}
-      kindLabel={t("evidenceDocument")}
       recordHeader={t("documentLabel")}
       searchDescription={t("pressEnterToSearchEvidenceDocuments")}
       selected={selected}

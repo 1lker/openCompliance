@@ -712,5 +712,35 @@
       "security_txt_lost": "security.txt niet meer voldaan",
       "security_page_gone": "Beveiligingspagina niet gevonden"
     }
+  },
+  "suggestions": {
+    "tab": "Voorgesteld",
+    "list": "Voorgestelde leveranciers",
+    "add": "Toevoegen",
+    "addName": "{{name}} toevoegen",
+    "dismiss": "Negeren",
+    "dismissName": "{{name}} negeren",
+    "restore": "Herstellen",
+    "restoreName": "{{name}} herstellen",
+    "connected": "Verbonden",
+    "signInApp": "Bij de apps van {{provider}}",
+    "sendsMail": "Verstuurt e-mail voor {{domain}}",
+    "dismissDone": "{{name}} genegeerd",
+    "restoreDone": "{{name}} hersteld",
+    "dismissFailed": "{{name}} kon niet worden genegeerd",
+    "restoreFailed": "{{name}} kon niet worden hersteld",
+    "dismissedCount": "{{number}} genegeerd",
+    "dismissedList": "Genegeerde leveranciers",
+    "loading": "Voorgestelde leveranciers laden",
+    "loadFailed": "Voorgestelde leveranciers konden niet worden geladen",
+    "empty": "Geen leveranciers om voor te stellen",
+    "emptyHint": "Voorstellen komen van verbonden diensten, diensten die e-mail voor uw domeinen versturen en de apps van uw identiteitsprovider.",
+    "allowGuide": "Zo staat u dit toe",
+    "unreadDomains": "De SPF-record van {{domains}} is nog niet gelezen. Diensten die hiervoor e-mail versturen, worden daarom niet voorgesteld.",
+    "appList": {
+      "not_granted": "{{provider}} kan op basis van de lijst met apps meer leveranciers voorstellen. Daarvoor is één extra leesmachtiging nodig, die nergens anders voor wordt gebruikt.",
+      "failed": "De apps in {{provider}} konden bij de laatste uitvoering niet worden gelezen. De volgende uitvoering probeert het opnieuw.",
+      "not_read_yet": "De volgende uitvoering van {{provider}} leest de lijst met apps."
+    }
   }
 }

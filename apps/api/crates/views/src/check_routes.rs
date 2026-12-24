@@ -32,6 +32,7 @@ use crate::{
         self, ApiRoutes, OWN_CONTROLS, READ_CHECKS_OR_APPROVE, READ_RETENTION,
         Requirement::{Members, MembersOrPublicDemo},
     },
+    test_catalog,
 };
 
 pub fn routes() -> ApiRoutes {
@@ -335,12 +336,26 @@ pub async fn check_detail(
         ),
         _ => None,
     };
+    // External reviewers judge a failure and do not repair it.
+    let repairs = member
+        .as_ref()
+        .is_none_or(|member| READ_CHECKS_OR_APPROVE.admits(member));
+    let how_to_fix = if check.is_failed() && out_of_scope.is_none() && repairs {
+        checks::read_rule_version(&mut tx, member.as_ref(), &id)
+            .await
+            .map_err(errors::database_unavailable)?
+            .and_then(|version| test_catalog::rule_of(&version))
+            .map(|entry| entry.how_to_fix)
+    } else {
+        None
+    };
     finish_checks_read(tx, member.as_ref(), Some(&id)).await?;
     Ok(Json(CheckDetail {
         check,
         access: member,
         retention_due_at,
         out_of_scope,
+        how_to_fix,
         blockers,
     }))
 }
@@ -358,6 +373,10 @@ pub struct CheckDetail {
     /// project, email domain or account is no longer read. Its result then counts nowhere.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub out_of_scope: Option<checks::OutOfScope>,
+    /// The test's instructions for a failure, as on the test's page. Present on a failed check that a
+    /// shipped test judged, for members of the workspace and not for external reviewers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub how_to_fix: Option<&'static str>,
     /// Active holders blocking deletion of this check's receipts; present only for members who
     /// may read record retention status.
     #[serde(skip_serializing_if = "Option::is_none")]

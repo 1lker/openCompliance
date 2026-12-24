@@ -4,8 +4,13 @@
 use chrono::Utc;
 use sqlx::{PgConnection, PgPool};
 
+use open_compliance_connectors::{
+    connector_inventory,
+    vendor_apps::{self, AppsRead},
+};
+
 use super::{
-    Config,
+    Config, apps,
     auth::{self, AuthError},
     collect::{self, PopulateStop, Read, Snapshot},
     m365, roster,
@@ -538,11 +543,13 @@ pub async fn execute(
     let decisions = roster::read(&mut connection, &config.workspace).await?;
     drop(connection);
     let lease = Lease { pool, claim };
+    let mut read_apps = AppsRead::Failed;
     let (results, sign_in) =
         match auth::token_raw(client, &config.tenant_id, &config.credentials).await {
-            Ok(token) => (
-                collect_all_rules_with_roster(
-                    &Graph::new(client.clone(), token),
+            Ok(token) => {
+                let graph = Graph::new(client.clone(), token);
+                let results = collect_all_rules_with_roster(
+                    &graph,
                     config,
                     &decisions,
                     &settings,
@@ -550,9 +557,12 @@ pub async fn execute(
                     &identity_protection_settings,
                     Some(lease),
                 )
-                .await?,
-                None,
-            ),
+                .await?;
+                // The lease was just renewed. No check reads the apps: the vendor register does.
+                graph.renew_deadline();
+                read_apps = apps::read(&graph, &config.tenant_id).await;
+                (results, None)
+            }
             Err(error) => {
                 use open_compliance_connectors::microsoft_graph::auth::AuthError as GraphAuthError;
                 let source_error = match error {
@@ -575,7 +585,18 @@ pub async fn execute(
                 )
             }
         };
-    record_run_all(pool, config, claim, &results, sign_in).await
+    let summary = record_run_all(pool, config, claim, &results, sign_in).await?;
+    if !summary.disconnected {
+        let mut write = pool.begin().await?;
+        // A disconnect since the results were stored has removed the apps: they stay removed.
+        if !connector_inventory::disconnected_held(&mut write, &config.workspace, Provider::Entra)
+            .await?
+        {
+            vendor_apps::record(&mut write, &config.workspace, Provider::Entra, &read_apps).await?;
+        }
+        write.commit().await?;
+    }
+    Ok(summary)
 }
 
 /// Stores the run's primary Administrator MFA check and evidence, finishes the run and records

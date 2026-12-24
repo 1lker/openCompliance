@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- An incident counts the reports NIS2 and DORA ask for, next to the 72 hours for personal data breaches. A person says
+  whether each law applies and when the team became aware; the incident then shows every deadline with its article, and
+  the next report is in the owner's My work ([Incidents](docs/response.md#count-the-reports-nis2-and-dora-ask-for)).
 - Every risk can have a date for its next review, not only an accepted one. A review that is due shows on the risk, in
   the register and, from 30 days before, in the My work of the risk's owner. **Mark reviewed** records who looked at
   the risk, when and what they noted, without a new revision, so an approved acceptance stays in force. While a risk
@@ -165,6 +168,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **Erase contact details** on a Trust Center access request removes the person's name, email, stated purpose, your
   team's note on a decline and the signed agreement from every request of their address. Open access ends first. The
   organisation, the documents, and which agreement was accepted and when stay. Migration `0643_erase_trust_center_requester` erases nothing.
+- Trends and its PDF take about a third less time for a period of a month in a workspace with a million test results,
+  and somewhat less for longer periods. The figures do not change.
 - In a workspace with a million test results, Tests opens about five times as fast for an auditor. What an auditor sees
   there does not change.
 - Evidence opens in about a second or less for an auditor or a task owner in a workspace with a million test
@@ -263,6 +268,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   revision behind it.
 - A document's panel names its current file once, on its version row. On phones the filters of a Prowler scan fold
   behind one button, and a vendor assessment opens with how much is answered.
+- The activity log and its export name the processing activity or governance record an event is about, and so do the
+  answers of a connected AI assistant.
+- The form that decides on a risk acceptance shows the proposal, and **Execute erasure** in Privacy is red, because it
+  removes evidence for good.
+- The main button of the sign-in pages can always be pressed: an empty field is named and takes the focus, and a field
+  that a password manager filled counts as filled.
 - The HIPAA Security Rule shows the automated tests that support it: 206 tests for 18 of its 74 requirements, instead of
   one test for one. They cover leavers, background checks, access requests, training, anti-malware, password rules,
   incidents, backups and restores, access control, idle sessions, encryption, activity logs, sign-in and TLS. The other
@@ -284,6 +295,29 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   already have.
 - An AI assistant now sees the release of the server it is connected to. The `oc` command says when a command or option
   is not valid, before it lists the commands.
+- A failed check says how to fix it, in its panel, on its page and first on its test's page. On the check, external
+  auditors do not get the instruction. API clients read it as `howToFix` on `GET /api/checks/{id}`.
+- **Confirm removals** in a leaver's panel confirms several systems with one day and one reference. Each system keeps
+  its own confirmation, and one that is refused is named.
+- A control's panel names its failed checks, a test's panel says its result once, and an AWS result in My work shows the
+  resource's name, with the full address on hover. Two resources with the same name also show their account.
+- Custom framework editor: when a colleague saves or publishes the same framework while you edit it, their entries and
+  yours are put together, and the form names what changed and what you both changed. If they discarded the draft, your
+  text stays and saving creates it again.
+- **Vendors** has a **Suggested** list for whoever adds vendors: services you connected, services your email domains let
+  send email, and, where you grant one optional read permission, the apps in Okta or Microsoft Entra ID. Each one is
+  added through the vendor form or dismissed, and a dismissed one is not suggested again. No permission is added to a
+  connection you have, and no list says who uses a service
+  ([Vendor suggestions](docs/vendor-register.md#vendor-suggestions)).
+- The three NIST frameworks show the automated tests that support them, instead of one test each: 345 tests for 23 of the
+  106 subcategories of NIST CSF 2.0, 341 tests for 50 of the 1,014 controls of SP 800-53 Rev. 5, and 290 tests for 31 of
+  the 97 requirements of SP 800-171 Rev. 3. The rest stay manual, among them policies, plans, risk assessments and
+  physical protection. A requirement often asks for more than a test reads, so a pass supports it and does not complete
+  it. In a workspace that uses one of these frameworks and counts only the tests its frameworks need, these tests now
+  count, so failures that already exist can appear on Home, in My work and as tasks of the tests' owners, and the
+  readiness of every framework that shares their controls can go up or down after the update. Trends draws earlier days
+  with them too. An audit whose period has ended keeps its figure. Results, evidence and controls do not change.
+  Workspaces without these frameworks see no change in their figures. There is no migration.
 - A Google Workspace connection survives a start with the wrong encryption secret, for example after a restore. The
   stored access is kept and works again once the right secret is back; before, the next scheduled run deleted it and
   Google had to be connected again.

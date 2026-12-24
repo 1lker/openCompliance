@@ -4,6 +4,7 @@
 //! on demand, over the operator-confirmed roster, and every run keeps a receipt that replays
 //! offline.
 
+mod apps;
 pub mod client;
 pub mod collect;
 pub mod log_streams;
@@ -22,7 +23,10 @@ use sqlx::{PgConnection, PgPool, types::Json};
 use url::Url;
 use utoipa::ToSchema;
 
-use open_compliance_connectors::saved_settings;
+use open_compliance_connectors::{
+    saved_settings,
+    vendor_apps::{self, AppsRead},
+};
 use open_compliance_core::net_guard::has_forbidden_server_ip;
 
 use self::{
@@ -292,6 +296,8 @@ pub struct Collected {
     started_at: DateTime<Utc>,
     pub receipt: Receipt,
     pub log_streams_check: CheckResult,
+    /// The org's apps for vendor suggestions, never part of a check or of the receipt.
+    pub(crate) apps: AppsRead,
     pub posture_checks: Vec<CheckResult>,
     pub failure: Option<Failure>,
     pub health: HealthChange,
@@ -525,6 +531,11 @@ pub async fn observe_with_settings(
             }
         }
     };
+    // Optional too, and no check reads it: the vendor register suggests vendors from it.
+    let apps = match (key.as_ref(), failure) {
+        (Some(key), None | Some(Failure::NoScope)) => apps::read(config, key, deadline).await,
+        _ => AppsRead::Failed,
+    };
     let observed_at = Utc::now();
     inputs.observed_at = observed_at;
     let log_streams_inputs = log_streams::Inputs {
@@ -552,6 +563,7 @@ pub async fn observe_with_settings(
     );
     let health = run_health(&inputs, failure);
     Collected {
+        apps,
         started_at,
         receipt: Receipt::new(inputs),
         log_streams_check,
@@ -648,6 +660,13 @@ pub async fn store_run(
         &mut *connection,
         &config.workspace,
         &receipt.inputs.accounts,
+    )
+    .await?;
+    vendor_apps::record(
+        &mut *connection,
+        &config.workspace,
+        Provider::Okta,
+        &collected.apps,
     )
     .await?;
     if let Some(member) = member {

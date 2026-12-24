@@ -493,3 +493,24 @@ pub fn os_version_matches_allowed(observed: &str, allowed: &str) -> bool {
         && obs_parts.len() >= allow_parts.len()
         && obs_parts[..allow_parts.len()] == allow_parts[..]
 }
+
+/// Optional application permission that lists the tenant's enterprise apps, read only to suggest
+/// vendors for the vendor register. No check needs it.
+/// Source: <https://learn.microsoft.com/en-us/graph/api/serviceprincipal-list?view=graph-rest-1.0>
+pub const APPLICATION_READ: &str = "Application.Read.All";
+
+/// The tenant's enterprise apps, 100 a page (the documented maximum). Only what tells an app apart is
+/// selected: no owner, no assignment and no credential.
+/// Source: <https://learn.microsoft.com/en-us/graph/api/resources/serviceprincipal?view=graph-rest-1.0>
+pub const SERVICE_PRINCIPALS_URL: &str = "https://graph.microsoft.com/v1.0/servicePrincipals?$select=id,displayName,accountEnabled,servicePrincipalType,appOwnerOrganizationId,applicationTemplateId&$top=100";
+
+/// The template of an app added to the tenant by hand, not taken from the Microsoft Entra gallery.
+/// Source: <https://learn.microsoft.com/en-us/graph/api/applicationtemplate-instantiate?view=graph-rest-1.0>
+pub const NON_GALLERY_TEMPLATE: &str = "8adf8e6e-67b2-4cf2-a259-e3dc5476c621";
+
+/// The tenants Microsoft registers its own services in, which every tenant lists.
+/// Source: <https://learn.microsoft.com/en-us/troubleshoot/entra/entra-id/governance/verify-first-party-apps-sign-in>
+pub const MICROSOFT_TENANTS: [&str; 2] = [
+    "f8cdef31-a31e-4b4a-93e4-5f571e91255a",
+    "72f988bf-86f1-41af-91ab-2d7cd011db47",
+];
