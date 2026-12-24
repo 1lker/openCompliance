@@ -1751,6 +1751,25 @@ async fn a_paused_copy_approves_nothing_by_domain() {
             }
             assert_eq!(outbox.recipients(), ["cy@buyer.example"]);
             a_member_approval_mails_the_link_to_the_requester_only(&fx, &outbox, &shared).await;
+            let mailed = outbox.recipients().len() + 1;
+            // Turning off one of an address's links keeps its next request waiting, also while a
+            // newer link stays open.
+            ask(&fx, &fx.workspace, "cy@buyer.example", &[&shared]).await;
+            let list = requests(&fx).await;
+            let older = list["requests"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .rfind(|item| item["requesterEmail"] == "cy@buyer.example")
+                .unwrap()["id"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            let (status, body) = decide(&fx, &older, "revoke", json!({})).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            ask(&fx, &fx.workspace, "cy@buyer.example", &[&shared]).await;
+            pending_id(&fx, "cy@buyer.example").await;
+            assert_eq!(outbox.recipients().len(), mailed);
         },
     )
     .await;

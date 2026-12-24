@@ -436,6 +436,7 @@
   "item": "elemento",
   "catalogCheckFailed": "Impossibile verificare se {{name}} è nel registro. Ripetere la selezione.",
   "catalogAlreadyLinked": "{{name}} nel registro è già collegato a {{catalog}}.",
+  "otherCatalogLinkStays": "Qualcuno ha già collegato questo fornitore a un altro fornitore del catalogo e il collegamento resta. Controllare i dati inseriti dalla scelta, poi salvare di nuovo.",
   "riskScore": "Rischio {{level}} ({{likelihood}} × {{impact}})",
   "mitigate": "Mitiga",
   "accept": "Accetta",
@@ -753,6 +754,7 @@
     "empty": "Nessun fornitore da suggerire",
     "emptyHint": "I suggerimenti provengono dai servizi connessi, dai servizi che inviano email per i propri domini e dalle app del provider di identità.",
     "allowGuide": "Come consentirlo",
+    "openProvider": "Apri {{provider}}",
     "unreadDomains": "Il record SPF di {{domains}} non è ancora stato letto, quindi i servizi che ne inviano le email non vengono suggeriti.",
     "appList": {
       "not_granted": "{{provider}} può suggerire altri fornitori dal proprio elenco di app. Serve un’autorizzazione di lettura in più, che non viene usata per altro.",

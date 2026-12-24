@@ -1,6 +1,7 @@
 //! DigitalOcean read-only connector: custom-scoped Personal Access Token sealing, API v2
 //! collection, 32 automated posture checks, offline receipt replay, and scheduled runs.
 
+mod assets;
 pub(crate) mod client;
 pub mod routes;
 pub mod rules;
@@ -33,6 +34,7 @@ use self::{
 };
 use crate::{
     access,
+    asset_inventory::systems::{Account, keep_accounts, note_unread_accounts, reconcile_systems},
     config::{Lookup, setting},
     connector_contract::{
         CoverageReason, CoverageState, LiveProbeOutcome, Provider,
@@ -761,6 +763,35 @@ pub(crate) async fn store_collected_run(
             &collected.receipt.inputs.target_id,
             &collected.receipt.inputs.target_name,
             collected.detected_plan,
+        )
+        .await?;
+        let inputs = &collected.receipt.inputs;
+        reconcile_systems(
+            conn,
+            write.workspace,
+            Provider::Digitalocean,
+            Account {
+                id: &inputs.target_id,
+                name: &inputs.target_name,
+            },
+            collected.started_at,
+            &assets::listings(inputs),
+        )
+        .await?;
+        keep_accounts(
+            conn,
+            write.workspace,
+            Provider::Digitalocean,
+            std::slice::from_ref(&inputs.target_id),
+        )
+        .await?;
+    } else {
+        note_unread_accounts(
+            conn,
+            write.workspace,
+            Provider::Digitalocean,
+            &[],
+            collected.started_at,
         )
         .await?;
     }

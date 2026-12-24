@@ -187,7 +187,7 @@ The Trust Center domain needs a version with `compose.trust-center.yaml` (#693);
 ignores it and says so in the install log.
 
 You do not have to name a Trust Center domain at install. An administrator can choose one later in
-the app, under **Trust Center → Settings → Custom domain**: once its DNS records are verified
+the app, under **Trust Center → Branding and domain → Custom domain**: once its DNS records are verified
 there, the server gets the address's certificate and publishes the page within a few minutes (it
 checks every minute; `sudo opencompliance site` does it now). A domain named at install stays fixed
 and wins over one chosen in the app. To change a domain named at install, set `OC_TRUST_DOMAIN` in

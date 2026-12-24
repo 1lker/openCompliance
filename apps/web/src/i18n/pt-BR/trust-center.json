@@ -66,7 +66,9 @@
     "newLinkEmail": "Enviar novo link por e-mail",
     "revoke": "Revogar acesso",
     "erase": "Apagar dados de contato",
-    "erased": "Dados de contato apagados"
+    "erased": "Dados de contato apagados",
+    "refreshFailed": "Não foi possível atualizar as solicitações de acesso",
+    "titleWithdrawn": "{{title}} (retirado)"
   },
   "access": {
     "daysError": "Informe um número inteiro de dias entre 1 e {{max}}.",
@@ -105,7 +107,7 @@
     "download": "O link privado permite baixar {{titles}}. Serão compartilhadas as versões atuais.",
     "downloadNda": "Após aceitar o acordo de confidencialidade, a pessoa poderá baixar {{titles}} pelo link privado. Serão compartilhadas as versões atuais.",
     "termsVersion": "Versão {{version}}, aceita antes de cada primeiro download",
-    "defaultDays_one": "{{number}} dias por padrão",
+    "defaultDays_one": "{{number}} dia por padrão",
     "defaultDays_other": "{{number}} dias por padrão",
     "defaultDays_many": "{{number}} dias por padrão"
   },
@@ -146,7 +148,7 @@
     "invalid": "Informe um nome de host, como trust.example.com.",
     "edit": "Editar domínio personalizado",
     "add": "Adicionar domínio personalizado",
-    "hint": "Depois de salvar, publique os registros DNS exibidos e verifique-os. Em seguida, o servidor obtém o certificado HTTPS e publica a página nesse endereço automaticamente.",
+    "hint": "Depois de salvar, publique os registros DNS exibidos e verifique-os. Um servidor que gerencia os próprios certificados HTTPS publica então a página nesse endereço. Caso contrário, configure o endereço e o certificado no seu proxy.",
     "save": "Salvar domínio",
     "name": "Domínio",
     "example": "Qualquer endereço de um domínio que você controla, como trust.example.com ou security.example.com. Deixe em branco para removê-lo.",
@@ -167,7 +169,10 @@
     "pending": "o servidor está obtendo o certificado HTTPS, em geral em poucos minutos",
     "wrongAddress": "o domínio ainda não aponta para este servidor; publique o registro {{kind}} abaixo",
     "refused": "a autoridade certificadora recusou; o servidor pede de novo a cada 10 minutos",
-    "suggestions": "Ou escolha um endereço"
+    "suggestions": "Ou escolha um endereço",
+    "stop": "Parar de usar {{domain}}?",
+    "stopHint": "A página, os links privados enviados e qualquer código de incorporação com este endereço deixarão de funcionar nele.",
+    "stopAction": "Parar de usar"
   },
   "faq": {
     "missingQuestion": "Digite uma pergunta.",
@@ -185,7 +190,8 @@
     "up": "Mover para cima",
     "down": "Mover para baixo",
     "empty": "Ainda não há perguntas",
-    "emptyHint": "Responda às dúvidas mais comuns dos compradores para que encontrem as respostas antes de entrar em contato."
+    "emptyHint": "Responda às dúvidas mais comuns dos compradores para que encontrem as respostas antes de entrar em contato.",
+    "full": "A página comporta até {{max}} perguntas. Remova uma para adicionar outra."
   },
   "framework": {
     "unset": "Não informado",
@@ -537,7 +543,7 @@
     "disabled": "Este link foi desativado",
     "expired": "Este link expirou",
     "missing": "Link não encontrado",
-    "ask": "Peça um novo link à organização que o compartilhou.",
+    "ask": "Abra a Central de Confiança e solicite acesso novamente.",
     "check": "Verifique se você copiou o link inteiro ou peça outro à organização que o compartilhou.",
     "open": "Abrir Central de Confiança",
     "title": "Documentos compartilhados",
@@ -552,7 +558,7 @@
     "agree": "Li e aceito este acordo",
     "continue": "Aceitar e continuar",
     "none": "Nenhum documento disponível",
-    "withdrawn": "Os documentos compartilhados com você foram retirados. Peça um novo link à organização.",
+    "withdrawn": "Os documentos compartilhados com você foram retirados. A Central de Confiança mostra o que a organização compartilha agora.",
     "after": "Após o aceite",
     "error": "Não foi possível registrar seu aceite. Tente novamente.",
     "pageTitle": "{{title}}: documentos compartilhados",
@@ -655,7 +661,8 @@
       "people": "Pessoas",
       "document": "Documento",
       "monitoring": "Monitoramento"
-    }
+    },
+    "full": "A página comporta até {{max}} compromissos. Remova um para adicionar outro."
   },
   "cancel": "Cancelar"
 }

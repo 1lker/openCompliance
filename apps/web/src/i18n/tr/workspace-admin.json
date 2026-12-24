@@ -57,7 +57,6 @@
     "baseUrl": "OpenAI API biçiminde temel URL",
     "baseUrlHelp": "Chat completions API sunan herhangi bir uç nokta. Herkese açık adresler HTTPS gerektirir.",
     "modelHelp": "Sağlayıcınızın listelediği biçimde yazın.",
-    "keyKept": "Bir anahtar kayıtlı. Aynı anahtarı kullanmak için boş bırakın.",
     "exampleUrl": "https://model.example/v1",
     "modelNeeded": "Model adını yazın.",
     "addressNeeded": "Temel URL’yi yazın.",
@@ -976,7 +975,7 @@
     "zendeskRequired": "Ekip üyelerinin iki adımlı doğrulama durumunu denetlemek için Zendesk’e OAuth veya mevcut bir yönetici API belirteciyle bağlanın.",
     "zendeskAccess": "Entegrasyon, users:read izniyle veya mevcut bir yönetici API belirteciyle yöneticileri ve temsilcileri okur.",
     "zendeskUnreadable": "Zendesk kimlik bilgileri dosyası okunamadı",
-    "zendeskRetry": "OAuth istemcisinin gizli anahtarını ve users:read iznini ya da mevcut yönetici API belirtecini kontrol edin. Gizli anahtarı veya belirteci değiştirmek için bağlantı bilgilerini güncelleyin.",
+    "zendeskRetry": "OAuth istemcisinin gizli anahtarını ve users:read iznini ya da mevcut yönetici API belirtecini kontrol edin. Gizli anahtarı veya belirteci değiştirmek için Bağlantıyı düzenle'yi seçin.",
     "notSet": "Ayarlanmadı",
     "none": "Yok",
     "testSettings": "Test ayarları",
@@ -3054,7 +3053,8 @@
       "member": "Üye hâlâ çalışma alanında",
       "reviewer": "Açık bir denetim çalışmasında inceleyen olarak atandı",
       "expected": "Hesap, yönetici listesinde beklenen hesap olarak işaretli",
-      "worksHere": "Kişi, Kişiler’de burada çalışıyor olarak kayıtlı"
+      "worksHere": "Kişi, Kişiler’de burada çalışıyor olarak kayıtlı",
+      "sharedLink": "Özel bir Güven Merkezi bağlantısıyla açılıyor"
     }
   },
   "confirmation": "Onay",

@@ -27,7 +27,7 @@ A workspace administrator sets **Default language** in **Settings** under the wo
 
 ## The language of emails about an account
 
-Invitation, sign-in link and password reset emails come in the language the member picked, and in the workspace default while the member keeps **Auto**. A company that registers gets its emails in the language of the registration page, and that becomes the default language of its new workspace.
+Invitation, sign-in link, password reset and changed address emails come in the language the member picked, and in the workspace default while the member keeps **Auto**. A company that registers gets its emails in the language of the registration page, and that becomes the default language of its new workspace.
 
 ## The language of notification emails
 

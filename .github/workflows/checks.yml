@@ -11,8 +11,9 @@ permissions:
   contents: read
 
 concurrency:
-  # cancel-closed-pr-runs.yml takes the same group when the pull request closes.
-  group: checks-${{ github.ref }}
+  # cancel-closed-pr-runs.yml takes the same group when the pull request closes. The nightly run has
+  # its own group: a push to main would otherwise cancel it, and main would go days without a full run.
+  group: checks-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
   cancel-in-progress: true
 
 # The checks run as parallel jobs. `verify` is the required status check: it passes only

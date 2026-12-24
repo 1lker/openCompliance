@@ -4,7 +4,6 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
-import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
 import ScheduleDialog from "../connectors/ScheduleDialog";
 import { setConnected, type ConnectorProvider } from "../connectors/transport";
@@ -188,7 +187,7 @@ export function useScheduledActions<C extends Scheduled>({
 
   const overlays = (
     <>
-      {credentials.isOpen && <ConnectorConnect provider={provider} access={access} onReplacementClose={credentials.close} />}
+      {credentials.dialog}
       {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog

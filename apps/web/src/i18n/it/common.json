@@ -8,7 +8,9 @@
   },
   "field": {
     "changeToSave": "Apportare una modifica per salvare.",
-    "fillIn": "Compilare il campo «{{name}}»."
+    "fillIn": "Compilare il campo «{{name}}».",
+    "savedSecret": "Già salvato. Inserire un nuovo valore per sostituirlo.",
+    "secretAgain": "L’indirizzo o il nome utente è cambiato. Inserire di nuovo il valore."
   },
   "change": {
     "notConfirmed": "Operazione non confermata. Riprovare."

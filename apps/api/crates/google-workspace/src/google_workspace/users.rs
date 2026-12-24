@@ -15,7 +15,7 @@ use super::{AccountName, Directory, Outcome, SourceError, valid_directory_id};
 
 /// The fields of one user the rules read. `name/fullName` and the primary email are what operators
 /// recognise each account by.
-const FIELDS: &str = "users(id,customerId,primaryEmail,aliases,nonEditableAliases,name/fullName,suspended,archived,isAdmin,isEnrolledIn2Sv,isEnforcedIn2Sv,orgUnitPath,lastLoginTime),nextPageToken";
+const FIELDS: &str = "users(id,customerId,primaryEmail,aliases,nonEditableAliases,name/fullName,suspended,archived,isAdmin,isDelegatedAdmin,isEnrolledIn2Sv,isEnforcedIn2Sv,orgUnitPath,lastLoginTime),nextPageToken";
 /// The most users Google returns on one page of `users.list`, from
 /// <https://developers.google.com/workspace/admin/directory/v1/limits>.
 const PAGE_SIZE: &str = "500";
@@ -29,6 +29,9 @@ pub struct User {
     pub customer_id: String,
     #[serde(rename = "isAdmin")]
     pub super_admin: bool,
+    /// Whether the account holds an administrator role other than super admin.
+    #[serde(default, rename = "isDelegatedAdmin")]
+    pub delegated_admin: bool,
     pub suspended: bool,
     pub archived: bool,
     #[serde(rename = "isEnrolledIn2Sv")]
@@ -58,6 +61,17 @@ impl User {
     /// Whether the account can sign in: neither suspended nor archived.
     pub fn active(&self) -> bool {
         !self.suspended && !self.archived
+    }
+
+    /// The role an access review and the account list name for the account.
+    pub fn role(&self) -> &'static str {
+        if self.super_admin {
+            "Super admin"
+        } else if self.delegated_admin {
+            "Delegated admin"
+        } else {
+            "User"
+        }
     }
 }
 

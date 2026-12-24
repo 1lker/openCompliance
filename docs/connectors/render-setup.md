@@ -19,7 +19,7 @@ The **Connect Render** form asks for **API key**, and optionally **Organization 
 5. In Open Compliance, open **Connectors** > **Render**, choose **Connect Render**, fill the values and choose **Save and connect**.
 6. On the **Render** page, choose **Connect Render** once more and pick the workspace. Then run the tests.
 
-On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own Render workspace with its own keys, and no other workspace can see or use them. An organization ID is saved only together with its audit log key. To read another organization, remove the settings and connect again.
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own Render workspace with its own keys, and no other workspace can see or use them. An organization ID is saved only together with its audit log key, and both can be added or cleared later. To read another organization, remove the settings and connect again.
 
 Connected looks like this: the **Render** row on **Connectors** reads **Connected** and the tests show results. A feature your plan lacks reads insufficient evidence.
 
