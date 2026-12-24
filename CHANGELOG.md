@@ -383,6 +383,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   so some items turn from Missing to Current after the update. A control with recurring evidence still asks for the
   record of each period.
 - A document already on a control can be linked to one of its evidence items without attaching it a second time.
+- Assigning a task from a failed test, a finding or a control review: when a colleague gave it to someone else while your
+  form was open, their choice is no longer replaced without a word. The form names the owner they chose, keeps yours and
+  asks you to save again.
 
 ## 0.3.1 (2026-12-24)
 

@@ -18546,6 +18546,12 @@ export interface components {
             dueOn?: string | null;
             /** @description Why the due date differs from the severity's default; required when it does. */
             dueReason?: string | null;
+            /**
+             * @description Who owned the source's open task when it was read; empty when it had no open task or no
+             *     owner. When somebody else owns it by now, nothing is recorded and the answer is 409
+             *     `revision_changed`. Without it, the task goes to the new owner whoever has it.
+             */
+            expectedOwnerMemberId?: string | null;
             memberId: string;
             ownerMemberId: string;
             requestId: string;
@@ -118818,7 +118824,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Source not failing or already fixed, severity or due date fixed, request reused, or a new owner asked for a task whose fix is recorded */
+            /** @description Source not failing or already fixed, severity or due date fixed, request reused, another owner than the expected one, or a new owner asked for a task whose fix is recorded */
             409: {
                 headers: {
                     [name: string]: unknown;
