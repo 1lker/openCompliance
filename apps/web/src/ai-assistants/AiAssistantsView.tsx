@@ -308,6 +308,7 @@ function TokenValueDialog({ token, value, url, onClose }: {
       hasHeaderClose={false}
       onClose={() => undefined}
       footer={<Button label={t("assistants.tokens.done")} variant={stored ? "primary" : "secondary"} isDisabled={!stored} onClick={onClose} />}
+      confirmation={<CheckboxInput label={t("assistants.tokens.stored")} value={stored} onChange={setStored} />}
     >
       <Banner
         status="warning"
@@ -331,7 +332,6 @@ function TokenValueDialog({ token, value, url, onClose }: {
         />
       </Text>
       <SetupSteps url={url} token={value} />
-      <CheckboxInput label={t("assistants.tokens.stored")} value={stored} onChange={setStored} />
     </InfoDialog>
   );
 }

@@ -1280,6 +1280,8 @@
   "entityScope": "Toepassingsgebied van de entiteit",
   "appliesFrom": "Van toepassing vanaf",
   "annexIAppliesFrom": "Bijlage I van toepassing vanaf",
+  "applies20xFrom": "20x van toepassing vanaf",
+  "rev5AppliesFrom": "Rev5 van toepassing vanaf",
   "mandatoryFrom": "Verplicht vanaf",
   "amendedBy": "Gewijzigd door",
   "amendedFrom": "Gewijzigd vanaf",

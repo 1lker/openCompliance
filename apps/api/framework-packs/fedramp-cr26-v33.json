@@ -4,7 +4,7 @@
   "name": "FedRAMP",
   "edition": "cr26-v33",
   "sourceEdition": "Consolidated Rules for 2026 (CR26, Version 33, last updated December 3, 2026)",
-  "sourceNote": "Identifiers, titles, roles, certification classes, and effective dates follow the official U.S. General Services Administration (GSA) FedRAMP Consolidated Rules for 2026 dataset (fedramp-consolidated-rules.json, CR26 Version 33, updated December 3, 2026, from https://www.fedramp.gov/2026/ and https://github.com/FedRAMP/rules). Covers all 46 active FedRAMP 20x Key Security Indicators (KSI across 10 thematic areas) and all 243 active FedRAMP Rules (FRR across 17 rule domains, including all 31 class-varying rules whose statements are defined under varies_by_class): 289 mappable FedRAMP requirements (318 entries including section and domain headers), with per-rule varies_by_class.applicable overrides and non-CSO subset applicability resolved per the FedRAMP/rules README. Each indicator and rule carries its statement from the same dataset as its description, with any listed items numbered; where a rule's statement differs by class, the description says which class each wording applies to. Underlying NIST SP 800-53 Rev. 5 baseline controls (155 Class B/Low, 322 Class C/Moderate, 409 Class D/High) are maintained separately in the NIST SP 800-53 Rev. 5 framework rather than duplicated here.",
+  "sourceNote": "Identifiers, titles, roles, certification classes, and effective dates follow the official U.S. General Services Administration (GSA) FedRAMP Consolidated Rules for 2026 dataset (fedramp-consolidated-rules.json, CR26 Version 33, updated December 3, 2026, from https://www.fedramp.gov/2026/ and https://github.com/FedRAMP/rules). Covers all 46 active FedRAMP 20x Key Security Indicators (KSI across 10 thematic areas) and all 243 active FedRAMP Rules (FRR across 17 rule domains, including all 31 class-varying rules whose statements are defined under varies_by_class): 289 mappable FedRAMP requirements (318 entries including section and domain headers), with per-rule varies_by_class.applicable overrides and non-CSO subset applicability resolved per the FedRAMP/rules README. Each indicator and rule carries its statement from the same dataset as its description, with any listed items numbered; where a rule's statement differs by class, the description says which class each wording applies to. Underlying NIST SP 800-53 Rev. 5 baseline controls (155 Class B/Low, 322 Class C/Moderate, 409 Class D/High) are maintained separately in the NIST SP 800-53 Rev. 5 framework rather than duplicated here. A rule’s appliesFrom is the date holders of a certification must follow it. Where that date is later for holders of a Rev5 certification than for 20x (CCM, CDS, CPO, SDR), appliesFromRev5 gives it; new Rev5 certifications follow every rule from January 1, 2027 at the latest.",
   "licenceNote": "Published by the U.S. General Services Administration (GSA) FedRAMP Program Management Office (https://www.fedramp.gov/2026/ and https://github.com/FedRAMP/rules). Pursuant to 17 U.S.C. § 105 and GSA Website Policies (https://www.gsa.gov/website-information/website-policies), works of the U.S. Federal Government are generally not protected by copyright and are in the public domain in the United States, and may be copied and distributed without permission with source citation. This pack is not endorsed by GSA or FedRAMP.",
   "requiredPolicies": [
     {
@@ -864,7 +864,8 @@
       "description": "Agencies MUST review each Ongoing Certification Report to understand how changes to the cloud service offering may impact the previously agreed-upon risk tolerance documented in the agency's Authorization to Operate of a federal information system that includes the cloud service offering in its boundary.",
       "role": "Agencies",
       "riskClass": "20x/Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-04-02"
     },
     {
       "identifier": "CCM-AGM-CSC",
@@ -873,7 +874,8 @@
       "description": "Agencies SHOULD consider the Security Category noted in their Authorization to Operate of the federal information system that includes the cloud service offering in its boundary and assign appropriate information security resources for reviewing Ongoing Certification Reports, attending Quarterly Reviews, and other ongoing FedRAMP Certification Data.",
       "role": "Agencies",
       "riskClass": "20x/Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-04-02"
     },
     {
       "identifier": "CCM-OCR-AVL",
@@ -882,7 +884,8 @@
       "description": "Providers MUST supply an Ongoing Certification Report to all necessary parties every 3 months, covering the entire period since the previous summary, in a consistent format that is human readable; this report MUST include high-level summaries of at least the following information (if applicable): (1) Changes to FedRAMP Certification Data (2) Planned changes to FedRAMP Certification Data during at least the next 3 months (3) Accepted vulnerabilities (4) Transformative changes (5) Updated recommendations or best practices for security, configuration, usage, or similar aspects of the cloud service offering (6) A list of all agencies that are directly using the product (7) FedRAMP Reportable Incidents or an attestation that no such incidents occurred (8) Lessons learned and changes planned or made as a result of FedRAMP Reportable Incidents (if such occurred) (1) Changes to FedRAMP Certification Data (2) Planned changes to FedRAMP Certification Data during at least the next 3 months (3) Updated recommendations or best practices for security, configuration, usage, or similar aspects of the cloud service offering (4) A list of all agencies that are directly using the product (5) FedRAMP Reportable Incidents or an attestation that no such incidents occurred (6) Lessons learned and changes planned or made as a result of FedRAMP Reportable Incidents (if such occurred)",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-04-02"
     },
     {
       "identifier": "CCM-OCR-NRD",
@@ -891,7 +894,8 @@
       "description": "Providers MUST supply the target date for their next Ongoing Certification Report with other public FedRAMP Certification Data.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-04-02"
     },
     {
       "identifier": "CCM-OCR-FBM",
@@ -900,7 +904,8 @@
       "description": "Providers MUST supply an asynchronous mechanism for all necessary parties to provide feedback or ask questions about each Ongoing Certification Report.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-04-02"
     },
     {
       "identifier": "CCM-OCR-AFS",
@@ -909,7 +914,8 @@
       "description": "Providers MUST supply an anonymized and desensitized summary of the feedback, questions, and answers about each Ongoing Certification Report as an addendum to the Ongoing Certification Report OR in the next Ongoing Certification Report.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-04-02"
     },
     {
       "identifier": "CCM-OCR-LSI",
@@ -918,7 +924,8 @@
       "description": "Providers MUST NOT irresponsibly disclose sensitive information in an Ongoing Certification Report that would likely have an adverse effect on the cloud service offering.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-04-02"
     },
     {
       "identifier": "CCM-OCR-SOR",
@@ -927,7 +934,8 @@
       "description": "Providers SHOULD establish a regular 3 month cycle for Ongoing Certification Reports that is spread out from the beginning, middle, or end of each quarter.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-04-02"
     },
     {
       "identifier": "CCM-OCR-RPS",
@@ -936,7 +944,8 @@
       "description": "Providers MAY responsibly supply some or all of the information an Ongoing Certification Report to the public or other parties if the provider determines doing so will NOT likely have an adverse effect on the cloud service offering.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-04-02"
     },
     {
       "identifier": "CCM-QTR-MTG",
@@ -945,7 +954,8 @@
       "description": "(SHOULD for class B; MUST for class C,D) Providers MUST host a synchronous Quarterly Review every 3 months, open to all necessary parties, to review aspects of the most recent Ongoing Certification Reports that the provider determines are of the most relevance to agencies.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-04-02"
     },
     {
       "identifier": "CCM-QTR-REG",
@@ -954,7 +964,8 @@
       "description": "Providers MUST supply either a registration link or a downloadable calendar file with meeting information for Quarterly Reviews to all necessary parties.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-04-02"
     },
     {
       "identifier": "CCM-QTR-NRD",
@@ -963,7 +974,8 @@
       "description": "Providers MUST publicly supply the target date for their next Quarterly Review with other public FedRAMP Certification Data.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-04-02"
     },
     {
       "identifier": "CCM-QTR-NID",
@@ -972,7 +984,8 @@
       "description": "Providers MUST NOT irresponsibly disclose sensitive information in a Quarterly Review that would likely have an adverse effect on the cloud service offering.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-04-02"
     },
     {
       "identifier": "CCM-QTR-SAR",
@@ -981,7 +994,8 @@
       "description": "Providers SHOULD regularly schedule Quarterly Reviews to occur at least 3 business days after releasing an Ongoing Certification Report AND within 10 business days of such release.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-04-02"
     },
     {
       "identifier": "CCM-QTR-ACT",
@@ -990,7 +1004,8 @@
       "description": "Providers SHOULD supply additional information in Quarterly Reviews that the provider determines is of interest, use, or otherwise relevant to agencies.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-04-02"
     },
     {
       "identifier": "CCM-QTR-RTR",
@@ -999,7 +1014,8 @@
       "description": "Providers SHOULD record or transcribe Quarterly Reviews and supply them to all necessary parties.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-04-02"
     },
     {
       "identifier": "CCM-QTR-RTP",
@@ -1008,7 +1024,8 @@
       "description": "Providers SHOULD NOT invite third parties to attend Quarterly Reviews intended for agencies unless they have specific relevance.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-04-02"
     },
     {
       "identifier": "CCM-QTR-SRR",
@@ -1017,7 +1034,8 @@
       "description": "Providers MAY responsibly supply recordings or transcriptions of Quarterly Reviews to the public or other parties ONLY if the provider removes all agency information (comments, questions, names, etc.) AND determines doing so will NOT likely have an adverse effect on the cloud service offering.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-04-02"
     },
     {
       "identifier": "CCM-QTR-SCR",
@@ -1026,7 +1044,8 @@
       "description": "Providers MAY responsibly supply content prepared for a Quarterly Review to the public or other parties if the provider determines doing so will NOT likely have an adverse effect on the cloud service offering.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-04-02"
     },
     {
       "identifier": "FRR-CDS",
@@ -1040,7 +1059,8 @@
       "description": "Providers MUST publicly share up-to-date information about the cloud service offering in both human-readable and JSON formats, including at least the following information that is available and applicable: (Most complete list, class B; lower classes need fewer items:) (1) FedRAMP ID (2) Service Model (3) Deployment Model (4) Business Category (5) UEI Number (6) Sales Contact Information (7) Security Contact Information (8) Product Website Link (9) Link to Product Logo (must be a valid image link, properly named, that will display in a browser without processing - transparent PNG preferred) (10) Overall Service Description (11) Detailed list of specific services and their security categories (see CDS-CSO-SVC (Public Service List)) (12) Overview of documentation supplied by the provider for the cloud service offering (13) Link to Trust Center landing page that includes instructions on accessing information in the trust center (14) Next Ongoing Certification Report date (see CCM-OCR-NRD (Next Report Date)) (15) Link to Secure Configuration Guidance (16) Current FedRAMP Recognized independent assessment service",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-08-01"
     },
     {
       "identifier": "CDS-CSO-SVC",
@@ -1049,7 +1069,8 @@
       "description": "Providers MUST publicly share a detailed list of specific services and their security categories that are included in the cloud service offering using clear feature or service names that align with standard public marketing materials; this list MUST be complete enough for a potential customer to determine which services are and are not included in the FedRAMP Minimum Assessment Scope without requesting access to underlying FedRAMP Certification Data.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-08-01"
     },
     {
       "identifier": "CDS-CSO-FID",
@@ -1058,7 +1079,8 @@
       "description": "Providers MUST always include the FedRAMP ID of the related cloud service offering in all FedRAMP Certification Data once assigned, including all reports, notifications, and other communication that results from FedRAMP rules.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-08-01"
     },
     {
       "identifier": "CDS-CSO-FRC",
@@ -1067,7 +1089,8 @@
       "description": "Providers MUST include FedRAMP Certification Reports with their FedRAMP Certification Data without inappropriate modifications, and make such reports available within 2 weeks of receiving the materials from FedRAMP.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-08-01"
     },
     {
       "identifier": "CDS-CSO-AVR",
@@ -1076,7 +1099,8 @@
       "description": "(SHOULD for class A; MUST for class B,C,D) Providers MUST maintain a web service, available to all necessary parties, that indicates current and historical availability of core services within the cloud service offering over at least the past 30 days, including availability incidents, in both human-readable and machine-readable formats; this service MUST be available even if the primary cloud service offering is unavailable.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-08-01"
     },
     {
       "identifier": "CDS-CSO-UTC",
@@ -1085,7 +1109,8 @@
       "description": "(MAY for class A; MUST for class B,C,D) Providers MUST use a FedRAMP-compatible trust center to store and share FedRAMP Certification Data with all necessary parties.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-08-01"
     },
     {
       "identifier": "CDS-CSO-CBF",
@@ -1094,7 +1119,8 @@
       "description": "Providers MUST use automation to ensure information remains consistent between human-readable and machine-readable formats when FedRAMP Certification Data is provided in both formats.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-08-01"
     },
     {
       "identifier": "CDS-CSO-RIS",
@@ -1103,7 +1129,8 @@
       "description": "Providers MUST provide sufficient information in FedRAMP Certification Data to support agency authorization decisions but SHOULD NOT include sensitive information that would likely enable a threat actor to gain unauthorized access, cause harm, disrupt operations, or otherwise have a negative adverse impact on the cloud service offering.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-08-01"
     },
     {
       "identifier": "CDS-CSO-IRP",
@@ -1112,7 +1139,8 @@
       "description": "Providers MUST supply all relevant policies and procedures in the FedRAMP Certification Data, including a human-readable and machine-readable reference that explains at least the following about each included policy and procedure: (1) Name of policy or procedure (2) Name of file, document, web page, etc. (3) Brief summary of policy or procedure (4) Word count of document (5) Current version (6) Date of last update (7) Related FedRAMP Practices (if applicable)",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-08-01"
     },
     {
       "identifier": "CDS-CSO-HAD",
@@ -1121,7 +1149,8 @@
       "description": "(MAY for class A; MUST for class B,C,D) Providers MUST supply snapshots of FedRAMP Certification Data aligned to Ongoing Certification Reports to all necessary parties; these snapshots MUST be available for the duration of FedRAMP Certification.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-08-01"
     },
     {
       "identifier": "CDS-CSO-PSM",
@@ -1130,7 +1159,8 @@
       "description": "(MAY for class B,C; MUST for class D) Providers MUST supply per-service FedRAMP Certification materials.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-08-01"
     },
     {
       "identifier": "CDS-CSO-RPS",
@@ -1139,7 +1169,8 @@
       "description": "Providers MAY responsibly share some or all of the information in a FedRAMP Certification Package publicly or with other parties if the provider determines doing so will NOT likely have an adverse effect on the cloud service offering.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-08-01"
     },
     {
       "identifier": "CDS-TRC-USH",
@@ -1148,7 +1179,8 @@
       "description": "Trust centers MUST share FedRAMP Certification Data with all necessary parties without interruption.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-08-01"
     },
     {
       "identifier": "CDS-TRC-PAC",
@@ -1157,7 +1189,8 @@
       "description": "Trust centers MUST provide documented programmatic access to all FedRAMP Certification Data, including programmatic access to human-readable materials.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-08-01"
     },
     {
       "identifier": "CDS-TRC-AAI",
@@ -1166,7 +1199,8 @@
       "description": "Trust centers MUST maintain an inventory and history of federal agency users or systems with access to FedRAMP Certification Data and MUST make this information available to FedRAMP upon request.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-08-01"
     },
     {
       "identifier": "CDS-TRC-ACL",
@@ -1175,7 +1209,8 @@
       "description": "Trust centers MUST log access to FedRAMP Certification Data and store summaries of access for at least six months; such information, as it pertains to specific parties, SHOULD be made available upon request by those parties.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-08-01"
     },
     {
       "identifier": "CDS-TRC-NDA",
@@ -1184,7 +1219,8 @@
       "description": "Trust centers MUST NOT require FedRAMP to accept an agreement on behalf of the General Services Administration to access FedRAMP Certification Data; this includes non-disclosure agreements, terms of service, license agreements, or any other agreement.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-08-01"
     },
     {
       "identifier": "CDS-TRC-HMR",
@@ -1193,7 +1229,8 @@
       "description": "Trust centers SHOULD make FedRAMP Certification Data available to view and download in both human-readable and machine-readable formats.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-08-01"
     },
     {
       "identifier": "CDS-TRC-SSM",
@@ -1202,7 +1239,8 @@
       "description": "Trust centers SHOULD include features that encourage all necessary parties to provision and manage access to FedRAMP Certification Data for their users and services directly.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-08-01"
     },
     {
       "identifier": "CDS-TRC-NAA",
@@ -1211,7 +1249,8 @@
       "description": "Trust centers SHOULD NOT require federal agency representatives to accept an agreement on behalf of their agency to access FedRAMP Certification Data; this includes non-disclosure agreements, terms of service, license agreements, or any other agreement.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-08-01"
     },
     {
       "identifier": "CDS-UTC-AGA",
@@ -1220,7 +1259,8 @@
       "description": "Providers SHOULD supply access to the FedRAMP Certification Package with agencies upon request.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-08-01"
     },
     {
       "identifier": "CDS-CSF-TCM",
@@ -1229,7 +1269,7 @@
       "description": "Providers MUST notify all necessary parties when migrating to a trust center and MUST provide information in their existing USDA Connect Community Portal secure folders explaining how to use the trust center to obtain FedRAMP Certification Data.",
       "role": "Providers",
       "riskClass": "Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFromRev5": "2027-08-01"
     },
     {
       "identifier": "FRR-CMU",
@@ -1275,7 +1315,8 @@
       "description": "Providers MUST supply a Certification Package Overview within their FedRAMP Certification Package, in both human-readable and JSON formats, that includes at least all of the information required by the following rules: (1) Certification Package Overview: CPO-CSO-MTD (Certification Package Overview Metadata) (2) Certification Data Sharing: CDS-CSO-PUB (Public Information) (3) Certification Data Sharing: CDS-CSO-SVC (Public Service List) (4) Certification Data Sharing: CDS-CSO-IRP (Include Relevant Policies) (5) Minimum Assessment Scope: MAS-CSO-IIR (Identify Information Resources) (6) Minimum Assessment Scope: MAS-CSO-FLO (Information Flows and Security Categories) (7) Minimum Assessment Scope: MAS-CSO-TPR (Third-Party Information Resources) (8) Using Cryptographic Modules: CMU-CSO-CMD (Cryptographic Module Documentation) (9) Independent Verification and Validation: IVV-CSO-ICP (Inclusion in Certification Package) (1) Certification Package Overview: CPO-CSO-MTD (Certification Package Overview Metadata) (2) Certification Data Sharing: CDS-CSO-PUB (Public Information) (3) Certification Data Sharing: CDS-CSO-SVC (Public Service List) (4) Certification Data Sharing: CDS-CSO-IRP (Include Relevant Policies) (5) Minimum Assessment Scope: MAS-CSO-IIR (Identify Information Resources)",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-07-01"
     },
     {
       "identifier": "CPO-CSO-MTD",
@@ -1284,7 +1325,8 @@
       "description": "Providers MUST also include the following basic metadata in their Certification Package Overview: (1) Name, title, and contact information of official that is responsible and accountable for the FedRAMP Certification Package (2) Version (3) Date and time of last update (4) Source of update",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-07-01"
     },
     {
       "identifier": "CPO-CSO-OSA",
@@ -1293,7 +1335,8 @@
       "description": "Providers MUST also include the overall summary of their FedRAMP independent assessment, supplied by the assessor per IVV-IAS-OSA (Overall Summary of Assessment), in their Certification Package Overview.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-07-01"
     },
     {
       "identifier": "CPO-CSX-CPM",
@@ -1311,7 +1354,7 @@
       "description": "Class B: Providers MUST persistently maintain their FedRAMP Certification Package to ensure it is up to date and complete at least once every year. Class C: Providers MUST persistently maintain their FedRAMP Certification Package to ensure it is up to date and complete at least once every year. Class D: Providers MUST persistently maintain their FedRAMP Certification Package to ensure it is up to date and complete at least once every six months.",
       "role": "Providers",
       "riskClass": "Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFromRev5": "2027-07-01"
     },
     {
       "identifier": "FRR-FRC",
@@ -2373,7 +2416,8 @@
       "description": "Providers MUST supply a Security Decision Record, in both human-readable and JSON formats, that includes at least all of the following information for each applicable FedRAMP rule: (Most complete list, class B; lower classes need fewer items:) (1) Explanation of how the rule is implemented, or an explanation of the reason and resulting risk to customers for not implementing the rule; partial implementations must include both. (2) Verification that the implementation is appropriate for the rule, or that the reason for not implementing is accepted by a senior official. (3) Validation that the implementation is in place and working as intended, or that the reason for not implementing is accepted by a senior official. (4) Independent verification. (5) Independent validation. (6) Any responses or clarifications to the comments in the independent verification or validation. (7) Rule-specific artifacts (if applicable).",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-08-01"
     },
     {
       "identifier": "SDR-CSO-MTD",
@@ -2382,7 +2426,8 @@
       "description": "Providers MUST also include the following basic metadata in their Security Decision Record: (1) Version (2) Date and time of last update (3) Source of update",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFrom": "2027-01-01",
+      "appliesFromRev5": "2027-08-01"
     },
     {
       "identifier": "SDR-CSX-KSI",
@@ -2409,7 +2454,7 @@
       "description": "Providers MUST also include short and simple high-level summaries of at least the following for each applicable Rev5 Control: (1) Any organization-defined parameter values. (2) Implementation status, one of Implemented, Partially Implemented, Planned, Alternative Implementation, or Not Applicable. (3) The mechanisms or activities that address the control, including inheritance from another cloud service offering if applicable. (4) The verification that is in place to ensure the implementation is appropriate for the control. (5) The validation that is in place to ensure the implementation is working as intended. (6) Independent verification. (7) Independent validation. (8) Any responses or clarifications to the comments in the independent verification or validation. (9) Control-specific artifacts (if applicable).",
       "role": "Providers",
       "riskClass": "Rev5 (B,C,D)",
-      "appliesFrom": "2027-01-01"
+      "appliesFromRev5": "2027-08-01"
     },
     {
       "identifier": "FRR-VDR",

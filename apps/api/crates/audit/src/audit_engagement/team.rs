@@ -112,6 +112,11 @@ pub struct EngagementReviewer {
     #[sqlx(default)]
     #[serde(skip_serializing_if = "Option::is_none")]
     signs_in_with_provider: Option<bool>,
+    /// Whether a sign-in link was issued since the reviewer last became a member, as the member list says it. False
+    /// for a member a directory provisioned, whom nobody invited. Only in the engagement that an operator reads.
+    #[sqlx(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    invitation_issued: Option<bool>,
 }
 
 /// Whether the domain of a validated address has an ending, as every public mailbox does:
@@ -439,20 +444,34 @@ pub(crate) async fn reviewers(
     .map_err(errors::database_unavailable)
 }
 
-/// Says of each reviewer whether they sign in through the identity provider, for the operator who may send links.
-pub(super) async fn mark_provider_sign_ins(
+/// Says of each reviewer whether they sign in through the identity provider and whether they were ever sent a link,
+/// for the operator who may send links.
+pub(super) async fn mark_sign_in_links(
     connection: &mut PgConnection,
     workspace: &str,
     provider_in_use: bool,
     reviewers: &mut [EngagementReviewer],
 ) -> Result<(), AppError> {
+    let ids: Vec<String> = reviewers.iter().map(|row| row.member_id.clone()).collect();
+    // The same rule as `invitation_issued` in the member list (`members::store`).
+    let issued: Vec<String> = sqlx::query_scalar(
+        "SELECT member_id FROM access_events
+         WHERE workspace_id = $1 AND member_id = ANY($2) AND kind IN ('access_issued', 'member_added')
+         GROUP BY member_id
+         HAVING max(id) FILTER (WHERE kind = 'access_issued')
+                > COALESCE(max(id) FILTER (WHERE kind = 'member_added'), 0)",
+    )
+    .bind(workspace)
+    .bind(&ids)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
     let linked: Vec<String> = if provider_in_use {
-        let ids: Vec<&str> = reviewers.iter().map(|row| row.member_id.as_str()).collect();
         sqlx::query_scalar(
             "SELECT DISTINCT member_id FROM oidc_identities WHERE workspace_id = $1 AND member_id = ANY($2)",
         )
         .bind(workspace)
-        .bind(ids)
+        .bind(&ids)
         .fetch_all(connection)
         .await
         .map_err(errors::database_unavailable)?
@@ -461,6 +480,7 @@ pub(super) async fn mark_provider_sign_ins(
     };
     for reviewer in reviewers {
         reviewer.signs_in_with_provider = Some(linked.contains(&reviewer.member_id));
+        reviewer.invitation_issued = Some(issued.contains(&reviewer.member_id));
     }
     Ok(())
 }

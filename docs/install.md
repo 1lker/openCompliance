@@ -4,7 +4,7 @@
 
 Use a private local install to start a program. To explore with sample records instead, run the [change approval example](approval-example.md) on port 3002. Anyone who can reach that port can enter as an operator. Keep it on loopback.
 
-For a team deployment, follow the [cloud installer](../deploy/cloud/README.md) or configure [HTTPS](self-hosting.md#run-shared-deployments-over-https) and [shared sign-in](sign-in-and-access.md#shared-sign-in-with-oidc) before inviting people.
+For a team deployment, follow the [cloud installer](../deploy/cloud/README.md) or configure [HTTPS](self-hosting.md#run-shared-deployments-over-https) and [shared sign-in](sign-in-and-access.md#shared-sign-in-with-oidc) before inviting people. Then go through the [hardening checklist](hardening.md).
 
 ## Start a local server
 

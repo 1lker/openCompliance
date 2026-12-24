@@ -31,6 +31,37 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   together could leave no database connection for anyone else.
 - The log shortens a slow database statement to its first 1,000 characters. One could take 125 KB and push everything
   else out of a log with a size limit.
+- When you add checks while creating an audit engagement, the form says that unredacted checks can show names and email
+  addresses of people, as the Add evidence panel does. It does not when you limit the engagement to redacted check copies.
+- A server installed with a cloud template checks who built the image before it runs it and before every update.
+  An update that fails the check leaves the running server as it is, also after a restart. A server you have
+  already keeps its setting: add `OC_VERIFY_IMAGE='true'` to `/etc/opencompliance/deploy.env` to turn it on.
+  The check now also requires the release tag or branch that belongs to the image's version.
+- On Kubernetes an update of a large database has 30 minutes for its migrations, as with Docker Compose, instead of 10.
+  Until now a single step that took longer was stopped and started over each time. Give `helm upgrade` a `--timeout`
+  of 35 minutes.
+- Every file of a release is signed, and one lists the app's dependencies (`open-compliance-X.Y.Z-sbom.cdx.json`).
+  The image tags `latest` and `X.Y` only move to the newest release, never back to an older one.
+- On a new install the app's role in the bundled PostgreSQL is no superuser any more. An install you have already
+  works as before; `scripts/restrict-database-role.sh` makes the same change there when you want it
+  ([Rights of the app in the bundled database](docs/self-hosting.md#rights-of-the-app-in-the-bundled-database)).
+- KVKK lists the four principle decisions the Personal Data Protection Board published in 2026: loyalty cards
+  (2026/266, to be met by 28 February 2027), biometric time tracking (2026/921), personal data that public bodies
+  publish online (2026/1301) and monitoring work email and other work channels (2026/2035). In a workspace that already
+  uses KVKK they appear as four new requirements without a control, so its readiness can drop after the update.
+  Existing controls, evidence and answers do not change, and an audit whose period has ended keeps its figure, as do
+  earlier days in Trends.
+- FedRAMP requirements of the continuous monitoring, data sharing, package overview and security decision domains show
+  when they start to apply for 20x and for Rev5 certifications separately.
+- Backup coverage and restore tests of AWS, Azure, Google Cloud and Microsoft 365 now count for ISO/IEC 27001 A.8.13,
+  and their restore tests for measure 3.1.13.4 of Türkiye's information security guide, as the other providers' tests
+  already did. The starter control for personal data accuracy also covers Articles 5 and 16 of UK GDPR.
+- On an audit engagement, the menu of an auditor who was never invited says "Create invitation", as Members does, and
+  the page no longer says that they were invited.
+- Guide links in the app open the documentation on secoa.ai. The connector setup steps, the notice about a missing
+  encryption secret and the notice about a local address now also link the same guide on GitHub, as the others do.
+- The box that confirms you saved a value shown once (recovery codes, API tokens, invitation and Trust Center links,
+  signing secrets) stands beside **Done** and stays in view, also on a phone.
 - The templates for importing change records and vulnerabilities open as columns in a spreadsheet set to a language
   that writes 7,5, such as German or Turkish. Both imports now read the file as such a spreadsheet saves it: with
   semicolons or tabs between the cells, dates as 24.12.2026 and scores as 7,5.

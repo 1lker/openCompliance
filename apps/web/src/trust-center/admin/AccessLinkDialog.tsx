@@ -39,6 +39,7 @@ export default function AccessLinkDialog({
       hasHeaderClose={false}
       onClose={() => undefined}
       footer={<Button label={t("done")} variant={stored ? "primary" : "secondary"} isDisabled={!stored} onClick={onClose} />}
+      confirmation={<CheckboxInput label={t("link.confirm")} value={stored} onChange={setStored} />}
     >
       <Banner
         status="warning"
@@ -66,7 +67,6 @@ export default function AccessLinkDialog({
           <Link href={mailto}>{t("link.write")}</Link>
         </Text>
       )}
-      <CheckboxInput label={t("link.confirm")} value={stored} onChange={setStored} />
     </InfoDialog>
   );
 }

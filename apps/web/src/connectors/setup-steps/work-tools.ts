@@ -13,7 +13,7 @@ function atlassianTokens(): SetupStep["link"] {
 
 /** A section of the connector setup guide, for what does not fit on the page (scope tables, a second sign-in mode). */
 function guideLink(anchor: string): SetupStep["link"] {
-  return { href: connectorSetupGuide(anchor).site, label: i18n.t("evidence-connectors:setupSteps.openSetupGuide") };
+  return { guide: connectorSetupGuide(anchor), label: i18n.t("evidence-connectors:setupSteps.openSetupGuide") };
 }
 
 /**
