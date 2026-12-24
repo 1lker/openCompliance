@@ -392,13 +392,14 @@ impl CheckResults {
 }
 
 /// SQL: the tests that check a control, by rule ID without its version: the automated test of
-/// its current definition, the connector tests of the starter entry it was adopted from (as the
-/// entry was offered) and the rule of each active evidence item.
+/// its current definition, the connector tests of the starter entry it was adopted from
+/// ([`starter_entry_rules`]) and the rule of each active evidence item.
 /// With `on`'s cut-off, the definitions recorded before it.
 pub(crate) fn control_test_rules(workspace: &str, control: &str, on: OnDay<'_>) -> String {
     let revised = on.recorded("r.revised_at");
     let item_created = on.recorded("item.created_at");
     let version_recorded = on.recorded("version.recorded_at");
+    let starter_rules = starter_entry_rules(workspace, control, on);
     let custom_active = on.recorded_before.map_or_else(
         || "custom.retired_at IS NULL".to_owned(),
         |before| format!("(custom.retired_at IS NULL OR custom.retired_at>={before})"),
@@ -414,12 +415,7 @@ pub(crate) fn control_test_rules(workspace: &str, control: &str, on: OnDay<'_>) 
              ) latest ON TRUE
              WHERE (pc.workspace_id,pc.id)=({workspace},{control})
              UNION ALL
-             SELECT tests.rule FROM control_adoption_entries entry
-             CROSS JOIN LATERAL jsonb_array_elements_text(
-                 CASE WHEN jsonb_typeof(entry.library_entry->'connectorTests')='array'
-                      THEN entry.library_entry->'connectorTests' ELSE '[]'::jsonb END
-             ) AS tests(rule)
-             WHERE (entry.workspace_id,entry.control_id)=({workspace},{control})
+             {starter_rules}
              UNION ALL
              SELECT item_latest.definition->>'rule' FROM control_evidence_items item
              CROSS JOIN LATERAL (
@@ -441,6 +437,33 @@ pub(crate) fn control_test_rules(workspace: &str, control: &str, on: OnDay<'_>) 
                AND {custom_active} AND {control}=ANY(named_by.control_ids)
          ) named
          WHERE named.rule IS NOT NULL AND named.rule<>''"
+    )
+}
+
+/// SQL: the connector tests of the starter entry a control was adopted from. Today they are the ones
+/// the library of the running build names (`shipped_starter_control_tests`), so a test added for a
+/// new connector counts without anyone applying a library update; an entry that is no longer in the
+/// library keeps the tests it was adopted with. A past day has the tests of the adoption and those
+/// this installation had by then, so an update changes no earlier day.
+fn starter_entry_rules(workspace: &str, control: &str, on: OnDay<'_>) -> String {
+    let added = on.recorded("shipped.added_at");
+    let withdrawn = if on.recorded_before.is_none() {
+        " AND NOT EXISTS (SELECT 1 FROM shipped_starter_control_tests listed
+                               WHERE listed.entry_id=entry.library_entry_id)"
+    } else {
+        ""
+    };
+    format!(
+        "SELECT shipped.rule_id FROM control_adoption_entries entry
+             JOIN shipped_starter_control_tests shipped ON shipped.entry_id=entry.library_entry_id
+             WHERE (entry.workspace_id,entry.control_id)=({workspace},{control}){added}
+             UNION ALL
+             SELECT tests.rule FROM control_adoption_entries entry
+             CROSS JOIN LATERAL jsonb_array_elements_text(
+                 CASE WHEN jsonb_typeof(entry.library_entry->'connectorTests')='array'
+                      THEN entry.library_entry->'connectorTests' ELSE '[]'::jsonb END
+             ) AS tests(rule)
+             WHERE (entry.workspace_id,entry.control_id)=({workspace},{control}){withdrawn}"
     )
 }
 
