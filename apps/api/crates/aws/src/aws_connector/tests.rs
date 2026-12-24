@@ -2090,8 +2090,8 @@ async fn the_credential_report_requested_first_is_read_once_iam_completes_it() {
         assert_eq!(settled(&fake, rule).await.0, expected, "{keys:?}");
         let evaluation = evaluated(&fake, rule).await;
         let named = evaluation.failing_resources.clone().unwrap_or_default();
-        let whole = expected == Outcome::Failed && !keys.contains(&AccessKey::Unread);
-        assert_eq!(named.len(), usize::from(whole), "{keys:?}");
+        let failed = expected == Outcome::Failed;
+        assert_eq!(named.len(), usize::from(failed), "{keys:?}");
         assert_eq!(
             replay_eval(&fake, rule, evaluation, fake.now_utc).unwrap(),
             expected,
