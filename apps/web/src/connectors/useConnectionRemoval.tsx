@@ -1,6 +1,6 @@
 import type { MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
@@ -43,18 +43,23 @@ export function useConnectionRemoval(access: WorkspaceAccess, provider: Connecto
     },
   });
 
+  const isSaved = enabled && settings.isSuccess && settings.data.fields.some((field) => field.source === "app");
+
+  const { reset } = remove;
+  const ask = useCallback((disconnected: boolean) => {
+    reset();
+    setConfirmation({ disconnected });
+  }, [reset]);
+
   function items(disconnected: boolean, divider = false): MoreMenuProps["items"] {
-    if (!enabled || !settings.isSuccess || !settings.data.fields.some((field) => field.source === "app")) return [];
+    if (!isSaved) return [];
     return [
       ...(divider ? [{ type: "divider" as const }] : []),
       {
         label: t("connections.remove"),
         variant: "destructive",
         isDisabled: remove.isPending,
-        onClick: () => {
-          remove.reset();
-          setConfirmation({ disconnected });
-        },
+        onClick: () => ask(disconnected),
       },
     ];
   }
@@ -79,5 +84,5 @@ export function useConnectionRemoval(access: WorkspaceAccess, provider: Connecto
       )}
     </OverlayPresence>
   );
-  return { items, dialog };
+  return { items, isSaved, ask, dialog };
 }

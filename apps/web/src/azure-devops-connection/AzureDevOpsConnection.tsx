@@ -7,8 +7,7 @@ import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError } from "../shared/apiError";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
-import { ConnectorConnect } from "../connectors/ConnectorConnect";
-import { connectionHeaderLinks, useCredentialChange } from "../connectors/connectionMenu";
+import { useCredentialChange } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ParameterValue, SettingChange, TestSetting } from "../test-catalog/settings";
 import { DateText } from "../ui/DateText";
@@ -353,7 +352,7 @@ export default function AzureDevOpsConnection({ access }: {
     const unconnectedActions: ConnectorActions = {
       label: t("providers.azureDevops.azureDevOpsConnectionActions"),
       primary: { label: t("providers.azureDevops.connectAzureDevOps"), start: openConnect },
-      items: [...connectionHeaderLinks, ...removal.items(true, true)],
+      items: [...credentials.items, ...removal.items(true, true)],
     };
 
     const unconnectedFacts = (
@@ -388,7 +387,7 @@ export default function AzureDevOpsConnection({ access }: {
         health="not_configured"
         actions={unconnectedActions}
         facts={unconnectedFacts}
-        overlays={<>{connectOverlay}{removal.dialog}</>}
+        overlays={<>{connectOverlay}{removal.dialog}{credentials.dialog}</>}
       >
         <ConnectorTestGroups rows={azureDevOpsRows(testRows)} />
 
@@ -490,7 +489,7 @@ export default function AzureDevOpsConnection({ access }: {
   const overlays = (
     <>
       {removal.dialog}
-      {credentials.isOpen && <ConnectorConnect provider="azure_devops" access={access} onReplacementClose={credentials.close} />}
+      {credentials.dialog}
       <OverlayPresence value={connecting ? details : null}>
         {(activeDetails) => (
           <ConnectDrawer

@@ -11,7 +11,7 @@ The **Connect JumpCloud** form asks for **Administrator API key** and, for an or
 3. In Open Compliance, open **Connectors** > **JumpCloud**, choose **Connect JumpCloud**, paste the key, set **Region** to `eu` or `in` if your organisation is in the EU or India, and choose **Save and connect**.
 4. On the **JumpCloud** page, choose **Connect JumpCloud** once more. The server checks the key and seals it. A multi-tenant (MSP) administrator also picks the organisation there.
 
-On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own organisation with its own key and region, and no other workspace can see or use them. To move to another region, remove the settings and connect again.
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own organisation with its own key and region, and no other workspace can see or use them. To move to another region, enter its API key together with it.
 
 Connected looks like this: the **JumpCloud** row on **Connectors** reads **Connected**, and the five checks show results after the first run.
 

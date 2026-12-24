@@ -278,6 +278,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   history stay as they were. The document or check itself is not deleted, and it can be linked again. Members who may
   change the control may unlink. API: `DELETE /api/controls/{id}/document-pins/{pin}` and
   `DELETE /api/controls/{id}/evidence-links/{link}`. Upgrade applies migration `0647_control_evidence_removal`.
+- A document linked to a control says **Control changed, review the document** when the title, objective or scope of the
+  control changed after it was linked. It keeps counting. **Confirm still valid** in the menu of its row clears the
+  note until the next change, and **Activity** records who confirmed it and when. API:
+  `POST /api/controls/{id}/document-pins/{pin}/confirm`. Upgrade applies migration `0660_control_document_confirmation`.
 - A second pass over Home, My work, Controls, Policies, Frameworks and Audits: names of checks, evidence and people are
   no longer cut in panels, a list that failed to load says so and offers **Retry** instead of saying that it is
   loading, and a page no longer reloads again and again when it cannot read an answer from the server.
@@ -344,6 +348,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   says so; for a server on the same machine, use a name that leads to that machine's own network address.
 - An AI assistant now sees the release of the server it is connected to. The `oc` command says when a command or option
   is not valid, before it lists the commands.
+- A connector's saved settings can be changed on its page without removing the connection. **Edit connection** has
+  every field of the connect form: the account, site or address, the optional ones and the sign-in method. A new key
+  for an account the app has read is tried before it is saved. After any other change the server checks only how the
+  values are written, saves them in place of the former ones and reads at once; that run shows whether they work. A
+  saved key stays unless you enter a new one; a new address, site or region asks for it again. Slack and Google
+  Workspace have **Change credentials** too, an added AWS account can be edited, Google Cloud can be disconnected on
+  its page, and a turned-off connector's settings can be removed there.
+- A saved key, token or password shows as saved in every form that has one: dots stand in its field, and the line under
+  its name says that typing a new one replaces it.
 - A failed check says how to fix it, in its panel, on its page and first on its test's page. On the check, external
   auditors do not get the instruction. API clients read it as `howToFix` on `GET /api/checks/{id}`.
 - **Confirm removals** in a leaver's panel confirms several systems with one day and one reference. Each system keeps
@@ -378,6 +391,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Message templates and the AI drafting settings: when a colleague changed them while your form was open, both changes are
   kept, and the form names what you both changed. A deleted template can be saved again as a new one. A typed API key is
   never sent to an address that a colleague changed meanwhile.
+- Access reviews can start from the accounts of Sentry, Notion, Zendesk, Anthropic and Doppler, with the list the
+  connector already keeps. It must hold every member and be less than seven days old. A role or second factor the
+  system does not report shows as unknown. No connection needs a new permission
+  ([Access reviews](docs/access-reviews.md#choose-the-account-source)).
 - Vendor agreements, services, subprocessors and stakeholders: when a colleague changed the same section while your form
   was open, a change to another entry no longer stops you, and the form names what you both changed in yours. An entry
   they removed stays in your form and can be saved again as a new one.
@@ -449,6 +466,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Cloud and Kubernetes, and EFS, ElastiCache, OpenSearch and Redshift from AWS, from what these connections already read.
   No connection needs a new permission. Each new system starts without an owner, so **No owner** grows after the first
   run ([What each connection lists](docs/connector-setup.md#cloud-systems-in-assets)). Migration `0658`.
+- Linking a vendor to the catalog: when someone linked it to another catalog vendor while your form was open, the form
+  says so instead of dropping your choice without a word.
+- An answer you just saved in a security questionnaire no longer turns back into the earlier one while the page
+  refreshes, and the control list loads its rows after you sign in again with a form open.
 - Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Netlify team,
   Supabase organization and Vercel team from Connectors.
 
