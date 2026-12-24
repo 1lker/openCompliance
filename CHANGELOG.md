@@ -406,6 +406,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   asks you to save again.
 - When you upload a document as Restricted, the form says what that does: the file is never sent to an AI model, and
   everyone who can open Documents can still open it.
+- An audit handoff package holds `summary.pdf`, a readable list of what is in it: the checks with their results and the
+  audit team's dispositions, documents, policies, controls, samples and requests
+  ([Verify evidence offline](docs/offline-verification.md#verify-an-audit-handoff-package-offline)).
 
 ## 0.3.1 (2026-12-24)
 

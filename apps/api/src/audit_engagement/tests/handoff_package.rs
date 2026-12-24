@@ -218,6 +218,11 @@ async fn exports_are_signed_listed_and_still_verify_after_rotation() {
         Some("Daniel Okafor")
     );
     assert_eq!(first_manifest.engagement.state_at_export, "open");
+    assert!(
+        files(&first)
+            .iter()
+            .any(|(name, bytes)| name == "summary.pdf" && bytes.starts_with(b"%PDF-"))
+    );
     // The server created the first key for this export; no member is named as its creator.
     assert_eq!(f.events(KEY_CREATED).await, 0);
 
