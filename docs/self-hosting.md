@@ -177,7 +177,7 @@ EOF
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml up --build -d
 ```
 
-These commands start a new server from source. To move a server you installed with `scripts/setup.sh` to HTTPS and keep its data, add the same settings to its `.env`, add `:compose.https.yaml` to the end of the `COMPOSE_FILE` line there, and run `docker compose up -d --wait` in its folder. The app then answers only at the new address. Passkeys belong to the address they were added at, so members sign in another way once and add them again.
+These commands start a new server from source. To move a server you installed with `scripts/setup.sh` to HTTPS and keep its data, add the same settings to its `.env` (with `OPEN_COMPLIANCE_AUTH_MODE=preview` unless you set up shared sign-in), add `:compose.https.yaml` to the end of the `COMPOSE_FILE` line there, and run `docker compose up -d --wait` in its folder. The app then answers only at the new address. Passkeys belong to the address they were added at, so members sign in another way once and add them again.
 
 For document uploads and connector credentials saved in the app, also add `-f compose.evidence-store.yaml -f compose.encryption-secret.yaml`, here and in every later command for this server, with the [server encryption secret](server-encryption.md) in place first.
 

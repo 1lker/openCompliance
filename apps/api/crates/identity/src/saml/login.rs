@@ -17,10 +17,11 @@ use open_compliance_core::{
 const SKEW_SECONDS: i64 = 120;
 /// Where an administrator's connection test lands when it was cancelled at the provider or
 /// refused. The SAML row of the workspace settings says so.
+const TEST_NOT_FINISHED_REDIRECT: &str = "/settings/workspace#saml-test=not_finished";
+
 /// Where a sign-in lands when the account the company's service vouched for belongs to no member.
 /// The sign-in screen says to ask an administrator; no session starts.
 const NO_MEMBER_REDIRECT: &str = "/?signIn=provider_no_member";
-const TEST_NOT_FINISHED_REDIRECT: &str = "/settings/workspace#saml-test=not_finished";
 
 #[derive(Serialize, ToSchema)]
 pub struct SamlRedirect {
