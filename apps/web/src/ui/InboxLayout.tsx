@@ -118,8 +118,8 @@ export function InboxRow({ tile, title, isUnread, unreadLabel, kind, time, href,
       title={<UnreadTitle title={title} isUnread={isUnread} label={unreadLabel} />}
       status={<span className="inbox-time">{time}</span>}
       meta={kind}
-      // The slot is there on every row, so each time stands on its title's line.
-      date={!isNested && (
+      // The slot is there on every row of two lines, so each time stands on its title's line.
+      date={(kind || more) && (
         <span className="inbox-more">
           {more && <Button
             label={more.label}
@@ -186,7 +186,8 @@ export function InboxShowAll({ label, name, isRow, onClick }: {
   onClick: () => void;
 }) {
   const button = <ActionLink label={label} aria-label={`${label}: ${name}`} onClick={onClick} />;
-  return isRow ? <li className="inbox-show-all">{button}</li> : <Actions isFlush>{button}</Actions>;
+  // The list's keys (J, K, Enter) stop on this row too, and Enter clicks the row itself.
+  return isRow ? <li className="inbox-show-all" onClick={(event) => { if (event.target === event.currentTarget) onClick(); }}>{button}</li> : <Actions isFlush>{button}</Actions>;
 }
 
 /** What people wrote about the notification's record, oldest first. */

@@ -9,7 +9,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type Ref } from "react";
 import type { WorkspaceAccess } from "../api";
 import { InboxPreview } from "./InboxPreview";
-import { checkCount, inboxConnector, inboxTitle, isUndecided, runCheckName } from "./inboxTitle";
+import { checkCount, inboxConnector, inboxTitle, isUndecided, runCheckName, saysFailed } from "./inboxTitle";
 import { categoryText } from "../notifications/NotificationChoices";
 import { notificationCategories, type NotificationCategory } from "../notifications/choicesTransport";
 import type { WorkspaceRouteSession } from "../routes/workspaceRouteContext";
@@ -76,6 +76,11 @@ function runTitle(entry: InboxEntry) {
   return t(isUndecided(entry.newest) ? "notices:batch.undecided" : "notices:batch.failed", { count, value: formatCount(count) });
 }
 
+/** The kind under an item's title, unless the title says it: "4 checks failed in AWS" needs no "Failed checks" under it. */
+function itemKind(item: InboxItem) {
+  return saysFailed(item) ? undefined : categoryLabel(item.category);
+}
+
 /** The kind under a run's title. "114 checks failed" says "Failed checks" itself; the undecided ones need the word. */
 function runKind(entry: InboxEntry) {
   return isUndecided(entry.newest) ? categoryLabel(entry.newest.category) : undefined;
@@ -84,6 +89,10 @@ function runKind(entry: InboxEntry) {
 /** The oldest loaded member anchors a run in the address, even when the run spans two pages. */
 function runKey(entry: InboxEntry): string {
   return `run:${entry.items.at(-1)?.id}`;
+}
+
+function listKey(place: RunPlace, entry: InboxEntry) {
+  return `${place}:${entry.key}`;
 }
 
 function tileOf(item: InboxItem) {
@@ -139,6 +148,10 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
   const isRun = selection?.startsWith("run:");
   const selectedEntry = allEntries.find((entry) => entry.items.some((item) => item.id === selectedId));
   const selected = selectedEntry?.items.find((item) => item.id === selectedId);
+  // A later check opened from a link lists its whole run, which stays whole when another check is chosen.
+  const openedRun = !isRun && selectedEntry && selected && selectedEntry.items.indexOf(selected) >= RUN_PREVIEW_CHECKS
+    ? listKey("list", selectedEntry) : undefined;
+  if (openedRun !== undefined && !wholeRuns.has(openedRun)) setWholeRuns(new Set(wholeRuns).add(openedRun));
   // A link to a row reached through Show older must also work on a fresh load. IDs descend across pages.
   const before = inbox.data?.pages.at(-1)?.nextBefore;
   const needsOlder = Number.isSafeInteger(selectedId) && before != null && selectedId < before && !selected;
@@ -178,12 +191,11 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
     });
   }
 
-  /** The checks of a run to list: the first ones, or all once asked for, or when a later one is open or was searched for. */
+  /** The checks of a run to list: the first ones, or all once asked for, once a later one was opened, or while one is searched for. */
   function runChecks(entry: InboxEntry, place: RunPlace) {
-    const key = `${place}:${entry.key}`;
+    const key = listKey(place, entry);
     const rest = entry.items.slice(RUN_PREVIEW_CHECKS);
     const isWhole = rest.length === 0 || wholeRuns.has(key)
-      || (!isRun && selected !== undefined && rest.includes(selected))
       || (search.q !== "" && rest.some((item) => search.matches(inboxTitle(item))));
     return {
       items: isWhole ? entry.items : entry.items.slice(0, RUN_PREVIEW_CHECKS),
@@ -196,7 +208,7 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
       showAll: isWhole ? undefined : (
         <InboxShowAll
           key={`${key}:all`}
-          label={t("notifications.showAll")}
+          label={t("inbox.showAllChecks", { value: formatCount(entry.items.length) })}
           name={runTitle(entry)}
           isRow={place === "list"}
           onClick={() => {
@@ -221,7 +233,7 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
         isUnread={item.readAt === null}
         unreadLabel={t("inbox.new")}
         // The run a check is listed under names their kind once.
-        kind={isNested ? undefined : categoryLabel(item.category)}
+        kind={isNested ? undefined : itemKind(item)}
         time={<RelativeTime value={item.createdAt} now={now} isCompact />}
         isNested={isNested}
         linkRef={linkRef}
@@ -331,7 +343,7 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
       title={<Heading level={2} id="inbox-title">{isRun ? runTitle(selectedEntry) : inboxTitle(selected)}</Heading>}
       facts={(
         <InlineFacts>
-          {isRun ? runKind(selectedEntry) : categoryLabel(selected.category)}
+          {isRun ? runKind(selectedEntry) : itemKind(selected)}
           <DateText value={isRun ? selectedEntry.newest.createdAt : selected.createdAt} withTime />
         </InlineFacts>
       )}

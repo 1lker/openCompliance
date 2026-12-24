@@ -795,6 +795,7 @@
     "couldNotMarkTheNotificationAs": "Benachrichtigung konnte nicht als gelesen markiert werden. Versuchen Sie es erneut.",
     "hideChecks": "Prüfungen ausblenden",
     "showChecks": "Prüfungen anzeigen",
+    "showAllChecks": "Alle {{value}} anzeigen",
     "markAllAsRead": "Alle als gelesen markieren",
     "inboxMarkedAsRead": "Posteingang als gelesen markiert",
     "couldNotMarkTheInboxAs": "Posteingang konnte nicht als gelesen markiert werden. Versuchen Sie es erneut.",
