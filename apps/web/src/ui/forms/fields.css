@@ -98,6 +98,12 @@
     border-radius: var(--oc-textarea-radius);
   }
 
+  /* A text longer than its field scrolls behind the counter, which stands on the field's own surface to stay readable. */
+  .astryx-text-area-counter {
+    padding-inline-start: var(--spacing-1);
+    background-color: var(--color-background-surface);
+  }
+
   /*
    * A date and a number are short values, so their field is short: "12 months" reads as one value instead of a
    * number at one end of the column and its unit at the other. In a FormRow each field keeps its column, so the pair
