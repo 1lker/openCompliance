@@ -1,9 +1,20 @@
+use open_compliance_core::scratch_database::ScratchDatabase;
+
 use super::*;
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn ac2_retention_run_deletes_eligible_removes_blobs_skips_held_and_verifies_references() {
-    let pool = test_pool().await;
+    let url = std::env::var(MAIN_DATABASE).unwrap();
+    ScratchDatabase::run(
+        ScratchDatabase::migrated(&url, &open_compliance_migrations::MIGRATOR),
+        "oc_retention_job",
+        retention_run_and_scheduled_job,
+    )
+    .await;
+}
+
+async fn retention_run_and_scheduled_job(pool: PgPool) {
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
     let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
@@ -796,7 +807,6 @@ async fn ac2_retention_run_deletes_eligible_removes_blobs_skips_held_and_verifie
     .await
     .unwrap();
 
-    let _job_guard = job_run_once_turn(true).await;
     let scheduled_deleted = job::run_once(&pool, Some(&store)).await.unwrap();
     assert!(
         scheduled_deleted >= 2,
@@ -809,7 +819,6 @@ async fn ac2_retention_run_deletes_eligible_removes_blobs_skips_held_and_verifie
 async fn tombstoned_checks_keep_readiness_needs_attention_and_my_work_healthy() {
     use std::num::NonZeroU64;
 
-    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -1062,7 +1071,6 @@ async fn tombstoned_checks_keep_readiness_needs_attention_and_my_work_healthy() 
 async fn recapturing_tombstoned_github_pr_succeeds_without_resurrecting_payload() {
     use std::num::NonZeroU64;
 
-    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -1184,7 +1192,6 @@ async fn recapturing_tombstoned_github_pr_succeeds_without_resurrecting_payload(
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn b75c_356_46_platform_migration_creates_live_version_when_tombstoned_and_locks_for_share() {
-    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -1522,7 +1529,6 @@ async fn b75c_356_46_platform_migration_creates_live_version_when_tombstoned_and
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn b75c_356_56_compact_0162_record_ids_handle_max_ado_email_and_canonicality() {
-    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();

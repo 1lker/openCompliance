@@ -193,7 +193,7 @@ pub async fn confirm(
     // A single update consumes the challenge even on simultaneous submissions. A switch
     // from approval to open must never promote an application that required review.
     let mut tx = state.pool.begin().await.map_err(db)?;
-    let email = sqlx::query_scalar::<_, String>(
+    let Some(email) = sqlx::query_scalar::<_, String>(
         "UPDATE company_signup_requests SET verified_at=statement_timestamp(),
         expires_at=statement_timestamp()+interval '24 hours'
         WHERE confirmation_digest=$1 AND verified_at IS NULL AND confirmed_at IS NULL
@@ -204,7 +204,12 @@ pub async fn confirm(
     .fetch_optional(&mut *tx)
     .await
     .map_err(db)?
-    .ok_or_else(errors::invalid)?;
+    else {
+        // A submission that waited for another one still holds the row it did not change. Dropping
+        // the transaction would free it only later, and the worker skips a locked request.
+        tx.rollback().await.map_err(db)?;
+        return Err(errors::invalid());
+    };
     throttle.admit_signup_email(source, &email, true)?;
     tx.commit().await.map_err(db)?;
     Ok(StatusCode::ACCEPTED)
