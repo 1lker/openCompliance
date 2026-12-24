@@ -486,7 +486,7 @@
     "firstPage": "最初のページ",
     "noPeopleOnThisPage": "このページに人員はいません。",
     "emptyDirectory": "在籍者はまだいません",
-    "emptyDirectoryHint": "人事システムを同期するかディレクトリに追加してください。",
+    "emptyDirectoryHint": "人事システムを同期するか、ディレクトリに人を追加してください。",
     "clearSearch": "検索をクリア",
     "noPeopleMatchYourSearch": "検索に一致する人員はいません。",
     "reports_one": "直属の部下{{value}}人",
