@@ -4,62 +4,143 @@
     "body": "{{workspace}} asks you to read and accept revision {{revision}} of “{{policy}}” by {{due}}.\n\nPlease use your personal link below. It works once and expires in {{days}} days.",
     "subjectMany": "{{workspace}}: please acknowledge {{count}} policies, the first by {{due}}",
     "bodyMany": "{{workspace}} asks you to read and accept these {{count}} policies.\n\nPlease use your personal link under each one. A link works once and expires in {{days}} days.",
-    "itemMany": "“{{policy}}”, revision {{revision}}, by {{due}}"
+    "itemMany": "“{{policy}}”, revision {{revision}}, by {{due}}",
+    "page": {
+      "heading": "Please read and accept a policy",
+      "headingMany": "Please read and accept {{count}} policies",
+      "button": "Read and accept",
+      "note": "Your personal link works once and expires in {{days}} days.",
+      "noteMany": "Each personal link works once and expires in {{days}} days.",
+      "detail": "Revision {{revision}}, by {{due}}",
+      "why": "You got this email because {{workspace}} asks you to accept its policies."
+    }
   },
   "tr": {
     "subject": "{{workspace}}: Lütfen {{policy}} politikasını {{due}} tarihine kadar onaylayın",
     "body": "{{workspace}}, “{{policy}}” politikasının {{revision}} numaralı revizyonunu {{due}} tarihine kadar okuyup kabul etmenizi istiyor.\n\nLütfen aşağıdaki kişisel bağlantınızı kullanın. Bağlantı {{days}} gün geçerlidir ve yalnızca bir kez kullanılabilir.",
     "subjectMany": "{{workspace}}: Lütfen {{count}} politikayı onaylayın, ilk son tarih {{due}}",
     "bodyMany": "{{workspace}}, aşağıdaki {{count}} politikayı okuyup kabul etmenizi istiyor.\n\nLütfen her politikanın altındaki kişisel bağlantınızı kullanın. Bağlantılar {{days}} gün geçerlidir ve her biri yalnızca bir kez kullanılabilir.",
-    "itemMany": "“{{policy}}”, {{revision}} numaralı revizyon, son tarih {{due}}"
+    "itemMany": "“{{policy}}”, {{revision}} numaralı revizyon, son tarih {{due}}",
+    "page": {
+      "heading": "Bir politikayı okuyup kabul edin",
+      "headingMany": "{{count}} politikayı okuyup kabul edin",
+      "button": "Okuyup kabul edin",
+      "note": "Size özel bağlantı {{days}} gün geçerli ve bir kez kullanılabilir.",
+      "noteMany": "Size özel bağlantıların her biri {{days}} gün geçerli ve bir kez kullanılabilir.",
+      "detail": "{{revision}} numaralı revizyon, son tarih {{due}}",
+      "why": "Bu e-postayı {{workspace}} politikalarını kabul etmenizi istediği için aldınız."
+    }
   },
   "de": {
     "subject": "{{workspace}}: Bitte bestätigen Sie „{{policy}}“ bis zum {{due}}",
     "body": "{{workspace}} bittet Sie, Version {{revision}} der Richtlinie „{{policy}}“ bis zum {{due}} zu lesen und zu akzeptieren.\n\nBitte nutzen Sie dafür Ihren persönlichen Link. Er ist {{days}} Tage gültig und kann nur einmal verwendet werden.",
     "subjectMany": "{{workspace}}: Bitte bestätigen Sie {{count}} Richtlinien, die erste bis zum {{due}}",
     "bodyMany": "{{workspace}} bittet Sie, diese {{count}} Richtlinien zu lesen und zu akzeptieren.\n\nBitte nutzen Sie dafür Ihren persönlichen Link unter jeder Richtlinie. Jeder Link ist {{days}} Tage gültig und kann nur einmal verwendet werden.",
-    "itemMany": "„{{policy}}“, Version {{revision}}, bis zum {{due}}"
+    "itemMany": "„{{policy}}“, Version {{revision}}, bis zum {{due}}",
+    "page": {
+      "heading": "Bitte lesen und akzeptieren Sie eine Richtlinie",
+      "headingMany": "Bitte lesen und akzeptieren Sie {{count}} Richtlinien",
+      "button": "Lesen und akzeptieren",
+      "note": "Ihr persönlicher Link funktioniert nur einmal und ist {{days}} Tage gültig.",
+      "noteMany": "Jeder persönliche Link funktioniert nur einmal und ist {{days}} Tage gültig.",
+      "detail": "Version {{revision}}, bis zum {{due}}",
+      "why": "Sie erhalten diese E-Mail, weil {{workspace}} Sie bittet, Richtlinien zu akzeptieren."
+    }
   },
   "fr": {
     "subject": "{{workspace}} vous invite à accepter « {{policy}} » au plus tard le {{due}}",
     "body": "{{workspace}} vous demande de lire et d’accepter la révision {{revision}} de « {{policy}} » au plus tard le {{due}}.\n\nVeuillez utiliser votre lien personnel ci-dessous. Il est valable {{days}} jours et ne peut servir qu’une fois.",
     "subjectMany": "{{workspace}} vous invite à accepter {{count}} politiques, la première au plus tard le {{due}}",
     "bodyMany": "{{workspace}} vous demande de lire et d’accepter ces {{count}} politiques.\n\nVeuillez utiliser votre lien personnel sous chacune d’elles. Chaque lien est valable {{days}} jours et ne peut servir qu’une fois.",
-    "itemMany": "« {{policy}} », révision {{revision}}, au plus tard le {{due}}"
+    "itemMany": "« {{policy}} », révision {{revision}}, au plus tard le {{due}}",
+    "page": {
+      "heading": "Veuillez lire et accepter une politique",
+      "headingMany": "Veuillez lire et accepter {{count}} politiques",
+      "button": "Lire et accepter",
+      "note": "Votre lien personnel ne fonctionne qu’une fois et expire dans {{days}} jours.",
+      "noteMany": "Chaque lien personnel ne fonctionne qu’une fois et expire dans {{days}} jours.",
+      "detail": "Révision {{revision}}, au plus tard le {{due}}",
+      "why": "Vous recevez cet e-mail car {{workspace}} vous demande d’accepter ses politiques."
+    }
   },
   "es": {
     "subject": "{{workspace}} solicita su aceptación de «{{policy}}» a más tardar el {{due}}",
     "body": "{{workspace}} le pide que lea y acepte la revisión {{revision}} de «{{policy}}» a más tardar el {{due}}.\n\nPor favor, utilice el enlace personal que figura a continuación. Puede usarlo una sola vez durante los próximos {{days}} días.",
     "subjectMany": "{{workspace}} solicita su aceptación de {{count}} políticas, la primera a más tardar el {{due}}",
     "bodyMany": "{{workspace}} le pide que lea y acepte estas {{count}} políticas.\n\nPor favor, utilice el enlace personal que figura debajo de cada una. Cada enlace puede usarse una sola vez durante los próximos {{days}} días.",
-    "itemMany": "«{{policy}}», revisión {{revision}}, a más tardar el {{due}}"
+    "itemMany": "«{{policy}}», revisión {{revision}}, a más tardar el {{due}}",
+    "page": {
+      "heading": "Lea y acepte una política",
+      "headingMany": "Lea y acepte {{count}} políticas",
+      "button": "Leer y aceptar",
+      "note": "Su enlace personal funciona una sola vez y caduca en {{days}} días.",
+      "noteMany": "Cada enlace personal funciona una sola vez y caduca en {{days}} días.",
+      "detail": "Revisión {{revision}}, a más tardar el {{due}}",
+      "why": "Ha recibido este correo porque {{workspace}} le pide que acepte sus políticas."
+    }
   },
   "it": {
     "subject": "{{workspace}} chiede di accettare «{{policy}}» entro il {{due}}",
     "body": "{{workspace}} le chiede di leggere e accettare la revisione {{revision}} di «{{policy}}» entro il {{due}}.\n\nLa invitiamo a usare il link personale qui sotto. È valido per {{days}} giorni e può essere usato una sola volta.",
-    "subjectMany": "{{workspace}} chiede di accettare {{count}} policy, la prima entro il {{due}}",
-    "bodyMany": "{{workspace}} le chiede di leggere e accettare queste {{count}} policy.\n\nLa invitiamo a usare il link personale sotto ciascuna. Ogni link è valido per {{days}} giorni e può essere usato una sola volta.",
-    "itemMany": "«{{policy}}», revisione {{revision}}, entro il {{due}}"
+    "subjectMany": "{{workspace}} chiede di accettare {{count}} politiche, la prima entro il {{due}}",
+    "bodyMany": "{{workspace}} le chiede di leggere e accettare queste {{count}} politiche.\n\nLa invitiamo a usare il link personale sotto ciascuna. Ogni link è valido per {{days}} giorni e può essere usato una sola volta.",
+    "itemMany": "«{{policy}}», revisione {{revision}}, entro il {{due}}",
+    "page": {
+      "heading": "Una politica da leggere e accettare",
+      "headingMany": "{{count}} politiche da leggere e accettare",
+      "button": "Leggi e accetta",
+      "note": "Il link personale funziona una sola volta e scade tra {{days}} giorni.",
+      "noteMany": "Ogni link personale funziona una sola volta e scade tra {{days}} giorni.",
+      "detail": "Revisione {{revision}}, entro il {{due}}",
+      "why": "Questa email è stata inviata perché {{workspace}} chiede di accettare le proprie politiche."
+    }
   },
   "pt-BR": {
     "subject": "{{workspace}} solicita o aceite de “{{policy}}” até {{due}}",
     "body": "{{workspace}} solicita que você leia e aceite a revisão {{revision}} de “{{policy}}” até {{due}}.\n\nPor favor, use o link pessoal abaixo. Ele é válido por {{days}} dias e só pode ser usado uma vez.",
     "subjectMany": "{{workspace}} solicita o aceite de {{count}} políticas, a primeira até {{due}}",
     "bodyMany": "{{workspace}} solicita que você leia e aceite estas {{count}} políticas.\n\nPor favor, use o link pessoal abaixo de cada uma. Cada link é válido por {{days}} dias e só pode ser usado uma vez.",
-    "itemMany": "“{{policy}}”, revisão {{revision}}, até {{due}}"
+    "itemMany": "“{{policy}}”, revisão {{revision}}, até {{due}}",
+    "page": {
+      "heading": "Leia e aceite uma política",
+      "headingMany": "Leia e aceite {{count}} políticas",
+      "button": "Ler e aceitar",
+      "note": "Seu link pessoal funciona uma única vez e expira em {{days}} dias.",
+      "noteMany": "Cada link pessoal funciona uma única vez e expira em {{days}} dias.",
+      "detail": "Revisão {{revision}}, até {{due}}",
+      "why": "Você recebeu este e-mail porque {{workspace}} pede que você aceite as políticas da organização."
+    }
   },
   "nl": {
     "subject": "{{workspace}} vraagt je om ‘{{policy}}’ uiterlijk op {{due}} te bevestigen",
     "body": "{{workspace}} vraagt je om versie {{revision}} van ‘{{policy}}’ uiterlijk op {{due}} te lezen en te accepteren.\n\nGebruik hiervoor je persoonlijke link hieronder. Deze is {{days}} dagen geldig en kan maar één keer worden gebruikt.",
     "subjectMany": "{{workspace}} vraagt je om {{count}} beleidsdocumenten te bevestigen, het eerste uiterlijk op {{due}}",
     "bodyMany": "{{workspace}} vraagt je om deze {{count}} beleidsdocumenten te lezen en te accepteren.\n\nGebruik hiervoor je persoonlijke link onder elk document. Elke link is {{days}} dagen geldig en kan maar één keer worden gebruikt.",
-    "itemMany": "‘{{policy}}’, versie {{revision}}, uiterlijk op {{due}}"
+    "itemMany": "‘{{policy}}’, versie {{revision}}, uiterlijk op {{due}}",
+    "page": {
+      "heading": "Lees en accepteer een beleidsdocument",
+      "headingMany": "Lees en accepteer {{count}} beleidsdocumenten",
+      "button": "Lezen en accepteren",
+      "note": "Je persoonlijke link werkt één keer en verloopt over {{days}} dagen.",
+      "noteMany": "Elke persoonlijke link werkt één keer en verloopt over {{days}} dagen.",
+      "detail": "Versie {{revision}}, uiterlijk op {{due}}",
+      "why": "Je krijgt deze e-mail omdat {{workspace}} je vraagt beleid te accepteren."
+    }
   },
   "ja": {
     "subject": "{{workspace}}からのお願い：{{due}}までに「{{policy}}」をご確認ください",
     "body": "{{workspace}}からのお願いです。{{due}}までに「{{policy}}」の第{{revision}}版をお読みのうえ、同意をお願いいたします。\n\n以下の専用リンクをご利用ください。このリンクは{{days}}日以内に一度だけご利用いただけます。",
-    "subjectMany": "{{workspace}}からのお願い：{{count}}件のポリシーをご確認ください（最初の期限：{{due}}）",
-    "bodyMany": "{{workspace}}からのお願いです。以下の{{count}}件のポリシーをお読みのうえ、同意をお願いいたします。\n\n各ポリシーの下にある専用リンクをご利用ください。各リンクは{{days}}日以内に一度だけご利用いただけます。",
-    "itemMany": "「{{policy}}」第{{revision}}版、期限：{{due}}"
+    "subjectMany": "{{workspace}}からのお願い：{{count}}件の方針をご確認ください（最初の期限：{{due}}）",
+    "bodyMany": "{{workspace}}からのお願いです。以下の{{count}}件の方針をお読みのうえ、同意をお願いいたします。\n\n各方針の下にある専用リンクをご利用ください。各リンクは{{days}}日以内に一度だけご利用いただけます。",
+    "itemMany": "「{{policy}}」第{{revision}}版、期限：{{due}}",
+    "page": {
+      "heading": "方針を読んで同意してください",
+      "headingMany": "{{count}}件の方針を読んで同意してください",
+      "button": "読んで同意する",
+      "note": "個人用リンクは一度しか使えず、{{days}}日間有効です。",
+      "noteMany": "個人用リンクはそれぞれ一度しか使えず、{{days}}日間有効です。",
+      "detail": "第{{revision}}版、期限：{{due}}",
+      "why": "{{workspace}}が方針への同意を求めているため、このメールをお送りしています。"
+    }
   }
 }

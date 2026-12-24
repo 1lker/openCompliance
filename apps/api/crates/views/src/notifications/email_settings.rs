@@ -36,7 +36,11 @@ use super::{
     notice_mail, store,
     transport::{self, Failure},
 };
-use open_compliance_core::{account_mail, outbound_mail::UNTRANSLATED};
+use open_compliance_core::{
+    account_mail,
+    email_page::{Email, Page},
+    outbound_mail::UNTRANSLATED,
+};
 
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -671,13 +675,21 @@ pub async fn test(
         let Some(to) = recipient.as_deref() else {
             return Err(Failure::NoContactAddress);
         };
+        let words = notice_mail::words(language);
         transport::send_email(
             &smtp,
             to,
             language,
-            notice_mail::words(language).relay_subject.clone(),
-            notice_mail::words(language).relay_body.clone(),
-            None,
+            Email {
+                subject: words.relay_subject.clone(),
+                text: words.relay_body.clone(),
+                page: Page {
+                    heading: words.relay_subject.clone(),
+                    paragraphs: vec![words.relay_body.clone()],
+                    ..Page::default()
+                },
+                logo: None,
+            },
             None,
         )
         .await

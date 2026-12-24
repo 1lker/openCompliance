@@ -13,9 +13,7 @@ impl open_compliance_core::outbound_mail::OutboundMail for Mailbox {
         &'a self,
         to: &'a str,
         _language: &'a str,
-        subject: String,
-        body: String,
-        _logo: Option<open_compliance_core::workspace_logo::PrintLogo>,
+        email: open_compliance_core::email_page::Email,
     ) -> open_compliance_core::outbound_mail::MailFuture<'a> {
         Box::pin(async move {
             if let Some(pool) = &self.1 {
@@ -33,7 +31,10 @@ impl open_compliance_core::outbound_mail::OutboundMail for Mailbox {
             if self.2 {
                 return Err(open_compliance_core::outbound_mail::MailFailure::NotSent);
             }
-            self.0.lock().unwrap().push((to.to_owned(), subject, body));
+            self.0
+                .lock()
+                .unwrap()
+                .push((to.to_owned(), email.subject, email.text));
             Ok(())
         })
     }
