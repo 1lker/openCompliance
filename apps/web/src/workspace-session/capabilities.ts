@@ -378,11 +378,19 @@ export function canChangeMembers(access: WorkspaceAccess): boolean {
 }
 
 /**
+ * Whether the member may change how people sign in and are provisioned: the SAML connection, the sign-in providers,
+ * SCIM tokens and the server that sends the sign-in links. A custom role never stands in for the Administrator preset.
+ */
+export function canManageSignIn(access: WorkspaceAccess): boolean {
+  return !access.embeddedOrigin && meets(access, "administrator_preset");
+}
+
+/**
  * Whether an internal member's capabilities, as the session serves them, meet a requirement
  * the contract names: any of its ` | ` alternatives, where each alternative may require every
  * ` & ` clause it joins. External roles in it never admit an internal member, and external members
  * keep their own role rules, so only `any_internal_member` and capability clauses are answered
- * here. A session without capabilities hides nothing and leaves the refusal to the API.
+ * here, with `administrator_preset` for the preset itself. A session without capabilities hides nothing and leaves the refusal to the API.
  */
 export function meets(access: WorkspaceAccess, requires: string): boolean {
   if (access.role !== "operator") return false;
@@ -390,6 +398,7 @@ export function meets(access: WorkspaceAccess, requires: string): boolean {
   return requires.split(" | ").some((alternative) =>
     alternative.split(" & ").every((clause) => {
       if (clause === "any_internal_member") return true;
+      if (clause === "administrator_preset") return access.presets === undefined || access.presets.includes("administrator");
       const [capability, reach] = clause.split(":");
       if (reach === undefined) return false;
       if (held === undefined) return true;

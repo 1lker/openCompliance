@@ -623,6 +623,7 @@
       "completed": "DPIA concluída"
     },
     "assessmentHint": "Registre a avaliação de impacto, os riscos vinculados, as medidas de mitigação, o parecer do DPO e a decisão de aprovação.",
+    "noDpiaYet": "Nenhuma DPIA registrada ainda",
     "loadingEvents": "Carregando atividade",
     "eventsFailed": "Alguns eventos de atividade não puderam ser carregados.",
     "loadingOlderEvents": "Carregando atividades anteriores",

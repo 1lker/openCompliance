@@ -31,6 +31,8 @@ export type MemberDirectory = {
   /** The members of each group across every page; null when the page holds no member. */
   totals: MemberStandingTotals | null;
   nextAfter: string | null;
+  /** The presets the signed-in administrator may give. */
+  givablePresets: readonly MemberPreset[];
 };
 export type MemberChange = { member: MemberRow; accessCode: OneTimeCode | null };
 /** The work a member owns, one group per kind, in the order the API lists them. */
@@ -59,6 +61,22 @@ export const memberPresets: Record<MemberPreset, { label: string; description: s
   get contributor() { return preset("contributor"); },
   get approver() { return preset("approver"); },
 };
+
+/** Every preset, in the order the API lists them. */
+export const presetOrder = Object.keys(memberPresets) as MemberPreset[];
+
+/** What the server gives an internal member whose presets nobody chose, as a change of role does. */
+const UNCHOSEN_PRESETS: readonly MemberPreset[] = ["administrator", "compliance_manager"];
+
+/** Whether an administrator who may give `givable` may make somebody an internal member without choosing presets. */
+export function mayGiveUnchosenPresets(givable: readonly MemberPreset[]) {
+  return UNCHOSEN_PRESETS.every((preset) => givable.includes(preset));
+}
+
+/** Whether the signed-in administrator may change the member: not an ended or example one, nor one with permissions they lack. */
+export function isManageable(member: MemberRow) {
+  return member.role !== null && !member.exampleRoster && !member.hasMoreRights;
+}
 
 function preset(value: MemberPreset) {
   return {
@@ -131,6 +149,7 @@ function isMemberRow(value: unknown): value is MemberRow {
     && (value.tombstonedAt === undefined || isNullableTimestamp(value.tombstonedAt))
     && typeof value.exampleRoster === "boolean"
     && isStanding(value.standing)
+    && (value.hasMoreRights === undefined || typeof value.hasMoreRights === "boolean")
     && (value.secondFactor === undefined || value.secondFactor === null || typeof value.secondFactor === "boolean");
 }
 
@@ -160,13 +179,14 @@ export async function listMembers(
   const query = params.toString();
   const path = query ? `${membersPath}?${query}` : membersPath;
   const payload = await requestControlPayload(path, access, { signal });
-  const { signInMethod, members, totals, nextAfter } = payload;
+  const { signInMethod, members, totals, nextAfter, givablePresets } = payload;
   if ((signInMethod !== "accessCode" && signInMethod !== "oidc") || !Array.isArray(members) || !members.every(isMemberRow)
     || (totals !== null && !isStandingTotals(totals))
+    || !isPresetList(givablePresets)
     || (nextAfter !== null && (typeof nextAfter !== "string" || !isMemberCursor(nextAfter)))) {
     throw new Error("Invalid member directory");
   }
-  return { signInMethod, members, totals, nextAfter };
+  return { signInMethod, members, totals, nextAfter, givablePresets: givablePresets ?? presetOrder };
 }
 
 function post(access: WorkspaceAccess, path: string, body: object, signal: AbortSignal) {

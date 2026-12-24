@@ -819,6 +819,17 @@ fn event_summary(event: &ActivityEvent) -> String {
             }
         ));
     }
+    if let Some(removed) = &event.removed_evidence {
+        let version = removed
+            .version
+            .map_or_else(String::new, |version| format!(" version {version}"));
+        parts.push(format!(
+            "Evidence: {}{version}, linked by {} on {}",
+            removed.title,
+            csv_person_name(&removed.linked_by.id, &removed.linked_by.display_name),
+            removed.linked_at.date_naive()
+        ));
+    }
     if let Some(item) = &event.audit_feedback_item_title {
         parts.push(format!("Item: {item}"));
     }

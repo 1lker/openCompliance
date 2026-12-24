@@ -18,7 +18,7 @@ Connect one cluster to a private workspace. The connector sends only HTTPS GET r
 
 ### Narrow a cluster you connected before
 
-The guides of 0.3.0 and earlier gave the account the `view` role. Run the last two commands of step 1, then remove the old grants. The token and the connection stay as they are:
+The guides of 0.3.1 and earlier gave the account the `view` role. Run the last two commands of step 1, then remove the old grants. The token and the connection stay as they are:
 
 ```sh
 kubectl delete clusterrolebinding oc-reader-view oc-reader-bindings

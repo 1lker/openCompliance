@@ -37,8 +37,15 @@ export function pinFailureMessage(failure: unknown, afterUpload: boolean): strin
     : `${refusal.charAt(0).toUpperCase()}${refusal.slice(1)}`;
 }
 
+/** What unlinking a check changes: the control's evidence, the requests it covered and the activity log. */
+export function invalidateAfterCheckUnlink(queryClient: QueryClient, access: WorkspaceAccess, controlIds: Iterable<string>) {
+  invalidateControlData(queryClient, access);
+  invalidateRequestsCoveredByEvidence(queryClient, access, controlIds);
+  void queryClient.invalidateQueries({ queryKey: ["workspace-activity", ...sessionScopeKey(access)] });
+}
+
 /**
- * Everything a pinned version changes: the control's evidence, the evidence requests that evidence now covers (their
+ * Everything a version pinned or unlinked changes: the control's evidence, the evidence requests that evidence now covers (their
  * details, the evidence register and My work), the version's retention holders, the AI notes on the document and the
  * activity log.
  */
@@ -48,13 +55,11 @@ export function invalidateAfterDocumentPin(
   pin: Pick<DocumentPin, "documentId" | "version">,
   controlIds: Iterable<string>,
 ) {
-  invalidateControlData(queryClient, access);
-  invalidateRequestsCoveredByEvidence(queryClient, access, controlIds);
+  invalidateAfterCheckUnlink(queryClient, access, controlIds);
   void queryClient.invalidateQueries({
     queryKey: retentionKeys.recordStatus(access, "uploaded_documents", `${pin.documentId}:v${pin.version}`),
   });
   void queryClient.invalidateQueries({ queryKey: precheckKey(access, pin.documentId) });
-  void queryClient.invalidateQueries({ queryKey: ["workspace-activity", ...sessionScopeKey(access)] });
 }
 
 /** A control named on a `pin` call, with the title the confirmation names it by. */
