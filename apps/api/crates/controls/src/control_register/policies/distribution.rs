@@ -1492,10 +1492,15 @@ async fn create_round_internal_in_tx(
     }
 
     let detail = format!(
-        "Issued round {} for revision {} ({} recipients)",
+        "Issued round {} for revision {} ({} {})",
         next_round_number,
         spec.revision,
-        spec.targets.len()
+        spec.targets.len(),
+        if spec.targets.len() == 1 {
+            "recipient"
+        } else {
+            "recipients"
+        }
     );
     sqlx::query(
         "INSERT INTO policy_distribution_events
@@ -2194,18 +2199,6 @@ async fn run_pass(
         })?;
     tx.commit().await?;
     Ok((activated, renewed))
-}
-
-/// Runs policy distribution scheduling periodically regardless of SMTP or webhook configuration.
-pub async fn run_schedule(pool: sqlx::PgPool) {
-    let mut tick = tokio::time::interval(crate::connector_contract::schedule::POLL_INTERVAL);
-    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    loop {
-        tick.tick().await;
-        if let Err(error) = run_once(&pool, None).await {
-            tracing::warn!(%error, "Could not complete a policy distribution schedule tick");
-        }
-    }
 }
 
 /// Reopens a locked `not_required` unacknowledged recipient row on an open active round, recording

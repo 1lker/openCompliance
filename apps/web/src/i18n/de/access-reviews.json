@@ -325,6 +325,7 @@
   "unknownReach": "Reichweite der Rolle unbekannt",
   "noMember": "Kein passendes Mitglied im Arbeitsbereich",
   "decidedByPerson": "Entschieden von {{person}}",
+  "earlierDecision": "Frühere Entscheidung: {{decision}}",
   "highAccess": "Weitreichender Zugriff",
   "usualAccessHint": "Keine Auffälligkeit, kein weitreichender Zugriff und keine fehlende Angabe. Google Workspace nennt nur Super-Admins, andere Administratorrollen dort sind nicht sichtbar.",
   "gapMfa_one": "{{systems}} hat nicht gemeldet, ob ein Konto MFA verwendet.",

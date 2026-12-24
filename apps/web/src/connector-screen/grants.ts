@@ -19,8 +19,6 @@ const grantKeys = new Map([
   ["Basic [16] + Can View [16] on Scans", "tenableScans"],
   ["Reader (API access; never Auditor)", "qualys"],
   ["SNOWFLAKE.SECURITY_VIEWER", "snowflakeSecurity"],
-  ["SNOWFLAKE.GOVERNANCE_VIEWER", "snowflakeGovernance"],
-  ["SNOWFLAKE.OBJECT_VIEWER", "snowflakeObjects"],
   ["USAGE on warehouse", "snowflakeUsage"],
 ]);
 

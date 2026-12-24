@@ -18,7 +18,7 @@ use crate::{
     control_register::{ControlQuery, PAGE_SIZE},
     errors::{self, invalid},
     people::{self, PersonRef, person_json},
-    validation::positive_id,
+    validation::{page_start, positive_id},
 };
 use queries::{
     Reader, at_revision, current, readable_vendor, reviewed_by, revision_page, vendor_fields,
@@ -142,17 +142,10 @@ pub async fn list(
     let (mut tx, member, reader) = vendor_member(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let sort = query.sort.unwrap_or_default();
-    let before = query.before.as_deref().map(positive_id).transpose()?;
-    let page = query.page.as_deref().map(positive_id).transpose()?;
-    if before.is_some() && (page.is_some() || sort != VendorSort::Newest) {
+    let (before, offset) = page_start(query.before.as_deref(), query.page.as_deref())?;
+    if before.is_some() && sort != VendorSort::Newest {
         return Err(invalid());
     }
-    let offset = match page {
-        Some(number) => (number - 1)
-            .checked_mul(PAGE_SIZE as i64)
-            .ok_or_else(invalid)?,
-        None => 0,
-    };
     let search = query
         .search
         .as_deref()

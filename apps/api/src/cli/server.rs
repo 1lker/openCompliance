@@ -206,6 +206,9 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended,
     let mut state = state;
     if seed_example {
         approval_example::content::seed(&state).await?;
+        if public_example {
+            approval_example::content::renew(&state).await?;
+        }
         // The example's content goes in through the routes; only then does the public example
         // start refusing changes.
         state.access.read_only = public_example;

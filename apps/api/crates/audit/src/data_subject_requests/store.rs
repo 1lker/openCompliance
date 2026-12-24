@@ -54,7 +54,7 @@ use crate::{
     },
     route_guard::{Admits, Internal, PRIVACY},
     trust_center::privacy,
-    validation::positive_id,
+    validation::{page_start, positive_id},
 };
 
 /// Internal operators who may own a data subject request.
@@ -562,7 +562,7 @@ pub async fn list(
     ),
     AppError,
 > {
-    let before = query.before.as_deref().map(positive_id).transpose()?;
+    let (before, offset) = page_start(query.before.as_deref(), query.page.as_deref())?;
     let search = query
         .search
         .as_deref()
@@ -625,7 +625,7 @@ pub async fn list(
          {pause_join}
          WHERE {filter_where} AND ($9::bigint IS NULL OR d.id < $9)
          ORDER BY d.id DESC
-         LIMIT $10",
+         LIMIT $10 OFFSET $11",
         cols = dsr_select_columns(),
     )))
     .bind(&member.workspace_id)
@@ -638,6 +638,7 @@ pub async fn list(
     .bind(search)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
+    .bind(offset)
     .fetch_all(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
@@ -1404,6 +1405,14 @@ async fn lock_dsr(
     .ok_or_else(not_found)
 }
 
+/// Refuses a save made on a version of the request that someone changed since; without `expected` nothing is compared.
+fn require_unchanged(locked: &LockedDsr, expected: Option<DateTime<Utc>>) -> Result<(), AppError> {
+    if expected.is_some_and(|read| read != locked.updated_at) {
+        return Err(conflict(ErrorCode::RevisionChanged));
+    }
+    Ok(())
+}
+
 pub struct UpdateParams {
     pub expected_updated_at: DateTime<Utc>,
     pub intake_channel: DsrIntakeChannel,
@@ -1426,9 +1435,7 @@ pub async fn update(
     if locked.closed_at.is_some() {
         return Err(conflict(ErrorCode::RequestAlreadyClosed));
     }
-    if params.expected_updated_at != locked.updated_at {
-        return Err(conflict(ErrorCode::RevisionChanged));
-    }
+    require_unchanged(&locked, Some(params.expected_updated_at))?;
     access::require_admitted_member(
         connection,
         &member.workspace_id,
@@ -1678,6 +1685,7 @@ pub async fn update_identity(
     connection: &mut PgConnection,
     member: &Member,
     dsr_id: i64,
+    expected_updated_at: Option<DateTime<Utc>>,
     status: DsrVerificationStatus,
     method: Option<Option<String>>,
     verified_on: Option<NaiveDate>,
@@ -1686,6 +1694,7 @@ pub async fn update_identity(
     if locked.closed_at.is_some() {
         return Err(conflict(ErrorCode::RequestAlreadyClosed));
     }
+    require_unchanged(&locked, expected_updated_at)?;
     let today = today_utc(connection).await?;
     let verified_date = match (status, verified_on) {
         (DsrVerificationStatus::Verified, Some(day)) => {
@@ -2105,6 +2114,7 @@ pub async fn extend_deadline(
 }
 
 pub struct WorkflowParams {
+    pub expected_updated_at: Option<DateTime<Utc>>,
     pub intake_done: Option<bool>,
     pub verification_done: Option<bool>,
     pub assessment_done: Option<bool>,
@@ -2127,6 +2137,7 @@ pub async fn update_workflow(
     if locked.closed_at.is_some() {
         return Err(conflict(ErrorCode::RequestAlreadyClosed));
     }
+    require_unchanged(&locked, params.expected_updated_at)?;
     if let Some(status) = params.art19_notice_status
         && !locked.art19_applicable
         && status != DsrArt19Status::NotApplicable

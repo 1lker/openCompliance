@@ -7,7 +7,7 @@ import { brotliCompress, constants, gzip } from "node:zlib";
 import { promisify } from "node:util";
 
 const assets = fileURLToPath(new URL("../dist/assets/", import.meta.url));
-const compressible = /\.(?:js|css|svg|json|txt|html)$/;
+const compressible = /\.(?:m?js|css|svg|json|txt|html)$/;
 /** Smaller files gain less than the round trip a compressed copy can save. */
 const minimumBytes = 1024;
 const brotli = promisify(brotliCompress);

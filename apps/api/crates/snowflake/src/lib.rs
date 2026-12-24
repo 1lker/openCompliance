@@ -1,7 +1,6 @@
 //! Snowflake connector: uses key-pair JWT authentication against Snowflake's SQL API v2 to
-//! inspect database role membership (`SNOWFLAKE.SECURITY_VIEWER`,
-//! `SNOWFLAKE.GOVERNANCE_VIEWER`, `SNOWFLAKE.OBJECT_VIEWER`) and read `SNOWFLAKE.ACCOUNT_USAGE`
-//! metadata views (`USERS`, `GRANTS_TO_USERS`, `LOGIN_HISTORY`) without reading customer table
+//! inspect database role membership (`SNOWFLAKE.SECURITY_VIEWER`) and read
+//! `SNOWFLAKE.ACCOUNT_USAGE` metadata views (`USERS`, `GRANTS_TO_USERS`, `LOGIN_HISTORY`) without reading customer table
 //! data. Evaluates MFA/SSO enforcement for active Snowflake users and leaver disablement against
 //! the HR people roster, storing offline-replayable receipts. It uses `core` and `connectors`.
 

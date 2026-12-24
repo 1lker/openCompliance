@@ -5,7 +5,7 @@ import { followUpsListRoute, incidentsRegisterHref, type IncidentsListMode, type
 /** The route a list tab of Incidents opens: the same filters for incidents and exercises, the rest state for follow-ups. */
 export function listTabRoute(route: IncidentsRegisterRoute, mode: IncidentsListMode): IncidentsRegisterRoute {
   if (mode === "follow-ups") return followUpsListRoute(route);
-  return { ...route, mode, before: null, page: 1, peekId: null, openCreate: false, followUpStatus: "open", followUpOwner: null };
+  return { ...route, mode, page: 1, peekId: null, openCreate: false, followUpStatus: "open", followUpOwner: null };
 }
 
 /**

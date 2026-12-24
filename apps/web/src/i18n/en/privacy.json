@@ -1,5 +1,7 @@
 {
   "assessment": {
+    "riskRequired": "Add at least one risk before approval.",
+    "approveAloneRequired": "Confirm this to approve the assessment.",
     "draft": "Draft",
     "in_review": "In review",
     "approved": "Approved",
@@ -17,7 +19,6 @@
     "proposedApprover": "Proposed approver",
     "stale": "The source record changed. Reopen the latest version before saving.",
     "screenFirst": "The primary activity needs a screening that calls for a DPIA before sign-off.",
-    "required": "Complete the required fields and each risk. Approval also needs a risk assessment, an approver and review dates.",
     "denied": "You don’t have access to these assessments",
     "missing": "Assessment not found",
     "empty_dpia": "No data protection impact assessments yet",
@@ -54,7 +55,7 @@
     "supplementary": "Supplementary measures",
     "technical": "Technical measures",
     "contractual": "Contractual measures",
-    "organisational": "Organisational measures",
+    "organisational": "Organizational measures",
     "measures": "Safeguards in place",
     "conclusion": "Transfer conclusion",
     "processing": "Purpose and justification",
@@ -228,11 +229,13 @@
     "error": "Couldn’t load the cookie settings.",
     "saveError": "Couldn’t publish the banner. Check your entries and try again.",
     "conflict": "Someone published a newer version. Refresh before editing.",
-    "invalid": "Enter an HTTPS origin, choose at least one optional category and complete one or more languages.",
+    "originInvalid": "Enter the exact HTTPS address, such as https://example.com.",
+    "categoryRequired": "Turn on at least one optional category.",
+    "languageRequired": "Turn on at least one language.",
     "republish": "Publishing a new version asks returning visitors to choose again."
   },
   "gdpr": {
-    "overview": "Counts from your own records. It organises evidence and does not decide whether you comply with the law.",
+    "overview": "Counts from your own records. It organizes evidence and does not decide whether you comply with the law.",
     "empty": "Nothing recorded",
     "requirements": "Requirements",
     "requirementsMet": "Requirements met",
@@ -2099,7 +2102,7 @@
         },
         "fire-or-flood": {
           "title": "Fire or flood at a facility",
-          "description": "A fire, flood or similar event destroys office or datacentre equipment holding ePHI."
+          "description": "A fire, flood or similar event destroys office or data center equipment holding ePHI."
         },
         "power-loss": {
           "title": "Power or utility outage",

@@ -4,6 +4,8 @@
 //! No volatile server generation timestamp is written into exported bytes, and every collection
 //! is canonically ordered so identical register state produces byte-identical CSV and JSON.
 
+use std::io;
+
 use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Utc};
 use serde::Serialize;
 
@@ -15,7 +17,7 @@ use crate::{
     AppError, ErrorCode,
     attachment::CSV_BOM,
     canonical_json::sha256_prefixed,
-    control_register::policies::roster::csv_safe_cell,
+    csv_export::{LF, write_row},
     errors::{invalid, unprocessable},
     evidence_store::MAX_OBJECT_BYTES,
 };
@@ -254,10 +256,10 @@ pub fn render_export(
             serde_json::to_vec_pretty(&doc).map_err(|_| export_unavailable())?
         }
         (ProcessingActivityRole::Controller, ProcessingExportFormat::Csv) => {
-            render_controller_csv(&matching).into_bytes()
+            render_controller_csv(&matching).map_err(|_| export_unavailable())?
         }
         (ProcessingActivityRole::Processor, ProcessingExportFormat::Csv) => {
-            render_processor_csv(&matching).into_bytes()
+            render_processor_csv(&matching).map_err(|_| export_unavailable())?
         }
     };
 
@@ -323,11 +325,11 @@ fn into_processor_row(row: ExportActivityRow) -> ProcessorExportRow {
     }
 }
 
-fn render_controller_csv(rows: &[ExportActivityRow]) -> String {
-    let mut out = String::from(CSV_BOM);
-    push_csv_row(
+fn render_controller_csv(rows: &[ExportActivityRow]) -> io::Result<Vec<u8>> {
+    let mut out = CSV_BOM.as_bytes().to_vec();
+    write_row(
         &mut out,
-        &[
+        [
             "id",
             "revision",
             "name",
@@ -351,7 +353,8 @@ fn render_controller_csv(rows: &[ExportActivityRow]) -> String {
             "dpia_status",
             "revised_at",
         ],
-    );
+        LF,
+    )?;
     for row in rows {
         let rev = row.revision.to_string();
         let legal_basis = row
@@ -375,9 +378,9 @@ fn render_controller_csv(rows: &[ExportActivityRow]) -> String {
         let revised_at = row
             .revised_at
             .to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true);
-        push_csv_row(
+        write_row(
             &mut out,
-            &[
+            [
                 &row.id,
                 &rev,
                 &row.name,
@@ -401,16 +404,17 @@ fn render_controller_csv(rows: &[ExportActivityRow]) -> String {
                 row.dpia_status.as_str(),
                 &revised_at,
             ],
-        );
+            LF,
+        )?;
     }
-    out
+    Ok(out)
 }
 
-fn render_processor_csv(rows: &[ExportActivityRow]) -> String {
-    let mut out = String::from(CSV_BOM);
-    push_csv_row(
+fn render_processor_csv(rows: &[ExportActivityRow]) -> io::Result<Vec<u8>> {
+    let mut out = CSV_BOM.as_bytes().to_vec();
+    write_row(
         &mut out,
-        &[
+        [
             "id",
             "revision",
             "name",
@@ -426,7 +430,8 @@ fn render_processor_csv(rows: &[ExportActivityRow]) -> String {
             "last_reviewed_on",
             "revised_at",
         ],
-    );
+        LF,
+    )?;
     for row in rows {
         let rev = row.revision.to_string();
         let subprocessors = join_vendors(&row.processors);
@@ -441,9 +446,9 @@ fn render_processor_csv(rows: &[ExportActivityRow]) -> String {
         let revised_at = row
             .revised_at
             .to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true);
-        push_csv_row(
+        write_row(
             &mut out,
-            &[
+            [
                 &row.id,
                 &rev,
                 &row.name,
@@ -459,9 +464,10 @@ fn render_processor_csv(rows: &[ExportActivityRow]) -> String {
                 &reviewed,
                 &revised_at,
             ],
-        );
+            LF,
+        )?;
     }
-    out
+    Ok(out)
 }
 
 fn bool_str(value: bool) -> &'static str {
@@ -498,30 +504,6 @@ fn format_owner(display_name: &str, member_id: &str) -> String {
     } else {
         format!("{display_name} ({member_id})")
     }
-}
-
-/// Appends one RFC 4180 CSV row terminated with `\n`, each field as text a spreadsheet never calculates.
-fn push_csv_row(out: &mut String, fields: &[&str]) {
-    for (index, field) in fields.iter().enumerate() {
-        if index > 0 {
-            out.push(',');
-        }
-        let field = csv_safe_cell(field);
-        let needs_quotes = field.contains([',', '"', '\n', '\r']);
-        if needs_quotes {
-            out.push('"');
-            for ch in field.chars() {
-                if ch == '"' {
-                    out.push('"');
-                }
-                out.push(ch);
-            }
-            out.push('"');
-        } else {
-            out.push_str(&field);
-        }
-    }
-    out.push('\n');
 }
 
 fn export_unavailable() -> AppError {

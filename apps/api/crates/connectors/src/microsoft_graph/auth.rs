@@ -94,7 +94,7 @@ pub fn token_endpoint(tenant: &str) -> String {
 }
 
 /// The PEM block of the first item whose label ends with `suffix`, such as `PRIVATE KEY`.
-fn pem_block<'a>(pem: &'a str, suffix: &str) -> Option<&'a str> {
+pub fn pem_block<'a>(pem: &'a str, suffix: &str) -> Option<&'a str> {
     const BEGIN: &str = "-----BEGIN ";
     let mut search = 0;
     loop {

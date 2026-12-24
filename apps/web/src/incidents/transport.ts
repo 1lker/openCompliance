@@ -155,11 +155,11 @@ export async function loadIncidentActivity(
 
 export async function loadIncidentFollowUps(
   access: WorkspaceAccess,
-  options: { before?: string | null; owner?: string; status?: "open" | "completed"; incidentId?: string },
+  options: { page?: number; owner?: string; status?: "open" | "completed"; incidentId?: string },
   signal: AbortSignal,
 ): Promise<IncidentFollowUpPage> {
   const params = new URLSearchParams();
-  if (options.before) params.set("before", options.before);
+  if (options.page && options.page > 1) params.set("page", String(options.page));
   if (options.owner) params.set("owner", options.owner);
   if (options.status) params.set("status", options.status);
   if (options.incidentId) params.set("incidentId", options.incidentId);

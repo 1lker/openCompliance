@@ -220,8 +220,8 @@ pub(crate) fn limit_fields(
     // elsewhere. Narrow them before the generic walk and inbox row selection.
     match path.split_once('?').map_or(path, |(route, _)| route) {
         "/my-work" | "/my-work/{group}" => {
-            let project_group = |group: &mut Value| {
-                if let Some(items) = group.get_mut("items").and_then(Value::as_array_mut) {
+            let project_items = |items: Option<&mut Value>| {
+                if let Some(items) = items.and_then(Value::as_array_mut) {
                     for item in items {
                         if item["kind"] == "new_hire_step" {
                             // The title is the new hire's name. The second line can say that
@@ -264,12 +264,13 @@ pub(crate) fn limit_fields(
             };
             if let Some(groups) = data.get_mut("groups").and_then(Value::as_object_mut) {
                 for group in groups.values_mut() {
-                    project_group(group);
+                    project_items(group.get_mut("items"));
                 }
             }
             if let Some(group) = data.get_mut("group") {
-                project_group(group);
+                project_items(group.get_mut("items"));
             }
+            project_items(data.get_mut("waitingMore"));
         }
         "/program/new-hires" | "/program/new-hires/{id}" => {
             if let Some(rows) = data.get_mut("records").and_then(Value::as_array_mut) {
@@ -2935,8 +2936,8 @@ mod tests {
             ),
             (
                 "/my-work",
-                json!({"groups":{"waiting":{"items":[work_mention,signature,policy_signature,task]}}}),
-                json!({"groups":{"waiting":{"items":[safe_work_mention,safe_signature,policy_signature,task]}}}),
+                json!({"groups":{"waiting":{"items":[work_mention,signature,policy_signature,task]}},"waitingMore":[work_mention,signature,task]}),
+                json!({"groups":{"waiting":{"items":[safe_work_mention,safe_signature,policy_signature,task]}},"waitingMore":[safe_work_mention,safe_signature,task]}),
             ),
             (
                 "/my-work/{group}",

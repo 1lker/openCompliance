@@ -200,6 +200,8 @@ impl Reader<'_> {
             }
             let name = field(user, "name")?;
             if !keys {
+                // canUseConsolePassword is not used to leave anyone out: it is also off for people
+                // who sign in through an identity provider, and nothing here surely tells them apart.
                 facts.push(Fact {
                     id: id.into(),
                     name: name.into(),

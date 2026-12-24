@@ -86,7 +86,7 @@
     "keyPair": "Bilgisayarınızda bir anahtar çifti oluşturun. Son satır ortak anahtarı tek satırda yazdırır.",
     "access": "Snowsight'a ACCOUNTADMIN rolü olan bir kullanıcıyla girin.",
     "openSnowsight": "Snowsight'ı aç",
-    "runSql": "COMPUTE_WH yerine ambarınızın adını, PUBLIC_KEY yerine ekrana yazdırılan ortak anahtarı girip bu SQL’i çalıştırın. Yeniden çalıştırırsanız yeni anahtar atanır. SECURITY_VIEWER üç görünüme de erişim sağlar. Open Compliance ayrıca GOVERNANCE_VIEWER ve OBJECT_VIEWER rollerine üyeliği denetler.",
+    "runSql": "COMPUTE_WH yerine ambarınızın adını, PUBLIC_KEY yerine ekrana yazdırılan ortak anahtarı girip bu SQL’i çalıştırın. Yeniden çalıştırırsanız yeni anahtar atanır. SECURITY_VIEWER üç görünüme de erişim sağlar.",
     "account": "Snowsight’ta hesap seçiciyi açıp View account details seçeneğini seçin. Hesap tanımlayıcısını (ör. myorg-myaccount) kopyalayın.",
     "connect": "“Snowflake bağlantısını kur”u seçin. Hesap tanımlayıcısını, kullanıcı OPEN_COMPLIANCE_SVC'yi, rol OPEN_COMPLIANCE_READER'ı ve ambarı girin, özel anahtar olarak open-compliance-snowflake.p8'i seçip kaydedin. Sonra iki anahtar dosyasını da silin."
   }

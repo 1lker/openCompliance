@@ -971,7 +971,12 @@ async fn send_raw(
     (status, bytes)
 }
 
-async fn put_json(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode, Value) {
+pub(super) async fn put_json(
+    app: &Router,
+    path: &str,
+    cookie: &str,
+    body: Value,
+) -> (StatusCode, Value) {
     let (status, bytes) = send_raw(
         app,
         Method::PUT,

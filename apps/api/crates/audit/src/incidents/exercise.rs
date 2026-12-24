@@ -26,6 +26,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
+    config::DueSoonWindow,
     errors::{self, conflict, invalid, invalid_code, not_found},
     people::{self, NamesPeople, PersonRef, person_json},
     validation::{positive_id, text},
@@ -47,8 +48,9 @@ pub const VERIFICATION_OUTPUT_MAX: usize = 20_000;
 const MINUTES_MAX: i32 = 5_256_000;
 /// The longest schedule interval, in months.
 const INTERVAL_MONTHS_MAX: i32 = 60;
-/// An exercise due within this many days counts as due soon.
-const DUE_SOON_DAYS: i64 = 30;
+/// An exercise due within this many days counts as due soon when neither the workspace nor the
+/// server sets a window.
+const DEFAULT_DUE_SOON_DAYS: i64 = 30;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -292,6 +294,7 @@ pub async fn schedule_status(
     workspace_id: &str,
     schedule: &[ExerciseScheduleSetting],
     now: DateTime<Utc>,
+    window: Option<DueSoonWindow>,
 ) -> Result<Vec<ExerciseScheduleStatus>, AppError> {
     let held = sqlx::query_as::<_, (String, DateTime<Utc>)>(
         "SELECT e.exercise_type, max(COALESCE(e.ended_at, i.closed_at))
@@ -304,6 +307,7 @@ pub async fn schedule_status(
     .fetch_all(conn)
     .await
     .map_err(errors::database_unavailable)?;
+    let due_soon = window.map_or(DEFAULT_DUE_SOON_DAYS, |window| i64::from(window.days()));
 
     let today = now.date_naive();
     Ok(schedule
@@ -324,7 +328,7 @@ pub async fn schedule_status(
                 (None, _) => ExerciseScheduleState::NotScheduled,
                 (Some(_), None) => ExerciseScheduleState::NeverHeld,
                 (Some(_), Some(due)) if due < today => ExerciseScheduleState::Overdue,
-                (Some(_), Some(due)) if (due - today).num_days() <= DUE_SOON_DAYS => {
+                (Some(_), Some(due)) if (due - today).num_days() <= due_soon => {
                     ExerciseScheduleState::DueSoon
                 }
                 (Some(_), Some(_)) => ExerciseScheduleState::OnTrack,

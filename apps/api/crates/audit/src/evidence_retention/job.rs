@@ -3,15 +3,13 @@
 //! Polls every [`RETENTION_INTERVAL`] with [`tokio::time::MissedTickBehavior::Delay`], skips
 //! execution whenever `open_compliance_core::installation_identity::is_paused(&pool)` returns
 //! `true` (restored/drill installations never auto-delete evidence), and invokes the shared
-//! `execute_retention_run` engine per workspace with at least one configured retention rule.
+//! `execute_retention_step` engine per workspace with at least one configured retention rule.
 
 use sqlx::PgPool;
 
 use super::{
-    engine::{ExecuteRunParams, execute_retention_run},
-    types::{
-        DeletionTrigger, RETENTION_INTERVAL, SCHEDULED_DELETIONS_PER_RUN, SYSTEM_RETENTION_ACTOR,
-    },
+    engine::{ExecuteRunParams, execute_retention_step},
+    types::{DeletionTrigger, RETENTION_INTERVAL, SYSTEM_RETENTION_ACTOR},
 };
 use crate::{ErrorCode, evidence_store::EvidenceStore};
 
@@ -45,8 +43,9 @@ pub async fn run_once(pool: &PgPool, store: Option<&EvidenceStore>) -> Result<u6
 
     let mut total_deleted: u64 = 0;
     for workspace_id in workspaces {
+        let mut earlier = None;
         loop {
-            match execute_retention_run(
+            match execute_retention_step(
                 pool,
                 store,
                 ExecuteRunParams {
@@ -58,13 +57,14 @@ pub async fn run_once(pool: &PgPool, store: Option<&EvidenceStore>) -> Result<u6
                     request_id: None,
                     request_digest: None,
                 },
+                earlier.as_ref(),
             )
             .await
             {
                 Ok(outcome) => {
-                    let deleted = usize::try_from(outcome.deleted_count).unwrap_or(0);
-                    total_deleted += deleted as u64;
-                    if deleted >= SCHEDULED_DELETIONS_PER_RUN {
+                    total_deleted += u64::try_from(outcome.deleted_count).unwrap_or(0);
+                    if outcome.unfinished {
+                        earlier = outcome.run;
                         continue;
                     }
                 }

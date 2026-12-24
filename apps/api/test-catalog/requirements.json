@@ -764,13 +764,20 @@
         "file": "tests-aws.json",
         "test": "aws-backup-plan-coverage-and-jobs"
       },
-      "review": "Evidences that active AWS Backup plans meet the operator's minimum retention, cover protected resources, and complete recent backup jobs within the configured age window. Active backup coverage with enforced retention and recent successful jobs directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup coverage and recovery), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
+      "review": "Evidences that active AWS Backup plans meet the operator's minimum retention, cover protected resources, and complete recent backup jobs within the configured age window. Active backup coverage with enforced retention and recent successful jobs directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup coverage and recovery), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for. It carries ISO/IEC 27001 A.8.13, as the other providers’ backup coverage tests do.",
       "mappings": [
         {
           "framework": "aicpa-soc2-availability",
           "edition": "2017",
           "requirements": [
             "A1.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.13"
           ]
         },
         {
@@ -883,13 +890,20 @@
         "file": "tests-aws.json",
         "test": "aws-backup-restore-testing"
       },
-      "review": "Evidences that AWS Backup completed and validated restore jobs for every protected resource type within the operator's disaster recovery restore-testing interval. Periodic validated restore testing directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.3, by the same rule as NIS2 CIR-4.2.6: restore testing directly evidences the recovery plan testing A1.3 asks for.",
+      "review": "Evidences that AWS Backup completed and validated restore jobs for every protected resource type within the operator's disaster recovery restore-testing interval. Periodic validated restore testing directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.3, by the same rule as NIS2 CIR-4.2.6: restore testing directly evidences the recovery plan testing A1.3 asks for. It carries ISO/IEC 27001 A.8.13 and the Turkish guide’s restore testing measure 3.1.13.4, as the MongoDB Atlas restore test does.",
       "mappings": [
         {
           "framework": "aicpa-soc2-availability",
           "edition": "2017",
           "requirements": [
             "A1.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.13"
           ]
         },
         {
@@ -904,6 +918,13 @@
           "edition": "6698-2024",
           "requirements": [
             "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.13.4"
           ]
         },
         {
@@ -5068,13 +5089,20 @@
         "file": "tests-essential-eight.json",
         "test": "azure_backup_coverage_and_jobs"
       },
-      "review": "Evidences that every in-scope Azure VM has active Recovery Services or Data Protection backup protection with policy retention meeting the operator minimum and a recent successful backup within the maximum age; it does not check common-point-in-time synchronisation (ISM-1810). Active backup coverage with enforced retention and recent successful jobs directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup coverage and recovery), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
+      "review": "Evidences that every in-scope Azure VM has active Recovery Services or Data Protection backup protection with policy retention meeting the operator minimum and a recent successful backup within the maximum age; it does not check common-point-in-time synchronisation (ISM-1810). Active backup coverage with enforced retention and recent successful jobs directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup coverage and recovery), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for. It carries ISO/IEC 27001 A.8.13, as the other providers’ backup coverage tests do.",
       "mappings": [
         {
           "framework": "aicpa-soc2-availability",
           "edition": "2017",
           "requirements": [
             "A1.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.13"
           ]
         },
         {
@@ -5127,13 +5155,20 @@
         "file": "tests-essential-eight.json",
         "test": "azure_backup_restore_jobs"
       },
-      "review": "Evidences that every active Recovery Services and Data Protection backup vault has at least one completed Restore job within the operator's restore-testing interval. Periodic completed restore testing directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.3, by the same rule as NIS2 CIR-4.2.6: restore testing directly evidences the recovery plan testing A1.3 asks for.",
+      "review": "Evidences that every active Recovery Services and Data Protection backup vault has at least one completed Restore job within the operator's restore-testing interval. Periodic completed restore testing directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.3, by the same rule as NIS2 CIR-4.2.6: restore testing directly evidences the recovery plan testing A1.3 asks for. It carries ISO/IEC 27001 A.8.13 and the Turkish guide’s restore testing measure 3.1.13.4, as the MongoDB Atlas restore test does.",
       "mappings": [
         {
           "framework": "aicpa-soc2-availability",
           "edition": "2017",
           "requirements": [
             "A1.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.13"
           ]
         },
         {
@@ -5148,6 +5183,13 @@
           "edition": "6698-2024",
           "requirements": [
             "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.13.4"
           ]
         },
         {
@@ -11652,13 +11694,20 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-backupdr-plan-coverage-and-jobs"
       },
-      "review": "Evidences that Backup and DR plans and associations are active, enforce the operator's minimum backup retention, and complete successful backups within the operator's freshness window. Active backup coverage with enforced retention and recent successful jobs directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup coverage and recovery), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
+      "review": "Evidences that Backup and DR plans and associations are active, enforce the operator's minimum backup retention, and complete successful backups within the operator's freshness window. Active backup coverage with enforced retention and recent successful jobs directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup coverage and recovery), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for. It carries ISO/IEC 27001 A.8.13, as the other providers’ backup coverage tests do.",
       "mappings": [
         {
           "framework": "aicpa-soc2-availability",
           "edition": "2017",
           "requirements": [
             "A1.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.13"
           ]
         },
         {
@@ -11711,13 +11760,20 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-backupdr-restore-operations"
       },
-      "review": "Evidences that Backup and DR completed at least one successful restore operation without error within the operator's disaster recovery restore-testing interval. Periodic validated restore testing directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.3, by the same rule as NIS2 CIR-4.2.6: restore testing directly evidences the recovery plan testing A1.3 asks for.",
+      "review": "Evidences that Backup and DR completed at least one successful restore operation without error within the operator's disaster recovery restore-testing interval. Periodic validated restore testing directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.3, by the same rule as NIS2 CIR-4.2.6: restore testing directly evidences the recovery plan testing A1.3 asks for. It carries ISO/IEC 27001 A.8.13 and the Turkish guide’s restore testing measure 3.1.13.4, as the MongoDB Atlas restore test does.",
       "mappings": [
         {
           "framework": "aicpa-soc2-availability",
           "edition": "2017",
           "requirements": [
             "A1.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.13"
           ]
         },
         {
@@ -11732,6 +11788,13 @@
           "edition": "6698-2024",
           "requirements": [
             "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.13.4"
           ]
         },
         {
@@ -15161,13 +15224,20 @@
         "file": "tests-essential-eight.json",
         "test": "entra_m365_backup_policies"
       },
-      "review": "Evidences that Microsoft 365 Backup Storage is enabled and every required Exchange, SharePoint, and OneDrive workload has an active protection policy meeting the operator's minimum retention period. Active Microsoft 365 Backup protection policies with enforced minimum retention across required workloads directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup coverage and recovery), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
+      "review": "Evidences that Microsoft 365 Backup Storage is enabled and every required Exchange, SharePoint, and OneDrive workload has an active protection policy meeting the operator's minimum retention period. Active Microsoft 365 Backup protection policies with enforced minimum retention across required workloads directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup coverage and recovery), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for. It carries ISO/IEC 27001 A.8.13, as the other providers’ backup coverage tests do.",
       "mappings": [
         {
           "framework": "aicpa-soc2-availability",
           "edition": "2017",
           "requirements": [
             "A1.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.13"
           ]
         },
         {
@@ -15220,13 +15290,20 @@
         "file": "tests-essential-eight.json",
         "test": "entra_m365_backup_restore_sessions"
       },
-      "review": "Evidences that each required Microsoft 365 Backup workload has at least one completed restore session with zero failed artifacts within the operator's restore-testing interval. Periodic validated restore sessions across required Microsoft 365 workloads directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.3, by the same rule as NIS2 CIR-4.2.6: restore testing directly evidences the recovery plan testing A1.3 asks for.",
+      "review": "Evidences that each required Microsoft 365 Backup workload has at least one completed restore session with zero failed artifacts within the operator's restore-testing interval. Periodic validated restore sessions across required Microsoft 365 workloads directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.3, by the same rule as NIS2 CIR-4.2.6: restore testing directly evidences the recovery plan testing A1.3 asks for. It carries ISO/IEC 27001 A.8.13 and the Turkish guide’s restore testing measure 3.1.13.4, as the MongoDB Atlas restore test does.",
       "mappings": [
         {
           "framework": "aicpa-soc2-availability",
           "edition": "2017",
           "requirements": [
             "A1.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.13"
           ]
         },
         {
@@ -15241,6 +15318,13 @@
           "edition": "6698-2024",
           "requirements": [
             "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.13.4"
           ]
         },
         {
@@ -20876,7 +20960,7 @@
         "file": "tests-snowflake.json",
         "test": "snowflake-users-mfa-or-sso"
       },
-      "review": "Evidences directly that every active human Snowflake user in SNOWFLAKE.ACCOUNT_USAGE.USERS enforces active MFA (HAS_MFA or EXT_AUTHN_DUO without an active bypass) or authenticates through federated SSO without a Snowflake password, with complete visibility across GRANTS_TO_USERS and LOGIN_HISTORY under the narrowest read-only database roles (SNOWFLAKE.SECURITY_VIEWER, SNOWFLAKE.GOVERNANCE_VIEWER, SNOWFLAKE.OBJECT_VIEWER) and without reading customer tables.",
+      "review": "Evidences directly that every active human Snowflake user in SNOWFLAKE.ACCOUNT_USAGE.USERS enforces active MFA (HAS_MFA or EXT_AUTHN_DUO without an active bypass) or authenticates through federated SSO without a Snowflake password, with complete visibility across GRANTS_TO_USERS and LOGIN_HISTORY under the narrowest read-only database role (SNOWFLAKE.SECURITY_VIEWER) and without reading customer tables.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",

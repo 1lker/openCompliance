@@ -42,7 +42,7 @@ use crate::{
         FAILING_RESOURCES_MAX, FailingResource, Observation, Outcome as ContractOutcome, Provider,
         RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
-        format_when, leavers as shared_leavers,
+        checked_count, format_when, leavers as shared_leavers,
         portable::{self, Judge, Judged},
         rebuilt_coverage,
     },
@@ -203,7 +203,7 @@ const USERS_MFA_CATALOG: CatalogRule = CatalogRule {
 const LEAVERS_CATALOG: CatalogRule = CatalogRule {
     rule: LEAVERS_SUSPENDED,
     resource_scope: "Every person the latest people roster of an HR connector records as having left, matched by work email to JumpCloud users.",
-    how_to_fix: "Suspend or delete leavers' JumpCloud users as part of offboarding. Where a user that is not suspended has no email address, add the address, or suspend the user if they have left. When evidence is insufficient, connect an HR people source (such as BambooHR, Deel, Gusto, HiBob, Personio, Rippling or Workday) and run it until its roster is read in full, record a work email and end date for every person who left, set Leaver grace days in this test's Settings section, and run the check again.",
+    how_to_fix: "Suspend or delete leavers' JumpCloud users as part of offboarding. Where a user that is not suspended has no email address, add the address, or suspend the user if they have left. When evidence is insufficient, choose a source of people (People, Source) and wait until it is read in full, record a work email and end date for every person who left, set Leaver grace days in this test's Settings section, and run the check again.",
     versions: &[RuleVersion {
         version: LEAVERS_SUSPENDED.version,
         checks: "Lists every JumpCloud user and reads the latest people roster an HR connector recorded, matching each person marked as having left by work email (case-insensitively). A JumpCloud user with suspended false counts against the person once their end date plus the operator's grace days is before the day of the run.",
@@ -2408,7 +2408,7 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
         .filter(|recorded| recorded.roster.complete)
     else {
         let detail = match &inputs.hr_roster {
-            None => "No HR connector has recorded a people roster for this workspace yet. Connect a people source (such as BambooHR, Deel, Gusto, HiBob, Personio, Rippling or Workday), run it, and run this check again."
+            None => "This workspace has no people list. Choose a source of people under People, Source, and run this check again."
                 .to_owned(),
             Some(recorded) => crate::hr_roster::incomplete_roster_detail(&Recorded {
                 provider: recorded.provider,
@@ -3554,16 +3554,6 @@ fn unrostered_system_ids<'a>(
     missing
 }
 
-fn checked_count_u32<T>(items: &[T], predicate: impl Fn(&T) -> bool) -> Option<u32> {
-    let mut count = 0u32;
-    for item in items {
-        if predicate(item) {
-            count = count.checked_add(1)?;
-        }
-    }
-    Some(count)
-}
-
 pub(crate) fn effective_disk_encryption_error_for(
     inputs: &Inputs,
     excluded_system_ids: &[String],
@@ -3798,22 +3788,22 @@ pub(crate) fn assess_disk_encryption(inputs: &Inputs) -> DiskEncryptionAssessmen
     devices.sort_by(|a, b| (&a.serial_number, &a.system_id).cmp(&(&b.serial_number, &b.system_id)));
 
     let counts = (|| {
-        let encrypted = checked_count_u32(&devices, |d| {
+        let encrypted = checked_count(&devices, |d| {
             d.standing == DiskEncryptionStanding::Encrypted
         })?;
-        let not_encrypted = checked_count_u32(&devices, |d| {
+        let not_encrypted = checked_count(&devices, |d| {
             d.standing == DiskEncryptionStanding::NotEncrypted
         })?;
-        let key_not_escrowed = checked_count_u32(&devices, |d| {
+        let key_not_escrowed = checked_count(&devices, |d| {
             d.standing == DiskEncryptionStanding::KeyNotEscrowed
         })?;
-        let missing_from_roster = checked_count_u32(&devices, |d| {
+        let missing_from_roster = checked_count(&devices, |d| {
             d.standing == DiskEncryptionStanding::MissingFromRoster
         })?;
-        let missing_encryption_report = checked_count_u32(&devices, |d| {
+        let missing_encryption_report = checked_count(&devices, |d| {
             d.standing == DiskEncryptionStanding::MissingEncryptionReport
         })?;
-        let undecided = checked_count_u32(&devices, |d| d.standing.undecided())?;
+        let undecided = checked_count(&devices, |d| d.standing.undecided())?;
         let failed = not_encrypted
             .checked_add(key_not_escrowed)?
             .checked_add(missing_from_roster)?

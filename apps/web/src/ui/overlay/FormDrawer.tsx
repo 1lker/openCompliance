@@ -431,7 +431,7 @@ export function FormDrawer({
     event.preventDefault();
     // The second click of a double-click on a step's primary lands on the next step's primary: it is not a press of that one.
     if (clickCountRef.current > 1 && gestureStepRef.current !== stepKey) return;
-    if (effectiveOpen && !isSubmitting && !blocked) {
+    if (effectiveOpen && !isSubmitting && !blocked && !refused.isSaveStarted()) {
       if (onMissing) {
         setSubmitTick((count) => count + 1);
         onMissing();

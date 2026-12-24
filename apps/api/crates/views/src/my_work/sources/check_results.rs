@@ -1,7 +1,7 @@
-use super::super::{Source, WorkAction, WorkKind};
+use super::super::{PROVEN_TASK, Source, WorkAction, WorkKind};
 use crate::{
     check_review::exceptions::{EXCEPTION_STATE, of_subject},
-    checks::{TASK_OPEN, follows_check_subject, left_behind},
+    checks::{follows_check_subject, left_behind},
     github_inventory,
     route_guard::MANAGE_PROGRAM,
 };
@@ -27,6 +27,33 @@ pub(super) const INSUFFICIENT_EVIDENCE: Source = Source {
     everyone_items: Some(insufficient_evidence),
     no_owner_items: None,
 };
+
+/// The failed and insufficient checks of the workspace that [`items`] may list, for the queue's
+/// `unproven_checks`: it keeps the history of earlier runs unread. A connector check is its target's
+/// latest, every check that stands alone has its own row in `check_result_heads`, and all results of
+/// custom rules and of the current GitHub installation are named. A recorded result never changes, so
+/// one that `check_result_heads` knows as passed or not applicable is not looked up. `OFFSET 0` looks
+/// each of the others up by its key instead of reading every check of the workspace.
+pub(crate) const UNPROVEN_CHECKS: &str = "SELECT recorded.* FROM (
+         (SELECT check_id FROM live_connector_heads WHERE workspace_id=$1
+          UNION
+          SELECT check_id FROM custom_rule_results WHERE workspace_id=$1
+          UNION
+          SELECT check_id FROM github_organization_reads
+          WHERE workspace_id=$1 AND installation_id=$11::text::numeric
+          EXCEPT
+          SELECT check_id FROM check_result_heads
+          WHERE workspace_id=$1 AND result IN ('passed','not_applicable'))
+         UNION
+         SELECT check_id FROM check_result_heads
+         WHERE workspace_id=$1 AND result IN ('failed','insufficient_evidence')
+     ) named
+     CROSS JOIN LATERAL (
+         SELECT workspace_id,id,title,repository,checked_at,status FROM checks
+         WHERE (workspace_id,id)=($1,named.check_id) AND tombstoned_at IS NULL
+           AND status IN ('failed','insufficient_evidence')
+         OFFSET 0
+     ) recorded";
 
 fn failed() -> String {
     items("failed")
@@ -55,12 +82,13 @@ fn items(status: &str) -> String {
     // and by subject in two steps, so each check's subject is read once.
     // `test_rule_needed` is asked once for each rule: `OFFSET 0` keeps PostgreSQL from moving it
     // below the `DISTINCT`.
+    // `OFFSET 0` also looks each check's record up by its key, not every record of the workspace.
     // GitHub organization checks need the latest run from this installation,
     // which can precede the workspace-wide head.
     format!(
         "WITH tasks AS MATERIALIZED (
              SELECT task.failure_check_id, task.source_kind, task.source_id, task.verified_at,
-                    {TASK_OPEN} AS open,
+                    (task.verified_at IS NULL AND NOT {PROVEN_TASK}) AS open,
                     (task.source_kind IN ('connector_check','github_scheduled_check')
                      AND (task.closure_note IS NOT NULL OR task.proof_check_id IS NOT NULL OR task.fix_document_id IS NOT NULL)
                      AND task.verified_at IS NOT NULL) AS resolved
@@ -74,12 +102,13 @@ fn items(status: &str) -> String {
          ), candidates AS MATERIALIZED (
              SELECT recorded.workspace_id,recorded.id,recorded.title,recorded.repository,recorded.checked_at,
                     record.check_id AS record_id,record.provider,record.rule_id,record.target_id,record.target_name
-             FROM checks recorded
-             LEFT JOIN connector_check_records record
-               ON (record.workspace_id,record.check_id)=(recorded.workspace_id,recorded.id)
-             WHERE recorded.workspace_id=$1
-               AND recorded.tombstoned_at IS NULL
-               AND recorded.status='{status}'
+             FROM unproven_checks recorded
+             LEFT JOIN LATERAL (
+                 SELECT * FROM connector_check_records
+                 WHERE (workspace_id,check_id)=($1,recorded.id)
+                 OFFSET 0
+             ) record ON TRUE
+             WHERE recorded.status='{status}'
                AND {current_record}
                AND NOT COALESCE({left},FALSE)
                AND (record.check_id IS NULL

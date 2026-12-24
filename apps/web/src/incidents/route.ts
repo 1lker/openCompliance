@@ -26,9 +26,7 @@ export interface IncidentsRegisterRoute extends ListDisplay {
   states: IncidentState[];
   mode: IncidentsListMode;
   sort: IncidentSort;
-  /** Cursor of the newest order; every other order pages by `page` alone. */
-  before: string | null;
-  /** Page number (from 1) of every order but newest. */
+  /** Page number, from 1. */
   page: number;
   peekId: string | null;
   openCreate: boolean;
@@ -86,7 +84,6 @@ function parsePeekId(raw: string | null): string | null {
 export function parseIncidentsRegisterRoute(search: string): IncidentsRegisterRoute {
   const params = new URLSearchParams(search);
   const modeParam = params.get("mode");
-  const beforeRaw = params.get("before")?.trim() || null;
   if (modeParam === "follow-ups") {
     const statusParam = params.get("followUp");
     const owner = params.get("owner")?.trim() ?? "";
@@ -97,16 +94,13 @@ export function parseIncidentsRegisterRoute(search: string): IncidentsRegisterRo
       states: [],
       mode: "follow-ups",
       sort: "newest",
-      before: beforeRaw,
-      page: 1,
+      page: parsePage(params.get("page")),
       peekId: null,
       openCreate: false,
       followUpStatus: statusParam === "completed" || statusParam === "all" ? statusParam : "open",
       followUpOwner: isValidId(owner) ? owner : null,
     };
   }
-  const sort = parseSort(params.get("sort"));
-  const beforeParam = sort === "newest" ? beforeRaw : null;
   return {
     search: params.get("q") ?? "",
     kinds: parseMultiEnum(params, "kind", INCIDENT_KINDS),
@@ -114,9 +108,8 @@ export function parseIncidentsRegisterRoute(search: string): IncidentsRegisterRo
     states: parseMultiEnum(params, "state", INCIDENT_STATES),
     mode: modeParam === "exercises" ? "exercises" : "incidents",
     ...display.read(params),
-    sort,
-    before: beforeParam,
-    page: sort === "newest" ? 1 : parsePage(params.get("page")),
+    sort: parseSort(params.get("sort")),
+    page: parsePage(params.get("page")),
     peekId: parsePeekId(params.get("peek")),
     openCreate: params.get("new") === "incident",
     followUpStatus: "open",
@@ -131,7 +124,7 @@ export function buildIncidentsRegisterSearch(route: IncidentsRegisterRoute): str
     params.set("mode", "follow-ups");
     if (route.followUpStatus !== "open") params.set("followUp", route.followUpStatus);
     if (route.followUpOwner) params.set("owner", route.followUpOwner);
-    if (route.before) params.set("before", route.before);
+    if (route.page > 1) params.set("page", String(route.page));
     return `?${params}`;
   }
   const trimmed = route.search.trim();
@@ -141,12 +134,8 @@ export function buildIncidentsRegisterSearch(route: IncidentsRegisterRoute): str
   for (const state of route.states) params.append("state", state);
   if (route.mode === "exercises") params.set("mode", "exercises");
   display.write(params, route);
-  if (route.sort !== "newest") {
-    params.set("sort", route.sort);
-    if (route.page > 1) params.set("page", String(route.page));
-  } else if (route.before) {
-    params.set("before", route.before);
-  }
+  if (route.sort !== "newest") params.set("sort", route.sort);
+  if (route.page > 1) params.set("page", String(route.page));
   if (route.peekId) params.set("peek", `${PEEK_PREFIX}${route.peekId}`);
   if (route.openCreate) params.set("new", "incident");
   return `?${params}`;
@@ -221,7 +210,6 @@ export function followUpsListRoute(route: IncidentsRegisterRoute): IncidentsRegi
   return {
     ...route,
     mode: "follow-ups",
-    before: null,
     page: 1,
     peekId: null,
     openCreate: false,

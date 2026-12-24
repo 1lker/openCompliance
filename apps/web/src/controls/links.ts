@@ -1,11 +1,18 @@
+import type { WorkspaceAccess } from "../api";
 import type { OcIconName } from "../ui/icons";
 import { translate } from "../i18n/controlsFrameworks";
 import { type Control } from "./transport";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
+import { lacksViewCapability } from "../workspace-session/capabilities";
 
 /** Tabs on a control record page, in Pattern 1 order (DESIGN.md 1.9). */
 export const CONTROL_TABS = ["evidence", "details", "mappings", "history", "activity", "comments"] as const;
 export type ControlTab = (typeof CONTROL_TABS)[number];
+
+/** The tabs the member can open: Activity reads the workspace's activity log, which only administrators may read. */
+export function controlTabs(access: WorkspaceAccess): readonly ControlTab[] {
+  return lacksViewCapability(access, "activity") ? CONTROL_TABS.filter((tab) => tab !== "activity") : CONTROL_TABS;
+}
 
 export const CONTROL_TAB_ICONS = {
   evidence: "oc:evidence",

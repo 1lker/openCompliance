@@ -30,8 +30,7 @@ export interface ChangeRegisterRoute extends ListDisplay {
   category: ChangeCategory | null;
   source: ChangeSource | null;
   sort: ChangeSort;
-  /** Cursor of the newest order; every other order pages by `page` alone. */
-  after: string | null;
+  /** Page number, from 1. */
   page: number;
   peekId: string | null;
 }
@@ -63,24 +62,13 @@ function parseSort(value: string | null): ChangeSort {
   return CHANGE_SORT_OPTIONS.find((option) => option.value === value)?.value ?? DEFAULT_CHANGE_SORT;
 }
 
-function parseSortedPage(value: string | null): number {
+function parsePage(value: string | null): number {
   if (!value || !/^[1-9][0-9]{0,6}$/.test(value)) return 1;
   return Number(value);
 }
 
-function parsePageNumber(value: string | null, hasAfter: boolean): number {
-  if (!hasAfter) return 1;
-  if (!value || !/^[1-9][0-9]*$/.test(value)) return 2;
-  const parsed = Number.parseInt(value, 10);
-  return Number.isSafeInteger(parsed) && parsed >= 2 ? parsed : 2;
-}
-
 export function parseChangeRegisterRoute(search: string): ChangeRegisterRoute {
   const params = new URLSearchParams(search);
-  const cursor = params.get("after");
-  const sort = params.get("sort") === null && cursor && isValidChangeId(cursor) ? "newest" : parseSort(params.get("sort"));
-  const afterRaw = sort === "newest" ? cursor : null;
-  const after = afterRaw && isValidChangeId(afterRaw) ? afterRaw : null;
   return {
     q: params.get("q") ?? "",
     from: validDate(params.get("from")),
@@ -90,22 +78,16 @@ export function parseChangeRegisterRoute(search: string): ChangeRegisterRoute {
     category: validEnum(params.get("category"), CHANGE_CATEGORIES),
     source: validEnum(params.get("source"), CHANGE_SOURCES),
     ...display.read(params),
-    sort,
-    after,
-    page: sort === "newest" ? parsePageNumber(params.get("page"), after !== null) : parseSortedPage(params.get("page")),
+    sort: parseSort(params.get("sort")),
+    page: parsePage(params.get("page")),
     peekId: parsePeekId(params.get("peek")),
   };
 }
 
-/** Sets a picked order and the page of a register route on search params: the cursor in newest order, a page number otherwise. */
-function setPaging(params: URLSearchParams, route: Pick<ChangeRegisterRoute, "sort" | "after" | "page">) {
-  if (route.sort !== DEFAULT_CHANGE_SORT && !(route.sort === "newest" && route.after)) params.set("sort", route.sort);
-  if (route.sort !== "newest") {
-    if (route.page >= 2) params.set("page", String(route.page));
-  } else if (route.after) {
-    params.set("after", route.after);
-    if (route.page >= 2) params.set("page", String(route.page));
-  }
+/** Sets a picked order and the page of a register route on search params. */
+function setPaging(params: URLSearchParams, route: Pick<ChangeRegisterRoute, "sort" | "page">) {
+  if (route.sort !== DEFAULT_CHANGE_SORT) params.set("sort", route.sort);
+  if (route.page > 1) params.set("page", String(route.page));
 }
 
 export function buildChangeRegisterSearch(route: ChangeRegisterRoute): string {
@@ -171,7 +153,6 @@ export function changeRecordHref(
     category: null,
     source: null,
     sort: DEFAULT_CHANGE_SORT,
-    after: null,
     page: 1,
   };
   return hrefForViewSearch(buildChangeRecordSearch(changeId, tab, preserved));

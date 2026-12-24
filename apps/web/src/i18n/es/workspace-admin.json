@@ -8,6 +8,8 @@
     "save": "Guardar sitios",
     "saved": "Sitios permitidos guardados",
     "failed": "No se pudieron cargar los sitios permitidos.",
+    "retry": "Volver a intentar",
+    "changed": "Otra persona cambió esta lista, así que no se guardó nada. Estos sitios están permitidos ahora. Para bloquearlos todos, vacíe la lista y guarde de nuevo.",
     "saveFailed": "No se pudieron guardar los sitios. Inténtelo de nuevo.",
     "origins": "Orígenes HTTPS permitidos",
     "hint": "Introduzca hasta 16 orígenes, uno por línea, como https://portal.example.org. Al quitar un sitio finalizan sus sesiones incrustadas. Deje el campo en blanco para bloquear todos los sitios.",
@@ -956,7 +958,7 @@
     "kubernetesPods": "Contenedores con privilegios",
     "kubernetesLabels": "Etiquetas de aplicación de Pod Security",
     "kubernetesSecrets": "Cifrado de Secrets en reposo",
-    "kubernetesSetup": "Use una ServiceAccount dedicada con view y permiso para listar ClusterRoleBindings.",
+    "kubernetesSetup": "Use una ServiceAccount dedicada que solo pueda listar namespaces, pods, NetworkPolicies y ClusterRoleBindings.",
     "kubernetesRefused": "Compruebe los permisos list de los recursos afectados.",
     "kubernetesRequired": "Conecte un clúster para recopilar evidencia de Kubernetes.",
     "kubernetesUnknown": "La API no puede verificar el cifrado del almacenamiento. No se lee ningún Secret.",
@@ -1053,9 +1055,9 @@
     "serviceUser": "Usuario de servicio",
     "role": "Rol",
     "warehouse": "Almacén de datos",
-    "snowflakeSetup": "Cree un usuario de servicio con un rol de solo lectura que tenga los tres roles de base de datos SNOWFLAKE indicados abajo y USAGE en un almacén. Nunca conceda ACCOUNTADMIN, MODIFY u OPERATE en el almacén ni SELECT en ninguna tabla.",
+    "snowflakeSetup": "Cree un usuario de servicio con un rol de solo lectura que tenga el rol de base de datos SNOWFLAKE indicado abajo y USAGE en un almacén. Nunca conceda ACCOUNTADMIN, MODIFY u OPERATE en el almacén ni SELECT en ninguna tabla.",
     "snowflakeAccess": "Permisos necesarios para el rol del usuario de servicio y su detección en la última ejecución. Solo lee vistas del uso de la cuenta, nunca sus tablas.",
-    "snowflakeRefused": "Ambas pruebas registran evidencia insuficiente hasta que el rol del usuario de servicio tenga todos los roles de base de datos que figuran en Acceso.",
+    "snowflakeRefused": "Ambas pruebas registran evidencia insuficiente hasta que el rol del usuario de servicio tenga el rol de base de datos que figura en Acceso.",
     "snowflakeRequired": "Las comprobaciones de protección del inicio de sesión y bajas requieren que un administrador conecte una cuenta de Snowflake con un usuario de servicio de solo lectura y un par de claves.",
     "privateKey": "No se pudo leer el archivo de clave privada",
     "privateKeyHint": "No se leyó nada. Compruebe que el archivo de clave privada del servidor sea un archivo PEM legible y repita la ejecución.",
@@ -1477,14 +1479,6 @@
     "snowflakeSecurity": {
       "label": "SNOWFLAKE.SECURITY_VIEWER",
       "purpose": "Leer SNOWFLAKE.ACCOUNT_USAGE.USERS, GRANTS_TO_USERS y LOGIN_HISTORY para verificar MFA, estado de desactivación, roles y último inicio de sesión."
-    },
-    "snowflakeGovernance": {
-      "label": "SNOWFLAKE.GOVERNANCE_VIEWER",
-      "purpose": "Verificar la pertenencia al rol de consulta de gobernanza de Snowflake junto con las vistas de seguridad de ACCOUNT_USAGE sin acceder a las tablas de clientes."
-    },
-    "snowflakeObjects": {
-      "label": "SNOWFLAKE.OBJECT_VIEWER",
-      "purpose": "Verificar la pertenencia al rol de consulta de metadatos de objetos de Snowflake sin conceder SELECT en tablas de clientes."
     },
     "snowflakeUsage": {
       "label": "USAGE en el almacén",
@@ -2709,6 +2703,7 @@
     "form": {
       "digestMissing": "Introduzca el resumen SHA-256 de la copia de seguridad.",
       "digestInvalid": "Introduzca un resumen SHA-256 hexadecimal de 64 caracteres (con o sin sha256:).",
+      "checkMissing": "Elija el resultado de esta comprobación.",
       "durationMissing": "Introduzca la duración en segundos enteros.",
       "durationInvalid": "Introduzca un número entero de segundos.",
       "notesLimit": "Introduzca hasta {{limit}} caracteres.",
@@ -2949,6 +2944,9 @@
       "heldHint": "Aquí aparecen los registros caducados protegidos por una retención activa.",
       "noHeld": "Sin registros retenidos",
       "expectedAdmin": "Administrador previsto de Google Workspace",
+      "expectedOktaAdmin": "Administrador previsto de Okta",
+      "expectedEntraAdmin": "Administrador previsto de Microsoft Entra ID",
+      "worksHere": "Persona que trabaja aquí",
       "remediation": "Corrección: {{title}}",
       "remediationId": "Tarea de corrección n.º {{id}}",
       "roster": "Lista de RR. HH. ({{provider}})",
@@ -3052,6 +3050,12 @@
     },
     "source": {
       "googleAdmin": "Administrador de Google Workspace",
+      "oktaAdmin": "Administrador de Okta",
+      "entraAdmin": "Administrador de Microsoft Entra ID",
+      "objectId": "ID de objeto",
+      "person": "Persona sin cuenta",
+      "personId": "ID de persona",
+      "personNone": "No hay nadie cuyos datos se puedan borrar aquí.",
       "userId": "ID de usuario",
       "userExample": "user-1",
       "hrRoster": "Lista de RR. HH.",
@@ -3098,7 +3102,8 @@
       "remediation": "Referenciado por una tarea de corrección abierta",
       "member": "El miembro pertenece actualmente al espacio de trabajo",
       "reviewer": "Revisor asignado a un encargo de auditoría abierto",
-      "expected": "La cuenta figura como prevista en la lista de administradores"
+      "expected": "La cuenta figura como prevista en la lista de administradores",
+      "worksHere": "La persona figura en Personas como alguien que trabaja aquí"
     }
   },
   "confirmation": "Confirmación",

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import type { ApiError } from "../shared/apiError";
 import { formatCount } from "../ui/format";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { approveSoc2Document, OwnRevisionError, type Soc2Document } from "./transport";
 import { useDocumentWrite } from "./useDocumentWrite";
@@ -31,6 +32,11 @@ export default function ApproveDialog({ access, document: liveDocument, onClose,
       return true;
     },
   });
+  const needsConfirmation = isOwn && !singleOperator;
+  const { showMissing, missingStatus } = useMissingInput(needsConfirmation ? ["alone", t("approve.ownRevision")] : null);
+  // The server found that the approver wrote part of the text: say so at once, not on the next press.
+  const refusedStatus = needsConfirmation && !document.editedByYou
+    ? { type: "error" as const, message: t("approve.ownRevision") } : undefined;
   const input = { expectedRevision: document.revision, singleOperator: isOwn && singleOperator };
   return (
     <FormDialog
@@ -43,12 +49,12 @@ export default function ApproveDialog({ access, document: liveDocument, onClose,
       isSubmitting={write.busy}
       isDirty={singleOperator}
       error={write.error || undefined}
-      disabledReason={isOwn && !singleOperator ? t("approve.ownRevision") : undefined}
+      onMissing={showMissing}
     >
       <Text>{t("approve.body", { revision: formatCount(document.revision) })}</Text>
       {isOwn && (
         <CheckboxInput label={t("approve.alone")} description={t("approve.aloneHint")} value={singleOperator}
-          isDisabled={write.busy} onChange={setSingleOperator} />
+          isDisabled={write.busy} status={missingStatus("alone") ?? refusedStatus} onChange={setSingleOperator} />
       )}
     </FormDialog>
   );

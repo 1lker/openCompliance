@@ -65,9 +65,8 @@ function reviewSentence({ vendor, reviews }: Pick<VendorDetail, "vendor" | "revi
         return translate("opening.reviewedEnd", { date });
     }
   }
-  return vendor.lastReviewedOn
-    ? translate("opening.reviewed", { date: formatInlineDate(vendor.lastReviewedOn) })
-    : translate("opening.notReviewed");
+  if (vendor.lastReviewedOn) return translate("opening.reviewed", { date: formatInlineDate(vendor.lastReviewedOn) });
+  return translate(vendor.approvedOn ? "opening.approvedUnreviewed" : "opening.notReviewed");
 }
 
 export function vendorOpening(detail: Pick<VendorDetail, "vendor" | "reviews">): VendorOpening {

@@ -247,7 +247,7 @@ export function CommitmentsRegion({ commitments, busy, onSave }: {
               />
             ))}
           </Rows>
-        ) : <EmptyState variant="first-use">{t("commitment.empty")}</EmptyState>}
+        ) : <EmptyState variant="first-use" hint={t("commitment.emptyHint")}>{t("commitment.empty")}</EmptyState>}
       </Region>
 
       <OverlayPresence value={editing ?? null}>

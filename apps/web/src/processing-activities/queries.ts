@@ -70,8 +70,8 @@ function filterKey(filters: ProcessingActivitiesListFilters): string {
 export const processingActivityKeys = {
   all: (access: WorkspaceAccess) => ["processing-activities", ...sessionScopeKey(access)] as const,
   lists: (access: WorkspaceAccess) => [...processingActivityKeys.all(access), "list"] as const,
-  list: (access: WorkspaceAccess, filters: ProcessingActivitiesListFilters, before: string | null = null) =>
-    [...processingActivityKeys.lists(access), filterKey(filters), before ?? ""] as const,
+  list: (access: WorkspaceAccess, filters: ProcessingActivitiesListFilters, page = 1) =>
+    [...processingActivityKeys.lists(access), filterKey(filters), page] as const,
   retiredPresence: (access: WorkspaceAccess) =>
     [...processingActivityKeys.all(access), "retired-presence"] as const,
   summary: (access: WorkspaceAccess, filters: ProcessingActivitiesListFilters) =>
@@ -118,7 +118,7 @@ type LastGoodRegisterSnapshot = {
 export function useProcessingActivitiesQuery(
   access: WorkspaceAccess,
   filters: ProcessingActivitiesListFilters,
-  before: string | null,
+  page: number,
   onAccessError: (error?: ApiError) => void,
 ) {
   const queryClient = useQueryClient();
@@ -129,16 +129,15 @@ export function useProcessingActivitiesQuery(
   }, [access, onAccessError, queryClient]);
 
   const queryKey = useMemo(
-    () => processingActivityKeys.list(access, filters, before),
-    [access, filters, before],
+    () => processingActivityKeys.list(access, filters, page),
+    [access, filters, page],
   );
 
-  const read = useCallback(async (pageBefore: string | null, signal: AbortSignal): Promise<ScopePage<ProcessingActivity>> => {
-    const cursor = pageBefore ?? before;
-    const result = await listProcessingActivities(access, filters, cursor, signal);
+  const read = useCallback(async (_before: string | null, signal: AbortSignal): Promise<ScopePage<ProcessingActivity>> => {
+    const result = await listProcessingActivities(access, filters, page, signal);
     queryClient.setQueryData(processingActivityKeys.summary(access, filters), result.summary);
     if (
-      !cursor
+      page === 1
       && filters.status === "retired"
       && !filters.q?.trim()
       && !filters.role
@@ -155,9 +154,12 @@ export function useProcessingActivitiesQuery(
       summary: result.summary,
     });
     return { items: result.activities, nextBefore: result.nextBefore };
-  }, [access, before, filters, queryClient]);
+  }, [access, filters, page, queryClient]);
 
-  const paged = usePagedRecordsQuery<ProcessingActivity>(queryKey, read, handleScopeFailure);
+  const paged = usePagedRecordsQuery<ProcessingActivity>(queryKey, read, handleScopeFailure, {
+    // Past the first page a new record has no place on the page on screen.
+    serverOrder: page > 1,
+  });
 
   useLayoutEffect(() => {
     if (paged.status === "unavailable") {
@@ -211,7 +213,7 @@ export function useHasRetiredProcessingActivitiesQuery(
       const page = await listProcessingActivities(
         access,
         { status: "retired" },
-        null,
+        1,
         withRequestTimeout(signal),
       );
       return page.activities.length > 0;

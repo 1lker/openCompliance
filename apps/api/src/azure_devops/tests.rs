@@ -527,6 +527,11 @@ async fn azure_devops_unified_disconnect_inventory_leases_and_different_org_purg
         "/northwind/_apis/audit/auditlog",
         ScriptedResponse::ok_json(json!({"decoratedAuditLogEntries": [], "hasMore": false})),
     );
+    // The optional permission lookup is refused: the run still reads everything else.
+    fake.set_path(
+        "/northwind/_apis/securitynamespaces/a6cc6381-a1ca-4b36-b3c1-4e65211e82b6",
+        ScriptedResponse::status_json(StatusCode::UNAUTHORIZED, json!({})),
+    );
     fake.set_path(
         "/northwind/_apis/graph/groups",
         ScriptedResponse::ok_json(json!({"value": []})),

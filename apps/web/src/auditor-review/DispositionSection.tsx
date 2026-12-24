@@ -17,6 +17,7 @@ import { TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { Actions, ContentStack, Facts, IndentedRow, InlineFacts, InlineRow, ListRow, Rows, TightStack } from "../ui/layout";
 import { formatCount, formatDateTime } from "../ui/format";
+import { useUnsavedText } from "../ui/overlay/useUnsavedText";
 import { DispositionText } from "../ui/status/DispositionText";
 import { WrittenText } from "../ui/WrittenText";
 import { dispositionScope } from "../audit-engagements/opinionNotice";
@@ -89,6 +90,8 @@ export function DispositionSection({
   }, [resetGeneration, onCloseForm]);
 
   const isReviewer = role === "reviewer";
+  const hasText = formOpen && rationale.trim() !== "";
+  const unsaved = useUnsavedText(hasText, t("dispositionRationale"), { isSaving: hasText && busy });
   const hasCurrentRevisionDisposition = review.disposition !== "pending_review";
   const engagementReviews: readonly EngagementCheckReview[] = review.engagementReviews ?? [];
   const submitReason = selectedDisposition === null
@@ -112,6 +115,7 @@ export function DispositionSection({
 
   return (
     <>
+      {unsaved.dialog}
       {review.currentDisposition
         && review.currentDisposition.evidenceRevisionDigest !== review.evidenceRevisionDigest && (
         <Banner

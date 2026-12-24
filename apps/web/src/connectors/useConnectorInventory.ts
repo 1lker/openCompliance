@@ -140,7 +140,7 @@ export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (
     status,
     busy,
     reload: load,
-    changeScope: (provider: ConnectorProvider, resources: string[]) => run(() => changeScope(access, provider, resources)),
+    changeScope: (connector: Connector, resources: string[]) => run(() => changeScope(access, connector, resources)),
     rotate: (provider: ConnectorProvider, reference: string) => run(() => rotateSecretReference(access, provider, reference)),
     setConnected: (provider: ConnectorProvider, connected: boolean) => run(
       () => setConnected(access, provider, connected),

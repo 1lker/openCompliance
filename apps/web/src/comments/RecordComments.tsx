@@ -25,6 +25,8 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Actions, DividerRow, DividerRows, EmptyState, FoldedRows, IndentedRow, InlineFacts, InlineRow, PageFailure, Region, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
+import { useUnsavedText } from "../ui/overlay/useUnsavedText";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import {
@@ -286,7 +288,7 @@ export default function RecordComments({
   const toast = useActionToast();
   // The comment being edited and the box's text; `fill` holds text that still has to be put into the box, which takes
   // text only through its input: when the box opens, and after a save that failed emptied it.
-  const [editing, setEditing] = useState<{ id: string; value: string; error: string; fill: string | null } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; saved: string; value: string; error: string; fill: string | null } | null>(null);
   const editInput = useRef<ChatComposerInputHandle>(null);
   const [deleting, setDeleting] = useState<RecordComment | null>(null);
   const [deleteError, setDeleteError] = useState("");
@@ -303,6 +305,8 @@ export default function RecordComments({
   const holdUnsent = useCallback((entry: Unsent) => {
     setUnsent((held) => [...held.filter((other) => other.reply !== entry.reply), entry]);
   }, []);
+  /** From the press of Send until its text is saved or back in its box, which the composer empties at once. */
+  const [sending, setSending] = useState(false);
   const requestId = useRef<{ draft: string; replyTo: string | null; id: string } | null>(null);
   const controller = useRef<AbortController | null>(null);
   // The files of a comment that was just added upload on their own signal, so a reply or an edit sent meanwhile never
@@ -402,12 +406,20 @@ export default function RecordComments({
     onSelect: (item) => mentionChip(item.id, item.label),
   }], [mentionable, noun, t]);
 
+  const unsaved = useUnsavedText(
+    // The composer empties itself as it submits, so a comment on its way counts too.
+    sending || [draft, replyDraft, ...unsent.map((entry) => entry.value)].some((text) => text.trim() !== "")
+      // An edit that failed to save waits in `fill` until the composer has taken it back.
+      || (editing !== null && (editing.fill ?? editing.value) !== "" && (editing.fill ?? editing.value) !== editing.saved),
+    t("recordComments.comments"),
+    { isSaving: sending },
+  );
+
   function refused(failure: unknown): boolean {
-    if (failure instanceof CommentsScopeError || isAuthError(failure)) {
-      onAccessError?.(failure);
-      return true;
-    }
-    return false;
+    if (isAuthError(failure)) stopUnlessDeferred(() => onAccessError?.(failure));
+    else if (failure instanceof CommentsScopeError) onAccessError?.(failure);
+    else return false;
+    return true;
   }
 
   async function submit(value: string, reply: string | null) {
@@ -443,6 +455,7 @@ export default function RecordComments({
     toast.clearFailures();
     const files = reply === null && fileLimits !== null ? attachments : [];
     let saved: RecordComment;
+    setSending(true);
     try {
       saved = await add.mutateAsync({
         body,
@@ -452,8 +465,9 @@ export default function RecordComments({
         signal: controller.current.signal,
       });
     } catch (failure: unknown) {
-      if (controller.current.signal.aborted || refused(failure)) return;
+      if (controller.current.signal.aborted) return;
       keep();
+      if (refused(failure)) return;
       const code = apiErrorCode(failure);
       if (code === "comment_thread_resolved") {
         // The refetch shows the thread resolved, which hides the reply composer, so the message goes in a toast.
@@ -465,6 +479,8 @@ export default function RecordComments({
         toast.failed(translate("recordComments.addFailed"));
       }
       return;
+    } finally {
+      setSending(false);
     }
     requestId.current = null;
     if (reply === null) {
@@ -521,7 +537,7 @@ export default function RecordComments({
     if (edit.isPending) return;
     const body = value.trim();
     // The edit box empties itself as it submits, so a change that is not saved puts its text back.
-    const keep = (error: string) => setEditing({ id: comment.id, value: "", error, fill: value });
+    const keep = (error: string) => setEditing({ id: comment.id, saved: comment.body, value: "", error, fill: value });
     if (!body) {
       keep(translate("recordComments.emptyComment"));
       return;
@@ -533,12 +549,17 @@ export default function RecordComments({
     controller.current?.abort();
     controller.current = new AbortController();
     toast.clearFailures();
+    setSending(true);
     try {
       await edit.mutateAsync({ commentId: comment.id, body, signal: controller.current.signal });
       setEditing(null);
       toast.done(translate("recordComments.commentSaved"));
     } catch (failure: unknown) {
-      if (controller.current.signal.aborted || refused(failure)) return;
+      if (controller.current.signal.aborted) return;
+      if (refused(failure)) {
+        keep("");
+        return;
+      }
       if (apiErrorCode(failure) === "comment_thread_resolved") {
         setEditing(null);
         void thread.refetch();
@@ -547,6 +568,8 @@ export default function RecordComments({
       }
       keep("");
       toast.failed(translate("recordComments.saveFailed"));
+    } finally {
+      setSending(false);
     }
   }
 
@@ -567,7 +590,7 @@ export default function RecordComments({
 
   const own: OwnCommentActions | null = canComment
     ? {
-        onEdit: (comment) => setEditing({ id: comment.id, value: "", error: "", fill: comment.body }),
+        onEdit: (comment) => setEditing({ id: comment.id, saved: comment.body, value: "", error: "", fill: comment.body }),
         onDelete: (comment) => {
           setDeleteError("");
           setDeleting(comment);
@@ -768,6 +791,7 @@ export default function RecordComments({
           {canComment && composerBlock}
         </>
       )}
+      {unsaved.dialog}
       <ConfirmDialog
         isOpen={deleting !== null}
         onClose={() => setDeleting(null)}

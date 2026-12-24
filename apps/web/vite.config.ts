@@ -138,7 +138,7 @@ const SHARED_ROOTS = /\/src\/(?:routes\/(?:PublicPageRoot|publicTrustCenterRoute
 const COMMON_ROOTS = [
   /\/src\/(?:data\/queryClient|example-roles\/readOnlyRefusals|shared\/(?:newVersion|unsavedChanges))\.ts$/,
   /\/src\/routes\/screens\/PublicTrustCenter(?:Access)?Screen\.tsx$/,
-  /\/src\/trust-center\/public\/PublicTrustCenter(?:Shell|Skeleton)\.tsx$/,
+  /\/src\/trust-center\/public\/PublicTrustCenterSkeleton\.tsx$/,
   /\/node_modules\/@tanstack\/react-router\//,
 ];
 /** The files a visitor of a public Trust Center starts from. */

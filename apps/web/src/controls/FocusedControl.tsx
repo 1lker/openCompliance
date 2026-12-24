@@ -36,9 +36,9 @@ import { ControlRecordSkeleton } from "./ControlRecordSkeleton";
 import {
   CONTROL_TAB_LABELS,
   sectionCount,
-  CONTROL_TABS,
   controlRecordSearch,
   controlsBackHref,
+  controlTabs,
   isControlTab,
   type ControlTab,
 } from "./links";
@@ -116,7 +116,8 @@ export default function FocusedControl({
   const lifetime = useRef<AbortController | null>(null);
   const controlId = focus?.controlId;
   const expectedRevision = focus?.expectedRevision;
-  const activeTab: ControlTab = focus?.tab ?? "evidence";
+  // A link to a tab this member cannot open shows the control's overview.
+  const activeTab: ControlTab = controlTabs(access).find((tab) => tab === focus?.tab) ?? "evidence";
   const { tabId, panelId } = useTabPanelIds<ControlTab>();
 
   useEffect(() => {
@@ -370,7 +371,7 @@ export default function FocusedControl({
   }
 
   const ahead = control !== undefined && expectedRevision !== undefined && expectedRevision > control.revision;
-  const missing = !focus || status === "not_found";
+  const missing = !focus || status === "not_found" || ahead;
   useOwnPageHeader(true);
   useRecordTitle(missing ? t("controlNotFound") : undefined);
   const backHref = controlsBackHref(focus?.from);
@@ -378,7 +379,7 @@ export default function FocusedControl({
     <Breadcrumbs label={t("controlNavigation")}>
       <BreadcrumbItem href={backHref}>{t("controls")}</BreadcrumbItem>
       <BreadcrumbItem isCurrent>
-        {receiptRefresh || ahead || status !== "ready" ? t("control") : control?.title ?? t("control")}
+        {receiptRefresh || missing || status !== "ready" ? t("control") : control?.title ?? t("control")}
       </BreadcrumbItem>
     </Breadcrumbs>
   );
@@ -393,7 +394,7 @@ export default function FocusedControl({
       </Page>
     );
   }
-  if (status === "unavailable" || ahead) {
+  if (status === "unavailable") {
     return (
       <Page type="record" title={t("control")} breadcrumbs={crumbs}>
         <PageUnavailable back={{ href: backHref, label: t("backToControls") }} />
@@ -433,7 +434,7 @@ export default function FocusedControl({
       onChange={(value) => { if (isControlTab(value)) selectTab(value); }}
       aria-label={t("controlSections")}
     >
-      {CONTROL_TABS.map((item) => (
+      {controlTabs(access).map((item) => (
         <Tab
           key={item}
           id={tabId(item)}
@@ -479,7 +480,7 @@ export default function FocusedControl({
   ) : nextAction?.kind === "connect" ? (
     <Button label={nextAction.label} variant="primary" isDisabled={headerBusy} href={nextAction.href} />
   ) : evidenceAddInHeader ? (
-    <Button data-create-action="true" label={t("addEvidence")} variant="primary" isDisabled={headerBusy} onClick={() => openEvidenceAction("add_item")} />
+    <Button data-create-action="true" label={t("evidence-connectors:evidence.addEvidenceItem")} variant="primary" isDisabled={headerBusy} onClick={() => openEvidenceAction("add_item")} />
   ) : nextAction?.kind === "edit" ? (
     <Button label={t("editControl")} variant="primary" isDisabled={headerBusy} onClick={() => setEditing(control)} />
   ) : undefined;
@@ -582,7 +583,7 @@ export default function FocusedControl({
           <OverlayPresence value={editing ?? null}>
             {(activeEditing) => (
               <ControlDefinitionForm
-                key={`${activeEditing.id}:${activeEditing.revision}`}
+                key={activeEditing.id}
                 access={access}
                 initial={activeEditing}
                 initialApplicability={activeEditing.nextApplicability}

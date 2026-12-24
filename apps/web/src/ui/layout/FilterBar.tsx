@@ -734,23 +734,25 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
       if (!(child instanceof HTMLElement)) continue;
       const slot = child.dataset.ocFilterSlot;
       const rectWidth = Math.ceil(child.getBoundingClientRect().width);
+      const { flexShrink, marginInlineStart, minWidth } = getComputedStyle(child);
+      const slotWidth = rectWidth + (Number.parseFloat(marginInlineStart) || 0);
       if (slot === "leading") {
-        leadingWidths.push(rectWidth);
-        const { flexShrink, minWidth } = getComputedStyle(child);
+        leadingWidths.push(slotWidth);
         if (Number.parseFloat(flexShrink) > 0) shrinkRoom += Math.max(0, rectWidth - (Number.parseFloat(minWidth) || 0));
       } else if (slot === "trailing") {
-        trailingWidths.push(rectWidth);
+        trailingWidths.push(slotWidth);
       } else if (slot === "filter") {
         const index = Number(child.dataset.ocFilterIndex);
         if (Number.isInteger(index) && index >= 0) {
-          filterWidthsRef.current[index] = rectWidth;
+          filterWidthsRef.current[index] = slotWidth;
         }
       }
     }
 
     if (overflowBtnRef.current) {
-      const measuredBtn = Math.ceil(overflowBtnRef.current.getBoundingClientRect().width);
-      if (measuredBtn > 0) {
+      const btnWidth = Math.ceil(overflowBtnRef.current.getBoundingClientRect().width);
+      if (btnWidth > 0) {
+        const measuredBtn = btnWidth + (Number.parseFloat(getComputedStyle(overflowBtnRef.current).marginInlineStart) || 0);
         const prevTierWidth = overflowWidthTier > 0 ? (overflowBtnWidthsRef.current[overflowWidthTier - 1] ?? 0) : 0;
         overflowBtnWidthsRef.current[overflowWidthTier] = Math.max(measuredBtn, prevTierWidth);
       }

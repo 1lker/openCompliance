@@ -622,7 +622,7 @@ export default function ControlRegister({
         const activeEditing = typeof activeForm === "string" ? undefined : activeForm;
         return (
           <ControlDefinitionForm
-            key={activeEditing ? `${activeEditing.id}:${activeEditing.revision}` : "new"}
+            key={activeEditing?.id ?? "new"}
             access={access}
             initial={activeEditing}
             initialApplicability={activeForm === "excluded" ? "excluded" : undefined}
@@ -684,7 +684,7 @@ export default function ControlRegister({
             isAlert
             headingLevel={2}
             title={t("couldNotLoadControls")}
-            description={t("theServerDidNotAnswerInTimeNothing")}
+            description={t("nothingWasChangedTryAgain")}
             onRetry={retry}
             reference={state.reference}
             home={{ href: views[roleStartView(access)].href, label: t("goTo1", { value: viewLabel(roleStartView(access), access) }) }}

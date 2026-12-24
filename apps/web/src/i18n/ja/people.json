@@ -485,7 +485,8 @@
     "couldNotLoadTheOrganisationChart": "組織図を読み込めませんでした。",
     "firstPage": "最初のページ",
     "noPeopleOnThisPage": "このページに人員はいません。",
-    "emptyDirectory": "在籍者はまだいません。人事システムを同期するかディレクトリに追加してください。",
+    "emptyDirectory": "在籍者はまだいません",
+    "emptyDirectoryHint": "人事システムを同期するか、ディレクトリに人を追加してください。",
     "clearSearch": "検索をクリア",
     "noPeopleMatchYourSearch": "検索に一致する人員はいません。",
     "reports_one": "直属の部下{{value}}人",
@@ -868,7 +869,7 @@
     "trainingRecords": "研修記録",
     "importTrainingFile": "研修ファイルをインポート",
     "noTrainingFileImportedYet": "研修ファイルは未インポートです。",
-    "setup": "ベンダーが読み取り専用の認証情報を確認するまで、採用前審査の直接接続用コネクタはありません。人員名簿用に人事コネクタを1つ以上接続し、構造化された審査CSVまたはHRISの審査項目をアップロードしてください。研修修了CSVのアップロードまたはKnowBe4への接続も必要です。"
+    "setup": "人事システムを接続すると、在籍者を読み取れます。身元調査の結果はファイルでインポートし、トレーニングの修了記録はインポートするかKnowBe4から読み取ってください。"
   },
   "imports": {
     "fileLimit": "{{value}} MiB",
@@ -976,7 +977,7 @@
     "pciSuggestion": "決済カードデータを保存、処理、伝送しています。",
     "hipaaSuggestion": "米国で健康情報を取り扱っています。",
     "cyberEssentialsSuggestion": "英国の公共部門の調達ではCyber Essentialsが求められます。",
-    "nis2Suggestion": "EUの対象業種で従業員が50人を超える企業はNIS2の対象です。",
+    "nis2Suggestion": "EUの対象業種で従業員が50人以上の企業はNIS2の対象です。",
     "upTo10": "1–10",
     "upTo50": "11–50",
     "upTo200": "51–200",
@@ -1199,6 +1200,7 @@
     "clearSearch": "検索をクリア",
     "noMatch": "検索に一致するアカウントはありません。",
     "whereFrom": "ユーザー情報の取得元",
+    "chooseAnother": "変更するには別の取得元を選択してください。",
     "useThis": "この取得元を使う",
     "noHrSystem": "接続済みの人事システムはありません",
     "permission": "読み取り権限 {{permission}} を使います。接続にはすでにこの権限があります。",

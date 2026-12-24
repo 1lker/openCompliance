@@ -8,6 +8,8 @@
     "save": "Siteleri kaydet",
     "saved": "İzin verilen siteler kaydedildi",
     "failed": "İzin verilen siteler yüklenemedi.",
+    "retry": "Tekrar dene",
+    "changed": "Bu listeyi başka biri değiştirdi, bu yüzden hiçbir şey kaydedilmedi. Şu anda izin verilen siteler bunlar. Hepsini engellemek için listeyi boşaltıp yeniden kaydedin.",
     "saveFailed": "Siteler kaydedilemedi. Tekrar deneyin.",
     "origins": "İzin verilen HTTPS adresleri",
     "hint": "Her satıra https://portal.example.org biçiminde bir adres yazın. En fazla 16 adres ekleyebilirsiniz. Bir siteyi kaldırdığınızda o sitedeki gömülü oturumlar sona erer. Tüm siteleri engellemek için boş bırakın.",
@@ -946,7 +948,7 @@
     "kubernetesPods": "Ayrıcalıklı kapsayıcılar",
     "kubernetesLabels": "Pod Security uygulama etiketleri",
     "kubernetesSecrets": "Depolanan Secret verilerinin şifrelenmesi",
-    "kubernetesSetup": "view rolüne ve ClusterRoleBinding nesnelerini listeleme iznine sahip özel bir ServiceAccount kullanın.",
+    "kubernetesSetup": "Yalnızca ad alanı, pod, NetworkPolicy ve ClusterRoleBinding listeleyebilen özel bir ServiceAccount kullanın.",
     "kubernetesRefused": "İlgili kaynakları listeleme izinlerini kontrol edin.",
     "kubernetesRequired": "Kubernetes kanıtlarını toplamak için bir küme bağlayın.",
     "kubernetesUnknown": "API, depolama şifrelemesini doğrulayamaz. Secret nesneleri okunmaz.",
@@ -1043,9 +1045,9 @@
     "serviceUser": "Hizmet kullanıcısı",
     "role": "Rol",
     "warehouse": "Veri ambarı",
-    "snowflakeSetup": "Aşağıdaki üç SNOWFLAKE veritabanı rolüne ve bir veri ambarında USAGE iznine sahip, salt okunur rolü olan bir hizmet kullanıcısı oluşturun. ACCOUNTADMIN rolünü, veri ambarında MODIFY veya OPERATE izinlerini ya da herhangi bir tabloda SELECT iznini vermeyin.",
+    "snowflakeSetup": "Aşağıdaki SNOWFLAKE veritabanı rolüne ve bir veri ambarında USAGE iznine sahip, salt okunur rolü olan bir hizmet kullanıcısı oluşturun. ACCOUNTADMIN rolünü, veri ambarında MODIFY veya OPERATE izinlerini ya da herhangi bir tabloda SELECT iznini vermeyin.",
     "snowflakeAccess": "Hizmet kullanıcısının rolünde bulunması gereken yetkiler ve son çalıştırmada her birinin bulunup bulunmadığı. Yalnızca hesap kullanım görünümleri okunur. Tablolarınız okunmaz.",
-    "snowflakeRefused": "Hizmet kullanıcısının rolü Erişim altında listelenen tüm veritabanı rollerini alana kadar her iki test de yetersiz kanıt kaydeder.",
+    "snowflakeRefused": "Hizmet kullanıcısının rolü Erişim altında listelenen veritabanı rolünü alana kadar her iki test de yetersiz kanıt kaydeder.",
     "snowflakeRequired": "Bir yönetici salt okunur ve anahtar çifti kullanan bir hizmet kullanıcısıyla Snowflake hesabı bağlayana kadar giriş koruması ve işten ayrılma doğrulamaları çalıştırılamaz.",
     "privateKey": "Özel anahtar dosyası okunamadı",
     "privateKeyHint": "Hiçbir veri okunamadı. Sunucudaki özel anahtar dosyasının okunabilir bir PEM dosyası olduğunu kontrol edip tekrar çalıştırın.",
@@ -1457,14 +1459,6 @@
       "label": "SNOWFLAKE.SECURITY_VIEWER",
       "purpose": "MFA’yı, hesabın devre dışı olup olmadığını, rolleri ve son oturum açma zamanını doğrulamak için SNOWFLAKE.ACCOUNT_USAGE.USERS, GRANTS_TO_USERS ve LOGIN_HISTORY görünümlerini okur."
     },
-    "snowflakeGovernance": {
-      "label": "SNOWFLAKE.GOVERNANCE_VIEWER",
-      "purpose": "Müşteri tablolarına erişmeden ACCOUNT_USAGE güvenlik görünümleriyle birlikte Snowflake yönetişim görüntüleyicisi rolüne üyeliği doğrular."
-    },
-    "snowflakeObjects": {
-      "label": "SNOWFLAKE.OBJECT_VIEWER",
-      "purpose": "Müşteri tablolarında SELECT yetkisi vermeden Snowflake nesne meta verilerini görüntüleme rolüne üyeliği doğrular."
-    },
     "snowflakeUsage": {
       "label": "Veri ambarında USAGE",
       "purpose": "Müşteri tablolarını okumadan yapılandırılmış Snowflake veri ambarında SQL API üzerinden salt okunur ACCOUNT_USAGE sorguları çalıştırır."
@@ -1694,7 +1688,7 @@
       "new_hire_step": "İşe giriş adımı",
       "leaver_membership": "Hâlâ giriş yapabilen ayrılmış kişi",
       "access_review": "Erişim incelemesi",
-      "audit_request": "Denetim isteği",
+      "audit_request": "Denetim talebi",
       "evidence_review": "İncelenecek kanıt",
       "change_approval": "Değişiklik onayı",
       "vulnerability_decision": "Güvenlik açığı kararı",
@@ -1870,8 +1864,8 @@
     "vendorRelationshipToEnd": "İlişki sonlandırılacak",
     "accessReviewSoleDecider": "Bir hesaba başka birinin karar vermesi gerekiyor",
     "overdueAcknowledgements": "{{value}} gecikmiş teyit",
-    "auditRequestsUnassigned_one": "{{value}} istek atanmayı bekliyor",
-    "auditRequestsUnassigned_other": "{{value}} istek atanmayı bekliyor",
+    "auditRequestsUnassigned_one": "{{value}} talep atanmayı bekliyor",
+    "auditRequestsUnassigned_other": "{{value}} talep atanmayı bekliyor",
     "auditRequestReturned": "Geri gönderildi · {{engagement}}",
     "auditRequestReadyToSend": "Gönderilmeye hazır · {{engagement}}",
     "auditRequestToReview": "İncelenecek yanıt · {{engagement}}",
@@ -2634,6 +2628,7 @@
     "form": {
       "digestMissing": "Yedeğin SHA-256 özetini girin.",
       "digestInvalid": "64 karakterlik onaltılık SHA-256 özetini girin (sha256: ön eki isteğe bağlıdır).",
+      "checkMissing": "Bu doğrulamanın sonucunu seçin.",
       "durationMissing": "Geçen süreyi tam saniye olarak girin.",
       "durationInvalid": "Saniye değerini tam sayı olarak girin.",
       "notesLimit": "En fazla {{limit}} karakter girin.",
@@ -2868,6 +2863,9 @@
       "heldHint": "Süresi dolmuş ancak etkin bir saklama kararıyla korunan kayıtlar burada görünür.",
       "noHeld": "Saklama altında kayıt yok",
       "expectedAdmin": "Beklenen Google Workspace yöneticisi",
+      "expectedOktaAdmin": "Beklenen Okta yöneticisi",
+      "expectedEntraAdmin": "Beklenen Microsoft Entra ID yöneticisi",
+      "worksHere": "Burada çalışan kişi",
       "remediation": "Düzeltme: {{title}}",
       "remediationId": "Düzeltme görevi #{{id}}",
       "roster": "İK listesi ({{provider}})",
@@ -2969,6 +2967,12 @@
     },
     "source": {
       "googleAdmin": "Google Workspace yöneticisi",
+      "oktaAdmin": "Okta yöneticisi",
+      "entraAdmin": "Microsoft Entra ID yöneticisi",
+      "objectId": "Nesne kimliği",
+      "person": "Hesabı olmayan kişi",
+      "personId": "Kişi kimliği",
+      "personNone": "Burada bilgileri silinebilecek kimse yok.",
       "userId": "Kullanıcı kimliği",
       "userExample": "kullanici-1",
       "hrRoster": "İK listesi",
@@ -3015,7 +3019,8 @@
       "remediation": "Açık bir düzeltme görevinde bu kayda atıfta bulunuldu",
       "member": "Üye hâlâ çalışma alanında",
       "reviewer": "Açık bir denetim çalışmasında inceleyen olarak atandı",
-      "expected": "Hesap, yönetici listesinde beklenen hesap olarak işaretli"
+      "expected": "Hesap, yönetici listesinde beklenen hesap olarak işaretli",
+      "worksHere": "Kişi, Kişiler’de burada çalışıyor olarak kayıtlı"
     }
   },
   "confirmation": "Onay",

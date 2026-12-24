@@ -19,6 +19,7 @@ export const ENGLISH_SOURCE: readonly (readonly [namespace: string, path: string
   ["incidents-actions-registers", "high"],
   ["incidents-actions-registers", "medium"],
   ["incidents-actions-registers", "lowSecurityEvent"],
+  ["notices", "headline"],
   ["people", "options"],
   ["people", "trainingLessons"],
   ["policies-risks-checks", "policies.profileFill"],
@@ -32,7 +33,6 @@ export const ENGLISH_SOURCE: readonly (readonly [namespace: string, path: string
   ["security-operations", "probeHints"],
   ["security-operations", "tests.expected"],
   ["security-operations", "vulnerabilities.csv*"],
-  ["shell-home", "headline"],
   ["test-titles", "*"],
   ["workspace-admin", "connections"],
   ["workspace-admin", "grants"],
@@ -60,7 +60,8 @@ export function pickEnglishSource(read: (namespace: string) => Messages): Record
     const steps = path.split(".");
     const last = steps.pop() ?? "";
     for (const step of steps) {
-      from = from[step] as Messages;
+      // Reviewed: the paths come only from `ENGLISH_SOURCE` above, at build time.
+      from = from[step] as Messages; // nosemgrep
       if (typeof from !== "object") throw new Error(`English has no ${namespace}:${path}`);
       to = (to[step] ??= {}) as Messages;
     }
