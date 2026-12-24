@@ -1,6 +1,7 @@
 import { dateLabel, translate } from "../i18n/securityOperations";
 import { formatNumber } from "../i18n";
 import { parseInstant } from "../ui/format";
+import { ownerRefusedLabel } from "../ui/Person";
 import type {
   FalsePositiveProposalState,
   ScopeEntryKind,
@@ -186,7 +187,7 @@ export const vulnerabilityErrorMessages: Record<string, string> = {
   get invalid_found_date() { return translate("vulnerabilities.invalidDate"); },
   get invalid_due_date() { return translate("vulnerabilities.invalidDueDate"); },
   get invalid_deadline_days() { return translate("vulnerabilities.invalidDeadline"); },
-  get owner_not_found() { return translate("vulnerabilities.ownerMissing"); },
+  get owner_not_found() { return ownerRefusedLabel(); },
   get scope_not_found() { return translate("vulnerabilities.scopeMissing"); },
   get scope_entry_not_in_scope() { return translate("vulnerabilities.scopeExcluded"); },
   get vulnerability_not_open() { return translate("vulnerabilities.closedReopen"); },

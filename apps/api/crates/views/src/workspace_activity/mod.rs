@@ -678,13 +678,16 @@ pub(crate) struct ActivityRecordComment {
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ActivityRemovedEvidence {
-    /// The document's or the check's title.
+    /// The title of the document, the check, or the approved policy or statement.
     pub(crate) title: String,
-    /// The document version; absent for a check.
+    /// The document version; absent for any other evidence.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(crate) version: Option<i32>,
-    pub(crate) linked_by: PersonRef,
+    /// Absent when no member linked it: the starter library matched the policy or statement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) linked_by: Option<PersonRef>,
     pub(crate) linked_at: DateTime<Utc>,
 }
 
@@ -1466,6 +1469,23 @@ fn select_prefix() -> String {
                              ON (held.workspace_id, held.id) = (pin.workspace_id, pin.document_id)
                            WHERE (pin.workspace_id, pin.control_id, pin.id)
                                = (a.workspace_id, a.control_id, split_part(a.audit_item_id, ':', 2)::bigint))
+                     WHEN a.kind = 'control_evidence_removed' AND a.audit_item_id LIKE 'record:%'
+                     THEN (SELECT jsonb_build_object(
+                                      'title', COALESCE((
+                                          SELECT draft.title FROM program_policy_revisions draft
+                                          WHERE (draft.workspace_id, draft.policy_id)
+                                              = (record.workspace_id, record.policy_id)
+                                          ORDER BY draft.revision DESC LIMIT 1
+                                      ), (
+                                          SELECT statement.title FROM iso27001_soa_versions statement
+                                          WHERE statement.workspace_id = record.workspace_id
+                                            AND statement.status = 'approved'
+                                          ORDER BY statement.version_number DESC LIMIT 1
+                                      ), ''),
+                                      'linkedBy', CASE WHEN record.linked_by_member_id IS NOT NULL THEN {record_by} END, 'linkedAt', record.linked_at)
+                           FROM control_evidence_item_records record
+                           WHERE (record.workspace_id, record.control_id, record.id)
+                               = (a.workspace_id, a.control_id, split_part(a.audit_item_id, ':', 2)::bigint))
                      WHEN a.kind = 'control_evidence_removed'
                      THEN (SELECT jsonb_build_object(
                                       'title', linked.check_title,
@@ -1489,6 +1509,7 @@ fn select_prefix() -> String {
         people = people_sql(),
         pinned_by = person_json("pin.workspace_id", "pin.pinned_by_member_id"),
         linked_by = person_json("linked.workspace_id", "linked.linked_by_member_id"),
+        record_by = person_json("record.workspace_id", "record.linked_by_member_id"),
         name_change = "CASE WHEN COALESCE(a.member_name_change, a.workspace_name_change) IS NOT NULL
                   THEN jsonb_build_object(
                         'previousName', COALESCE(a.member_name_change, a.workspace_name_change)->>'previous',

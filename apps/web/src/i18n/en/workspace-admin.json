@@ -2181,7 +2181,8 @@
       "own": "Your other sessions and unused sign-in links end now.",
       "invited": "The invitation sent to the old address stops working. Send a new one after saving.",
       "effect": "{{name}} is signed out, and unused links sent to the old address stop working.",
-      "unlinked": "A linked account, such as Google, is unlinked. A password or passkey stays as it is.",
+      "unlinked": "A linked account, such as Google, is unlinked.",
+      "saml": "SAML sign-in is required for {{domains}}. With an address there, this session ends too and you sign in with SAML.",
       "taken": "Another member or a waiting invitation already has this email."
     },
     "roleNow": "Current role: {{role}}",
@@ -2194,6 +2195,7 @@
       "role_unchanged": "This member already has that role.",
       "identity_linked": "This identity or member is already linked.",
       "person_managed_elsewhere": "This member comes from your identity provider. Change the email there.",
+      "member_email_unavailable": "This email cannot be used for this member. Enter another one.",
       "sign_in_method_unavailable": "Sign-in links are not used in this workspace.",
       "request_id_reused": "This request conflicts with one already saved. Review the details and try again."
     },

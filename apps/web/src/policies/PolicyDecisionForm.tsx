@@ -12,6 +12,7 @@ import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ContentStack } from "../ui/layout";
 import { utcTodayIso, validatePolicyDecisionDates } from "./dates";
+import { OutdatedTextNotice } from "./PolicyTextLanguage";
 import PlaceholderRefusal from "./PlaceholderRefusal";
 import { normalizePolicyReason, type PolicyReview, type PolicyRevision } from "./transport";
 import { TEXT_MAX } from "../shared/limits";
@@ -114,6 +115,7 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
           <PlaceholderRefusal placeholders={refusal} subject="revision" isOpen={false}
             description={t("policies.unresolvedDraftHint")} />
         )}
+        <OutdatedTextNotice revision={revision} />
         <ContentStack>
         <RadioList label={t("policies.decision")} value={decision ?? ""} isDisabled={busy}
           status={errors.decision ? { type: "error", message: errors.decision } : undefined}

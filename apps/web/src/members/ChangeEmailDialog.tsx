@@ -1,8 +1,11 @@
 import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import type { WorkspaceAccess } from "../api";
 import { hasDisplayName } from "../people/personRecord";
+import { readSaml, samlKey } from "../settings/saml";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { memberLabel } from "./memberText";
 import { isPendingInvitation } from "./signInLinkText";
@@ -10,7 +13,8 @@ import type { MemberRow, SignInMethod } from "./transport";
 import { isEmail } from "./validation";
 
 /** Gives a member another contact email, or their first, and says what ends with the old one. */
-export default function ChangeEmailDialog({ member, isSelf, method, busy, error, onSubmit, onClose }: {
+export default function ChangeEmailDialog({ access, member, isSelf, method, busy, error, onSubmit, onClose }: {
+  access: WorkspaceAccess;
   member: MemberRow;
   isSelf: boolean;
   method: SignInMethod;
@@ -28,12 +32,22 @@ export default function ChangeEmailDialog({ member, isSelf, method, busy, error,
   const current = member.contactEmail ?? "";
   const rewritten = typed !== current && typed.toLowerCase() === current.trim().toLowerCase();
   const localSignIn = method === "accessCode";
+  const saml = useQuery({
+    queryKey: samlKey(access),
+    queryFn: ({ signal }) => readSaml(access, signal),
+    enabled: isSelf && localSignIn && current !== "",
+  }).data?.connection;
+  // Your session outlives the change unless the new address has to sign in with SAML and the present one does not.
+  const samlDomains = isSelf && saml?.enforced && saml.recoveryMember !== member.memberId
+    && !saml.domains.includes(current.trim().toLowerCase().split("@").at(-1) ?? "")
+    ? saml.domains.join(", ") : "";
   const effects: string[] = !current ? (localSignIn ? [t("members.editEmail.first")] : [])
     : rewritten ? []
     : isPendingInvitation(member) ? [t("members.editEmail.invited")]
     : [
       isSelf ? t("members.editEmail.own") : t("members.editEmail.effect", { name }),
       ...(localSignIn ? [t("members.editEmail.unlinked")] : []),
+      ...(samlDomains ? [t("members.editEmail.saml", { domains: samlDomains })] : []),
     ];
 
   function submit() {

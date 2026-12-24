@@ -30,6 +30,7 @@ export const memberRefusalKeys: Readonly<Record<string, string>> = {
   sign_in_method_unavailable: "members.refusal.sign_in_method_unavailable",
   request_id_reused: "members.refusal.request_id_reused",
   person_managed_elsewhere: "members.refusal.person_managed_elsewhere",
+  member_email_unavailable: "members.refusal.member_email_unavailable",
 };
 
 function merge(existing: MemberRow[], incoming: MemberRow[]) {

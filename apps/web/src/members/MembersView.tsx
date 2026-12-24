@@ -670,6 +670,7 @@ export default function MembersView({
       <OverlayPresence value={emailTask}>
         {(active) => (
           <ChangeEmailDialog
+            access={access}
             member={active.member}
             isSelf={active.member.memberId === access.memberId}
             method={directory.signInMethod}

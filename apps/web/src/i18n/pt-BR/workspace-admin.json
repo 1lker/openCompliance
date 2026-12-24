@@ -2228,7 +2228,8 @@
       "own": "Suas outras sessões e os links de login não usados terminam agora.",
       "invited": "O convite enviado ao endereço antigo deixará de funcionar. Envie um novo depois de salvar.",
       "effect": "A sessão de {{name}} será encerrada e os links não usados enviados ao endereço antigo deixarão de funcionar.",
-      "unlinked": "Se houver uma conta vinculada, como Google, ela será desvinculada. Se houver uma senha ou chave de acesso, ela não muda.",
+      "unlinked": "Se houver uma conta vinculada, como Google, ela será desvinculada.",
+      "saml": "O login com SAML é obrigatório para {{domains}}. Com um endereço desse tipo, esta sessão também termina e você entra com SAML.",
       "taken": "Outro membro ou um convite pendente já tem este e-mail."
     },
     "roleNow": "Função atual: {{role}}",
@@ -2241,6 +2242,7 @@
       "role_unchanged": "Este membro já tem essa função.",
       "identity_linked": "Esta identidade ou membro já tem vínculo.",
       "person_managed_elsewhere": "Este membro vem do seu provedor de identidade. Altere o e-mail lá.",
+      "member_email_unavailable": "Este e-mail não pode ser usado para este membro. Digite outro.",
       "sign_in_method_unavailable": "Este espaço de trabalho não usa links de login.",
       "request_id_reused": "Há um conflito com uma solicitação já salva. Confira os detalhes e tente novamente."
     },

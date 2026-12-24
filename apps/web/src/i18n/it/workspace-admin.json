@@ -2228,7 +2228,8 @@
       "own": "Le altre sessioni e i link di accesso non usati terminano subito.",
       "invited": "L’invito inviato al vecchio indirizzo non funzionerà più. Inviarne uno nuovo dopo il salvataggio.",
       "effect": "{{name}} verrà disconnesso e i link non usati inviati al vecchio indirizzo non funzioneranno più.",
-      "unlinked": "Un eventuale account collegato, come Google, verrà scollegato. Un’eventuale password o passkey resta invariata.",
+      "unlinked": "Un eventuale account collegato, come Google, verrà scollegato.",
+      "saml": "L’accesso SAML è obbligatorio per {{domains}}. Con un indirizzo di questo tipo termina anche questa sessione e si accede con SAML.",
       "taken": "Un altro membro o un invito in attesa ha già questa email."
     },
     "roleNow": "Ruolo attuale: {{role}}",
@@ -2241,6 +2242,7 @@
       "role_unchanged": "Il membro ha già questo ruolo.",
       "identity_linked": "Identità o membro già collegato.",
       "person_managed_elsewhere": "Questo membro proviene dal provider di identità. Modificare lì l’email.",
+      "member_email_unavailable": "Questa email non può essere usata per questo membro. Inserirne un’altra.",
       "sign_in_method_unavailable": "Questa area di lavoro non usa link di accesso.",
       "request_id_reused": "La richiesta è in conflitto con una già salvata. Verificare i dettagli e riprovare."
     },

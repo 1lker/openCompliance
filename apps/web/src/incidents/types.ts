@@ -243,12 +243,18 @@ function decodeOptionalPerson(value: unknown, field: string): PersonRef | null {
   if (!isRecord(value) || typeof value.id !== "string" || typeof value.displayName !== "string") {
     throw new Error(`Invalid incident ${field}`);
   }
-  if (value.active !== undefined && typeof value.active !== "boolean") {
+  if (
+    (value.active !== undefined && typeof value.active !== "boolean")
+    || (value.canOpen !== undefined && typeof value.canOpen !== "boolean")
+  ) {
     throw new Error(`Invalid incident ${field}`);
   }
-  return value.active === undefined
-    ? { id: value.id, displayName: value.displayName }
-    : { id: value.id, displayName: value.displayName, active: value.active };
+  return {
+    id: value.id,
+    displayName: value.displayName,
+    ...(value.active !== undefined ? { active: value.active } : {}),
+    ...(value.canOpen !== undefined ? { canOpen: value.canOpen } : {}),
+  };
 }
 
 function decodeRequiredPerson(value: unknown, field: string): PersonRef {

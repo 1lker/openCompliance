@@ -401,7 +401,7 @@ pub async fn change_role(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Only operators manage members, or the request origin or session binding is wrong", body = ApiError),
         (status = 404, description = "Member unavailable in this scope", body = ApiError),
-        (status = 409, description = "`member_exists`: another member who is not deactivated has this email. `person_managed_elsewhere`: the identity provider provisions this member and sets their email. `member_has_more_rights`: the member has permissions the administrator's custom role lacks. Or the member belongs to the example roster, or the request ID was used for a different request", body = ApiError),
+        (status = 409, description = "`member_exists`: another member who is not deactivated has this email. `person_managed_elsewhere`: the identity provider provisions this member and sets their email. `member_email_unavailable`: this member cannot have this email. `member_has_more_rights`: the member has permissions the administrator's custom role lacks. Or the member belongs to the example roster, or the request ID was used for a different request", body = ApiError),
         (status = 500, description = "Email could not be saved", body = ApiError)
     )
 )]

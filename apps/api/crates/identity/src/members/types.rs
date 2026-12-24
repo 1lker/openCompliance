@@ -20,6 +20,8 @@ pub enum MemberError {
     MemberExists,
     /// The identity provider provisions the member (SCIM) and sets their details.
     ManagedByDirectory,
+    /// The email cannot be this member's: the check a password's email passes refuses it.
+    EmailUnavailable,
     /// The member may do more than the administrator who asks, whose own role is limited.
     HasMoreRights,
     /// The role given may do more than the administrator who gives it.
@@ -47,6 +49,7 @@ impl fmt::Display for MemberError {
             Self::NotFound => "member not found",
             Self::MemberExists => "member already exists",
             Self::ManagedByDirectory => "the identity provider manages this member",
+            Self::EmailUnavailable => "the member cannot have this email",
             Self::HasMoreRights => "the member has permissions the administrator does not",
             Self::GivesMoreRights => "the role has permissions the administrator does not",
             Self::LastOperator => "the last administrator cannot lose administration",
@@ -69,6 +72,7 @@ impl From<MemberError> for AppError {
             MemberError::NotFound => errors::not_found(),
             MemberError::MemberExists => errors::conflict(ErrorCode::MemberExists),
             MemberError::ManagedByDirectory => errors::conflict(ErrorCode::PersonManagedElsewhere),
+            MemberError::EmailUnavailable => errors::conflict(ErrorCode::MemberEmailUnavailable),
             MemberError::HasMoreRights => errors::conflict(ErrorCode::MemberHasMoreRights),
             MemberError::GivesMoreRights => errors::conflict(ErrorCode::PermissionsNotHeld),
             MemberError::LastOperator => errors::conflict(ErrorCode::LastOperator),

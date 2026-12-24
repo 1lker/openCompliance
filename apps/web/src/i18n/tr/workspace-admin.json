@@ -2181,7 +2181,8 @@
       "own": "Diğer oturumlarınız ve kullanılmamış giriş bağlantılarınız hemen sona erer.",
       "invited": "Eski adrese gönderilen davet geçersiz olur. Kaydettikten sonra yeni bir davet gönderin.",
       "effect": "{{name}} oturumdan çıkarılır ve eski adrese gönderilen kullanılmamış bağlantılar geçersiz olur.",
-      "unlinked": "Google gibi bağlı bir hesap varsa bağlantısı kaldırılır. Belirlenmiş bir şifre veya geçiş anahtarı varsa aynı kalır.",
+      "unlinked": "Google gibi bağlı bir hesap varsa bağlantısı kaldırılır.",
+      "saml": "{{domains}} için SAML ile giriş zorunludur. Oradaki bir adrese geçerseniz bu oturumunuz da sona erer ve SAML ile giriş yaparsınız.",
       "taken": "Bu e-posta başka bir üyeye veya bekleyen bir davete ait."
     },
     "roleNow": "Mevcut rol: {{role}}",
@@ -2194,6 +2195,7 @@
       "role_unchanged": "Bu üye zaten bu role sahip.",
       "identity_linked": "Bu kimlik veya üye zaten bağlı.",
       "person_managed_elsewhere": "Bu üye kimlik sağlayıcınızdan geliyor. E-postayı orada değiştirin.",
+      "member_email_unavailable": "Bu e-posta bu üye için kullanılamaz. Başka bir adres girin.",
       "sign_in_method_unavailable": "Bu çalışma alanında giriş bağlantıları kullanılmıyor.",
       "request_id_reused": "Bu istek daha önce kaydedilen bir istekle çakışıyor. Ayrıntıları gözden geçirip tekrar deneyin."
     },

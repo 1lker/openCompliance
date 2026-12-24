@@ -14,6 +14,7 @@ use crate::{
     errors,
     my_name::managed_by_directory,
     oidc_store,
+    password_sign_in::is_sign_in_email_shared,
     people::profile_display_name_sql,
     roles,
 };
@@ -757,6 +758,20 @@ pub async fn change_email(
     if email_taken(connection, workspace, email, Some(member)).await? {
         return Err(MemberError::MemberExists);
     }
+    let replaced: bool = sqlx::query_scalar(
+        "SELECT COALESCE(NULLIF(lower(btrim($1)), '') <> lower(btrim($2)), false)",
+    )
+    .bind(&previous)
+    .bind(email)
+    .fetch_one(&mut *connection)
+    .await?;
+    // A member who signs in with a password keeps to the rule under which it was set.
+    if (replaced || previous.is_none())
+        && has_password(connection, workspace, member).await?
+        && is_sign_in_email_shared(connection, email, workspace, member).await?
+    {
+        return Err(MemberError::EmailUnavailable);
+    }
     sqlx::query(
         "INSERT INTO workspace_member_profiles
              (workspace_id, member_id, contact_email, created_by_member_id, created_at)
@@ -796,13 +811,6 @@ pub async fn change_email(
         },
     )
     .await?;
-    let replaced: bool = sqlx::query_scalar(
-        "SELECT COALESCE(NULLIF(lower(btrim($1)), '') <> lower(btrim($2)), false)",
-    )
-    .bind(&previous)
-    .bind(email)
-    .fetch_one(&mut *connection)
-    .await?;
     if !replaced {
         return Ok(EmailChange::Written);
     }
@@ -832,6 +840,21 @@ pub async fn change_email(
             .await?;
     }
     Ok(EmailChange::Replaced)
+}
+
+async fn has_password(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM member_passwords
+         WHERE workspace_id = $1 AND member_id = $2 AND confirmed_at IS NOT NULL)",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_one(connection)
+    .await
 }
 
 /// Those of `members` who may do more than `actor`, who therefore may not manage them. Nobody is

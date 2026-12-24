@@ -819,6 +819,28 @@ async fn repeated_reissue_role_change_and_deactivation_return_the_member() {
         .await,
         (StatusCode::CONFLICT, json!({"error": "member_exists"}))
     );
+    // A member with a password passes the check of setting one, which asks the whole server.
+    let next_door = access::random_token().unwrap();
+    sign_in(&pool, &app, &next_door, "neighbour", Role::Operator).await;
+    let neighbour = format!("{next_door}@example.test");
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, contact_email)
+         VALUES ($1, 'neighbour', $2)
+         ON CONFLICT (workspace_id, member_id) DO UPDATE SET contact_email = EXCLUDED.contact_email",
+    )
+    .bind(&next_door)
+    .bind(&neighbour)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let theirs = email_body(&workspace, "owner", &neighbour.to_uppercase());
+    assert_eq!(
+        call(&app, "POST", path, &operator, Some(theirs)).await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "member_email_unavailable"})
+        )
+    );
     // Nor does a sign-in through a provider record it for somebody else.
     crate::oidc_store::sync_sign_in_profile(
         &mut pool.acquire().await.unwrap(),

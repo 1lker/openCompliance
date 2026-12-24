@@ -29,6 +29,8 @@ import {
   type TargetDispositionSummary,
   type TargetFollowUpSummary,
 } from "./helpers";
+import { PolicyLanguageSwitch, usePolicyTextLanguage } from "../policies/PolicyTextLanguage";
+import { textIn } from "../policies/secondText";
 import { fetchEngagementPolicy } from "./transport";
 import type { PolicyFeedbackTarget, SelectedPolicy, SelectedPolicyDetail } from "./types";
 import { PeekNotFound } from "../ui/states";
@@ -162,6 +164,8 @@ export default function PolicyInspectDrawer({
   }, [attempt, engagementId, isOpen, policyId, requestKey, targetRevision]);
 
   const policy = load.status === "ready" && load.key === requestKey ? load.policy : undefined;
+  const { language, setLanguage } = usePolicyTextLanguage(policy?.secondText);
+  const text = policy && textIn(policy, language);
   const title = policy?.title ?? summary?.title ?? auditT("pinnedPolicyVersion");
   const revision = policy?.revision ?? target?.revision ?? summary?.revision;
   const subtitle = revision !== undefined ? auditT("versionRevisionPinnedPolicy", { revision: inlineCount(revision) }) : auditT("pinnedPolicy");
@@ -312,7 +316,9 @@ export default function PolicyInspectDrawer({
           </PeekBlock>
 
           <PeekBlock title={auditT("approvedPolicyText")}>
-            <MarkdownText text={withoutTitleHeading(policy.content, policy.title)} />
+            {policy.secondText && <PolicyLanguageSwitch second={policy.secondText} value={language} onChange={setLanguage} />}
+            {text && text.title !== policy.title && <Text weight="semibold">{text.title}</Text>}
+            {text && <MarkdownText text={withoutTitleHeading(text.content, text.title)} />}
           </PeekBlock>
         </>
       )}

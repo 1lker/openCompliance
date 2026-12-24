@@ -749,6 +749,36 @@ struct Setup {
     replaces: bool,
 }
 
+/// Whether another current member on this server, in any workspace, has the email that `member`
+/// signs in with or is about to. A password sign-in names nobody but the email, so a member with a
+/// password has theirs alone. Whoever asks about one email waits for the other's transaction, so
+/// two members never get it at once.
+pub(crate) async fn is_sign_in_email_shared(
+    connection: &mut PgConnection,
+    email: &str,
+    workspace: &str,
+    member: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended('sign-in-email:' || lower(btrim($1)), 0))",
+    )
+    .bind(email)
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM workspace_member_profiles p
+             JOIN effective_workspace_members m USING (workspace_id, member_id)
+             WHERE lower(btrim(p.contact_email)) = lower(btrim($1)) AND p.deactivated_at IS NULL
+               AND (p.workspace_id, p.member_id) <> ($2, $3))",
+    )
+    .bind(email)
+    .bind(workspace)
+    .bind(member)
+    .fetch_one(connection)
+    .await
+}
+
 /// The email the member signs in with. A password needs one, and one no other member has,
 /// because the email is all a sign-in gives to say who it is. A member whose company signs in
 /// with SAML only gets none.
@@ -756,18 +786,12 @@ async fn sign_in_email(connection: &mut PgConnection, member: &Member) -> Result
     let email = contact_email(connection, member)
         .await?
         .ok_or_else(|| errors::conflict(ErrorCode::MemberEmailMissing))?;
-    let (shared, saml_only): (bool, bool) = sqlx::query_as(concat!(
-        "SELECT EXISTS (
-                    SELECT 1 FROM workspace_member_profiles o
-                    JOIN effective_workspace_members m USING (workspace_id, member_id)
-                    WHERE lower(btrim(o.contact_email)) = lower($1) AND o.deactivated_at IS NULL
-                      AND (o.workspace_id, o.member_id) <> (p.workspace_id, p.member_id)),
-                ",
+    let saml_only: bool = sqlx::query_scalar(concat!(
+        "SELECT ",
         saml_only!(),
         "
-         FROM workspace_member_profiles p WHERE p.workspace_id = $2 AND p.member_id = $3"
+         FROM workspace_member_profiles p WHERE p.workspace_id = $1 AND p.member_id = $2"
     ))
-    .bind(&email)
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .fetch_optional(&mut *connection)
@@ -777,7 +801,10 @@ async fn sign_in_email(connection: &mut PgConnection, member: &Member) -> Result
     if saml_only {
         return Err(errors::conflict(ErrorCode::SignInMethodUnavailable));
     }
-    if shared {
+    if is_sign_in_email_shared(connection, &email, &member.workspace_id, &member.member_id)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
         return Err(errors::conflict(ErrorCode::MemberEmailShared));
     }
     Ok(email)

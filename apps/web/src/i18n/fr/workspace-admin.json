@@ -2228,7 +2228,8 @@
       "own": "Vos autres sessions et vos liens de connexion inutilisés prennent fin maintenant.",
       "invited": "L’invitation envoyée à l’ancienne adresse ne fonctionnera plus. Envoyez-en une nouvelle après l’enregistrement.",
       "effect": "{{name}} sera déconnecté et les liens inutilisés envoyés à l’ancienne adresse ne fonctionneront plus.",
-      "unlinked": "Un compte lié, comme Google, sera dissocié. Un mot de passe ou une clé d’accès éventuels restent inchangés.",
+      "unlinked": "Un compte lié, comme Google, sera dissocié.",
+      "saml": "La connexion SAML est obligatoire pour {{domains}}. Avec une adresse de ce type, cette session prend fin aussi et vous vous connectez avec SAML.",
       "taken": "Un autre membre ou une invitation en attente utilise déjà cette adresse e-mail."
     },
     "roleNow": "Rôle actuel : {{role}}",
@@ -2241,6 +2242,7 @@
       "role_unchanged": "Ce membre a déjà ce rôle.",
       "identity_linked": "Cette identité ou ce membre est déjà lié.",
       "person_managed_elsewhere": "Ce membre provient de votre fournisseur d’identité. Modifiez-y son e-mail.",
+      "member_email_unavailable": "Cette adresse e-mail ne peut pas être utilisée pour ce membre. Saisissez-en une autre.",
       "sign_in_method_unavailable": "Les liens de connexion ne sont pas utilisés dans cet espace de travail.",
       "request_id_reused": "Cette requête est en conflit avec une requête déjà enregistrée. Examinez les détails et réessayez."
     },
