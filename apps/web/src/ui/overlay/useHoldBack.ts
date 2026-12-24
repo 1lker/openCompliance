@@ -13,7 +13,7 @@ const openFormCloseRequests: (() => void)[] = [];
  */
 export function requestOpenFormClose(): boolean {
   if (isSessionLocked()) return true;
-  const request = openFormCloseRequests[openFormCloseRequests.length - 1];
+  const request = openFormCloseRequests.at(-1);
   request?.();
   return request !== undefined;
 }
