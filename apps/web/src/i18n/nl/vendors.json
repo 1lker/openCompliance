@@ -64,7 +64,9 @@
     "confirm": "‘{{name}}’ verwijderen?",
     "removeAgreement": "Hiermee worden de overeenkomst en de verlenging ervan bij {{name}} verwijderd. Het bestand blijft in de bewijsdocumenten staan.",
     "removeRow": "Hiermee wordt de vermelding uit het leveranciersrecord van {{name}} verwijderd.",
-    "conflict": "Het record is gewijzigd of een bestand is niet beschikbaar. Sluit dit formulier en controleer de nieuwste sectie voordat je het opnieuw probeert.",
+    "gone": "Iemand heeft dit item verwijderd of vervangen nadat je het had geopend. Er is nog niets opgeslagen. Sla opnieuw op om jouw versie als nieuw item toe te voegen.",
+    "roleTaken": "Iemand heeft voor deze rol al een persoon vastgelegd. Kies een andere rol, of sluit dit formulier en bewerk dat item.",
+    "fileDeleted": "Een bestand bij een van deze overeenkomsten is verwijderd volgens de bewaarregels. Voeg een andere versie toe of verwijder het bestand en sla opnieuw op.",
     "failed": "Deze leverancierssectie kon niet worden geladen",
     "loading": "Lid laden…",
     "unknown": "Lid niet beschikbaar"

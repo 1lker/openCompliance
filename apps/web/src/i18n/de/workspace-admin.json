@@ -1748,6 +1748,7 @@
       "document_signature": "Unterschrift",
       "ai_system_review": "Prüfung eines KI-Systems",
       "obligation_review": "Prüfung einer Verpflichtung",
+      "process_review": "Prüfung eines Geschäftsprozesses",
       "dpia_review": "DSFA-Überprüfung",
       "privacy_approval": "Datenschutz-Genehmigung",
       "transfer_assessment_review": "Überprüfung einer Übermittlungsbewertung",
@@ -2778,9 +2779,11 @@
       "uploaded_documents": "Hochgeladene Dokumente",
       "people_records": "Personendatensätze",
       "activity_log": "Aktivitätsprotokoll",
+      "notices": "Benachrichtigungen",
       "all": "Alle Klassen"
     },
     "classesHint": {
+      "notices": "Einträge im Posteingang der Mitglieder und bereits per E-Mail-Zusammenfassung gesendete Meldungen.",
       "connector_receipts": "Automatisierte Prüfergebnisse, Konnektordatensätze und Überprüfungsbelege.",
       "uploaded_documents": "Hochgeladene Nachweisdokumente und Dateiversionen.",
       "people_records": "Deaktivierte Mitgliedsprofile, Verzeichniskonten, Personallisten, Identitäten bei Code-Hosting-Diensten und Anbieterkontakte nach Entfernung oder Offboarding.",
@@ -2840,6 +2843,7 @@
       "limit": "Geben Sie höchstens {{limit}} Zeichen ein."
     },
     "configure": {
+      "noticesHint": "Ältere Benachrichtigungen verschwinden aus dem Posteingang aller Mitglieder. Der Nachweis, welche Erinnerungen gesendet wurden, bleibt.",
       "daysRequired": "Geben Sie eine Aufbewahrungsfrist in Tagen ein oder wählen Sie die unbefristete Aufbewahrung.",
       "wholeDays": "Geben Sie eine ganze Anzahl von Tagen ein.",
       "positiveDays": "Geben Sie eine positive ganze Anzahl von Tagen ein.",
@@ -3091,7 +3095,7 @@
     "failed": "Änderung konnte nicht gespeichert werden. Versuchen Sie es erneut.",
     "about": {
       "vulnerabilities": "Feststellungen aus Scannern und Penetrationstests mit ihren Behebungsfristen.",
-      "governance": "Die Register der gesetzlichen und vertraglichen Pflichten und der KI-Systeme.",
+      "governance": "Die Register der gesetzlichen und vertraglichen Pflichten, der KI-Systeme und der Geschäftsprozesse mit ihren Wiederherstellungszielen.",
       "privacy": "Anfragen betroffener Personen, Verarbeitungstätigkeiten und Bewertungen für GDPR, UK GDPR und KVKK.",
       "trust-center": "Die öffentliche Seite, die Ihre Richtlinien und Dokumente mit Kunden teilt."
     }
@@ -3133,6 +3137,32 @@
     "part": "Welche Tests zählen",
     "loadError": "Konnte nicht laden, welche Tests zählen",
     "refreshError": "Konnte nicht aktualisieren, welche Tests zählen"
+  },
+  "periods": {
+    "title": "Fristen",
+    "severity": "Behebungsfrist nach Schweregrad",
+    "severityHint": "Wie lange nach der Feststellung eine fehlgeschlagene Prüfung, eine Feststellung oder eine Nichtkonformität fällig ist. Bereits gesetzte Termine bleiben.",
+    "severityValue": "Kritisch {{critical}} · Hoch {{high}} · Mittel {{medium}} · Niedrig {{low}} Tage",
+    "change": "Ändern",
+    "critical": "Kritisch (Tage)",
+    "high": "Hoch (Tage)",
+    "medium": "Mittel (Tage)",
+    "low": "Niedrig (Tage)",
+    "save": "Fristen speichern",
+    "range": "Geben Sie eine ganze Zahl von 1 bis {{max}} Tagen ein.",
+    "notice": "Vor Ablauf eines veröffentlichten Dokuments benachrichtigen",
+    "noticeHint": "Für Zertifikate und Berichte im Trust Center mit Ablaufdatum.",
+    "auditor": "Längster Zugriff für Auditoren",
+    "auditorHint": "Der erste und der letzte Tag zählen mit. Bereits erteilte Zugriffe behalten ihre Termine. Eine kürzere Grenze des Servers gilt weiterhin.",
+    "token": "Längste Laufzeit eines API-Tokens",
+    "tokenHint": "Gilt für neue Tokens und Verbindungen von KI-Assistenten. Eine kürzere Grenze des Servers gilt weiterhin.",
+    "noLimit": "Keine Grenze des Unternehmens",
+    "saved": "Fristen gespeichert",
+    "failed": "Die Fristen konnten nicht gespeichert werden. Versuchen Sie es erneut.",
+    "loading": "Fristen werden geladen",
+    "part": "Fristen",
+    "loadError": "Fristen konnten nicht geladen werden",
+    "refreshError": "Fristen konnten nicht aktualisiert werden"
   },
   "sessions": {
     "idle": "Abmelden nach Inaktivität von",

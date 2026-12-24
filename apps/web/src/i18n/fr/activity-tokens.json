@@ -618,6 +618,7 @@
     "workspace_brand_changed": "Identité de l’espace de travail modifiée",
     "workspace_areas_changed": "Domaines facultatifs modifiés",
     "test_selection_changed": "Tests pris en compte modifiés",
+    "workspace_periods_changed": "Délais de l’espace de travail modifiés",
     "session_settings_changed": "Durée de session modifiée",
     "password_set": "Mot de passe et application d’authentification définis",
     "password_changed": "Mot de passe modifié",

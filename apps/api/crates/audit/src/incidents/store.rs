@@ -1799,6 +1799,10 @@ async fn read_incident_detail(
         load_exercise(&mut *conn, &member.workspace_id, incident_id)
             .await?
             .map(|mut record| {
+                // The business impact analysis is shared with an auditor on its own.
+                if reader == Reader::Reviewer {
+                    record.process = None;
+                }
                 if redact {
                     record.restored_summary = None;
                     record.restore_verification_output = None;

@@ -618,6 +618,7 @@
     "workspace_brand_changed": "Personalizzazione dell’area di lavoro modificata",
     "workspace_areas_changed": "Aree facoltative modificate",
     "test_selection_changed": "Test conteggiati modificati",
+    "workspace_periods_changed": "Termini dell’area di lavoro modificati",
     "session_settings_changed": "Durata della sessione modificata",
     "password_set": "Password e app di autenticazione impostate",
     "password_changed": "Password modificata",

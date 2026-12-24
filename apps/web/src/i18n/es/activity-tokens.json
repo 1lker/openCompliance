@@ -618,6 +618,7 @@
     "workspace_brand_changed": "Marca del espacio de trabajo modificada",
     "workspace_areas_changed": "Áreas opcionales cambiadas",
     "test_selection_changed": "Cambiaron las pruebas que cuentan",
+    "workspace_periods_changed": "Plazos del espacio de trabajo cambiados",
     "session_settings_changed": "Duración de la sesión cambiada",
     "password_set": "Contraseña y aplicación de autenticación establecidas",
     "password_changed": "Contraseña cambiada",

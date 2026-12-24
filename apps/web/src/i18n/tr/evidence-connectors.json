@@ -5786,10 +5786,8 @@
       "freeProOrBusiness": "Free, Pro veya Business+",
       "install": "Kurulum",
       "installTheAppOnTheWholeOrganizationAs": "Kuruluş sahibi veya yöneticisi olarak uygulamayı tüm kuruluşa yükleyin. Her üyenin iki faktörlü doğrulama ve SSO durumu da okunur, böylece iki faktörlü doğrulama testleri başarısız sonuç verebilir.",
-      "leaveEmptyOrEnterAWholeNumberOf": "Boş bırakın veya sıfır ya da daha büyük bir tam sayı girin.",
       "membersUseTwoFactorAuthentication": "Üyeler iki faktörlü kimlik doğrulama kullanıyor",
       "membersWhoSignInThroughSSOThenCount": "Bu durumda SSO ile oturum açan üyeler iki faktörlü kimlik doğrulama kullanıyor sayılır.",
-      "mostOwnersAndAdmins": "Azami sahip ve yönetici sayısı",
       "openComplianceReadsTheMemberListOnlyAnd": "Open Compliance yalnızca üye listesini okur ve Slack sistemine veri yazmaz.",
       "noSSOInThisWorkspace": "Bu Slack çalışma alanında SSO kullanmıyoruz",
       "noSSOThenTwoFactorOffFails": "Bu durumda iki faktörlü kimlik doğrulaması kapalı olan üye iki faktör testlerinde başarısız olur. Bu onay olmadan Slack üyenin SSO ile oturum açıp açmadığını gösteremez ve testler kararsız kalır.",
@@ -5832,10 +5830,9 @@
       "testsThatNeedMissingScopesRecordInsufficientEvidence": "Slack eksik yetkileri verene kadar ilgili testlerde yetersiz kanıt kaydedilir.",
       "theConnectionCouldNotBeReadTryAgain": "Bağlantı okunamadı. Tekrar deneyin.",
       "theConnectorSSlackTokenIsRevokedAnd": "Entegrasyonun Slack belirteci iptal edilip silinir. Zamanlanmış Slack testleri yeniden bağlanana kadar durur. Kayıtlı sonuçlar korunur.",
-      "theTestsReadTheMemberListOnlySlack": "Testler yalnızca üye listesini okur. Slack sahipler ve yöneticiler için sayı belirtmediğinden kabul ettiğiniz sınırı ayarlayın.",
+      "theTestsReadTheMemberListOnlySlack": "Testler yalnızca üye listesini okur.",
       "thisWorkspaceBelongsToAnEnterpriseOrganizationBut": "Bu çalışma alanı bir Enterprise kuruluşuna ait ancak bağlantı iki faktörlü doğrulama ve SSO durumunu okuyamıyor. Testlerin gerçek verilere dayanarak başarısız sonuç verebilmesi için yeniden bağlanın.",
-      "twoFactorAndSSOStateCannotBeRead": "İki faktörlü doğrulama ve SSO durumu henüz okunamadığı için testler gerçek verilere dayanarak başarısız sonuç veremez.",
-      "withoutALimitTheCountTestRecordsInsufficient": "Sınır belirlenmezse sayı testinde yetersiz kanıt kaydedilir."
+      "twoFactorAndSSOStateCannotBeRead": "İki faktörlü doğrulama ve SSO durumu henüz okunamadığı için testler gerçek verilere dayanarak başarısız sonuç veremez."
     },
     "snyk": {
       "aSnykRunIsAlreadyInProgress": "Bir Snyk çalıştırması zaten sürüyor.",

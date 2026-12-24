@@ -617,6 +617,7 @@
     "workspace_brand_changed": "Çalışma alanının marka ayarları değiştirildi",
     "workspace_areas_changed": "İsteğe bağlı alanlar değiştirildi",
     "test_selection_changed": "Hangi testlerin sayılacağı değişti",
+    "workspace_periods_changed": "Çalışma alanı süreleri değişti",
     "session_settings_changed": "Oturum süresi değişti",
     "password_set": "Şifre ve doğrulama uygulaması ayarlandı",
     "password_changed": "Şifre değişti",

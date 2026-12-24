@@ -22,7 +22,7 @@ The sidebar has a fixed order. An operator with full access reaches 20 pages: Ho
 | `Program` | visible | `assigned-policies` *(participant only)* | `Assigned policies` | `/assigned-policies` | `assigned-policies` |
 | `Program` | visible | `people` | `People` | `/people` | `people` (its `People`, `Devices`, `Organisation chart`, `Trainings` and `Leavers` tabs) |
 | `Program` | visible | `risk-register` | `Risks` | `/risk-register` | `risk-register` |
-| `Program` | visible | `governance` | `Governance` | `/governance` | `governance` |
+| `Program` | visible | `governance` | `Governance` | `/governance` | `governance` (its `Obligations`, `AI systems` and `Business impact` tabs) |
 | `Program` | visible | `vendors` | `Vendors` | `/vendors` | `vendors` |
 | `Program` | visible | `incidents` | `Incidents` | `/incidents` | `incidents` |
 | `Program` | visible | `changes` | `Changes` | `/changes` | `changes` |

@@ -1780,6 +1780,7 @@
       "document_signature": "Signature",
       "ai_system_review": "Revue d’un système d’IA",
       "obligation_review": "Revue d’une obligation",
+      "process_review": "Revue d’un processus métier",
       "dpia_review": "Revue d’AIPD",
       "privacy_approval": "Approbation de confidentialité",
       "transfer_assessment_review": "Revue d’une évaluation de transfert",
@@ -2853,9 +2854,11 @@
       "uploaded_documents": "Documents importés",
       "people_records": "Fiches personnelles",
       "activity_log": "Journal d’activité",
+      "notices": "Notifications",
       "all": "Toutes les catégories"
     },
     "classesHint": {
+      "notices": "Les notifications de la boîte de réception des membres et les nouvelles déjà envoyées dans les résumés par e-mail.",
       "connector_receipts": "Résultats des vérifications automatiques, enregistrements des connecteurs et reçus d’examen.",
       "uploaded_documents": "Documents de preuve importés et versions de fichiers.",
       "people_records": "Profils de membres désactivés, comptes d’annuaire, listes du personnel, identités sur les plateformes de code et contacts fournisseurs après retrait ou départ.",
@@ -2916,6 +2919,7 @@
       "limit": "Saisissez au maximum {{limit}} caractères."
     },
     "configure": {
+      "noticesHint": "Les notifications plus anciennes disparaissent de la boîte de réception de tous les membres. La trace des rappels envoyés reste.",
       "daysRequired": "Saisissez une durée de conservation en jours ou choisissez la conservation illimitée.",
       "wholeDays": "Saisissez un nombre entier de jours.",
       "positiveDays": "Saisissez un nombre entier de jours strictement positif.",
@@ -3174,7 +3178,7 @@
     "failed": "Impossible d’enregistrer la modification. Réessayez.",
     "about": {
       "vulnerabilities": "Constats issus des scanners et des tests d’intrusion, avec leurs délais de remédiation.",
-      "governance": "Les registres des obligations légales et contractuelles et des systèmes d’IA.",
+      "governance": "Les registres des obligations légales et contractuelles, des systèmes d’IA et des processus métier avec leurs objectifs de reprise.",
       "privacy": "Demandes d’exercice des droits, activités de traitement et analyses pour le GDPR, l’UK GDPR et la KVKK.",
       "trust-center": "La page publique qui partage vos politiques et documents avec vos clients."
     }
@@ -3216,6 +3220,32 @@
     "part": "Tests pris en compte",
     "loadError": "Impossible de charger les tests pris en compte",
     "refreshError": "Impossible d’actualiser les tests pris en compte"
+  },
+  "periods": {
+    "title": "Délais",
+    "severity": "Délai de correction par gravité",
+    "severityHint": "Délai, après la découverte, pour corriger un test en échec, un constat de revue ou une non-conformité. Les dates déjà fixées restent.",
+    "severityValue": "Critique {{critical}} · Élevé {{high}} · Moyen {{medium}} · Faible {{low}} jours",
+    "change": "Modifier",
+    "critical": "Critique (jours)",
+    "high": "Élevé (jours)",
+    "medium": "Moyen (jours)",
+    "low": "Faible (jours)",
+    "save": "Enregistrer les délais",
+    "range": "Saisissez un nombre entier de jours entre 1 et {{max}}.",
+    "notice": "Prévenir avant la fin d’un document publié",
+    "noticeHint": "Pour les certificats et rapports du Trust Center qui ont une date de fin.",
+    "auditor": "Accès maximal des auditeurs",
+    "auditorHint": "Le premier et le dernier jour comptent. Les accès déjà accordés gardent leurs dates. Une limite plus courte du serveur s’applique toujours.",
+    "token": "Durée maximale d’un jeton d’API",
+    "tokenHint": "S’applique aux nouveaux jetons et aux connexions d’assistants IA. Une limite plus courte du serveur s’applique toujours.",
+    "noLimit": "Aucune limite de l’entreprise",
+    "saved": "Délais enregistrés",
+    "failed": "Impossible d’enregistrer les délais. Réessayez.",
+    "loading": "Chargement des délais",
+    "part": "délais",
+    "loadError": "Impossible de charger les délais",
+    "refreshError": "Les délais n’ont pas pu être actualisés"
   },
   "sessions": {
     "idle": "Se déconnecter après une inactivité de",
