@@ -58,6 +58,20 @@ These questions, tiers, intervals and required contents are proposed defaults aw
 
 The starter vendor catalog is the data file [`apps/api/vendor-catalog/vendor-catalog.json`](../apps/api/vendor-catalog/vendor-catalog.json), served at `GET /api/vendors/catalog` to the members who create and edit vendors (program management; see [permissions](permissions.md)). Each entry carries vendor-stated links, legal entities, hosting options, and certifications marked `stated_by_vendor` with their source link and read date, with no pre-filled data-shared, processing-role, or tiering answers. The server validates the file at startup against the register's length limits, categories, URLs, and unique IDs, and refuses to start when it is invalid. Self-hosters can add, remove, or update entries by editing that JSON file and rebuilding the API binary.
 
+## Vendor suggestions
+
+**Vendors** > **Suggested** lists vendors your organization seems to use that the register does not hold. It shows to the members who add vendors. Suggestions come from:
+
+- the services connected under **Connectors**,
+- the services your email domains let send email, read from the last SPF record the email domain checks could read,
+- the apps in Okta or Microsoft Entra ID, only where you granted the optional read permission: `okta.apps.read` ([Okta](connectors/okta-setup.md#vendor-suggestions)) or `Application.Read.All` ([Microsoft Entra ID](connectors/microsoft-entra-id-setup.md#vendor-suggestions)). Neither is asked for by default and nothing else uses them.
+
+An app is matched to the starter catalog by its name. One the catalog does not know is suggested under its own name, unless your organization set it up by hand: such an app is not stored.
+
+A suggestion never becomes a vendor by itself. **Add** opens the vendor form with what the catalog knows; nothing is recorded until you save it. **Dismiss** takes the suggestion off the list for the whole workspace, also when its source is read again, until someone chooses **Restore** under the dismissed vendors. A vendor that is in the register, also one that ended, is not suggested. No list says who uses a service. Disconnecting Okta or Microsoft Entra ID deletes the app names read from it.
+
+The routes are `GET /api/vendors/suggestions`, `POST /api/vendors/suggestions/dismiss` and `POST /api/vendors/suggestions/restore`. `POST /api/vendors` takes an optional `suggestionKey`, which settles the suggestion a vendor is added from.
+
 ## Reviews and findings
 
 A review records the date, the decision (continue, continue with conditions, or end the relationship), notes, and the exact evidence document versions it examined: an assurance report, a questionnaire, and a certificate with its name, expiry date and document version. A review cannot be dated in the future (`review_date_in_future`), and it must examine what the vendor's tier requires (`review_evidence_required`). Only a document version counts: a certificate typed without its document is kept as a note and does not meet the tier. Findings from a review can link to a risk in the risk register; the risk lists the vendor findings that link to it.

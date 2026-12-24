@@ -186,7 +186,7 @@ function Breakable({ value }: { value: string }) {
 
 function AccessRegion({ label, grants, noun, description, pressing = false, read }: {
   label: string;
-  /** A run finished, so a grant it could not confirm reads "Not checked" rather than "Not checked yet". */
+  /** A run finished, so a grant it could not confirm reads "Not confirmed" rather than "Not checked yet". */
   read: boolean;
   /** The description carries a caution the member must read, so it never folds away. */
   pressing?: boolean;

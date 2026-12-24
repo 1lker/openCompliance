@@ -140,7 +140,7 @@ On a new install with Docker Compose, the cloud templates or the Helm trial, the
 docker compose exec db psql -U postgres -d portable
 ```
 
-An install made with 0.3.0 or earlier keeps `portable` as superuser, also after updates, and works as before. To change that, [take a backup](workspace-recovery.md#take-a-backup) and run this in the folder of the install:
+An install made with 0.3.1 or earlier keeps `portable` as superuser, also after updates, and works as before. To change that, [take a backup](workspace-recovery.md#take-a-backup) and run this in the folder of the install:
 
 ```sh
 docker compose stop app
@@ -176,6 +176,8 @@ OPEN_COMPLIANCE_TLS_KEY_FILE=/secure/open-compliance/privkey.pem
 EOF
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml up --build -d
 ```
+
+These commands start a new server from source. To move a server you installed with `scripts/setup.sh` to HTTPS and keep its data, add the same settings to its `.env` (with `OPEN_COMPLIANCE_AUTH_MODE=preview` unless you set up shared sign-in), add `:compose.https.yaml` to the end of the `COMPOSE_FILE` line there, and run `docker compose up -d --wait` in its folder. The app then answers only at the new address. Passkeys belong to the address they were added at, so members sign in another way once and add them again.
 
 For document uploads and connector credentials saved in the app, also add `-f compose.evidence-store.yaml -f compose.encryption-secret.yaml`, here and in every later command for this server, with the [server encryption secret](server-encryption.md) in place first.
 
@@ -285,7 +287,7 @@ Set `OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES` to the largest control list impor
 
 ### New release notice
 
-Administrators see a row above **Settings** in the sidebar when a newer release is out, such as "0.3.1 is available", and the newest release with a link to its notes under **About**. The server asks GitHub's public API for the newest release (`api.github.com/repos/1lker/openCompliance/releases/latest`) at most twice a day, and the request carries nothing about the installation: no identifier, no count and not its own version. Only a release build (`0.1.5`, not `main` or a local build) is compared. A shared installation (`multi`) and the public demo never ask.
+Administrators see a row above **Settings** in the sidebar when a newer release is out, such as "0.3.2 is available", and the newest release with a link to its notes under **About**. The server asks GitHub's public API for the newest release (`api.github.com/repos/1lker/openCompliance/releases/latest`) at most twice a day, and the request carries nothing about the installation: no identifier, no count and not its own version. Only a release build (`0.1.5`, not `main` or a local build) is compared. A shared installation (`multi`) and the public demo never ask.
 
 Set `OPEN_COMPLIANCE_UPDATE_CHECK=off` on a server without internet access, or one that must not reach out, and the notice never shows. The server does not start with a value other than on or off. [Keep Open Compliance up to date](updates.md) explains how to update.
 

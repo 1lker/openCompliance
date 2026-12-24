@@ -8,7 +8,7 @@ The **Connect Microsoft Entra ID** form asks for **Tenant ID**, **Client ID**, a
 
 1. In the [Microsoft Entra admin center](https://entra.microsoft.com), go to **Entra ID** > **App registrations** > **New registration**. Use an account that can register apps, such as an **Application Developer**. Name it `open-compliance-read-only`, select **Single tenant only** for your tenant, and choose **Register**.
 2. On **Overview**, copy **Application (client) ID** and **Directory (tenant) ID**.
-3. Open **API permissions** > **Add a permission** > **Microsoft Graph** > **Application permissions**. Select `RoleManagement.Read.Directory`, `GroupMember.ReadBasic.All`, `PrivilegedEligibilitySchedule.Read.AzureADGroup`, `User.Read.All`, `AuditLog.Read.All` and `Policy.Read.All` for the administrator MFA check. For additional checks, select only the corresponding [permissions](#microsoft-entra-id-permissions). Choose **Add permissions**.
+3. Open **API permissions** > **Add a permission** > **Microsoft Graph** > **Application permissions**. Select `RoleManagement.Read.Directory`, `GroupMember.ReadBasic.All`, `PrivilegedEligibilitySchedule.Read.AzureADGroup`, `User.Read.All`, `AuditLog.Read.All` and `Policy.Read.All` for the administrator MFA check. For additional checks, select only the corresponding [permissions](#microsoft-entra-id-permissions). `Application.Read.All` is optional and only [suggests vendors](#vendor-suggestions). Choose **Add permissions**.
 4. Choose **Grant admin consent for** your tenant, and confirm. Every permission must show a green tick.
 5. Open **Certificates & secrets** > **Client secrets** > **New client secret**, choose an expiry and **Add**. Copy the **Value** now (not the Secret ID): Microsoft shows it only once. For a certificate instead, choose **Certificates & secrets** > **Certificates** > **Upload certificate**. Upload only the public certificate to Microsoft. Supply the PEM containing the certificate and RSA private key to Open Compliance.
 6. In Open Compliance, open **Connectors** > **Microsoft Entra ID**, choose **Connect Microsoft Entra ID**, fill the three values and choose **Save and connect**.
@@ -74,6 +74,7 @@ Every permission is a read-only application permission on Microsoft Graph `v1.0`
 | `AuditLogsQuery-OneDrive.Read.All` | Microsoft Purview Unified Audit Log search queries and OneDrive audit records | Microsoft Purview Audit (Standard: 180-day default, off by default on Business Basic, Standard, and Premium plans and unmanaged trials; Premium: 1-year default on E5/Purview Suite); global cloud only |
 | `AuditLogsQuery-Entra.Read.All` | Microsoft Purview Unified Audit Log search queries and Microsoft Entra ID audit records | Microsoft Purview Audit (Standard: 180-day default, off by default on Business Basic, Standard, and Premium plans and unmanaged trials; Premium: 1-year default on E5/Purview Suite); global cloud only |
 | `IdentityRiskEvent.Read.All` | Microsoft Entra ID Protection risk detections and triage state (`GET /v1.0/identityProtection/riskDetections?$top=500`) | [Microsoft Entra ID P1 or P2](https://learn.microsoft.com/en-us/graph/api/riskdetection-list?view=graph-rest-1.0) for API access |
+| `Application.Read.All` | Optional: the names of the enterprise applications in the tenant (`GET /v1.0/servicePrincipals`), only to [suggest vendors](#vendor-suggestions). No check reads it, and leaving it out changes no result | None |
 
 Microsoft documents a 403 as a missing permission or a missing licence ([Microsoft Graph error responses](https://learn.microsoft.com/en-us/graph/errors)), and the answer does not say which. A refused read therefore names both: the screen says the fact was not observed, which permission unlocks it and which licence it needs. It is never a failure. The permissions are the screen's **Access** list, shown also before the connector is set up.
 
@@ -107,6 +108,12 @@ An account passes when it is enabled, holds a directory role, **is MFA capable**
 ## Runs, schedule and results
 
 Open **Microsoft Entra ID** in the evidence workspace as an operator. **Run now** starts a run; the screen shows it in progress and the result when it ends. One run reads the tenant at a time: while a run is in progress, scheduled or started with Run now, Run now says so and starts nothing. **Enable schedule** sets an interval of 1 to 168 hours; the form starts at 24, a daily check, and **Run now** checks again after a change. An operator saves the schedule on this screen, and scheduled runs start at the next poll and repeat at that interval, in UTC, until the operator turns it off. A run that cannot read records insufficient evidence and the schedule carries on. While the connector is disconnected under **Connectors**, neither Run now nor the schedule reads the tenant, and earlier results stay. Each run records a connector check with the tenant, its coverage and the outcome of each account in its observations.
+
+## Vendor suggestions
+
+Add `Application.Read.All` and grant admin consent to have **Vendors** > **Suggested** offer the applications your tenant uses that the vendor register does not hold. It is off until you grant it, and nothing else uses it.
+
+Each run then reads the name of every enabled enterprise application that people sign in to, without Microsoft's own. It never asks who is assigned to an application or who signed in to it, and it does not read application secrets. Only the application's name, its key and the day it was first seen are stored. When you take the permission away, the next run deletes the stored applications, and disconnecting deletes them at once. A suggestion never becomes a vendor by itself: see [Vendor suggestions](../vendor-register.md#vendor-suggestions).
 
 ## Check it works
 

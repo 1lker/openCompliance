@@ -62,6 +62,7 @@ import type { ChoiceSource, NotificationChoice } from "./choicesTransport";
 import { choiceLabel, MyNotificationChoices, WorkspaceNotificationDefaults } from "./NotificationChoices";
 import type { Loaded, NotificationsController } from "./useNotifications";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { canManageSignIn } from "../workspace-session/capabilities";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const t = i18n.getFixedT(null, "shell-home");
@@ -565,6 +566,7 @@ function DeliveryLog({
         {search.input}
         <FilterSelector
           label={t("notifications.status")}
+          isLabelHidden
           options={[
             { value: ALL_STATUSES, label: t("notifications.allMessages") },
             ...deliveryStatuses.map((value) => ({ value, label: statusFilterLabels[value] })),
@@ -650,9 +652,11 @@ function ChannelsSection({ shown, access, onChanged }: {
   if (access && setsUpEmailHere(email)) {
     // Email is set up right here. The server's own webhook stays a server setting; workspace webhooks are
     // added under Destinations below, so a notice about the server's webhook would say the same thing twice.
-    const actions = <EmailChannelActions access={access} settings={email} onChanged={onChanged} />;
+    const mayChange = canManageSignIn(access);
+    const actions = mayChange ? <EmailChannelActions access={access} settings={email} onChanged={onChanged} /> : undefined;
     return (
-      <SettingsGroup title={t("notifications.channels")} headingId="notifications-channels">
+      <SettingsGroup title={t("notifications.channels")} headingId="notifications-channels" isDescriptionShown
+        description={mayChange ? undefined : t("notifications.emailSetup.administratorsOnly")}>
         <SettingRows aria-label={t("notifications.notificationChannels")}>
           {configured.includes("email") ? (
             <ChannelRow

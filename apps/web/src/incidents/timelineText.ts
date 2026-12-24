@@ -1,6 +1,7 @@
 import { i18n } from "../i18n";
-import { formatCount, translate } from "../i18n/incidents-actions-registers";
+import { formatCount, formatDateTime, translate } from "../i18n/incidents-actions-registers";
 import { INCIDENT_SEVERITY_LABELS, INCIDENT_STATE_LABELS, NOTIFICATION_DECISION_LABELS } from "./constants";
+import { reportFromWork } from "./reporting/words";
 import type { IncidentSeverity, IncidentState, NotificationDecision } from "./types";
 
 /** The state, severity and decision words the server writes into a timeline entry. */
@@ -12,6 +13,30 @@ const STATE = "Open|Investigating|Contained|Resolved|Closed";
 const SEVERITY = "Critical|High|Medium|Low";
 const DECISION = "pending|notify|not required";
 const RESULT = "(?:no target|target (\\d+) min), (?:measured (\\d+) min|(not measured, reason recorded)|not measured yet)\\.";
+
+const LAW = "NIS2|DORA";
+const REPORT = `(?:${LAW}) [a-z ]+?`;
+const MOMENT = "(\\d{1,2} \\w{3} \\d{4}, \\d\\d:\\d\\d UTC)";
+/** A moment the server wrote as "22 Dec 2026, 09:00 UTC". */
+const momentText = (words = "") => formatDateTime(new Date(words.replace(",", "")).toISOString());
+
+/** The decision on a law's reporting, with the moments its deadlines count from. */
+function reportingDecisionText([law, not, aware, classified, handled]: (string | undefined)[]) {
+  return [
+    translate(not ? "timelineText.reportingMarkedNot" : "timelineText.reportingMarked", { law }),
+    ...([["reporting.becameAware", aware], ["reporting.classified", classified], ["reporting.handled", handled]] as const)
+      .flatMap(([label, at]) => (at ? [`${translate(label)}: ${momentText(at)}.`] : [])),
+  ].join(" ");
+}
+
+/** That a report was sent to the authority, and whether it was late. */
+function reportSentText([report = "", sentAt, updatedAt, late]: (string | undefined)[]) {
+  return [
+    translate("timelineText.reportSent", { report: reportFromWork(report), date: momentText(sentAt) }),
+    ...(updatedAt ? [translate("timelineText.latestUpdateSent", { date: momentText(updatedAt) })] : []),
+    ...(late ? [translate("timelineText.afterDeadline")] : []),
+  ].join(" ");
+}
 
 function resultText(target: string | undefined, measured: string | undefined, reason: string | undefined) {
   return translate("timelineText.result", {
@@ -46,6 +71,16 @@ const SENTENCES: readonly [RegExp, (parts: string[]) => string][] = [
   [new RegExp(`^Recovery time: ${RESULT} Recovery point: ${RESULT}$`), (parts) => translate("timelineText.results", {
     time: resultText(parts[0], parts[1], parts[2]), point: resultText(parts[3], parts[4], parts[5]),
   })],
+  [new RegExp(`^(${LAW}) reporting applies$`), ([law]) => translate("timelineText.reportingApplies", { law })],
+  [new RegExp(`^(${LAW}) reporting does not apply$`), ([law]) => translate("timelineText.reportingDoesNotApply", { law })],
+  [new RegExp(`^(${LAW}) reporting was marked as (not )?applying to this incident\\.(?: Became aware: ${MOMENT}\\.)?(?: Classified as major: ${MOMENT}\\.)?(?: Handling ended: ${MOMENT}\\.)?$`),
+    reportingDecisionText],
+  [new RegExp(`^(${REPORT}) recorded$`), ([report = ""]) => translate("timelineText.reportRecorded", { report: reportFromWork(report) })],
+  [new RegExp(`^(${REPORT}) taken back$`), ([report = ""]) => translate("timelineText.reportTakenBack", { report: reportFromWork(report) })],
+  [new RegExp(`^The (${REPORT}) was sent on ${MOMENT}\\.(?: Latest update sent on ${MOMENT}\\.)?( This was after its deadline\\.)?$`),
+    reportSentText],
+  [new RegExp(`^The record that the (${REPORT}) was sent was taken back\\.$`), ([report = ""]) =>
+    translate("timelineText.reportSentTakenBack", { report: reportFromWork(report) })],
   [/^Breach assessment entry redacted$/, () => translate("timelineText.breachRedacted")],
   [/^Notification entry redacted$/, () => translate("timelineText.notificationRedacted")],
   [/^Breach assessment correction redacted$/, () => translate("timelineText.breachCorrectionRedacted")],

@@ -35,7 +35,7 @@ import { isFailure, MEMBER_CHANGED, memberMatchesSearch, useMembers, type Mutati
 import { ADD_MEMBER_BUTTON_ID } from "../routes/createButtons";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 
-const REISSUE_REFUSALS: ReadonlySet<string> = new Set(["sign_in_method_unavailable", "request_id_reused"]);
+const REISSUE_REFUSALS: ReadonlySet<string> = new Set(["member_has_more_rights", "sign_in_method_unavailable", "request_id_reused"]);
 const NO_OWNERS: ReadonlySet<string> = new Set();
 
 function sanitizeMemberSearchInput(value: string): string {
@@ -608,6 +608,7 @@ export default function MembersView({
       />
       <OverlayPresence value={adding}>
         <AddMemberDialog
+          givable={directory.givablePresets}
           method={directory.signInMethod}
           busy={vm.busy || bulkProgress !== null}
           error={addErrorKey ? t(addErrorKey) : ""}
@@ -625,6 +626,7 @@ export default function MembersView({
       <OverlayPresence value={roleTask}>
         {(active) => (
           <ChangeRoleDialog
+            givable={directory.givablePresets}
             member={active.member}
             busy={vm.busy || checking}
             error={roleError}
@@ -636,6 +638,7 @@ export default function MembersView({
       <OverlayPresence value={presetsTask}>
         {(active) => (
           <ChangePresetsDialog
+            givable={directory.givablePresets}
             member={active.member}
             busy={vm.busy || checking}
             error={roleError}

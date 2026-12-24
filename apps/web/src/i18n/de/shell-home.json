@@ -706,6 +706,7 @@
     "dueDays": "Bald fällig (Tage)",
     "dueHelp": "Aufgaben, die innerhalb dieser Frist fällig sind, gelten auf allen Seiten und in Zusammenfassungen als bald fällig. Bei leerem Feld enthalten Zusammenfassungen nur überfällige Aufgaben.",
     "emailSetup": {
+      "administratorsOnly": "Nur Mitglieder mit den Berechtigungen „Administrator“ können die E-Mail-Einstellungen ändern.",
       "title": "E-Mail-Versand",
       "setUp": "Einrichten",
       "edit": "Bearbeiten",
@@ -1728,8 +1729,8 @@
     "processing_activity_created": "hat die Verarbeitungstätigkeit <target/> erstellt",
     "processing_activity_revised": "hat die Verarbeitungstätigkeit <target/> überarbeitet",
     "processing_activity_reviewed": "hat die Verarbeitungstätigkeit <target/> überprüft",
-    "processing_dpia_screened": "hat die DSFA-Vorprüfung <target/> erfasst",
-    "processing_dpia_recorded": "hat die Datenschutz-Folgenabschätzung <target/> erfasst",
+    "processing_dpia_screened": "hat die DSFA-Vorprüfung für <target/> erfasst",
+    "processing_dpia_recorded": "hat die Datenschutz-Folgenabschätzung für <target/> erfasst",
     "processing_register_exported": "hat das Verzeichnis <target/> der Verarbeitungstätigkeiten exportiert",
     "audit_privacy_assessment_selected": "hat eine Version einer Datenschutzbewertung für <target/> freigegeben",
     "audit_privacy_assessment_withdrawn": "hat eine Version einer Datenschutzbewertung aus <target/> zurückgezogen",
