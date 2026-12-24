@@ -6,14 +6,15 @@ use axum::{
     },
     http::{HeaderMap, StatusCode},
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, Postgres, Transaction, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    LARGEST_PAGE, PAGE_SIZE, invalid, not_found, positive_id,
+    LARGEST_PAGE, PAGE_SIZE, TODAY_UTC, invalid, not_found, positive_id,
     program_scope::{ScopeKind, lock_active_entries},
+    reviews::stated,
     text,
 };
 use crate::{
@@ -35,7 +36,9 @@ pub mod closure;
 pub mod import;
 pub mod method;
 pub mod ratings;
+pub mod reviews;
 pub mod revisions;
+mod snapshot_report;
 pub mod snapshots;
 pub mod treatment_controls;
 pub mod treatment_items;
@@ -94,7 +97,7 @@ macro_rules! risk_fields_head {
 }
 
 macro_rules! risk_fields_tail {
-    ($item_filter:expr, $control_filter:expr, $closure_filter:expr) => {
+    ($item_filter:expr, $control_filter:expr, $closure_filter:expr, $review_filter:expr) => {
         concat!(
             "
     ), '[]'::jsonb) AS exceptions, ",
@@ -121,7 +124,9 @@ macro_rules! risk_fields_tail {
             $control_filter,
             ") AS treatment_control_count, ",
             closure::closure_sql!($closure_filter),
-            " AS closure"
+            " AS closure, ",
+            reviews::review_schedule_sql!($review_filter),
+            " AS review"
         )
     };
 }
@@ -131,6 +136,7 @@ const FIELDS: &str = concat!(
     risk_fields_tail!(
         " AND item.cancelled_at IS NULL",
         " AND link.unlinked_at IS NULL",
+        "",
         ""
     )
 );
@@ -140,7 +146,8 @@ const OWNER_ACCEPTED_FIELDS: &str = concat!(
     risk_fields_tail!(
         " AND item.created_at <= $4 AND (item.cancelled_at IS NULL OR item.cancelled_at > $4)",
         " AND link.linked_at <= $4 AND (link.unlinked_at IS NULL OR link.unlinked_at > $4)",
-        " OR risk.closed_at > $4"
+        " OR risk.closed_at > $4",
+        " AND review.recorded_at <= $4"
     )
 );
 const SCOPE_JOIN: &str = "LEFT JOIN LATERAL (
@@ -304,6 +311,11 @@ pub struct CreateProgramRisk {
     #[serde(default)]
     #[schema(max_items = 93)]
     annex_a_codes: Vec<String>,
+    /// UTC date after today on which the risk is reviewed next. On a reassessment, leaving the key
+    /// out keeps the date the risk has, and sending it, also as null, records a review.
+    #[serde(default, deserialize_with = "stated")]
+    #[schema(value_type = Option<NaiveDate>)]
+    next_review_on: Option<Option<NaiveDate>>,
 }
 
 impl CreateProgramRisk {
@@ -445,6 +457,9 @@ struct ProgramRisk {
     #[schema(required = true)]
     #[sqlx(json(nullable))]
     owner_acceptance: Option<acceptances::RiskOwnerAcceptance>,
+    /// When the risk is reviewed next and when it last was.
+    #[sqlx(json)]
+    review: reviews::RiskReviewSchedule,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -714,6 +729,7 @@ fn facets_sql(
 /// The register's status filter bound to `$status`; a missing value matches every risk.
 fn status_sql(status: u8) -> String {
     let legacy = legacy_adoptions!();
+    let own_review_on = reviews::OWN_REVIEW_ON_SQL;
     format!(
         "(
              ${status}::text IS NULL
@@ -721,7 +737,8 @@ fn status_sql(status: u8) -> String {
              OR (${status} = 'closed' AND risk.closed_at IS NOT NULL)
              OR (${status} = 'accepted' AND risk.closed_at IS NULL AND snapshot.treatment_strategy = 'accept' AND acc_state.state = 'approved')
              OR (${status} = 'pending_acceptance' AND risk.closed_at IS NULL AND snapshot.treatment_strategy = 'accept' AND acc_state.state = 'pending')
-             OR (${status} = 'review_due' AND risk.closed_at IS NULL AND snapshot.treatment_strategy = 'accept' AND acc_state.state = 'review_due')
+             OR (${status} = 'review_due' AND risk.closed_at IS NULL AND (acc_state.accepted_review_on < {TODAY_UTC}
+                 OR (acc_state.accepted_review_on IS NULL AND {own_review_on} <= {TODAY_UTC})))
              OR (${status} = 'needs_acceptance' AND risk.closed_at IS NULL AND snapshot.treatment_strategy = 'accept'
                  AND (acc_state.state IS NULL OR acc_state.state IN ('superseded', 'withdrawn', 'rejected', 'lapsed')))
              OR (${status} = 'draft' AND risk.closed_at IS NULL AND EXISTS (
@@ -735,6 +752,7 @@ fn status_sql(status: u8) -> String {
 /// after `FROM program_risks risk`.
 fn snapshot_join_sql() -> String {
     let acceptance_sql = acceptances::ACCEPTANCE_SQL;
+    let accepted_review_on = reviews::ACCEPTED_REVIEW_ON_SQL;
     format!(
         "JOIN LATERAL (
              SELECT revision, owner_member_id, title, risk_statement, likelihood, impact, treatment_strategy,
@@ -744,7 +762,7 @@ fn snapshot_join_sql() -> String {
              ORDER BY revision DESC LIMIT 1
          ) snapshot ON TRUE
          CROSS JOIN LATERAL (
-             SELECT ({acceptance_sql})->>'state' AS state
+             SELECT ({acceptance_sql})->>'state' AS state, {accepted_review_on} AS accepted_review_on
          ) acc_state"
     )
 }
@@ -1077,6 +1095,16 @@ pub async fn create(
             .execute(&mut *tx)
             .await
             .map_err(errors::database_input)?;
+            if let Some(next_review_on @ Some(_)) = input.next_review_on {
+                reviews::require_future(&mut tx, next_review_on).await?;
+                let entry = reviews::Entry {
+                    risk_revision: 1,
+                    kind: reviews::RiskReviewKind::Scheduled,
+                    note: None,
+                    next_review_on,
+                };
+                reviews::insert(&mut tx, &member, id, &input.request_id, &entry).await?;
+            }
             tell_owner(&mut tx, &member, id, &input.title, &input.owner_member_id).await?;
             StatusCode::CREATED
         } else {
@@ -1087,7 +1115,11 @@ pub async fn create(
             .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
         (status, risk)
     };
-    if !risk.matches(&input, &scope_ids) {
+    let scheduled =
+        reviews::by_request(&mut tx, &member, positive_id(&risk.id)?, &input.request_id)
+            .await?
+            .and_then(|entry| entry.next_review_on);
+    if !risk.matches(&input, &scope_ids) || scheduled != input.next_review_on.flatten() {
         return Err(errors::conflict(ErrorCode::RequestIdReused));
     }
     settle_exceptions(

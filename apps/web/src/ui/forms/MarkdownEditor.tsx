@@ -8,7 +8,7 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { MarkdownText } from "./MarkdownEditorPreview";
 import { lineOffset, markdownSections, tokenRanges, type MarkdownSection } from "./markdownSource";
 import "./fields.css";
@@ -49,6 +49,7 @@ export function MarkdownEditor({
   status,
   placeholders = [],
   hasPlaceholderCount = true,
+  switchAction,
 }: {
   label: string;
   value: string;
@@ -61,6 +62,8 @@ export function MarkdownEditor({
   placeholders?: readonly string[];
   /** False where the form already counts the placeholders and has a field for each (Start from a template). */
   hasPlaceholderCount?: boolean;
+  /** A button that switches to another editor of the same text, on the label's line. */
+  switchAction?: ReactNode;
 }) {
   const { t } = useTranslation("policies-risks-checks");
   const [mode, setMode] = useState<Mode>("write");
@@ -165,6 +168,7 @@ export function MarkdownEditor({
                 ))}
               </DropdownMenu>
             )}
+            {switchAction}
           </HStack>
           <div className="oc-markdown-editor-view">
             <SegmentedControl label={t("policies.editorMode")} size="sm" value={mode} isDisabled={isDisabled}

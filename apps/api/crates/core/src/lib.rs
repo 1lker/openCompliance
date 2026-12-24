@@ -3,6 +3,7 @@
 //! feature crate.
 
 pub mod access;
+pub mod account_mail;
 pub mod api_core;
 pub mod api_tokens;
 pub mod attachment;

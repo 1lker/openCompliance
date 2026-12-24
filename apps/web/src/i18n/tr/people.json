@@ -872,9 +872,9 @@
   },
   "imports": {
     "fileLimit": "{{value}} MiB",
-    "backgroundCheck": "Her yeni çalışanın geçmiş araştırması işe başlamadan önce tamamlandı",
-    "trainingOnHire": "İşe başlayan herkes güvenlik farkındalığı eğitimini işe uyum süresi içinde tamamladı",
-    "annualTraining": "Gerekli kıdemi dolduran tüm etkin kişiler periyodik güvenlik farkındalığı eğitimini tamamladı",
+    "backgroundCheck": "Tüm yeni çalışanların özgeçmiş taraması işe başlamadan önce tamamlanmış",
+    "trainingOnHire": "Tüm yeni çalışanlar güvenlik farkındalığı eğitimini işe uyum süresi içinde tamamlamış",
+    "annualTraining": "Gerekli kıdemi dolduran tüm etkin kişiler periyodik güvenlik farkındalığı eğitimini tamamlamış",
     "screeningCSV": "Tarama CSV dosyası",
     "knowBe4Export": "KnowBe4 dışa aktarımı",
     "hrTrainingExport": "İK eğitim verileri dışa aktarımı",

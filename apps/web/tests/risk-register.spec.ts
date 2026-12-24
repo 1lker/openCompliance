@@ -157,13 +157,13 @@ test("records qualitative risk and treatment in a FormDrawer with RecordPicker s
   const submit = form.getByRole("button", { name: "Save risk", exact: true });
   await submit.click();
   await expect(fieldError(form, "Enter a rationale")).toBeVisible();
-  await expect(form.locator("[role='alert']:not([data-astryx-modal-live-region])")).toHaveCount(0);
+  await expect(form.locator("[role='alert']:not([data-astryx-modal-live-region])").filter({ hasText: /\S/ })).toHaveCount(0);
   expect(writes).toHaveLength(0);
   await form.getByRole("textbox", { name: /^Treatment rationale/ }).fill(" Add a failover exercise. ");
   await submit.click();
-  await expect(form.locator("[role='alert']:not([data-astryx-modal-live-region])")).toContainText("Could not save the risk.");
+  await expect(form.locator("[role='alert']:not([data-astryx-modal-live-region])").filter({ hasText: /\S/ })).toContainText("Could not save the risk.");
   await form.getByRole("textbox", { name: /^Title/ }).fill("Payments outage");
-  await expect(form.locator("[role='alert']:not([data-astryx-modal-live-region])")).toHaveCount(0);
+  await expect(form.locator("[role='alert']:not([data-astryx-modal-live-region])").filter({ hasText: /\S/ })).toHaveCount(0);
   await submit.click();
   await expect(notifications(page).getByText("Risk saved.")).toBeVisible();
   expect(writes).toHaveLength(2);
@@ -173,6 +173,7 @@ test("records qualitative risk and treatment in a FormDrawer with RecordPicker s
     scopeEntryIds: [internalEntry.id, publicEntry.id], likelihood: "high", impact: "medium",
     likelihoodScore: 4, impactScore: 3,
     treatment: { strategy: "mitigate", rationale: "Add a failover exercise." },
+    nextReviewOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
   });
   expect(writes[1]).toEqual(writes[0]);
   expect(catalogCursors.filter((cursor) => cursor !== null)).toEqual([publicEntry.id]);
