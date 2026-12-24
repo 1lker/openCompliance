@@ -10,7 +10,7 @@
   },
   "github": {
     "owner": "Je moet eigenaar zijn van de GitHub-organisatie, of je persoonlijke account gebruiken.",
-    "create": "Kies „GitHub App maken” bovenaan deze pagina. Vul de login van je organisatie in (laat leeg voor een persoonlijk account) en een unieke appnaam van maximaal 34 tekens. Kies „Doorgaan naar GitHub”.",
+    "create": "Kies voor github.com „GitHub App maken” bovenaan deze pagina. Vul de login van je organisatie in (laat leeg voor een persoonlijk account) en een unieke appnaam van maximaal 34 tekens. Kies „Doorgaan naar GitHub”.",
     "save": "Controleer op GitHub de alleen-lezen rechten en kies Create GitHub App. Terug hier kies je „Opslaan in de verbinding”.",
     "install": "Kies „App installeren”. Selecteer op GitHub je organisatie of persoonlijke account, kies Only select repositories, selecteer onder Select repositories de repository’s binnen het toepassingsgebied en kies Install.",
     "connect": "GitHub brengt je hier terug. Eén installatie wordt automatisch verbonden. Kies „App is geïnstalleerd, verbinden” als daarom wordt gevraagd. Zijn er meerdere installaties, kies dan „{{button}}” en vul de installatie-ID voor deze werkruimte in.",

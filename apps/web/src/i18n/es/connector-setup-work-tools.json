@@ -10,7 +10,7 @@
   },
   "github": {
     "owner": "Debe ser propietario de la organización de GitHub o usar su cuenta personal.",
-    "create": "Elija «Crear GitHub App» en la parte superior de esta página. Introduzca el nombre de usuario de la organización (déjelo vacío para una cuenta personal) y un nombre de aplicación único de hasta 34 caracteres. Elija «Continuar a GitHub».",
+    "create": "Para github.com, elija «Crear GitHub App» en la parte superior de esta página. Introduzca el nombre de usuario de la organización (déjelo vacío para una cuenta personal) y un nombre de aplicación único de hasta 34 caracteres. Elija «Continuar a GitHub».",
     "save": "En GitHub, revise los permisos de solo lectura y elija Create GitHub App. De vuelta aquí, elija «Guardar en la conexión».",
     "install": "Elija «Instalar la aplicación». En GitHub, seleccione su organización o cuenta personal, elija Only select repositories, seleccione los repositorios dentro del alcance en Select repositories y elija Install.",
     "connect": "GitHub le devuelve aquí. Si hay una sola instalación, se conecta automáticamente. Si se le solicita, elija «Ya la instalé, conectar». Si hay varias instalaciones, elija «{{button}}» e introduzca el ID de instalación de este espacio de trabajo.",
