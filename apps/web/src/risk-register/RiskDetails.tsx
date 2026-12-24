@@ -18,8 +18,8 @@ import { useIso27001Active } from "./useIso27001Active";
 
 /**
  * The Details tab of a risk record page, in the order a reviewer reads it: the treatment plan's rationale, the scope
- * entries it covers by name (no raw IDs), the Annex A references, then who recorded and last reassessed it. The statement and the
- * ratings are in the page description and the facts strip above the tabs.
+ * entries it covers by name (no raw IDs), the Annex A references, then who recorded and last reassessed it. The statement is
+ * on the Overview tab and the ratings are in the facts beside every tab.
  */
 export default function RiskDetails({ access, risk }: { access: WorkspaceAccess; risk: Risk }) {
   const { t } = useTranslation("policies-risks-checks");
