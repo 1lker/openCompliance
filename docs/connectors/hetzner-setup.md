@@ -18,7 +18,7 @@ A Hetzner token belongs to one project, and Hetzner sends neither the project's 
 
 One run reads every connected project, and each test covers them all. If one project cannot be read, the tests still report a failure they found in the others, but they never pass. Projects you did not connect are not checked, so connect every project that is in the scope of your program.
 
-To change the projects later, open **Edit connection** in the connection's menu. You can add a project, take one out, or replace a token without entering the others again. A new token is tried before it is saved. If you enter a token of a project that is already connected, the run says so.
+To change the projects later, open **Edit connection** in the connection's menu. You can add a project, take out any project but the first, or replace a token without entering the others again. To stop reading the first project, enter another project's name and token in its place. A new token is tried before it is saved. If you enter a token of a project that is already connected, the run says so.
 
 ## Hetzner settings
 
