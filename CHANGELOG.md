@@ -40,9 +40,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - On Kubernetes an update of a large database has 30 minutes for its migrations, as with Docker Compose, instead of 10.
   Until now a single step that took longer was stopped and started over each time. Give `helm upgrade` a `--timeout`
   of 35 minutes.
-- The Oracle Cloud test for multi-factor authentication leaves out users who can't sign in to the console with a
-  password, such as users that only have API keys. It used to fail for them, so its result can change
-  at the next run. A user for whom Oracle doesn't state this still counts.
 - When Confluence role assignments couldn't be read, the space permissions test now also names a site without space
   roles as a possible reason.
 

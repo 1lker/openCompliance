@@ -22,7 +22,7 @@ pub const RULES: [RuleIdentity; 5] = [
         check_prefix: "oci-user-mfa",
         record_addressed: true,
         title: "OCI IAM user MFA",
-        statement: "Active IAM users returned by ListUsers: isMfaActivated is true for every active user who can sign in to the console.",
+        statement: "Active IAM users returned by ListUsers: isMfaActivated is true for every active user.",
     },
     RuleIdentity {
         id: "oci.api-key-age",
@@ -68,14 +68,14 @@ pub const RULES: [RuleIdentity; 5] = [
 pub const CATALOG: [CatalogRule; 5] = [
     CatalogRule {
         rule: RULES[0],
-        resource_scope: "Active IAM users returned by ListUsers, without those whose canUseConsolePassword capability is off.",
+        resource_scope: "Active IAM users returned by ListUsers.",
         how_to_fix: "Enroll the listed users in MFA.",
         versions: &[RuleVersion {
             version: RULES[0].version,
-            checks: "Active IAM users returned by ListUsers. A user is left out only when Oracle states that canUseConsolePassword is false.",
-            passes_when: "The read is complete and isMfaActivated is true for every active user who can sign in to the console.",
+            checks: "Active IAM users returned by ListUsers.",
+            passes_when: "The read is complete and isMfaActivated is true for every active user.",
             fails_when: "The read shows that a user has MFA turned off.",
-            insufficient_when: "No active user who can sign in to the console is observed, isMfaActivated is missing or the user listing is incomplete.",
+            insufficient_when: "No active users are observed, isMfaActivated is missing or the user listing is incomplete.",
             ..RuleVersion::BASE
         }],
     },

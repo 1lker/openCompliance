@@ -200,11 +200,8 @@ impl Reader<'_> {
             }
             let name = field(user, "name")?;
             if !keys {
-                // Oracle: "Indicates if the user can log in to the console." Only a clear no leaves
-                // a user out; signing keys and tokens never ask for a second factor.
-                if user["capabilities"]["canUseConsolePassword"] == Value::Bool(false) {
-                    continue;
-                }
+                // canUseConsolePassword is not used to leave anyone out: it is also off for people
+                // who sign in through an identity provider, and nothing here surely tells them apart.
                 facts.push(Fact {
                     id: id.into(),
                     name: name.into(),
