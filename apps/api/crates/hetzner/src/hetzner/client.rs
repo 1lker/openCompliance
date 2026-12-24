@@ -435,7 +435,11 @@ impl RawServer {
         Some(Server {
             id: self.id,
             name: self.name,
-            public: net.ipv4?.is_some() || net.ipv6?.is_some() || !net.floating_ips.is_empty(),
+            addresses: PublicAddresses {
+                ipv4: net.ipv4?.is_some(),
+                ipv6: net.ipv6?.is_some(),
+                floating: !net.floating_ips.is_empty(),
+            },
             firewalls: net.firewalls,
             backups: self.backup_window.map(|window| window.is_some()),
             labels: self
@@ -453,12 +457,27 @@ impl RawServer {
     }
 }
 
-/// One server. Its addresses are not kept, only whether it has a public one.
+/// Which kinds of public address a server has. The addresses themselves are not kept.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PublicAddresses {
+    pub ipv4: bool,
+    pub ipv6: bool,
+    /// A Floating IP. The server names only its ID, so its address family is not known.
+    pub floating: bool,
+}
+
+impl PublicAddresses {
+    pub(super) fn any(self) -> bool {
+        self.ipv4 || self.ipv6 || self.floating
+    }
+}
+
+/// One server.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Server {
     pub id: u64,
     pub name: String,
-    pub public: bool,
+    pub addresses: PublicAddresses,
     /// `None` when Hetzner did not state the server's firewalls.
     pub firewalls: Option<Vec<AppliedFirewall>>,
     /// `None` when Hetzner did not state the backup window.

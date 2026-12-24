@@ -113,7 +113,7 @@ pub const CATALOG: [CatalogRule; COUNT] = [
             version: "hetzner.server-admin-ports@1",
             checks: "Reads GET /v1/servers and GET /v1/firewalls of every connected project. For each public server it joins the inbound TCP rules of all applied firewalls that cover port 22 or 3389 and asks whether their sources together hold every IPv4 or every IPv6 address.",
             passes_when: "Every project was read, and no public server accepts port 22 or 3389 from every address.",
-            fails_when: "A public server accepts port 22 or 3389 from every address, or has no firewall, which leaves every port open.",
+            fails_when: "A public server accepts port 22 or 3389 from every address, or has no Hetzner firewall.",
             insufficient_when: "A project was not read whole, or a firewall of a public server is still being applied, was not found or has a rule whose port cannot be read, with no confirmed failure. A complete read with no public server is not applicable.",
             ..RuleVersion::BASE
         }],
@@ -525,11 +525,12 @@ fn covers(rule: &InboundRule, port: u16) -> Option<bool> {
 }
 
 const FIREWALLS_NOT_STATED: &str = "Hetzner did not state the server's firewalls.";
-const NO_FIREWALL: &str = "It has a public address and no firewall, so every port is open.";
+const NO_FIREWALL: &str =
+    "It has a public address and no Hetzner firewall, so Hetzner blocks no port.";
 const APPLIED: &str = "applied";
 
 fn admin_ports(server: &Server, firewalls: &BTreeMap<u64, &Firewall>) -> Standing {
-    if !server.public {
+    if !server.addresses.any() {
         return Standing::OutOfScope;
     }
     let Some(on_server) = &server.firewalls else {
@@ -562,8 +563,14 @@ fn admin_ports(server: &Server, firewalls: &BTreeMap<u64, &Firewall>) -> Standin
                 None => unclear = Some("A firewall rule has a port this test cannot read."),
             }
         }
-        if !public_sources(&sources, &EVERY_ADDRESS).is_empty() {
+        let [every_ipv4, every_ipv6] =
+            EVERY_ADDRESS.map(|range| !public_sources(&sources, &[range]).is_empty());
+        if (every_ipv4 && server.addresses.ipv4) || (every_ipv6 && server.addresses.ipv6) {
             open.push(format!("{service} ({port})"));
+        } else if (every_ipv4 || every_ipv6) && server.addresses.floating {
+            unclear = Some(
+                "Its firewall lets every IPv4 or every IPv6 address reach SSH or RDP, and Hetzner did not state which of the two its Floating IP is.",
+            );
         }
     }
     if !open.is_empty() {
@@ -584,7 +591,7 @@ fn admin_ports(server: &Server, firewalls: &BTreeMap<u64, &Firewall>) -> Standin
 }
 
 fn has_firewall(server: &Server) -> Standing {
-    if !server.public {
+    if !server.addresses.any() {
         return Standing::OutOfScope;
     }
     match server.firewalls.as_deref() {
@@ -974,3 +981,6 @@ impl Receipt {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

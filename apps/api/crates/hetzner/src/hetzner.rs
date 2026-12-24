@@ -186,21 +186,6 @@ impl Config {
         Ok(())
     }
 
-    /// A connection to a local test server with one project.
-    #[cfg(feature = "test-support")]
-    pub fn fixture(workspace: &str, address: std::net::SocketAddr, token_file: PathBuf) -> Self {
-        assert!(address.ip().is_loopback());
-        Self {
-            workspace: workspace.into(),
-            projects: vec![ProjectSettings {
-                name: "Example".into(),
-                token_setting: PROJECTS[0].1,
-                token_file,
-            }],
-            hetzner: Hetzner::new(Url::parse(&format!("http://{address}")).unwrap()).unwrap(),
-        }
-    }
-
     pub fn workspace(&self) -> &str {
         &self.workspace
     }

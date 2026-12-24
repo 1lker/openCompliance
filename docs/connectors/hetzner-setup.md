@@ -34,7 +34,7 @@ With Docker Compose, include `deploy/compose/hetzner.yaml` to mount the first to
 
 ## What the Hetzner checks read
 
-**SSH and RDP closed to the internet** (`hetzner.server-admin-ports@1`) reads [servers](https://docs.hetzner.cloud/reference/cloud#servers) and [firewalls](https://docs.hetzner.cloud/reference/cloud#firewalls). A server with a public address fails when its firewalls together let every IPv4 or every IPv6 address reach port 22 or 3389, also when several ranges only add up to that. A server without a firewall fails, because Hetzner then lets every port through.
+**SSH and RDP closed to the internet** (`hetzner.server-admin-ports@1`) reads [servers](https://docs.hetzner.cloud/reference/cloud#servers) and [firewalls](https://docs.hetzner.cloud/reference/cloud#firewalls). A server with a public address fails when its firewalls together let every IPv4 or every IPv6 address reach port 22 or 3389, also when several ranges only add up to that. Only the kinds of address the server has count: a rule for every IPv4 address does not fail a server that has only an IPv6 address. A Floating IP counts as either kind, because Hetzner does not say which it is, so such a rule can leave the test undecided. A server without a firewall fails. Hetzner's documentation says a firewall blocks incoming traffic that no rule allows. It does not describe a server without one, and Open Compliance takes that to mean that Hetzner blocks nothing.
 
 **Servers behind a firewall** (`hetzner.server-firewall@1`) fails a server with a public address and no Hetzner Cloud Firewall. A firewall that runs inside the server, such as `ufw`, is not visible to Hetzner. Record an exception if you rely on one.
 
@@ -44,7 +44,7 @@ With Docker Compose, include `deploy/compose/hetzner.yaml` to mount the first to
 
 **Certificates valid** (`hetzner.certificates-valid@1`) fails a [certificate](https://docs.hetzner.cloud/reference/cloud#certificates) in use that has expired, or that Hetzner could not issue or renew. In the test's settings you can also fail certificates that expire within a number of days.
 
-An unfinished read, a missing page or an unknown value never produces a pass. A test with nothing to judge, such as no Load Balancers, does not apply. Records keep names, IDs, results and the ports and source ranges of firewall rules, so that a result can be judged again later. They never hold a token, the address of a server or a certificate's content.
+An unfinished read, a missing page or an unknown value never produces a pass. A test with nothing to judge, such as no Load Balancers, does not apply. Records keep names, IDs, results, the kinds of public address a server has, and the ports and source ranges of firewall rules, so that a result can be judged again later. Of a server's labels they keep only those you entered in the setting of the backup test. They never hold a token, the address of a server or a certificate's content.
 
 ## What Hetzner does not show
 
