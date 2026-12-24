@@ -23,6 +23,7 @@ use url::Url;
 use utoipa::ToSchema;
 
 use open_compliance_connectors::saved_settings;
+use open_compliance_core::net_guard::has_forbidden_server_ip;
 
 use self::{
     client::{Okta, PrivateKey, TokenFailure},
@@ -77,7 +78,7 @@ impl fmt::Debug for Config {
     }
 }
 
-/// The org's base URL, `https://` with a host and nothing after it.
+/// The org's base URL, `https://` with a host other than this machine and nothing after it.
 fn org_origin(value: &str) -> Option<Url> {
     let url = Url::parse(value.trim()).ok()?;
     (url.scheme() == "https"
@@ -86,7 +87,8 @@ fn org_origin(value: &str) -> Option<Url> {
         && url.password().is_none()
         && matches!(url.path(), "" | "/")
         && url.query().is_none()
-        && url.fragment().is_none())
+        && url.fragment().is_none()
+        && !has_forbidden_server_ip(&url))
     .then_some(url)
 }
 

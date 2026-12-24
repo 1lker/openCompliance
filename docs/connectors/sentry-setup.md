@@ -21,7 +21,7 @@ Connected looks like this: the **Sentry** row on **Connectors** reads **Connecte
 | Setting | Value |
 | --- | --- |
 | `OPEN_COMPLIANCE_SENTRY_WORKSPACE` | The private workspace ID that owns the connector (never `demo`) |
-| `OPEN_COMPLIANCE_SENTRY_URL` | Optional. The `https://` address of a self-hosted Sentry, with no path. Unset reads `https://sentry.io` |
+| `OPEN_COMPLIANCE_SENTRY_URL` | Optional. The `https://` address of a self-hosted Sentry, with no path. It may be in your private network, but its name must not lead to the server Open Compliance runs on or to a link-local address. Unset reads `https://sentry.io` |
 | `OPEN_COMPLIANCE_SENTRY_ORGANIZATION` | The organization slug, as in the address of its Sentry pages |
 | `OPEN_COMPLIANCE_SENTRY_AUTH_TOKEN_FILE` | Path to the regular file holding the auth token (<= 64 KiB) |
 
