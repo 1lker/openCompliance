@@ -35,9 +35,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   gets its emails, and its new workspace, in the language it read the registration page in. Migration `0635`.
 - A policy can hold its text in two languages, approved together, with one of them named as the text that prevails.
   People read and acknowledge it in their own language, and the acknowledgement, the roster and the audit package say
-  which text was read. When only one text changes, the approver sees that the other may be out of date. A policy with
-  one text, its fingerprint and its earlier acknowledgements do not change. Upgrade applies
-  migration `0651_policy_second_language`.
+  which text was read. When only one text changes, the approver sees that the other may be out of date, and the audit
+  package says so when the revision is approved anyway. A policy with one text, its fingerprint and its earlier
+  acknowledgements do not change. Upgrade applies migration `0651_policy_second_language`.
 - All 32 starter policy templates are also in Turkish. The template drawer has a **Policy language** field that opens on
   the language you read the app in when the templates have it.
 - Eight English templates have a new version with legal corrections: the three KVKK templates and those for incident

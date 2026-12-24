@@ -209158,6 +209158,13 @@
             "type": "boolean",
             "description": "True when frozen immediately at selection in `audit_engagement_policy_versions`."
           },
+          "outdatedLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the text that was marked as possibly out of date when the revision was\napproved; absent when neither was, and wherever `secondText` is."
+          },
           "policyId": {
             "type": "string"
           },
