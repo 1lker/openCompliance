@@ -732,6 +732,42 @@ pub async fn store(
     Ok(accounts.is_ok())
 }
 
+/// Removes the accounts an erasure marked while the source still listed them, once it no longer does.
+/// Somebody who works here again, or to whom the account was given since, keeps it, so that their own
+/// departure is asked about. An open legal hold keeps the account until a read after its release.
+pub async fn remove_erased(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+) -> Result<(), sqlx::Error> {
+    for statement in [
+        "UPDATE people_source_accounts account SET erased_person_id = NULL
+         WHERE account.workspace_id = $1 AND account.provider = $2
+           AND account.erased_person_id IS NOT NULL AND EXISTS (
+               SELECT 1 FROM policy_directory_people person
+               WHERE person.workspace_id = account.workspace_id AND person.active
+                 AND (person.id = account.erased_person_id
+                      OR person.external_ref = account.provider || ':' || account.account_id))",
+        "DELETE FROM people_source_accounts account
+         USING policy_directory_people person
+         WHERE account.workspace_id = $1 AND account.provider = $2 AND account.state = 'deleted'
+           AND (person.workspace_id, person.id) = (account.workspace_id, account.erased_person_id)
+           AND NOT EXISTS (
+               SELECT 1 FROM evidence_legal_holds hold
+               WHERE hold.workspace_id = account.workspace_id
+                 AND hold.evidence_class = 'people_records' AND hold.released_at IS NULL
+                 AND (hold.record_id IS NULL
+                      OR hold.record_id IN ('person:' || person.id, 'member:' || person.member_id)))",
+    ] {
+        sqlx::query(statement)
+            .bind(workspace)
+            .bind(provider.as_str())
+            .execute(&mut *connection)
+            .await?;
+    }
+    Ok(())
+}
+
 async fn save(
     connection: &mut PgConnection,
     read: &Read,
