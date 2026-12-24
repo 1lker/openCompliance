@@ -209,6 +209,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - An access review keeps the decisions that a later one replaced, each with its reason, who made it and when. They show
   on the account and in the exported evidence, whose CSV has a new column `earlier_decisions`. Decisions replaced
   before this update were not kept.
+- On phones the two buttons of a read-only panel, such as Return and Accept on an audit request, share one row, and the
+  Google Workspace administrator roster keeps its text off its frame.
 
 ## 0.3.0 (2026-12-24)
 
