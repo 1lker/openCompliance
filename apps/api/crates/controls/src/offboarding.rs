@@ -717,7 +717,13 @@ async fn connectors(
     let rows = sqlx::query_as::<_, ConnectorRow>(
         "SELECT record.provider, record.rule_id, record.target_id,
                 (array_agg(record.target_name ORDER BY run.checked_at DESC))[1] AS target_name,
-                min(run.checked_at) AS first_run_at, max(run.checked_at) AS last_run_at
+                -- A run whose evidence retention deleted still ran.
+                LEAST(min(run.checked_at), (
+                    SELECT min(deleted_run.checked_at) FROM deleted_connector_results deleted
+                    JOIN checks deleted_run ON (deleted_run.workspace_id, deleted_run.id)
+                                               = (deleted.workspace_id, deleted.check_id)
+                    WHERE (deleted.workspace_id, deleted.rule_id) = ($1, record.rule_id)
+                )) AS first_run_at, max(run.checked_at) AS last_run_at
          FROM connector_check_records record
          JOIN checks run ON (run.workspace_id, run.id) = (record.workspace_id, record.check_id)
          WHERE record.workspace_id = $1 AND record.rule_id = ANY($2)
