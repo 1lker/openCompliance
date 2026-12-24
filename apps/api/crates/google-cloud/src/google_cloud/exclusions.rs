@@ -268,16 +268,21 @@ pub(crate) async fn leave_out(
     Ok(())
 }
 
-/// What `workspace` leaves out now.
+/// What is left out now of the organization `config` reads; nothing where it reads a list of projects.
 pub async fn standing(
     connection: &mut PgConnection,
-    workspace: &str,
+    config: &Config,
 ) -> Result<Vec<Exclusion>, sqlx::Error> {
+    let Scope::Organization(organization) = &config.scope else {
+        return Ok(Vec::new());
+    };
     sqlx::query_as(
         "SELECT resource, name, reason, added_at FROM google_cloud_exclusions
-         WHERE workspace_id = $1 AND removed_at IS NULL ORDER BY added_at, resource",
+         WHERE workspace_id = $1 AND organization_id = $2 AND removed_at IS NULL
+         ORDER BY added_at, resource",
     )
-    .bind(workspace)
+    .bind(&config.workspace)
+    .bind(organization)
     .fetch_all(connection)
     .await
 }
@@ -298,10 +303,11 @@ pub(crate) struct ExclusionView {
     projects: Vec<String>,
 }
 
-/// What `workspace` leaves out, with the projects its latest run left out for each.
+/// What `workspace` leaves out of `organization`, with the projects its latest run left out for each.
 pub(crate) async fn views(
     connection: &mut PgConnection,
     workspace: &str,
+    organization: &str,
 ) -> Result<Vec<ExclusionView>, sqlx::Error> {
     #[derive(FromRow)]
     struct Row {
@@ -316,9 +322,11 @@ pub(crate) async fn views(
         "SELECT resource, name, reason, added_at, projects, ",
         person_sql!("excluded.workspace_id", "excluded.added_by_member_id"),
         " AS added_by FROM google_cloud_exclusions excluded
-         WHERE workspace_id = $1 AND removed_at IS NULL ORDER BY lower(name), resource"
+         WHERE workspace_id = $1 AND organization_id = $2 AND removed_at IS NULL
+         ORDER BY lower(name), resource"
     ))
     .bind(workspace)
+    .bind(organization)
     .fetch_all(&mut *connection)
     .await?;
     let latest: Option<Stored<Vec<RecordedLeftOut>>> = sqlx::query_scalar(
@@ -389,15 +397,20 @@ pub struct RemoveRequest {
     resource: String,
 }
 
-/// The connection's settings, where it reads a whole organization. A list of projects already says
+/// The connection's settings and organization ID, where it reads a whole organization. A list of projects already says
 /// what is read, so nothing is left out of it.
 fn organization(
     config: Option<Extension<Arc<Config>>>,
     member: &Member,
-) -> Result<Arc<Config>, AppError> {
-    configured_for(config, &member.workspace_id)
-        .filter(|config| matches!(config.scope, Scope::Organization(_)))
-        .ok_or_else(errors::not_found)
+) -> Result<(Arc<Config>, String), AppError> {
+    let config = configured_for(config, &member.workspace_id).ok_or_else(errors::not_found)?;
+    match &config.scope {
+        Scope::Organization(id) => {
+            let id = id.clone();
+            Ok((config, id))
+        }
+        Scope::Projects(_) => Err(errors::not_found()),
+    }
 }
 
 /// Every project and folder of the organization, whatever is left out.
@@ -462,14 +475,18 @@ fn listed(walk: &Projects, exclusions: &[Exclusion]) -> Vec<ResourceView> {
     resources
 }
 
-/// Leaves `picked` out for `reason`, each named as `walk` found it.
+/// Leaves `picked` out for `reason`, each named as `walk` of the organization of `config` found it.
 pub async fn leave_out_found(
     connection: &mut PgConnection,
     member: &Member,
+    config: &Config,
     walk: &Projects,
     picked: &BTreeSet<String>,
     reason: &str,
 ) -> Result<(), AppError> {
+    let Scope::Organization(organization) = &config.scope else {
+        return Err(errors::not_found());
+    };
     let names: HashMap<String, String> = listed(walk, &[])
         .into_iter()
         .map(|item| (item.resource, item.name))
@@ -485,9 +502,9 @@ pub async fn leave_out_found(
         let projects = inside_of(walk, resource);
         let added = sqlx::query(
             "INSERT INTO google_cloud_exclusions
-                 (workspace_id, resource, name, reason, added_by_member_id, projects)
-             VALUES ($1, $2, $3, $4, $5, $6)
-             ON CONFLICT (workspace_id, resource) WHERE removed_at IS NULL DO NOTHING",
+                 (workspace_id, resource, name, reason, added_by_member_id, projects, organization_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)
+             ON CONFLICT (workspace_id, organization_id, resource) WHERE removed_at IS NULL DO NOTHING",
         )
         .bind(&member.workspace_id)
         .bind(resource)
@@ -495,6 +512,7 @@ pub async fn leave_out_found(
         .bind(reason)
         .bind(&member.member_id)
         .bind(&projects)
+        .bind(organization)
         .execute(&mut *connection)
         .await
         .map_err(errors::database_input)?
@@ -515,7 +533,7 @@ pub async fn leave_out_found(
             .map_err(errors::database_unavailable)?;
         }
     }
-    let standing = standing(connection, &member.workspace_id)
+    let standing = standing(connection, config)
         .await
         .map_err(errors::database_unavailable)?;
     if standing.len() > EXCLUSIONS_MAX {
@@ -527,16 +545,20 @@ pub async fn leave_out_found(
 /// What is left out now, while the connector is connected.
 async fn standing_while_connected(
     state: &AppState,
-    workspace: &str,
+    config: &Config,
 ) -> Result<Vec<Exclusion>, AppError> {
     let mut connection = state
         .pool
         .acquire()
         .await
         .map_err(errors::database_unavailable)?;
-    connector_inventory::require_connected(&mut connection, workspace, Provider::GoogleCloud)
-        .await?;
-    standing(&mut connection, workspace)
+    connector_inventory::require_connected(
+        &mut connection,
+        &config.workspace,
+        Provider::GoogleCloud,
+    )
+    .await?;
+    standing(&mut connection, config)
         .await
         .map_err(errors::database_unavailable)
 }
@@ -561,8 +583,8 @@ pub async fn find(
 ) -> Result<Json<Resources>, AppError> {
     state.access.require_origin(&headers)?;
     let member = access::current_member(&state, &headers).await?;
-    let config = organization(config, &member)?;
-    let exclusions = standing_while_connected(&state, &member.workspace_id).await?;
+    let (config, _) = organization(config, &member)?;
+    let exclusions = standing_while_connected(&state, &config).await?;
     let walk = walk(&config).await?;
     let resources = listed(&walk, &exclusions);
     if resources.is_empty() && !walk.gaps.is_empty() {
@@ -598,13 +620,13 @@ pub async fn add(
 ) -> Result<Json<Connection>, AppError> {
     state.access.require_origin(&headers)?;
     let member = access::current_member(&state, &headers).await?;
-    let config = organization(config, &member)?;
+    let (config, _) = organization(config, &member)?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     let picked: BTreeSet<String> = payload.resources.into_iter().collect();
     let reason = validation::single_line_text(&payload.reason, REASON_MAX)
         .filter(|_| !picked.is_empty() && picked.len() <= EXCLUSIONS_MAX)
         .ok_or_else(errors::invalid)?;
-    standing_while_connected(&state, &member.workspace_id).await?;
+    standing_while_connected(&state, &config).await?;
     // The name and that the organization holds it come from Google, never from the request.
     let walk = walk(&config).await?;
 
@@ -619,7 +641,7 @@ pub async fn add(
         .map_err(errors::database_unavailable)?;
     connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::GoogleCloud)
         .await?;
-    leave_out_found(&mut tx, &member, &walk, &picked, &reason).await?;
+    leave_out_found(&mut tx, &member, &config, &walk, &picked, &reason).await?;
     saved(tx, &config, member).await
 }
 
@@ -644,19 +666,25 @@ pub async fn remove(
 ) -> Result<Json<Connection>, AppError> {
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = organization(config, &member)?;
+    let (config, organization) = organization(config, &member)?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
-    let before = views(&mut tx, &member.workspace_id)
+    // Takes turns with a run that ends now, which reads what is left out and then records it.
+    connector_inventory::lock_provider(&mut tx, &member.workspace_id, Provider::GoogleCloud)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let before = views(&mut tx, &member.workspace_id, &organization)
         .await
         .map_err(errors::database_unavailable)?;
     let removed = sqlx::query(
         "UPDATE google_cloud_exclusions
          SET removed_at = statement_timestamp(), removed_by_member_id = $3
-         WHERE workspace_id = $1 AND resource = $2 AND removed_at IS NULL",
+         WHERE workspace_id = $1 AND resource = $2 AND organization_id = $4
+           AND removed_at IS NULL",
     )
     .bind(&member.workspace_id)
     .bind(&payload.resource)
     .bind(&member.member_id)
+    .bind(&organization)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?

@@ -396,7 +396,7 @@ pub(super) async fn verify(
                 .ok_or_else(changed)?;
                 let left_out = {
                     let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
-                    crate::google_cloud::exclusions::standing(&mut conn, workspace)
+                    crate::google_cloud::exclusions::standing(&mut conn, &config)
                         .await
                         .map_err(errors::database_unavailable)?
                 };

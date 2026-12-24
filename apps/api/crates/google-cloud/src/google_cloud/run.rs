@@ -124,7 +124,7 @@ pub async fn collect_and_record(
     let log_window_hours = e8_settings.app_control_log_window_hours();
     let exclusions = {
         let mut connection = pool.acquire().await?;
-        exclusions::standing(&mut connection, &config.workspace).await?
+        exclusions::standing(&mut connection, config).await?
     };
     let listed = collect::projects_leaving_out(fetch, &config.scope, &exclusions).await;
     let first_gap = listed.gaps.first().map(|gap| gap.reason());
@@ -579,7 +579,7 @@ pub async fn finish(
         .await?;
         // A walk that missed something still knows what it left out on purpose, unless an
         // administrator has it read again since.
-        let standing = exclusions::standing(&mut tx, &config.workspace).await?;
+        let standing = exclusions::standing(&mut tx, config).await?;
         let left_out: Vec<LeftOut> = summary
             .left_out
             .iter()

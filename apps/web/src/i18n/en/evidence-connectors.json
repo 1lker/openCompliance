@@ -4724,6 +4724,7 @@
       "noManagedComputersInScopeInTheLatest": "No managed computers in scope in the latest run.",
       "noMatchingJumpCloudOrganizationWasFoundCheckThe": "No matching JumpCloud organization was found. Check the Organization ID.",
       "noProviderAdministratorsWereReturnedInTheLatest": "No provider administrators were returned in the latest run.",
+      "notCounted": "Not counted",
       "notSupported": "Not supported",
       "nothingWasReadHaveTheServerAdministratorReplace": "Nothing was read. Have the server administrator replace the API key file, update the connection, and run again.",
       "nothingWasReadRunAgainConnectionHealthShows": "Nothing was read. Run again; connection health shows when JumpCloud answers.",

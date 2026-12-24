@@ -4724,6 +4724,7 @@
       "noManagedComputersInScopeInTheLatest": "Beim letzten Lauf waren keine verwalteten Computer im Geltungsbereich.",
       "noMatchingJumpCloudOrganizationWasFoundCheckThe": "Keine passende Organisation in JumpCloud gefunden. Prüfen Sie die Organisations-ID.",
       "noProviderAdministratorsWereReturnedInTheLatest": "Beim letzten Lauf wurden keine Anbieteradministratoren zurückgegeben.",
+      "notCounted": "Nicht gezählt",
       "notSupported": "Nicht unterstützt",
       "nothingWasReadHaveTheServerAdministratorReplace": "Es wurden keine Daten gelesen. Bitten Sie den Serveradministrator, die API-Schlüsseldatei zu ersetzen, die Verbindung zu aktualisieren und den Lauf erneut zu starten.",
       "nothingWasReadRunAgainConnectionHealthShows": "Es wurden keine Daten gelesen. Starten Sie den Lauf erneut. Sobald JumpCloud antwortet, erscheint der Verbindungsstatus.",

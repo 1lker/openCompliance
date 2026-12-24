@@ -4820,6 +4820,7 @@
       "noManagedComputersInScopeInTheLatest": "Nenhum computador gerenciado no escopo na última execução.",
       "noMatchingJumpCloudOrganizationWasFoundCheckThe": "Nenhuma organização correspondente encontrada no JumpCloud. Verifique o ID da organização.",
       "noProviderAdministratorsWereReturnedInTheLatest": "A última execução não retornou administradores do provedor.",
+      "notCounted": "Não contabilizado",
       "notSupported": "Sem suporte",
       "nothingWasReadHaveTheServerAdministratorReplace": "Nenhum dado foi lido. Peça ao administrador do servidor para substituir o arquivo da chave de API, atualizar a conexão e executar novamente.",
       "nothingWasReadRunAgainConnectionHealthShows": "Nenhum dado foi lido. Execute novamente. O estado da conexão aparecerá quando o JumpCloud responder.",

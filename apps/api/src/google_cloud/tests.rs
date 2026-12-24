@@ -4123,6 +4123,7 @@ mod routes {
         exclusions::leave_out_found(
             &mut tx,
             &member,
+            &config,
             &walk,
             &std::collections::BTreeSet::from([format!("projects/{NEW_PROJECT}")]),
             "Sandbox for training",
@@ -4162,6 +4163,23 @@ mod routes {
         let connection = shown(&state, &config, &operator).await;
         assert_eq!(connection["leftOut"][0]["projects"], json!([NEW_PROJECT]));
         assert_eq!(connection["projects"].as_array().unwrap().len(), 1);
+        // The connection now reads another organization: what was left out of this one is not of it.
+        let other = Config {
+            scope: Scope::Organization("999".into()),
+            ..config.as_ref().clone()
+        };
+        let mut other_connection = pool.acquire().await.unwrap();
+        assert!(
+            exclusions::standing(&mut other_connection, &other)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        drop(other_connection);
+        assert_eq!(
+            shown(&state, &Arc::new(other), &operator).await["leftOut"],
+            json!([])
+        );
         let silent: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM live_connector_heads head
              JOIN connector_check_records record USING (workspace_id, check_id)

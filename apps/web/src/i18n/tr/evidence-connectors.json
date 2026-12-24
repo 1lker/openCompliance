@@ -4724,6 +4724,7 @@
       "noManagedComputersInScopeInTheLatest": "Son çalıştırmada kapsamda yönetilen bilgisayar yok.",
       "noMatchingJumpCloudOrganizationWasFoundCheckThe": "Eşleşen JumpCloud kuruluşu bulunamadı. Kuruluş kimliğini kontrol edin.",
       "noProviderAdministratorsWereReturnedInTheLatest": "Son çalıştırmada sağlayıcı yöneticisi döndürülmedi.",
+      "notCounted": "Sayılmadı",
       "notSupported": "Desteklenmiyor",
       "nothingWasReadHaveTheServerAdministratorReplace": "Veri okunamadı. Sunucu yöneticisinden API anahtarı dosyasını yenilemesini isteyin, bağlantıyı güncelleyip tekrar çalıştırın.",
       "nothingWasReadRunAgainConnectionHealthShows": "Veri okunamadı. Tekrar çalıştırın. JumpCloud yanıt verdiğinde bağlantı durumu görünür.",

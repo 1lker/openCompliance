@@ -4724,6 +4724,7 @@
       "noManagedComputersInScopeInTheLatest": "直近の実行では適用範囲内に管理対象コンピューターがありませんでした。",
       "noMatchingJumpCloudOrganizationWasFoundCheckThe": "一致するJumpCloud組織が見つかりませんでした。組織IDを確認してください。",
       "noProviderAdministratorsWereReturnedInTheLatest": "直近の実行でプロバイダー管理者が1人も返されませんでした。",
+      "notCounted": "集計対象外",
       "notSupported": "サポート対象外",
       "nothingWasReadHaveTheServerAdministratorReplace": "何も取得できませんでした。サーバー管理者にAPIキーファイルの差し替えを依頼し、接続を更新して再実行してください。",
       "nothingWasReadRunAgainConnectionHealthShows": "何も取得できませんでした。再実行してください。JumpCloudから応答があると接続状況が表示されます。",

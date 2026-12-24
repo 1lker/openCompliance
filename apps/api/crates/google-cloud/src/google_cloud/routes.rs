@@ -263,7 +263,7 @@ pub(super) async fn read_connection(
     };
     let left_out = match &config.scope {
         Scope::Projects(_) => Vec::new(),
-        Scope::Organization(_) => exclusions::views(&mut *tx, workspace).await?,
+        Scope::Organization(id) => exclusions::views(&mut *tx, workspace, id).await?,
     };
     let in_scope = match &config.scope {
         Scope::Projects(ids) => Some(ids.clone()),
@@ -628,7 +628,7 @@ async fn verify_inner(
             EssentialEightSettings::resolve_cloud_logging(&mut conn, &member.workspace_id)
                 .await
                 .map_err(errors::database_unavailable)?;
-        let left_out = exclusions::standing(&mut conn, &member.workspace_id)
+        let left_out = exclusions::standing(&mut conn, &config)
             .await
             .map_err(errors::database_unavailable)?;
         (settings, left_out, fence)

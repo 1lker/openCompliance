@@ -106,6 +106,7 @@ With **Organization ID**, the connector reads every active project the service a
 - What is left out is still listed by name, but the resources of its projects are not read. Their last results stop counting at once. The recorded results stay readable.
 - Every check of the other projects says what was left out, since when and why. It names up to ten projects and folders and counts the rest. An auditor can see that the organization was not read in full.
 - Firewall policies that a left out folder owns are still read, because such a policy can apply to a project that is read.
+- What you leave out belongs to the organization it was left out of. If you change the **Organization ID**, it does not apply to the new one. It applies again if you change back.
 - When you stop leaving something out, the next run reads it again, and its results count from that run.
 
 Both changes are recorded in Activity. If a schedule is on, they make the next run due right away. Otherwise choose **Run now**.

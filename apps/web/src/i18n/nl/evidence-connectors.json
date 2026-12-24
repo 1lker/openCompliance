@@ -4724,6 +4724,7 @@
       "noManagedComputersInScopeInTheLatest": "Bij de laatste uitvoering vielen er geen beheerde computers binnen het bereik.",
       "noMatchingJumpCloudOrganizationWasFoundCheckThe": "Geen overeenkomende JumpCloud-organisatie gevonden. Controleer de organisatie-ID.",
       "noProviderAdministratorsWereReturnedInTheLatest": "De laatste uitvoering leverde geen providerbeheerders op.",
+      "notCounted": "Niet meegeteld",
       "notSupported": "Niet ondersteund",
       "nothingWasReadHaveTheServerAdministratorReplace": "Er zijn geen gegevens gelezen. Laat de serverbeheerder het bestand met de API-sleutel vervangen, werk de verbinding bij en voer de tests opnieuw uit.",
       "nothingWasReadRunAgainConnectionHealthShows": "Er zijn geen gegevens gelezen. Voer de tests opnieuw uit. De verbindingsstatus verschijnt zodra JumpCloud antwoordt.",

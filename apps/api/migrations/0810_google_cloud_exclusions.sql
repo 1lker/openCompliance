@@ -4,6 +4,8 @@
 CREATE TABLE google_cloud_exclusions (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
+    -- The organization it was left out of. Once the connection reads another one, it no longer applies.
+    organization_id text NOT NULL CHECK (organization_id ~ '^[0-9]+$'),
     resource text NOT NULL CHECK (resource ~ '^(projects/[a-z][a-z0-9-]{4,28}[a-z0-9]|folders/[0-9]+)$'),
     name text NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
     reason text NOT NULL CHECK (length(reason) BETWEEN 1 AND 200),
@@ -16,7 +18,7 @@ CREATE TABLE google_cloud_exclusions (
     CHECK ((removed_at IS NULL) = (removed_by_member_id IS NULL))
 );
 CREATE UNIQUE INDEX google_cloud_exclusions_standing
-    ON google_cloud_exclusions (workspace_id, resource) WHERE removed_at IS NULL;
+    ON google_cloud_exclusions (workspace_id, organization_id, resource) WHERE removed_at IS NULL;
 
 -- What each run left out: the resource, its reason, and the projects that went unread for it. Null on a
 -- run recorded before, and on one that never listed the organization.
