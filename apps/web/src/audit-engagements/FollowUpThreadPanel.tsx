@@ -531,6 +531,7 @@ export function FollowUpThreadPanel({
   const unsaved = useUnsavedText(
     isActiveEngagement && !thread?.resolved && Boolean(replyNote.trim() || sourceReference.trim() || resolutionNote.trim()),
     auditT("followUpThread"),
+    { isSaving: replyBusy || resolveBusy },
   );
   const resolutionNoteValid = resolutionNote.trim().length === 0 || isValidFeedbackText(resolutionNote);
   const followUpItemLabel = thread ? formatSelectionLabel(thread.followUp.selection, titles) : undefined;

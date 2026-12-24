@@ -40,7 +40,7 @@
   "jira": {
     "cloudId": "Cloud ID: Öffnen Sie diese Adresse mit Ihrem Site-Namen und kopieren Sie cloudId.",
     "openTokens": "Verwenden Sie ein eigenes Atlassian-Konto mit Browse spaces in jedem relevanten Space und Zugriff auf geschützte Tickets. Für Jira Service Management (JSM) muss es auch die Kundenanfragen sehen können.",
-    "create": "Wählen Sie Create API token with scopes. Geben Sie dem Token einen Namen, legen Sie die Gültigkeit fest (1–365 Tage) und wählen Sie Jira. Wählen Sie read:jira-work und read:jira-user. Fügen Sie read:servicedesk-request nur für JSM hinzu. Wählen Sie Create und dann Copy to clipboard.",
+    "create": "Wählen Sie Create API token with scopes. Geben Sie dem Token einen Namen, legen Sie die Gültigkeit fest (1–365 Tage) und wählen Sie Jira. Wählen Sie read:jira-work. Fügen Sie read:servicedesk-request nur für JSM hinzu. Wählen Sie Create und dann Copy to clipboard.",
     "plan": "JSM-Prüfungen verwenden Genehmigungsdatensätze. Change Management erfordert Premium oder Enterprise. Bestehende Spaces in Free und Standard behalten ihre vorhandenen Anfragetypen. Fehlende Genehmigungen können zu unzureichenden Nachweisen führen. Andere Projekte verwenden in jedem Plan die Workflow-Status.",
     "connect": "Wählen Sie „Jira Cloud verbinden“ und geben Sie die Cloud ID ein. Geben Sie das API-Token mit Scopes und die E-Mail-Adresse seines Kontos ein, oder verwenden Sie ein OAuth-2.0-Zugriffstoken und lassen die E-Mail-Adresse leer. Die Site-Adresse ist optional. Wählen Sie „Speichern und verbinden“ und legen Sie dann in den Einstellungen jedes Jira-Tests Projekte und Status fest."
   },
@@ -104,8 +104,8 @@
   },
   "kubernetes": {
     "role": "Bitten Sie einen Clusteradministrator, ein eigenes ServiceAccount in einem von Ihnen verwalteten Namespace zu erstellen.",
-    "create": "Gewähren Sie über ein ClusterRoleBinding die eingebaute ClusterRole view in allen Namespaces. Der Konnektor listet Namespaces, Pods und NetworkPolicies auf.",
-    "permissions": "Binden Sie für cluster-admin-Bindungen eine zusätzliche ClusterRole, die nur list auf clusterrolebindings in rbac.authorization.k8s.io erlaubt. Zugriff auf Secrets ist nicht nötig.",
+    "create": "Erstellen Sie eine ClusterRole, die nur list auf Namespaces, Pods, NetworkPolicies und ClusterRoleBindings erlaubt.",
+    "permissions": "Gewähren Sie sie über ein ClusterRoleBinding in allen Namespaces. Der Konnektor liest sonst nichts; Zugriff auf Secrets, ConfigMaps oder Logs ist nicht nötig.",
     "slug": "Nehmen Sie aus dem vertrauenswürdigen Cluster-Eintrag der kubeconfig die HTTPS-Serveradresse und das PEM-CA-Zertifikat. Dekodieren Sie certificate-authority-data aus Base64, falls eingebettet.",
     "connect": "Führen Sie für das Konto kubectl -n NAMESPACE create token NAME aus. Wählen Sie „Kubernetes verbinden“ und geben Sie Server, CA und Token ein. Ersetzen Sie das Token, bevor es abläuft."
   },

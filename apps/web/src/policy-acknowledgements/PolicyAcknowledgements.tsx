@@ -239,6 +239,7 @@ export default function PolicyAcknowledgements({
   lastPublishedRevision,
   initialStatus,
   canManage = true,
+  onAssign,
   onStatusChange,
   refreshKey = 0,
   preferredRoundId,
@@ -251,6 +252,8 @@ export default function PolicyAcknowledgements({
   lastPublishedRevision: PolicyRevision | null;
   initialStatus?: PolicyRecipientState;
   canManage?: boolean;
+  /** Opens the form that asks people to acknowledge the version in force; the first round starts from this tab with it. */
+  onAssign?: (event: { currentTarget: HTMLElement }) => void;
   onStatusChange?: (status: PolicyRecipientState | undefined) => void;
   refreshKey?: number;
   preferredRoundId?: string;
@@ -1645,10 +1648,11 @@ export default function PolicyAcknowledgements({
             description={
               inForceRevision && !retired
                 ? canManage
-                  ? t("ack.assignHint", { action: t("ack.assignPolicy") })
+                  ? t("ack.assignHint")
                   : t("ack.noPolicyRounds")
                 : t("ack.acknowledgementsOpen")
             }
+            actions={onAssign && <Button label={t("ack.assignPolicy")} variant="secondary" onClick={onAssign} />}
           />
         )}
 

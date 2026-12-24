@@ -303,6 +303,7 @@ export default function AccessReviewRecord({
                 : t("locks"),
             ].filter(Boolean).join(" ")}
             actionLabel={unlinked.length ? t("confirmAccess") : t("sign")}
+            actionVariant="primary"
             isBusy={signing}
             error={signError}
             onClose={() => { if (!signing) setOpened(null); }}

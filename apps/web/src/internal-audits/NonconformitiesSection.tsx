@@ -1,4 +1,3 @@
-import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { overflowLabels, formatCount, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -13,6 +12,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { isNotFoundError } from "../shared/apiError";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import {
@@ -53,7 +53,7 @@ import { correctiveDueFact, SeverityFact } from "./rowFacts";
 import { NonconformityStatusText } from "./StatusBadges";
 import { listNonconformities } from "./transport";
 import type { Nonconformity, NonconformitySourceKind, NonconformityStatus } from "./types";
-import { Pager, EmptyState as OcEmptyState } from "../ui/states";
+import { Pager, EmptyState as OcEmptyState, PeekNotFound } from "../ui/states";
 import { TASK_OWNER } from "../shared/ownerEligibility";
 
 const STATUS_OPTIONS = (Object.keys(NONCONFORMITY_STATUS_LABELS) as NonconformityStatus[]).map((value) => ({
@@ -165,11 +165,12 @@ function NonconformityPeek({
     >
       {detailQuery.isLoading && !detail ? (
         <PeekSkeleton label={t("loadingCorrectiveAction")} />
+      ) : isNotFoundError(detailQuery.error) && !detail ? (
+        <PeekNotFound title={t("correctiveActionNotFound")} />
       ) : detailQuery.isError && !detail ? (
         <PageFailure
           kind="load"
           title={t("couldNotLoadCorrectiveAction")}
-          description={t("itMayNotExistOrMayNot")}
           onRetry={() => void detailQuery.refetch()}
         />
       ) : detail && nc ? (
@@ -411,7 +412,7 @@ export default function NonconformitiesSection({
     </FilterBar>
   );
 
-  return withRegisterLocale(
+  return (
     <PageHostProvider areaTabs={auditsListTabs(access, "internal-audits", filterBar)}>
       <Page
         type="register"

@@ -313,17 +313,25 @@ async fn resolve_unread_scope_names(
         .map(|(_, target_id)| target_id.as_str())
         .collect();
     let rows: Vec<TargetNameRow> = sqlx::query_as(
-        "SELECT DISTINCT ON (record.provider, wanted.target_id)
-                record.provider, wanted.target_id, record.target_name
-         FROM connector_check_records record
-         JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
-         JOIN UNNEST($2::text[], $3::text[]) AS wanted(provider, target_id)
-           ON record.provider = wanted.provider
-          AND (record.target_id = wanted.target_id
-               OR (record.rule_id = 'github.change-approval'
-                   AND split_part(record.target_id, '#', 1) = wanted.target_id))
-         WHERE record.workspace_id = $1 AND record.target_id NOT LIKE 'prowler:%'
-         ORDER BY record.provider, wanted.target_id, checks.checked_at DESC, record.check_id DESC",
+        // `live_connector_heads` holds the newest result of every test on every target, except those of
+        // retired custom tests and removed accounts, so the older ones are not read. The `split_part`
+        // condition follows from the one after it and lets the targets be hashed.
+        "SELECT newest.provider, newest.target_id, record.target_name
+         FROM (
+             SELECT DISTINCT ON (head.provider, wanted.target_id)
+                    head.provider, wanted.target_id, head.check_id
+             FROM live_connector_heads head
+             JOIN UNNEST($2::text[], $3::text[]) AS wanted(provider, target_id)
+               ON head.provider = wanted.provider
+              AND split_part(head.target_id, '#', 1) = split_part(wanted.target_id, '#', 1)
+              AND (head.target_id = wanted.target_id
+                   OR (head.rule_id = 'github.change-approval'
+                       AND split_part(head.target_id, '#', 1) = wanted.target_id))
+             WHERE head.workspace_id = $1 AND head.target_id NOT LIKE 'prowler:%'
+             ORDER BY head.provider, wanted.target_id, head.checked_at DESC, head.check_id DESC
+         ) newest
+         JOIN connector_check_records record
+           ON (record.workspace_id, record.check_id) = ($1, newest.check_id)",
     )
     .bind(workspace)
     .bind(&providers)

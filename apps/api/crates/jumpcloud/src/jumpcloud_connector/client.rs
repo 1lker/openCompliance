@@ -15,11 +15,9 @@ use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use open_compliance_connectors::http::retry_after_header;
+use open_compliance_connectors::http_support::deserialize_optional_timestamp;
 use reqwest::{Client, Method, StatusCode, header, redirect::Policy};
-use serde::{
-    Deserialize, Deserializer, Serialize,
-    de::{self, DeserializeOwned},
-};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tokio::time::Instant;
 use url::Url;
 use zeroize::Zeroize;
@@ -378,27 +376,6 @@ fn trimmed(value: Option<String>) -> Option<String> {
     value
         .map(|text| text.trim().to_owned())
         .filter(|text| !text.is_empty())
-}
-
-/// Deserializes an optional RFC 3339 timestamp, treating absent, `null`, and blank strings as
-/// `None` and rejecting malformed strings or unexpected JSON types cleanly.
-fn deserialize_optional_timestamp<'de, D>(
-    deserializer: D,
-) -> Result<Option<DateTime<Utc>>, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    let raw = Option::<String>::deserialize(deserializer)?;
-    let Some(text) = raw else {
-        return Ok(None);
-    };
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
-        return Ok(None);
-    }
-    DateTime::parse_from_rfc3339(trimmed)
-        .map(|dt| Some(dt.with_timezone(&Utc)))
-        .map_err(de::Error::custom)
 }
 
 #[derive(Deserialize)]

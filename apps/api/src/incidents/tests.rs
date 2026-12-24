@@ -1471,12 +1471,40 @@ async fn single_fact_updates_immutable_exercise_flag_and_reopen_flow() {
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "sf-reopen-noreason",
-            "state": "investigating"
+            "state": "investigating",
+            "expectedState": "closed"
         })),
     )
     .await;
     assert_eq!(st, StatusCode::BAD_REQUEST, "{reopen_err}");
     assert_eq!(reopen_err["error"], "reason_required");
+
+    // A change made on the incident as it was before it was closed does not reopen it.
+    for (read, expected, code) in [
+        (
+            Value::Null,
+            StatusCode::BAD_REQUEST,
+            "expected_state_required",
+        ),
+        (json!("contained"), StatusCode::CONFLICT, "revision_changed"),
+    ] {
+        let (st, refused) = send_json(
+            &f.app,
+            Method::POST,
+            &format!("{INCIDENTS}/{inc_id}/state"),
+            Some(&f.operator),
+            Some(json!({
+                "workspaceId": f.workspace,
+                "memberId": "priya",
+                "requestId": "sf-reopen-unread",
+                "state": "investigating",
+                "expectedState": read,
+                "reason": "Containment is not finished."
+            })),
+        )
+        .await;
+        assert_eq!((st, &refused["error"]), (expected, &json!(code)));
+    }
 
     let (st, reopened) = send_json(
         &f.app,
@@ -1488,6 +1516,7 @@ async fn single_fact_updates_immutable_exercise_flag_and_reopen_flow() {
             "memberId": "priya",
             "requestId": "sf-reopen-ok",
             "state": "investigating",
+            "expectedState": "closed",
             "reason": "Second egress rule found in audit log."
         })),
     )
@@ -1602,6 +1631,16 @@ async fn single_fact_updates_immutable_exercise_flag_and_reopen_flow() {
     let follow_up = noted["incident"]["followUpItems"][0]["id"]
         .as_str()
         .unwrap();
+    for (query, status, found) in [
+        ("?page=1", StatusCode::OK, Some(1)),
+        ("?page=2", StatusCode::OK, Some(0)),
+        ("?page=1&before=9", StatusCode::BAD_REQUEST, None),
+    ] {
+        let list = format!("{INCIDENTS}/follow-ups{query}");
+        let (st, page) = send_json(&f.app, Method::GET, &list, Some(&f.operator), None).await;
+        assert_eq!(st, status, "{query}: {page}");
+        assert_eq!(page["followUps"].as_array().map(Vec::len), found, "{query}");
+    }
     // Its owner finishes it without reading the incident; to another member it reads as missing.
     let lee = f
         .add_member(

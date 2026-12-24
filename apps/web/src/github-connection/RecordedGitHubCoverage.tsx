@@ -12,7 +12,7 @@ import { ControlScopeError } from "../controls/transport";
 import { workspaceHref } from "../routes/paths";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { ContentStack, Facts, MachineText, PageFailure, Region, TightStack } from "../ui/layout";
+import { ContentStack, Facts, MachineText, Region, TightStack } from "../ui/layout";
 import { ConnectionSkeletonBody, PendingBox } from "../ui/states/PageSkeleton";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { LoadedAt, metaLine, useHomeRead } from "../home/homeReads";
@@ -148,18 +148,13 @@ function CollectionWindowSection({
   );
 }
 
-/**
- * `home` reports a failed read to Home's one banner; `connector` is the GitHub page, which has no such banner, so the
- * region carries its own failure and has no link back to the page it is on.
- */
+/** Home's record of what GitHub collection covered. A failed read is reported to Home's one banner. */
 export default function RecordedGitHubCoverage({
   access,
   onAccessChange,
-  placement = "home",
 }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
-  placement?: "home" | "connector";
 }) {
   const { t } = useTranslation("evidence-connectors");
   const [state, setState] = useState<State>({ kind: "loading" });
@@ -246,20 +241,14 @@ export default function RecordedGitHubCoverage({
 
   const links = (
     <>
-      {placement === "home" && !lacksViewCapability(access, "github") && (
+      {!lacksViewCapability(access, "github") && (
         <TextLink href={workspaceHref("github")}>
           {t("providers.github.githubConnection")}
         </TextLink>
       )}
-      {placement === "home" ? (
-        <TextLink href="#github-schedule-heading">
-          {t("providers.github.githubSchedule")}
-        </TextLink>
-      ) : (
-        <TextLink href="#github-runs-heading">
-          {t("providers.github.runHistory")}
-        </TextLink>
-      )}
+      <TextLink href="#github-schedule-heading">
+        {t("providers.github.githubSchedule")}
+      </TextLink>
     </>
   );
   const refreshAction = (
@@ -275,12 +264,12 @@ export default function RecordedGitHubCoverage({
   return (
     <Region
       title={t("providers.github.recordedGitHubCoverage")}
-      mark={placement === "home" ? { kind: "connector", id: "github" } : undefined}
+      mark={{ kind: "connector", id: "github" }}
       headingId="recorded-github-coverage-heading"
       isFocusTarget
       meta={coverage && metaLine([
         <>{t("providers.github.asOf")} <CheckTimestamp value={coverage.asOf} /></>,
-        placement === "home" && failedRead && loadedAt && <LoadedAt value={loadedAt} />,
+        failedRead && loadedAt && <LoadedAt value={loadedAt} />,
       ])}
       actions={<>{links}{refreshAction}</>}
     >
@@ -297,17 +286,7 @@ export default function RecordedGitHubCoverage({
         />
       )}
       {failedRead && !coverage && (
-        placement === "connector"
-          ? <PageFailure kind="load" title={t("providers.github.couldNotLoadTheRecordedGitHubCoverage")} onRetry={retryRead} />
-          : <Text color="secondary">{t("providers.common.notAvailable")}</Text>
-      )}
-      {failedRead && coverage && placement === "connector" && (
-        <PageFailure
-          kind="refresh"
-          title={t("providers.github.couldNotRefreshTheRecordedGitHubCoverage")}
-          loadedAt={loadedAt}
-          onRetry={retryRead}
-        />
+        <Text color="secondary">{t("providers.common.notAvailable")}</Text>
       )}
       {coverage && (
         <ContentStack aria-busy={state.kind === "loading"}>

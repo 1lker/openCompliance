@@ -457,6 +457,13 @@ fn evaluate_domain(
         Some(error) => Coverage::interrupted(true, coverage_reason(error)),
         None => Coverage::complete(),
     };
+    if inputs
+        .unseen_projects
+        .iter()
+        .any(|key| project_set.contains(&normalize_token(key)))
+    {
+        coverage = coverage.and(true, CoverageReason::MissingPermission);
+    }
 
     let mut counts = DomainCounts {
         judged: true,

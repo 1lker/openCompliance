@@ -211,9 +211,12 @@ export function sameErrorSummary(
   );
 }
 
+/** A note in brackets at the end of a label, such as "(UTC)", which a message about the field does not repeat. */
+const TRAILING_NOTE = /\s*[(（][^)）]*[)）]$/;
+
 /** The message already says which field it is about, so its label in front would say the same thing twice. */
 function namesField({ label, message }: FormErrorSummaryItem): boolean {
-  return message.toLocaleLowerCase().includes(label.toLocaleLowerCase());
+  return message.toLocaleLowerCase().includes(label.replace(TRAILING_NOTE, "").toLocaleLowerCase());
 }
 
 /**

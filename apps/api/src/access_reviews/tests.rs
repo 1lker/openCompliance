@@ -1711,10 +1711,31 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"], "second_person_required");
+    // A decision made before anybody had decided the account is refused; the one it would replace stays.
+    let (status, refused) = call(
+        &fixture.app,
+        &format!("{REVIEWS}/{changed}/decisions"),
+        Some(&fixture.dana),
+        Some(json!({
+            "workspaceId": fixture.workspace,
+            "memberId": "dana",
+            "accountId": bot,
+            "decision": "keep",
+            "expectedDecidedAt": null,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["error"], "revision_changed");
     let (status, body) = fixture
         .decide(&fixture.dana, "dana", &changed, &bot, "keep", None)
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    let earlier = &body["accounts"][1]["earlierDecisions"];
+    assert_eq!(earlier.as_array().unwrap().len(), 1, "{body}");
+    assert_eq!(earlier[0]["decision"], "change");
+    assert_eq!(earlier[0]["reason"], "Read only");
+    assert_eq!(earlier[0]["decidedBy"]["id"], "priya");
     let (status, body) = fixture.sign_off(&fixture.priya, "priya", &changed).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["review"]["signerTookPart"], true);
@@ -1796,18 +1817,21 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
     let lines: Vec<&str> = stored.lines().collect();
     assert!(
         lines[0].ends_with(
-            ",signer_took_part,decided_by_signer,uninvolved_managers_who_lost_the_role_during_the_review"
+            ",signer_took_part,decided_by_signer,uninvolved_managers_who_lost_the_role_during_the_review,earlier_decisions"
         ),
         "{stored}"
     );
-    for (account, decided_by_signer) in [
-        ("build-bot", "no"),
-        ("deploy-bot", "no"),
-        ("omar@example.com", "yes"),
+    for (account, decided_by_signer, earlier) in [
+        ("build-bot", "no", ""),
+        ("deploy-bot", "no", "keep by Priya Shah at "),
+        ("omar@example.com", "yes", ""),
     ] {
         let line = lines.iter().find(|line| line.contains(account)).unwrap();
+        let (_, last) = line
+            .rsplit_once(&format!(",yes,{decided_by_signer},Lena Brandt ({day}),"))
+            .unwrap();
         assert!(
-            line.ends_with(&format!(",yes,{decided_by_signer},Lena Brandt ({day})")),
+            last.starts_with(earlier) && last.is_empty() == earlier.is_empty(),
             "{line}"
         );
     }

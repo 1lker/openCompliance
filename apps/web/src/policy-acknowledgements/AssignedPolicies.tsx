@@ -5,6 +5,7 @@ import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Text } from "@astryxdesign/core/Text";
@@ -409,64 +410,75 @@ export default function AssignedPolicies({
       >
         <ContentStack>
           <SignatureInbox access={access} empty={!screen.page.items.length}>
-            <Heading id="assigned-policies-list" level={2} ref={listHeading} tabIndex={-1}>
-              {t("ack.assignedRevisions")}
-            </Heading>
-            {ackNotice && (
-              <Banner
-                status="info"
-                role="status"
-                title={ackNotice.title}
-                description={ackNotice.description}
-                isDismissable
-                onDismiss={() => setSkipped([])}
-              />
-            )}
-            {screen.page.items.length ? (
-              <Rows kind="records" aria-labelledby="assigned-policies-list">
-                {screen.page.items.map((item) => (
-                  <ListRow
-                    key={item.id}
-                    title={
-                      <WrittenText as="span" type="label" weight="semibold">
-                        {item.title}
-                      </WrittenText>
-                    }
-                    buttonRef={bindRowButton(item.id)}
-                    onActivate={() => {
-                      restoreRow.current = item.id;
-                      model.select(item);
-                    }}
-                    meta={
-                      <InlineFacts
-                        items={[
-                          t("ack.revision", { number: formatInlineCount(item.revision) }),
-                          item.roundNumber !== null ? t("ack.round", { number: formatInlineCount(item.roundNumber) }) : false,
-                          <AssignmentStatusMark key="status" assignment={item} size="supporting" />,
-                          item.acknowledgedAt ? (
-                            <DateText key="acked" value={item.acknowledgedAt} />
-                          ) : false,
-                        ]}
-                      />
-                    }
+            {(isBelowSection) => (
+              <>
+                {/* The page title names this list; its own heading shows only under another titled section. */}
+                {isBelowSection ? (
+                  <Heading id="assigned-policies-list" level={2} ref={listHeading} tabIndex={-1}>
+                    {t("ack.assignedRevisions")}
+                  </Heading>
+                ) : (
+                  <VisuallyHidden as="h2" id="assigned-policies-list" ref={listHeading} tabIndex={-1}>
+                    {t("ack.assignedRevisions")}
+                  </VisuallyHidden>
+                )}
+                {ackNotice && (
+                  <Banner
+                    status="info"
+                    role="status"
+                    title={ackNotice.title}
+                    description={ackNotice.description}
+                    isDismissable
+                    onDismiss={() => setSkipped([])}
                   />
-                ))}
-              </Rows>
-            ) : (
-              <EmptyState
-                headingLevel={2}
-                variant="first-use"
-                hint={t("ack.noAssignedHint")}
-              >
-                {t("ack.noAssigned")}
-              </EmptyState>
+                )}
+                {screen.page.items.length ? (
+                  <Rows kind="records" aria-labelledby="assigned-policies-list">
+                    {screen.page.items.map((item) => (
+                      <ListRow
+                        key={item.id}
+                        title={
+                          <WrittenText as="span" type="label" weight="semibold">
+                            {item.title}
+                          </WrittenText>
+                        }
+                        buttonRef={bindRowButton(item.id)}
+                        onActivate={() => {
+                          restoreRow.current = item.id;
+                          model.select(item);
+                        }}
+                        meta={
+                          <InlineFacts
+                            items={[
+                              t("ack.revision", { number: formatInlineCount(item.revision) }),
+                              item.roundNumber !== null ? t("ack.round", { number: formatInlineCount(item.roundNumber) }) : false,
+                              <AssignmentStatusMark key="status" assignment={item} size="supporting" />,
+                              item.acknowledgedAt ? (
+                                <DateText key="acked" value={item.acknowledgedAt} />
+                              ) : false,
+                            ]}
+                          />
+                        }
+                      />
+                    ))}
+                  </Rows>
+                ) : (
+                  <EmptyState
+                    headingLevel={2}
+                    variant="first-use"
+                    hint={t("ack.noAssignedHint")}
+                  >
+                    {t("ack.noAssigned")}
+                  </EmptyState>
+                )}
+                <RecordPages label={t("ack.assignedPages")} page={screen.page.number} hasMore={screen.page.nextBefore !== null}
+                  pageSize={REGISTER_PAGE_SIZE} itemCount={screen.page.items.length}
+                  isDisabled={model.pageRead === "loading"} onChange={(target) => handlePageChange(target)}
+                  failure={model.pageRead === "error"
+                    ? { title: t("ack.loadAssignmentsPageFailed"), onRetry: model.retryPage }
+                    : undefined} />
+              </>
             )}
-            <RecordPages label={t("ack.assignedPages")} page={screen.page.number} hasMore={screen.page.nextBefore !== null}
-              pageSize={REGISTER_PAGE_SIZE} itemCount={screen.page.items.length}
-              isDisabled={model.pageRead === "loading"} onChange={(target) => handlePageChange(target)}
-              failure={model.pageRead === "error"
-                ? { title: t("ack.loadAssignmentsPageFailed"), onRetry: model.retryPage }
-                : undefined} />
           </SignatureInbox>
         </ContentStack>
       </Page>

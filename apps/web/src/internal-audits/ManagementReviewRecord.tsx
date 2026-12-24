@@ -454,19 +454,19 @@ export default function ManagementReviewRecord({
   }
 
   if (!detail || !review) {
-    return (
+    return detailQuery.isError ? (
+      <Page type="record" title={t("managementReview")} breadcrumbs={crumbs} overlays={overlays}>
+        <PageFailure
+          kind="load"
+          title={t("couldNotLoadManagementReview")}
+          onRetry={() => void detailQuery.refetch()}
+        />
+      </Page>
+    ) : (
       <Page type="record" hideHeader overlays={overlays}>
         <ContentStack>
           {crumbs}
-          {detailQuery.isError ? (
-            <PageFailure
-              kind="load"
-              title={t("couldNotLoadManagementReview")}
-              onRetry={() => void detailQuery.refetch()}
-            />
-          ) : (
-            <PageSkeleton kind="record" label={t("loadingManagementReview")} hasOutcome hasTabs />
-          )}
+          <PageSkeleton kind="record" label={t("loadingManagementReview")} hasOutcome hasTabs />
         </ContentStack>
       </Page>
     );

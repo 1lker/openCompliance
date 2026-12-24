@@ -866,7 +866,7 @@ async fn reviewer_signed_in_recognizes_role_switch_and_active_session_but_not_un
         }
     }
 
-    let signed_in_of = |member_id: &str| {
+    let reviewer_of = |member_id: &str| {
         let app = team.app.clone();
         let operator = team.operator.clone();
         let path = format!("{ENGAGEMENTS}/{id}");
@@ -879,11 +879,11 @@ async fn reviewer_signed_in_recognizes_role_switch_and_active_session_but_not_un
                 .unwrap()
                 .iter()
                 .find(|reviewer| reviewer["memberId"] == member_id)
-                .unwrap_or_else(|| panic!("reviewer {member_id} missing: {detail}"))["signedIn"]
-                .as_bool()
-                .unwrap()
+                .unwrap_or_else(|| panic!("reviewer {member_id} missing: {detail}"))
+                .clone()
         }
     };
+    let signed_in_of = async |member_id: &str| reviewer_of(member_id).await["signedIn"] == true;
 
     for member_id in ["unvisited", "session-only", "role-switched", "signed-in"] {
         assert!(
@@ -891,6 +891,18 @@ async fn reviewer_signed_in_recognizes_role_switch_and_active_session_but_not_un
             "{member_id} should start signedIn=false"
         );
     }
+
+    // A member added again since their last link, as a directory does, has no invitation of their own.
+    assert_eq!(reviewer_of("unvisited").await["invitationIssued"], true);
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, role, actor_member_id)
+         VALUES ($1, 'unvisited', 'member_added', 'reviewer', 'operator')",
+    )
+    .bind(&team.workspace)
+    .execute(&team.pool)
+    .await
+    .unwrap();
+    assert_eq!(reviewer_of("unvisited").await["invitationIssued"], false);
 
     // An expired session or an event in another workspace does not count as signed in.
     let expired_digest = Sha256::digest(format!("{}:expired", team.workspace).as_bytes());
@@ -964,11 +976,7 @@ async fn compliance_manager_reviewer_directory_reports_oidc_and_invites_with_sub
     use crate::{access::OidcSessionPolicy, capabilities::Preset};
 
     let url = std::env::var(DATABASE).unwrap();
-    ScratchDatabase::run(&url, "engagement_reviewers_oidc", |pool| async move {
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+    ScratchDatabase::run(ScratchDatabase::migrated(&url, &open_compliance_migrations::MIGRATOR), "engagement_reviewers_oidc", |pool| async move {
         let workspace = access::random_token().unwrap();
         let issuer = "https://issuer.example.invalid";
         let acr = "fixture";

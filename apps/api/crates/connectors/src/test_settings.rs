@@ -795,9 +795,7 @@ pub async fn resolve(
 }
 
 /// What a change asks for: a value, "none" for a list, or back to the default (or unset).
-#[derive(Clone, Debug, Deserialize, ToSchema)]
-#[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
-#[schema(as = TestSettingChange)]
+#[derive(Clone, Debug)]
 pub enum Change {
     Operator { value: TestParameterValue },
     None,

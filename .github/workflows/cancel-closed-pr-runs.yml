@@ -3,18 +3,32 @@ name: Cancel closed pull request runs
 # frees the account's concurrent job slots for main, image and release runs. Only runs for the
 # closed pull request's last commit are cancelled: a branch reused after a merge can already carry
 # the next pull request, and this job (often queued for minutes) must not cancel that one's runs.
+#
+# The two concurrency groups below are the ones checks.yml and contribution-checks.yml use for this
+# pull request. A run takes its groups before it gets a runner, so those two workflows, which hold
+# most of the queue, stop at once instead of after this job's own wait. Only the short `verify` job of
+# Checks still runs, and this job starts after it. The groups are written with
+# the pull request's number because github.ref is the base branch once a pull request is merged.
+# Keep the names the same in all three files.
 on:
   pull_request:
     types: [closed]
 
 permissions: {}
 
+concurrency:
+  group: contribution-checks-refs/pull/${{ github.event.pull_request.number }}/merge
+  cancel-in-progress: true
+
 jobs:
   cancel:
+    concurrency:
+      group: checks-refs/pull/${{ github.event.pull_request.number }}/merge
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      # Fork pull requests get a read-only token, so their runs are left alone.
+      # Fork pull requests get a read-only token, so only the groups above stop their runs.
       actions: write
     steps:
       - name: Cancel this pull request's unfinished runs

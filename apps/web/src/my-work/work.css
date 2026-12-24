@@ -4,10 +4,6 @@
   min-inline-size: 0;
 }
 
-.work-toolbar .oc-filter-bar-item:has(input[type="search"]) {
-  margin-inline-end: auto;
-}
-
 /*
  * The queue (design "Dense list", product owner, 16 Dec 2026): one 44 px line per item with no hairline between rows,
  * under a heading per urgency group that stays in view while its rows scroll. Headings and rows start on the page's
@@ -304,6 +300,11 @@
     .work-list .oc-list-row-head {
       grid-template-columns: auto minmax(0, 1fr) var(--work-owner) var(--size-element-md);
       grid-template-areas: "title title owner menu" "kind date owner menu";
+    }
+
+    /* A kind's name wraps beside the date instead of running under it, as on a phone. */
+    .work-list .oc-list-row-head:has(.work-kind) {
+      grid-template-columns: minmax(0, 1fr) auto var(--work-owner) var(--size-element-md);
     }
   }
 }

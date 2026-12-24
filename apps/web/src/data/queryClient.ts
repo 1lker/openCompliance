@@ -85,10 +85,21 @@ class WorkspaceQueryClient extends QueryClient {
  * The workspace's one QueryClient. A read that failed on the way (a network error, or 502, 503 or 504) is read
  * once more, after the library's default delay; any other failure, a 4xx or a 500, shows the screen's failure
  * banner at once, and its Retry reads again (DESIGN.md 4.5). Writes are never repeated on their own.
+ *
+ * Every request is sent also while the browser says that it is offline: by default the library holds it back without
+ * a word, so a save would load for as long as the connection is away, and a server on the member's own network, which
+ * may answer without the internet, would never be asked.
  */
 export function createWorkspaceQueryClient() {
   return new WorkspaceQueryClient({
-    defaultOptions: { queries: { retry: (failureCount, error) => failureCount < 1 && isTransientFailure(error) } },
+    defaultOptions: {
+      queries: {
+        retry: (failureCount, error) => failureCount < 1 && isTransientFailure(error),
+        networkMode: "always",
+        refetchOnReconnect: true,
+      },
+      mutations: { networkMode: "always" },
+    },
   });
 }
 

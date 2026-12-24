@@ -18,6 +18,14 @@
   white-space: pre-wrap;
 }
 
+/* A table of two columns wraps its words on a phone: a set column width would push its edge off the text for no reason. */
+@media (width < 40rem) {
+  .oc-markdown-text tr > th:first-child:nth-last-child(2),
+  .oc-markdown-text tr > th:first-child:nth-last-child(2) + th {
+    min-inline-size: 0;
+  }
+}
+
 /*
  * The preview sits where the text field was, in the field's own fill and radius, so switching between Write and
  * Preview moves nothing around it.

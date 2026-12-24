@@ -9,12 +9,19 @@
 {{- if and $mode (not (has $mode (list "oidc" "preview"))) }}
   {{- fail "auth.mode must be oidc or preview" }}
 {{- end }}
+{{- /* How long a start may take: the app answers only after its migrations, which can take minutes on a
+large database. The same 30 minutes as the health check's start period in the Dockerfile. */}}
+{{- $startSeconds := 1800 }}
+{{- $startCheckSeconds := 5 }}
+{{- /* Scheduling the pod and downloading the image, before the app starts. */}}
+{{- $prepareSeconds := 300 }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: oc-{{ .Release.Name }}
 spec:
   replicas: 1
+  progressDeadlineSeconds: {{ add $prepareSeconds $startSeconds }}
   strategy:
     type: Recreate
   selector:
@@ -120,8 +127,8 @@ spec:
             httpGet:
               path: /api/health/live
               port: http
-            periodSeconds: 5
-            failureThreshold: 120
+            periodSeconds: {{ $startCheckSeconds }}
+            failureThreshold: {{ div $startSeconds $startCheckSeconds }}
           livenessProbe:
             httpGet:
               path: /api/health/live

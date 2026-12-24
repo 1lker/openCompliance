@@ -25,6 +25,8 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ListRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
+import { useNewerRecord } from "../ui/forms/useNewerRecord";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -67,7 +69,23 @@ import { EngagementApiError, type AuditEngagement } from "./types";
 import { EmptyState as OcEmptyState } from "../ui/states";
 import { useUnsavedText } from "../ui/overlay/useUnsavedText";
 import { TEXT_MAX } from "../shared/limits";
+import { codePointLength } from "../shared/decoders";
 import { useMissingInput } from "../ui/forms/useMissingInput";
+
+/** The longest title of a request, longer than other records' (`apps/api/crates/audit/src/audit_engagement/requests.rs` `TITLE_MAX`). */
+const REQUEST_TITLE_MAX = 200;
+/** The longest link or reference an answer takes (`apps/api/crates/audit/src/audit_engagement/requests.rs` `REFERENCE_MAX`). */
+const REFERENCE_MAX = 512;
+
+/** What to say under a field whose text is past its limit; nothing while it fits. */
+function tooLongText(text: string, limit: number): string | undefined {
+  return codePointLength(text.trim()) > limit ? translate("useUpToLimitCharacters", { limit: formatCount(limit) }) : undefined;
+}
+
+/** A field's error in the shape its `status` takes. */
+function errorStatus(message: string | undefined) {
+  return message ? { type: "error" as const, message } : undefined;
+}
 
 type Filter = "open" | "answered" | "closed" | "all";
 
@@ -161,13 +179,15 @@ function NewRequestDrawer({ access, engagement, controls, isOpen, onClose, onCre
   const [submitted, setSubmitted] = useState(false);
   const write = useWrite(onAuthFailure);
   const missing = title.trim() ? undefined : auditT("sayWhatIsNeeded");
+  const titleTooLong = tooLongText(title, REQUEST_TITLE_MAX);
+  const detailTooLong = tooLongText(detail, TEXT_MAX);
   // The audit team asks for something still to come. An operator also records requests that arrived another way, whose
   // date may have passed.
   const earliest = access.role === "reviewer" ? todayUtcDate() : undefined;
 
   async function submit() {
     setSubmitted(true);
-    if (missing) return;
+    if (missing || titleTooLong || detailTooLong) return;
     const created = await write.run(
       (signal) => createRequest(access, engagement.id, {
         title: title.trim(),
@@ -187,7 +207,7 @@ function NewRequestDrawer({ access, engagement, controls, isOpen, onClose, onCre
       subtitle={engagement.title}
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel={auditT("recordRequest")}
+      submitLabel={access.role === "reviewer" ? auditT("sendRequest") : auditT("recordRequest")}
       isSubmitting={write.busy}
       isDirty={title !== "" || detail !== "" || dueOn !== "" || controlId !== null}
       error={write.error || undefined}
@@ -196,9 +216,10 @@ function NewRequestDrawer({ access, engagement, controls, isOpen, onClose, onCre
         <Text as="p" color="secondary">{auditT("recordARequestTheAuditTeamSentAnotherWay")}</Text>
       )}
       <TextInput label={auditT("whatIsNeeded")} value={title} isRequired isDisabled={write.busy}
-        status={submitted && missing ? { type: "error", message: missing } : undefined}
+        status={errorStatus((submitted && missing) || titleTooLong)}
         onChange={setTitle} />
-      <TextArea label={auditT("details")} value={detail} isOptional isDisabled={write.busy} onChange={setDetail} />
+      <TextArea label={auditT("details")} value={detail} isOptional isDisabled={write.busy} maxLength={TEXT_MAX}
+        status={errorStatus(detailTooLong)} onChange={setDetail} />
       <DateField label={auditT("neededBy")} value={toDateValue(dueOn)} isOptional isDisabled={write.busy}
         min={earliest === undefined ? undefined : toDateValue(earliest)}
         onChange={(value) => setDueOn(value ?? "")} />
@@ -292,12 +313,16 @@ function ImportDrawer({ access, engagement, isOpen, onClose, onImported, onAuthF
   );
 }
 
+type AssignmentValues = { owner: string; dueOn: string };
+
 /** Assign an owner and an internal due date: the audit team sees neither. */
-function AssignDrawer({ access, engagementId, request, isOpen, onClose, onSaved, onAuthFailure }: {
+function AssignDrawer({ access, engagementId, request, isOpen, onStale, onClose, onSaved, onAuthFailure }: {
   access: WorkspaceAccess;
   engagementId: string;
   request: AuditRequest;
   isOpen: boolean;
+  /** A refusal can mean that the request changed: reads it again beneath the drawer, and settles either way. */
+  onStale: () => Promise<unknown>;
   onClose: () => void;
   onSaved: (detail: AuditRequestDetail) => void;
   onAuthFailure: (error?: ApiError) => void;
@@ -306,17 +331,52 @@ function AssignDrawer({ access, engagementId, request, isOpen, onClose, onSaved,
   const choosesOwner = reachesSection(access, "assignableMembers");
   const [owner, setOwner] = useState(request.owner?.id ?? "");
   const [dueOn, setDueOn] = useState(request.internalDueOn ?? "");
+  /** The assignment a save was refused over; the notice takes this message's place once the newer one is read. */
+  const [refusedOver, setRefusedOver] = useState<string>();
   const write = useWrite(onAuthFailure);
+  const revision = `${request.owner?.id ?? ""}/${request.internalDueOn ?? ""}`;
+  const newer = useNewerRecord<AssignmentValues>({
+    record: { revision },
+    valuesOf: () => ({ owner: request.owner?.id ?? "", dueOn: request.internalDueOn ?? "" }),
+    draft: { owner, dueOn },
+    fields: [
+      {
+        key: "owner", label: auditT("owner"),
+        show: (shown) => (!shown.owner ? auditT("nobodyYet")
+          : request.owner?.id === shown.owner ? <Person person={request.owner} inline /> : null),
+      },
+      {
+        key: "dueOn", label: auditT("internalDueDate"),
+        show: (shown) => (shown.dueOn ? <DateText value={shown.dueOn} /> : auditT("notSet")),
+      },
+    ],
+    apply: (merged) => {
+      setOwner(merged.owner);
+      setDueOn(merged.dueOn);
+    },
+    isBusy: write.busy,
+    hasError: write.error !== "",
+    resend: () => void submit(),
+  });
 
   async function submit() {
+    setRefusedOver(undefined);
+    newer.onSave();
     const saved = await write.run(
-      (signal) => assignRequest(access, engagementId, request.id, {
+      (signal) => assignRequest(access, engagementId, request, {
         ownerMemberId: owner || null,
         internalDueOn: dueOn || null,
-      }, signal),
+      }, signal).catch(async (failure: unknown) => {
+        if (!(failure instanceof EngagementApiError && failure.code === "revision_changed")) throw failure;
+        setRefusedOver(revision);
+        await onStale();
+        return "refused" as const;
+      }),
       auditT("theOwnerCouldNotBeSavedTryAgain"),
     );
+    if (saved === "refused") return;
     if (saved) onSaved(saved);
+    else void onStale();
   }
 
   return (
@@ -329,8 +389,9 @@ function AssignDrawer({ access, engagementId, request, isOpen, onClose, onSaved,
       submitLabel={auditT("save")}
       isSubmitting={write.busy}
       isDirty={owner !== (request.owner?.id ?? "") || dueOn !== (request.internalDueOn ?? "")}
-      error={write.error || undefined}
+      error={write.error || (refusedOver === revision ? auditT("shell-home:savedChanges.decideAgain") : undefined)}
     >
+      {newer.changes.length > 0 && <SavedChangesNotice changes={newer.changes} />}
       <Text as="p" color="secondary">{auditT(choosesOwner ? "theOwnerPreparesTheAnswerTheAuditTeamSees" : "theAuditTeamDoesNotSeeThisDate")}</Text>
       {choosesOwner && <PersonPicker access={access} role="operator" capability="program_management" reach="workspace" label={auditT("owner")} value={owner} isOptional
         labelTooltip={auditT("onlyProgramManagersOwnRequests")}
@@ -371,10 +432,12 @@ function AnswerDrawer({ access, engagementId, request, isOpen, onClose, onSaved,
       label: `${doc.title} (v${doc.currentVersion.version} · ${doc.currentVersion.fileName})`,
     })), [documents.data]);
   const missing = note.trim() ? undefined : auditT("writeWhatTheAnswerIs");
+  const noteTooLong = tooLongText(note, TEXT_MAX);
+  const referenceTooLong = tooLongText(reference, REFERENCE_MAX);
 
   async function submit() {
     setSubmitted(true);
-    if (missing) return;
+    if (missing || noteTooLong || referenceTooLong) return;
     const [documentId, version] = attachment ? attachment.split(":") : [];
     const saved = await write.run(
       (signal) => prepareAnswer(access, engagementId, request.id, {
@@ -400,10 +463,10 @@ function AnswerDrawer({ access, engagementId, request, isOpen, onClose, onSaved,
       error={write.error || undefined}
     >
       <Text as="p" color="secondary">{auditT("theAuditTeamSeesTheAnswerOnlyOnceSent")}</Text>
-      <TextArea label={auditT("answer")} value={note} isRequired isDisabled={write.busy}
-        status={submitted && missing ? { type: "error", message: missing } : undefined} onChange={setNote} />
+      <TextArea label={auditT("answer")} value={note} isRequired isDisabled={write.busy} maxLength={TEXT_MAX}
+        status={errorStatus((submitted && missing) || noteTooLong)} onChange={setNote} />
       <TextInput label={auditT("linkOrReference")} value={reference} isOptional isDisabled={write.busy}
-        labelTooltip={auditT("whereTheAuditTeamFindsItSuchAsAn")}
+        labelTooltip={auditT("whereTheAuditTeamFindsItSuchAsAn")} status={errorStatus(referenceTooLong)}
         onChange={setReference} />
       {readsDocuments && <Selector label={auditT("evidenceDocument")} placeholder={auditT("noDocument")} options={options} value={attachment}
         onChange={(value) => setAttachment(value ?? null)} hasClear isOptional isDisabled={write.busy || documents.isPending}
@@ -428,10 +491,11 @@ function ReturnDrawer({ access, engagementId, request, answer, isOpen, onClose, 
   const [submitted, setSubmitted] = useState(false);
   const write = useWrite(onAuthFailure);
   const missing = reason.trim() ? undefined : auditT("sayWhatIsMissing");
+  const tooLong = tooLongText(reason, TEXT_MAX);
 
   async function submit() {
     setSubmitted(true);
-    if (missing) return;
+    if (missing || tooLong) return;
     const saved = await write.run(
       (signal) => decideAnswer(access, engagementId, request.id, answer.id, { decision: "returned", reason: reason.trim() }, signal),
       auditT("theAnswerCouldNotBeReturnedTryAgain"),
@@ -451,8 +515,8 @@ function ReturnDrawer({ access, engagementId, request, answer, isOpen, onClose, 
       isDirty={reason !== ""}
       error={write.error || undefined}
     >
-      <TextArea label={auditT("whatIsMissing")} value={reason} isRequired isDisabled={write.busy}
-        status={submitted && missing ? { type: "error", message: missing } : undefined} onChange={setReason} />
+      <TextArea label={auditT("whatIsMissing")} value={reason} isRequired isDisabled={write.busy} maxLength={TEXT_MAX}
+        status={errorStatus((submitted && missing) || tooLong)} onChange={setReason} />
     </FormDrawer>
   );
 }
@@ -505,6 +569,7 @@ function Thread({ title, messageLabel, thread, detail, canPost, onPost, busy, bo
 }) {
   const { t: auditT } = useTranslation("audit-engagements");
   const messages = detail.messages.filter((message) => message.thread === thread);
+  const tooLong = tooLongText(body, TEXT_MAX);
   return (
     <PeekBlock title={title}>
       <ContentStack>
@@ -523,9 +588,9 @@ function Thread({ title, messageLabel, thread, detail, canPost, onPost, busy, bo
         {canPost && (
           <TightStack>
             <TextArea label={messageLabel} value={body}
-              isDisabled={busy} onChange={onBodyChange} maxLength={TEXT_MAX} />
+              isDisabled={busy} onChange={onBodyChange} maxLength={TEXT_MAX} status={errorStatus(tooLong)} />
             <InlineRow>
-              <Button label={auditT("post")} variant="secondary" isDisabled={busy || !body.trim()}
+              <Button label={auditT("post")} variant="secondary" isDisabled={busy || !body.trim() || tooLong !== undefined}
                 onClick={() => void onPost(thread, body.trim()).then((posted) => { if (posted) onBodyChange(""); })} />
             </InlineRow>
           </TightStack>
@@ -590,7 +655,7 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
     return true;
   }
 
-  const unsaved = useUnsavedText(Boolean(message.trim() || note.trim()), requestLabel(current));
+  const unsaved = useUnsavedText(Boolean(message.trim() || note.trim()), requestLabel(current), { isSaving: write.busy });
   const waiting = isWaitingOnOrganization(current);
   const canAnswer = operator && !locked && (current.state === "open" || current.state === "returned");
   const canDecide = !operator && !locked && current.state === "submitted" && lastSent !== undefined;
@@ -601,6 +666,11 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
   const hasActions = (operator && !locked && waiting) || canAnswer || canSend || canWithdraw || canDecide;
   const ownPending = pending !== undefined && pending.preparedBy.id === access.memberId;
   const sendsAlone = ownPending && onlyOperator && !shown?.anotherSender;
+  const onlyOperatorRef = useRef<HTMLInputElement>(null);
+  const { showMissing, missingStatus } = useMissingInput(
+    ownPending && !sendsAlone && !shown?.anotherSender ? ["onlyOperator", auditT("confirmNobodyElseCanSendIt")] : null,
+    pending?.id,
+  );
 
   return (
     <>
@@ -620,8 +690,12 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
                   onClick={() => void act((signal) => discardAnswer(access, engagement.id, request.id, pending.id, signal),
                     auditT("answerDiscarded"), auditT("theAnswerCouldNotBeDiscardedTryAgain"))} />
                 <Button label={auditT("sendToAuditTeam")} variant="primary" isLoading={write.busy}
-                  isDisabled={ownPending && !sendsAlone}
-                  onClick={() => void act((signal) => sendAnswer(access, engagement.id, request.id, pending.id, sendsAlone, signal),
+                  // With another sender, the line under the answer says who sends it; no field can change that.
+                  isDisabled={ownPending && (!shown || Boolean(shown.anotherSender))}
+                  onClick={showMissing ? () => {
+                    showMissing();
+                    onlyOperatorRef.current?.focus();
+                  } : () => void act((signal) => sendAnswer(access, engagement.id, request.id, pending.id, sendsAlone, signal),
                     auditT("answerSentToTheAuditTeam"), auditT("theAnswerCouldNotBeSentTryAgain"))} />
               </>
             )}
@@ -649,7 +723,7 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
                 ? <NeededBy date={current.auditorDueOn} state={current.dueState} hasLabel={false} /> : undefined },
               ...(operator ? [
                 { label: auditT("owner"), value: current.owner
-                  ? <Person person={current.owner} inline /> : isActive(current) ? auditT("nobodyYet") : undefined },
+                  ? <Person person={current.owner} inline /> : isActive(current) ? auditT("noOwner") : undefined },
                 { label: auditT("internalDue"), value: current.internalDueOn
                   ? <DueText date={current.internalDueOn} state={current.internalDueState} /> : undefined },
               ] : []),
@@ -665,6 +739,7 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
             <WrittenText>{current.detail}</WrittenText>
           </PeekBlock>
         )}
+        {unsaved.dialog}
         {write.error && <Banner status="error" title={write.error} />}
         {detail.isError && <PageFailure kind="load" title={auditT("theRequestCouldNotBeLoaded")} onRetry={() => void detail.refetch()} />}
         {!shown && !detail.isError && <RegionSkeleton label={auditT("loadingRequest")} rows={3} />}
@@ -680,7 +755,8 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
                 {operator && !locked && ownPending && (shown.anotherSender ? (
                   <Text as="p" color="secondary">{auditT("anotherPersonSendsYourAnswer")}</Text>
                 ) : (
-                  <CheckboxInput label={auditT("nobodyElseCanSendIt")} value={onlyOperator} onChange={setOnlyOperator}
+                  <CheckboxInput ref={onlyOperatorRef} label={auditT("nobodyElseCanSendIt")} value={onlyOperator} onChange={setOnlyOperator}
+                    status={missingStatus("onlyOperator")}
                     description={auditT("sendTheAnswerYouPreparedYourselfTheAuditTeam")} />
                 ))}
               </PeekBlock>
@@ -695,7 +771,6 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
           </>
         )}
       </InfoDrawer>
-      {unsaved.dialog}
       <ConfirmDialog
         isOpen={drawer === "withdraw"}
         title={auditT("withdrawValue", { value: current.title })}
@@ -710,6 +785,7 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
       />
       {drawer === "assign" && (
         <AssignDrawer access={access} engagementId={engagement.id} request={current} isOpen onClose={() => setDrawer(null)}
+          onStale={() => detail.refetch()}
           onAuthFailure={onAuthFailure} onSaved={(next) => saved(next, auditT("requestAssigned"))} />
       )}
       {drawer === "answer" && (
@@ -743,7 +819,6 @@ export default function EngagementRequests({ access, engagement, controls, locke
     queryKey: listKey,
     queryFn: ({ signal }) => listRequests(engagement.id, withRequestTimeout(signal)),
   });
-  const [filter, setFilter] = useState<Filter>("open");
   const [drawer, setDrawer] = useState<"new" | "import" | "starter" | null>(null);
   const { search, onNavigateSearch } = useWorkspaceRoute();
   const openId = new URLSearchParams(search).get("request");
@@ -754,11 +829,17 @@ export default function EngagementRequests({ access, engagement, controls, locke
     else params.delete("request");
     onNavigateSearch(`?${params.toString()}`, { replace: id === null, settled: true });
   };
+  const [chosenFilter, setFilter] = useState<Filter>();
+  const [linkedId] = useState(openId);
   const operator = access.role === "operator";
   const requests = list.data?.requests ?? [];
   const counts = { open: 0, answered: 0, closed: 0, all: requests.length };
   const narrow = useIsNarrow();
   for (const request of requests) counts[filterOf(request)] += 1;
+  // Until the reader chooses, the list shows the group of the request a link opened, else the first group with work in it.
+  const linked = requests.find((request) => request.id === linkedId);
+  const firstGroups = operator ? ["open", "answered", "closed"] as const : ["answered", "open", "closed"] as const;
+  const filter = chosenFilter ?? (linked ? filterOf(linked) : firstGroups.find((group) => counts[group] > 0) ?? "open");
   const filterOptions: { value: Filter; label: string }[] = [
     { value: "open", label: auditT("filterCount", { label: operator ? auditT("open") : auditT("waiting"), value: inlineCount(counts.open) }) },
     { value: "answered", label: auditT("filterCount", { label: operator ? auditT("withAuditor") : auditT("toReview"), value: inlineCount(counts.answered) }) },
@@ -845,7 +926,8 @@ export default function EngagementRequests({ access, engagement, controls, locke
                         ? (request.owner ? <Person person={request.owner} inline size="supporting" /> : auditT("noOwner"))
                         : undefined,
                       request.controlTitle ?? undefined,
-                      request.sampleLabel ?? undefined,
+                      // A request made from a sample ends its title with the sample, so the row repeats it only after a new title.
+                      request.sampleLabel && !request.title.endsWith(request.sampleLabel) ? request.sampleLabel : undefined,
                       request.messageCount > 0 ? translate("counts.message", { count: request.messageCount, value: formatCount(request.messageCount) }) : undefined,
                     ]} />
                   )}
@@ -859,7 +941,7 @@ export default function EngagementRequests({ access, engagement, controls, locke
         </ContentStack>
       ))}
       {open && (
-        <RequestPanel access={access} engagement={engagement} request={open} locked={locked}
+        <RequestPanel key={open.id} access={access} engagement={engagement} request={open} locked={locked}
           onClose={() => setOpenId(null)} onChanged={refresh} onAuthFailure={onAuthFailure} />
       )}
       {drawer === "new" && (
@@ -867,7 +949,7 @@ export default function EngagementRequests({ access, engagement, controls, locke
           onClose={() => setDrawer(null)} onAuthFailure={onAuthFailure}
           onCreated={(detail) => {
             setDrawer(null);
-            toast.done(auditT("requestRecorded"));
+            toast.done(operator ? auditT("requestRecorded") : auditT("requestSent"));
             refresh();
             setFilter("open");
             setOpenId(detail.request.id);

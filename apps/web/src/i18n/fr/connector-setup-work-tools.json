@@ -40,7 +40,7 @@
   "jira": {
     "cloudId": "Cloud ID : ouvrez cette adresse avec le nom de votre site et copiez cloudId.",
     "openTokens": "Utilisez un compte Atlassian dédié avec Browse spaces dans chaque espace concerné et l’accès aux tickets protégés. Pour Jira Service Management (JSM), il doit aussi pouvoir voir les demandes des clients.",
-    "create": "Sélectionnez Create API token with scopes. Nommez le jeton, définissez une expiration (1 à 365 jours) et choisissez Jira. Sélectionnez read:jira-work et read:jira-user. Ajoutez read:servicedesk-request uniquement pour JSM. Choisissez Create, puis Copy to clipboard.",
+    "create": "Sélectionnez Create API token with scopes. Nommez le jeton, définissez une expiration (1 à 365 jours) et choisissez Jira. Sélectionnez read:jira-work. Ajoutez read:servicedesk-request uniquement pour JSM. Choisissez Create, puis Copy to clipboard.",
     "plan": "Les vérifications JSM utilisent les enregistrements d’approbation. La gestion des changements nécessite Premium ou Enterprise. Les espaces Free et Standard existants conservent leurs types de demande. Des approbations manquantes peuvent donner des preuves insuffisantes. Les autres projets utilisent les statuts du workflow, quelle que soit l’offre.",
     "connect": "Choisissez « Connecter Jira Cloud » et saisissez l’« ID du cloud ». Saisissez le jeton d’API à autorisations limitées et l’e-mail de son compte, ou utilisez un jeton d’accès OAuth 2.0 et laissez l’e-mail vide. L’adresse du site est facultative. Choisissez « Enregistrer et connecter », puis définissez les projets et les statuts dans les paramètres de chaque test Jira."
   },
@@ -104,8 +104,8 @@
   },
   "kubernetes": {
     "role": "Demandez à un administrateur du cluster de créer un ServiceAccount dédié dans un namespace que vous gérez.",
-    "create": "Utilisez un ClusterRoleBinding pour accorder la ClusterRole intégrée view dans tous les namespaces. Le connecteur liste les namespaces, les pods et les NetworkPolicies.",
-    "permissions": "Pour les liaisons cluster-admin, liez une ClusterRole supplémentaire n’accordant que list sur clusterrolebindings dans rbac.authorization.k8s.io. Aucun accès aux Secrets n’est nécessaire.",
+    "create": "Créez une ClusterRole n’accordant que list sur les namespaces, les pods, les NetworkPolicies et les ClusterRoleBindings.",
+    "permissions": "Accordez-la dans tous les namespaces avec un ClusterRoleBinding. Le connecteur ne lit rien d’autre : aucun accès aux Secrets, aux ConfigMaps ou aux journaux n’est nécessaire.",
     "slug": "À partir de l’entrée cluster de confiance du kubeconfig, prenez l’adresse HTTPS du serveur et le certificat CA PEM. Décodez certificate-authority-data depuis base64 s’il est intégré.",
     "connect": "Exécutez kubectl -n NAMESPACE create token NAME pour le compte. Choisissez « Connecter Kubernetes » et saisissez le serveur, la CA et le jeton. Remplacez le jeton avant son expiration."
   },

@@ -636,6 +636,7 @@ export default function ChangeRecordPage({
         isOpen={activeAction === "submit"}
         access={access}
         record={record}
+        onStale={invalidateListAndRecord}
         onClose={() => setActiveAction(null)}
         onSaved={handleSaved}
         onAccessChange={onAccessChange}

@@ -260,6 +260,36 @@ pub struct PartlyAccepted {
     accepted: Vec<FailingResource>,
 }
 
+/// The first complete passing run after a failed one, which ends what an exception covers.
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LaterPass {
+    check_id: String,
+    checked_at: DateTime<Utc>,
+}
+
+/// For an operator or approver: the run that proved the failed connector run `check_id` fixed. An
+/// exception decided on `check_id` covers no failure after it
+/// (`connector_check_covering_exception`).
+pub(crate) async fn later_pass(
+    connection: &mut PgConnection,
+    member: &Member,
+    check_id: &str,
+) -> Result<Option<LaterPass>, AppError> {
+    if !(member.is_operator() || member.has_approval()) {
+        return Ok(None);
+    }
+    sqlx::query_as(
+        "SELECT proof.id AS check_id, proof.checked_at FROM checks proof
+         WHERE (proof.workspace_id, proof.id) = ($1, connector_check_fixed_by($1, $2))",
+    )
+    .bind(&member.workspace_id)
+    .bind(check_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(database_error)
+}
+
 /// The resources the connector run `check_id` failed on, as its record names them.
 pub(crate) async fn failing_resources(
     connection: &mut PgConnection,

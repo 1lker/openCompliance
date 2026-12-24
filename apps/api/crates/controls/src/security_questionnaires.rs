@@ -31,7 +31,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     ai_drafting::DraftingSource,
-    control_register::{PAGE_SIZE, policies::CONTENT_MAX, policies::roster::csv_safe_cell},
+    control_register::{PAGE_SIZE, policies::CONTENT_MAX},
     errors,
     evidence_documents::validate_file_name,
     evidence_store::cleanup_unreferenced_blobs,
@@ -40,6 +40,10 @@ use crate::{
     pdf_process::Unstampable,
     people::{self, NamesPeople, PersonRef, person_sql},
     valid_id, validation,
+};
+use open_compliance_core::{
+    attachment::CSV_BOM,
+    csv_export::{LF, write_row},
 };
 
 mod active;
@@ -1409,36 +1413,31 @@ fn opens_with(answer: &str, choice: &str) -> bool {
 
 fn render_csv(questions: &[SecurityQuestion]) -> Result<Vec<u8>, AppError> {
     let fail = |_| AppError::internal(ErrorCode::AccessUnavailable);
-    let mut writer = csv::Writer::from_writer(
-        open_compliance_core::attachment::CSV_BOM
-            .as_bytes()
-            .to_vec(),
-    );
-    writer
-        .write_record(["Section", "Question", "Answer"])
-        .map_err(fail)?;
+    let mut out = CSV_BOM.as_bytes().to_vec();
+    write_row(&mut out, ["Section", "Question", "Answer"], LF).map_err(fail)?;
     for question in questions {
         let answer = match (question.state, question.answer.as_deref()) {
             (SecurityQuestionState::Approved, Some(answer)) => match question.choice.as_deref() {
                 // The choice for the customer's dropdown is part of the answer.
                 Some(choice) if !opens_with(answer, choice) => {
-                    csv_safe_cell(&format!("{choice}\n{answer}"))
+                    format!("{choice}\n{answer}")
                 }
-                _ => csv_safe_cell(answer),
+                _ => answer.to_owned(),
             },
             _ => String::new(),
         };
-        writer
-            .write_record([
-                csv_safe_cell(question.section.as_deref().unwrap_or_default()),
-                csv_safe_cell(&question.question),
-                answer,
-            ])
-            .map_err(fail)?;
+        write_row(
+            &mut out,
+            [
+                question.section.as_deref().unwrap_or_default(),
+                &question.question,
+                &answer,
+            ],
+            LF,
+        )
+        .map_err(fail)?;
     }
-    writer
-        .into_inner()
-        .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))
+    Ok(out)
 }
 
 #[cfg(test)]

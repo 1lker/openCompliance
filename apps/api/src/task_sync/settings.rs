@@ -15,9 +15,11 @@ use axum::{
     extract::{Path, State, rejection::JsonRejection},
     http::HeaderMap,
 };
+use chrono::{DateTime, Utc};
 use open_compliance_core::{
     people::{PersonRef, person_sql},
     server_secret::{self, EncryptionSecret, Purpose},
+    validation::stated,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, types::Json as Stored};
@@ -121,6 +123,9 @@ pub struct TrackerView {
     links: Vec<LinkView>,
     /// False when the server could not open the saved secrets (another encryption secret).
     readable: bool,
+    /// When it was last saved in the app; absent when the server's file sets it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    updated_at: Option<DateTime<Utc>>,
 }
 
 /// Slack commands as saved, without the signing secret.
@@ -131,6 +136,8 @@ pub struct SlackView {
     team: String,
     users: Vec<UserView>,
     readable: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    updated_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -174,6 +181,11 @@ pub struct SaveRequest {
     #[serde(default)]
     #[schema(max_items = 500)]
     links: Vec<LinkInput>,
+    /// The provider's `updatedAt` as it was read, null when it was not set up. If someone saved it since, nothing is
+    /// saved and the answer is `revision_changed`.
+    #[serde(default, deserialize_with = "stated")]
+    #[schema(value_type = Option<DateTime<Utc>>, required = false)]
+    expected_updated_at: Option<Option<DateTime<Utc>>>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -187,9 +199,10 @@ struct Row {
     team: Option<String>,
     users: Stored<HashMap<String, String>>,
     links: Stored<Vec<Link>>,
+    updated_at: DateTime<Utc>,
 }
 
-const COLUMNS: &str = "workspace_id, provider, sealed_token, sealed_secret, open_state, done_state, team, users, links";
+const COLUMNS: &str = "workspace_id, provider, sealed_token, sealed_secret, open_state, done_state, team, users, links, updated_at";
 
 fn encryption_secret() -> Option<EncryptionSecret> {
     server_secret::configure().ok().flatten()
@@ -431,6 +444,7 @@ async fn view(
                 users: user_views(db, &workspace, &t.users).await?,
                 links: link_views(db, &workspace, provider, &t.links).await?,
                 readable: true,
+                updated_at: None,
             });
             if provider == "linear" {
                 settings.linear = tracker;
@@ -443,6 +457,7 @@ async fn view(
                 team: s.team.clone(),
                 users: user_views(db, &workspace, &s.users).await?,
                 readable: true,
+                updated_at: None,
             });
         }
         return Ok(settings);
@@ -454,6 +469,7 @@ async fn view(
                 team: row.team.unwrap_or_default(),
                 users: user_views(db, &workspace, &row.users.0).await?,
                 readable,
+                updated_at: Some(row.updated_at),
             });
             continue;
         }
@@ -463,6 +479,7 @@ async fn view(
             done_state: row.done_state,
             users: user_views(db, &workspace, &row.users.0).await?,
             readable,
+            updated_at: Some(row.updated_at),
         });
         if row.provider == "linear" {
             settings.linear = tracker;
@@ -540,7 +557,7 @@ pub(crate) async fn read(
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Administrator access or request origin was refused", body = ApiError),
         (status = 404, description = "No such provider, or unavailable on this server", body = ApiError),
-        (status = 409, description = "The server's file sets task sync, the server has no encryption secret, or this server cannot change it", body = ApiError)
+        (status = 409, description = "The server's file sets task sync, the server has no encryption secret, this server cannot change it, or somebody saved it since expectedUpdatedAt (revision_changed)", body = ApiError)
     )
 )]
 pub(crate) async fn save(
@@ -596,9 +613,10 @@ pub(crate) async fn save(
         Vec<u8>,
         sqlx::types::Json<HashMap<String, String>>,
         sqlx::types::Json<Vec<Link>>,
+        DateTime<Utc>,
     );
     let current: Option<Saved> = sqlx::query_as(
-        "SELECT sealed_token, sealed_secret, users, links FROM task_sync_settings
+        "SELECT sealed_token, sealed_secret, users, links, updated_at FROM task_sync_settings
           WHERE workspace_id = $1 AND provider = $2 FOR UPDATE",
     )
     .bind(&workspace)
@@ -606,10 +624,17 @@ pub(crate) async fn save(
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    let (kept_token, kept_secret, saved_users, saved_links) = current
-        .map_or((None, None, HashMap::new(), Vec::new()), |(t, s, u, l)| {
-            (t, Some(s), u.0, l.0)
-        });
+    let updated_at = current.as_ref().map(|(.., updated_at)| *updated_at);
+    if input
+        .expected_updated_at
+        .is_some_and(|read| read != updated_at)
+    {
+        return Err(errors::conflict(ErrorCode::RevisionChanged));
+    }
+    let (kept_token, kept_secret, saved_users, saved_links) = current.map_or(
+        (None, None, HashMap::new(), Vec::new()),
+        |(t, s, u, l, _)| (t, Some(s), u.0, l.0),
+    );
     // A saved secret the current encryption secret no longer opens cannot be kept: it has to be
     // entered again, or the save would succeed and the integration would stay off.
     let opens = |field: &str, sealed: &Vec<u8>| {

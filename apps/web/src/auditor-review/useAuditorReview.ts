@@ -5,6 +5,7 @@ import { loadSession, type Check, type WorkspaceAccess } from "../api";
 import { myWorkKeys } from "../my-work/queries";
 import { sessionScopeKey } from "../shared/access";
 import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { describeWriteError, sameSession } from "./selectors";
 import {
@@ -392,8 +393,9 @@ export function useAuditorReview({
         return "failed";
       }
       if (isAuthError(error)) {
-        queryClient.removeQueries({ queryKey: reviewKeyRef.current, exact: true });
         const redirected = await revalidateSession(error);
+        // A refused save whose text is still on the page keeps the review under it.
+        stopUnlessDeferred(() => queryClient.removeQueries({ queryKey: reviewKeyRef.current, exact: true }));
         if (redirected || controller.signal.aborted) return "failed";
       }
       setFeedback(describeWriteError(error, failureFallback));

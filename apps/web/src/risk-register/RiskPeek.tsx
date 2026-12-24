@@ -177,7 +177,7 @@ export default function RiskPeek({
             </PeekBlock>
           )}
           {risk.treatment && (
-            <PeekBlock title={t("risks.treatmentPlan")}>
+            <PeekBlock title={t("risks.treatmentRationale")}>
               <WrittenText as="p">{risk.treatment.rationale}</WrittenText>
             </PeekBlock>
           )}

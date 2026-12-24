@@ -13,6 +13,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import type { WorkspaceAccess } from "../api";
+import { isNotFoundError } from "../shared/apiError";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import {
@@ -45,7 +46,7 @@ import { auditDateFact } from "./rowFacts";
 import { AuditStatusText } from "./StatusBadges";
 import { listInternalAudits } from "./transport";
 import type { InternalAudit, InternalAuditStatus } from "./types";
-import { Pager, EmptyState as OcEmptyState } from "../ui/states";
+import { Pager, EmptyState as OcEmptyState, PeekNotFound } from "../ui/states";
 
 const STATUS_OPTIONS = (Object.keys(AUDIT_STATUS_LABELS) as InternalAuditStatus[]).map((value) => ({
   value,
@@ -119,11 +120,12 @@ function AuditPeek({
     >
       {detailQuery.isLoading && !detail ? (
         <PeekSkeleton label={t("loadingInternalAudit")} />
+      ) : isNotFoundError(detailQuery.error) && !detail ? (
+        <PeekNotFound title={t("internalAuditNotFound")} />
       ) : detailQuery.isError && !detail ? (
         <PageFailure
           kind="load"
           title={t("couldNotLoadInternalAudit")}
-          description={t("itMayNotExistOrMayNotBe")}
           onRetry={() => void detailQuery.refetch()}
         />
       ) : detail && audit ? (

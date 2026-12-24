@@ -193,6 +193,13 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
   const canInlineOwner = Boolean(mayAssign && open);
   // The server opens no task on a repository out of scope: no run could prove its fix.
   const outOfScope = Boolean(check.outOfScope);
+  // How the open task closes. No later run reads a check that is out of scope or whose source is gone.
+  const closure = !task || !open ? undefined
+    : retrospective ? "connectors.closesWithAVerifiedFixDocumentA"
+      : byFix ? "security-operations:remediation.documentClosure"
+        : task.connectorDisconnected ? "security-operations:remediation.decisionClosure"
+          : outOfScope ? undefined
+            : "security-operations:remediation.passingClosure";
   const showAssign = Boolean(mayAssign && !outOfScope && tasks !== undefined && (task === null || failedAgain));
   const openRetrospectiveActions = [
     ...(canRecordFix ? [{ id: "record-fix", label: t("connectors.recordFix"), onClick: () => setFixDrawerOpen(true) }] : []),
@@ -287,11 +294,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
           <MetadataListItem label={t("connectors.status")}>
             <TightStack>
               <RemediationStatusText status={task.status} closedByDecision={task.closedBy === "decision"} />
-              {open && retrospective && (
-                <Text type="supporting" color="secondary">
-                  {t("connectors.closesWithAVerifiedFixDocumentA")}
-                </Text>
-              )}
+              {closure && <Text type="supporting" color="secondary">{t(closure)}</Text>}
             </TightStack>
           </MetadataListItem>
           {!fixFacts && (

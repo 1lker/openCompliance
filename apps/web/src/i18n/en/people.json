@@ -485,7 +485,8 @@
     "couldNotLoadTheOrganisationChart": "Could not load the organization chart.",
     "firstPage": "First page",
     "noPeopleOnThisPage": "No people on this page.",
-    "emptyDirectory": "No active people yet. Sync an HR system or add people to the directory.",
+    "emptyDirectory": "No active people yet",
+    "emptyDirectoryHint": "Sync an HR system or add people to the directory.",
     "clearSearch": "Clear search",
     "noPeopleMatchYourSearch": "No people match your search.",
     "reports_one": "{{value}} direct report",
@@ -868,7 +869,7 @@
     "trainingRecords": "Training records",
     "importTrainingFile": "Import training file",
     "noTrainingFileImportedYet": "No training file imported yet.",
-    "setup": "No direct pre-employment screening connector exists until a vendor confirms a read-only credential. Connect one or more HR connectors for the people roster, upload a structured screening CSV export or HRIS screening fields, and upload a training completion CSV export or connect KnowBe4."
+    "setup": "Connect an HR system to read who works here. Import background screening results as a file, and import training completions or read them from KnowBe4."
   },
   "imports": {
     "fileLimit": "{{value}} MiB",
@@ -976,7 +977,7 @@
     "pciSuggestion": "You store, process or transmit payment card data.",
     "hipaaSuggestion": "You handle health information in the US.",
     "cyberEssentialsSuggestion": "UK public sector buyers ask for Cyber Essentials.",
-    "nis2Suggestion": "Companies of more than 50 people in covered EU sectors fall under NIS2.",
+    "nis2Suggestion": "Companies of 50 or more people in covered EU sectors fall under NIS2.",
     "upTo10": "1–10",
     "upTo50": "11–50",
     "upTo200": "51–200",
@@ -1199,6 +1200,7 @@
     "clearSearch": "Clear search",
     "noMatch": "No account matches the search.",
     "whereFrom": "Where people come from",
+    "chooseAnother": "Choose a different source to change it.",
     "useThis": "Use this source",
     "noHrSystem": "No HR system is connected",
     "permission": "Uses the read permission {{permission}}, which the connection already has.",

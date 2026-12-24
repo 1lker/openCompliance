@@ -37,7 +37,7 @@ import { STARTER_STEPS, type StarterOpenTarget, type StarterStep } from "./start
 import { StarterReview } from "./StarterReview";
 import { useLeaveOnceClosed } from "./useLeaveOnceClosed";
 import {
-  adopt, applyMappingUpdate, importControlList, libraryPackKey, offeredEntries,
+  adopt, applyMappingUpdate, coveredByOwnControl, importControlList, initiallySelected, libraryPackKey, offeredEntries,
   type ControlListFormat, type ControlListProblem, type MappingUpdate, type OfferedEntry, type StarterLibrary,
 } from "./transport";
 import { CONTROL_OWNER } from "../shared/ownerEligibility";
@@ -214,7 +214,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
     const hasInitialEntry = Boolean(entryId && initialOffered.some((entry) => entry.id === entryId));
     const initialSelected = hasInitialEntry
       ? [entryId!]
-      : scopedOffered.filter((entry) => entry.status !== "not_adopted").map((entry) => entry.id);
+      : initiallySelected(library, scopedOffered, chosen);
     if (hasInitialEntry && entryId) {
       requestId.current = createRequestId();
       setEntryIds([entryId]);
@@ -239,7 +239,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   }, [library, packs, entryId]);
   const selectedIds = entryIds !== undefined
     ? entryIds.filter((id) => offered.some((entry) => entry.id === id))
-    : offered.filter((entry) => entry.status !== "not_adopted").map((entry) => entry.id);
+    : library ? initiallySelected(library, offered, packs) : [];
   const chosenPacks = library?.packs.filter((pack) => packs.includes(libraryPackKey(pack))) ?? [];
   const hasUnchosenFrameworks = library !== undefined && library.packs.some((pack) => !packs.includes(libraryPackKey(pack)));
   const toActivate = chosenPacks.filter((pack) => !pack.active);
@@ -599,7 +599,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
               <CheckboxList label={t("starterControls")} isLabelHidden value={selectedIds} isDisabled={busy}
                 onChange={(value) => { setEntryIds(value); changed(); }}>
                 {offered.map((entry) => (
-                  <CheckboxListItem key={entry.id} value={entry.id} label={entry.title}
+                  <CheckboxListItem key={entry.id} value={entry.id} align="first-line" label={<Text>{entry.title}</Text>}
                     description={(
                       <TightStack>
                         <Text color="secondary">{entry.objective}</Text>
@@ -608,6 +608,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
                             intervalText[entry.reviewInterval],
                             evidenceTypeLabel(entry.evidence.evidenceCadence),
                             entry.status === "not_adopted" ? t("notAdoptedBefore") : undefined,
+                            library && coveredByOwnControl(library, entry, packs) ? t("coveredByOwnControl") : undefined,
                           ]}
                         />
                         <CodeGroups groups={codesFor(entry)} />

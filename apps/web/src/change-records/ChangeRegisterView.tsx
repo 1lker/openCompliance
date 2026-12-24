@@ -13,7 +13,7 @@ import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
@@ -116,18 +116,9 @@ export default function ChangeRegisterView({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [activeAction, setActiveAction] = useState<{ kind: ChangeActionKind; record: ChangeRecord } | null>(null);
 
-  // Cursor history for paging backward cleanly across cursor pages within the same filter set.
-  const pageCursorsRef = useRef<{ filterSig: string; cursors: Array<string | null> }>({
-    filterSig: "",
-    cursors: [null],
-  });
-  const sorted = route.sort !== "newest";
   const filterSig = JSON.stringify([route.q, route.from, route.to, route.state, route.type, route.category, route.source, route.sort]);
-  const savedRowScopeKey = JSON.stringify([filterSig, route.after, route.page]);
+  const savedRowScopeKey = JSON.stringify([filterSig, route.page]);
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(savedRowScopeKey);
-  if (pageCursorsRef.current.filterSig !== filterSig) {
-    pageCursorsRef.current = { filterSig, cursors: [null] };
-  }
 
   const list = useChangeRegisterQuery(
     access,
@@ -140,7 +131,6 @@ export default function ChangeRegisterView({
       category: route.category,
       source: route.source,
       sort: route.sort,
-      after: route.after,
       page: route.page,
     },
     onAccessChange,
@@ -168,13 +158,12 @@ export default function ChangeRegisterView({
       buildChangeRegisterSearch({
         ...route,
         q: committed,
-        after: null,
         page: 1,
         peekId: null,
       }),
       { replace: true, settled: true },
     );
-  }, { discardOn: `${route.after}|${route.page}|${route.peekId}` });
+  }, { discardOn: `${route.page}|${route.peekId}` });
 
   function updateFilters(patch: Partial<Omit<ChangeRegisterRoute, "q">>) {
     const q = searchBox.takeCommittedDraft();
@@ -183,7 +172,6 @@ export default function ChangeRegisterView({
         ...route,
         ...patch,
         q,
-        after: null,
         page: 1,
         peekId: null,
       }),
@@ -205,7 +193,6 @@ export default function ChangeRegisterView({
         grouped: route.grouped,
         hidden: route.hidden,
         sort: route.sort,
-        after: null,
         page: 1,
         peekId: null,
       }),
@@ -222,24 +209,10 @@ export default function ChangeRegisterView({
   }
 
   function targetPageRoute(targetPage: number): ChangeRegisterRoute {
-    if (targetPage <= 1) {
-      return { ...route, after: null, page: 1, peekId: null };
-    }
-    if (sorted) {
-      return { ...route, after: null, page: targetPage, peekId: null };
-    }
-    if (targetPage > route.page && list.nextAfter) {
-      return { ...route, after: list.nextAfter, page: route.page + 1, peekId: null };
-    }
-    const previousCursor = pageCursorsRef.current.cursors[targetPage - 1] ?? null;
-    return { ...route, after: previousCursor, page: previousCursor ? targetPage : 1, peekId: null };
+    return { ...route, page: targetPage, peekId: null };
   }
 
   function goToPage(targetPage: number) {
-    if (!sorted && targetPage > route.page && list.nextAfter) {
-      const nextStack = [...pageCursorsRef.current.cursors.slice(0, route.page), list.nextAfter];
-      pageCursorsRef.current = { filterSig, cursors: nextStack };
-    }
     onNavigateSearch(buildChangeRegisterSearch(targetPageRoute(targetPage)), { replace: true, settled: true });
   }
 
@@ -341,7 +314,7 @@ export default function ChangeRegisterView({
     list.items && !filtered && route.page === 1 && list.total === 0 && rows.length === 0,
   );
   const showFilters = filtered || route.sort !== DEFAULT_CHANGE_SORT || route.page > 1 || Boolean(list.items && (list.total > 0 || rows.length > 0));
-  const hasMore = sorted ? list.hasMore : list.nextAfter !== null;
+  const { hasMore } = list;
   // The count is a plain number; "of" appears only when this page holds part of what matches.
   const countText = list.items && !isEmptyRegister
     ? list.total > rows.length
@@ -504,6 +477,7 @@ export default function ChangeRegisterView({
         isOpen={activeAction?.kind === "submit"}
         access={access}
         record={activeAction?.kind === "submit" ? activeAction.record : null}
+        onStale={invalidateListAndRecord}
         onClose={() => setActiveAction(null)}
         onSaved={handleRecordSaved}
         onAccessChange={onAccessChange}

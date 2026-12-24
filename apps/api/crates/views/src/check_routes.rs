@@ -75,24 +75,40 @@ pub fn routes() -> ApiRoutes {
         )
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OverviewQuery {
+    source_counts: Option<bool>,
+}
+
 #[utoipa::path(
     get,
     path = "/api/overview",
     operation_id = "getWorkspaceOverview",
+    params(
+        ("sourceCounts" = Option<bool>, Query, description = "false leaves out repositoryCount and tenantCount, which read every recorded check. Defaults to true."),
+    ),
     responses(
         (status = 200, description = "Totals for the authorized current checks (the latest run of each rule on each target, without a pass that is over 8 days old or whose source is disconnected, and every self-reported check), up to five recent check summaries, and the nearest open audit engagement milestone", body = Overview),
+        (status = 400, description = "sourceCounts is malformed", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 500, description = "Overview could not be read", body = ApiError)
     )
 )]
 pub async fn workspace_overview(
     State(state): State<AppState>,
+    query: Result<Query<OverviewQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Json<Overview>, AppError> {
     let (mut tx, member) = begin_checks_read(&state, &headers).await?;
-    let mut overview = checks::overview(&mut tx, member.as_ref())
-        .await
-        .map_err(errors::database_unavailable)?;
+    let Query(query) = query.map_err(|_| errors::invalid())?;
+    let mut overview = checks::overview(
+        &mut tx,
+        member.as_ref(),
+        query.source_counts.unwrap_or(true),
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
     overview.next_audit_milestone = match member.as_ref() {
         Some(member) => audit_engagement::next_milestone(&mut tx, member)
             .await

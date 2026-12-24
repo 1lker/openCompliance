@@ -42,7 +42,7 @@ import ControlProwlerEvidence from "./ControlProwlerEvidence";
 import { ManualEvidenceCompactContext } from "./ManualEvidenceDetails";
 import { evidenceLabelParts } from "./evidenceType";
 import { invalidateRequestsCoveredByEvidence } from "./invalidateCoveredRequests";
-import { sectionCount, CONTROL_TAB_LABELS, CONTROL_TABS, isControlTab, type ControlTab } from "./links";
+import { sectionCount, CONTROL_TAB_LABELS, controlTabs, isControlTab, type ControlTab } from "./links";
 import { useControlSectionLevel } from "./outline";
 import type { Control, ControlHealth } from "./transport";
 import { useControlProof, type ControlProof } from "./useControlProof";
@@ -531,7 +531,7 @@ export default function ControlDetailSection({
           hasDivider
           aria-label={t("controlSections")}
         >
-          {CONTROL_TABS.map((item) => (
+          {controlTabs(access).map((item) => (
             <Tab
               key={item}
               id={tabId(item)}

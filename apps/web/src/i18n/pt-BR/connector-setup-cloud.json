@@ -86,7 +86,7 @@
     "keyPair": "No seu computador, crie um par de chaves. A última linha mostra a chave pública em uma só linha.",
     "access": "Entre no Snowsight com um usuário que tenha a função ACCOUNTADMIN.",
     "openSnowsight": "Abrir Snowsight",
-    "runSql": "Execute este SQL com o seu warehouse no lugar de COMPUTE_WH e a chave pública exibida no lugar de PUBLIC_KEY. Executá-lo novamente define a nova chave. SECURITY_VIEWER cobre as três visualizações. O Open Compliance também verifica a participação em GOVERNANCE_VIEWER e OBJECT_VIEWER.",
+    "runSql": "Execute este SQL com o seu warehouse no lugar de COMPUTE_WH e a chave pública exibida no lugar de PUBLIC_KEY. Executá-lo novamente define a nova chave. SECURITY_VIEWER cobre as três visualizações.",
     "account": "No Snowsight, abra o seletor de contas e escolha View account details. Copie o identificador da conta, como myorg-myaccount.",
     "connect": "Escolha “Conectar Snowflake”. Informe o identificador da conta, o usuário OPEN_COMPLIANCE_SVC, a função OPEN_COMPLIANCE_READER e o warehouse, escolha open-compliance-snowflake.p8 como chave privada e salve. Depois apague os dois arquivos de chave."
   }

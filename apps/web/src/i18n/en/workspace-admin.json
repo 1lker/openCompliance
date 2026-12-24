@@ -8,6 +8,8 @@
     "save": "Save sites",
     "saved": "Allowed sites saved",
     "failed": "Could not load allowed sites.",
+    "retry": "Retry",
+    "changed": "Someone else changed this list, so nothing was saved. These sites are allowed now. To block them all, clear the list and save again.",
     "saveFailed": "Could not save the sites. Try again.",
     "origins": "Allowed HTTPS origins",
     "hint": "Enter up to 16 origins, one per line, such as https://portal.example.org. Removing a site ends its embedded sessions. Leave blank to block all sites.",
@@ -946,7 +948,7 @@
     "kubernetesPods": "Privileged containers",
     "kubernetesLabels": "Pod Security enforcement labels",
     "kubernetesSecrets": "Secrets encryption at rest",
-    "kubernetesSetup": "Use a dedicated ServiceAccount with view and permission to list ClusterRoleBindings.",
+    "kubernetesSetup": "Use a dedicated ServiceAccount that can only list namespaces, pods, NetworkPolicies and ClusterRoleBindings.",
     "kubernetesRefused": "Check the list permissions for the affected resources.",
     "kubernetesRequired": "Connect a cluster to collect Kubernetes evidence.",
     "kubernetesUnknown": "The API cannot verify storage encryption. No Secrets are read.",
@@ -1046,9 +1048,9 @@
     "serviceUser": "Service user",
     "role": "Role",
     "warehouse": "Warehouse",
-    "snowflakeSetup": "Create a service user with a read-only role that holds the three SNOWFLAKE database roles below and USAGE on one warehouse. Never grant ACCOUNTADMIN, warehouse MODIFY or OPERATE, or SELECT on any table.",
+    "snowflakeSetup": "Create a service user with a read-only role that holds the SNOWFLAKE database role below and USAGE on one warehouse. Never grant ACCOUNTADMIN, warehouse MODIFY or OPERATE, or SELECT on any table.",
     "snowflakeAccess": "What the service user's role must hold, and whether the latest run found each one. It reads only account usage views, never your tables.",
-    "snowflakeRefused": "Both tests record insufficient evidence until the service user's role holds every database role listed under Access.",
+    "snowflakeRefused": "Both tests record insufficient evidence until the service user's role holds the database role listed under Access.",
     "snowflakeRequired": "Snowflake sign-in protection and leaver checks cannot run until an administrator connects a Snowflake account with a read-only key-pair service user.",
     "privateKey": "The private key file could not be read",
     "privateKeyHint": "Nothing was read. Check that the private key file on the server is a readable PEM file, then run again.",
@@ -1456,14 +1458,6 @@
     "snowflakeSecurity": {
       "label": "SNOWFLAKE.SECURITY_VIEWER",
       "purpose": "Read SNOWFLAKE.ACCOUNT_USAGE.USERS, GRANTS_TO_USERS, and LOGIN_HISTORY to verify MFA, disabled state, roles, and last login."
-    },
-    "snowflakeGovernance": {
-      "label": "SNOWFLAKE.GOVERNANCE_VIEWER",
-      "purpose": "Verify Snowflake governance viewer role membership alongside ACCOUNT_USAGE security views without touching customer tables."
-    },
-    "snowflakeObjects": {
-      "label": "SNOWFLAKE.OBJECT_VIEWER",
-      "purpose": "Verify Snowflake object metadata viewer role membership without granting SELECT on customer tables."
     },
     "snowflakeUsage": {
       "label": "USAGE on warehouse",
@@ -2633,6 +2627,7 @@
     "form": {
       "digestMissing": "Enter the SHA-256 backup digest.",
       "digestInvalid": "Enter a 64-character SHA-256 hex digest (with or without sha256:).",
+      "checkMissing": "Choose the result of this check.",
       "durationMissing": "Enter the time taken in whole seconds.",
       "durationInvalid": "Enter a whole number of seconds.",
       "notesLimit": "Enter up to {{limit}} characters.",
@@ -2867,6 +2862,9 @@
       "heldHint": "Expired records protected by an active hold appear here.",
       "noHeld": "No held records",
       "expectedAdmin": "Expected Google Workspace administrator",
+      "expectedOktaAdmin": "Expected Okta administrator",
+      "expectedEntraAdmin": "Expected Microsoft Entra ID administrator",
+      "worksHere": "Person who works here",
       "remediation": "Remediation: {{title}}",
       "remediationId": "Remediation task #{{id}}",
       "roster": "HR roster ({{provider}})",
@@ -2968,6 +2966,12 @@
     },
     "source": {
       "googleAdmin": "Google Workspace admin",
+      "oktaAdmin": "Okta admin",
+      "entraAdmin": "Microsoft Entra ID admin",
+      "objectId": "Object ID",
+      "person": "Person without an account",
+      "personId": "Person ID",
+      "personNone": "There is nobody whose details can be erased here.",
       "userId": "User ID",
       "userExample": "user-1",
       "hrRoster": "HR roster",
@@ -3014,7 +3018,8 @@
       "remediation": "Referenced by an open remediation task",
       "member": "Member currently belongs to the workspace",
       "reviewer": "Assigned reviewer on an open audit engagement",
-      "expected": "Account is listed as expected in the administrator roster"
+      "expected": "Account is listed as expected in the administrator roster",
+      "worksHere": "Person is recorded in People as working here"
     }
   },
   "confirmation": "Confirmation",

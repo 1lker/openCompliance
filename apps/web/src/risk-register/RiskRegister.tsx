@@ -554,17 +554,15 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
     <OverlayPresence value={formOpen ? { initial: vm.initial, rating: vm.initialRating } : null}>
       {(active) => (
         <RiskForm
-          key={active.initial ? `${active.initial.id}:${active.initial.revision}` : "new"}
+          key={active.initial?.id ?? "new"}
           access={access}
           initial={active.initial}
           initialRating={active.rating}
           busy={vm.busy}
-          conflict={vm.conflict}
           error={vm.error}
           onOwnerAccessError={(failure) => records.rejectScope(failure ?? new ControlScopeError())}
           onScopeAccessError={records.rejectScope}
           save={(input) => void vm.save(input)}
-          reload={() => void vm.reload()}
           cancel={vm.closeForm}
         />
       )}

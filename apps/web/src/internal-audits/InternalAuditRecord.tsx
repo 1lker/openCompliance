@@ -298,19 +298,19 @@ export default function InternalAuditRecord({
   }
 
   if (!detail || !audit) {
-    return (
+    return detailQuery.isError ? (
+      <Page type="record" title={t("internalAudit")} breadcrumbs={crumbs} overlays={overlays}>
+        <PageFailure
+          kind="load"
+          title={t("couldNotLoadInternalAudit")}
+          onRetry={() => void detailQuery.refetch()}
+        />
+      </Page>
+    ) : (
       <Page type="record" hideHeader overlays={overlays}>
         <ContentStack>
           {crumbs}
-          {detailQuery.isError ? (
-            <PageFailure
-              kind="load"
-              title={t("couldNotLoadInternalAudit")}
-              onRetry={() => void detailQuery.refetch()}
-            />
-          ) : (
-            <PageSkeleton kind="record" label={t("loadingInternalAudit")} hasOutcome hasTabs />
-          )}
+          <PageSkeleton kind="record" label={t("loadingInternalAudit")} hasOutcome hasTabs />
         </ContentStack>
       </Page>
     );

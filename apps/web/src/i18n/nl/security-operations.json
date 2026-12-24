@@ -650,7 +650,8 @@
       "noneShared": "Er is geen resultaat van deze test met je gedeeld.",
       "noCurrent": "Deze test heeft geen actueel resultaat.",
       "sharedOnly": "Alleen resultaten die met je zijn gedeeld, tellen mee."
-    }
+    },
+    "coveredUntil": "Valt tot {{date}} onder een uitzondering"
   },
   "scope": {
     "noChecks": "Geen vastgezette controles",

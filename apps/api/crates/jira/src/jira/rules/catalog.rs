@@ -22,10 +22,10 @@ pub const SCHEMA_VERSION: u32 = 1;
 pub const WORK_SCOPE: &str = "read:jira-work";
 /// Read Jira Service Management approval records on customer requests.
 pub const SERVICEDESK_SCOPE: &str = "read:servicedesk-request";
-/// Read requester and approver account identities (`accountId`, `displayName`).
-pub const USER_SCOPE: &str = "read:jira-user";
 /// Every Atlassian scope the connector uses; strictly read-only.
-pub const SCOPES: [&str; 3] = [WORK_SCOPE, SERVICEDESK_SCOPE, USER_SCOPE];
+pub const SCOPES: [&str; 2] = [WORK_SCOPE, SERVICEDESK_SCOPE];
+/// What the rules asked for before `read:jira-user`, which no call needs, was dropped.
+const LEGACY_SCOPES: [&str; 3] = [WORK_SCOPE, SERVICEDESK_SCOPE, "read:jira-user"];
 
 pub const RULE_ID: &str = "jira.change-and-access-approvals";
 pub const RULE_VERSION_V1: &str = "jira.change-and-access-approvals@1";
@@ -51,7 +51,7 @@ pub const RULE_V1: RuleIdentity = RuleIdentity {
     id: RULE_ID,
     version: RULE_VERSION_V1,
     provider: Provider::Jira,
-    permissions: &SCOPES,
+    permissions: &LEGACY_SCOPES,
     check_prefix: "jira-change-and-access-approvals",
     record_addressed: true,
     title: "Jira Cloud change and access request approvals",
@@ -73,17 +73,31 @@ pub const ACCESS_RULE: RuleIdentity = RuleIdentity {
 /// Current Jira Cloud rules evaluated by this connector.
 pub const RULES: [RuleIdentity; 2] = [RULE, ACCESS_RULE];
 
+/// The current rules as earlier checks recorded them. Registered in
+/// `test_catalog::replayable_rules()` so those checks still verify offline; no new check records
+/// them.
+pub const LEGACY_PERMISSION_RULES: [RuleIdentity; 2] = [
+    RuleIdentity {
+        permissions: &LEGACY_SCOPES,
+        ..RULE
+    },
+    RuleIdentity {
+        permissions: &LEGACY_SCOPES,
+        ..ACCESS_RULE
+    },
+];
+
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "Implemented change tickets in the operator-configured Jira Cloud projects within the audit period.",
-    how_to_fix: "For Jira Service Management (service_desk) projects, require every JSM approval gate to be independently approved before tickets transition to an implemented status. For other Jira project types (such as Jira Software or Business), configure approved_statuses and require an independent workflow transition into an approved status before implementation. For emergency changes approved afterwards, configure both emergency_label and retrospective_approval_days and ensure each labeled emergency ticket receives independent approval within that window. When evidence is insufficient, grant the read-only Jira scopes needed for your project types (read:jira-work and read:jira-user, plus read:servicedesk-request for service_desk projects), confirm Browse projects and issue security level access, configure this test's settings, and run the check again.",
+    how_to_fix: "For Jira Service Management (service_desk) projects, require every JSM approval gate to be independently approved before tickets transition to an implemented status. For other Jira project types (such as Jira Software or Business), configure approved_statuses and require an independent workflow transition into an approved status before implementation. For emergency changes approved afterwards, configure both emergency_label and retrospective_approval_days and ensure each labeled emergency ticket receives independent approval within that window. When evidence is insufficient, grant the read-only Jira scopes needed for your project types (read:jira-work, plus read:servicedesk-request for service_desk projects), confirm Browse projects and issue security level access, configure this test's settings, and run the check again.",
     versions: &[
         RuleVersion {
             version: RULE_VERSION,
             checks: "Verifies that each sampled Jira change ticket has independent pre-implementation approval, or retrospective emergency approval within the configured window. Lists issues and labels in configured Jira Cloud projects (GET /rest/api/3/search/jql), reads native status transitions (GET /rest/api/3/issue/{key}/changelog), reads Jira Service Management approval records for service_desk projects (GET /rest/servicedeskapi/request/{key}/approval), evaluates workflow status transitions against approved_statuses for other project types, applies emergency_label and retrospective_approval_days to post-implementation approvals on emergency tickets (keeping labeled emergency tickets whose retrospective deadline falls within lookback_days evaluated past deadline expiration unless already approved before the audit period), and reads linked pull requests (GET /rest/api/3/issue/{key}/remotelink).",
             passes_when: "All required settings are configured (with approved_statuses disjoint from implemented_statuses), every listing, changelog, required approval, and remote link read completed in full (or Jira Issue Linking is disabled on the site), at least one implemented change ticket was sampled in the audit period, and every sampled ticket received independent pre-implementation approval under its project type's rule or (when both emergency_label and retrospective_approval_days are configured) carries emergency_label and received independent retrospective approval within retrospective_approval_days of implementation.",
             fails_when: "At least one sampled change ticket was self-approved by its requester, implemented without a completed independent approval (no approval recorded, pending, or unsuperseded declined gate on service_desk projects; no qualifying transition into approved_statuses on other projects), approved only after reaching an implemented status without qualifying under emergency retrospective approval, or is a labeled emergency ticket whose retrospective approval window closed (by deadline expiration within lookback_days or re-implementation) without independent approval.",
-            insufficient_when: "Required test settings are unset, invalid, or overlapping (including approved_statuses unset when sampling non-service_desk projects, or only one of emergency_label and retrospective_approval_days set when evaluating a ticket without pre-implementation approval), a labeled emergency ticket is still inside its retrospective approval window awaiting independent approval, the token is unreadable or refused (HTTP 401), a required read scope is missing (HTTP 403), Jira rate-limits requests (HTTP 429) or is unavailable (including HTTP 404 on remote links or missing projectTypeKey), pagination is incomplete or inconsistent, a service_desk ticket returns HTTP 404 from the JSM approval endpoint, requester or approver identity is missing, or zero implemented change tickets were sampled in the audit period.",
+            insufficient_when: "Required test settings are unset, invalid, or overlapping (including approved_statuses unset when sampling non-service_desk projects, or only one of emergency_label and retrospective_approval_days set when evaluating a ticket without pre-implementation approval), a labeled emergency ticket is still inside its retrospective approval window awaiting independent approval, the token is unreadable or refused (HTTP 401), a required read scope is missing (HTTP 403), a configured project does not exist or is not visible to the account, Jira rate-limits requests (HTTP 429) or is unavailable (including HTTP 404 on remote links or missing projectTypeKey), pagination is incomplete or inconsistent, a service_desk ticket returns HTTP 404 from the JSM approval endpoint, requester or approver identity is missing, or zero implemented change tickets were sampled in the audit period.",
             ..RuleVersion::BASE
         },
         RuleVersion {
@@ -91,7 +105,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
             checks: "Verifies that each sampled Jira ticket implemented within the audit period received independent approval before implementation. Lists issues in configured Jira Cloud projects (GET /rest/api/3/search/jql), reads native status transitions (GET /rest/api/3/issue/{key}/changelog), reads Jira Service Management approval records for service_desk projects (GET /rest/servicedeskapi/request/{key}/approval), evaluates workflow status transitions against approved_statuses for other project types, and reads linked pull requests (GET /rest/api/3/issue/{key}/remotelink).",
             passes_when: "All required settings are configured (with approved_statuses disjoint from implemented_statuses), every listing, changelog, required approval, and remote link read completed in full (or Jira Issue Linking is disabled on the site), at least one implemented ticket was sampled in the audit period, and every sampled ticket received independent pre-implementation approval under its project type's rule (every JSM approval gate independently approved for service_desk projects, or latest pre-implementation workflow transition into approved_statuses for other project types).",
             fails_when: "At least one sampled ticket was self-approved by its requester, implemented without a completed independent approval (no approval recorded, pending, or unsuperseded declined gate on service_desk projects; no qualifying transition into approved_statuses on other projects), or approved only after reaching an implemented status.",
-            insufficient_when: "Required test settings are unset, invalid, or overlapping (including approved_statuses unset when sampling non-service_desk projects), the token is unreadable or refused (HTTP 401), a required read scope is missing (HTTP 403), Jira rate-limits requests (HTTP 429) or is unavailable (including HTTP 404 on remote links or missing projectTypeKey), pagination is incomplete or inconsistent, a service_desk ticket returns HTTP 404 from the JSM approval endpoint, requester or approver identity is missing, or zero implemented tickets were sampled in the audit period.",
+            insufficient_when: "Required test settings are unset, invalid, or overlapping (including approved_statuses unset when sampling non-service_desk projects), the token is unreadable or refused (HTTP 401), a required read scope is missing (HTTP 403), a configured project does not exist or is not visible to the account, Jira rate-limits requests (HTTP 429) or is unavailable (including HTTP 404 on remote links or missing projectTypeKey), pagination is incomplete or inconsistent, a service_desk ticket returns HTTP 404 from the JSM approval endpoint, requester or approver identity is missing, or zero implemented tickets were sampled in the audit period.",
             ..RuleVersion::BASE
         },
     ],
@@ -100,13 +114,13 @@ pub const CATALOG: CatalogRule = CatalogRule {
 pub const ACCESS_CATALOG: CatalogRule = CatalogRule {
     rule: ACCESS_RULE,
     resource_scope: "Granted access request tickets in the operator-configured Jira Cloud projects within the audit period.",
-    how_to_fix: "For Jira Service Management (service_desk) projects, require every JSM approval gate to be independently approved before access-request tickets transition to an access-granted status. For other Jira project types (such as Jira Software or Business), configure approved_statuses and require an independent workflow transition into an approved status before access is granted. When evidence is insufficient, grant the read-only Jira scopes needed for your project types (read:jira-work and read:jira-user, plus read:servicedesk-request for service_desk projects), confirm Browse projects and issue security level access, configure this test's settings with approved_statuses disjoint from granted_statuses, and run the check again.",
+    how_to_fix: "For Jira Service Management (service_desk) projects, require every JSM approval gate to be independently approved before access-request tickets transition to an access-granted status. For other Jira project types (such as Jira Software or Business), configure approved_statuses and require an independent workflow transition into an approved status before access is granted. When evidence is insufficient, grant the read-only Jira scopes needed for your project types (read:jira-work, plus read:servicedesk-request for service_desk projects), confirm Browse projects and issue security level access, configure this test's settings with approved_statuses disjoint from granted_statuses, and run the check again.",
     versions: &[RuleVersion {
         version: ACCESS_RULE_VERSION,
         checks: "Verifies that each sampled Jira access request received independent approval by someone other than the requester before reaching an access-granted status. Lists issues in configured Jira Cloud projects (GET /rest/api/3/search/jql), reads native status transitions (GET /rest/api/3/issue/{key}/changelog), reads Jira Service Management approval records for service_desk projects (GET /rest/servicedeskapi/request/{key}/approval), and evaluates workflow status transitions against approved_statuses for other project types.",
         passes_when: "All required settings are configured with approved_statuses disjoint from granted_statuses, every listing, changelog, and required approval read completed in full, at least one granted access-request ticket was sampled in the audit period, and every sampled ticket received independent approval before reaching an access-granted status under its project type's rule (every JSM approval gate independently approved for service_desk projects, or latest pre-grant workflow transition into approved_statuses for other project types).",
         fails_when: "At least one sampled access request was self-approved by its requester, granted without a completed independent approval (no approval recorded, pending, or unsuperseded declined gate on service_desk projects; no qualifying transition into approved_statuses on other projects), or approved only after reaching an access-granted status.",
-        insufficient_when: "Required test settings are unset, invalid, or overlapping (including approved_statuses unset when sampling non-service_desk projects), the token is unreadable or refused (HTTP 401), a required read scope is missing (HTTP 403), Jira rate-limits requests (HTTP 429) or is unavailable (including missing projectTypeKey), pagination is incomplete or inconsistent, a service_desk ticket returns HTTP 404 from the JSM approval endpoint, requester or approver identity is missing, or zero granted access-request tickets were sampled in the audit period.",
+        insufficient_when: "Required test settings are unset, invalid, or overlapping (including approved_statuses unset when sampling non-service_desk projects), the token is unreadable or refused (HTTP 401), a required read scope is missing (HTTP 403), a configured project does not exist or is not visible to the account, Jira rate-limits requests (HTTP 429) or is unavailable (including missing projectTypeKey), pagination is incomplete or inconsistent, a service_desk ticket returns HTTP 404 from the JSM approval endpoint, requester or approver identity is missing, or zero granted access-request tickets were sampled in the audit period.",
         ..RuleVersion::BASE
     }],
 };

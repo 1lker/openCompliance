@@ -8,6 +8,8 @@ import { useState } from "react";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { SCOPE_DESCRIPTION_MAX, SCOPE_NAME_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
+import { useNewerRecord } from "../ui/forms/useNewerRecord";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { isScopeDay, normalizeScopeDefinition, scopeKinds, type ScopeDefinition, type ScopeRegisterEntry } from "./transport";
 
@@ -99,9 +101,28 @@ export default function ScopeEntryForm({ editing, busy, error, save, close }: {
 
   const dayValid = editing !== undefined || isScopeDay(inScopeFrom);
 
+  const newer = useNewerRecord({
+    record: editing,
+    valuesOf: () => ({ name: editing?.name ?? "", description: editing?.description ?? "" }),
+    draft: { name, description },
+    fields: [
+      { key: "name", label: t("scope.name"), show: (values) => values.name },
+      { key: "description", label: t("scope.description"), show: (values) => values.description },
+    ],
+    apply: (merged) => {
+      setName(merged.name);
+      setDescription(merged.description);
+    },
+    isBusy: busy,
+    hasError: error !== "",
+    resend: submit,
+  });
+
   function submit() {
     setSubmitted(true);
-    if (!busy && input && dayValid) save(input, editing ? undefined : inScopeFrom);
+    if (busy || !input || !dayValid) return;
+    newer.onSave();
+    save(input, editing ? undefined : inScopeFrom);
   }
 
   const isDirty = kind !== editing?.kind || name !== (editing?.name ?? "") || description !== (editing?.description ?? "")
@@ -122,6 +143,7 @@ export default function ScopeEntryForm({ editing, busy, error, save, close }: {
       isDirty={isDirty}
       error={error || undefined}
     >
+      {newer.changes.length > 0 && <SavedChangesNotice changes={newer.changes} />}
       <ScopeEntryFields
         kind={kind}
         name={name}

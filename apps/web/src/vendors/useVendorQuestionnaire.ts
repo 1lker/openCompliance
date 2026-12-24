@@ -338,6 +338,8 @@ export function useVendorQuestionnaire({
       } catch (failure) {
         if (failure instanceof ApiError && isAuthError(failure)) {
           onAccessChangeRef.current(failure);
+          // The page may hold the refusal and stay (`useUnsavedText`): the answers are not saved, and can be sent again.
+          if (mountedRef.current && draftScopeRef.current === scopeAtStart) updateSaveState("failed");
           return false;
         }
         if (failure instanceof ApiError && failure.status === 409 && failure.reason === "vendor_ended") {

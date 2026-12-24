@@ -40,7 +40,7 @@
   "jira": {
     "cloudId": "Cloud ID: aprire questo indirizzo con il nome del proprio sito e copiare cloudId.",
     "openTokens": "Usare un account Atlassian dedicato con Browse spaces in ogni spazio pertinente e accesso ai ticket protetti. Per Jira Service Management (JSM), deve poter vedere anche le richieste dei clienti.",
-    "create": "Selezionare Create API token with scopes. Assegnare un nome al token, impostare una scadenza (da 1 a 365 giorni) e scegliere Jira. Selezionare read:jira-work e read:jira-user. Aggiungere read:servicedesk-request solo per JSM. Scegliere Create, poi Copy to clipboard.",
+    "create": "Selezionare Create API token with scopes. Assegnare un nome al token, impostare una scadenza (da 1 a 365 giorni) e scegliere Jira. Selezionare read:jira-work. Aggiungere read:servicedesk-request solo per JSM. Scegliere Create, poi Copy to clipboard.",
     "plan": "Le verifiche JSM usano i record di approvazione. La gestione delle modifiche richiede Premium o Enterprise. Gli spazi Free e Standard esistenti mantengono i tipi di richiesta attuali. Se mancano approvazioni, le evidenze possono risultare insufficienti. Gli altri progetti usano gli stati del flusso di lavoro con qualsiasi piano.",
     "connect": "Scegliere «Connetti Jira Cloud» e inserire il Cloud ID. Inserire il token API con scope e l’email del relativo account, oppure usare un token di accesso OAuth 2.0 e lasciare vuota l’email. L’indirizzo del sito è facoltativo. Scegliere «Salva e connetti», poi impostare progetti e stati nelle impostazioni di ogni test Jira."
   },
@@ -104,8 +104,8 @@
   },
   "kubernetes": {
     "role": "Chiedere a un amministratore del cluster di creare un ServiceAccount dedicato in un namespace gestito da voi.",
-    "create": "Usare un ClusterRoleBinding per concedere la ClusterRole predefinita view in tutti i namespace. Il connettore elenca namespace, pod e NetworkPolicy.",
-    "permissions": "Per i binding cluster-admin, associare una ClusterRole aggiuntiva che conceda solo list su clusterrolebindings in rbac.authorization.k8s.io. Non serve alcun accesso ai Secret.",
+    "create": "Creare una ClusterRole che conceda solo list su namespace, pod, NetworkPolicy e ClusterRoleBinding.",
+    "permissions": "Concederla in tutti i namespace con un ClusterRoleBinding. Il connettore non legge altro, quindi non serve alcun accesso a Secret, ConfigMap o log.",
     "slug": "Dalla voce cluster attendibile del kubeconfig, prendere l’indirizzo HTTPS del server e il certificato CA PEM. Decodificare certificate-authority-data da base64 se incorporato.",
     "connect": "Eseguire kubectl -n NAMESPACE create token NAME per l’account. Scegliere «Connetti Kubernetes» e inserire server, CA e token. Sostituire il token prima che scada."
   },

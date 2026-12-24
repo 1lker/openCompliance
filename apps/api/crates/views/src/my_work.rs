@@ -30,7 +30,9 @@ use crate::{
     },
     test_title_search,
 };
-use sources::{SOURCES, exception_decisions, review_follow_ups, setup};
+use sources::{
+    SOURCES, check_results::UNPROVEN_CHECKS, exception_decisions, review_follow_ups, setup,
+};
 
 pub mod bulk;
 pub mod sources;
@@ -596,29 +598,47 @@ impl WorkGroup {
     }
 
     fn finalize(mut self, member: &Member) -> Self {
-        let manages_program = MANAGE_PROGRAM.admits(member);
-        for item in &mut self.items {
-            if !manages_program {
-                item.owner_active = None;
-            }
-            if manages_program && item.count == 1 {
-                item.can_assign_owner = kind_assigns_owner(item.kind, item.primary_action);
-                item.can_move_due_date = item.can_move_due_date
-                    && matches!(
-                        item.kind,
-                        WorkKind::EvidenceRequest
-                            | WorkKind::CorrectiveAction
-                            | WorkKind::ControlReview
-                    );
-            } else {
-                item.can_assign_owner = false;
-                item.can_move_due_date = false;
-            }
-        }
-        people::as_seen_by(member.role, &mut self.items);
+        finalize_items(&mut self.items, member);
         self
     }
 }
+
+/// What `member` may see of the items and do with them in bulk.
+fn finalize_items(items: &mut [WorkItem], member: &Member) {
+    let manages_program = MANAGE_PROGRAM.admits(member);
+    for item in &mut *items {
+        if !manages_program {
+            item.owner_active = None;
+        }
+        if manages_program && item.count == 1 {
+            item.can_assign_owner = kind_assigns_owner(item.kind, item.primary_action);
+            item.can_move_due_date = item.can_move_due_date
+                && matches!(
+                    item.kind,
+                    WorkKind::EvidenceRequest
+                        | WorkKind::CorrectiveAction
+                        | WorkKind::ControlReview
+                );
+        } else {
+            item.can_assign_owner = false;
+            item.can_move_due_date = false;
+        }
+    }
+    people::as_seen_by(member.role, items);
+}
+
+/// How much of the waiting group one kind of work holds.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct WaitingKind {
+    kind: WorkKind,
+    /// Records of this kind in the group, counted like the group's `records`.
+    records: i64,
+}
+
+/// How many items of each waiting kind the first read of the queue holds at least: the rows Home lists
+/// under one tab.
+const WAITING_KIND_ITEMS: usize = 5;
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -742,6 +762,8 @@ impl Cursor {
 struct Snapshot {
     as_of: DateTime<Utc>,
     groups: DbJson<WorkGroups>,
+    waiting_kinds: DbJson<Vec<WaitingKind>>,
+    waiting_more: DbJson<Vec<WorkItem>>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -752,12 +774,18 @@ pub struct MyWork {
     /// Queue scope returned: `mine`, `everyone`, or `no_owner`.
     #[schema(required = false)]
     scope: WorkScope,
-    /// Days ahead of today that count as due soon; null when the deployment sets no window.
+    /// Days ahead of today that count as due soon; null when neither the workspace nor the
+    /// server sets a window.
     #[schema(required = true)]
     due_soon_days: Option<u16>,
     /// The kinds of work available in this scope for this member, in source order.
     asked: Vec<WorkKind>,
     groups: WorkGroups,
+    /// The kinds of work in the waiting group with their records, which add up to the group's `records`.
+    waiting_kinds: Vec<WaitingKind>,
+    /// The first five waiting items of each kind that the waiting group's first page does not hold, in
+    /// the group's order, so a kind is never missing because another fills the page.
+    waiting_more: Vec<WorkItem>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -903,6 +931,11 @@ fn sources_for<'a>(
     })
 }
 
+/// SQL: whether a later run proved the fix of the remediation task aliased `task`. Every source of
+/// [`queue_sql_for`] that lists or hides tasks reads it from the queue's `proven_tasks`, so the runs
+/// after a task's failure are looked through once.
+const PROVEN_TASK: &str = "(task.id IN (SELECT id FROM proven_tasks))";
+
 /// SQL for the queue of one member in `WorkScope::Mine`: every source that asks them, grouped by
 /// time state.
 pub fn queue_sql(member: &Member, rows: Rows) -> String {
@@ -914,7 +947,8 @@ pub fn queue_sql(member: &Member, rows: Rows) -> String {
 /// window in days. `$5` to `$8` continue one group (`$5`) after a position (`$6` date, `$7` kind,
 /// `$8` ID); all four are NULL for the first page of every group. `$9` holds the exception
 /// proposals that can no longer be decided, which are not work. Totals always count the whole
-/// group: `total` counts a row of a grouped kind once, `records` every record it stands for.
+/// group: `total` counts a row of a grouped kind once, `records` every record it stands for. The
+/// first page of every group also counts the waiting work by kind and adds each kind's first items.
 pub(crate) fn queue_sql_for(
     member: &Member,
     scope: WorkScope,
@@ -968,7 +1002,13 @@ pub(crate) fn queue_sql_for(
         )
     };
     format!(
-        "WITH items AS ({items}), classified AS (
+        "WITH proven_tasks AS MATERIALIZED (
+             SELECT id FROM remediation_tasks
+             WHERE workspace_id=$1 AND source_kind='connector_check' AND verified_at IS NULL
+               AND connector_check_fixed_by($1,failure_check_id) IS NOT NULL
+         ), unproven_checks AS MATERIALIZED (
+             {UNPROVEN_CHECKS}
+         ), items AS ({items}), classified AS (
              SELECT items.*,
                     COALESCE(due_on,{WAITING_SINCE_DAY},'infinity'::date) AS sort_on,
                     CASE WHEN state_override IS NOT NULL THEN state_override
@@ -999,7 +1039,16 @@ pub(crate) fn queue_sql_for(
              'overdue',{overdue_group},'dueToday',{due_today_group},'dueSoon',{due_soon_group},
              'upcoming',{upcoming_group},
              'waiting',{waiting_group},'noDate',{no_date_group}
-         ) AS groups",
+         ) AS groups,
+         COALESCE((SELECT jsonb_agg(jsonb_build_object('kind',kind,'records',records) ORDER BY kind COLLATE \"C\")
+                   FROM (SELECT kind,sum(count)::bigint AS records FROM collapsed
+                         WHERE $5::text IS NULL AND state='{waiting}' GROUP BY kind) held),'[]'::jsonb) AS waiting_kinds,
+         COALESCE((SELECT jsonb_agg({item_json} ORDER BY item_rank)
+                   FROM (SELECT waiting.*,row_number() OVER (PARTITION BY kind ORDER BY item_rank) AS kind_rank
+                         FROM ranked waiting WHERE $5::text IS NULL AND state='{waiting}') ranked
+                   CROSS JOIN LATERAL ({shown}) shown
+                   WHERE kind_rank<={WAITING_KIND_ITEMS} AND item_rank>=$3::bigint),'[]'::jsonb) AS waiting_more",
+        waiting = WorkState::Waiting.as_str(),
         overdue_group = group(WorkState::Overdue),
         due_today_group = group(WorkState::DueToday),
         due_soon_group = group(WorkState::DueSoon),
@@ -1087,7 +1136,7 @@ pub struct DueWork {
 }
 
 impl DueWork {
-    /// `due_soon_days` is the deployment's due-soon window. Work due today is read as due soon
+    /// `due_soon_days` is the workspace's due-soon window. Work due today is read as due soon
     /// exactly when a window is set, as it was before it had a group of its own.
     pub fn from_groups(groups: WorkGroups, due_soon_days: Option<u16>) -> Self {
         let groups = groups.paged();
@@ -1250,7 +1299,7 @@ fn rows_for_scope(scope: WorkScope) -> Rows {
         ("language" = Option<String>, Query, description = "Interface language code, for example tr. With it, q also matches a built-in test's title as that language shows it.")
     ),
     responses(
-        (status = 200, description = "Open work grouped as overdue, due today, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group", body = MyWork),
+        (status = 200, description = "Open work grouped as overdue, due today, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group, and the waiting work counted by kind", body = MyWork),
         (status = 400, description = "Unknown query parameter, scope, or kind", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Team scopes require program management", body = ApiError),
@@ -1328,6 +1377,8 @@ pub async fn list(
         }
     }
     let groups = snapshot.groups.0.paged().finalize(&member);
+    let mut waiting_more = snapshot.waiting_more.0;
+    finalize_items(&mut waiting_more, &member);
     Ok(Json(MyWork {
         access: member,
         as_of: snapshot.as_of,
@@ -1335,6 +1386,8 @@ pub async fn list(
         due_soon_days,
         asked,
         groups,
+        waiting_kinds: snapshot.waiting_kinds.0,
+        waiting_more,
     }))
 }
 

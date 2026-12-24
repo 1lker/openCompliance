@@ -10,12 +10,34 @@ export type ExternalSourceSpec = {
   splitOn?: "first" | "last";
 };
 
+/** The source of `person:<id>`: somebody in People who never had an account here. */
+export const PERSON_RECORD_SOURCE = "person";
+
 export const EXTERNAL_PEOPLE_RECORD_SOURCES: readonly ExternalSourceSpec[] = [
+  {
+    prefix: PERSON_RECORD_SOURCE,
+    labelKey: "retention.source.person",
+    firstLabelKey: "retention.source.personId",
+    firstPlaceholderKey: "retention.source.idExample",
+    firstInputMode: "numeric",
+  },
   {
     prefix: "google_admin",
     labelKey: "retention.source.googleAdmin",
     firstLabelKey: "retention.source.userId",
     firstPlaceholderKey: "retention.source.userExample",
+  },
+  {
+    prefix: "okta_admin",
+    labelKey: "retention.source.oktaAdmin",
+    firstLabelKey: "retention.source.userId",
+    firstPlaceholderKey: "retention.source.userExample",
+  },
+  {
+    prefix: "entra_admin",
+    labelKey: "retention.source.entraAdmin",
+    firstLabelKey: "retention.source.objectId",
+    firstPlaceholderKey: "retention.source.uuidExample",
   },
   {
     prefix: "hr_roster",

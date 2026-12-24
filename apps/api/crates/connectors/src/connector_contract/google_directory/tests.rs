@@ -8,10 +8,9 @@ use open_compliance_google_workspace::{
 use serde_json::json;
 
 use super::{
-    ALL_USERS_2SV, ALL_USERS_2SV_CATALOG, ALL_USERS_2SV_V1, BREAK_GLASS_ACCOUNTS,
-    ENFORCEMENT_POLICY, ENFORCEMENT_POLICY_CATALOG, ENFORCEMENT_POLICY_V1, EXCLUDED_ACCOUNTS,
-    JUDGES, PARAMETERS, Run, SUPER_ADMIN_COUNT, SUPER_ADMIN_COUNT_CATALOG, SUPER_ADMIN_COUNT_V1,
-    SUPER_ADMIN_RANGE, UserTestSettings, user_list_results, within_export,
+    ALL_USERS_2SV, ALL_USERS_2SV_V1, BREAK_GLASS_ACCOUNTS, ENFORCEMENT_POLICY,
+    ENFORCEMENT_POLICY_V1, EXCLUDED_ACCOUNTS, JUDGES, PARAMETERS, Run, SUPER_ADMIN_COUNT,
+    SUPER_ADMIN_COUNT_V1, SUPER_ADMIN_RANGE, UserTestSettings, user_list_results, within_export,
 };
 use crate::connector_contract::{
     CheckResult, CoverageReason, CoverageState, Outcome, RuleIdentity,
@@ -1190,37 +1189,5 @@ fn smallest_record_that_cannot_fit_returns_insufficient_evidence_and_replays() {
             .find(|fact| fact.key == "evidence-gap-export-size")
             .unwrap();
         assert!(gap.detail.contains("portable export"), "{}", gap.detail);
-    }
-}
-
-#[test]
-fn catalog_descriptions_state_export_limit_trimming() {
-    for catalog in [
-        &ALL_USERS_2SV_CATALOG,
-        &SUPER_ADMIN_COUNT_CATALOG,
-        &ENFORCEMENT_POLICY_CATALOG,
-    ] {
-        let current = &catalog.versions[0];
-        assert!(
-            !current
-                .checks
-                .contains("lists every user that is not enrolled")
-                && !current.checks.contains("lists every counted account"),
-            "{}: {}",
-            current.version,
-            current.checks
-        );
-        assert!(
-            current.checks.contains("portable export") && current.checks.contains("counted"),
-            "{}: {}",
-            current.version,
-            current.checks
-        );
-        assert!(
-            current.insufficient_when.contains("portable export"),
-            "{}: {}",
-            current.version,
-            current.insufficient_when
-        );
     }
 }

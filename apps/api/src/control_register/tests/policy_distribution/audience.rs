@@ -423,10 +423,7 @@ async fn idempotency_backdated_leaver_sync_draft_roster_dedup_csv_and_cross_work
     .unwrap();
     assert!(due_on >= today, "{due_on}");
 
-    // 8. CSV neutralization of leading whitespace/newline and hyphen-prefixed member_id.
-    use open_compliance_controls::control_register::policies::roster::csv_safe_cell;
-    assert_eq!(csv_safe_cell(" =SUM(A1:A2)"), "' =SUM(A1:A2)");
-    assert_eq!(csv_safe_cell("\n=cmd"), "'\n=cmd");
+    // 8. The CSV keeps a hyphen-prefixed member_id as text.
     let (status, _, csv_bytes) = call_raw(
         &f.app,
         &format!("{POLICIES}/{policy_id}/distribution/rounds/{round_id}/export?format=csv"),

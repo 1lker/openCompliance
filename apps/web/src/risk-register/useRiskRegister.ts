@@ -212,7 +212,7 @@ export function useRiskRegister(
     withdrawRead,
     rejectScope,
     reinstate: () => { if (outOfScope) setReinstated((count) => count + 1); },
-    mutationSignal: () => (listBusy ? undefined : lifetime.current?.signal),
+    mutationSignal: () => lifetime.current?.signal,
     remember: (item: Risk) => {
       if (!isDefaultList) return;
       void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.wholeList(access, normalizedFilters), exact: true });
@@ -246,7 +246,8 @@ export function useRiskRegister(
         };
       });
       // The local splice cannot supply the server's Open and Closed totals.
-      if (item.closure ? listed : !listed) {
+      // A list read that was already on its way would put the older record back.
+      if ((item.closure ? listed : !listed) || queryClient.isFetching({ queryKey, exact: true }) > 0) {
         void queryClient.invalidateQueries({ queryKey, exact: true });
       }
     },
@@ -285,10 +286,8 @@ export function useRiskRegister(
   const [receipt, setReceipt] = useState<Receipt>();
   const pending = useRef(false);
   const requests = useRef(new Map<string, string>());
-  const stale = useRef(new Set<string>());
   const initial = typeof form === "string" ? undefined : form;
   const initialRating = typeof form === "string" && form !== "new" ? form : undefined;
-  const conflict = initial ? stale.current.has(riskPin(initial)) : false;
 
   function remember(risk: Risk) {
     const kept = keepListedExceptions(risk, records.page?.items.find(({ id }) => id === risk.id));
@@ -380,7 +379,7 @@ export function useRiskRegister(
   }
 
   function save(input: RiskDefinition) {
-    if (!form || conflict || receipt) return;
+    if (!form || receipt) return;
     const key = JSON.stringify([initial ? riskPin(initial) : null, input]);
     return act(async (signal) => {
       let requestId = requests.current.get(key);
@@ -388,8 +387,22 @@ export function useRiskRegister(
         requestId = createRequestId();
         requests.current.set(key, requestId);
       }
-      const result = await saveRisk.mutateAsync({ reference: initial, input, requestId, signal: withRequestTimeout(signal) });
-      if (signal.aborted) return;
+      const result = await saveRisk.mutateAsync({ reference: initial, input, requestId, signal: withRequestTimeout(signal) })
+        .catch(async (failure: unknown) => {
+          if (!initial || !(failure instanceof ApiError && failure.status === 409 && failure.code === "revision_changed")) throw failure;
+          // The form takes the newer revision and keeps what the person entered (`useNewerRecord`).
+          // A review may have moved only its date, at the same revision.
+          const latest = await reloadRisk(initial, signal, initial.revision).catch((unread: unknown) => {
+            // Unlike the save, this read has not told the session of a refusal yet.
+            if (!isAuthError(unread)) throw unread;
+            records.rejectScope(unread);
+            return undefined;
+          });
+          if (latest?.revision === initial.revision && latest.review?.nextReviewOn === initial.review?.nextReviewOn) throw failure;
+          if (latest && !signal.aborted) setForm(latest);
+          return undefined;
+        });
+      if (signal.aborted || !result) return;
       requests.current.delete(key);
       const isCreate = !initial;
       const message = isCreate ? t("risks.saved") : t("risks.reassessmentSaved");
@@ -406,9 +419,6 @@ export function useRiskRegister(
       if (failure instanceof ApiError && failure.code === "request_id_reused") {
         requests.current.delete(key);
         setErrorKey("risks.saveConflict");
-      } else if (initial && failure instanceof ApiError && failure.status === 409 && failure.code === "revision_changed") {
-        stale.current.add(riskPin(initial));
-        setErrorKey("risks.replaceDraft");
       } else if (initial && failure instanceof ApiError && failure.status === 409 && failure.code === "risk_closed") {
         setErrorKey("risks.closedBeforeSave");
       } else if (failure instanceof ApiError && failure.code === "invalid_review_date") {
@@ -419,19 +429,8 @@ export function useRiskRegister(
     }, records.withdrawScope);
   }
 
-  function reload() {
-    if (!conflict || !initial) return;
-    return act(async (signal) => {
-      const latest = await readLatest(initial, initial.revision + 1, signal);
-      if (signal.aborted) return;
-      remember(latest);
-      stale.current.delete(riskPin(initial));
-      setForm(latest);
-    }, () => setErrorKey("risks.latestFailed"));
-  }
-
   return {
-    records, form, initial, initialRating, busy, error, conflict, receipt, save, reload, reloadRisk, remember, forget, invalidateLists, refreshAfterBulk,
+    records, form, initial, initialRating, busy, error, receipt, save, reloadRisk, remember, forget, invalidateLists, refreshAfterBulk,
     retryReceipt: () => { if (receipt) void act((signal) => confirmReceipt(receipt, signal), () => undefined); },
     openForm: (risk: "new" | RiskLevel | Risk) => {
       setErrorKey("");

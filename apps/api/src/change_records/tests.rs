@@ -465,7 +465,7 @@ async fn participant_can_request_and_submit_but_cannot_approve_implement_import_
         Method::POST,
         &format!("{CHANGES}/{part_id}/submit"),
         Auth::Session(&participant),
-        Some(json!({ "requestId": "part-sub-1" })),
+        Some(json!({ "expectedUpdatedAt": created.body["change"]["updatedAt"], "requestId": "part-sub-1" })),
     )
     .await;
     assert_eq!(submitted.status, StatusCode::OK, "{}", submitted.text);
@@ -1657,7 +1657,7 @@ async fn put_refuses_in_place_edits_once_approved_implemented_closed_or_rejected
         Method::POST,
         &format!("{CHANGES}/{id_a}/submit"),
         Auth::Session(&alice),
-        Some(json!({ "requestId": "edit-guard-sub-a" })),
+        Some(json!({ "expectedUpdatedAt": updated_at(&app, &alice, &id_a).await, "requestId": "edit-guard-sub-a" })),
     )
     .await;
     assert_eq!(sub.status, StatusCode::OK, "{}", sub.text);
@@ -2238,7 +2238,7 @@ async fn put_refuses_edits_while_awaiting_approval_for_requester_and_other_opera
         Method::POST,
         &format!("{CHANGES}/{change_id}/submit"),
         Auth::Session(&alice),
-        Some(json!({ "requestId": "awaiting-edit-op-submit" })),
+        Some(json!({ "expectedUpdatedAt": created.body["change"]["updatedAt"], "requestId": "awaiting-edit-op-submit" })),
     )
     .await;
     assert_eq!(submitted.status, StatusCode::OK, "{}", submitted.text);
@@ -2747,12 +2747,38 @@ async fn return_to_draft_enforces_roles_state_history_and_replay() {
     .await;
     assert_eq!(edited.status, StatusCode::OK, "{}", edited.text);
 
+    // Submitting the text as it was before the edit is refused, and so is a submission that names no version.
+    for (read, expected, code) in [
+        (
+            Value::Null,
+            StatusCode::BAD_REQUEST,
+            "expected_updated_at_required",
+        ),
+        (
+            detail.body["change"]["updatedAt"].clone(),
+            StatusCode::CONFLICT,
+            "revision_changed",
+        ),
+    ] {
+        let refused = send(
+            &app,
+            Method::POST,
+            &format!("{CHANGES}/{change_id}/submit"),
+            Auth::Session(&author),
+            Some(json!({ "expectedUpdatedAt": read, "requestId": "rtd-resubmit-unread" })),
+        )
+        .await;
+        assert_eq!(
+            (refused.status, &refused.body["error"]),
+            (expected, &json!(code))
+        );
+    }
     let resubmitted = send(
         &app,
         Method::POST,
         &format!("{CHANGES}/{change_id}/submit"),
         Auth::Session(&author),
-        Some(json!({ "requestId": "rtd-resubmit-1" })),
+        Some(json!({ "expectedUpdatedAt": edited.body["change"]["updatedAt"], "requestId": "rtd-resubmit-1" })),
     )
     .await;
     assert_eq!(resubmitted.status, StatusCode::OK, "{}", resubmitted.text);
@@ -2780,7 +2806,7 @@ async fn return_to_draft_enforces_roles_state_history_and_replay() {
         Method::POST,
         &format!("{CHANGES}/{change_id}/submit"),
         Auth::Session(&operator),
-        Some(json!({ "requestId": "rtd-resubmit-2" })),
+        Some(json!({ "expectedUpdatedAt": operator_return.body["change"]["updatedAt"], "requestId": "rtd-resubmit-2" })),
     )
     .await;
     assert_eq!(resubmit2.status, StatusCode::OK, "{}", resubmit2.text);

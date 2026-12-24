@@ -175,6 +175,21 @@ pub struct NeedsAttention {
 /// vendor finding's task also names its vendor, and a control review's task its control with the
 /// control's current revision.
 pub(crate) fn open_remediations(org_rules_param: &str, installation_param: &str) -> String {
+    open_remediations_unless(
+        "task.source_kind='connector_check'
+         AND connector_check_fixed_by($1,task.failure_check_id) IS NOT NULL",
+        org_rules_param,
+        installation_param,
+    )
+}
+
+/// SQL: [`open_remediations`], where `proven` is the predicate that a later run proved the fix of the
+/// remediation task aliased `task`.
+pub(crate) fn open_remediations_unless(
+    proven: &str,
+    org_rules_param: &str,
+    installation_param: &str,
+) -> String {
     format!(
         "SELECT task.id,task.owner_member_id,task.source_kind,COALESCE(task.failure_check_id,task.source_id) AS source_id,
            COALESCE(task.failure_check_id,CASE WHEN task.source_kind='review_disposition' THEN task.source_id END)
@@ -245,7 +260,7 @@ pub(crate) fn open_remediations(org_rules_param: &str, installation_param: &str)
     ) dsr_source ON TRUE
     WHERE task.workspace_id=$1 AND task.verified_at IS NULL
       AND (task.source_kind<>'control_review' OR review_control.retired_at IS NULL)
-      AND (task.source_kind<>'connector_check' OR connector_check_fixed_by($1,task.failure_check_id) IS NULL)
+      AND NOT ({proven})
       AND {current_org}",
         control_title = remediation_tasks::store::reviewed_control_title("control_review"),
         current_org = github_inventory::current_organization_check(

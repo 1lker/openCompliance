@@ -145,7 +145,7 @@ async function routeWorkspace(page: Page, access: WorkspaceAccess) {
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route("**/api/overview", (route) => route.fulfill({ json: overviewFor(access) }));
+  await page.route("**/api/overview*", (route) => route.fulfill({ json: overviewFor(access) }));
   await routeChecks(page, (route) => route.fulfill({ json: { access, checks } }));
   await page.route("**/api/my-work*", (route) => route.fulfill({ json: { ...myWork, access } }));
   await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access, packs: [soc2] } }));
@@ -221,6 +221,23 @@ test("names every kind of open work on Home, the late work first, with Coverage 
   await expect(reviews.getByRole("link", { name: "Review 3 controls", exact: true }))
     .toHaveAttribute("href", "/controls?owner=example-operator&review=upcoming");
   await expect(queue(page).getByRole("link", { name: "All 3 open", exact: true })).toHaveAttribute("href", "/my-work?scope=everyone");
+
+  // Failed checks that fill the first page hide no other waiting work: each kind keeps its tab, its count and its rows.
+  const failed = myWork.groups.waiting.items[0]!;
+  const page1 = Array.from({ length: 30 }, (_, index) => ({ ...failed, id: `chk-${index}`, checkId: `chk-${index}` }));
+  const waiting: WorkGroup = { total: 41, records: 41, items: page1, nextCursor: "2026-12-03|failed_check|chk-29" };
+  const connection = item({ kind: "connector_attention", primaryAction: "open_connection", id: "aws", title: "AWS", waitingSince: "2026-12-03" });
+  await page.route("**/api/my-work?scope=everyone", (route) => route.fulfill({ json: {
+    ...myWork,
+    scope: "everyone",
+    groups: { ...myWork.groups, waiting },
+    waitingKinds: [{ kind: "connector_attention", records: 1 }, { kind: "failed_check", records: 40 }],
+    waitingMore: [connection],
+  } }));
+  await page.reload();
+  await expect(sectionTabs(page)).toHaveText(["Overdue 1", "Connections 1", "Failed checks 40", "Later 1"]);
+  await queue(page).getByRole("button", { name: "Connections 1", exact: true }).click();
+  await expect(queueRows(page)).toHaveCount(1);
 
   // A notification links straight to a task: My work opens with the task's panel, its fix form included.
   await page.route(`**/api/remediations/${fixTask.id}`, (route) => route.fulfill({ json: fixTask }));
