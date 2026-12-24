@@ -2301,7 +2301,7 @@
       "disconnectAWS": "¿Desconectar AWS?",
       "everyRegionEnabledForTheAccount": "Todas las regiones habilitadas para la cuenta",
       "iamIdentity": "AWS IAM Identity Center",
-      "importAWSSecurityScanReportsFromProwlerOpen": "Importe informes de análisis de seguridad de AWS de Prowler (analizador de AWS de código abierto) mientras el conector de AWS siga sin configurar.",
+      "importAWSSecurityScanReportsFromProwlerOpen": "Importe informes de análisis de seguridad de AWS de Prowler (analizador de AWS de código abierto).",
       "leaverGraceDays": "Días de gracia tras la baja",
       "logPlaceholder": "<log-group-name>",
       "loggingPolicy": "Complemento opcional del rol de solo lectura predeterminado (<code>SecurityAudit</code> y <code>OpenComplianceBackupRestoreReadOnly</code>). El rol excluye <code>ssm:GetParameter</code> y <code>logs:FilterLogEvents</code> porque leen valores de parámetros de SSM y contenido de eventos de registro de CloudWatch. Adjunte esta política insertada de alcance limitado (<policy/>) a <role/> solo si activa la prueba ISM-1660 de registro del control de aplicaciones en CloudWatch.",
@@ -2340,7 +2340,8 @@
       "theTestsThatNeedRecordInsufficientEvidenceUntil": "Las pruebas que requieren {{v0}} registran evidencia insuficiente hasta que el rol reciba esos permisos.",
       "tryAgainWorkspaceSettingsNamesTheReason": "Inténtelo de nuevo. Consulte el motivo en Configuración del espacio de trabajo.",
       "usersAllowedToHoldAdministratorPermissionSets": "Usuarios autorizados para tener conjuntos de permisos de administrador.",
-      "verifiedRegions": "Regiones verificadas"
+      "verifiedRegions": "Regiones verificadas",
+      "policyText": "Texto de la política"
     },
     "azure": {
       "aReadOnlyIdentityReadsEachConfiguredSubscription": "Una identidad de solo lectura lee cada suscripción configurada. Open Compliance no guarda ningún token de Azure.",
@@ -3768,7 +3769,9 @@
       "throughAGroup": "Mediante un grupo",
       "throughAGroup2": "mediante un grupo",
       "until": "Hasta",
-      "until2": "· Hasta"
+      "until2": "· Hasta",
+      "permissionsAndLicences": "Permisos y licencias",
+      "otherPermissionsAndLicences": "Otros permisos y licencias"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "Aún no se ha resuelto una diferencia con la lista.",

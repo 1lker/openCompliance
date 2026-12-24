@@ -797,6 +797,7 @@
     "couldNotMarkTheNotificationAs": "Bildirim okundu olarak işaretlenemedi. Tekrar deneyin.",
     "hideChecks": "Doğrulamaları gizle",
     "showChecks": "Doğrulamaları göster",
+    "showAllChecks": "Tümünü göster ({{value}})",
     "markAllAsRead": "Tümünü okundu olarak işaretle",
     "inboxMarkedAsRead": "Gelen kutusu okundu olarak işaretlendi",
     "couldNotMarkTheInboxAs": "Gelen kutusu okundu olarak işaretlenemedi. Tekrar deneyin.",

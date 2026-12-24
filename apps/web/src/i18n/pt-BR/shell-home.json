@@ -817,6 +817,7 @@
     "couldNotMarkTheNotificationAs": "Não foi possível marcar a notificação como lida. Tente novamente.",
     "hideChecks": "Ocultar verificações",
     "showChecks": "Mostrar verificações",
+    "showAllChecks": "Mostrar todos ({{value}})",
     "markAllAsRead": "Marcar todas como lidas",
     "inboxMarkedAsRead": "Caixa de entrada marcada como lida",
     "couldNotMarkTheInboxAs": "Não foi possível marcar a caixa de entrada como lida. Tente novamente.",
