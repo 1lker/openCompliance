@@ -1917,7 +1917,7 @@
     "pinHint": "Kontrolün kanıtları bölümünden bu kuralın sonuçlarından birini sabitleyin.",
     "interval_one": "Her saat",
     "interval_other": "{{value}} saatte bir",
-    "invalidInterval": "Saat sayısını 1 ile {{limit}} arasında bir tam sayı olarak girin.",
+    "invalidInterval": "Saat sayısını 1 veya daha büyük bir tam sayı olarak girin.",
     "invalidId": "Küçük harf ve rakam kullanın. Kelimeleri nokta veya kısa çizgiyle ayırın. En fazla {{limit}} karakter girebilirsiniz.",
     "invalidTitle": "En fazla {{limit}} karakterlik bir başlık girin.",
     "invalidDescription": "Kuralın neyi kontrol ettiğini en fazla {{limit}} karakterle açıklayın.",

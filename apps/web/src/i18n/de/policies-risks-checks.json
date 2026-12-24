@@ -1917,7 +1917,7 @@
     "pinHint": "Heften Sie ein Ergebnis dieser Regel über die Nachweise einer Maßnahme an.",
     "interval_one": "Stündlich",
     "interval_other": "Alle {{value}} Stunden",
-    "invalidInterval": "Geben Sie eine ganze Stundenzahl von 1 bis {{limit}} ein.",
+    "invalidInterval": "Geben Sie eine ganze Stundenzahl ab 1 ein.",
     "invalidId": "Verwenden Sie Kleinbuchstaben und Ziffern. Verbinden Sie Wörter mit Punkten oder Bindestrichen. Höchstens {{limit}} Zeichen.",
     "invalidTitle": "Geben Sie einen Titel mit höchstens {{limit}} Zeichen ein.",
     "invalidDescription": "Beschreiben Sie in höchstens {{limit}} Zeichen, was die Regel prüft.",

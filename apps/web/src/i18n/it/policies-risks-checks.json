@@ -1998,7 +1998,7 @@
     "interval_one": "Ogni ora",
     "interval_many": "Ogni {{value}} ore",
     "interval_other": "Ogni {{value}} ore",
-    "invalidInterval": "Inserire un numero intero di ore da 1 a {{limit}}.",
+    "invalidInterval": "Inserire un numero intero di ore, 1 o più.",
     "invalidId": "Usare lettere minuscole e cifre in parole unite da punti o trattini, fino a {{limit}} caratteri.",
     "invalidTitle": "Inserire un titolo di massimo {{limit}} caratteri.",
     "invalidDescription": "Indicare cosa verifica la regola in massimo {{limit}} caratteri.",

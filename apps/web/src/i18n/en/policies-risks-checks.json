@@ -1917,7 +1917,7 @@
     "pinHint": "Pin one of this rule's results from a control's evidence.",
     "interval_one": "Every hour",
     "interval_other": "Every {{value}} hours",
-    "invalidInterval": "Enter a whole number of hours from 1 to {{limit}}.",
+    "invalidInterval": "Enter a whole number of hours, 1 or more.",
     "invalidId": "Use lowercase letters and digits, in words joined by dots or hyphens, up to {{limit}} characters.",
     "invalidTitle": "Enter a title of up to {{limit}} characters.",
     "invalidDescription": "Say what the rule checks, in up to {{limit}} characters.",

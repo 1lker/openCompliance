@@ -1998,7 +1998,7 @@
     "interval_one": "A cada hora",
     "interval_many": "A cada {{value}} horas",
     "interval_other": "A cada {{value}} horas",
-    "invalidInterval": "Digite um número inteiro de horas de 1 a {{limit}}.",
+    "invalidInterval": "Digite um número inteiro de horas, 1 ou mais.",
     "invalidId": "Use até {{limit}} caracteres. Separe as palavras com pontos ou hífens e use apenas letras minúsculas e dígitos.",
     "invalidTitle": "Digite um título de até {{limit}} caracteres.",
     "invalidDescription": "Descreva o que a regra verifica em até {{limit}} caracteres.",

@@ -1917,7 +1917,7 @@
     "pinHint": "Zet een resultaat van deze regel vast vanuit het bewijs van een maatregel.",
     "interval_one": "Elk uur",
     "interval_other": "Elke {{value}} uur",
-    "invalidInterval": "Voer een geheel aantal uren van 1 tot {{limit}} in.",
+    "invalidInterval": "Voer een geheel aantal uren in, 1 of meer.",
     "invalidId": "Gebruik kleine letters en cijfers in woorden die je met punten of koppeltekens verbindt, maximaal {{limit}} tekens.",
     "invalidTitle": "Voer een titel van maximaal {{limit}} tekens in.",
     "invalidDescription": "Beschrijf in maximaal {{limit}} tekens wat de regel controleert.",
