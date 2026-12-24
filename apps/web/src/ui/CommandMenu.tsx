@@ -282,19 +282,22 @@ function CommandRow({ item }: { item: CommandItem }) {
 /** The typed words for which the member's chosen row left the list. Nothing is chosen for them after that. */
 type LostChoice = RefObject<string | null>;
 
+/** The chosen row while the list is asked for again under the same words, until the answer is here. */
+type WaitingChoice = RefObject<{ id: string; query: string } | null>;
+
 /**
  * Fills the first result as soon as the typed words are answered, so the member sees which row Enter opens. With nothing
  * typed no row is filled, because the first one may act on the open record.
  */
-function FirstResultHighlight({ lost }: { lost: LostChoice }) {
+function FirstResultHighlight({ lost, waiting }: { lost: LostChoice; waiting: WaitingChoice }) {
   const palette = useCommandPaletteContext();
   const isDue = Boolean(palette?.search.trim()) && !palette?.isBusy && palette?.highlightedIndex === -1
     && palette.selectableItems.length > 0;
   const highlight = palette?.setHighlightedIndex;
-  const typed = palette?.search.trim();
+  const query = palette?.search;
   useEffect(() => {
-    if (isDue && lost.current !== typed) highlight?.(0);
-  }, [isDue, highlight, lost, typed]);
+    if (isDue && lost.current !== query && !waiting.current) highlight?.(0);
+  }, [isDue, highlight, lost, waiting, query]);
   return null;
 }
 
@@ -320,37 +323,57 @@ function LateRecords({ arrivals, onList }: { arrivals: number; onList: (keepsPla
  * stands there, and one that is asked for again under the same words keeps it. Also takes the arrow keys past the rows
  * that hold no record.
  */
-function ChosenRowGuard({ lost, askedAgain }: { lost: LostChoice; askedAgain: RefObject<boolean> }) {
+function ChosenRowGuard({ lost, waiting, askedAgain }: {
+  lost: LostChoice;
+  waiting: WaitingChoice;
+  askedAgain: RefObject<boolean>;
+}) {
   const palette = useCommandPaletteContext();
   const last = useRef<{ index: number; id?: string; list?: readonly unknown[] }>({ index: -1 });
   const highlighted = palette?.highlightedIndex ?? -1;
   const results = palette?.searchResults;
   const highlight = palette?.setHighlightedIndex;
-  const typed = palette?.search.trim() ?? "";
+  const query = palette?.search ?? "";
+  const isBusy = palette?.isBusy ?? false;
   useLayoutEffect(() => {
-    if (lost.current !== typed) lost.current = null;
+    if (lost.current !== query) lost.current = null;
+    if (waiting.current?.query !== query) waiting.current = null;
     const items = (results ?? []) as readonly CommandItem[];
     const isRecord = (item: CommandItem | undefined) => item !== undefined && !item.auxiliaryData?.standIn;
     const { index, id, list } = last.current;
-    // Asking again, which a change in the app behind the menu does, clears the highlight before the answer is here.
-    const isCleared = highlighted < 0 && askedAgain.current;
-    if (id !== undefined && (isCleared || (highlighted >= 0 && list !== results && items[highlighted]?.id !== id))) {
+    if (highlighted < 0) {
+      // Asking again, which a change in the app behind the menu does, clears the highlight before the answer is here.
+      if (askedAgain.current && id !== undefined) waiting.current = { id, query };
       askedAgain.current = false;
+      last.current = { index: highlighted, list: results };
+      // Until then the palette shows a narrowed copy of the old list, which says nothing about what the answer holds.
+      if (!waiting.current || isBusy) return;
+      const at = items.findIndex((item) => item.id === waiting.current?.id);
+      if (at < 0) {
+        lost.current = query;
+        waiting.current = null;
+        return;
+      }
+      highlight?.(at);
+      return;
+    }
+    waiting.current = null;
+    if (id !== undefined && list !== results && items[highlighted]?.id !== id) {
       const moved = items.findIndex((item) => item.id === id);
       last.current = { index: moved, id: moved >= 0 ? id : undefined, list: results };
-      if (moved < 0) lost.current = typed;
+      if (moved < 0) lost.current = query;
       highlight?.(moved);
       return;
     }
-    if (highlighted < 0 || !items[highlighted] || isRecord(items[highlighted])) {
+    if (!items[highlighted] || isRecord(items[highlighted])) {
       last.current = { index: highlighted, id: items[highlighted]?.id, list: results };
       return;
     }
-    const after = items.findIndex((item, index) => index > highlighted && isRecord(item));
-    const before = items.reduce((nearest, item, index) => (index < highlighted && isRecord(item) ? index : nearest), -1);
+    const after = items.findIndex((item, at) => at > highlighted && isRecord(item));
+    const before = items.reduce((nearest, item, at) => (at < highlighted && isRecord(item) ? at : nearest), -1);
     const [first, second] = highlighted > index ? [after, before] : [before, after];
     highlight?.(first >= 0 ? first : second);
-  }, [highlighted, results, highlight, lost, askedAgain, typed]);
+  }, [highlighted, results, highlight, query, isBusy, lost, waiting, askedAgain]);
   return null;
 }
 
@@ -434,6 +457,7 @@ export function CommandMenu({
   const opening = useRef<Opening | null>(null);
   const keepsPlaces = useRef(false);
   const lostChoice = useRef<string | null>(null);
+  const waitingChoice = useRef<{ id: string; query: string } | null>(null);
   /** The words the list was last asked for, and whether the newest request repeated them. */
   const askedQuery = useRef<string | null>(null);
   const askedAgain = useRef(false);
@@ -449,6 +473,7 @@ export function CommandMenu({
     opening.current = null;
     keepsPlaces.current = false;
     lostChoice.current = null;
+    waitingChoice.current = null;
     askedQuery.current = null;
     askedAgain.current = false;
   }, [isOpen]);
@@ -478,7 +503,7 @@ export function CommandMenu({
     if (!searchRecords) {
       return {
         bootstrap: () => { noteAsked(""); return staticSource.bootstrap(); },
-        search: (query) => { noteAsked(query.trim()); return staticSource.search(query); },
+        search: (query) => { noteAsked(query); return staticSource.search(query); },
       };
     }
     let controller: AbortController | null = null;
@@ -505,8 +530,8 @@ export function CommandMenu({
       },
       async search(query) {
         keepsPlaces.current = false;
+        noteAsked(query);
         const needle = query.trim();
-        noteAsked(needle);
         const local = await Promise.resolve(staticSource.search(query));
         if (needle.length < RECORD_SEARCH_MIN) {
           answeredQuery.current = needle;
@@ -560,8 +585,8 @@ export function CommandMenu({
       const typed = input.value.trim();
       if (input.getAttribute("aria-activedescendant") || !typed) return;
       event.preventDefault();
-      // The chosen row left the list: Enter waits for another choice instead of opening a row nobody chose.
-      if (lostChoice.current === typed) return;
+      // The chosen row left the list, or is still on its way back: Enter never opens a row nobody chose.
+      if (lostChoice.current === input.value || waitingChoice.current?.query === input.value) return;
       // The best match for the typed words, never the row that an earlier list still shows first.
       const [best] = rankCommands(items, typed);
       if (best) {
@@ -586,9 +611,9 @@ export function CommandMenu({
       maxHeight={MENU_MAX_HEIGHT}
       input={(
         <>
-          <FirstResultHighlight lost={lostChoice} />
+          <FirstResultHighlight lost={lostChoice} waiting={waitingChoice} />
           <LateRecords arrivals={arrivals} onList={onList} />
-          <ChosenRowGuard lost={lostChoice} askedAgain={askedAgain} />
+          <ChosenRowGuard lost={lostChoice} waiting={waitingChoice} askedAgain={askedAgain} />
           <CommandPaletteInput
             // A phone has no room for the whole sentence beside the close button; the field's name still says it.
             placeholder={narrow ? t("shell.search") : fieldLabel}
