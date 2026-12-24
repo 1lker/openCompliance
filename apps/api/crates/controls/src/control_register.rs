@@ -118,8 +118,9 @@ fn control_derived_joins() -> String {
         "current_freshness.freshness_on",
     );
     // OFFSET 0 keeps PostgreSQL from inlining the revision lookup and due-date
-    // function into every field and lateral join that uses them.
+    // rule into every field and lateral join that uses them.
     let awaiting = &evidence_requests::REQUEST_AWAITING_SUBMISSION;
+    let review_due_on = reviews::review_due_on("c.workspace_id", "c.id", "snapshot.definition");
     format!(
         "CROSS JOIN LATERAL (
              SELECT snapshot.revision = (
@@ -131,7 +132,7 @@ fn control_derived_joins() -> String {
          ) rev_head
          CROSS JOIN LATERAL (
              SELECT CASE WHEN rev_head.is_current
-                         THEN program_control_review_due_on(c.workspace_id, c.id, (snapshot.definition->>'nextReviewOn')::date)
+                         THEN {review_due_on}
                          ELSE (snapshot.definition->>'nextReviewOn')::date
                     END AS due_on
              OFFSET 0
@@ -157,7 +158,7 @@ fn control_derived_joins() -> String {
              ) AS latest_check
              FROM control_evidence_links link
              {counted}
-             WHERE rev_head.is_current
+             WHERE rev_head.is_current AND link.removed_at IS NULL
                AND (link.workspace_id, link.control_id, link.control_revision)
                    = (c.workspace_id, c.id, snapshot.revision)
                AND NOT EXISTS (
@@ -404,7 +405,7 @@ fn check_evidence_on(workspace: &str, control: &str, revision: &str) -> String {
         "EXISTS (
             SELECT 1 FROM control_evidence_links check_link
             WHERE (check_link.workspace_id,check_link.control_id,check_link.control_revision)=({workspace},{control},{revision})
-              AND check_link.result<>'not_applicable'
+              AND check_link.removed_at IS NULL AND check_link.result<>'not_applicable'
          )"
     )
 }
@@ -437,13 +438,23 @@ const APPLICABLE_PIN: &str = "NOT EXISTS (
       AND deleted.tombstoned_at IS NOT NULL
 )";
 
+/// SQL predicate: the document pin or linked check `link` still stood at `before` (a `timestamptz`
+/// expression; a null value is now). Evidence taken off a control stops counting from then on, and
+/// what an earlier day reads keeps it.
+pub(crate) fn standing_link(link: &str, before: Option<&str>) -> String {
+    before.map_or_else(
+        || format!("{link}.removed_at IS NULL"),
+        |before| format!("({link}.removed_at IS NULL OR {link}.removed_at>={before})"),
+    )
+}
+
 /// SQL predicate: an applicable document version is pinned to the given control revision.
 fn document_pin_evidence_on(workspace: &str, control: &str, revision: &str) -> String {
     format!(
         "EXISTS (
             SELECT 1 FROM control_document_pins pin
             WHERE (pin.workspace_id,pin.control_id,pin.control_revision)=({workspace},{control},{revision})
-              AND {APPLICABLE_PIN}
+              AND pin.removed_at IS NULL AND {APPLICABLE_PIN}
          )"
     )
 }
@@ -892,8 +903,9 @@ pub async fn list(
              SELECT COALESCE(head.definition, {ORIGINAL_DEFINITION}) AS definition
          ) current_def
          CROSS JOIN LATERAL (
-             SELECT program_control_review_due_on(c.workspace_id, c.id, (current_def.definition->>'nextReviewOn')::date) AS due_on
-         ) current_review"
+             SELECT {review_due_on} AS due_on
+         ) current_review",
+        review_due_on = reviews::review_due_on("c.workspace_id", "c.id", "current_def.definition"),
     );
     let evidence_state_sql = |param: &str| {
         if query.freshness.is_some() {
@@ -1200,6 +1212,13 @@ async fn insert_control(
     Ok(created)
 }
 
+/// Evidence taken off a control, by the ID its pin or link keeps.
+#[derive(Clone, Copy)]
+pub(crate) enum RemovedEvidence {
+    Document(i64),
+    Check(i64),
+}
+
 pub(crate) enum ControlActivity {
     Created,
     Revised,
@@ -1207,6 +1226,8 @@ pub(crate) enum ControlActivity {
     ScopeUnlinked,
     FrameworkRequirementUnmapped,
     EvidenceAttached,
+    /// Evidence was taken off the control; what it was.
+    EvidenceRemoved(RemovedEvidence),
     ManualEvidenceRecorded,
     EvidenceRequested,
     EvidenceSubmitted,
@@ -1243,6 +1264,7 @@ async fn record_activity_through(
         ControlActivity::ScopeUnlinked => "control_scope_unlinked",
         ControlActivity::FrameworkRequirementUnmapped => "framework_requirement_unmapped",
         ControlActivity::EvidenceAttached => "control_evidence_attached",
+        ControlActivity::EvidenceRemoved(_) => "control_evidence_removed",
         ControlActivity::ManualEvidenceRecorded => "control_manual_evidence_recorded",
         ControlActivity::EvidenceRequested => "control_evidence_requested",
         ControlActivity::EvidenceSubmitted => "control_evidence_submitted",
@@ -1256,6 +1278,12 @@ async fn record_activity_through(
     let item = match activity {
         ControlActivity::EvidenceRequestDueDateChanged(item) | ControlActivity::Reviewed(item) => {
             Some(item.to_string())
+        }
+        ControlActivity::EvidenceRemoved(RemovedEvidence::Document(pin)) => {
+            Some(format!("document:{pin}"))
+        }
+        ControlActivity::EvidenceRemoved(RemovedEvidence::Check(link)) => {
+            Some(format!("check:{link}"))
         }
         _ => None,
     };

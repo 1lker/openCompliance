@@ -373,6 +373,19 @@ fn build_check_result(spec: ResultBuildSpec<'_>) -> CheckResult {
         });
     }
 
+    if !spec.inputs.unseen_projects.is_empty() {
+        facts.push(Observation {
+            key: "projects-not-visible".to_owned(),
+            label: "Projects not visible".to_owned(),
+            detail: format!(
+                "Jira does not list these configured projects for the connected account, so their tickets were not read: {}. Check the project keys and grant the account Browse projects.",
+                spec.inputs.unseen_projects.join(", ")
+            ),
+            source: SOURCE.to_owned(),
+            observed_at: finished_at,
+        });
+    }
+
     if domain == ApprovalDomain::Change && assessment.issue_linking_disabled {
         facts.push(Observation {
             key: "issue-linking-disabled".to_owned(),

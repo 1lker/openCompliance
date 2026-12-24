@@ -1,10 +1,15 @@
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { isLanguage, languages, type Language } from "../i18n";
 import { ApiError } from "../shared/apiError";
 import { isNonEmptyString, isRecord } from "../shared/decoders";
 
 export type PolicyTemplate = components["schemas"]["PolicyTemplate"];
+type TemplateTranslation = components["schemas"]["TemplateTranslation"];
+
+/** The language the templates' own fields are written in; their other languages are in `translations`. */
+export const BASE_TEMPLATE_LANGUAGE: Language = "en";
 
 function isTexts(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(isNonEmptyString);
@@ -25,6 +30,12 @@ function isSource(value: unknown) {
     && isNonEmptyString(value.dateRead);
 }
 
+function isTranslation(value: unknown): value is TemplateTranslation {
+  return isRecord(value) && isNonEmptyString(value.language) && isNonEmptyString(value.title) && isNonEmptyString(value.purpose)
+    && isNonEmptyString(value.scope) && isNonEmptyString(value.ownerRole) && isNonEmptyString(value.content)
+    && isTexts(value.placeholders) && isTexts(value.guidance);
+}
+
 function isTemplate(value: unknown): value is PolicyTemplate {
   return isRecord(value) && isNonEmptyString(value.id) && isNonEmptyString(value.title) && isNonEmptyString(value.purpose) && isNonEmptyString(value.content)
     && isNonEmptyString(value.scope) && isNonEmptyString(value.ownerRole) && typeof value.inShippedRequiredPolicies === "boolean"
@@ -32,7 +43,8 @@ function isTemplate(value: unknown): value is PolicyTemplate {
     && isTexts(value.sectionOutline) && isTexts(value.starterControls) && isTexts(value.placeholders)
     && (value.shippedPrimaryStarterControl === null || isNonEmptyString(value.shippedPrimaryStarterControl))
     && Array.isArray(value.sources) && value.sources.every(isSource)
-    && Array.isArray(value.frameworkMappings) && value.frameworkMappings.every(isMapping);
+    && Array.isArray(value.frameworkMappings) && value.frameworkMappings.every(isMapping)
+    && Array.isArray(value.translations) && value.translations.every(isTranslation);
 }
 
 /** The starter policy templates this release ships, in the order the server lists them. */
@@ -41,6 +53,20 @@ export async function listPolicyTemplates(access: WorkspaceAccess, signal: Abort
   const { templates } = payload;
   if (status !== 200 || !Array.isArray(templates) || !templates.every(isTemplate)) throw new ControlScopeError();
   return templates;
+}
+
+/** The languages the templates can be read in, in the order the app lists its languages. */
+export function templateLanguages(templates: readonly PolicyTemplate[] | undefined): Language[] {
+  const translated = new Set(templates?.flatMap(({ translations }) => translations.map(({ language }) => language)));
+  return languages.filter((code) => isLanguage(code) && (code === BASE_TEMPLATE_LANGUAGE || translated.has(code)));
+}
+
+/** The template with its texts in `language`, or in English when it is not translated, and the language they are in. */
+export function templateIn(template: PolicyTemplate, language: Language): { template: PolicyTemplate; language: Language } {
+  const translation = template.translations.find((candidate) => candidate.language === language);
+  if (!translation) return { template, language: BASE_TEMPLATE_LANGUAGE };
+  const { title, purpose, scope, ownerRole, placeholders, guidance, content } = translation;
+  return { template: { ...template, title, purpose, scope, ownerRole, placeholders, guidance, content }, language };
 }
 
 /**

@@ -1,6 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Check, WorkspaceAccess } from "../api";
 import { proposalHref } from "../check-exceptions/route";
@@ -18,7 +18,7 @@ import type { CheckResult } from "../ui/status/CheckResultBadge";
 import { ResultCard } from "../ui/overlay/ResultCard";
 import { reachesSection } from "../workspace-session/capabilities";
 import { PEEK_FINDING_ITEMS } from "./constants";
-import { enteredSettingsText, firstSentence, isUnreadTarget, lapsedText, reasonText, rosterAction, scopeReason, testEntryResult } from "./display";
+import { coveredText, enteredSettingsText, firstSentence, isUnreadTarget, lapsedText, reasonText, rosterAction, scopeReason, testEntryResult } from "./display";
 import { answeredGaps } from "./gapSteps";
 import { testRecordHref } from "./route";
 import { isGitHubRunning, mayRunFromPeek, runFromPeek } from "./runFromPeek";
@@ -46,21 +46,30 @@ export function summarySentence(run: Check, entry?: TestCatalogEntry) {
   return text ? firstSentence(text) : undefined;
 }
 
+/** Whether the result card says what a failed run found. A finding that quotes the rule, or an imported check, leaves it out. */
+export function saysFinding(run: Check, entry?: TestCatalogEntry): boolean {
+  return Boolean(run.finding || summarySentence(run, entry));
+}
+
 function completeSentence(text: string | undefined, language: string) {
   const value = text?.trim();
   if (!value || /[.!?。！？]$/.test(value)) return value;
   return value + (language === "ja" ? "。" : ".");
 }
 
-export function ResultPeek({ access, result, entry, check, lastComplete, settingsHref, openHref, hasPrimaryAction, onReload }: {
+export function ResultPeek({ access, result, entry, check, target, lastComplete, settingsHref, openHref, hasPrimaryAction, ticketAction, onReload }: {
   access: WorkspaceAccess;
   result: CheckResult;
   entry?: TestCatalogEntry;
   check?: Check;
+  /** Names the result's target, where nothing else on the panel does. */
+  target?: ReactNode;
   lastComplete?: string;
   settingsHref?: string;
   openHref?: string;
   hasPrimaryAction?: boolean;
+  /** Opens a ticket about the failure, after the other actions on it. */
+  ticketAction?: ReactNode;
   onReload?: () => void;
 }) {
   const { t, i18n } = useTranslation("security-operations");
@@ -69,9 +78,10 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
   // A test that ran, but whose last result is only kept: its source is gone, or was connected again or not read since.
   const lapsed = !check && result === "not_run" && scopes.length > 0 && entry !== undefined && entry.state !== "never_run"
     && testEntryResult(entry) === null;
-  // The card speaks of a result that still counts, as the steps under it do.
+  // The card speaks of a result that still counts, as the steps under it do, and first of a failure no exception covers.
   const deciding = lapsed ? scopes : scopes.filter((scope) => !scope.lapsed && scope.result === result);
-  const primary = deciding.find((scope) => scope.checkId) ?? deciding.find((scope) => scope.result === result);
+  const primary = deciding.find((scope) => scope.checkId && !scope.exceptionUntil)
+    ?? deciding.find((scope) => scope.checkId) ?? deciding.find((scope) => scope.result === result);
   const failed = result === "failed";
   const gap = result === "insufficient_evidence";
   const checkId = check?.id ?? primary?.checkId;
@@ -170,21 +180,24 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
   }
   const entered = result === "passed"
     ? enteredSettingsText(run?.source?.enteredSettings ?? primary?.enteredSettings) : undefined;
+  // Several targets each say it on their own row.
+  const covered = failed && !check && primary && scopes.length === 1 ? coveredText(primary) : undefined;
   const href = mayRead && checkId ? openHref ?? evidenceHref(checkId) : undefined;
-  const propose = failed && mayRead && checkId && access.workspaceId !== "demo" && reachesSection(access, "proposeException");
+  const propose = failed && !(!check && primary?.exceptionUntil) && mayRead && checkId && access.workspaceId !== "demo" && reachesSection(access, "proposeException");
   const items = (failed || gap) && finding ? finding.itemLabels.slice(0, PEEK_FINDING_ITEMS) : [];
   const runLabel = connector(result === "not_run" ? "providers.common.runNow" : "providers.common.runAgain");
   return (
     <ResultCard
       result={result}
       word={lapsed ? t("tests.noCurrentResult") : undefined}
+      target={target}
       ran={result === "not_run" ? undefined : check?.checkedAt ?? (primary && !isUnreadTarget(primary) ? primary.checkedAt : undefined)}
       lastComplete={lastComplete}
       sentence={completeSentence(sentence, i18n.language)}
       items={items}
       remaining={finding ? finding.failing - items.length : 0}
       href={href}
-      limitation={limitation ?? completeSentence(entered, i18n.language)}
+      limitation={limitation ?? completeSentence(entered ?? covered, i18n.language)}
       actions={(
         <>
           {fix && <Button variant="primary" href={fix} label={t(fixSettings ? "tests.peekFixSetting" : "tests.peekFixAccess")} />}
@@ -199,6 +212,7 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
               onClick={() => start.mutate()}
             />
           )}
+          {ticketAction}
         </>
       )}
     />

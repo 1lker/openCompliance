@@ -17,7 +17,7 @@ use axum::{
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, LocalMethod, ended::AccessEndedRefusal},
-    errors,
+    account_mail, errors, mail_language_sql,
     outbound_mail::Mailer,
     server_secret::EncryptionSecret,
     signin_throttle::{MemberTarget, PeerAddr, SignInThrottle},
@@ -101,6 +101,7 @@ struct Recipient {
     contact_email: String,
     display_name: Option<String>,
     workspace_name: Option<String>,
+    language: String,
 }
 
 /// Keeps a new link for the one member who signs in with `email` and a password, and emails it.
@@ -126,7 +127,10 @@ async fn send_link(
     // replacement waits and then ends the link, or went first and is what the link is made for.
     let mut recipients = sqlx::query_as::<_, Recipient>(concat!(
         "SELECT w.workspace_id, w.member_id, btrim(p.contact_email) AS contact_email,
-                p.display_name, ws.display_name AS workspace_name
+                p.display_name, ws.display_name AS workspace_name,
+                ",
+        mail_language_sql!(),
+        " AS language
          FROM member_passwords w
          JOIN effective_workspace_members m USING (workspace_id, member_id)
          JOIN workspace_member_profiles p USING (workspace_id, member_id)
@@ -202,26 +206,27 @@ async fn send_link(
     );
     let (subject, body) = message(&recipient, &link);
     mailer
-        .send(&recipient.contact_email, subject, body, logo)
+        .send(
+            &recipient.contact_email,
+            account_mail::language(&recipient.language),
+            subject,
+            body,
+            logo,
+        )
         .await
         .map_err(|_| AppError::bad_gateway(ErrorCode::InvitationEmailFailed))
 }
 
 /// The subject and plain-text body of the email; the link is its only way in.
 fn message(recipient: &Recipient, link: &str) -> (String, String) {
-    let place = recipient.workspace_name.as_deref().map_or_else(
-        || "Open Compliance".to_owned(),
-        |name| format!("{name} on Open Compliance"),
-    );
-    let greeting = recipient
-        .display_name
-        .as_deref()
-        .map_or_else(|| "Hello,".to_owned(), |name| format!("Hello {name},"));
+    let words = account_mail::words(&recipient.language);
+    let place = words.place(recipient.workspace_name.as_deref());
+    let minutes = LINK_MINUTES.to_string();
+    let values = [("place", &*place), ("minutes", &minutes), ("link", link)];
     (
-        format!("Reset your password for {place}"),
-        format!(
-            "{greeting}\n\nSomebody asked to reset the password you sign in to {place} with. Open this link to choose a new one. You will also be asked for a code from your authenticator app, or one of your recovery codes. The link works once and for {LINK_MINUTES} minutes.\n\n{link}\n\nIf you did not ask for it, you can ignore this email: your password stays as it is.\n"
-        ),
+        account_mail::fill(&words.reset_subject, &values),
+        words.greeting(recipient.display_name.as_deref())
+            + &account_mail::fill(&words.reset_body, &values),
     )
 }
 

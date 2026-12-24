@@ -8,6 +8,8 @@
     "save": "Salvar sites",
     "saved": "Sites permitidos salvos",
     "failed": "Não foi possível carregar os sites permitidos.",
+    "retry": "Tentar novamente",
+    "changed": "Outra pessoa alterou esta lista, por isso nada foi salvo. Estes sites estão permitidos agora. Para bloquear todos, limpe a lista e salve novamente.",
     "saveFailed": "Não foi possível salvar os sites. Tente novamente.",
     "origins": "Origens HTTPS permitidas",
     "hint": "Informe até 16 origens, uma por linha, como https://portal.example.org. Remover um site encerra as sessões incorporadas dele. Deixe em branco para bloquear todos os sites.",
@@ -35,7 +37,11 @@
     "removeFailed": "Não foi possível remover a chave. Feche e confira as configurações mais recentes.",
     "draftSaved": "Configurações de rascunhos salvas",
     "encryption": "Configure a criptografia no servidor antes de salvar uma chave.",
-    "stale": "As configurações mudaram. Feche e abra novamente para carregá-las.",
+    "notSaved": "As configurações mudaram de novo durante o salvamento. Nada foi salvo. Salve novamente.",
+    "keyPresent": "Há uma chave salva",
+    "keyAbsent": "Nenhuma chave salva",
+    "keyCleared": "Nada foi salvo ainda. Os valores mais recentes abaixo já estão no formulário. Como o endereço mudou, sua chave foi apagada. Digite-a novamente e salve.",
+    "keyClearedReplaces": "Nada foi salvo ainda. Como o endereço mudou, sua chave foi apagada. Digite-a novamente e salve. Salvar substitui os valores mais recentes listados primeiro.",
     "checkModel": "Confira o endpoint, a rede, o modelo e a chave. Endpoints públicos exigem HTTPS.",
     "save": "Salvar alterações",
     "enable": "Ativar rascunhos com IA",
@@ -68,7 +74,7 @@
     "deleteTemplate": "Excluir modelo",
     "deleted": "Modelo excluído.",
     "saved": "Modelo salvo.",
-    "templateChanged": "Este modelo mudou. Feche e abra novamente para ver a versão mais recente.",
+    "templateDeleted": "Um colega excluiu este modelo. Nada foi salvo e seu texto continua aqui. Ao salvar, ele é adicionado como um novo modelo.",
     "unique": "Use um nome exclusivo e confira a mensagem.",
     "updateFailed": "Não foi possível atualizar os modelos de mensagem. Tente novamente.",
     "confirmTemplate": "Excluir modelo?",
@@ -142,6 +148,7 @@
     "linkPasswordPasskey": "Link de login, senha ou chave de acesso",
     "identity": "Identidade do espaço de trabalho",
     "signInAndAccess": "Login e acesso",
+    "signInAdministratorsOnly": "Somente membros com as permissões de Administrador podem alterar os provedores de login e o SAML.",
     "signIn": "Método de login",
     "invalidSite": "Digite um endereço que comece com https://, como https://example.com.",
     "siteFailed": "Não foi possível salvar o site. Tente novamente.",
@@ -956,7 +963,7 @@
     "kubernetesPods": "Contêineres privilegiados",
     "kubernetesLabels": "Rótulos de aplicação do Pod Security",
     "kubernetesSecrets": "Criptografia de Secrets em repouso",
-    "kubernetesSetup": "Use uma ServiceAccount dedicada com view e permissão para listar ClusterRoleBindings.",
+    "kubernetesSetup": "Use uma ServiceAccount dedicada que só possa listar namespaces, pods, NetworkPolicies e ClusterRoleBindings.",
     "kubernetesRefused": "Confira as permissões list dos recursos afetados.",
     "kubernetesRequired": "Conecte um cluster para coletar evidências do Kubernetes.",
     "kubernetesUnknown": "A API não consegue verificar a criptografia do armazenamento. Nenhum Secret é lido.",
@@ -1053,9 +1060,9 @@
     "serviceUser": "Usuário de serviço",
     "role": "Função",
     "warehouse": "Warehouse",
-    "snowflakeSetup": "Crie um usuário de serviço com função somente leitura que tenha as três funções de banco de dados SNOWFLAKE abaixo e USAGE em um warehouse. Nunca conceda ACCOUNTADMIN, MODIFY ou OPERATE no warehouse, nem SELECT em qualquer tabela.",
+    "snowflakeSetup": "Crie um usuário de serviço com função somente leitura que tenha a função de banco de dados SNOWFLAKE abaixo e USAGE em um warehouse. Nunca conceda ACCOUNTADMIN, MODIFY ou OPERATE no warehouse, nem SELECT em qualquer tabela.",
     "snowflakeAccess": "O que a função do usuário de serviço deve ter e se cada item foi encontrado na última execução. São lidas apenas as visões de uso da conta, nunca suas tabelas.",
-    "snowflakeRefused": "Ambos os testes registram evidência insuficiente até que a função do usuário de serviço tenha todas as funções de banco de dados listadas em Acesso.",
+    "snowflakeRefused": "Ambos os testes registram evidência insuficiente até que a função do usuário de serviço tenha a função de banco de dados listada em Acesso.",
     "snowflakeRequired": "As verificações de proteção de login e desligamentos do Snowflake exigem que um administrador conecte uma conta Snowflake com um usuário de serviço somente leitura que use um par de chaves.",
     "privateKey": "Não foi possível ler o arquivo de chave privada",
     "privateKeyHint": "Nada foi lido. Verifique se o arquivo de chave privada no servidor é um arquivo PEM legível e execute novamente.",
@@ -1268,7 +1275,7 @@
       "granted": "Concedido",
       "missing": "Ausente",
       "unchecked": "Ainda sem verificação",
-      "unread": "Não verificado"
+      "unread": "Não confirmado"
     },
     "connector_run": {
       "running": "Execução em andamento"
@@ -1477,14 +1484,6 @@
     "snowflakeSecurity": {
       "label": "SNOWFLAKE.SECURITY_VIEWER",
       "purpose": "Ler SNOWFLAKE.ACCOUNT_USAGE.USERS, GRANTS_TO_USERS e LOGIN_HISTORY para verificar MFA, desativação, funções e último login."
-    },
-    "snowflakeGovernance": {
-      "label": "SNOWFLAKE.GOVERNANCE_VIEWER",
-      "purpose": "Verificar a associação à função de visualização de governança do Snowflake junto com as visões de segurança de ACCOUNT_USAGE sem acessar tabelas de clientes."
-    },
-    "snowflakeObjects": {
-      "label": "SNOWFLAKE.OBJECT_VIEWER",
-      "purpose": "Verificar a associação à função de visualização de metadados de objetos do Snowflake sem conceder SELECT em tabelas de clientes."
     },
     "snowflakeUsage": {
       "label": "USAGE no warehouse",
@@ -1701,6 +1700,7 @@
       "connector_attention": "Conexão",
       "risk_acceptance_decision": "Aceitação do risco",
       "risk_acceptance_review": "Análise de aceitação do risco",
+      "risk_review": "Análise do risco",
       "risk_owner_acceptance": "Aceitação do risco residual",
       "management_review": "Análise crítica pela direção",
       "internal_audit": "Auditoria interna",
@@ -1714,6 +1714,7 @@
       "vulnerability": "Vulnerabilidade",
       "change_record": "Registro de mudança",
       "security_incident": "Incidente de segurança",
+      "incident_report": "Relatório a uma autoridade",
       "incident_follow_up": "Acompanhamento do incidente",
       "policy_acknowledgements_overdue": "Confirmações de ciência em atraso",
       "policy_acknowledgement_renewal": "Renovação da ciência",
@@ -1735,6 +1736,7 @@
       "document_signature": "Assinatura",
       "ai_system_review": "Revisão de sistema de IA",
       "obligation_review": "Revisão de obrigação",
+      "process_review": "Revisão de processo de negócio",
       "dpia_review": "Revisão de DPIA",
       "privacy_approval": "Aprovação de privacidade",
       "transfer_assessment_review": "Revisão de avaliação de transferência",
@@ -1992,7 +1994,7 @@
       "name": "Nome",
       "expiry": "Expira em (UTC)",
       "expiryHint": "O acesso termina no início deste dia.",
-      "roleHint": "Sua função limita o que o assistente pode fazer. Cada leitura e alteração fica registrada em Atividade. Copie o token quando ele aparecer.",
+      "roleHint": "Sua função limita o que o assistente pode fazer. Cada leitura e alteração fica no registro de atividades. Copie o token quando ele aparecer.",
       "new": "Novo token de assistente de IA",
       "done": "Concluir",
       "once": "Este token só é exibido uma vez",
@@ -2004,8 +2006,8 @@
       "stored": "Guardei este token",
       "created": "Token de assistente de IA criado",
       "revoked": "Token de assistente de IA revogado",
-      "revokeChanges": "O assistente que usa este token não pode mais ler nem alterar este espaço de trabalho. Leituras e alterações anteriores ficam em Atividade.",
-      "revokeRead": "O assistente que usa este token não pode mais ler este espaço de trabalho. Leituras anteriores ficam em Atividade.",
+      "revokeChanges": "O assistente que usa este token não pode mais ler nem alterar este espaço de trabalho. Leituras e alterações anteriores ficam no registro de atividades.",
+      "revokeRead": "O assistente que usa este token não pode mais ler este espaço de trabalho. Leituras anteriores ficam no registro de atividades.",
       "retry": "Tentar novamente",
       "revokeToken": "Revogar token",
       "title": "Seus tokens",
@@ -2036,10 +2038,9 @@
     "on": "Ativado",
     "off": "Desativado",
     "address": "Endereço do servidor",
-    "addressHint": "Streamable HTTP. Cada chamada de ferramenta fica registrada em Atividade.",
+    "addressHint": "Streamable HTTP. Cada chamada de ferramenta fica no registro de atividades.",
     "addressLabel": "endereço do servidor",
     "connect": "Conectar um assistente",
-    "turnHint": "Ative para permitir que membros conectem o Claude ou o Cursor a este espaço de trabalho com o próprio acesso.",
     "adminHint": "Um administrador deste espaço de trabalho pode ativar o acesso.",
     "accessOff": "Acesso de assistentes de IA desativado",
     "authorization": {
@@ -2064,8 +2065,8 @@
       "turnOnAndAllow": "Ativar e permitir",
       "enable": "A ativação permite que cada membro conecte o próprio assistente.",
       "enableAdmin": "Um administrador deste espaço de trabalho precisa ativar o acesso primeiro.",
-      "revoke": "Cada leitura e alteração fica registrada em Atividade. Revogue o acesso quando quiser em Seus tokens.",
-      "readOnly": "Ele não pode alterar nada e cada leitura fica registrada em Atividade. Desconecte-o quando quiser aqui, em Seus tokens.",
+      "revoke": "Cada leitura e alteração fica no registro de atividades. Revogue o acesso quando quiser em Seus tokens.",
+      "readOnly": "Ele não pode alterar nada e cada leitura fica no registro de atividades. Desconecte-o quando quiser aqui, em Seus tokens.",
       "back": "Voltar para {{clientName}}",
       "connect": "Conectar {{clientName}}?",
       "redirect": "Retorna a {{returnsTo}}",
@@ -2220,6 +2221,8 @@
     "roleEffect": "A sessão de {{name}} será encerrada. O próximo login usará a nova função. As permissões de análise, os acessos a trabalhos de auditoria, as atribuições de constatações e as solicitações de ciência de políticas exclusivas da função atual terminam agora.",
     "refusal": {
       "member_exists": "Esta pessoa já é membro deste espaço de trabalho ou tem um convite pendente.",
+      "member_has_more_rights": "Este membro tem permissões que você não tem. Peça a um administrador que as tenha.",
+      "permissions_not_held": "Você só pode conceder permissões que você mesmo tem. Peça a um administrador que as tenha.",
       "last_operator": "O espaço de trabalho precisa de pelo menos um administrador. Primeiro conceda permissões de administrador a outro operador.",
       "role_unchanged": "Este membro já tem essa função.",
       "identity_linked": "Esta identidade ou membro já tem vínculo.",
@@ -2707,6 +2710,7 @@
     "form": {
       "digestMissing": "Digite o hash SHA-256 do backup.",
       "digestInvalid": "Digite um hash SHA-256 hexadecimal de 64 caracteres (com ou sem sha256:).",
+      "checkMissing": "Escolha o resultado desta verificação.",
       "durationMissing": "Informe a duração em segundos inteiros.",
       "durationInvalid": "Digite um número inteiro de segundos.",
       "notesLimit": "Digite até {{limit}} caracteres.",
@@ -2806,9 +2810,11 @@
       "uploaded_documents": "Documentos enviados",
       "people_records": "Registros de pessoas",
       "activity_log": "Registro de atividades",
+      "notices": "Notificações",
       "all": "Todas as classes"
     },
     "classesHint": {
+      "notices": "Notificações na caixa de entrada dos membros e novidades já enviadas nos resumos por e-mail.",
       "connector_receipts": "Resultados de verificações automatizadas, registros de conectores e comprovantes de análise.",
       "uploaded_documents": "Documentos de evidência enviados e versões de arquivos.",
       "people_records": "Perfis de membros desativados, contas de diretório, listas do RH, identidades em plataformas de código e contatos de fornecedores após remoção ou desligamento.",
@@ -2869,6 +2875,7 @@
       "limit": "Digite no máximo {{limit}} caracteres."
     },
     "configure": {
+      "noticesHint": "As notificações mais antigas saem da caixa de entrada de todos os membros. O registro dos lembretes enviados permanece.",
       "daysRequired": "Informe o período de retenção em dias ou mantenha por tempo indeterminado.",
       "wholeDays": "Digite um número inteiro de dias.",
       "positiveDays": "Digite um número inteiro positivo de dias.",
@@ -2945,8 +2952,13 @@
       "eligibleRecords": "Registros elegíveis para exclusão",
       "held": "Registros retidos",
       "heldHint": "Registros expirados protegidos por retenção ativa aparecem aqui.",
+      "unlisted": "Registros não listados",
+      "unlistedHint": "Sua função mostra quantos são, não quais.",
       "noHeld": "Nenhum registro retido",
       "expectedAdmin": "Administrador esperado do Google Workspace",
+      "expectedOktaAdmin": "Administrador esperado do Okta",
+      "expectedEntraAdmin": "Administrador esperado do Microsoft Entra ID",
+      "worksHere": "Pessoa que trabalha aqui",
       "remediation": "Correção: {{title}}",
       "remediationId": "Tarefa de correção nº {{id}}",
       "roster": "Lista do RH ({{provider}})",
@@ -3050,6 +3062,12 @@
     },
     "source": {
       "googleAdmin": "Administrador do Google Workspace",
+      "oktaAdmin": "Administrador do Okta",
+      "entraAdmin": "Administrador do Microsoft Entra ID",
+      "objectId": "ID do objeto",
+      "person": "Pessoa sem conta",
+      "personId": "ID da pessoa",
+      "personNone": "Não há ninguém cujos dados possam ser apagados aqui.",
       "userId": "ID de usuário",
       "userExample": "user-1",
       "hrRoster": "Lista do RH",
@@ -3096,7 +3114,8 @@
       "remediation": "Referenciado por uma tarefa de correção em aberto",
       "member": "O membro pertence ao espaço de trabalho atualmente",
       "reviewer": "Revisor designado em um trabalho de auditoria em aberto",
-      "expected": "Conta indicada como esperada na lista de administradores"
+      "expected": "Conta indicada como esperada na lista de administradores",
+      "worksHere": "A pessoa consta em Pessoas como alguém que trabalha aqui"
     }
   },
   "confirmation": "Confirmação",
@@ -3115,7 +3134,7 @@
     "failed": "Não foi possível salvar a alteração. Tente novamente.",
     "about": {
       "vulnerabilities": "Constatações de scanners e testes de intrusão, com seus prazos de correção.",
-      "governance": "Os registros de obrigações legais e contratuais e de sistemas de IA.",
+      "governance": "Os registros de obrigações legais e contratuais, de sistemas de IA e de processos de negócio com suas metas de recuperação.",
       "privacy": "Solicitações de titulares, atividades de tratamento e avaliações para GDPR, UK GDPR e KVKK.",
       "trust-center": "A página pública que compartilha suas políticas e documentos com clientes."
     }
@@ -3157,6 +3176,32 @@
     "part": "Quais testes contam",
     "loadError": "Não foi possível carregar quais testes contam",
     "refreshError": "Não foi possível atualizar quais testes contam"
+  },
+  "periods": {
+    "title": "Prazos",
+    "severity": "Prazo de correção por gravidade",
+    "severityHint": "Quanto tempo após a detecção vence um teste reprovado, um achado de revisão ou uma não conformidade. As datas já definidas permanecem.",
+    "severityValue": "Crítico {{critical}} · Alto {{high}} · Médio {{medium}} · Baixo {{low}} dias",
+    "change": "Alterar",
+    "critical": "Crítico (dias)",
+    "high": "Alto (dias)",
+    "medium": "Médio (dias)",
+    "low": "Baixo (dias)",
+    "save": "Salvar prazos",
+    "range": "Digite um número inteiro de dias de 1 a {{max}}.",
+    "notice": "Avisar antes que um documento publicado vença",
+    "noticeHint": "Para certificados e relatórios do Trust Center que têm data de vencimento.",
+    "auditor": "Acesso máximo de auditores",
+    "auditorHint": "O primeiro e o último dia contam. Os acessos já concedidos mantêm suas datas. Se o servidor tiver um limite menor, ele prevalece.",
+    "token": "Duração máxima de um token de API",
+    "tokenHint": "Vale para novos tokens e conexões de assistentes de IA. Se o servidor tiver um limite menor, ele prevalece.",
+    "noLimit": "Sem limite da empresa",
+    "saved": "Prazos salvos",
+    "failed": "Não foi possível salvar os prazos. Tente novamente.",
+    "loading": "Carregando os prazos",
+    "part": "prazos",
+    "loadError": "Não foi possível carregar os prazos",
+    "refreshError": "Não foi possível atualizar os prazos"
   },
   "sessions": {
     "idle": "Sair após ficar sem uso por",

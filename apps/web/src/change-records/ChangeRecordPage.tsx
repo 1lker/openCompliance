@@ -17,6 +17,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { documentSearch } from "../evidence-documents/route";
 import { classificationLabels, type Classification } from "../evidence-documents/transport";
 import { hrefForViewSearch } from "../routes/paths";
+import { documentName } from "../shared/documentName";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
@@ -336,7 +337,7 @@ function EvidenceDocumentsTable({
   const { t } = useTranslation("security-operations");
   const renderDocumentTitle = (doc: ChangeEvidenceDocument, emphasize: boolean) => {
     if (!opensDocuments) {
-      return emphasize ? <Text weight="semibold">{doc.title}</Text> : <Text>{doc.title}</Text>;
+      return emphasize ? <Text weight="semibold">{documentName(doc.title)}</Text> : <Text>{documentName(doc.title)}</Text>;
     }
     return (
       <Link
@@ -348,7 +349,7 @@ function EvidenceDocumentsTable({
           onOpenDocument(doc.documentId);
         }}
       >
-        {doc.title}
+        {documentName(doc.title)}
       </Link>
     );
   };
@@ -636,6 +637,7 @@ export default function ChangeRecordPage({
         isOpen={activeAction === "submit"}
         access={access}
         record={record}
+        onStale={invalidateListAndRecord}
         onClose={() => setActiveAction(null)}
         onSaved={handleSaved}
         onAccessChange={onAccessChange}

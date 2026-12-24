@@ -154,7 +154,8 @@ export default function AuditEngagements({
   } = useAuditEngagements({
     access,
     verifyingNavigation,
-    enabled: !requestedEngagementId && !programme,
+    // The program tab reads the list too: the Open and Closed tabs beside it carry the list's counts.
+    enabled: !requestedEngagementId,
     urlAfter: requestedAfter,
     filters: access.role === "operator" ? listFilters : undefined,
     onAfterChange: handleAfterChange,
@@ -493,7 +494,7 @@ export default function AuditEngagements({
   const programmeHref = engagementHref() + "?list=programme";
   // Open and Closed are the list's tabs row, under the Audits sections, with its search, status and count at the right
   // end (tabs.md, toolbar.md), as on Access reviews. Each tab carries its list's count under the search.
-  const tabCount = (id: EngagementListId) => (!programme && counts
+  const tabCount = (id: EngagementListId) => (counts
     ? <Text type="supporting" color="secondary" hasTabularNumbers>{counts[id]}</Text>
     : undefined);
   const listTabs = (showFilterBar || canPlan) ? (

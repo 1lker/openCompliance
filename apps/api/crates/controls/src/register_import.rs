@@ -10,7 +10,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use chrono::{Datelike, NaiveDate};
+use chrono::NaiveDate;
 use open_compliance_core::canonical_json::sha256_hex;
 pub use open_compliance_parsers::register_csv::Column;
 use open_compliance_parsers::register_csv::{self, FileProblem, Row, Table};
@@ -35,9 +35,6 @@ const SHOWN_VALUE_MAX: usize = 80;
 const ROW_PROBLEMS_MAX: usize = 20;
 /// The most unread headers an answer names.
 const UNUSED_COLUMNS_MAX: usize = 50;
-/// The dates that read one way everywhere: year first, and the dotted form with the day first, into
-/// which spreadsheets turn the first in many countries. A date with slashes could be either order.
-const DATE_FORMATS: [&str; 2] = ["%Y-%m-%d", "%d.%m.%Y"];
 /// What separates the values of a cell that holds a list, beside a line break.
 const LIST_SEPARATORS: [char; 4] = [',', ';', '|', '\n'];
 
@@ -780,13 +777,10 @@ impl<'a> RowReader<'a> {
         self.optional_choice(column, choices)
     }
 
-    /// A date in one of [`DATE_FORMATS`], with its year in full.
+    /// A date as [`register_csv::day`] reads it.
     pub fn optional_date(&mut self, column: &str) -> Option<NaiveDate> {
         let value = self.cell(column)?;
-        let date = DATE_FORMATS
-            .iter()
-            .find_map(|format| NaiveDate::parse_from_str(value, format).ok())
-            .filter(|date| (1000..=9999).contains(&date.year()));
+        let date = register_csv::day(value);
         if date.is_none() {
             self.refuse(ImportIssueCode::InvalidDate, column);
         }

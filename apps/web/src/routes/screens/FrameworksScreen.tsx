@@ -1,6 +1,3 @@
-import { InternationalizationProvider } from "@astryxdesign/core/i18n";
-import trTR from "@astryxdesign/core/locales/tr-TR.generated.js";
-import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import FrameworkPacks from "../../framework-packs/FrameworkPacks";
@@ -20,18 +17,7 @@ import { reachesSection } from "../../workspace-session/capabilities";
 import { useShellActions, useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
 
-const messages = { tr: trTR };
-
 export default function FrameworksScreen() {
-  const { i18n } = useTranslation("controls-frameworks");
-  return (
-    <InternationalizationProvider locale={i18n.language} messages={messages}>
-      <FrameworksScreenContent />
-    </InternationalizationProvider>
-  );
-}
-
-function FrameworksScreenContent() {
   const queryClient = useQueryClient();
   const { access, sessionKey, search, verifyingNavigation, overview, onNavigateSearch, onAccessChange } = useWorkspaceRoute();
   const { packImportRequested, onPackImportHandled, starterRequested, onStarterHandled } = useShellActions();

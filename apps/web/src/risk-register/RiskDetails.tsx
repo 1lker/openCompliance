@@ -59,7 +59,7 @@ export default function RiskDetails({ access, risk }: { access: WorkspaceAccess;
       )}
 
       {(Boolean(risk.treatment) || canManage) && (
-        <Region title={t("risks.treatmentPlan")}>
+        <Region title={t(risk.treatment ? "risks.treatmentRationale" : "risks.treatmentPlan")}>
           {risk.treatment ? (
             <WrittenText as="p">{risk.treatment.rationale}</WrittenText>
           ) : (

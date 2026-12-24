@@ -1,4 +1,3 @@
-import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { Icon } from "@astryxdesign/core/Icon";
 import { overflowLabels, formatCount, translate } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
@@ -22,7 +21,6 @@ import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ActionLink,
   ContentStack,
-  CursorPagination,
   FilterBar,
   FilterSelector,
   InlineFacts,
@@ -40,6 +38,7 @@ import { PageHeaderMenu } from "../ui/PageHeader";
 import { PersonFact } from "../ui/Person";
 import { PersonCell } from "../ui/layout/RowFacts";
 import { RegionSkeleton, SearchFacetsSkeleton } from "../ui/states/PageSkeleton";
+import { Pager } from "../ui/states/Pager";
 import { DueText } from "../ui/status/DueText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
@@ -135,7 +134,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
   const filtered = hasAssetFilters(route);
 
   const navigate = (next: AssetsRoute, replace = true) =>
-    onNavigateSearch(buildAssetsSearch(next), replace ? { replace: true, settled: true } : undefined);
+    onNavigateSearch(buildAssetsSearch(next), replace ? { replace: true, settled: true } : { settled: true });
 
   const searchBox = useDebouncedSearch(route.q, (q) => navigate({ ...route, q, ...FIRST_PAGE }), {
     discardOn: String(route.page),
@@ -331,7 +330,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
   const closeDrawer = () => navigate({ ...route, openRecord: false });
   const tools = showFilters ? filterBar : list.isLoading ? <SearchFacetsSkeleton /> : undefined;
 
-  return withRegisterLocale(
+  return (
     <PageHostProvider areaTabs={connectorsViewTabs(access, "assets", tools)}>
       <Page
         type="register"
@@ -374,11 +373,12 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
               factHeaders={factHeaders}
               isOneColumnList
               pagination={route.page > 1 || hasMore ? (
-                <CursorPagination
+                <Pager
                   label={t("assetPages")}
                   page={route.page}
+                  pageSize={ASSET_PAGE_SIZE}
+                  itemCount={page?.assets.length ?? 0}
                   hasMore={hasMore}
-                  onChange={() => undefined}
                   getPageHref={(target) => assetsHref({ ...route, openRecord: false, page: Math.min(Math.max(target, 1), pageCount) })}
                 />
               ) : undefined}

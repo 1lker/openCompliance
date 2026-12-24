@@ -302,15 +302,25 @@ pub const SHIPPED: &[CatalogRule] = &[
     CatalogRule {
         rule: slack::OWNER_ADMIN_COUNT,
         resource_scope: "Active owners and admins of the connected Slack workspace.",
-        how_to_fix: "Remove owner and admin roles that are not needed. When evidence is insufficient, set the limit on the Slack connection and run the tests again.",
-        versions: &[RuleVersion {
-            version: slack::OWNER_ADMIN_COUNT.version,
-            checks: "Counts the active members with the Slack owner or admin role (users.list, users:read) and, on the Enterprise organization install, the organization's admins and owners (admin.users.list, admin.users:read), and compares the count with the limit the operator set. Slack states no number, so there is no default.",
-            passes_when: "The number of active owners and admins is at most the limit.",
-            fails_when: "More active owners and admins than the limit.",
-            insufficient_when: "No limit is set, a listing could not be read to its last page or was refused, Slack listed no active member, Slack left out whether an active member is an owner or admin, or the workspace is on the Enterprise plan without the Enterprise organization install, so organization-level owners and admins cannot be read.",
-            ..RuleVersion::BASE
-        }],
+        how_to_fix: "Remove owner and admin roles that are not needed. When evidence is insufficient, set Maximum owners and admins in this test's Settings section and run the check again.",
+        versions: &[
+            RuleVersion {
+                version: slack::OWNER_ADMIN_COUNT.version,
+                checks: "Counts the active members with the Slack owner or admin role (users.list, users:read) and, on the Enterprise organization install, the organization's admins and owners (admin.users.list, admin.users:read), and compares the count with the limit set in this test's settings. Slack states no number, so there is no default.",
+                passes_when: "The number of active owners and admins is at most the limit.",
+                fails_when: "More active owners and admins than the limit.",
+                insufficient_when: "Maximum owners and admins is not set, a listing could not be read to its last page or was refused, Slack listed no active member, Slack left out whether an active member is an owner or admin, or the workspace is on the Enterprise plan without the Enterprise organization install, so organization-level owners and admins cannot be read.",
+                ..RuleVersion::BASE
+            },
+            RuleVersion {
+                version: slack::OWNER_ADMIN_COUNT_V1.version,
+                checks: "Counts the active members with the Slack owner or admin role (users.list, users:read) and, on the Enterprise organization install, the organization's admins and owners (admin.users.list, admin.users:read), and compares the count with the limit the operator set on the Slack connection. Slack states no number, so there is no default.",
+                passes_when: "The number of active owners and admins is at most the limit.",
+                fails_when: "More active owners and admins than the limit.",
+                insufficient_when: "No limit is set, a listing could not be read to its last page or was refused, Slack listed no active member, Slack left out whether an active member is an owner or admin, or the workspace is on the Enterprise plan without the Enterprise organization install, so organization-level owners and admins cannot be read.",
+                ..RuleVersion::BASE
+            },
+        ],
     },
     slack::LEAVERS_DEACTIVATED_CATALOG,
     crate::email_domain::CATALOG[0],
@@ -801,6 +811,9 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::jira::RULE,
         crate::jira::RULE_V1,
         crate::jira::ACCESS_RULE,
+    ]);
+    rules.extend(crate::jira::LEGACY_PERMISSION_RULES);
+    rules.extend([
         crate::linear::RULE,
         crate::linear::RULE_V2,
         crate::linear::RULE_V1,
@@ -814,6 +827,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         slack::ADMINS_TWO_FACTOR,
         slack::MEMBERS_TWO_FACTOR,
         slack::OWNER_ADMIN_COUNT,
+        slack::OWNER_ADMIN_COUNT_V1,
         slack::LEAVERS_DEACTIVATED,
     ]);
     rules.extend(crate::jumpcloud_connector::rules::RULES);
@@ -845,6 +859,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend([sophos_central::RULE]);
     rules.extend(people_joins::RULES);
     rules.extend(snowflake::RULES);
+    rules.extend(snowflake::LEGACY_PERMISSION_RULES);
     rules.extend(tenable_vm::rules::RULES);
     rules.extend(qualys_vmdr::rules::RULES);
     rules.into_iter()
@@ -867,6 +882,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
             crate::linear::ACCESS_PARAMETERS,
             crate::okta_connector::log_streams::PARAMETERS,
             slack::LEAVERS_PARAMETERS,
+            slack::OWNER_ADMIN_COUNT_PARAMETERS,
         ])
         .chain(crate::okta_connector::posture::PARAMETERS)
         .chain(crate::microsoft_defender_endpoint::ALL_PARAMETERS)
@@ -990,6 +1006,7 @@ pub fn replay_judges() -> Vec<Judge> {
             crate::linear::ACCESS_JUDGE,
             crate::okta_connector::log_streams::JUDGE,
             slack::LEAVERS_JUDGE,
+            slack::OWNER_ADMIN_COUNT_JUDGE,
         ])
         .chain(crate::okta_connector::posture::JUDGES)
         .chain(crate::microsoft_defender_endpoint::ALL_JUDGES)

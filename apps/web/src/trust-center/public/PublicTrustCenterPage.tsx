@@ -6,7 +6,7 @@ import { useActionToast } from "../../ui/feedback";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { Clock, Mail, ShieldCheck } from "lucide-react";
 import { DateText } from "../../ui/DateText";
-import { EmptyState, PageFailure, PublicMeta, PublicMetaItem, TextLink, type PublicNavItem } from "../../ui/layout";
+import { EmptyState, PageFailure, PublicMeta, PublicMetaItem, PublicPortalFrame, PublicTrustCenterFrame, TextLink, type PublicNavItem } from "../../ui/layout";
 import { PageHeader } from "../../ui/PageHeader";
 import { WrittenText } from "../../ui/WrittenText";
 import { PublicContactSection } from "./PublicContactSection";
@@ -17,7 +17,6 @@ import { PublicFrameworksSection } from "./PublicFrameworksSection";
 import { PublicSubprocessorsSection } from "./PublicSubprocessorsSection";
 import { namesThePage } from "./pageName";
 import { PUBLIC_SECTIONS } from "./sections";
-import { PublicPortalShell, PublicTrustCenterShell } from "./PublicTrustCenterShell";
 import { PublicTrustCenterSkeleton } from "./PublicTrustCenterSkeleton";
 import { PublicUpdatesSection } from "./PublicUpdatesSection";
 import { QuestionnaireForm } from "./QuestionnaireForm";
@@ -48,25 +47,25 @@ export function PublicTrustCenterPage({
 
   if (state.kind === "loading") {
     return (
-      <PublicTrustCenterShell languageMenu={languageMenu} appearanceMenu={appearanceMenu}>
+      <PublicTrustCenterFrame languageMenu={languageMenu} appearanceMenu={appearanceMenu}>
         <PublicTrustCenterSkeleton />
-      </PublicTrustCenterShell>
+      </PublicTrustCenterFrame>
     );
   }
 
   if (state.kind === "not_found") {
     return (
-      <PublicTrustCenterShell languageMenu={languageMenu} appearanceMenu={appearanceMenu}>
+      <PublicTrustCenterFrame languageMenu={languageMenu} appearanceMenu={appearanceMenu}>
         <EmptyState variant="first-use" headingLevel={1} hint={t("notFoundHint")}>
           {t("notFound")}
         </EmptyState>
-      </PublicTrustCenterShell>
+      </PublicTrustCenterFrame>
     );
   }
 
   if (state.kind === "error") {
     return (
-      <PublicTrustCenterShell
+      <PublicTrustCenterFrame
         languageMenu={languageMenu}
         appearanceMenu={appearanceMenu}
         pageHeader={<PageHeader title={t("trustCenter")} />}
@@ -99,7 +98,7 @@ export function PublicTrustCenterPage({
   ].filter((item) => item !== false);
 
   return (
-    <PublicPortalShell
+    <PublicPortalFrame
       design={data.design}
       isAccented={data.brandAccent !== null}
       logo={data.logoUrl ? { src: data.logoUrl, name: data.title } : undefined}
@@ -205,7 +204,7 @@ export function PublicTrustCenterPage({
         )}
       </OverlayPresence>
 
-    </PublicPortalShell>
+    </PublicPortalFrame>
   );
 }
 

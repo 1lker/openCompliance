@@ -607,7 +607,7 @@ pub fn missing_roster_gap<'a>(
     observed_at: DateTime<Utc>,
 ) -> Observation {
     let detail = match roster.into() {
-        crate::hr_roster::LatestRef::None => "No HR connector has read a people roster for this workspace yet. Connect an HR system such as Rippling, run it, and run this check again.".to_owned(),
+        crate::hr_roster::LatestRef::None => "This workspace has no people list. Choose a source of people under People, Source, and run this check again.".to_owned(),
         crate::hr_roster::LatestRef::One(recorded) => {
             crate::hr_roster::incomplete_roster_detail(recorded)
         }

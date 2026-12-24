@@ -132,7 +132,27 @@ The bundled PostgreSQL accepts 100 connections, which leaves room for backups an
 
 With PgBouncer in between, count against its pool size instead. The metrics `open_compliance_db_pool_connections` and `open_compliance_db_pool_max_connections` show how much is in use ([Operations](operations.md)).
 
+## Rights of the app in the bundled database
+
+On a new install with Docker Compose, the cloud templates or the Helm trial, the app signs in to PostgreSQL as `portable`. That role owns the app's database and may create databases, which the [copy before an update](workspace-recovery.md#undo-an-update) needs. It is no superuser: it can't read files on the database server, change other roles or run programs there. The superuser, `postgres`, has no password and signs in only inside the database container:
+
+```sh
+docker compose exec db psql -U postgres -d portable
+```
+
+An install made with 0.3.1 or earlier keeps `portable` as superuser, also after updates, and works as before. To change that, [take a backup](workspace-recovery.md#take-a-backup) and run this in the folder of the install:
+
+```sh
+docker compose stop app
+scripts/restrict-database-role.sh
+docker compose up -d --wait
+```
+
+It takes seconds, and data, password and settings stay the same. If it is interrupted, run it again before you start the app, which may not start until then. On a cloud install, run the same from `/opt/opencompliance/src` with `sudo opencompliance compose stop app`, `sudo scripts/restrict-database-role.sh` and `sudo opencompliance compose up -d --wait`. For an existing Helm trial, restore a backup into a new release instead.
+
 ## Run shared deployments over HTTPS
+
+Keep a proxy in front of the app: don't publish the app's own port to other machines. The limits for each visitor rely on the address the proxy passes on.
 
 Use the HTTPS Compose reference to publish a non-root TLS proxy (UID/GID `101`, `nginx`) on the `frontend` network while keeping the app off host ports and PostgreSQL isolated on the internal `backend` network. Supply the certificate chain and its matching unencrypted private key as PEM files. Keep the key outside the checkout, restrict host access to it, and give UID/GID `101` read access. Compose mounts both files read-only.
 
@@ -156,6 +176,8 @@ OPEN_COMPLIANCE_TLS_KEY_FILE=/secure/open-compliance/privkey.pem
 EOF
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml up --build -d
 ```
+
+These commands start a new server from source. To move a server you installed with `scripts/setup.sh` to HTTPS and keep its data, add the same settings to its `.env` (with `OPEN_COMPLIANCE_AUTH_MODE=preview` unless you set up shared sign-in), add `:compose.https.yaml` to the end of the `COMPOSE_FILE` line there, and run `docker compose up -d --wait` in its folder. The app then answers only at the new address. Passkeys belong to the address they were added at, so members sign in another way once and add them again.
 
 For document uploads and connector credentials saved in the app, also add `-f compose.evidence-store.yaml -f compose.encryption-secret.yaml`, here and in every later command for this server, with the [server encryption secret](server-encryption.md) in place first.
 
@@ -251,7 +273,7 @@ Compose runs `app`, `db`, and `proxy` without container memory or process limits
 
 Every member opens **My work** from the navigation to see only the work assigned to them, grouped as overdue, due soon, upcoming, waiting for you and no due date. Members see the records they own as those come due, such as controls, policies, risk treatment actions, vendors and obligations, and the evidence requests and tasks assigned to them. They also see the decisions waiting for them, such as submitted evidence, changes, risk and vulnerability acceptances, and policies to publish. A record whose owner left or cannot open it goes to the members who can act on it. The owner of an incident follow-up or a risk treatment action completes it there, whatever their permissions, and reads only that action. Reviewers see their audit engagements and the exception proposals waiting for their decision, listed by how long they have waited and never as overdue. Testers see their findings and participants the policies they have to acknowledge. Overdue means the same as on **Home**, measured against the database clock. A group shows 30 items and a **Show more** button for the rest.
 
-Set `OPEN_COMPLIANCE_DUE_SOON_DAYS` to a whole number of days greater than zero to show dated work that falls within that many days under **Due soon**. When it is unset, dated work that is not overdue is listed as upcoming. An invalid value stops the server at startup and fails `check-deployment`.
+An administrator chooses how many days ahead count as **Due soon** under **Reminders** on **Settings > Notifications**. The choice applies to every page and to the daily digest. `OPEN_COMPLIANCE_DUE_SOON_DAYS`, a whole number of days greater than zero, is the starting value of a workspace that has not saved these settings. Saving it empty turns **Due soon** off. Without either, dated work that is not overdue is listed as upcoming. Audit requests (7 days), incident exercises, obligations and AI systems (30 days) are the exception: when the days are saved empty or not set at all, they still count as due soon that many days ahead. An invalid value stops the server at startup and fails `check-deployment`.
 
 ### Optional areas
 
@@ -265,7 +287,7 @@ Set `OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES` to the largest control list impor
 
 ### New release notice
 
-Administrators see a row above **Settings** in the sidebar when a newer release is out, such as "0.2.1 is available", and the newest release with a link to its notes under **About**. The server asks GitHub's public API for the newest release (`api.github.com/repos/1lker/openCompliance/releases/latest`) at most twice a day, and the request carries nothing about the installation: no identifier, no count and not its own version. Only a release build (`0.1.5`, not `main` or a local build) is compared. A shared installation (`multi`) and the public demo never ask.
+Administrators see a row above **Settings** in the sidebar when a newer release is out, such as "0.3.2 is available", and the newest release with a link to its notes under **About**. The server asks GitHub's public API for the newest release (`api.github.com/repos/1lker/openCompliance/releases/latest`) at most twice a day, and the request carries nothing about the installation: no identifier, no count and not its own version. Only a release build (`0.1.5`, not `main` or a local build) is compared. A shared installation (`multi`) and the public demo never ask.
 
 Set `OPEN_COMPLIANCE_UPDATE_CHECK=off` on a server without internet access, or one that must not reach out, and the notice never shows. The server does not start with a value other than on or off. [Keep Open Compliance up to date](updates.md) explains how to update.
 

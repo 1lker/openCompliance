@@ -115,7 +115,10 @@ export function resolveActiveSectionId(
   const canReadProgramRecords = Boolean(
     access && (access.role === "reviewer" || reachesSection(access, "internalAuditsRegister")),
   );
-  if (!canReadProgramRecords) return "corrective-actions";
+  // A member who reads corrective actions only gets that section; one who reads neither is told so under the name of
+  // the page the link asked for.
+  const isRefused = access !== undefined && isRoleRestricted(access, "internal-audits");
+  if (!canReadProgramRecords && !isRefused) return "corrective-actions";
   const { section } = parseGovernanceRoute(search);
   if (section === "reviews") return "management-reviews";
   if (section === "corrective-actions") return "corrective-actions";

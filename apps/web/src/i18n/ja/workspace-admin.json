@@ -8,6 +8,8 @@
     "save": "サイトを保存",
     "saved": "許可されたサイトを保存しました",
     "failed": "許可されたサイトを読み込めませんでした。",
+    "retry": "再試行",
+    "changed": "ほかのユーザーがこのリストを変更したため、何も保存されていません。現在許可されているサイトはこのとおりです。すべてブロックするには、リストを空にしてもう一度保存してください。",
     "saveFailed": "サイトを保存できませんでした。もう一度お試しください。",
     "origins": "許可する HTTPS オリジン",
     "hint": "オリジンを1行に1つ、最大16件まで入力します（例: https://portal.example.org）。サイトを外すと、その埋め込みセッションは終了します。空欄にすると、すべてのサイトをブロックします。",
@@ -35,7 +37,11 @@
     "removeFailed": "キーを削除できませんでした。閉じて最新の設定を確認してください。",
     "draftSaved": "下書き設定を保存しました",
     "encryption": "キーを保存する前にサーバーの暗号化を設定してください。",
-    "stale": "設定が変更されました。閉じて再度開き、読み込んでください。",
+    "notSaved": "保存中に設定がもう一度変更されました。何も保存されていません。もう一度保存してください。",
+    "keyPresent": "キーは保存済みです",
+    "keyAbsent": "キーは保存されていません",
+    "keyCleared": "まだ保存されていません。以下の新しい値がフォームに反映されています。アドレスが変わったため、入力したキーは消去されました。もう一度入力してから保存してください。",
+    "keyClearedReplaces": "まだ保存されていません。アドレスが変わったため、入力したキーは消去されました。もう一度入力してから保存してください。保存すると、最初に示した新しい値が置き換えられます。",
     "checkModel": "エンドポイント、ネットワーク、モデル、キーを確認してください。公開エンドポイントにはHTTPSが必要です。",
     "save": "変更を保存",
     "enable": "AIによる下書きを有効化",
@@ -68,7 +74,7 @@
     "deleteTemplate": "テンプレートを削除",
     "deleted": "テンプレートを削除しました。",
     "saved": "テンプレートを保存しました。",
-    "templateChanged": "テンプレートが変更されました。閉じて再度開き、最新版を確認してください。",
+    "templateDeleted": "同僚がこのテンプレートを削除しました。何も保存されておらず、入力した内容は残っています。保存すると新しいテンプレートとして追加されます。",
     "unique": "重複しない名前を使い、メッセージを確認してください。",
     "updateFailed": "メッセージテンプレートを更新できませんでした。再試行してください。",
     "confirmTemplate": "テンプレートを削除しますか？",
@@ -142,6 +148,7 @@
     "linkPasswordPasskey": "サインインリンク、パスワード、またはパスキー",
     "identity": "ワークスペースの基本情報",
     "signInAndAccess": "サインインとアクセス",
+    "signInAdministratorsOnly": "サインインプロバイダーと SAML を変更できるのは、管理者の権限を持つメンバーだけです。",
     "signIn": "サインイン方法",
     "invalidSite": "https://example.com のように https:// で始まるアドレスを入力してください。",
     "siteFailed": "Webサイトを保存できませんでした。再試行してください。",
@@ -946,7 +953,7 @@
     "kubernetesPods": "特権コンテナー",
     "kubernetesLabels": "Pod Securityの適用ラベル",
     "kubernetesSecrets": "保存時のSecretの暗号化",
-    "kubernetesSetup": "viewロールとClusterRoleBindingを一覧する権限を持つ専用のServiceAccountを使用してください。",
+    "kubernetesSetup": "名前空間、Pod、NetworkPolicy、ClusterRoleBindingの一覧だけができる専用のServiceAccountを使用してください。",
     "kubernetesRefused": "対象リソースのlist権限を確認してください。",
     "kubernetesRequired": "クラスターを接続すると、Kubernetesの証拠を収集できます。",
     "kubernetesUnknown": "APIではストレージの暗号化を確認できません。Secretは読み取りません。",
@@ -1043,9 +1050,9 @@
     "serviceUser": "サービスユーザー",
     "role": "ロール",
     "warehouse": "ウェアハウス",
-    "snowflakeSetup": "下記の3つのSNOWFLAKEデータベースロールと1つのウェアハウスのUSAGEを持つ読み取り専用ロールでサービスユーザーを作成してください。ACCOUNTADMIN、ウェアハウスのMODIFYやOPERATE、どのテーブルのSELECTも付与しないでください。",
+    "snowflakeSetup": "下記のSNOWFLAKEデータベースロールと1つのウェアハウスのUSAGEを持つ読み取り専用ロールでサービスユーザーを作成してください。ACCOUNTADMIN、ウェアハウスのMODIFYやOPERATE、どのテーブルのSELECTも付与しないでください。",
     "snowflakeAccess": "サービスユーザーのロールに必要な権限と、直近の実行で各権限を確認できたかを示します。アカウント使用状況ビューのみを読み取り、テーブルは読み取りません。",
-    "snowflakeRefused": "サービスユーザーのロールが「アクセス」欄の全データベースロールを持つまで、両テストで証拠不足と記録されます。",
+    "snowflakeRefused": "サービスユーザーのロールが「アクセス」欄のデータベースロールを持つまで、両テストで証拠不足と記録されます。",
     "snowflakeRequired": "管理者が読み取り専用のキーペア認証サービスユーザーでSnowflakeアカウントを接続するまで、Snowflakeのサインイン保護と退職者のチェックは実行できません。",
     "privateKey": "秘密鍵ファイルを読み取れませんでした",
     "privateKeyHint": "読み取れませんでした。サーバーの秘密鍵が読み取り可能なPEMファイルであることを確認して再実行してください。",
@@ -1247,7 +1254,7 @@
       "granted": "付与済み",
       "missing": "不足",
       "unchecked": "未チェック",
-      "unread": "未確認"
+      "unread": "確認できず"
     },
     "connector_run": {
       "running": "実行中"
@@ -1457,14 +1464,6 @@
       "label": "SNOWFLAKE.SECURITY_VIEWER",
       "purpose": "SNOWFLAKE.ACCOUNT_USAGE.USERS、GRANTS_TO_USERS、LOGIN_HISTORYを読み取り、MFA、無効化状態、ロール、最終ログインを確認します。"
     },
-    "snowflakeGovernance": {
-      "label": "SNOWFLAKE.GOVERNANCE_VIEWER",
-      "purpose": "顧客のテーブルにアクセスせず、Snowflakeのガバナンス閲覧ロールへの所属とACCOUNT_USAGEのセキュリティビューを確認します。"
-    },
-    "snowflakeObjects": {
-      "label": "SNOWFLAKE.OBJECT_VIEWER",
-      "purpose": "顧客のテーブルにSELECT権限を付与せずにSnowflakeのオブジェクトメタデータ閲覧ロールへの所属を確認します。"
-    },
     "snowflakeUsage": {
       "label": "ウェアハウスのUSAGE",
       "purpose": "設定したSnowflakeウェアハウスで顧客のテーブルを読み取らず、読み取り専用のACCOUNT_USAGE SQL API文を実行します。"
@@ -1669,6 +1668,7 @@
       "connector_attention": "接続",
       "risk_acceptance_decision": "リスク受容",
       "risk_acceptance_review": "リスク受容のレビュー",
+      "risk_review": "リスクのレビュー",
       "risk_owner_acceptance": "残留リスクの受容",
       "management_review": "マネジメントレビュー",
       "internal_audit": "内部監査",
@@ -1682,6 +1682,7 @@
       "vulnerability": "脆弱性",
       "change_record": "変更記録",
       "security_incident": "セキュリティインシデント",
+      "incident_report": "当局への報告",
       "incident_follow_up": "インシデントの事後対応",
       "policy_acknowledgements_overdue": "期限超過の確認",
       "policy_acknowledgement_renewal": "確認の更新",
@@ -1703,6 +1704,7 @@
       "document_signature": "署名",
       "ai_system_review": "AI システムのレビュー",
       "obligation_review": "義務のレビュー",
+      "process_review": "業務プロセスのレビュー",
       "dpia_review": "DPIA のレビュー",
       "privacy_approval": "プライバシーの承認",
       "transfer_assessment_review": "移転評価のレビュー",
@@ -1952,7 +1954,7 @@
       "name": "名前",
       "expiry": "有効期限（UTC）",
       "expiryHint": "この日の開始時にアクセス権が失効します。",
-      "roleHint": "アシスタントの操作は自分のロールで制限されます。読み取りと変更はすべてアクティビティに記録されます。トークンが表示されたらコピーしてください。",
+      "roleHint": "アシスタントの操作は自分のロールで制限されます。読み取りと変更はすべてアクティビティログに記録されます。トークンが表示されたらコピーしてください。",
       "new": "新しいAIアシスタントトークン",
       "done": "完了",
       "once": "このトークンの表示は1回限りです",
@@ -1964,8 +1966,8 @@
       "stored": "トークンを保管しました",
       "created": "AIアシスタントトークンを作成しました",
       "revoked": "AIアシスタントトークンを失効させました",
-      "revokeChanges": "このトークンを使うアシスタントは以後ワークスペースの読み取りや変更ができません。過去の読み取りと変更はアクティビティに残ります。",
-      "revokeRead": "このトークンを使うアシスタントは以後ワークスペースを読み取れません。過去の読み取りはアクティビティに残ります。",
+      "revokeChanges": "このトークンを使うアシスタントは以後ワークスペースの読み取りや変更ができません。過去の読み取りと変更はアクティビティログに残ります。",
+      "revokeRead": "このトークンを使うアシスタントは以後ワークスペースを読み取れません。過去の読み取りはアクティビティログに残ります。",
       "retry": "再試行",
       "revokeToken": "トークンを失効",
       "title": "自分のトークン",
@@ -1995,10 +1997,9 @@
     "on": "オン",
     "off": "オフ",
     "address": "サーバーアドレス",
-    "addressHint": "Streamable HTTPを使用します。すべてのツール呼び出しがアクティビティに記録されます。",
+    "addressHint": "Streamable HTTPを使用します。すべてのツール呼び出しがアクティビティログに記録されます。",
     "addressLabel": "サーバーアドレス",
     "connect": "アシスタントを接続",
-    "turnHint": "有効にすると、各メンバーが自分の権限でClaudeやCursorをこのワークスペースに接続できます。",
     "adminHint": "このワークスペースの管理者が有効にできます。",
     "accessOff": "AIアシスタントのアクセスは無効です",
     "authorization": {
@@ -2023,8 +2024,8 @@
       "turnOnAndAllow": "有効にして許可",
       "enable": "有効にすると各メンバーが自分のアシスタントを接続できます。",
       "enableAdmin": "先にこのワークスペースの管理者が有効にする必要があります。",
-      "revoke": "すべての読み取りと変更がアクティビティに記録されます。「自分のトークン」でいつでもアクセス権を取り消せます。",
-      "readOnly": "変更はできません。読み取りはすべてアクティビティに記録されます。「自分のトークン」に表示され、ここでいつでも接続を解除できます。",
+      "revoke": "すべての読み取りと変更がアクティビティログに記録されます。「自分のトークン」でいつでもアクセス権を取り消せます。",
+      "readOnly": "変更はできません。読み取りはすべてアクティビティログに記録されます。「自分のトークン」に表示され、ここでいつでも接続を解除できます。",
       "back": "{{clientName}}に戻る",
       "connect": "{{clientName}}に接続しますか？",
       "redirect": "{{returnsTo}}に戻ります",
@@ -2173,6 +2174,8 @@
     "roleEffect": "{{name}}はサインアウトされ、新しいロールで再度サインインします。現在のロールでのみ保有できるレビュー権限、監査案件へのアクセス、指摘事項の割り当て、方針の確認依頼は終了します。",
     "refusal": {
       "member_exists": "この人はすでにワークスペースのメンバーか、招待中です。",
+      "member_has_more_rights": "このメンバーには、あなたにない権限があります。その権限を持つ管理者に依頼してください。",
+      "permissions_not_held": "付与できるのは、あなた自身が持つ権限だけです。その権限を持つ管理者に依頼してください。",
       "last_operator": "ワークスペースには少なくとも1人の管理者が必要です。先に他の運用担当者に管理者権限を付与してください。",
       "role_unchanged": "このメンバーはすでにそのロールを持っています。",
       "identity_linked": "このIDまたはメンバーは連携済みです。",
@@ -2632,6 +2635,7 @@
     "form": {
       "digestMissing": "バックアップのSHA-256ダイジェストを入力してください。",
       "digestInvalid": "64文字の16進数のSHA-256ダイジェストを入力してください（sha256: は任意）。",
+      "checkMissing": "このチェックの結果を選択してください。",
       "durationMissing": "所要時間を整数の秒数で入力してください。",
       "durationInvalid": "秒数を整数で入力してください。",
       "notesLimit": "{{limit}}文字以内で入力してください。",
@@ -2731,9 +2735,11 @@
       "uploaded_documents": "アップロード済み文書",
       "people_records": "人員の記録",
       "activity_log": "アクティビティログ",
+      "notices": "通知",
       "all": "すべての分類"
     },
     "classesHint": {
+      "notices": "メンバーの受信トレイの通知と、メールの要約で送信済みのお知らせ。",
       "connector_receipts": "自動チェックの結果、コネクタの記録、レビューの受領証です。",
       "uploaded_documents": "アップロード済みの証拠文書とファイルの各版です。",
       "people_records": "無効化したメンバーのプロフィール、および削除・退職後のディレクトリアカウント、人事名簿、コード管理サービスのID、ベンダーの連絡先です。",
@@ -2793,6 +2799,7 @@
       "limit": "{{limit}}文字以内で入力してください。"
     },
     "configure": {
+      "noticesHint": "期間を過ぎた通知は、全メンバーの受信トレイから消えます。送信したリマインダーの記録は残ります。",
       "daysRequired": "保存期間を日数で入力するか、無期限保存を選択してください。",
       "wholeDays": "日数を整数で入力してください。",
       "positiveDays": "日数を正の整数で入力してください。",
@@ -2864,8 +2871,13 @@
       "eligibleRecords": "削除対象の記録",
       "held": "保留中の記録",
       "heldHint": "有効な保留で保護されている期限切れの記録をここに表示します。",
+      "unlisted": "記録は一覧に表示されません",
+      "unlistedHint": "現在のロールでは件数のみ確認できます。",
       "noHeld": "保留中の記録なし",
       "expectedAdmin": "想定されるGoogle Workspace管理者",
+      "expectedOktaAdmin": "想定されるOkta管理者",
+      "expectedEntraAdmin": "想定されるMicrosoft Entra ID管理者",
+      "worksHere": "在籍中の人",
       "remediation": "是正：{{title}}",
       "remediationId": "是正タスク #{{id}}",
       "roster": "人事名簿（{{provider}}）",
@@ -2967,6 +2979,12 @@
     },
     "source": {
       "googleAdmin": "Google Workspace管理者",
+      "oktaAdmin": "Okta管理者",
+      "entraAdmin": "Microsoft Entra ID管理者",
+      "objectId": "オブジェクトID",
+      "person": "アカウントのない人",
+      "personId": "人物ID",
+      "personNone": "ここで情報を消去できる人はいません。",
       "userId": "ユーザーID",
       "userExample": "user-1",
       "hrRoster": "人事名簿",
@@ -3013,7 +3031,8 @@
       "remediation": "未完了の是正タスクが参照中",
       "member": "現在ワークスペースに所属するメンバー",
       "reviewer": "進行中の監査案件のレビュー担当者",
-      "expected": "アカウントは想定どおり管理者名簿に記載されています"
+      "expected": "アカウントは想定どおり管理者名簿に記載されています",
+      "worksHere": "この人は在籍中として記録されています"
     }
   },
   "confirmation": "確認",
@@ -3032,7 +3051,7 @@
     "failed": "変更を保存できませんでした。再試行してください。",
     "about": {
       "vulnerabilities": "スキャナーやペネトレーションテストの指摘事項と、その是正期限。",
-      "governance": "法的・契約上の義務とAIシステムの台帳。",
+      "governance": "法的・契約上の義務、AIシステム、および復旧目標を定めた業務プロセスの台帳。",
       "privacy": "GDPR、UK GDPR、KVKKに関するデータ主体からの請求、処理活動、評価。",
       "trust-center": "方針や文書を顧客と共有する公開ページ。"
     }
@@ -3074,6 +3093,32 @@
     "part": "カウントするテスト",
     "loadError": "カウントするテストを読み込めませんでした",
     "refreshError": "カウントするテストを更新できませんでした"
+  },
+  "periods": {
+    "title": "期間",
+    "severity": "重要度別の対応期限",
+    "severityHint": "不合格のテスト、レビューの指摘、不適合が見つかってから期限までの日数です。設定済みの期限は変わりません。",
+    "severityValue": "最重要 {{critical}} · 高 {{high}} · 中 {{medium}} · 低 {{low}} 日",
+    "change": "変更",
+    "critical": "最重要（日）",
+    "high": "高（日）",
+    "medium": "中（日）",
+    "low": "低（日）",
+    "save": "期間を保存",
+    "range": "1～{{max}} の整数で日数を入力してください。",
+    "notice": "公開文書の期限切れを事前に通知",
+    "noticeHint": "Trust Center にある、期限のある証明書や報告書が対象です。",
+    "auditor": "監査人アクセスの最長期間",
+    "auditorHint": "初日と最終日を含みます。付与済みのアクセスの日付は変わりません。サーバーの上限のほうが短い場合は、そちらが適用されます。",
+    "token": "APIトークンの最長有効期間",
+    "tokenHint": "新しいトークンとAIアシスタントの接続に適用されます。サーバーの上限のほうが短い場合は、そちらが適用されます。",
+    "noLimit": "会社の上限なし",
+    "saved": "期間を保存しました",
+    "failed": "期間を保存できませんでした。もう一度お試しください。",
+    "loading": "期間を読み込んでいます",
+    "part": "期間",
+    "loadError": "期間を読み込めませんでした",
+    "refreshError": "期間を更新できませんでした"
   },
   "sessions": {
     "idle": "未使用時にサインアウトするまでの時間",

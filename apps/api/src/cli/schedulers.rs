@@ -245,11 +245,6 @@ pub(super) async fn start_and_layer(
             state.clone(),
         ))
     });
-    let policy_distribution_schedule = background.then(|| {
-        tokio::spawn(control_register::policies::distribution::run_schedule(
-            state.pool.clone(),
-        ))
-    });
     let dns = email_domain::system_resolver();
     let email_domains = background.then(|| {
         tokio::spawn(email_domain::run_scheduled(
@@ -931,7 +926,6 @@ pub(super) async fn start_and_layer(
         receipt_cleanup,
         evidence_retention_job,
         evidence_prechecks,
-        policy_distribution_schedule,
         email_domains,
         google_scheduler,
         google_cloud_schedule,

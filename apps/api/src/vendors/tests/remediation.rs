@@ -659,6 +659,46 @@ async fn vendor_finding_fix_enforces_auth_roles_assignee_and_workspace_scope() {
     .await;
     assert_eq!(status, StatusCode::OK, "{fixed}");
 
+    // The assignee reads the fix with its document's title. With program management added but not
+    // the documents, the answer says that a document is linked.
+    let read = async || {
+        let (status, seen) = call(&fx.app, &format!("{TASKS}/{id}"), Some(&cara), None).await;
+        assert_eq!(status, StatusCode::OK, "{seen}");
+        let step = seen["history"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["kind"] == "fixed")
+            .unwrap();
+        [seen["fixDocument"].clone(), step["fixDocument"].clone()]
+    };
+    let named = read().await;
+    sqlx::query(
+        "WITH added AS (
+            INSERT INTO workspace_custom_roles (workspace_id, name, grants)
+            VALUES ($1, 'Narrow', $2) RETURNING id
+         )
+         UPDATE workspace_members SET custom_role_id = (SELECT id FROM added)
+         WHERE workspace_id = $1 AND member_id = 'cara'",
+    )
+    .bind(&fx.workspace)
+    .bind(json!([{"capability": "program_management", "reach": "workspace"}]))
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    for (full, link) in named.iter().zip(read().await) {
+        assert!(full["title"].is_string() && link.get("title").is_none());
+        assert_eq!(link["id"], full["id"]);
+    }
+    sqlx::query(
+        "UPDATE workspace_members SET custom_role_id = NULL
+         WHERE workspace_id = $1 AND member_id = 'cara'",
+    )
+    .bind(&fx.workspace)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+
     // 403 for every role/preset lacking MANAGE_PROGRAM on verify and send-back.
     for (member, cookie) in [
         ("cara", &cara),

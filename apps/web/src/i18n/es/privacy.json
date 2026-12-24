@@ -1,5 +1,7 @@
 {
   "assessment": {
+    "riskRequired": "Añada al menos un riesgo antes de la aprobación.",
+    "approveAloneRequired": "Confírmelo para aprobar la evaluación.",
     "draft": "Borrador",
     "in_review": "En revisión",
     "approved": "Aprobada",
@@ -17,7 +19,6 @@
     "proposedApprover": "Aprobador propuesto",
     "stale": "El registro de origen ha cambiado. Vuelva a abrir la última versión antes de guardar.",
     "screenFirst": "La actividad principal necesita un análisis previo que exija una EIPD antes del visto bueno.",
-    "required": "Complete los campos obligatorios y cada riesgo. La aprobación también requiere una apreciación del riesgo, un aprobador y fechas de revisión.",
     "denied": "No tiene acceso a estas evaluaciones",
     "missing": "Evaluación no encontrada",
     "empty_dpia": "Aún no hay evaluaciones de impacto relativas a la protección de datos",
@@ -230,7 +231,9 @@
     "error": "No se pudo cargar la configuración de cookies.",
     "saveError": "No se pudo publicar el aviso. Revise los datos e inténtelo de nuevo.",
     "conflict": "Se publicó una versión más reciente. Actualice la página antes de editar.",
-    "invalid": "Introduzca un origen HTTPS, elija al menos una categoría opcional y complete uno o más idiomas.",
+    "originInvalid": "Introduzca la dirección HTTPS exacta, por ejemplo https://example.com.",
+    "categoryRequired": "Active al menos una categoría opcional.",
+    "languageRequired": "Active al menos un idioma.",
     "republish": "Al publicar una nueva versión, se pedirá a los visitantes que vuelvan a elegir cuando regresen."
   },
   "gdpr": {
@@ -620,6 +623,7 @@
       "completed": "EIPD completada"
     },
     "assessmentHint": "Registre la evaluación de impacto, los riesgos vinculados, las medidas de mitigación, el asesoramiento del DPD y la decisión de aprobación.",
+    "noDpiaYet": "Aún no hay ninguna EIPD registrada",
     "loadingEvents": "Cargando actividad",
     "eventsFailed": "No se pudieron cargar algunos eventos de actividad.",
     "loadingOlderEvents": "Cargando actividad anterior",

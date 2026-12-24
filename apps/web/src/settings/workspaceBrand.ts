@@ -71,12 +71,15 @@ export async function saveWorkspaceBrand(access: WorkspaceAccess, productName: s
   }), access);
 }
 
-/** Saves the areas the workspace leaves out of its navigation; an empty list shows every area. */
-export async function saveWorkspaceAreas(access: WorkspaceAccess, hidden: readonly string[]) {
+/**
+ * Saves the areas the workspace leaves out of its navigation; an empty list shows every area. Refused with
+ * `revision_changed` when `expectedHidden` is no longer what is saved.
+ */
+export async function saveWorkspaceAreas(access: WorkspaceAccess, hidden: readonly string[], expectedHidden: readonly string[]) {
   return savedBrand(await send("/api/workspace/areas", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ hidden }),
+    body: JSON.stringify({ hidden, expectedHidden }),
     signal: withRequestTimeout(),
   }), access);
 }

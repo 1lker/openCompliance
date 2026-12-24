@@ -1,5 +1,7 @@
 {
   "assessment": {
+    "riskRequired": "Fügen Sie vor der Genehmigung mindestens ein Risiko hinzu.",
+    "approveAloneRequired": "Bestätigen Sie dies, um die Bewertung zu genehmigen.",
     "draft": "Entwurf",
     "in_review": "In Überprüfung",
     "approved": "Genehmigt",
@@ -17,7 +19,6 @@
     "proposedApprover": "Vorgeschlagene genehmigende Person",
     "stale": "Der Quelldatensatz wurde geändert. Öffnen Sie die neueste Version erneut, bevor Sie speichern.",
     "screenFirst": "Für die Haupttätigkeit ist vor der Genehmigung eine Vorprüfung erforderlich, die eine DSFA verlangt.",
-    "required": "Füllen Sie die Pflichtfelder und jedes Risiko aus. Für die Genehmigung sind außerdem eine Risikobeurteilung, eine genehmigende Person und Überprüfungstermine erforderlich.",
     "denied": "Sie haben keinen Zugriff auf diese Bewertungen",
     "missing": "Bewertung nicht gefunden",
     "empty_dpia": "Noch keine Datenschutz-Folgenabschätzungen",
@@ -228,7 +229,9 @@
     "error": "Cookie-Einstellungen konnten nicht geladen werden.",
     "saveError": "Banner konnte nicht veröffentlicht werden. Prüfen Sie Ihre Eingaben und versuchen Sie es erneut.",
     "conflict": "Eine neuere Version wurde veröffentlicht. Aktualisieren Sie die Ansicht vor der Bearbeitung.",
-    "invalid": "Geben Sie einen HTTPS-Ursprung ein, wählen Sie mindestens eine optionale Kategorie und vervollständigen Sie mindestens eine Sprache.",
+    "originInvalid": "Geben Sie die genaue HTTPS-Adresse ein, zum Beispiel https://example.com.",
+    "categoryRequired": "Schalten Sie mindestens eine optionale Kategorie ein.",
+    "languageRequired": "Schalten Sie mindestens eine Sprache ein.",
     "republish": "Nach Veröffentlichung einer neuen Version werden wiederkehrende Besucher erneut um eine Auswahl gebeten."
   },
   "gdpr": {
@@ -614,6 +617,7 @@
       "completed": "DSFA abgeschlossen"
     },
     "assessmentHint": "Dokumentieren Sie die Folgenabschätzung, verknüpfte Risiken, risikomindernde Maßnahmen, den Rat des Datenschutzbeauftragten und die Genehmigungsentscheidung.",
+    "noDpiaYet": "Noch keine DSFA dokumentiert",
     "loadingEvents": "Aktivitäten werden geladen",
     "eventsFailed": "Einige Ereignisse konnten nicht geladen werden.",
     "loadingOlderEvents": "Ältere Aktivitäten werden geladen",

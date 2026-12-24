@@ -206,7 +206,17 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
         .await
         .unwrap();
 
-        // A failed check waits for Priya's digest, which lists it once.
+        // A failed check waits for Priya's digest, which lists it once, in the language they read the app in.
+        let read_in = |language: &'static str| {
+            sqlx::query(
+                "UPDATE workspace_members SET interface_language = $2
+                 WHERE workspace_id = $1 AND member_id = 'priya'",
+            )
+            .bind(&workspace)
+            .bind(language)
+            .execute(&pool)
+        };
+        read_in("de").await.unwrap();
         sqlx::query(
             "INSERT INTO checks
                  (workspace_id, id, title, description, repository, checked_at, status, rule)
@@ -224,8 +234,10 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
 
         let messages = received_by(&received, &priya);
         assert_eq!(messages.len(), 1, "{messages:?}");
-        assert!(messages[0].contains("Updates since your last digest"));
-        assert!(messages[0].contains("A check failed: Backups are encrypted"));
+        let digest = messages[0].replace("=\n", "");
+        assert!(digest.contains("Mitteilungen seit Ihrer letzten"), "{digest}");
+        assert!(digest.contains("fehlgeschlagen: Backups are encrypted"), "{digest}");
+        read_in("auto").await.unwrap();
         let mut rows = log(&pool, &workspace).await;
         rows.retain(|row| row.0.as_deref() == Some("priya"));
         assert_eq!(

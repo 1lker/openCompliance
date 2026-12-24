@@ -43,7 +43,7 @@ Slack accepts only HTTPS redirect URLs, so the OAuth install needs a public HTTP
 
 1. On **Basic Information**, copy the Client ID and the Client Secret. Put the secret alone in a file readable by the app container's UID 10001 and mount it read-only.
 2. Set `OPEN_COMPLIANCE_SLACK_WORKSPACE`, `OPEN_COMPLIANCE_SLACK_TEAM_ID`, `OPEN_COMPLIANCE_SLACK_CLIENT_ID` and `OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE`, then restart.
-3. Sign in to Open Compliance as an operator of that workspace, open **Slack**, choose **Connect Slack**, set how often the tests run and, if you want the owner and admin count judged, the largest number of owners and admins you accept. Slack states no number for it, so there is no default.
+3. Sign in to Open Compliance as an operator of that workspace, open **Slack**, choose **Connect Slack** and set how often the tests run. To have the owner and admin count judged, open **Slack owners and admins within the limit** under **Tests** and set **Maximum owners and admins**. Slack states no number for it, so there is no default.
 4. Approve the install in Slack, then choose **Finish connecting Slack**. The install is bound to your session and expires after ten minutes.
 
 Install as a Slack workspace owner or admin: Slack shows each member's two-factor state only to an owner's or admin's token. With another member's token the two-factor tests record insufficient evidence.

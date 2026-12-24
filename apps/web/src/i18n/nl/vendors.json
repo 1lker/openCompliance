@@ -58,13 +58,15 @@
     "schedule": "Een verlengingsdatum voegt een taak toe aan Mijn werk van de eigenaar van de leverancier.",
     "future": "De ondertekeningsdatum mag niet in de toekomst liggen.",
     "reversed": "De verlenging mag niet vóór de ondertekening liggen.",
-    "required": "Vul de verplichte velden in.",
+    "required": "Vul dit veld in.",
     "save": "Wijzigingen opslaan",
     "revision": "{{name}} · Sectieversie {{number}}",
     "confirm": "‘{{name}}’ verwijderen?",
     "removeAgreement": "Hiermee worden de overeenkomst en de verlenging ervan bij {{name}} verwijderd. Het bestand blijft in de bewijsdocumenten staan.",
     "removeRow": "Hiermee wordt de vermelding uit het leveranciersrecord van {{name}} verwijderd.",
-    "conflict": "Het record is gewijzigd of een bestand is niet beschikbaar. Sluit dit formulier en controleer de nieuwste sectie voordat je het opnieuw probeert.",
+    "gone": "Iemand heeft dit item verwijderd of vervangen nadat je het had geopend. Er is nog niets opgeslagen. Sla opnieuw op om jouw versie als nieuw item toe te voegen.",
+    "roleTaken": "Iemand heeft voor deze rol al een persoon vastgelegd. Kies een andere rol, of sluit dit formulier en bewerk dat item.",
+    "fileDeleted": "Een bestand bij een van deze overeenkomsten is verwijderd volgens de bewaarregels. Voeg een andere versie toe of verwijder het bestand en sla opnieuw op.",
     "failed": "Deze leverancierssectie kon niet worden geladen",
     "loading": "Lid laden…",
     "unknown": "Lid niet beschikbaar"
@@ -660,6 +662,7 @@
     "reviewedEnd": "De laatste beoordeling, op {{date}}, besloot de relatie te beëindigen.",
     "reviewed": "Deze leverancier is voor het laatst beoordeeld op {{date}}.",
     "notReviewed": "Deze leverancier is nog niet beoordeeld.",
+    "approvedUnreviewed": "Deze leverancier is goedgekeurd zonder vastgelegde beoordeling.",
     "ended": "De relatie met deze leverancier is beëindigd op {{date}}.",
     "endedUndated": "De relatie met deze leverancier is beëindigd.",
     "dataUnknown": "Niet vastgelegd is wat er met je gegevens is gebeurd.",
@@ -710,6 +713,36 @@
       "email_lost": "SPF- of DMARC-test niet meer geslaagd",
       "security_txt_lost": "security.txt niet meer voldaan",
       "security_page_gone": "Beveiligingspagina niet gevonden"
+    }
+  },
+  "suggestions": {
+    "tab": "Voorgesteld",
+    "list": "Voorgestelde leveranciers",
+    "add": "Toevoegen",
+    "addName": "{{name}} toevoegen",
+    "dismiss": "Negeren",
+    "dismissName": "{{name}} negeren",
+    "restore": "Herstellen",
+    "restoreName": "{{name}} herstellen",
+    "connected": "Verbonden",
+    "signInApp": "Bij de apps van {{provider}}",
+    "sendsMail": "Verstuurt e-mail voor {{domain}}",
+    "dismissDone": "{{name}} genegeerd",
+    "restoreDone": "{{name}} hersteld",
+    "dismissFailed": "{{name}} kon niet worden genegeerd",
+    "restoreFailed": "{{name}} kon niet worden hersteld",
+    "dismissedCount": "{{number}} genegeerd",
+    "dismissedList": "Genegeerde leveranciers",
+    "loading": "Voorgestelde leveranciers laden",
+    "loadFailed": "Voorgestelde leveranciers konden niet worden geladen",
+    "empty": "Geen leveranciers om voor te stellen",
+    "emptyHint": "Voorstellen komen van verbonden diensten, diensten die e-mail voor uw domeinen versturen en de apps van uw identiteitsprovider.",
+    "allowGuide": "Zo staat u dit toe",
+    "unreadDomains": "De SPF-record van {{domains}} is nog niet gelezen. Diensten die hiervoor e-mail versturen, worden daarom niet voorgesteld.",
+    "appList": {
+      "not_granted": "{{provider}} kan op basis van de lijst met apps meer leveranciers voorstellen. Daarvoor is één extra leesmachtiging nodig, die nergens anders voor wordt gebruikt.",
+      "failed": "De apps in {{provider}} konden bij de laatste uitvoering niet worden gelezen. De volgende uitvoering probeert het opnieuw.",
+      "not_read_yet": "De volgende uitvoering van {{provider}} leest de lijst met apps."
     }
   }
 }

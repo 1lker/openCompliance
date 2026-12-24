@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Days, Duration, NaiveDate, Utc};
+use open_compliance_connectors::connector_contract::latest_by_id;
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
@@ -238,7 +239,7 @@ pub const CATALOG: [CatalogRule; 10] = [
     CatalogRule {
         rule: LEAVERS_REMOVED,
         resource_scope: "Every person the workspace's latest HR people roster records as having left, matched by work email against Cloudflare account members.",
-        how_to_fix: "Remove departed personnel under Manage Account > Members (and rotate Account API Tokens they created). Connect an HR system such as Rippling, record work emails and end dates for leavers, and set Leaver grace days in this test's Settings section.",
+        how_to_fix: "Remove departed personnel under Manage Account > Members (and rotate Account API Tokens they created). Choose a source of people (People, Source), record work emails and end dates for leavers, and set Leaver grace days in this test's Settings section.",
         versions: &[RuleVersion {
             version: LEAVERS_REMOVED.version,
             checks: "Reads every Cloudflare account member and the latest complete HR people roster, matching leavers by case-insensitive work email against member.user.email and member.email. Active and pending memberships past end_date + Leaver grace days fail.",
@@ -1141,14 +1142,6 @@ fn group_grants_super_admin(group: &UserGroup) -> bool {
             .iter()
             .any(|pg| is_super_admin_name(&pg.name))
     })
-}
-
-fn latest_by_id<T>(items: &[T], id: impl Fn(&T) -> &str) -> Vec<&T> {
-    let mut map = BTreeMap::new();
-    for item in items {
-        map.insert(id(item), item);
-    }
-    map.into_values().collect()
 }
 
 /// Deduplicates IAM User Groups by `group.id` (keeping the latest page's view) so duplicate group
@@ -2518,7 +2511,7 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
         .filter(|recorded| recorded.roster.complete)
     else {
         let detail = match &inputs.roster {
-            None => "No HR connector has recorded a people roster for this workspace yet. Connect an HR system such as Rippling, run it, and run this check again.".to_owned(),
+            None => "This workspace has no people list. Choose a source of people under People, Source, and run this check again.".to_owned(),
             Some(recorded) if !recorded.roster.sources.is_empty() => {
                 crate::hr_roster::incomplete_roster_detail(&Recorded {
                     provider: recorded.provider,

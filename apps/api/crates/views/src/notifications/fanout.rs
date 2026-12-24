@@ -15,6 +15,7 @@ use super::{
     config::Config,
     destinations, inbox,
     message::{Message, NEW_HIRE_OVERDUE, OFFBOARDING_OVERDUE, format_date},
+    notice_mail::Said,
     store::{self, NewDelivery},
     transport::Failure,
     worker::{self, BeforeSetup},
@@ -358,9 +359,66 @@ fn vendor_signal_changes(event: &EventRow) -> impl Iterator<Item = String> + '_ 
         .map(move |change| format!("{title}: {change}"))
 }
 
+/// The words of [`vendor_signal_line`]. An event stored before the changes were listed on their own has none.
+fn vendor_signal_said(event: &EventRow) -> Option<Said> {
+    let mut signals = vendor_signals(event);
+    let first = signals.next()?;
+    let others = signals.count();
+    let said = Said::about("signal", event.target_title.trim());
+    Some(if others == 0 {
+        Said {
+            signal: first.signal,
+            ..said
+        }
+    } else {
+        Said {
+            count: Some(others as i64 + 1),
+            ..said
+        }
+    })
+}
+
+/// Each change of a vendor's public signals in parts, in the order of [`vendor_signal_changes`].
+fn vendor_signals(event: &EventRow) -> impl Iterator<Item = Said> + '_ {
+    let signals = event.payload.0.get("signals").and_then(Value::as_array);
+    signals.into_iter().flatten().map(|signal| {
+        let text = |key: &str| signal.get(key).and_then(Value::as_str);
+        Said {
+            signal: text("kind").map(str::to_owned),
+            domain: text("domain").map(str::to_owned),
+            date: text("foundOn").and_then(|day| day.parse().ok()),
+            ..Said::about("signal_line", event.target_title.trim())
+        }
+    })
+}
+
 /// Whether the check of a `check_failed` event was left undecided for lack of evidence, not failed.
 fn is_undecided(event: &EventRow) -> bool {
     payload_text(event, "status") == Some(Outcome::InsufficientEvidence.as_str())
+}
+
+/// The words of one event's headline, which the web lists by the event's name.
+fn event_said(kind: NotificationEventKind, event: &EventRow) -> Option<Said> {
+    use NotificationEventKind as K;
+    let title = event.target_title.trim();
+    let day = |key: &str| payload_text(event, key).and_then(|day| day.parse().ok());
+    let about = |key: &str| Said::about(format!("headline.{key}"), title);
+    Some(match kind {
+        K::VendorSignalChanged => return vendor_signal_said(event),
+        K::CheckFailed if is_undecided(event) => about("check_undecided"),
+        K::ConnectorAttention if payload_text(event, "state") == Some("revoked") => {
+            about("revoked")
+        }
+        K::EngagementAccess if payload_text(event, "opensOn").is_some() => Said {
+            date: day("opensOn"),
+            ..Said::new("headline.engagement_invited")
+        },
+        K::TrustCenterProofExpiring | K::TrustCenterProofExpired => Said {
+            date: day("validUntil"),
+            ..about(kind.as_str())
+        },
+        _ => about(kind.as_str()),
+    })
 }
 
 /// The message an event (or a batch of them) sends: what happened in plain words, with the
@@ -374,7 +432,12 @@ fn message_for(
     let first = &events[0];
     let title = first.target_title.trim();
     let count = events.len();
-    let (headline, link_path, items, more) = if kind == K::CheckFailed && count > 1 {
+    let counted = |key: &str| Said {
+        count: Some(count as i64),
+        ..Said::new(key)
+    };
+    let mut items_said = Vec::new();
+    let (headline, said, link_path, items, more) = if kind == K::CheckFailed && count > 1 {
         let names: Vec<String> = events
             .iter()
             .map(|event| event.target_title.trim().to_owned())
@@ -393,8 +456,18 @@ fn message_for(
             Some(provider) => format!("{count} checks {result} in {provider}"),
             None => format!("{count} checks {result}"),
         };
+        let said = Said {
+            provider: provider.map(str::to_owned),
+            ..counted(match (is_undecided(first), provider) {
+                (true, Some(_)) => "batch.providerUndecided",
+                (true, None) => "batch.undecided",
+                (false, Some(_)) => "batch.providerFailed",
+                (false, None) => "batch.failed",
+            })
+        };
         (
             headline,
+            Some(said),
             link.to_owned(),
             names.into_iter().take(BATCH_ITEMS_LISTED).collect(),
             more,
@@ -403,15 +476,26 @@ fn message_for(
         let mut changes: Vec<String> = events.iter().flat_map(vendor_signal_changes).collect();
         let more = changes.len().saturating_sub(BATCH_ITEMS_LISTED) as i64;
         changes.truncate(BATCH_ITEMS_LISTED);
-        let (headline, link) = if count > 1 {
+        // The parts stand for the lines only when every line has its own.
+        items_said = events.iter().flat_map(vendor_signals).collect();
+        if items_said.len() != changes.len() + more as usize {
+            items_said.clear();
+        }
+        items_said.truncate(BATCH_ITEMS_LISTED);
+        let (headline, said, link) = if count > 1 {
             (
                 format!("Public signals changed for {count} vendors"),
+                Some(counted("batch.vendorSignals")),
                 format!("/my-work?kind={VENDOR_SIGNALS}"),
             )
         } else {
-            (vendor_signal_line(first), first.link_path.clone())
+            (
+                vendor_signal_line(first),
+                vendor_signal_said(first),
+                first.link_path.clone(),
+            )
         };
-        (headline, link, changes, more)
+        (headline, said, link, changes, more)
     } else if kind == K::Assignment && count > 1 {
         let names = events
             .iter()
@@ -420,6 +504,7 @@ fn message_for(
             .collect();
         (
             format!("You were assigned {count} items"),
+            Some(counted("batch.assigned")),
             "/my-work".to_owned(),
             names,
             count.saturating_sub(BATCH_ITEMS_LISTED) as i64,
@@ -430,7 +515,13 @@ fn message_for(
         } else {
             format!("{count} new access requests in the Trust Center")
         };
-        (headline, first.link_path.clone(), Vec::new(), 0)
+        (
+            headline,
+            Some(counted("batch.trustAccess")),
+            first.link_path.clone(),
+            Vec::new(),
+            0,
+        )
     } else if matches!(kind, K::ApprovalRequested | K::PolicyApprovalRequested) && count > 1 {
         let names = events
             .iter()
@@ -444,6 +535,7 @@ fn message_for(
         };
         (
             format!("Your approval is asked for {count} items"),
+            Some(counted("batch.approvals")),
             list.to_owned(),
             names,
             count.saturating_sub(BATCH_ITEMS_LISTED) as i64,
@@ -498,13 +590,16 @@ fn message_for(
             K::RequestedTaskFinished => format!("The task you asked for is done: {title}"),
             K::WorkDigest => format!("Your work digest: {title}"),
         };
-        (headline, first.link_path.clone(), Vec::new(), 0)
+        let said = event_said(kind, first);
+        (headline, said, first.link_path.clone(), Vec::new(), 0)
     };
     Message::Update {
         kind,
         category,
         headline,
+        said,
         items,
+        items_said,
         more,
         target_kind: first.target_kind.clone(),
         target_id: first.target_id.clone(),

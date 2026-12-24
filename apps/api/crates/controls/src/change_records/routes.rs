@@ -14,7 +14,7 @@ use crate::{
     errors::{conflict, database_input, database_unavailable, invalid, invalid_code, not_found},
     limits::{TEXT_MAX, TITLE_MAX},
     people,
-    validation::{positive_id, text},
+    validation::{page_start, positive_id, text},
 };
 
 const SOLO_EMERGENCY_CLOSE_HISTORY_NOTE: &str =
@@ -75,18 +75,11 @@ pub async fn list(
         .filter(|s| !s.is_empty())
         .map(positive_id)
         .transpose()?;
-    let after = query.after.as_deref().map(parse_cursor_id).transpose()?;
     let sort = query.sort.unwrap_or_default();
-    let page = query.page.as_deref().map(positive_id).transpose()?;
-    if after.is_some() && (page.is_some() || sort != ChangeSort::Newest) {
+    let (after, offset) = page_start(query.after.as_deref(), query.page.as_deref())?;
+    if after.is_some() && sort != ChangeSort::Newest {
         return Err(invalid());
     }
-    let offset = match page {
-        Some(number) => (number - 1)
-            .checked_mul(i64::try_from(PAGE_SIZE).unwrap_or(i64::MAX))
-            .ok_or_else(invalid)?,
-        None => 0,
-    };
     let search = match query.q.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         None => None,
         Some(raw) if raw.contains('\0') || raw.chars().count() > TITLE_MAX => return Err(invalid()),
@@ -701,10 +694,10 @@ pub async fn update(
     request_body = SubmitChangeRequest,
     responses(
         (status = 200, description = "Change submitted (standard -> approved; normal/emergency -> awaiting_approval)", body = ChangeRecordResponse),
-        (status = 400, description = "Invalid requestId", body = ApiError),
+        (status = 400, description = "Invalid requestId, or expected_updated_at_required", body = ApiError),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
         (status = 404, description = "Change record unavailable in this scope", body = ApiError),
-        (status = 409, description = "invalid_state_transition or request_id_reused", body = ApiError),
+        (status = 409, description = "invalid_state_transition, request_id_reused, or revision_changed when the record changed since it was read", body = ApiError),
         (status = 500, description = "Change record could not be submitted", body = ApiError)
     )
 )]
@@ -733,6 +726,12 @@ pub async fn submit(
     {
         if locked.state != ChangeState::Draft {
             return Err(conflict(ErrorCode::InvalidStateTransition));
+        }
+        let expected_updated_at = input
+            .expected_updated_at
+            .ok_or_else(|| invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
+        if expected_updated_at != locked.updated_at {
+            return Err(conflict(ErrorCode::RevisionChanged));
         }
         let next_state = if locked.change_type == ChangeType::Standard {
             ChangeState::Approved

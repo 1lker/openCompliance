@@ -1,10 +1,10 @@
 //! Synthetic Jira Cloud + Jira Service Management server and fixture builders for tests.
-//! Serves `GET /ex/jira/{cloudId}/rest/api/3/search/jql`, `/changelog`, `/remotelink`, and
+//! Serves `GET /ex/jira/{cloudId}/rest/api/3/search/jql`, `/project/search`, `/changelog`, `/remotelink`, and
 //! `GET /ex/jira/{cloudId}/rest/servicedeskapi/request/{key}/approval`. No test calls a live
 //! Atlassian API.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::PathBuf,
     sync::{Arc, Mutex},
 };
@@ -361,6 +361,7 @@ pub fn remotelink_entry(url: &str, title: &str) -> Value {
 struct Inner {
     expected_auth: Option<String>,
     refuse_auth: bool,
+    hidden_projects: HashSet<String>,
     search_pages: HashMap<String, Vec<Page>>,
     changelogs: HashMap<(String, usize), Vec<Page>>,
     approvals: HashMap<(String, usize), Vec<Page>>,
@@ -405,6 +406,15 @@ impl FakeJira {
     /// Forces HTTP 401 Unauthorized on every request.
     pub fn refuse_auth(&self) {
         self.inner.lock().unwrap().refuse_auth = true;
+    }
+
+    /// Leaves a project out of the listing, as Jira does without the Browse projects permission.
+    pub fn hide_project(&self, key: &str) {
+        self.inner
+            .lock()
+            .unwrap()
+            .hidden_projects
+            .insert(key.to_owned());
     }
 
     /// Scripts responses for `GET /rest/api/3/search/jql` keyed by `nextPageToken` (`""` for page 1).
@@ -686,8 +696,29 @@ async fn handle(
             .into_owned()
             .collect();
 
+    if rest == "/rest/api/3/project/search" {
+        let projects: Vec<Value> =
+            url::form_urlencoded::parse(uri.query().unwrap_or("").as_bytes())
+                .filter(|(name, key)| name == "keys" && !inner.hidden_projects.contains(&**key))
+                .map(|(_, key)| json!({ "key": key }))
+                .collect();
+        if projects.is_empty() {
+            return Page::status(StatusCode::NOT_FOUND).into_response();
+        }
+        return Page::ok(json!({ "isLast": true, "values": projects })).into_response();
+    }
+
     if rest == "/rest/api/3/search/jql" {
         inner.search_queries.push(query.clone());
+        // Jira refuses a search that names a project the account cannot browse.
+        let jql = query.get("jql").map(String::as_str).unwrap_or_default();
+        if inner
+            .hidden_projects
+            .iter()
+            .any(|key| jql.to_ascii_uppercase().contains(&key.to_ascii_uppercase()))
+        {
+            return Page::status(StatusCode::BAD_REQUEST).into_response();
+        }
         let token = query.get("nextPageToken").cloned().unwrap_or_default();
         let hit_key = format!("search:{token}");
         let hit = {

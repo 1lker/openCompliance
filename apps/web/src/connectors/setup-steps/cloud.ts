@@ -110,8 +110,6 @@ const SNOWFLAKE_KEY_COMMANDS = [
 const SNOWFLAKE_SQL = [
   "CREATE ROLE IF NOT EXISTS OPEN_COMPLIANCE_READER;",
   "GRANT DATABASE ROLE SNOWFLAKE.SECURITY_VIEWER TO ROLE OPEN_COMPLIANCE_READER;",
-  "GRANT DATABASE ROLE SNOWFLAKE.GOVERNANCE_VIEWER TO ROLE OPEN_COMPLIANCE_READER;",
-  "GRANT DATABASE ROLE SNOWFLAKE.OBJECT_VIEWER TO ROLE OPEN_COMPLIANCE_READER;",
   "GRANT USAGE ON WAREHOUSE COMPUTE_WH TO ROLE OPEN_COMPLIANCE_READER;",
   "CREATE USER IF NOT EXISTS OPEN_COMPLIANCE_SVC TYPE = SERVICE DEFAULT_ROLE = OPEN_COMPLIANCE_READER DEFAULT_WAREHOUSE = COMPUTE_WH;",
   "ALTER USER OPEN_COMPLIANCE_SVC SET RSA_PUBLIC_KEY = 'PUBLIC_KEY';",
@@ -144,7 +142,7 @@ Allow group Default/OCReaders to read all-resources in tenancy where request.ope
     },
     {
       text: text("googleCloud.organization"),
-      link: { href: connectorSetupGuide("set-up-with-the-script").site, label: guideLabel() },
+      link: { guide: connectorSetupGuide("set-up-with-the-script"), label: guideLabel() },
     },
     { text: text("googleCloud.connect") },
   ],
@@ -158,7 +156,7 @@ Allow group Default/OCReaders to read all-resources in tenancy where request.ope
     { text: text("aws.connect") },
     {
       text: text("aws.role"),
-      link: { href: connectorSetupGuide("create-the-role").site, label: guideLabel() },
+      link: { guide: connectorSetupGuide("create-the-role"), label: guideLabel() },
     },
   ],
   azure: () => [

@@ -1,6 +1,6 @@
 """Convert the README screenshots in docs/images into WebP files for the website.
 
-The home screen keeps its 16:10 frame; the "detail" crops leave out the sidebar so the
+The home screen keeps its full width; the "detail" crops leave out the sidebar so the
 part a guide talks about stays readable at half the page width.
 Run from the repository root: python3 website/scripts/images.py
 """
@@ -11,6 +11,9 @@ from PIL import Image
 SOURCE = Path("docs/images")
 TARGET = Path("website/assets/images")
 FULL_WIDTHS = (1440, 2880)
+# The part of the home screen the page shows, in CSS pixels. It ends between two rows of every column and above the
+# setup checklist's connector count, which counts People joins and so differs from the number the page gives.
+HOME_HEIGHT = 766
 # name: (left, top, right, bottom) in CSS pixels of the 1440x900 screenshot
 CROPS = {
     "controls": (258, 58, 1434, 721),
@@ -28,9 +31,10 @@ def save(image, name):
     print(out, image.size, out.stat().st_size)
 
 
-# The home screen in both appearances, whole, for the landing page.
+# The home screen in both appearances, for the landing page.
 for name in ("home", "home-dark"):
     image = Image.open(SOURCE / f"{name}.png").convert("RGB")
+    image = image.crop((0, 0, image.width, round(HOME_HEIGHT * image.width / 1440)))
     for width in FULL_WIDTHS:
         height = round(image.height * width / image.width)
         save(image if image.width == width else image.resize((width, height), Image.LANCZOS), f"{name}-{width}")

@@ -6,6 +6,10 @@
     "formerMember": "Voormalig lid",
     "inProgress": "In uitvoering"
   },
+  "field": {
+    "changeToSave": "Wijzig iets om op te slaan.",
+    "fillIn": "Vul “{{name}}” in."
+  },
   "change": {
     "notConfirmed": "Niet bevestigd. Probeer het opnieuw."
   },
@@ -19,7 +23,8 @@
   "record": {
     "properties": "Eigenschappen",
     "technicalDetails": "Technische details",
-    "sections": "Recordsecties"
+    "sections": "Recordsecties",
+    "linkedDocument": "Gekoppeld document"
   },
   "timeline": {
     "showFull": "Volledige versie tonen",
@@ -520,7 +525,7 @@
     "startOnly": "Alleen het begin van dit bestand wordt getoond. Download het om de rest te lezen.",
     "tooLarge": "Dit bestand is te groot voor een voorbeeld. Download het om het te openen.",
     "slideOf": "Dia {{slide}} van {{total}}",
-    "slidesCut": "De eerste {{shown}} van {{total}} dia's worden getoond. Download het bestand voor de rest.",
+    "slidesCut": "De eerste {{shown}} van {{total}} dia’s worden getoond. Download het bestand voor de rest.",
     "zoom": "Zoom",
     "zoomIn": "Inzoomen",
     "zoomOut": "Uitzoomen",

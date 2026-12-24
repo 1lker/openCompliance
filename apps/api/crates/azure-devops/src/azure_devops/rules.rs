@@ -666,7 +666,7 @@ pub const CATALOG: [CatalogRule; 12] = [
     CatalogRule {
         rule: USERS_LINKED_TO_CURRENT_PEOPLE,
         resource_scope: "Every active user entitlement returned by /_apis/userentitlements in the connected Azure DevOps organisation (does not enumerate Microsoft Entra service principal entitlements under /_apis/serviceprincipalentitlements; PCA service principals are checked by ado-collection-admins-approved).",
-        how_to_fix: "Remove Azure DevOps user entitlements for leavers and unknown accounts, add legitimate non-human user accounts to approved_service_identities, or connect an HR connector to supply the current people roster.",
+        how_to_fix: "Remove Azure DevOps user entitlements for leavers and unknown accounts, add legitimate non-human user accounts to approved_service_identities, or choose a source of people (People, Source) to supply the current people roster.",
         versions: &[RuleVersion {
             version: USERS_LINKED_TO_CURRENT_PEOPLE.version,
             checks: "All active Azure DevOps user entitlements from /_apis/userentitlements (active, pending, expired, or unknown status; excluding disabled, deleted, pendingDisabled, and none) matched against the workspace's latest complete HR people roster and approved_service_identities. Does not check Microsoft Entra service principal entitlements (/_apis/serviceprincipalentitlements); PCA service principals are checked separately by ado-collection-admins-approved.",
@@ -2004,7 +2004,7 @@ pub fn evaluate_users_linked(
         return Some((
             Outcome::InsufficientEvidence,
             Vec::new(),
-            "no HR people connector is connected; connect an HR roster so Azure DevOps users can be linked to current people"
+            "this workspace has no people list; choose a source of people (People, Source) so Azure DevOps users can be linked to current people"
                 .to_owned(),
         ));
     }

@@ -21,11 +21,6 @@ const REQUIRED_JIRA_SCOPES: readonly JiraScope[] = [
     get purpose() { return connectorText("providers.jira.readJiraServiceManagementApprovalRecordsForService"); },
     granted: null,
   },
-  {
-    scope: "read:jira-user",
-    get purpose() { return connectorText("providers.jira.readRequesterAndApproverAccountIdentitiesOnIssues"); },
-    granted: null,
-  },
 ];
 
 function authModeLabel(authMode: JiraAuthMode | null): string {

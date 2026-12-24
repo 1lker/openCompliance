@@ -7,7 +7,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import { RUN_REASONS } from "../collection-coverage/coverageText";
 import { providerDisplay } from "../connectors/providerDisplay";
+import { peopleHref } from "../people-register/route";
 import { workspaceHref } from "../routes/paths";
+import { formatDate } from "../ui/format";
 import { InlineRow, MachineText, TightStack } from "../ui/layout";
 import { CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { LIFECYCLES, LifecycleText } from "../ui/status/LifecycleText";
@@ -151,6 +153,11 @@ export function isUnreadTarget(scope: TestScopeState) {
     && scope.coverageReasons.length === 1 && scope.coverageReasons[0] === "source_unavailable";
 }
 
+/** That an approved exception in force accepts all the target's failed result found, and until when. */
+export function coveredText(scope: TestScopeState): string | undefined {
+  return scope.exceptionUntil ? translate("tests.coveredUntil", { date: formatDate(scope.exceptionUntil) }) : undefined;
+}
+
 /** Why a scope's latest run could not decide, in the same words as the GitHub schedule. */
 export function scopeReason(scope: TestScopeState, ruleId?: string) {
   if (isUnreadTarget(scope)) return translate("tests.notReadYet");
@@ -192,6 +199,18 @@ export function unsharedReason(entry: TestCatalogEntry): string {
     ? "tests.say.unsharedResources" : "tests.say.unshared");
 }
 
+/** The account, repository or project a result is about. */
+export function ScopeTarget({ scope }: { scope: TestScopeState }) {
+  return isUnshared(scope)
+    ? <Text type="supporting">{unsharedLabel(scope)}</Text>
+    : <MachineText type="supporting">{scope.targetName}</MachineText>;
+}
+
+/** Whether a test's result names its target: always among several, and for GitHub also a single repository. */
+export function namesTarget(entry: TestCatalogEntry): boolean {
+  return entry.scopes.length > 1 || entry.provider === "github";
+}
+
 /**
  * The outcome of one scope's latest run, with the reason when it could not see enough. A rule
  * this release does not describe is said once by its caller, so its version is not repeated.
@@ -203,6 +222,8 @@ export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId, resul
   ruleKnown?: boolean;
   ruleId?: string;
 }) {
+  // Beside a heading that names the only result, the result card says that an exception covers it.
+  const covered = resultInHeading ? undefined : coveredText(scope);
   const reason = scopeReason(scope, ruleId) ?? (scope.lapsed ? undefined : enteredSettingsText(scope.enteredSettings));
   // No heading says that a result no longer counts, so its row does.
   const headingSays = resultInHeading && !scope.lapsed;
@@ -214,12 +235,11 @@ export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId, resul
           {!headingSays && (scope.lapsed
             ? <Text color="secondary">{translate("tests.noCurrentResult")}</Text>
             : <CheckResultBadge result={scope.result} />)}
-          {showTarget && (isUnshared(scope)
-            ? <Text type="supporting">{unsharedLabel(scope)}</Text>
-            : <MachineText type="supporting">{scope.targetName}</MachineText>)}
+          {showTarget && <ScopeTarget scope={scope} />}
         </InlineRow>
       )}
       {reason && <Text color="secondary">{reason}</Text>}
+      {covered && <Text color="secondary">{covered}</Text>}
       {ruleKnown && !scope.versionKnown && <LifecycleText kind="test_rule" state="unknown_version" />}
     </TightStack>
   );
@@ -250,12 +270,19 @@ export function disabledReason(entry: TestCatalogEntry): string {
 
 /**
  * Why a test's latest result could not decide, in the words its peek uses: the reason of the first scope that
- * recorded insufficient evidence. For a pass, the unchecked value it rests on. Nothing otherwise.
+ * recorded insufficient evidence. For a pass, the unchecked value it rests on. For a failure, the exception when every
+ * failed scope is covered by one, until the first of them expires. Nothing otherwise.
  */
 export function resultReason(entry: TestCatalogEntry): string | undefined {
   const result = testEntryResult(entry);
   if (result === "passed") {
     return enteredSettingsText([...new Set(entry.scopes.filter((scope) => !scope.lapsed).flatMap((scope) => scope.enteredSettings ?? []))]);
+  }
+  if (result === "failed") {
+    const failed = entry.scopes.filter((scope) => scope.result === "failed" && !scope.lapsed);
+    if (!failed.every((scope) => scope.exceptionUntil)) return undefined;
+    const [first] = failed.sort((a, b) => Date.parse(a.exceptionUntil!) - Date.parse(b.exceptionUntil!));
+    return first && coveredText(first);
   }
   if (result !== "insufficient_evidence") return undefined;
   for (const scope of entry.scopes) {
@@ -266,10 +293,16 @@ export function resultReason(entry: TestCatalogEntry): string | undefined {
   return undefined;
 }
 
+/**
+ * Where a test that found no people list gets one: the source of people, which can be an identity provider as well as
+ * an HR system. Someone who opens the connectors and not the people connects an HR system instead.
+ */
 export function rosterAction(access: WorkspaceAccess | undefined) {
-  return access && !isRoleRestricted(access, "connectors")
-    ? { href: workspaceHref("connectors", { category: "people" }), label: translate("tests.connectHr") }
-    : undefined;
+  if (!access) return undefined;
+  if (!isRoleRestricted(access, "people")) return { href: peopleHref({ tab: "source" }), label: translate("tests.choosePeopleSource") };
+  return isRoleRestricted(access, "connectors")
+    ? undefined
+    : { href: workspaceHref("connectors", { category: "people" }), label: translate("tests.connectHr") };
 }
 
 /** Disabled and never run are not outcomes: neither is shown as a pass. */
@@ -306,7 +339,7 @@ export function EntryState({
           key={scope.targetId}
           scope={scope}
           resultInHeading={singleResultInHeading && entry.scopes.length === 1}
-          showTarget={entry.scopes.length > 1 || entry.provider === "github"}
+          showTarget={namesTarget(entry)}
           ruleId={entry.ruleId}
         />
       ))}

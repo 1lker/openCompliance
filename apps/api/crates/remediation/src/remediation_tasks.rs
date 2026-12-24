@@ -23,7 +23,7 @@ use crate::{
     access::{self, Member},
     connection_wait, errors,
     evidence_documents::{
-        self, Classification, DocumentUpload, NewDocumentFields, OwnerCheck,
+        self, Classification, DocumentUpload, NewDocumentFields, OwnerCheck, names_as_seen_by,
         settings::DocumentLimits,
     },
     github_inventory, github_routes,
@@ -192,7 +192,7 @@ pub async fn list(
     let mut tx = connection_wait::begin(&state.pool)
         .await
         .map_err(errors::database_unavailable)?;
-    let (tasks, next_before) = store::list(
+    let (mut tasks, next_before) = store::list(
         &mut tx,
         &member.workspace_id,
         member.contribution_scope(),
@@ -203,6 +203,7 @@ pub async fn list(
     )
     .await
     .map_err(store_error)?;
+    names_as_seen_by(&member, &mut tasks);
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(RemediationTaskPage {
         workspace_id: member.workspace_id,
@@ -245,12 +246,12 @@ pub async fn assign(
     let (mut tx, member) =
         mutation(&state, &headers, &input.workspace_id, &input.member_id).await?;
     let github_installation = github_inventory::current_installation(&state, &member.workspace_id);
-    let task = store::open(
+    let mut task = store::open(
         &mut tx,
         &member,
         store::Opening {
             request_id: input.request_id,
-            source_kind: input.source_kind,
+            source_kind: input.source_kind.for_new_task(),
             source_id: input.source_id,
             owner_member_id: input.owner_member_id,
             severity: input.severity,
@@ -262,6 +263,7 @@ pub async fn assign(
     )
     .await
     .map_err(store_error)?;
+    names_as_seen_by(&member, [&mut task]);
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(task))
 }
@@ -297,7 +299,7 @@ pub async fn due_dates(
     let defaults = store::due_date_defaults(
         &mut tx,
         &member.workspace_id,
-        query.source_kind,
+        query.source_kind.for_new_task(),
         &query.source_id,
         github_installation,
     )
@@ -335,9 +337,10 @@ pub async fn fix(
     }
     let (mut tx, member) =
         mutation(&state, &headers, &input.workspace_id, &input.member_id).await?;
-    let task = store::fix(&mut tx, &member, id, document, input.document_version)
+    let mut task = store::fix(&mut tx, &member, id, document, input.document_version)
         .await
         .map_err(store_error)?;
+    names_as_seen_by(&member, [&mut task]);
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(task))
 }
@@ -366,9 +369,10 @@ pub async fn verify(
     let id = positive_id(&id)?;
     let (mut tx, member) =
         mutation(&state, &headers, &input.workspace_id, &input.member_id).await?;
-    let task = store::verify(&mut tx, &member, id, input.expected_fixed_at)
+    let mut task = store::verify(&mut tx, &member, id, input.expected_fixed_at)
         .await
         .map_err(store_error)?;
+    names_as_seen_by(&member, [&mut task]);
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(task))
 }
@@ -398,9 +402,10 @@ pub async fn send_back(
     let reason = text(&input.reason, TEXT_MAX)?;
     let (mut tx, member) =
         mutation(&state, &headers, &input.workspace_id, &input.member_id).await?;
-    let task = store::send_back(&mut tx, &member, id, &reason, input.expected_fixed_at)
+    let mut task = store::send_back(&mut tx, &member, id, &reason, input.expected_fixed_at)
         .await
         .map_err(store_error)?;
+    names_as_seen_by(&member, [&mut task]);
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(task))
 }
@@ -427,9 +432,10 @@ pub async fn read(
     let mut tx = connection_wait::begin(&state.pool)
         .await
         .map_err(errors::database_unavailable)?;
-    let task = store::read(&mut tx, &member, id)
+    let mut task = store::read(&mut tx, &member, id)
         .await
         .map_err(store_error)?;
+    names_as_seen_by(&member, [&mut task]);
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(task))
 }
@@ -556,9 +562,10 @@ pub async fn close(
     let note = text(&input.note, TEXT_MAX)?;
     let (mut tx, member) =
         close_mutation(&state, &headers, &input.workspace_id, &input.member_id).await?;
-    let task = store::close(&mut tx, &member, id, &note, input.not_relevant)
+    let mut task = store::close(&mut tx, &member, id, &note, input.not_relevant)
         .await
         .map_err(store_error)?;
+    names_as_seen_by(&member, [&mut task]);
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(task))
 }

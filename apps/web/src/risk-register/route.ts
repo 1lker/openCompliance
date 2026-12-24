@@ -23,7 +23,7 @@ export type OpenRiskStatusFilter = Exclude<RiskStatusFilter, "open" | "closed">;
 export const DEFAULT_RISK_SORT = "rating_desc" satisfies RiskSort;
 export type NonDefaultRiskSort = Exclude<RiskSort, typeof DEFAULT_RISK_SORT>;
 
-const display = listDisplay("rating", ["rating", "owner", "treatment", "threads"]);
+const display = listDisplay("rating", ["rating", "owner", "treatment", "review", "threads"]);
 
 /**
  * The owner, treatment, status, rating and order that narrow the register list, kept in the URL beside its page

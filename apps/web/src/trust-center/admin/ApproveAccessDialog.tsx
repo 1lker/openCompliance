@@ -4,7 +4,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
 import { FormDialog } from "../../ui/overlay/Dialogs";
-import { TRUST_CENTER_ACCESS_DAYS_MAX, type TrustCenterAccessRequest } from "../types";
+import { TRUST_CENTER_ACCESS_DAYS_MAX, requesterLabel, type TrustCenterAccessRequest } from "../types";
 
 /**
  * DESIGN.md §1.6 FormDialog: approve a visitor's access request for a number of days. The
@@ -47,8 +47,8 @@ export default function ApproveAccessDialog({
     <FormDialog
       cancelLabel={t("cancel")}
       isOpen
-      title={t("access.approve", { name: request.requesterName })}
-      subtitle={t("access.contact", { organisation: request.organisation, email: request.requesterEmail })}
+      title={t("access.approve", { name: requesterLabel(request) })}
+      subtitle={t("access.contact", { organisation: request.organisation, email: request.requesterEmail ?? "" })}
       submitLabel={t("access.create")}
       isSubmitting={busy}
       error={error || undefined}

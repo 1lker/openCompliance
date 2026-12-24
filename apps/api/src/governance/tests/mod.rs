@@ -287,4 +287,120 @@ async fn governance_registers_isolate_links_and_reject_stale_revisions() {
     let (_, page) = get(&app, &read, &owner).await;
     assert_eq!(page["records"][0]["revision"], 2);
     assert_eq!(page["records"][0]["links"], json!([]));
+
+    // A process keeps its recovery time within the tolerable downtime, and links and exercises
+    // only what its own workspace holds.
+    let asset = |workspace: String, name: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, String>(
+                "INSERT INTO assets (workspace_id, kind, name, state, owner_member_id, review_due_on,
+                     first_seen_at, last_seen_at, changed_at, created_by_member_id, request_id)
+                 VALUES ($1, 'system', $2, 'active', 'owner', '2027-06-01', now(), now(), now(),
+                         'owner', 'asset') RETURNING id::text",
+            )
+            .bind(workspace)
+            .bind(name)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let own = asset(workspace.clone(), "Orders").await;
+    let theirs = asset(other.clone(), "Their orders").await;
+    let process = |request: &str, scope: &str, asset: &str, recovery: i32| {
+        json!({
+            "workspaceId": scope, "memberId": "owner", "requestId": request, "kind": "process",
+            "title": "Dispatch", "ownerMemberId": "owner", "linkedIds": [asset],
+            "details": {"status": "active", "nextReview": "2027-06-01", "impactLevel": "critical",
+                "impact": "No deliveries", "tolerableMinutes": 240, "recoveryTimeMinutes": recovery},
+        })
+    };
+    for (body, expected) in [
+        (
+            process("late", &workspace, &own, 241),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            process("foreign", &workspace, &theirs, 60),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            process("process", &workspace, &own, 60),
+            StatusCode::CREATED,
+        ),
+    ] {
+        let (status, answer) = post(&app, path, &owner, body).await;
+        assert_eq!(status, expected, "{answer}");
+    }
+    let (status, foreign) = post(
+        &app,
+        path,
+        &outsider,
+        process("theirs", &other, &theirs, 60),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{foreign}");
+    let list = format!("{path}?kind=process");
+    let (_, page) = get(&app, &list, &owner).await;
+    assert_eq!(page["records"].as_array().unwrap().len(), 1);
+    assert_eq!(page["records"][0]["links"][0]["title"], "Orders");
+    let (status, drill) = post(
+        &app,
+        "/api/incidents",
+        &owner,
+        json!({
+            "workspaceId": workspace, "memberId": "owner", "requestId": "drill",
+            "title": "Restore drill", "description": "Restore the orders.", "kind": "security",
+            "isExercise": true, "severity": "low", "detectedAt": "2026-12-01T10:00:00Z",
+            "ownerMemberId": "owner",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{drill}");
+    let drill_path = format!(
+        "/api/incidents/{}/exercise",
+        drill["incident"]["id"].as_str().unwrap()
+    );
+    for (request, process, expected) in [
+        ("theirs", &foreign["id"], StatusCode::NOT_FOUND),
+        ("ours", &page["records"][0]["id"], StatusCode::OK),
+    ] {
+        let (status, answer) = put(
+            &app,
+            &drill_path,
+            &owner,
+            json!({
+                "workspaceId": workspace, "memberId": "owner", "requestId": request,
+                "exerciseType": "technical_restore", "processId": process,
+                "scenario": "Orders lost", "startedAt": "2026-12-01T10:00:00Z",
+                "rtoTargetMinutes": 60, "rtoMeasuredMinutes": 90,
+                "expectedUpdatedAt": drill["incident"]["updatedAt"],
+            }),
+        )
+        .await;
+        assert_eq!(status, expected, "{answer}");
+    }
+    let (_, page) = get(&app, &list, &owner).await;
+    assert_eq!(
+        page["records"][0]["exercises"][0]["recoveryTimeMinutes"],
+        90
+    );
+
+    let cadence = "/api/governance/cadence";
+    let input = |days: i32, expected: Value| {
+        json!({
+            "workspaceId": workspace, "memberId": "owner", "effectivenessCheckDays": days,
+            "expectedUpdatedAt": expected,
+        })
+    };
+    let (status, set) = put(&app, cadence, &owner, input(30, Value::Null)).await;
+    assert_eq!(status, StatusCode::OK, "{set}");
+    let (status, refused) = put(&app, cadence, &owner, input(60, Value::Null)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["error"], "revision_changed");
+    let read = set["cadence"]["updatedAt"].clone();
+    let (status, set) = put(&app, cadence, &owner, input(60, read)).await;
+    assert_eq!(status, StatusCode::OK, "{set}");
+    assert_eq!(set["cadence"]["effectivenessCheckDays"], 60);
 }

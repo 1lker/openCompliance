@@ -7,7 +7,7 @@ use axum::{
 };
 use futures_util::future::BoxFuture;
 use serde_json::{Value, json};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 
 use super::{
@@ -62,6 +62,25 @@ impl Recorded {
     fn signed(mut self, dnssec: Dnssec) -> Self {
         self.dnssec = dnssec;
         self
+    }
+}
+
+/// Recorded answers that a test changes between two runs.
+struct Changing(Mutex<Arc<Recorded>>);
+
+impl DnsResolver for Changing {
+    fn txt<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Read> {
+        let answers = self.0.lock().unwrap().clone();
+        Box::pin(async move { answers.txt(name).await })
+    }
+
+    fn dnssec<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Dnssec> {
+        let answers = self.0.lock().unwrap().clone();
+        Box::pin(async move { answers.dnssec(name).await })
+    }
+
+    fn describe(&self) -> &str {
+        "recorded answers"
     }
 }
 
@@ -194,6 +213,88 @@ async fn a_parked_domain_must_refuse_all_mail() {
         ("_dmarc.example.com", &["v=DMARC1; p=none"]),
     ]);
     assert_outcome(parked(), &weak, &[(Rule::ParkedDomain, Outcome::Failed)]).await;
+    for unenforced in [
+        "v=DMARC1; p=reject; t=y",
+        "v=DMARC1; p=reject; pct=50",
+        "v=DMARC1; p=reject; sp=rejct",
+        "v=DMARC1; p=reject; np=rejct",
+    ] {
+        let resolver = Recorded::new(&[
+            ("example.com", &["v=spf1 -all"]),
+            ("_dmarc.example.com", &[unenforced]),
+        ]);
+        assert_outcome(
+            parked(),
+            &resolver,
+            &[(Rule::ParkedDomain, Outcome::Failed)],
+        )
+        .await;
+        let resolver = recorded_with(&[("_dmarc.example.com", Some(unenforced))]);
+        assert_outcome(
+            sending(),
+            &resolver,
+            &[
+                (Rule::DmarcPolicy, Outcome::Failed),
+                (Rule::DmarcSubdomainPolicy, Outcome::Failed),
+            ],
+        )
+        .await;
+    }
+    // A term that is not valid SPF breaks the whole record, also after all.
+    let broken = recorded_with(&[(
+        "example.com",
+        Some("v=spf1 include:_spf.google.com -all ipv4:192.0.2.1"),
+    )]);
+    assert_outcome(
+        sending(),
+        &broken,
+        &[
+            (Rule::SpfFailsUnapproved, Outcome::Failed),
+            (Rule::SpfLookupLimit, Outcome::Failed),
+        ],
+    )
+    .await;
+    // Without sp, a weaker p applies to subdomains too.
+    let inherited = recorded_with(&[("_dmarc.example.com", Some("v=DMARC1; p=none"))]);
+    assert_outcome(
+        sending(),
+        &inherited,
+        &[(Rule::DmarcSubdomainPolicy, Outcome::Failed)],
+    )
+    .await;
+    // Reports may go to a sibling domain of the same organisation, and only there, unasked.
+    for (address, outcome) in [
+        ("reports.example.com", Outcome::Passed),
+        ("reports.example.net", Outcome::Failed),
+    ] {
+        let policy = format!("v=DMARC1; p=reject; rua=mailto:dmarc@{address}");
+        let mut resolver = recorded_with(&[("_dmarc.mail.example.com", Some(&policy))]);
+        resolver.answers.insert(
+            "mail.example.com".to_owned(),
+            Ok(Answer {
+                // Receivers ignore what follows all, and a name may end in a dot.
+                texts: vec![
+                    "v=spf1 IP6:2001:db8::/32 A/24//64 exists:%{i}._spf.%{d2} include:_spf.google.com. -ALL include:gone.example.com".to_owned(),
+                ],
+                alias: None,
+                nonexistent: false,
+            }),
+        );
+        let domain = Domain {
+            name: "mail.example.com".to_owned(),
+            ..sending()
+        };
+        assert_outcome(
+            domain,
+            &resolver,
+            &[
+                (Rule::DmarcReportAuthorised, outcome),
+                (Rule::SpfLookupLimit, Outcome::Passed),
+                (Rule::SpfFailsUnapproved, Outcome::Passed),
+            ],
+        )
+        .await;
+    }
     let timeout = Recorded::new(&[("_dmarc.example.com", &["v=DMARC1; p=reject"])])
         .failing("example.com", Reason::Timeout);
     assert_outcome(
@@ -346,9 +447,10 @@ async fn finished(test: &Fixture) -> Value {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn a_dns_failure_is_recorded_as_insufficient_evidence_and_degrades_health() {
-    let test =
-        fixture(Recorded::everything_failing(Reason::Timeout).signed(Dnssec::NotDeterminable))
-            .await;
+    let unreadable =
+        || Recorded::everything_failing(Reason::Timeout).signed(Dnssec::NotDeterminable);
+    let resolver = Arc::new(Changing(Mutex::new(Arc::new(unreadable()))));
+    let test = fixture_with(resolver.clone()).await;
     add(&test, "example.com", &["google"]).await;
     call(
         &test.router,
@@ -380,6 +482,45 @@ async fn a_dns_failure_is_recorded_as_insufficient_evidence_and_degrades_health(
     assert_eq!(
         health,
         crate::connector_contract::health::HealthState::Degraded
+    );
+
+    // Vendor suggestions know the domain's senders from the last record that could be read, and
+    // tell a domain that was never read from one without senders.
+    let mut connection = test.pool.acquire().await.unwrap();
+    let never_read = super::spf_targets(&mut connection, &test.workspace).await;
+    assert_eq!(never_read.unwrap(), [("example.com".to_owned(), None)]);
+    let published = Recorded::new(&[("example.com", &["v=spf1 include:sendgrid.net -all"])]);
+    for answers in [published, unreadable()] {
+        *resolver.0.lock().unwrap() = Arc::new(answers);
+        call(
+            &test.router,
+            &test.operator,
+            Method::POST,
+            "/api/email-domains/run",
+            None,
+        )
+        .await;
+        finished(&test).await;
+    }
+    let newest: String = sqlx::query_scalar(
+        "SELECT checks.status::text FROM connector_check_records record
+         JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+         WHERE record.workspace_id = $1 AND record.rule_id = $2
+         ORDER BY checks.checked_at DESC LIMIT 1",
+    )
+    .bind(&test.workspace)
+    .bind(Rule::SpfPublished.identity().id)
+    .fetch_one(&mut *connection)
+    .await
+    .unwrap();
+    assert_eq!(newest, "insufficient_evidence");
+    let kept = super::spf_targets(&mut connection, &test.workspace).await;
+    assert_eq!(
+        kept.unwrap(),
+        [(
+            "example.com".to_owned(),
+            Some(vec!["sendgrid.net".to_owned()])
+        )]
     );
 }
 

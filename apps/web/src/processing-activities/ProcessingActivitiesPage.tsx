@@ -17,6 +17,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { PrivacyListTabs } from "../privacy/PrivacyShell";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
@@ -143,7 +144,7 @@ function activityMeta(activity: ProcessingActivity): ReactNode[] {
 
 /**
  * Pattern 1 register screen for GDPR Article 30 records of processing activities.
- * Filters (`q`, `role`, `reviewState`, `dpiaStatus`, `status`), page cursor, and open peek
+ * Filters (`q`, `role`, `reviewState`, `dpiaStatus`, `status`), page number, and open peek
  * (`?peek=processing-activity:<id>`) live in the URL.
  */
 export default function ProcessingActivitiesPage({
@@ -170,7 +171,7 @@ export default function ProcessingActivitiesPage({
   const [savedExportsOpen, setSavedExportsOpen] = useState(false);
   const [statusError, setStatusError] = useState("");
 
-  const query = useProcessingActivitiesQuery(access, filters, route.before, onAccessChange);
+  const query = useProcessingActivitiesQuery(access, filters, route.page, onAccessChange);
   const statusMutation = useChangeActivityStatusMutation(access);
 
   const navigateRoute = (
@@ -181,11 +182,11 @@ export default function ProcessingActivitiesPage({
   };
 
   const searchBox = useDebouncedSearch(route.q, (committed) => {
-    navigateRoute({ q: committed, before: null, page: 1 });
-  }, { discardOn: `${route.before}|${route.peekId}` });
+    navigateRoute({ q: committed, page: 1 });
+  }, { discardOn: `${route.page}|${route.peekId}` });
 
   function updateFilters(patch: Partial<Omit<ProcessingActivitiesRoute, "q">>) {
-    navigateRoute({ ...patch, q: searchBox.takeCommittedDraft(), before: null, page: 1 });
+    navigateRoute({ ...patch, q: searchBox.takeCommittedDraft(), page: 1 });
   }
 
   // Support arrival link `?new=processing-activity` (DESIGN.md 1.4), then clear `new` from the URL.
@@ -280,7 +281,6 @@ export default function ProcessingActivitiesPage({
       dpiaStatus: undefined,
       missingLegalBasis: false,
       missingRetention: false,
-      before: null,
       page: 1,
       peekId: null,
     });
@@ -387,7 +387,7 @@ export default function ProcessingActivitiesPage({
     && query.status === "ready"
     && !query.busy
     && !isFiltered
-    && !route.before
+    && route.page === 1
     && activities.length === 0
     && (query.summary?.totalActive ?? 0) === 0;
   const retiredCheck = useHasRetiredProcessingActivitiesQuery(
@@ -400,7 +400,7 @@ export default function ProcessingActivitiesPage({
   const isEmptyRegister =
     hasLoaded
     && !isFiltered
-    && !route.before
+    && route.page === 1
     && activities.length === 0
     && (query.summary?.totalActive ?? 0) === 0
     && !checkingEmptyRegister
@@ -408,7 +408,7 @@ export default function ProcessingActivitiesPage({
     && retiredCheck.hasRetired === false;
   const showToolbar =
     isFiltered
-    || Boolean(route.before)
+    || route.page > 1
     || (hasLoaded && !checkingEmptyRegister && !isEmptyRegister);
 
   const showPeek = route.peekId !== null && !isDrawerOverlay(overlay);
@@ -451,7 +451,7 @@ export default function ProcessingActivitiesPage({
   }, [route.missingLegalBasis, route.missingRetention]);
 
   const showFilteredEmptyState =
-    hasLoaded && !route.before && isFiltered && activities.length === 0;
+    hasLoaded && route.page === 1 && isFiltered && activities.length === 0;
 
   const searchInput = (
     <TextInput
@@ -553,9 +553,9 @@ export default function ProcessingActivitiesPage({
     + missingDetailValues.length
     + (route.status !== "active" ? 1 : 0);
   // The list's search, filters and count sit at the right end of the Privacy sections row (tabs.md, toolbar.md).
-  // The summary covers active records only. A cursor on either side leaves the matching total unknown.
+  // The summary covers active records only. Another page on either side leaves the matching total unknown.
   const showFooter = isFiltered && route.status === "active" && query.status === "ready" && !query.busy
-    && !route.before && !query.nextBefore && query.summary && query.summary.totalActive > activities.length;
+    && route.page === 1 && !query.nextBefore && query.summary && query.summary.totalActive > activities.length;
   const toolbar = (
     <FilterBar
       committedSearch={route.q}
@@ -721,6 +721,7 @@ export default function ProcessingActivitiesPage({
             description={t("processing.reactivateHint")}
             error={statusError ? t(statusError) : undefined}
             actionLabel={t("processing.reactivate")}
+            actionVariant="primary"
             cancelLabel={t("actions.cancel")}
             isBusy={statusMutation.isPending}
             onConfirm={() => void confirmStatusChange(activeActivity, "active")}
@@ -746,6 +747,16 @@ export default function ProcessingActivitiesPage({
       </OverlayPresence>
     </>
   );
+
+  if (query.status === "unavailable") {
+    return (
+      <PageHostProvider areaTabs={<PrivacyListTabs view="processing-activities" />}>
+        <Page type="register">
+          <PageUnavailable />
+        </Page>
+      </PageHostProvider>
+    );
+  }
 
   return (
     <PageHostProvider
@@ -802,30 +813,24 @@ export default function ProcessingActivitiesPage({
             isOneColumnList
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={clearSaved}
-            pagination={(route.before || query.nextBefore) ? (
+            pagination={(route.page > 1 || query.nextBefore) ? (
               <Pager
                 label={t("processing.pages")}
                 page={route.page}
                 pageSize={REGISTER_PAGE_SIZE}
                 itemCount={activities.length}
                 hasMore={query.nextBefore !== null}
-                getPageHref={(target) =>
-                  processingActivitiesHref({
-                    ...route,
-                    peekId: null,
-                    before: target < route.page || !query.nextBefore ? null : query.nextBefore,
-                    page: target < route.page ? 1 : target,
-                  })}
+                getPageHref={(target) => processingActivitiesHref({ ...route, peekId: null, page: target })}
               />
             ) : undefined}
           />
-        ) : hasLoaded && route.before ? (
+        ) : hasLoaded && route.page > 1 ? (
           <EmptyState
             headingLevel={2}
             title={t("processing.emptyPage")}
             description={t("processing.emptyPageHint")}
             actions={(
-              <Link href={processingActivitiesHref({ ...route, before: null, page: 1, peekId: null })}>
+              <Link href={processingActivitiesHref({ ...route, page: 1, peekId: null })}>
                 {t("processing.firstPage")}
               </Link>
             )}

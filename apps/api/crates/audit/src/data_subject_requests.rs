@@ -54,7 +54,8 @@ fn due_soon_extension(window: Option<Extension<DueSoonWindow>>) -> Option<DueSoo
     path = "/api/data-subject-requests",
     operation_id = "listDataSubjectRequests",
     params(
-        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page"),
+        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page; cannot be combined with page"),
+        ("page" = Option<String>, Query, description = "1-based page number; cannot be combined with before"),
         ("queueState" = Option<DsrQueueState>, Query, description = "Filter by queue or closure timeliness state"),
         ("requestType" = Option<DsrRightType>, Query, description = "Filter by GDPR right type"),
         ("verificationStatus" = Option<DsrVerificationStatus>, Query, description = "Filter by identity verification status"),
@@ -436,7 +437,7 @@ pub async fn change_owner(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Privacy capability required", body = ApiError),
         (status = 404, description = "Data subject request not found", body = ApiError),
-        (status = 409, description = "Request is already closed", body = ApiError),
+        (status = 409, description = "Request is already closed, or revision_changed when it changed since expectedUpdatedAt", body = ApiError),
         (status = 500, description = "Identity verification could not be updated", body = ApiError)
     )
 )]
@@ -457,6 +458,7 @@ pub async fn update_identity(
         &mut tx,
         &member,
         dsr_id,
+        input.expected_updated_at,
         input.status,
         method,
         input.verified_on,
@@ -641,7 +643,7 @@ pub async fn extend_deadline(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Privacy capability required", body = ApiError),
         (status = 404, description = "Data subject request or affected system not found", body = ApiError),
-        (status = 409, description = "Request already closed, or executionStatus cannot be changed manually for an affected system controlled by a linked remediation task (dsr_task_controls_system_status)", body = ApiError),
+        (status = 409, description = "Request already closed, or executionStatus cannot be changed manually for an affected system controlled by a linked remediation task (dsr_task_controls_system_status), or revision_changed when the request changed since expectedUpdatedAt", body = ApiError),
         (status = 500, description = "Workflow could not be updated", body = ApiError)
     )
 )]
@@ -664,6 +666,7 @@ pub async fn update_workflow(
         &member,
         dsr_id,
         store::WorkflowParams {
+            expected_updated_at: input.expected_updated_at,
             intake_done: input.intake_done,
             verification_done: input.verification_done,
             assessment_done: input.assessment_done,
@@ -1143,7 +1146,7 @@ pub async fn remove_from_engagement(
     post,
     path = "/api/data-subject-requests/{id}/erasure/execute",
     operation_id = "executeDataSubjectRequestErasure",
-    description = "Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, and `account_asset:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
+    description = "Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, `account_asset:`, `okta_admin:`, `entra_admin:`, and `person:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
     params(("id" = String, Path, description = "Data subject request ID")),
     request_body = ExecuteDsrErasureRequest,
     responses(

@@ -52,6 +52,10 @@ pub(crate) const CHANGELOG_PAGE_SIZE: usize = 100;
 /// Source: <https://dac-static.atlassian.com/cloud/jira/service-desk/swagger.v3.json>.
 pub(crate) const APPROVAL_PAGE_SIZE: usize = 50;
 
+/// Most project keys one `GET /rest/api/3/project/search` accepts in `keys`.
+/// Source: <https://dac-static.atlassian.com/cloud/jira/platform/swagger-v3.v3.json>.
+pub(crate) const PROJECT_KEYS_PER_READ: usize = 50;
+
 /// Metadata-only fields requested on `/rest/api/3/search/jql` (never `description` or `comment`).
 pub(crate) const SEARCH_FIELDS: &str =
     "summary,status,issuetype,reporter,creator,created,updated,project,labels";
@@ -454,6 +458,20 @@ struct RawChangelogItem {
     to_string: Option<String>,
 }
 
+/// One page of `GET /rest/api/3/project/search`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawProjectPage {
+    values: Vec<RawListedProject>,
+    #[serde(default)]
+    is_last: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct RawListedProject {
+    key: String,
+}
+
 fn is_native_status_item(item: &RawChangelogItem) -> bool {
     if let Some(ft) = item
         .fieldtype
@@ -772,6 +790,58 @@ impl JiraClient {
             Err(FetchError::ResponseTooLarge) => Err(SourceError::ResponseTooLarge),
             Err(FetchError::NotFound | FetchError::Unavailable) => Err(SourceError::Unavailable),
         }
+    }
+
+    /// The configured project keys this account cannot browse, or that do not exist, from
+    /// `GET /rest/api/3/project/search`. A search leaves such a project's issues out without an
+    /// error, and this read answers HTTP 404 when it lists none of the keys.
+    pub async fn unseen_projects(
+        &self,
+        auth: &header::HeaderValue,
+        project_keys: &[String],
+        deadline: Instant,
+    ) -> Result<Vec<String>, SourceError> {
+        let mut unseen = Vec::new();
+        for keys in project_keys.chunks(PROJECT_KEYS_PER_READ) {
+            let mut url = self
+                .gateway_url(&["rest", "api", "3", "project", "search"])
+                .map_err(|_| SourceError::Unavailable)?;
+            {
+                let mut pairs = url.query_pairs_mut();
+                pairs.append_pair("action", "browse");
+                pairs.append_pair("maxResults", &PROJECT_KEYS_PER_READ.to_string());
+                for key in keys {
+                    pairs.append_pair("keys", &key.trim().to_ascii_uppercase());
+                }
+            }
+            let listed = match self.fetch_get(url, auth, deadline).await {
+                Ok(bytes) => {
+                    let page = serde_json::from_slice::<RawProjectPage>(&bytes)
+                        .map_err(|_| SourceError::InvalidResponse)?;
+                    if page.is_last == Some(false) {
+                        return Err(SourceError::PaginationGap);
+                    }
+                    page.values
+                }
+                Err(FetchError::NotFound) => Vec::new(),
+                Err(FetchError::Authentication) => return Err(SourceError::Authentication),
+                Err(FetchError::ScopeDenied { .. }) => return Err(SourceError::ScopeDenied),
+                Err(FetchError::RateLimited) => return Err(SourceError::RateLimited),
+                Err(FetchError::ResponseTooLarge) => return Err(SourceError::ResponseTooLarge),
+                Err(FetchError::Unavailable) => return Err(SourceError::Unavailable),
+            };
+            unseen.extend(
+                keys.iter()
+                    .map(|key| key.trim())
+                    .filter(|key| {
+                        !listed
+                            .iter()
+                            .any(|project| project.key.trim().eq_ignore_ascii_case(key))
+                    })
+                    .map(str::to_ascii_uppercase),
+            );
+        }
+        Ok(unseen)
     }
 
     /// Lists issues via `GET /rest/api/3/search/jql` (`maxResults=50`), requesting metadata fields

@@ -23,8 +23,6 @@ use crate::{
 const PAGE_SIZE: i64 = open_compliance_core::limits::PAGE_SIZE as i64;
 /// Ids one request may mark as read.
 const MARK_LIMIT: usize = 100;
-/// Days an item stays in the inbox.
-const KEPT_DAYS: i32 = 180;
 
 /// Where an item without access leads.
 const INBOX_PATH: &str = "/inbox";
@@ -65,13 +63,14 @@ pub(crate) async fn record(
     Ok(inserted.rows_affected() > 0)
 }
 
-/// Removes inbox items older than the inbox keeps.
+/// Removes inbox items older than the workspace keeps notices. Without a choice they stay.
 pub(crate) async fn prune(connection: &mut PgConnection) -> Result<u64, sqlx::Error> {
     Ok(sqlx::query(
-        "DELETE FROM in_app_notifications
-         WHERE created_at < statement_timestamp() - make_interval(days => $1)",
+        "DELETE FROM in_app_notifications item
+         USING workspace_notice_retention own
+         WHERE own.workspace_id = item.workspace_id
+           AND item.created_at < statement_timestamp() - make_interval(days => own.retention_days)",
     )
-    .bind(KEPT_DAYS)
     .execute(connection)
     .await?
     .rows_affected())

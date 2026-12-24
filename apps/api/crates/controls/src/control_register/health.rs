@@ -165,7 +165,7 @@ pub(crate) fn own_tests_not_pinned(workspace: &str, control: &str, revision: &st
              {counted}
              WHERE (pinned.workspace_id, pinned.control_id, pinned.control_revision, counted.check_id)
                  = ({workspace}, {control}, {revision}, own.check_id)
-               AND pinned.result <> 'not_applicable' AND {already_said}
+               AND pinned.removed_at IS NULL AND pinned.result <> 'not_applicable' AND {already_said}
                AND NOT EXISTS (
                    SELECT 1 FROM review_evidence_receipts r_t
                    WHERE (r_t.workspace_id, r_t.check_id, r_t.evidence_revision_digest)
@@ -259,7 +259,7 @@ pub(crate) fn health_join(
                     {counted}
                     WHERE (link.workspace_id, link.control_id, link.control_revision)
                         = ({workspace}, {control}, {revision})
-                      AND link.result <> 'not_applicable'
+                      AND link.removed_at IS NULL AND link.result <> 'not_applicable'
                       AND NOT EXISTS (
                           SELECT 1 FROM checks ch_t
                           WHERE (ch_t.workspace_id, ch_t.id) = (link.workspace_id, link.check_id)
@@ -291,7 +291,7 @@ pub(crate) fn health_join(
                 {counted}
                 WHERE (link.workspace_id, link.control_id, link.control_revision)
                     = ({workspace}, {control}, {revision})
-                  AND link.result <> 'not_applicable'
+                  AND link.removed_at IS NULL AND link.result <> 'not_applicable'
                   AND NOT EXISTS (
                       SELECT 1 FROM checks ch_t
                       WHERE (ch_t.workspace_id, ch_t.id) = (link.workspace_id, link.check_id)

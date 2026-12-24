@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
-use crate::security_questionnaires::topics;
+use crate::{control_register::policy_templates, security_questionnaires::topics};
 
 /// A record a draft was written from.
 #[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
@@ -49,16 +49,20 @@ pub(super) async fn policy(
     db: &mut PgConnection,
     member: &Member,
     id: &str,
+    language: Option<&str>,
 ) -> Result<Vec<Record>, AppError> {
-    let template = crate::control_register::policy_templates::find(id)?.ok_or_else(not_found)?;
+    let template = policy_templates::find(id)?.ok_or_else(not_found)?;
+    let text = template
+        .text(language.unwrap_or(policy_templates::BASE_LANGUAGE))
+        .ok_or_else(not_found)?;
     // The workspace name stays here: the editor fills [Organization Name] itself, and a provider
     // that knows the name writes it over the placeholder, which the editor can then no longer fill.
     let mut records = vec![Record::new(
         "template",
         template.id.clone(),
-        template.title.clone(),
+        text.title.to_owned(),
         Some(template.version.into()),
-        template.content.clone(),
+        text.content.to_owned(),
     )];
     let scope = sqlx::query_as::<_, (String, String, i64, String)>(
         "SELECT id::text,name,revision::bigint,kind::text || ': ' || description

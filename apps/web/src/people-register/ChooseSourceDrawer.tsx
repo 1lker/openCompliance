@@ -52,7 +52,7 @@ export default function ChooseSourceDrawer({
       onSubmit={() => saving.mutate()}
       submitLabel={t("source.useThis")}
       isSubmitting={saving.isPending}
-      isSubmitDisabled={choice === current}
+      disabledReason={choice === current ? t("source.chooseAnother") : undefined}
       isDirty={choice !== current}
       error={saving.isError
         ? apiErrorCode(saving.error) === "people_source_not_connected"

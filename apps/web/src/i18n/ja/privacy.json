@@ -1,5 +1,7 @@
 {
   "assessment": {
+    "riskRequired": "承認の前にリスクを1つ以上追加してください。",
+    "approveAloneRequired": "アセスメントを承認するには、これを確認してください。",
     "draft": "下書き",
     "in_review": "レビュー中",
     "approved": "承認済み",
@@ -17,7 +19,6 @@
     "proposedApprover": "承認者の候補",
     "stale": "元の記録が変更されました。保存する前に最新の版を開き直してください。",
     "screenFirst": "承認の前に、主たる活動について DPIA が必要と判定したスクリーニングが必要です。",
-    "required": "必須項目と各リスクを入力してください。承認には、リスクアセスメント、承認者、レビュー日も必要です。",
     "denied": "これらの評価へのアクセス権がありません",
     "missing": "評価が見つかりません",
     "empty_dpia": "データ保護影響評価はまだありません",
@@ -228,7 +229,9 @@
     "error": "Cookieの設定を読み込めませんでした。",
     "saveError": "バナーを公開できませんでした。入力内容を確認して再度お試しください。",
     "conflict": "新しいバージョンが公開されました。編集前に再読み込みしてください。",
-    "invalid": "HTTPSオリジンを入力し、任意のカテゴリを1つ以上選び、1言語以上の設定を完了してください。",
+    "originInvalid": "https://example.com のように、正確なHTTPSアドレスを入力してください。",
+    "categoryRequired": "任意のカテゴリを1つ以上オンにしてください。",
+    "languageRequired": "言語を1つ以上オンにしてください。",
     "republish": "新版を公開すると、再訪問時にもう一度選択を求めます。"
   },
   "gdpr": {
@@ -614,6 +617,7 @@
       "completed": "DPIA完了"
     },
     "assessmentHint": "影響評価、関連リスク、軽減策、DPOの助言、承認の判断を記録してください。",
+    "noDpiaYet": "DPIAはまだ記録されていません",
     "loadingEvents": "活動を読み込み中",
     "eventsFailed": "一部のアクティビティイベントを読み込めませんでした。",
     "loadingOlderEvents": "以前の活動を読み込み中",

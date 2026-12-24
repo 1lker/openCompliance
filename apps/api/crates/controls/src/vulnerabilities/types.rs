@@ -6,15 +6,16 @@ use utoipa::{IntoParams, ToSchema};
 
 use super::constants::{
     CVSS_VECTOR_MAX, DESCRIPTION_MAX, EXTERNAL_KEY_MAX, MAX_REFERENCES, MIN_DEADLINE_DAYS,
-    PAGE_SIZE, REASON_MAX, REFERENCE_MAX, SCANNER_NAME_MAX, SEARCH_MAX, TITLE_MAX,
+    REASON_MAX, REFERENCE_MAX, SCANNER_NAME_MAX, SEARCH_MAX, TITLE_MAX,
 };
 use crate::{
     AppError, ErrorCode,
     access::Member,
     errors::{invalid, invalid_code},
+    evidence_documents::NamesDocuments,
     people::{NamesPeople, PersonRef},
     valid_id,
-    validation::{optional_text, positive_id, text},
+    validation::{optional_text, page_start, positive_id, text},
 };
 
 /// Where a vulnerability finding originated.
@@ -606,17 +607,10 @@ pub struct NormalizedListQuery {
 impl VulnerabilityListQuery {
     pub fn normalize(self) -> Result<NormalizedListQuery, AppError> {
         let sort = self.sort.unwrap_or_default();
-        let before = self.before.as_deref().map(positive_id).transpose()?;
-        let page = self.page.as_deref().map(positive_id).transpose()?;
-        if before.is_some() && (page.is_some() || sort != VulnerabilitySort::Newest) {
+        let (before, offset) = page_start(self.before.as_deref(), self.page.as_deref())?;
+        if before.is_some() && sort != VulnerabilitySort::Newest {
             return Err(invalid());
         }
-        let offset = match page {
-            Some(number) => (number - 1)
-                .checked_mul(PAGE_SIZE as i64)
-                .ok_or_else(invalid)?,
-            None => 0,
-        };
         let scope_id = self.scope_id.as_deref().map(positive_id).transpose()?;
         let q = self
             .q
@@ -1122,4 +1116,12 @@ pub fn compute_due_date(found_at: NaiveDate, days: i32) -> Result<NaiveDate, App
 /// Formats a UTC calendar date as `16 Nov 2026` for human-readable history summaries.
 pub fn format_human_date(day: NaiveDate) -> String {
     day.format("%-d %b %Y").to_string()
+}
+
+impl NamesDocuments for Vulnerability {
+    const APPROVAL_OPENS: bool = true;
+
+    fn document_names(&mut self) -> Vec<&mut Option<String>> {
+        vec![&mut self.closure_evidence_document_title]
+    }
 }

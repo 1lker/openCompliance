@@ -23,12 +23,12 @@ export type AuditMilestoneKind = components["schemas"]["AuditMilestoneKind"];
 export type NextAuditMilestone = components["schemas"]["NextAuditMilestone"];
 export type CollectionPauseNotice = components["schemas"]["CollectionPauseNotice"];
 export type CheckSummary = components["schemas"]["CheckSummary"];
-export type CheckDetail = Omit<CheckDetailResponse, "check" | "outOfScope"> & { check: Check };
+export type CheckDetail = Omit<CheckDetailResponse, "check" | "outOfScope" | "howToFix"> & { check: Check };
 export type CheckCursor = components["schemas"]["CheckCursor"];
 export type CheckPage = CheckPageResponse;
 export type WorkspaceAccess = NonNullable<CheckPageResponse["access"]> & { embeddedOrigin?: string };
-/** A check with the decision that keeps its repository out of scope, which the response carries beside it. */
-export type Check = CheckDetailResponse["check"] & Pick<CheckDetailResponse, "outOfScope">;
+/** A check with the decision that keeps its repository out of scope and its test's instructions for a failure, which the response carries beside it. */
+export type Check = CheckDetailResponse["check"] & Pick<CheckDetailResponse, "outOfScope" | "howToFix">;
 export type CheckStatus = Check["status"];
 export type Observation = Check["observations"][number];
 export type CheckSource = components["schemas"]["CheckSource"];
@@ -419,8 +419,6 @@ function decodeOverview(value: unknown): Overview {
     || !isNonNegativeSafeInteger(value.passed)
     || !isNonNegativeSafeInteger(value.failed)
     || !isNonNegativeSafeInteger(value.insufficientEvidence)
-    || !isNonNegativeSafeInteger(value.repositoryCount)
-    || (value.tenantCount !== undefined && !isNonNegativeSafeInteger(value.tenantCount))
     || (value.latestCheckedAt !== null && !isTimestamp(value.latestCheckedAt))
     || !Array.isArray(value.recentChecks)
     || value.recentChecks.length > 5
@@ -441,8 +439,6 @@ function decodeOverview(value: unknown): Overview {
     passed: value.passed,
     failed: value.failed,
     insufficientEvidence: value.insufficientEvidence,
-    repositoryCount: value.repositoryCount,
-    tenantCount: value.tenantCount ?? 0,
     latestCheckedAt: value.latestCheckedAt,
     recentChecks: value.recentChecks.map(decodeCheckSummary),
     ...(nextAuditMilestone !== undefined ? { nextAuditMilestone } : {}),
@@ -489,6 +485,7 @@ function decodeCheckDetail(value: unknown): CheckDetail {
       && value.retentionDueAt !== null
       && !isTimestamp(value.retentionDueAt))
     || (value.outOfScope !== undefined && value.outOfScope !== null && !isOutOfScope(value.outOfScope))
+    || (value.howToFix !== undefined && typeof value.howToFix !== "string")
     || (value.blockers !== undefined && value.blockers !== null && !Array.isArray(value.blockers))
   ) {
     throw new Error("Invalid check detail payload");
@@ -497,7 +494,11 @@ function decodeCheckDetail(value: unknown): CheckDetail {
   const access = decodeOptionalAccess(value.access);
 
   return {
-    check: { ...decodeCheck(value.check), ...(isOutOfScope(value.outOfScope) ? { outOfScope: value.outOfScope } : {}) },
+    check: {
+      ...decodeCheck(value.check),
+      ...(isOutOfScope(value.outOfScope) ? { outOfScope: value.outOfScope } : {}),
+      ...(typeof value.howToFix === "string" ? { howToFix: value.howToFix } : {}),
+    },
     ...(access !== undefined ? { access } : {}),
     ...(value.retentionDueAt !== undefined ? { retentionDueAt: value.retentionDueAt } : {}),
     ...(Array.isArray(value.blockers) ? { blockers: value.blockers as NonNullable<CheckDetail["blockers"]> } : {}),
@@ -505,7 +506,8 @@ function decodeCheckDetail(value: unknown): CheckDetail {
 }
 
 export async function loadOverview(signal?: AbortSignal): Promise<Overview> {
-  const response = await fetch("/api/overview", { signal, cache: "no-store" });
+  // No screen shows the repository and tenant counts, and they read every recorded check.
+  const response = await fetch("/api/overview?sourceCounts=false", { signal, cache: "no-store" });
   if (!response.ok) {
     throw new ApiError(response.status);
   }

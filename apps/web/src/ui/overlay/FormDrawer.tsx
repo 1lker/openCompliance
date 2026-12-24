@@ -95,7 +95,7 @@ export function FormDrawerHeaderContent({ children }: { children: ReactNode }) {
  * while the document scrolls. Below 640 px it keeps the footer every drawer has there.
  */
 export function FormDrawer({
-  title, subtitle, size = "default", isFrameless, isOpen = true, onClose, onSubmit, submitLabel, cancelLabel = i18n.t("shell-home:dialog.cancel"), cancelIsBack, isSubmitting,
+  title, subtitle, size = "default", isFrameless, isOpen = true, onClose, onSubmit, submitLabel, submitVariant = "primary", cancelLabel = i18n.t("shell-home:dialog.cancel"), cancelIsBack, isSubmitting,
   isSecondarySubmitting = false, isDirty, isParentDirty = false, error, disabledReason, onMissing, isSubmitDisabled = false, inlineFooterActions, secondaryActions, controlSize, onFormChange, formRef,
   returnFocusFallbackRef, stepKey, onBack, backLabel = commonText("dialog.back"), isBackDisabled = false, children,
 }: {
@@ -109,6 +109,8 @@ export function FormDrawer({
   /** Absent when the drawer only shows a record and offers no single save. */
   onSubmit?: () => void;
   submitLabel?: string;
+  /** `destructive` where the save deletes something for good. */
+  submitVariant?: "primary" | "destructive";
   /** The ghost button that closes the drawer: `Close` where nothing is left to cancel. */
   cancelLabel?: string;
   /** Closing this nested step returns to the form it came from. */
@@ -355,6 +357,7 @@ export function FormDrawer({
       size,
       isFrameless,
       submitLabel,
+      submitVariant,
       cancelLabel,
       cancelIsBack,
       error,
@@ -431,7 +434,7 @@ export function FormDrawer({
     event.preventDefault();
     // The second click of a double-click on a step's primary lands on the next step's primary: it is not a press of that one.
     if (clickCountRef.current > 1 && gestureStepRef.current !== stepKey) return;
-    if (effectiveOpen && !isSubmitting && !blocked) {
+    if (effectiveOpen && !isSubmitting && !blocked && !refused.isSaveStarted()) {
       if (onMissing) {
         setSubmitTick((count) => count + 1);
         onMissing();
@@ -474,7 +477,7 @@ export function FormDrawer({
           }
           secondaryActions={backAction ? <>{backAction}{retained.secondaryActions}</> : retained.secondaryActions}
           primaryAction={retained.hasSubmit && retained.submitLabel ? (
-            <Button type="submit" label={retained.submitLabel} variant="primary" isLoading={isSubmitting} isDisabled={blocked} />
+            <Button type="submit" label={retained.submitLabel} variant={retained.submitVariant} isLoading={isSubmitting} isDisabled={blocked} />
           ) : undefined}
         />
       </div>

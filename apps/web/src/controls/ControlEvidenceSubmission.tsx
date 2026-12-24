@@ -61,7 +61,7 @@ function ExistingEvidence({ access, request, selected, onSelect, onScopeError }:
       {choices.length ? (
         <Rows kind="log" aria-label={t("existingEvidenceForThisRevision")}>
           {choices.map((item) => (
-            <ListItem key={item.id} label={item.title} description={(
+            <ListItem key={item.id} label={<Text dir="auto">{item.title}</Text>} description={(
               <TightStack>
                 <EvidenceDates evidence={item} />
                 <MachineText type="supporting">{item.documentReference}</MachineText>
@@ -166,7 +166,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
       </TightStack>
       </FormSection>
       <FormSection title={t("evidence")}>
-      <RadioList label={t("evidence")} value={method} onChange={(value) => { setMethod(value as Method); setProblems({}); }} isDisabled={busy}>
+      <RadioList label={t("evidence")} isLabelHidden value={method} onChange={(value) => { setMethod(value as Method); setProblems({}); }} isDisabled={busy}>
         <RadioListItem value="file" label={t("uploadAFile")} />
         <RadioListItem value="reference" label={t("referenceADocumentKeptElsewhere")} />
         {reachesSection(access, "controlEvidence") && <RadioListItem value="existing" label={t("useEvidenceAlreadyOnThisControl")} />}

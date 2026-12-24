@@ -10,7 +10,7 @@
   "companyError": "Geben Sie einen Unternehmensnamen mit höchstens 160 Zeichen ein.",
   "nameError": "Geben Sie Ihren vollständigen Namen mit höchstens 160 Zeichen ein.",
   "emailError": "Geben Sie eine gültige geschäftliche E-Mail-Adresse ein.",
-  "sent": "Prüfen Sie Ihr E-Mail-Postfach",
+  "sent": "Prüfen Sie Ihr Postfach",
   "sentBody": "Öffnen Sie den an {{email}} gesendeten Link innerhalb von 15 Minuten. Sie können diese Seite schließen.",
   "edit": "Andere E-Mail-Adresse verwenden",
   "confirm": "E-Mail-Adresse bestätigen",

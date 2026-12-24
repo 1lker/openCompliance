@@ -27,6 +27,7 @@ use crate::{
         },
     },
     errors::{database_unavailable, invalid, not_found},
+    evidence_documents::names_as_seen_by,
     framework_packs::{Origin, readiness as pack_readiness},
     people::person_sql,
     valid_id,
@@ -62,6 +63,11 @@ const ISMS_CLAUSES: [(&str, &str); 7] = [
     ("9", "Performance Evaluation"),
     ("10", "Improvement"),
 ];
+
+/// Whether requirement `identifier` is clause `clause` or one of its sub-clauses.
+fn in_clause(identifier: &str, clause: &str) -> bool {
+    identifier.split('.').next() == Some(clause)
+}
 
 #[utoipa::path(
     get,
@@ -134,7 +140,10 @@ pub async fn read(
         let mut clauses_summary = RequirementSubsetSummary::default();
         let mut annex_a_summary = RequirementSubsetSummary::default();
         for (identifier, &state) in &comp.requirements_by_identifier {
-            if ISMS_CLAUSES.iter().any(|(clause, _)| clause == identifier) {
+            if ISMS_CLAUSES
+                .iter()
+                .any(|(clause, _)| in_clause(identifier, clause))
+            {
                 clauses_summary.record(state);
             } else if iso27001_soa::is_valid_annex_a_code(identifier) {
                 annex_a_summary.record(state);
@@ -286,7 +295,7 @@ pub async fn read(
         mitigate_risk_count: mitigate_risks.len(),
     });
 
-    let traceability = build_traceability(
+    let mut traceability = build_traceability(
         &mut tx,
         &member.workspace_id,
         today,
@@ -295,6 +304,7 @@ pub async fn read(
         &items_by_risk,
     )
     .await?;
+    names_as_seen_by(&member, &mut traceability);
 
     // Unified gaps list across all required classes.
     let authoritative_soa_id = soa_summary

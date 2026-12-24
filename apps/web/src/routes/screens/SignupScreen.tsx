@@ -37,7 +37,7 @@ function validName(value: string) {
 }
 
 export default function SignupScreen() {
-  const { t } = useTranslation("signup");
+  const { t, i18n } = useTranslation("signup");
   const appearanceMenu = usePublicAppearanceMenu();
   useProductAccent();
   const policy = useQuery({ queryKey: ["company-signup-policy"], queryFn: ({ signal }) => readPolicy(signal), retry: false });
@@ -91,7 +91,7 @@ export default function SignupScreen() {
         method: "POST",
         credentials: "omit",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(confirming ? { token } : { company, name, email: email.trim() }),
+        body: JSON.stringify(confirming ? { token } : { company, name, email: email.trim(), language: i18n.language }),
         signal: withRequestTimeout(),
       });
       if (response.status === 429) {

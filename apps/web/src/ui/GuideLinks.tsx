@@ -1,9 +1,9 @@
 import { useTranslation } from "react-i18next";
 import { Actions } from "./layout/Actions";
-import { ActionLink } from "./layout/ActionLink";
+import { ActionLink, type ActionLinkProps } from "./layout/ActionLink";
 import { TextLink } from "./layout/TextLink";
 
-const DOCS_SITE_URL = "https://1lker.github.io/openCompliance/docs";
+const DOCS_SITE_URL = "https://secoa.ai/docs";
 const DOCS_SOURCE_URL = "https://github.com/1lker/openCompliance/blob/main/docs";
 
 /** One guide section in both places it is published: the docs site, and its Markdown source on GitHub. */
@@ -15,19 +15,24 @@ export type Guide = { site: string; source: string };
  */
 export function guide(page: string, anchor?: string | null): Guide {
   const fragment = anchor ? `#${anchor}` : "";
-  return { site: `${DOCS_SITE_URL}/${page}/${fragment}`, source: `${DOCS_SOURCE_URL}/${page}.md${fragment}` };
+  return { site: `${DOCS_SITE_URL}/${page}${fragment}`, source: `${DOCS_SOURCE_URL}/${page}.md${fragment}` };
 }
 
 /**
  * The way to a guide as a step on its own: the docs site first, under the caller's label, and the same section on
  * GitHub second. Both open in a new tab.
  */
-export function GuideLinks({ guide: target, label, isFlush = false }: { guide: Guide; label: string; isFlush?: boolean }) {
+export function GuideLinks({ guide: target, label, isFlush = false, tone }: {
+  guide: Guide;
+  label: string;
+  isFlush?: boolean;
+  tone?: ActionLinkProps["tone"];
+}) {
   const { t } = useTranslation("shell-home");
   return (
     <Actions isFlush={isFlush}>
-      <ActionLink href={target.site} label={label} isExternal />
-      <ActionLink href={target.source} label={t("states.guideOnGitHub")} isExternal />
+      <ActionLink tone={tone} href={target.site} label={label} isExternal />
+      <ActionLink tone={tone} href={target.source} label={t("states.guideOnGitHub")} isExternal />
     </Actions>
   );
 }

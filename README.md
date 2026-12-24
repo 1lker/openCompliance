@@ -9,26 +9,15 @@
 
 <p align="center">
   Open-source, self-hosted compliance automation for SOC 2, ISO 27001, GDPR and 27 more frameworks.<br>
+  Connect your tools, collect evidence on a schedule and give your auditor everything in one place.
+</p>
+
+<p align="center">
   <a href="https://compliance.secoa.ai"><strong>Live demo</strong></a> ·
-  <a href="https://1lker.github.io/openCompliance/"><strong>Website</strong></a> ·
   <a href="#quick-start"><strong>Quick start</strong></a> ·
   <a href="#deploy-to-your-cloud"><strong>Deploy to your cloud</strong></a> ·
-  <a href="https://1lker.github.io/openCompliance/docs/"><strong>Documentation</strong></a>
-</p>
-
-<p align="center">
-  <a href="#quick-start">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.png">
-      <img src="docs/images/banner-light.png" alt="Open Compliance: compliance, automated, on your own servers. 30 frameworks, 57 connectors, self-hosted, Apache 2.0. Screens of Frameworks, Controls and Evidence." width="100%">
-    </picture>
-  </a>
-</p>
-
-<p align="center">
-  <a href="https://compliance.secoa.ai">
-    <img src="docs/images/demo.gif" alt="A 70-second tour of the live demo: install with Docker Compose, Home, previewing a framework, controls, connectors, an AWS connector's tests, evidence and the public Trust Center." width="100%">
-  </a>
+  <a href="https://secoa.ai/docs"><strong>Documentation</strong></a> ·
+  <a href="https://secoa.ai"><strong>Website</strong></a>
 </p>
 
 <p align="center">
@@ -37,7 +26,16 @@
   <a href="https://github.com/1lker/openCompliance/actions/workflows/checks.yml"><img alt="Checks" src="https://github.com/1lker/openCompliance/actions/workflows/checks.yml/badge.svg"></a>
   <a href="https://www.bestpractices.dev/projects/18247"><img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/18247/badge"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/1lker/openCompliance"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/1lker/openCompliance/badge"></a>
-  <a href="https://github.com/1lker/openCompliance/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/1lker/openCompliance?style=social"></a>
+  <a href="https://github.com/1lker/openCompliance"><img alt="GitHub stars" src="https://img.shields.io/github/stars/1lker/openCompliance?style=social"></a>
+</p>
+
+<p align="center">
+  <a href="https://compliance.secoa.ai">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
+      <img src="docs/images/hero.png" alt="Home in Open Compliance: the next audit, failed tests and audit requests, then what needs attention and each active framework's progress" width="100%">
+    </picture>
+  </a>
 </p>
 
 > **Alpha.** Screens and features still change quickly between releases. Keep backups, and read the upgrade notes in the [changelog](CHANGELOG.md) before you update. See [release stages](docs/maintainers.md#release-stages).
@@ -50,10 +48,10 @@
 
 ## Quick start
 
-You need Docker Engine 28 or newer with Compose. This runs the published image of the latest release, with the Compose files of the same release, so nothing is built on your machine:
+You need Git, Bash, OpenSSL and Docker Engine 28 or newer with Compose. This runs the published image of the latest release, with the Compose files of the same release, so nothing is built on your machine:
 
 ```sh
-git clone --depth 1 --branch v0.2.0 https://github.com/1lker/openCompliance.git
+git clone --depth 1 --branch v0.3.1 https://github.com/1lker/openCompliance.git
 cd openCompliance
 scripts/setup.sh
 docker compose up -d --wait
@@ -66,6 +64,8 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The first start prints a on
 ```sh
 docker compose logs app | grep -A1 "no administrator yet"
 ```
+
+The link works once, so set a password under **Settings → Account** while you are signed in. If you are the only administrator and get locked out, `docker compose exec app open-compliance-api sign-in-code` prints a new code.
 
 Want to look around first? Open the [live demo](https://compliance.secoa.ai): a read-only workspace with fictional records where you pick a role and click through every page. Or start the demo workspace with synthetic data on port 3001, from the same folder:
 
@@ -85,81 +85,97 @@ One step creates a server in your own account with HTTPS, a separate data disk a
 | AWS | [CloudFormation template](deploy/cloud/README.md#aws) | t3.small |
 | Oracle Cloud | [![Deploy to Oracle Cloud](https://oci-resourcemanager-plugin.plugins.oci.oraclecloud.com/latest/deploy-to-oracle-cloud.svg)](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https://github.com/1lker/openCompliance/releases/latest/download/opencompliance-oracle-stack.zip) | Arm A1, $0 in the Always Free tier |
 
-## Features
+## See it work
 
-<table>
-  <tr>
-    <td width="50%" valign="top"><b>Home, My work and Inbox</b><br>The next audit, overdue work, failed checks and audit requests at a glance. Everyone gets one list of what is overdue, due soon and waiting on them, plus an inbox, a daily email digest and Slack, Teams or webhook alerts.</td>
-    <td width="50%" valign="top"><b>57 read-only connectors</b><br>AWS, Azure, Google Cloud, GitHub, GitLab, Bitbucket, Okta, Microsoft Entra ID, Google Workspace, Jamf, Intune, CrowdStrike, Snyk, Datadog, Slack, Jira and more collect evidence on a schedule. Custom checks can push results through the API.</td>
-  </tr>
-  <tr>
-    <td valign="top"><b>Checks, tests and documents</b><br>Every check stores what it observed and which rule version judged it. Evidence requests, uploaded documents, retention and a vulnerability register sit beside them.</td>
-    <td valign="top"><b>30 frameworks</b><br>SOC 2 (all five Trust Services Categories), ISO/IEC 27001, 27701 and 42001, ISO 22301, PCI DSS, NIST CSF 2.0, NIST SP 800-53 and 800-171, HIPAA, GDPR, UK GDPR, PIPEDA, CCPA/CPRA, NIS2, DORA, EU AI Act, Cyber Resilience Act, FedRAMP, CMMC 2.0, NYDFS 500, FTC Safeguards, Essential Eight, Cyber Essentials, NIST AI RMF, KVKK and <a href="docs/framework-packs.md">more</a>, or your own pack. Starter controls come mapped to each framework.</td>
-  </tr>
-  <tr>
-    <td valign="top"><b>Controls and policies</b><br>Controls with owners, review dates and evidence health. Policies with an editor, named approvers, signatures and acknowledgements.</td>
-    <td valign="top"><b>Risks, vendors and governance</b><br>A risk register with a matrix and treatments, vendor reviews with subprocessors and agreements, contractual obligations and an AI systems register.</td>
-  </tr>
-  <tr>
-    <td valign="top"><b>Incidents, changes and access reviews</b><br>Incident timelines, response and recovery exercises, follow-ups, change records, corrective actions, and access reviews started from connected accounts or an imported list.</td>
-    <td valign="top"><b>Privacy</b><br>Processing activities with impact assessments, data subject requests with deadlines, and a cookie banner with consent records.</td>
-  </tr>
-  <tr>
-    <td valign="top"><b>Audits</b><br>Invite auditors with scoped, time-boxed access, track their follow-ups and findings, and export a signed handoff package they can verify offline. Internal audits, management reviews and security questionnaires too.</td>
-    <td valign="top"><b>Trust Center</b><br>A public security page for your customers, on its own domain if you like, with published documents, updates visitors can subscribe to, and a form for privacy requests. No sign-in or API surface is exposed.</td>
-  </tr>
-  <tr>
-    <td valign="top"><b>Sign-in and roles</b><br>Invitation links, OpenID Connect with MFA, SAML single sign-on per workspace and SCIM 2.0 provisioning. Separate roles for your team, auditors, testers and policy signers, custom roles, and a full activity log.</td>
-    <td valign="top"><b>Automation and AI</b><br>A versioned API with scoped tokens, the <code>oc</code> command-line client for scripts and CI, task sync with Linear and Asana, and an MCP server so AI assistants can answer questions about your program and, when a member allows it, comment on its records.</td>
-  </tr>
-  <tr>
-    <td colspan="2" valign="top"><b>Your brand and language</b><br>Your logo in the app, the Trust Center, emails and exports. The interface ships in English, Turkish, German, French, Spanish, Italian, Brazilian Portuguese, Dutch and Japanese, and the public Trust Center in fourteen languages; a text not translated yet appears in English. Each member picks a language under <b>Settings → Account</b>, or leaves it on <b>Auto</b> to follow the browser; a workspace administrator sets the default (see <a href="docs/languages.md">languages</a>).</td>
-  </tr>
-</table>
+<p align="center">
+  <a href="https://compliance.secoa.ai">
+    <img src="docs/images/demo.gif" alt="A short tour of the live demo: install with Docker Compose, Home, previewing a framework, controls, connectors, an AWS connector's tests, evidence and the public Trust Center." width="100%">
+  </a>
+</p>
 
-## Screenshots
+### Connect your tools
+
+55 read-only connectors collect evidence on a schedule, from AWS, Google Cloud and Azure to GitHub, Okta, Jira and Slack.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png">
-    <img src="docs/images/home.png" alt="Home: the next audit, overdue work, failed checks and audit requests in a summary band, then what needs attention and each active framework's progress" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/feature-connectors-dark.png">
+    <img src="docs/images/feature-connectors.png" alt="The AWS connector: its account, schedule and the result of each of its tests" width="100%">
   </picture>
 </p>
 
-<table>
-  <tr>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/controls-dark.png"><img src="docs/images/controls.png" alt="Controls grouped by what needs attention, with owners, mapped requirements and evidence state"></picture></td>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/record-dark.png"><img src="docs/images/record.png" alt="A control's page with its evidence items, linked checks and a properties panel"></picture></td>
-  </tr>
-  <tr>
-    <td align="center">Controls, with what needs attention first</td>
-    <td align="center">A record page: evidence, checks and properties together</td>
-  </tr>
-  <tr>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/frameworks-dark.png"><img src="docs/images/frameworks.png" alt="Frameworks: three active with their progress, and the rest ready to add"></picture></td>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/trust-center-dark.png"><img src="docs/images/trust-center.png" alt="Trust Center settings: the public page address, what is ready to share and what visitors can see"></picture></td>
-  </tr>
-  <tr>
-    <td align="center">30 frameworks, ready to add</td>
-    <td align="center">A Trust Center for your customers</td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/images/evidence.png" alt="A check with its rule, coverage and the observations behind it"></td>
-    <td width="50%"><img src="docs/images/audits.png" alt="Audit engagements with review progress"></td>
-  </tr>
-  <tr>
-    <td align="center">Evidence that shows what was checked and why</td>
-    <td align="center">Audits with your auditor in the same place</td>
-  </tr>
-</table>
+### See what fails, and why it matters
+
+Every test names the resources behind a failure, what it checks and why it matters. What could not be read says so; it never counts as a pass.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/feature-test-dark.png">
+    <img src="docs/images/feature-test.png" alt="A failed test: which administrator has no MFA, and what the test checks" width="100%">
+  </picture>
+</p>
+
+### Map a control once, use it in every framework
+
+30 frameworks ship with their requirements and starter controls. One control and its evidence can answer SOC 2, ISO 27001 and GDPR together.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/feature-frameworks-dark.png">
+    <img src="docs/images/feature-frameworks.png" alt="SOC 2 with its categories and ISO/IEC 27001, each with its requirements met and controls with current evidence" width="100%">
+  </picture>
+</p>
+
+### Work with your auditor in the same place
+
+Auditors see exactly the evidence you share, for as long as you allow, and raise requests and findings next to it.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/feature-audit-dark.png">
+    <img src="docs/images/feature-audit.png" alt="An audit engagement with the auditor's review progress" width="100%">
+  </picture>
+</p>
+
+### Show customers where you stand
+
+A public Trust Center on your own domain, with the documents you publish and a form to request the private ones.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/feature-trust-center-dark.png">
+    <img src="docs/images/feature-trust-center.png" alt="A public Trust Center with its frameworks in progress, published documents and a request access button" width="100%">
+  </picture>
+</p>
+
+### Take it with you
+
+Every screen works on a phone.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-dark.png">
     <img src="docs/images/phone-light.png" alt="Home, Controls, a control's page and Frameworks on a 360 px wide phone" width="100%">
   </picture>
-  <br>Every screen works on a phone.
 </p>
+
+## Everything included
+
+| | |
+| --- | --- |
+| **Home, My work and Inbox** | The next audit, overdue work, failed tests and audit requests at a glance. One list per person of what is overdue, due soon and waiting on them, with a daily email digest and Slack, Teams or webhook alerts. |
+| **Connectors** | AWS, Azure, Google Cloud, GitHub, GitLab, Bitbucket, Okta, Microsoft Entra ID, Google Workspace, Jamf, Intune, CrowdStrike, Snyk, Datadog, Slack, Jira and [more](docs/connector-setup.md). Prowler scans and people lists come in as files, and custom checks can push results through the API. |
+| **Evidence** | Evidence requests, uploaded documents, retention and a vulnerability register beside the automated tests. |
+| **Frameworks** | SOC 2 (all five Trust Services Categories), ISO/IEC 27001, 27701 and 42001, ISO 22301, PCI DSS, NIST CSF 2.0, NIST SP 800-53 and 800-171, HIPAA, GDPR, UK GDPR, PIPEDA, CCPA/CPRA, NIS2, DORA, EU AI Act, Cyber Resilience Act, FedRAMP, CMMC 2.0, NYDFS 500, FTC Safeguards, Essential Eight, Cyber Essentials, NIST AI RMF, KVKK and [more](docs/framework-packs.md), or your own pack. |
+| **Controls and policies** | Controls with owners, review dates and evidence health. Policies with an editor, named approvers, signatures and acknowledgements. |
+| **Risks, vendors and governance** | A risk register with a matrix and treatments, vendor reviews with subprocessors and agreements, contractual obligations, an AI systems register and a business impact analysis with recovery targets. |
+| **Incidents, changes and access reviews** | Incident timelines, response and recovery exercises, follow-ups, change records, corrective actions, and access reviews started from connected accounts or an imported list. |
+| **Privacy** | Processing activities with impact assessments, data subject requests with deadlines, and a cookie banner with consent records. |
+| **Audits** | Scoped, time-boxed auditor access, follow-ups and findings, and a signed handoff package auditors can verify offline. Internal audits, management reviews and security questionnaires too. |
+| **Trust Center** | Published documents, updates visitors can subscribe to, a form for privacy requests and three page designs. No sign-in or API surface is exposed. |
+| **Sign-in and roles** | Invitation links, passwords with a second step, passkeys, OpenID Connect with MFA, SAML single sign-on per workspace and SCIM 2.0 provisioning. Separate roles for your team, auditors, testers and policy signers, custom roles, and a full activity log. |
+| **Automation and AI** | A versioned API with scoped tokens, the [`oc` command-line client](docs/cli.md) for scripts and CI, task sync with Linear and Asana, and an [MCP server](docs/api.md#ai-assistants-mcp-server): AI assistants read what their member may read and, when the member allows it, comment, create tasks and manage records. |
+| **Your brand and language** | Your logo in the app, the Trust Center, emails and exports. The interface in English, Turkish, German, French, Spanish, Italian, Brazilian Portuguese, Dutch and Japanese, the public Trust Center in fourteen languages (see [languages](docs/languages.md)). |
 
 ## What it costs
 
@@ -173,11 +189,11 @@ Nothing for the software. Open Compliance is Apache 2.0, with no paid edition, n
 | Single sign-on, SCIM, API, Trust Center | Depends on the plan | Included |
 | The audit itself | Paid to an independent auditor | Paid to an independent auditor |
 
-Open Compliance prepares you for the audit; it does not replace the auditor, and the audit opinion is theirs. What it replaces is the subscription. Side-by-side comparisons: [Vanta](https://1lker.github.io/openCompliance/vanta-alternative/), [Drata](https://1lker.github.io/openCompliance/drata-alternative/), [Secureframe](https://1lker.github.io/openCompliance/secureframe-alternative/).
+Open Compliance prepares you for the audit; it does not replace the auditor, and the audit opinion is theirs. What it replaces is the subscription. Side-by-side comparisons: [Vanta](https://secoa.ai/vanta-alternative), [Drata](https://secoa.ai/drata-alternative), [Secureframe](https://secoa.ai/secureframe-alternative).
 
 ## Documentation
 
-Published at [1lker.github.io/openCompliance/docs](https://1lker.github.io/openCompliance/docs/), with the sources in [`docs/`](docs/README.md).
+Published at [secoa.ai/docs](https://secoa.ai/docs), with the sources in [`docs/`](docs/README.md).
 
 | Get started | Run it | Integrate |
 | --- | --- | --- |
@@ -193,7 +209,7 @@ Published at [1lker.github.io/openCompliance/docs](https://1lker.github.io/openC
 - **Plans and questions:** the [roadmap](ROADMAP.md), and [Discussions](https://github.com/1lker/openCompliance/discussions) for questions and ideas.
 - **Security:** report a vulnerability privately, as described in [SECURITY.md](SECURITY.md).
 - **Accessibility:** we aim for WCAG 2.2 AA; [ACCESSIBILITY.md](ACCESSIBILITY.md) says what we check today, what is still missing, and how to report a barrier.
-- **Support the project:** through [GitHub Sponsors](https://github.com/sponsors/1lker). A star helps too.
+- **Support the project:** a star on GitHub helps other people find it.
 
 ## License
 

@@ -224,6 +224,19 @@ async fn idp_requires_opt_in_unique_mapping_and_an_unclaimed_assertion() {
         &a.post(&a.signed(None, "user"), "", "").await,
         "oc_loopback_session=",
     );
+    // The company vouches for someone who is no member: no session, and the screen says why.
+    sqlx::query("UPDATE workspace_member_profiles SET contact_email='gone@example.org' WHERE workspace_id=$1 AND member_id='user'").bind(&a.w).execute(&a.db).await.unwrap();
+    let unknown = a.post(&a.signed(None, "user"), "", "").await;
+    assert_eq!(
+        unknown.headers()[header::LOCATION],
+        "/?signIn=provider_no_member"
+    );
+    let cookies = unknown.headers().get_all(header::SET_COOKIE);
+    assert!(
+        !cookies
+            .iter()
+            .any(|v| v.to_str().unwrap().starts_with("oc_loopback_session="))
+    );
 }
 
 async fn a_test_must_return_as_the_initiating_admin_and_never_replaces_their_session() {

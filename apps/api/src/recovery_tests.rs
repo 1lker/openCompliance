@@ -60,13 +60,13 @@ where
     Fut: std::future::Future<Output = ()>,
 {
     let base_url = std::env::var(MAIN_DATABASE).unwrap();
-    ScratchDatabase::run(&base_url, "oc_ian87", |pool| async move {
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
-        body(pool).await;
-    })
+    ScratchDatabase::run(
+        ScratchDatabase::migrated(&base_url, &open_compliance_migrations::MIGRATOR),
+        "oc_ian87",
+        |pool| async move {
+            body(pool).await;
+        },
+    )
     .await;
 }
 
@@ -2516,183 +2516,183 @@ async fn paused_live_check_preserves_workspace_scoping_and_invalid_config_failur
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn live_check_fails_closed_on_missing_pool_db_error_pre_0157_pending_restore_and_drift() {
     let base_url = std::env::var(MAIN_DATABASE).unwrap();
-    ScratchDatabase::run(&base_url, "oc_ian87", |pool| async move {
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
-        let workspace = access::random_token().unwrap();
-        sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
-            .bind(&workspace)
-            .execute(&pool)
-            .await
-            .unwrap();
-        let (api, request_log, source_task) = logged_github_source().await;
-        let target = Target {
-            origin: ORIGIN.to_owned(),
-            public_demo: false,
-            oidc: Setup::Disabled,
-            github: ConnectorSetup::Ready(github_connection_value(&workspace, &api)),
-            google: ConnectorSetup::Disabled,
-            google_cloud: ConnectorSetup::Disabled,
-            aws: Ok(None),
-            prowler_workspace: Setup::Disabled,
-            azure: ConnectorSetup::Disabled,
-            entra: ConnectorSetup::Disabled,
-            okta: ConnectorSetup::Disabled,
-            rippling: ConnectorSetup::Disabled,
-            jumpcloud: ConnectorSetup::Disabled,
-            supabase: ConnectorSetup::Disabled,
-            vercel: ConnectorSetup::Disabled,
-            cloudflare: ConnectorSetup::Disabled,
-            netlify: ConnectorSetup::Disabled,
-            render: ConnectorSetup::Disabled,
-            digitalocean: ConnectorSetup::Disabled,
-            mongodb_atlas: ConnectorSetup::Disabled,
-            intune: ConnectorSetup::Disabled,
-            jamf_pro: ConnectorSetup::Disabled,
-            kandji: ConnectorSetup::Disabled,
-            fleet: ConnectorSetup::Disabled,
-            personio: ConnectorSetup::Disabled,
-            auth0: ConnectorSetup::Disabled,
-            tailscale: ConnectorSetup::Disabled,
-            sentinelone: ConnectorSetup::Disabled,
-            oci: ConnectorSetup::Disabled,
-            anthropic: ConnectorSetup::Disabled,
-            openai: ConnectorSetup::Disabled,
-            clerk: ConnectorSetup::Disabled,
-            doppler: ConnectorSetup::Disabled,
-            kubernetes: ConnectorSetup::Disabled,
-            sentry: ConnectorSetup::Disabled,
-            posthog: ConnectorSetup::Disabled,
-            notion: ConnectorSetup::Disabled,
-            confluence: ConnectorSetup::Disabled,
-            zendesk: ConnectorSetup::Disabled,
-            azure_devops: ConnectorSetup::Disabled,
-            bitbucket: ConnectorSetup::Disabled,
-            gitlab: ConnectorSetup::Disabled,
-            crowdstrike_falcon: ConnectorSetup::Disabled,
-            microsoft_defender_endpoint: ConnectorSetup::Disabled,
-            datadog: ConnectorSetup::Disabled,
-            knowbe4: ConnectorSetup::Disabled,
-            onepassword: ConnectorSetup::Disabled,
-            pagerduty: ConnectorSetup::Disabled,
-            bamboohr: ConnectorSetup::Disabled,
-            deel: ConnectorSetup::Disabled,
-            jira: ConnectorSetup::Disabled,
-            linear: ConnectorSetup::Disabled,
-            snyk: ConnectorSetup::Disabled,
-            sophos_central: ConnectorSetup::Disabled,
-            snowflake: ConnectorSetup::Disabled,
-            tenable_vm: ConnectorSetup::Disabled,
-            qualys_vmdr: ConnectorSetup::Disabled,
-            evidence_directory: None,
-            thresholds: Thresholds {
-                tls_warning_days: Threshold::Unset,
-                clock_skew_seconds: Threshold::Unset,
-                min_free_mebibytes: Threshold::Unset,
-            },
-        };
+    ScratchDatabase::run(
+        ScratchDatabase::migrated(&base_url, &open_compliance_migrations::MIGRATOR),
+        "oc_ian87",
+        |pool| async move {
+            let workspace = access::random_token().unwrap();
+            sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+                .bind(&workspace)
+                .execute(&pool)
+                .await
+                .unwrap();
+            let (api, request_log, source_task) = logged_github_source().await;
+            let target = Target {
+                origin: ORIGIN.to_owned(),
+                public_demo: false,
+                oidc: Setup::Disabled,
+                github: ConnectorSetup::Ready(github_connection_value(&workspace, &api)),
+                google: ConnectorSetup::Disabled,
+                google_cloud: ConnectorSetup::Disabled,
+                aws: Ok(None),
+                prowler_workspace: Setup::Disabled,
+                azure: ConnectorSetup::Disabled,
+                entra: ConnectorSetup::Disabled,
+                okta: ConnectorSetup::Disabled,
+                rippling: ConnectorSetup::Disabled,
+                jumpcloud: ConnectorSetup::Disabled,
+                supabase: ConnectorSetup::Disabled,
+                vercel: ConnectorSetup::Disabled,
+                cloudflare: ConnectorSetup::Disabled,
+                netlify: ConnectorSetup::Disabled,
+                render: ConnectorSetup::Disabled,
+                digitalocean: ConnectorSetup::Disabled,
+                mongodb_atlas: ConnectorSetup::Disabled,
+                intune: ConnectorSetup::Disabled,
+                jamf_pro: ConnectorSetup::Disabled,
+                kandji: ConnectorSetup::Disabled,
+                fleet: ConnectorSetup::Disabled,
+                personio: ConnectorSetup::Disabled,
+                auth0: ConnectorSetup::Disabled,
+                tailscale: ConnectorSetup::Disabled,
+                sentinelone: ConnectorSetup::Disabled,
+                oci: ConnectorSetup::Disabled,
+                anthropic: ConnectorSetup::Disabled,
+                openai: ConnectorSetup::Disabled,
+                clerk: ConnectorSetup::Disabled,
+                doppler: ConnectorSetup::Disabled,
+                kubernetes: ConnectorSetup::Disabled,
+                sentry: ConnectorSetup::Disabled,
+                posthog: ConnectorSetup::Disabled,
+                notion: ConnectorSetup::Disabled,
+                confluence: ConnectorSetup::Disabled,
+                zendesk: ConnectorSetup::Disabled,
+                azure_devops: ConnectorSetup::Disabled,
+                bitbucket: ConnectorSetup::Disabled,
+                gitlab: ConnectorSetup::Disabled,
+                crowdstrike_falcon: ConnectorSetup::Disabled,
+                microsoft_defender_endpoint: ConnectorSetup::Disabled,
+                datadog: ConnectorSetup::Disabled,
+                knowbe4: ConnectorSetup::Disabled,
+                onepassword: ConnectorSetup::Disabled,
+                pagerduty: ConnectorSetup::Disabled,
+                bamboohr: ConnectorSetup::Disabled,
+                deel: ConnectorSetup::Disabled,
+                jira: ConnectorSetup::Disabled,
+                linear: ConnectorSetup::Disabled,
+                snyk: ConnectorSetup::Disabled,
+                sophos_central: ConnectorSetup::Disabled,
+                snowflake: ConnectorSetup::Disabled,
+                tenable_vm: ConnectorSetup::Disabled,
+                qualys_vmdr: ConnectorSetup::Disabled,
+                evidence_directory: None,
+                thresholds: Thresholds {
+                    tls_warning_days: Threshold::Unset,
+                    clock_skew_seconds: Threshold::Unset,
+                    min_free_mebibytes: Threshold::Unset,
+                },
+            };
 
-        let assert_paused = |report: &live::Report, label: &str| {
-            let probe = report
-                .probes
-                .iter()
-                .find(|probe| probe.id == ProbeId::GithubApp)
-                .unwrap_or_else(|| panic!("{label}: missing GithubApp probe"));
-            assert_eq!(
-                (probe.status, probe.code),
-                (Status::Skipped, "collection_paused"),
-                "{label}: expected fail-closed collection_paused, got {probe:?}"
-            );
-            assert!(
-                request_log.lock().unwrap().is_empty(),
-                "{label}: expected zero provider requests, got {:?}",
-                *request_log.lock().unwrap()
-            );
-        };
+            let assert_paused = |report: &live::Report, label: &str| {
+                let probe = report
+                    .probes
+                    .iter()
+                    .find(|probe| probe.id == ProbeId::GithubApp)
+                    .unwrap_or_else(|| panic!("{label}: missing GithubApp probe"));
+                assert_eq!(
+                    (probe.status, probe.code),
+                    (Status::Skipped, "collection_paused"),
+                    "{label}: expected fail-closed collection_paused, got {probe:?}"
+                );
+                assert!(
+                    request_log.lock().unwrap().is_empty(),
+                    "{label}: expected zero provider requests, got {:?}",
+                    *request_log.lock().unwrap()
+                );
+            };
 
-        // (a) Missing pool (None) fails closed.
-        let report = live::run(&target, None, Scope::Installation).await;
-        assert_paused(&report, "pool=None");
+            // (a) Missing pool (None) fails closed.
+            let report = live::run(&target, None, Scope::Installation).await;
+            assert_paused(&report, "pool=None");
 
-        // (b) Unreachable database / DB error fails closed.
-        let unreachable_pool = PgPoolOptions::new()
-            .acquire_timeout(Duration::from_millis(200))
-            .connect_lazy("postgres://unused:unused@127.0.0.1:1/unused")
-            .unwrap();
-        let report = live::run(&target, Some(&unreachable_pool), Scope::Installation).await;
-        assert_paused(&report, "db-error");
+            // (b) Unreachable database / DB error fails closed.
+            let unreachable_pool = PgPoolOptions::new()
+                .acquire_timeout(Duration::from_millis(200))
+                .connect_lazy("postgres://unused:unused@127.0.0.1:1/unused")
+                .unwrap();
+            let report = live::run(&target, Some(&unreachable_pool), Scope::Installation).await;
+            assert_paused(&report, "db-error");
 
-        // (c) Unassisted clone fingerprint drift (stored production origin differs from target).
-        installation_identity::reconcile_on_startup(&pool, "https://original-prod.example")
-            .await
-            .unwrap();
-        let report = live::run(&target, Some(&pool), Scope::Installation).await;
-        assert_paused(&report, "fingerprint-drift");
+            // (c) Unassisted clone fingerprint drift (stored production origin differs from target).
+            installation_identity::reconcile_on_startup(&pool, "https://original-prod.example")
+                .await
+                .unwrap();
+            let report = live::run(&target, Some(&pool), Scope::Installation).await;
+            assert_paused(&report, "fingerprint-drift");
 
-        // (d) Staged pre-0157 pending restore table fails closed even while production row exists.
-        installation_identity::reconcile_on_startup(&pool, ORIGIN)
-            .await
-            .unwrap();
-        {
-            let mut tx = pool.begin().await.unwrap();
-            installation_identity::confirm(
-                &mut tx,
-                installation_identity::ConfirmableInstallationMode::Production,
-                "admin",
-                Some(ORIGIN),
-            )
-            .await
-            .unwrap();
-            tx.commit().await.unwrap();
-        }
-        sqlx::query(
-            "CREATE TABLE public._open_compliance_pending_restore (
+            // (d) Staged pre-0157 pending restore table fails closed even while production row exists.
+            installation_identity::reconcile_on_startup(&pool, ORIGIN)
+                .await
+                .unwrap();
+            {
+                let mut tx = pool.begin().await.unwrap();
+                installation_identity::confirm(
+                    &mut tx,
+                    installation_identity::ConfirmableInstallationMode::Production,
+                    "admin",
+                    Some(ORIGIN),
+                )
+                .await
+                .unwrap();
+                tx.commit().await.unwrap();
+            }
+            sqlx::query(
+                "CREATE TABLE public._open_compliance_pending_restore (
                  backup_taken_at timestamptz,
                  source_backup_digest text,
                  recorded_at timestamptz NOT NULL DEFAULT statement_timestamp()
              )",
-        )
-        .execute(&pool)
-        .await
-        .unwrap();
-        let report = live::run(&target, Some(&pool), Scope::Installation).await;
-        assert_paused(&report, "pending-restore-table");
-        sqlx::query("DROP TABLE public._open_compliance_pending_restore")
+            )
             .execute(&pool)
             .await
             .unwrap();
+            let report = live::run(&target, Some(&pool), Scope::Installation).await;
+            assert_paused(&report, "pending-restore-table");
+            sqlx::query("DROP TABLE public._open_compliance_pending_restore")
+                .execute(&pool)
+                .await
+                .unwrap();
 
-        // (e) Sanity check: confirmed production with matching origin and no pending restore DOES
-        // run the live GitHub probe.
-        let report = live::run(&target, Some(&pool), Scope::Installation).await;
-        let gh = report
-            .probes
-            .iter()
-            .find(|probe| probe.id == ProbeId::GithubApp)
-            .unwrap();
-        assert_eq!(
-            (gh.status, gh.code),
-            (Status::Ok, "repository_visible"),
-            "active production install should run live probe: {gh:?}"
-        );
-        assert!(
-            !request_log.lock().unwrap().is_empty(),
-            "active production install should reach synthetic GitHub source"
-        );
-        request_log.lock().unwrap().clear();
+            // (e) Sanity check: confirmed production with matching origin and no pending restore DOES
+            // run the live GitHub probe.
+            let report = live::run(&target, Some(&pool), Scope::Installation).await;
+            let gh = report
+                .probes
+                .iter()
+                .find(|probe| probe.id == ProbeId::GithubApp)
+                .unwrap();
+            assert_eq!(
+                (gh.status, gh.code),
+                (Status::Ok, "repository_visible"),
+                "active production install should run live probe: {gh:?}"
+            );
+            assert!(
+                !request_log.lock().unwrap().is_empty(),
+                "active production install should reach synthetic GitHub source"
+            );
+            request_log.lock().unwrap().clear();
 
-        // (f) Pre-0157 database (installation_identity table missing) fails closed.
-        sqlx::query("DROP TABLE public.installation_identity")
-            .execute(&pool)
-            .await
-            .unwrap();
-        let report = live::run(&target, Some(&pool), Scope::Installation).await;
-        assert_paused(&report, "pre-0157-missing-table");
+            // (f) Pre-0157 database (installation_identity table missing) fails closed.
+            sqlx::query("DROP TABLE public.installation_identity")
+                .execute(&pool)
+                .await
+                .unwrap();
+            let report = live::run(&target, Some(&pool), Scope::Installation).await;
+            assert_paused(&report, "pre-0157-missing-table");
 
-        source_task.abort();
-    })
+            source_task.abort();
+        },
+    )
     .await;
 }
 
@@ -2914,11 +2914,7 @@ async fn scoped_readiness_classifies_stale_restore_drill_only_control_as_stale()
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn concurrent_startup_reconciliation_handles_fresh_and_pending_restore_databases() {
     let base_url = std::env::var(MAIN_DATABASE).unwrap();
-    ScratchDatabase::run_with_max_connections(&base_url, "oc_ian87", 12, |pool| async move {
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+    ScratchDatabase::run_with_max_connections(ScratchDatabase::migrated(&base_url, &open_compliance_migrations::MIGRATOR), "oc_ian87", 12, |pool| async move {
         const CONCURRENCY: usize = 8;
 
         // Fresh DB (no installation_identity row): 8 concurrent replicas across multiple rounds

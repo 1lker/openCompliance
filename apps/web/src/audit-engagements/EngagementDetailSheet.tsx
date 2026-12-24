@@ -1,4 +1,3 @@
-import { BackLink } from "../ui/layout/BackLink";
 import { shortcuts } from "../ui/shortcuts";
 import { RegisterPins } from "./PinnedGovernanceRecords";
 import { LinkedAssessments } from "../assessments/Assessments";
@@ -43,6 +42,7 @@ import { TEXT_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
+import { RecordNotFound } from "../ui/states";
 import { clearToasts, useActionToast } from "../ui/feedback";
 import { formatCount, isOpenEnded } from "../ui/format";
 import { ContentStack, Facts, InlineFacts, InlineRow, ListRow, Page, PageFailure, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
@@ -115,6 +115,7 @@ import {
   selectionTitles,
   withdrawnByPerson,
   type EngagementSectionId,
+  wasInvited,
 } from "./helpers";
 import InviteReviewerDrawer from "./InviteReviewerDrawer";
 import PinnedControls from "./PinnedControls";
@@ -913,21 +914,13 @@ export function EngagementDetailSheet({
 
   if (detailMissing) {
     return (
-      <PageHostProvider areaTabs={null}>
-        <Page type="record" hideHeader>
-          <ContentStack>
-            <WayfindingBreadcrumbs
-              label={auditT("auditEngagementNavigation")}
-              areaBreadcrumbs={[{ label: auditT("audits") }]}
-              screenBreadcrumbs={crumbs}
-            />
-            <EmptyState
-              title={auditT("engagementUnavailable")}
-              description={auditT("thisEngagementCouldNotBeFoundOrIsNo")}
-              headingLevel={1}
-              actions={<BackLink href={engagementHref(register)} label={auditT("backToEngagements")} />}
-            />
-          </ContentStack>
+      <PageHostProvider areaTabs={null} title={auditT("auditEngagement")} areaBreadcrumbs={[{ label: auditT("audits") }]}>
+        <Page type="record" breadcrumbs={crumbs} title={auditT("auditEngagement")}>
+          <RecordNotFound
+            title={auditT("engagementUnavailable")}
+            description={auditT("thisEngagementCouldNotBeFoundOrIsNo")}
+            back={{ href: engagementHref(register), label: auditT("backToEngagements") }}
+          />
         </Page>
       </PageHostProvider>
     );
@@ -1319,11 +1312,11 @@ export function EngagementDetailSheet({
         onAuthFailure={onAuthFailure}
       />
 
-      {canManageProgram && !locked && (
+      <OverlayPresence value={canManageProgram && !locked && editingRestrictions}>
         <ExportRestrictionsDialog
-          isOpen={editingRestrictions}
           access={access}
           engagement={engagement}
+          onStale={refreshDetail}
           onClose={() => {
             setEditingRestrictions(false);
             const trigger = restrictionsTriggerRef.current;
@@ -1341,7 +1334,7 @@ export function EngagementDetailSheet({
           }}
           onAuthFailure={onAuthFailure}
         />
-      )}
+      </OverlayPresence>
 
       <FormDialog
         isOpen={withdrawingSelection !== undefined}
@@ -1382,6 +1375,7 @@ export function EngagementDetailSheet({
             onRevoked();
             toast.done(auditT("auditTypeSet"));
           }}
+          onStale={refreshDetail}
           onCancel={() => setSettingType(false)}
           onAuthFailure={onAuthFailure}
         />
@@ -1462,9 +1456,8 @@ export function EngagementDetailSheet({
                   code: invited.accessCode,
                 });
               } else {
-                toast.done(invited.reviewer.signedIn
-                  ? auditT("nameIsOnTheAuditTeam", { name })
-                  : auditT("nameIsInvitedTheInvitationCompletesAtTheirFirst", { name }));
+                // Without a link nobody was invited: an existing member, or a person linked to their provider account.
+                toast.done(auditT("nameIsOnTheAuditTeam", { name }));
                 scheduleDrawerFocus(() => (invitingRef.current || issuedCodeRef.current ? null : inviteButton.current));
               }
             });
@@ -1655,6 +1648,11 @@ export function EngagementDetailSheet({
   const hasGitHubWindowSection = canReadPinned && (access.role === "operator" || Boolean(detail.githubWindowSample));
   const responsibilitiesShared = canReadPinned && detail.responsibilitiesShared === true;
   const canShareResponsibilities = canManageProgram && !locked;
+  /** What the tab lists of the records chosen for this engagement; its shared and live sections are not records. */
+  const governanceCount = heldPolicyCount + pinnedPolicyRosters.length
+    + (detail.risks?.length ?? 0) + (engagement.scopeEntries?.length ?? 0) + (pinnedStatement ? 1 : 0)
+    + (engagement.assuranceChanges?.length ?? 0)
+    + (selectedIsoSoa ? 1 : 0) + selectedRiskSnapshots.length + (detail.githubWindowSample ? 1 : 0);
   const hasResponsibilitiesSection = responsibilitiesShared || canShareResponsibilities;
   const hasPinnedPoliciesOrScope = Boolean(
     pinnedPolicies.length > 0
@@ -1704,7 +1702,11 @@ export function EngagementDetailSheet({
         endContent: <TabCount value={selectedEvidenceCount} />,
       }]
       : []),
-    ...(hasGovernanceSection ? [{ id: "governance" as const, label: t("governance") }] : []),
+    ...(hasGovernanceSection ? [{
+        id: "governance" as const,
+        label: t("governance"),
+        endContent: <TabCount value={governanceCount} />,
+      }] : []),
     ...(hasGovernanceRecords
       ? [{
         id: "records" as const,
@@ -1745,7 +1747,9 @@ export function EngagementDetailSheet({
   const showDetails = activeSection === "details";
 
   const activeReviewerCount = detail.reviewers.filter((reviewer) => reviewer.removedAt === null).length;
-  const pendingSignInCount = detail.reviewers.filter((reviewer) => reviewer.removedAt === null && !reviewer.signedIn).length;
+  const pendingSignIns = detail.reviewers.filter((reviewer) => reviewer.removedAt === null && !reviewer.signedIn);
+  const pendingSignInCount = pendingSignIns.length;
+  const allPendingInvited = pendingSignIns.every(wasInvited);
   const reviewSummaryTotal = detail.reviewSummary
     ? detail.reviewSummary.accepted
       + detail.reviewSummary.waitingForReview
@@ -1891,8 +1895,8 @@ export function EngagementDetailSheet({
       ? [{
         id: "pending-sign-ins",
         form: "progress" as const,
-        label: auditT("quantityNotYetSignedIn", { quantity: translate("counts.invitedReviewer", { count: pendingSignInCount, value: inlineCount(pendingSignInCount) }) }),
-        detail: auditT("invitationCompletesAtFirstSignIn"),
+        label: auditT("quantityNotYetSignedIn", { quantity: translate(allPendingInvited ? "counts.invitedReviewer" : "counts.reviewer", { count: pendingSignInCount, value: inlineCount(pendingSignInCount) }) }),
+        detail: allPendingInvited ? auditT("invitationCompletesAtFirstSignIn") : undefined,
         section: hasTeamSection ? ("team" as const) : undefined,
       }]
       : []),
@@ -2304,7 +2308,7 @@ export function EngagementDetailSheet({
                   {engagement.scopeEntries.map((entry) => (
                     <ListItem
                       key={entry.id}
-                      label={entry.name}
+                      label={<Text dir="auto">{entry.name}</Text>}
                       description={entry.inScope && entry.inScope.length > 0 ? (
                         <Text type="supporting" color="secondary" hasTabularNumbers>
                           <ScopeEntryDates inScope={entry.inScope} />

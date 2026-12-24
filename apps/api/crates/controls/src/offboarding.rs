@@ -53,6 +53,10 @@ use axum::{
 };
 use chrono::{DateTime, Datelike, Days, NaiveDate, NaiveTime, Utc};
 use open_compliance_connectors::people_source;
+use open_compliance_core::{
+    attachment::CSV_BOM,
+    csv_export::{CRLF, write_row},
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection, PgPool};
@@ -63,10 +67,9 @@ use crate::{
     access::{self, Member},
     capabilities::Capability,
     connector_contract::{Provider, health::provider_display_name, leavers::leaver_key},
-    control_register::policies::{
-        audience::ensure_workspace_members_present_in_tx, roster::csv_safe_cell,
-    },
+    control_register::policies::audience::ensure_workspace_members_present_in_tx,
     errors,
+    evidence_documents::{NamesDocuments, names_as_seen_by},
     limits::TITLE_MAX,
     notification_events::{
         self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
@@ -221,7 +224,21 @@ pub struct OffboardingSettings {
 pub struct OffboardingDocument {
     /// The evidence document's ID.
     pub id: String,
-    pub title: String,
+    /// Absent when the member may not open the document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub title: Option<String>,
+}
+
+impl NamesDocuments for OffboardingRecord {
+    fn document_names(&mut self) -> Vec<&mut Option<String>> {
+        self.items
+            .iter_mut()
+            .filter_map(|item| item.confirmation.as_mut())
+            .flat_map(|confirmation| &mut confirmation.documents)
+            .map(|document| &mut document.title)
+            .collect()
+    }
 }
 
 /// A removal a member confirmed by hand.
@@ -1576,7 +1593,8 @@ pub async fn list(
     let start = usize::try_from(page - 1)
         .unwrap_or(usize::MAX)
         .saturating_mul(PAGE_SIZE);
-    let records = matching.into_iter().skip(start).take(PAGE_SIZE).collect();
+    let mut records: Vec<_> = matching.into_iter().skip(start).take(PAGE_SIZE).collect();
+    names_as_seen_by(&member, &mut records);
     let Evidence {
         settings,
         systems,
@@ -1633,7 +1651,8 @@ pub async fn detail(
     let row = departure(&mut tx, &member.workspace_id, id)
         .await?
         .ok_or_else(errors::not_found)?;
-    let record = record_of(&mut tx, &member.workspace_id, row).await?;
+    let mut record = record_of(&mut tx, &member.workspace_id, row).await?;
+    names_as_seen_by(&member, [&mut record]);
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(OffboardingRecordResponse {
         access: member,
@@ -2314,7 +2333,8 @@ pub async fn confirm(
         .await
         .map_err(errors::database_unavailable)?;
     }
-    let record = record_of(&mut tx, &member.workspace_id, row).await?;
+    let mut record = record_of(&mut tx, &member.workspace_id, row).await?;
+    names_as_seen_by(&member, [&mut record]);
     sync_overdue(&mut tx, &member.workspace_id, std::slice::from_ref(&record)).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
@@ -2371,7 +2391,8 @@ pub async fn withdraw(
     if withdrawn.rows_affected() == 0 {
         return Err(errors::not_found());
     }
-    let record = record_of(&mut tx, &member.workspace_id, row).await?;
+    let mut record = record_of(&mut tx, &member.workspace_id, row).await?;
+    names_as_seen_by(&member, [&mut record]);
     sync_overdue(&mut tx, &member.workspace_id, std::slice::from_ref(&record)).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(OffboardingRecordResponse {
@@ -2454,18 +2475,13 @@ fn evidence_text(item: &OffboardingItem) -> String {
 }
 
 /// The leaver population of a period as CSV, one row per leaver and system (one row with no system
-/// for a leaver no system applies to), with spreadsheet formula prefixes neutralized.
+/// for a leaver no system applies to).
 pub fn render_csv(records: &[OffboardingRecord], removal_days: i32) -> Result<Vec<u8>, AppError> {
-    let mut writer = csv::WriterBuilder::new()
-        .terminator(csv::Terminator::CRLF)
-        .from_writer(
-            open_compliance_core::attachment::CSV_BOM
-                .as_bytes()
-                .to_vec(),
-        );
+    let mut out = CSV_BOM.as_bytes().to_vec();
     let fail = |_| AppError::internal(ErrorCode::AccessUnavailable);
-    writer
-        .write_record([
+    write_row(
+        &mut out,
+        [
             "Leaver",
             "Email",
             "Department",
@@ -2481,8 +2497,10 @@ pub fn render_csv(records: &[OffboardingRecord], removal_days: i32) -> Result<Ve
             "Evidence",
             "Owner",
             "Evidence required",
-        ])
-        .map_err(fail)?;
+        ],
+        CRLF,
+    )
+    .map_err(fail)?;
     for record in records {
         let checklist = record
             .items
@@ -2490,9 +2508,9 @@ pub fn render_csv(records: &[OffboardingRecord], removal_days: i32) -> Result<Ve
             .any(|item| item.kind == OffboardingSystemKind::Checklist);
         let leaver = |deadline: NaiveDate, days: i32| {
             vec![
-                csv_safe_cell(&record.person.display_name),
-                csv_safe_cell(record.person.email.as_deref().unwrap_or("")),
-                csv_safe_cell(record.person.department.as_deref().unwrap_or("")),
+                record.person.display_name.clone(),
+                record.person.email.clone().unwrap_or_default(),
+                record.person.department.clone().unwrap_or_default(),
                 record.left_on.to_string(),
                 deadline.to_string(),
                 days.to_string(),
@@ -2502,7 +2520,7 @@ pub fn render_csv(records: &[OffboardingRecord], removal_days: i32) -> Result<Ve
         if record.items.is_empty() {
             let mut row = leaver(record.deadline_on, removal_days);
             row.extend(["", "", "", "", "", "No system applies", "", ""].map(str::to_owned));
-            writer.write_record(&row).map_err(fail)?;
+            write_row(&mut out, &row, CRLF).map_err(fail)?;
         }
         for item in &record.items {
             let name = match &item.target_name {
@@ -2514,7 +2532,7 @@ pub fn render_csv(records: &[OffboardingRecord], removal_days: i32) -> Result<Ve
                 item.due_offset_days.unwrap_or(removal_days),
             );
             row.extend([
-                csv_safe_cell(&name),
+                name,
                 kind_label(item.kind).to_owned(),
                 state_label(item.state, item.kind == OffboardingSystemKind::Checklist).to_owned(),
                 item.removed_on
@@ -2523,20 +2541,17 @@ pub fn render_csv(records: &[OffboardingRecord], removal_days: i32) -> Result<Ve
                 item.observed_at
                     .map(|at| at.format("%Y-%m-%dT%H:%M:%SZ").to_string())
                     .unwrap_or_default(),
-                csv_safe_cell(&evidence_text(item)),
-                csv_safe_cell(
-                    item.owner
-                        .as_ref()
-                        .map_or("", |owner| owner.display_name.as_str()),
-                ),
+                evidence_text(item),
+                item.owner
+                    .as_ref()
+                    .map(|owner| owner.display_name.clone())
+                    .unwrap_or_default(),
                 item.evidence_required.to_string(),
             ]);
-            writer.write_record(&row).map_err(fail)?;
+            write_row(&mut out, &row, CRLF).map_err(fail)?;
         }
     }
-    writer
-        .into_inner()
-        .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))
+    Ok(out)
 }
 
 #[utoipa::path(
