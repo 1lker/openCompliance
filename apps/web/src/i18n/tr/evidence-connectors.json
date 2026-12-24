@@ -160,6 +160,7 @@
     "internal": "Kurum içi",
     "confidential": "Gizli",
     "restricted": "Kısıtlı",
+    "restrictedHelp": "Hiçbir zaman bir yapay zekâ modeline gönderilmez. Belgeler sayfasını açabilen herkes yine de açabilir.",
     "document": "Belge",
     "recordKeptAsWorkHappens": "Çalışma sırasında tutulan kayıt",
     "recurringEvidence": "Düzenli kanıt",

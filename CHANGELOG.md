@@ -404,6 +404,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Assigning a task from a failed test, a finding or a control review: when a colleague gave it to someone else while your
   form was open, their choice is no longer replaced without a word. The form names the owner they chose, keeps yours and
   asks you to save again.
+- When you upload a document as Restricted, the form says what that does: the file is never sent to an AI model, and
+  everyone who can open Documents can still open it.
 
 ## 0.3.1 (2026-12-24)
 

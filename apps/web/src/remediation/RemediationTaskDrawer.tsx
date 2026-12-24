@@ -17,7 +17,7 @@ import { useFileTitle } from "../controls/fileTitle";
 import { DSR_RIGHT_TYPES } from "../data-subject-requests/format";
 import { dsrDetailHref } from "../data-subject-requests/route";
 import type { DsrRightType } from "../data-subject-requests/types";
-import { classificationLabels, type Classification } from "../evidence-documents/transport";
+import { classificationHelp, classificationLabels, type Classification } from "../evidence-documents/transport";
 import { nonconformityHref } from "../internal-audits/route";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { workspaceHref } from "../routes/paths";
@@ -869,6 +869,7 @@ export default function RemediationTaskDrawer({
             <Selector
               label={t("remediation.classification")}
               value={classification}
+              description={classificationHelp(classification)}
               isDisabled={busy}
               onChange={(value) => {
                 if (value) {

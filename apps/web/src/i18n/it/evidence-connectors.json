@@ -170,6 +170,7 @@
     "internal": "Interno",
     "confidential": "Riservato",
     "restricted": "Ad accesso limitato",
+    "restrictedHelp": "Non viene mai inviato a un modello di IA. Chi può aprire Documenti può comunque aprirlo.",
     "document": "Documento",
     "recordKeptAsWorkHappens": "Registrazione contestuale all’attività",
     "recurringEvidence": "Evidenze periodiche",
