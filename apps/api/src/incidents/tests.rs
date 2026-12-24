@@ -1471,12 +1471,40 @@ async fn single_fact_updates_immutable_exercise_flag_and_reopen_flow() {
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "sf-reopen-noreason",
-            "state": "investigating"
+            "state": "investigating",
+            "expectedState": "closed"
         })),
     )
     .await;
     assert_eq!(st, StatusCode::BAD_REQUEST, "{reopen_err}");
     assert_eq!(reopen_err["error"], "reason_required");
+
+    // A change made on the incident as it was before it was closed does not reopen it.
+    for (read, expected, code) in [
+        (
+            Value::Null,
+            StatusCode::BAD_REQUEST,
+            "expected_state_required",
+        ),
+        (json!("contained"), StatusCode::CONFLICT, "revision_changed"),
+    ] {
+        let (st, refused) = send_json(
+            &f.app,
+            Method::POST,
+            &format!("{INCIDENTS}/{inc_id}/state"),
+            Some(&f.operator),
+            Some(json!({
+                "workspaceId": f.workspace,
+                "memberId": "priya",
+                "requestId": "sf-reopen-unread",
+                "state": "investigating",
+                "expectedState": read,
+                "reason": "Containment is not finished."
+            })),
+        )
+        .await;
+        assert_eq!((st, &refused["error"]), (expected, &json!(code)));
+    }
 
     let (st, reopened) = send_json(
         &f.app,
@@ -1488,6 +1516,7 @@ async fn single_fact_updates_immutable_exercise_flag_and_reopen_flow() {
             "memberId": "priya",
             "requestId": "sf-reopen-ok",
             "state": "investigating",
+            "expectedState": "closed",
             "reason": "Second egress rule found in audit log."
         })),
     )

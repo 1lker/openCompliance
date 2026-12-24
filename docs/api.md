@@ -95,7 +95,7 @@ Send JSON to `POST /api/v1/{register}` to create and `PUT /api/v1/{register}/{id
 | --- | --- | --- | --- |
 | `controls` | `write_controls` | `/retire` | Optional `reason` |
 | `risks` | `write_risks` | `/close`, `/reopen` | `expectedVersion`, `reason` |
-| `policies` | `write_policies` | `/submit`, `/retire` | Submit a draft for review with `expectedVersion`. Send `{}` to retire. |
+| `policies` | `write_policies` | `/submit`, `/retire` | Submit a draft for review with `expectedVersion` and, once it was saved in place, `expectedDraftEdits`. Send `{}` to retire. |
 | `vendors` | `write_vendors` | `/use`, `/offboarding`, `/reopen` | All require `expectedVersion`. Use requires prior approval. Offboarding requires `endedOn`, `dataDisposition` and `confirmation`. Reopening requires `reason`. |
 | `tasks` | `write_tasks` | `/complete` | Optional `note`. Only the assigned person can complete an ad hoc task. |
 
@@ -112,7 +112,7 @@ curl -X POST http://127.0.0.1:3000/api/v1/policies \
   -d '{"title":"Backups","content":"Test restores quarterly.","ownerMemberId":"alex"}'
 ```
 
-Policy updates create a draft revision. To edit an unpublished draft without advancing its revision number, send `inPlace: true`. For independent review, the creator of a service account counts as the author or editor of its drafts, including after rotation. The app's explicitly marked single-operator exception still applies.
+Policy updates create a draft revision. To edit an unpublished draft without advancing its revision number, send `inPlace: true` and `expectedDraftEdits`, the `draftEdits` of the revision you read (`GET /api/v1/records?kind=policies&id=31`). It counts the in-place saves of that revision, starts at 0 and grows by one with each of them, yours included. If someone saved the draft since, the answer is `409 revision_changed`. Read the policy again, then make your change on the newer text. Without `expectedDraftEdits` only the first in-place save of a revision, by anyone, is accepted. Later ones answer `400 expected_draft_edits_required` and change nothing. `/submit` follows the same rule: it sends only the text you read for review. For independent review, the creator of a service account counts as the author or editor of its drafts, including after rotation. The app's explicitly marked single-operator exception still applies.
 
 These scopes cannot review or publish policies, approve vendors, decide evidence submissions, decide account access or sign off reviews, review corrective action effectiveness, release or complete audits, or close incidents. Use the app for those decisions.
 
@@ -171,7 +171,7 @@ Connections start read-only. Only internal members and participants can allow ch
 
 Existing connections retain their original permissions through refresh. To grant record changes, create a replacement token or reconnect through OAuth and select **Read and manage records** for the original ten types or **Manage additional registers** for the broader grant. A pending authorization code keeps the permission shown when it was approved. Signing out of the browser does not end an MCP connection. Revoke the old connection under **Your tokens**. An old request ID cannot upgrade a token.
 
-Use `tools/list` for the arguments and available transitions. Controls, policies, risks, vendors, tasks, corrective actions, incidents, evidence requests, audits and access reviews support list, get and create. Access reviews support recording a completed removal. Other records also have update tools. Tasks are ad hoc work items, corrective actions belong to nonconformities, evidence requests are scoped to a control, and audits are engagements. For example, read a task with `get_task`, pass its version as `expected_version` to `update_task`, then use `complete_task` when the work is done.
+Use `tools/list` for the arguments and available transitions. Controls, policies, risks, vendors, tasks, corrective actions, incidents, evidence requests, audits and access reviews support list, get and create. Access reviews support recording a completed removal. Other records also have update tools. Tasks are ad hoc work items, corrective actions belong to nonconformities, evidence requests are scoped to a control, and audits are engagements. For example, read a task with `get_task`, pass its version as `expected_version` to `update_task`, then use `complete_task` when the work is done. To save a policy draft in place or submit it, pass the `draftEdits` that `get_policy` shows as `expected_draft_edits`. Changing an incident's state, submitting a change, updating a Trust Center document and changing an audit's details, plan or request assignment also need the state, time or values you read. A refused change says when the record must be read again first.
 
 Use the app to review or publish policies, approve vendors, review corrective action effectiveness, decide evidence submissions, keep or revoke account access, sign off access reviews, release or complete audits, and close incidents. MCP does not expose those actions.
 

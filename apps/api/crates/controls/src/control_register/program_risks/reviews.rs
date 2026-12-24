@@ -231,6 +231,24 @@ pub(super) async fn insert(
     Ok(())
 }
 
+/// The review date set on a risk the caller has locked; `None` when none is set.
+pub(super) async fn scheduled(
+    connection: &mut PgConnection,
+    member: &Member,
+    risk_id: i64,
+) -> Result<Option<NaiveDate>, AppError> {
+    let latest: Option<Option<NaiveDate>> = sqlx::query_scalar(
+        "SELECT next_review_on FROM program_risk_reviews
+         WHERE workspace_id = $1 AND risk_id = $2 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&member.workspace_id)
+    .bind(risk_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(latest.flatten())
+}
+
 /// The review row the member's request wrote on this risk, if it wrote one.
 pub(super) async fn by_request(
     connection: &mut PgConnection,

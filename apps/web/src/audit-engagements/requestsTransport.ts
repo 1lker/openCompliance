@@ -158,14 +158,16 @@ export async function importRequests(
   return { created: payload.created, skipped: payload.skipped };
 }
 
+/** Assigns the request as it was `read`; answers `revision_changed` when its owner or internal due date changed since. */
 export async function assignRequest(
   access: WorkspaceAccess,
   engagementId: string,
-  requestId: string,
+  read: Pick<AuditRequest, "id" | "owner" | "internalDueOn">,
   input: { ownerMemberId: string | null; internalDueOn: string | null },
   signal: AbortSignal,
 ) {
-  return detailOf(await post(access, path(engagementId, requestId, "assign"), input, signal));
+  const expected = { ownerMemberId: read.owner?.id ?? null, internalDueOn: read.internalDueOn ?? null };
+  return detailOf(await post(access, path(engagementId, read.id, "assign"), { ...input, expected }, signal));
 }
 
 export async function postRequestMessage(

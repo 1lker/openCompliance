@@ -343,6 +343,7 @@
   "unknownReach": "Alcance del rol desconocido",
   "noMember": "Ningún miembro del espacio de trabajo coincide",
   "decidedByPerson": "Decidido por {{person}}",
+  "earlierDecision": "Decisión anterior: {{decision}}",
   "highAccess": "Acceso elevado",
   "usualAccessHint": "Sin alertas, sin acceso elevado y sin datos que falten. Google Workspace solo indica los superadministradores, así que otro rol de administrador no aparece.",
   "gapMfa_one": "{{systems}} no informó si una cuenta usa MFA.",

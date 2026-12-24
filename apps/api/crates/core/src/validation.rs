@@ -1,5 +1,7 @@
 //! Shared identifier and text validation rules used by CLI commands and HTTP handlers.
 
+use serde::{Deserialize, Deserializer};
+
 use crate::{
     errors::{AppError, ErrorCode, invalid, invalid_code},
     limits::{EMAIL_MAX, ID_MAX, PAGE_SIZE},
@@ -119,4 +121,14 @@ pub fn valid_email(value: &str) -> Option<String> {
         && value.chars().count() <= EMAIL_MAX
         && value.chars().all(|c| !c.is_whitespace() && !c.is_control()))
     .then(|| value.to_owned())
+}
+
+/// Distinguishes an omitted JSON field (`None`) from an explicit `null` (`Some(None)`) or value
+/// (`Some(Some(T))`) so optional fields can be cleared explicitly without `COALESCE` traps.
+pub fn stated<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: Deserializer<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
 }

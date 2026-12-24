@@ -472,7 +472,6 @@
   "internalAuditRevised": "Internes Audit überarbeitet.",
   "internalAuditPlanned": "Internes Audit geplant.",
   "theSelectedAuditorOwnsOneOrMoreAudited": "Der ausgewählte Auditor ist für mindestens eine auditierte Maßnahme verantwortlich. Bestätigen Sie diesen Hinweis zur Unabhängigkeit mit einer Begründung.",
-  "thisAuditChangedSinceYouOpenedItClose": "Dieses Audit wurde seit dem Öffnen geändert. Schließen Sie diesen Bereich und aktualisieren Sie die Seite.",
   "thisInternalAuditIsAlreadyCompletedAndCannot": "Dieses interne Audit ist bereits abgeschlossen und kann nicht mehr überarbeitet werden.",
   "couldNotSaveTheInternalAuditTryAgain": "Das interne Audit konnte nicht gespeichert werden. Versuchen Sie es erneut.",
   "reviseInternalAudit": "Internes Audit überarbeiten",

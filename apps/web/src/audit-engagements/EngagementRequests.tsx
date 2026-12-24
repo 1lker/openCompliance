@@ -25,6 +25,8 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ListRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
+import { useNewerRecord } from "../ui/forms/useNewerRecord";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -292,12 +294,16 @@ function ImportDrawer({ access, engagement, isOpen, onClose, onImported, onAuthF
   );
 }
 
+type AssignmentValues = { owner: string; dueOn: string };
+
 /** Assign an owner and an internal due date: the audit team sees neither. */
-function AssignDrawer({ access, engagementId, request, isOpen, onClose, onSaved, onAuthFailure }: {
+function AssignDrawer({ access, engagementId, request, isOpen, onStale, onClose, onSaved, onAuthFailure }: {
   access: WorkspaceAccess;
   engagementId: string;
   request: AuditRequest;
   isOpen: boolean;
+  /** A refusal can mean that the request changed: reads it again beneath the drawer, and settles either way. */
+  onStale: () => Promise<unknown>;
   onClose: () => void;
   onSaved: (detail: AuditRequestDetail) => void;
   onAuthFailure: (error?: ApiError) => void;
@@ -306,17 +312,52 @@ function AssignDrawer({ access, engagementId, request, isOpen, onClose, onSaved,
   const choosesOwner = reachesSection(access, "assignableMembers");
   const [owner, setOwner] = useState(request.owner?.id ?? "");
   const [dueOn, setDueOn] = useState(request.internalDueOn ?? "");
+  /** The assignment a save was refused over; the notice takes this message's place once the newer one is read. */
+  const [refusedOver, setRefusedOver] = useState<string>();
   const write = useWrite(onAuthFailure);
+  const revision = `${request.owner?.id ?? ""}/${request.internalDueOn ?? ""}`;
+  const newer = useNewerRecord<AssignmentValues>({
+    record: { revision },
+    valuesOf: () => ({ owner: request.owner?.id ?? "", dueOn: request.internalDueOn ?? "" }),
+    draft: { owner, dueOn },
+    fields: [
+      {
+        key: "owner", label: auditT("owner"),
+        show: (shown) => (!shown.owner ? auditT("nobodyYet")
+          : request.owner?.id === shown.owner ? <Person person={request.owner} inline /> : null),
+      },
+      {
+        key: "dueOn", label: auditT("internalDueDate"),
+        show: (shown) => (shown.dueOn ? <DateText value={shown.dueOn} /> : auditT("notSet")),
+      },
+    ],
+    apply: (merged) => {
+      setOwner(merged.owner);
+      setDueOn(merged.dueOn);
+    },
+    isBusy: write.busy,
+    hasError: write.error !== "",
+    resend: () => void submit(),
+  });
 
   async function submit() {
+    setRefusedOver(undefined);
+    newer.onSave();
     const saved = await write.run(
-      (signal) => assignRequest(access, engagementId, request.id, {
+      (signal) => assignRequest(access, engagementId, request, {
         ownerMemberId: owner || null,
         internalDueOn: dueOn || null,
-      }, signal),
+      }, signal).catch(async (failure: unknown) => {
+        if (!(failure instanceof EngagementApiError && failure.code === "revision_changed")) throw failure;
+        setRefusedOver(revision);
+        await onStale();
+        return "refused" as const;
+      }),
       auditT("theOwnerCouldNotBeSavedTryAgain"),
     );
+    if (saved === "refused") return;
     if (saved) onSaved(saved);
+    else void onStale();
   }
 
   return (
@@ -329,8 +370,9 @@ function AssignDrawer({ access, engagementId, request, isOpen, onClose, onSaved,
       submitLabel={auditT("save")}
       isSubmitting={write.busy}
       isDirty={owner !== (request.owner?.id ?? "") || dueOn !== (request.internalDueOn ?? "")}
-      error={write.error || undefined}
+      error={write.error || (refusedOver === revision ? auditT("shell-home:savedChanges.decideAgain") : undefined)}
     >
+      {newer.changes.length > 0 && <SavedChangesNotice changes={newer.changes} />}
       <Text as="p" color="secondary">{auditT(choosesOwner ? "theOwnerPreparesTheAnswerTheAuditTeamSees" : "theAuditTeamDoesNotSeeThisDate")}</Text>
       {choosesOwner && <PersonPicker access={access} role="operator" capability="program_management" reach="workspace" label={auditT("owner")} value={owner} isOptional
         labelTooltip={auditT("onlyProgramManagersOwnRequests")}
@@ -590,7 +632,7 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
     return true;
   }
 
-  const unsaved = useUnsavedText(Boolean(message.trim() || note.trim()), requestLabel(current));
+  const unsaved = useUnsavedText(Boolean(message.trim() || note.trim()), requestLabel(current), { isSaving: write.busy });
   const waiting = isWaitingOnOrganization(current);
   const canAnswer = operator && !locked && (current.state === "open" || current.state === "returned");
   const canDecide = !operator && !locked && current.state === "submitted" && lastSent !== undefined;
@@ -665,6 +707,7 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
             <WrittenText>{current.detail}</WrittenText>
           </PeekBlock>
         )}
+        {unsaved.dialog}
         {write.error && <Banner status="error" title={write.error} />}
         {detail.isError && <PageFailure kind="load" title={auditT("theRequestCouldNotBeLoaded")} onRetry={() => void detail.refetch()} />}
         {!shown && !detail.isError && <RegionSkeleton label={auditT("loadingRequest")} rows={3} />}
@@ -695,7 +738,6 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
           </>
         )}
       </InfoDrawer>
-      {unsaved.dialog}
       <ConfirmDialog
         isOpen={drawer === "withdraw"}
         title={auditT("withdrawValue", { value: current.title })}
@@ -710,6 +752,7 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
       />
       {drawer === "assign" && (
         <AssignDrawer access={access} engagementId={engagement.id} request={current} isOpen onClose={() => setDrawer(null)}
+          onStale={() => detail.refetch()}
           onAuthFailure={onAuthFailure} onSaved={(next) => saved(next, auditT("requestAssigned"))} />
       )}
       {drawer === "answer" && (
@@ -852,7 +895,7 @@ export default function EngagementRequests({ access, engagement, controls, locke
         </ContentStack>
       ))}
       {open && (
-        <RequestPanel access={access} engagement={engagement} request={open} locked={locked}
+        <RequestPanel key={open.id} access={access} engagement={engagement} request={open} locked={locked}
           onClose={() => setOpenId(null)} onChanged={refresh} onAuthFailure={onAuthFailure} />
       )}
       {drawer === "new" && (

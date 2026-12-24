@@ -343,6 +343,7 @@
   "unknownReach": "Alcance da função desconhecido",
   "noMember": "Nenhum membro correspondente no espaço de trabalho",
   "decidedByPerson": "Decidido por {{person}}",
+  "earlierDecision": "Decisão anterior: {{decision}}",
   "highAccess": "Acesso elevado",
   "usualAccessHint": "Nenhum alerta, nenhum acesso elevado e nenhuma informação ausente. O Google Workspace informa apenas superadministradores, portanto outra função de administrador não aparece.",
   "gapMfa_one": "{{systems}} não informou se uma conta usa MFA.",

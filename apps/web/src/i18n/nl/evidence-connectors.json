@@ -1114,6 +1114,7 @@
     "exampleDataThisConnectionReadsASynthetic": "Deze verbinding leest een fictief voorbeeldaccount",
     "everyRunAndResultBelowIsExample": "Alle uitvoeringen en resultaten hieronder zijn voorbeelden. Koppel je eigen account in je eigen werkruimte.",
     "couldNotLoadThisConnectorSTests": "Kan de tests van deze connector niet laden",
+    "couldNotLoadThisConnector": "Kan deze connector niet laden",
     "schedule": "Planning",
     "onRequest": "Op aanvraag",
     "latestRun": "Laatste uitvoering",

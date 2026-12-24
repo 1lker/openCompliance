@@ -13,6 +13,8 @@ regexTarget = "line"
 regexes = [
   # Reason: UI capability section identifier "approveIso27001Soa" in apps/web/src/iso27001-isms/Iso27001IsmsWorkspace.tsx:57 (false positive on generic-api-key).
   '''^\s*const\s+canApproveSoa\s*=\s*reachesSection\(access,\s*"approveIso27001Soa"\);\s*$''',
+  # Reason: Form field name of a privacy request in apps/web/src/data-subject-requests/DsrDetailWorkflowSection.tsx:189 (false positive on generic-api-key, reviewed 2026-12-24).
+  '''^\s*key: "art19NotifiedOn",\s*$''',
   # Reason: Synthetic test observation keys and rule-ID assertions (non-secrets).
   '''^\s*\.(?:position|find|any)\(\|obs\| obs\.key == "who-left-2-p-ana-notdue" && obs\.label == "Not due yet"\),?\s*$''',
   '''^\s*\.(?:find|any)\(\|obs\| obs\.key == "ticket-ENG-[0-9]+-(?:iss|emg)-[0-9]+"\),?\s*$''',

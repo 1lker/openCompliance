@@ -472,7 +472,6 @@
   "internalAuditRevised": "内部監査を改訂しました。",
   "internalAuditPlanned": "内部監査を計画しました。",
   "theSelectedAuditorOwnsOneOrMoreAudited": "選択した監査人は監査対象の管理策の責任者です。理由を記録して独立性の警告を確認してください。",
-  "thisAuditChangedSinceYouOpenedItClose": "開いた後に監査が変更されました。このパネルを閉じて更新してください。",
   "thisInternalAuditIsAlreadyCompletedAndCannot": "この内部監査は完了済みのため改訂できません。",
   "couldNotSaveTheInternalAuditTryAgain": "内部監査を保存できませんでした。再試行してください。",
   "reviseInternalAudit": "内部監査を改訂",

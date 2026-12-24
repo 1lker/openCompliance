@@ -186,6 +186,8 @@
   "noReviewersInThisWorkspaceYet": "No reviewers in this workspace yet",
   "restrictExportToRedactedCopies": "Restrict export to redacted copies",
   "optionalForTheChosenRecordTypesReviewersAndHandoff": "Optional. For the chosen record types, reviewers and handoff packages receive redacted copies only.",
+  "yes": "Yes",
+  "no": "No",
   "uploadedDocuments": "Uploaded documents",
   "connectorCheckReceipts": "Connector check receipts",
   "optionalReviewersSeeTheVersionsYouPickHereEven": "Optional. Reviewers see the versions you pick here, even if they change later.",

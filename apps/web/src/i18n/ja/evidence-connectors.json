@@ -1114,6 +1114,7 @@
     "exampleDataThisConnectionReadsASynthetic": "サンプルデータ（この接続では架空のアカウントを読み取ります）",
     "everyRunAndResultBelowIsExample": "以下の実行記録と結果はすべてサンプルデータです。ご自身のアカウントはご自身のワークスペースで接続してください。",
     "couldNotLoadThisConnectorSTests": "このコネクタのテストを読み込めませんでした",
+    "couldNotLoadThisConnector": "このコネクタを読み込めませんでした",
     "schedule": "スケジュール",
     "onRequest": "リクエスト時",
     "latestRun": "直近の実行",

@@ -472,7 +472,6 @@
   "internalAuditRevised": "Audit interne révisé.",
   "internalAuditPlanned": "Audit interne planifié.",
   "theSelectedAuditorOwnsOneOrMoreAudited": "L’auditeur choisi est responsable d’une ou de plusieurs mesures auditées. Justifiez la prise en compte de cette alerte d’indépendance.",
-  "thisAuditChangedSinceYouOpenedItClose": "Cet audit a changé depuis son ouverture. Fermez ce panneau et actualisez la page.",
   "thisInternalAuditIsAlreadyCompletedAndCannot": "Cet audit interne est déjà terminé et ne peut plus être révisé.",
   "couldNotSaveTheInternalAuditTryAgain": "Impossible d’enregistrer l’audit interne. Réessayez.",
   "reviseInternalAudit": "Réviser l’audit interne",

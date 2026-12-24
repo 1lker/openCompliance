@@ -1261,6 +1261,7 @@ export default function IncidentDetailPage({
           action={singleFact}
           incident={incident}
           settings={settings}
+          onStale={syncAfterTimelineAppend}
           onClose={() => setSingleFact(null)}
           onSaved={handleSaved}
           onAccessChange={onAccessChange}

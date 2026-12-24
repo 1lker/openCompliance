@@ -1114,6 +1114,7 @@
     "exampleDataThisConnectionReadsASynthetic": "Beispieldaten: Diese Verbindung liest ein fiktives Konto aus",
     "everyRunAndResultBelowIsExample": "Alle folgenden Läufe und Ergebnisse sind Beispiele. Verbinden Sie Ihr eigenes Konto in Ihrem Arbeitsbereich.",
     "couldNotLoadThisConnectorSTests": "Tests dieses Konnektors konnten nicht geladen werden",
+    "couldNotLoadThisConnector": "Dieser Konnektor konnte nicht geladen werden",
     "schedule": "Zeitplan",
     "onRequest": "Auf Anfrage",
     "latestRun": "Letzter Lauf",

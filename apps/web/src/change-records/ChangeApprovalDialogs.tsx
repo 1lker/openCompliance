@@ -94,16 +94,18 @@ export function SubmitForApprovalDialog({
   isOpen,
   access,
   record,
+  onStale,
   onClose,
   onSaved,
   onAccessChange,
-}: ChangeActionDialogProps) {
+}: ChangeDecisionDialogProps) {
   return (
     <OverlayPresence value={isOpen && record ? record : null}>
       {(activeRecord) => (
         <SubmitForApprovalDialogContent
           access={access}
           record={activeRecord}
+          onStale={onStale}
           onClose={onClose}
           onSaved={onSaved}
           onAccessChange={onAccessChange}
@@ -115,12 +117,16 @@ export function SubmitForApprovalDialog({
 
 function SubmitForApprovalDialogContent({
   access,
-  record,
+  record: current,
+  onStale,
   onClose,
   onSaved,
   onAccessChange,
-}: ActiveChangeActionDialogProps) {
+}: ActiveChangeDecisionDialogProps) {
   const { t } = useTranslation("security-operations");
+  // The page reads the record again while the dialog is open; the submission stays on the version it was opened with.
+  const [record] = useState(current);
+  const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const requestIdRef = useRef(createRequestId());
@@ -143,14 +149,14 @@ function SubmitForApprovalDialogContent({
       : t("changes.submitHelp", { title: record.title });
 
   async function confirm() {
-    if (busy) return;
+    if (busy || stale) return;
     setBusy(true);
     setError("");
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
     try {
-      const updated = await submitChangeForApproval(access, record.id, requestIdRef.current, controller.signal);
+      const updated = await submitChangeForApproval(access, record, requestIdRef.current, controller.signal);
       if (controller.signal.aborted) return;
       requestIdRef.current = createRequestId();
       onSaved(
@@ -161,6 +167,11 @@ function SubmitForApprovalDialogContent({
       );
     } catch (failure) {
       if (controller.signal.aborted) return;
+      if (failure instanceof ChangeApiError && failure.code === "revision_changed") {
+        setStale(true);
+        onStale(record.id);
+        return;
+      }
       if (failure instanceof ChangeApiError && failure.code === "request_id_reused") {
         requestIdRef.current = createRequestId();
       }
@@ -190,6 +201,8 @@ function SubmitForApprovalDialogContent({
       onSubmit={() => void confirm()}
       submitLabel={isStandard ? t("changes.preApprove") : t("changes.submit")}
       isSubmitting={busy}
+      isSubmitDisabled={stale}
+      error={stale ? t("shell-home:savedChanges.decideAgain") : undefined}
       useFormLayout={false}
     >
       {error && (
