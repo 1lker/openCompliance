@@ -22,7 +22,7 @@ use crate::{
     people::{NamesPeople, PersonRef},
     remediation_tasks::store::FindingRemediation,
     valid_id,
-    validation::{positive_id, single_line_text, text},
+    validation::{positive_id, single_line_text, stated, text},
 };
 
 pub const BODY_LIMIT: usize = CORE_BODY_LIMIT;
@@ -45,16 +45,6 @@ pub const WORKFLOW_BODY_LIMIT: usize = BODY_LIMIT + MAX_AFFECTED_SYSTEMS * (NOTE
 pub const RESPONSE_BODY_LIMIT: usize = BODY_LIMIT + 4 * TEXT_MAX * 4;
 /// Derived body limit for `/accept` payloads (up to `MAX_AFFECTED_SYSTEMS` per-system assignees).
 pub const ACCEPT_BODY_LIMIT: usize = BODY_LIMIT + MAX_AFFECTED_SYSTEMS * 128;
-
-/// Distinguishes an omitted JSON field (`None`) from an explicit `null` (`Some(None)`) or value
-/// (`Some(Some(T))`) so optional fields can be cleared explicitly without `COALESCE` traps.
-pub(crate) fn stated<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
-where
-    T: Deserialize<'de>,
-    D: serde::Deserializer<'de>,
-{
-    Option::<T>::deserialize(deserializer).map(Some)
-}
 
 /// The 7 GDPR Articles 15-22 data subject right types (from the DSR research playbook).
 #[derive(
@@ -935,6 +925,10 @@ pub struct ChangeDsrOwner {
 pub struct UpdateDsrIdentity {
     pub workspace_id: String,
     pub member_id: String,
+    /// The request's `updatedAt` as the member read it. If someone changed the request since, nothing is saved and the
+    /// answer is `revision_changed`.
+    #[serde(default)]
+    pub expected_updated_at: Option<DateTime<Utc>>,
     pub status: DsrVerificationStatus,
     #[serde(default, deserialize_with = "stated")]
     #[schema(value_type = Option<String>)]
@@ -990,6 +984,10 @@ pub struct DsrSystemExecutionUpdate {
 pub struct UpdateDsrWorkflow {
     pub workspace_id: String,
     pub member_id: String,
+    /// The request's `updatedAt` as the member read it. If someone changed the request since, nothing is saved and the
+    /// answer is `revision_changed`.
+    #[serde(default)]
+    pub expected_updated_at: Option<DateTime<Utc>>,
     #[serde(default)]
     pub intake_done: Option<bool>,
     #[serde(default)]
