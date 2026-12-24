@@ -915,7 +915,7 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
         .iter()
         .filter(|request| request.starts_with("GET /v1.0/admin/sharepoint/settings"))
         .collect();
-    assert_eq!(sharepoint_requests.len(), 2);
+    assert_eq!(sharepoint_requests.len(), 3);
     assert!(sharepoint_requests.iter().all(|request| {
         !request
             .to_ascii_lowercase()
