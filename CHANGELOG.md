@@ -42,6 +42,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   of 35 minutes.
 - Every file of a release is signed, and one lists the app's dependencies (`open-compliance-X.Y.Z-sbom.cdx.json`).
   The image tags `latest` and `X.Y` only move to the newest release, never back to an older one.
+- On a new install the app's role in the bundled PostgreSQL is no superuser any more. An install you have already
+  works as before; `scripts/restrict-database-role.sh` makes the same change there when you want it
+  ([Rights of the app in the bundled database](docs/self-hosting.md#rights-of-the-app-in-the-bundled-database)).
 
 ## 0.3.0 (2026-12-24)
 
