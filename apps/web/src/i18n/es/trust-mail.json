@@ -3,5 +3,12 @@
   "confirm": "Confirme su suscripción",
   "instructions": "Abra el enlace siguiente para confirmar que desea recibir novedades por correo electrónico. El enlace caduca en 24 horas.",
   "ignore": "Si no solicitó la suscripción, puede ignorar este mensaje.",
-  "unsubscribe": "Cancelar la suscripción a las novedades"
+  "unsubscribe": "Cancelar la suscripción a las novedades",
+  "access": {
+    "subject": "Su acceso: {{site}}",
+    "body": "Los documentos que solicitó en esta página están disponibles: {{site}}. Ábralos con el siguiente enlace, válido hasta el {{expires}}.",
+    "replaced": "Este enlace sustituye al anterior, que ya no funciona.",
+    "terms": "Antes de la primera descarga deberá aceptar el acuerdo de confidencialidad.",
+    "ignore": "Si no solicitó estos documentos, puede ignorar este correo."
+  }
 }

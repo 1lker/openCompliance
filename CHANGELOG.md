@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Approving a Trust Center request emails the visitor their link, as approval by work domain already did, and so does a
+  new link. The email is in the language the visitor read the page in, for approval by work domain too. When email is
+  not set up or cannot be sent, the approval stands and the app says so and shows the link to copy
+  ([Trust Center](docs/trust-center.md#choose-what-visitors-can-download)). In the API, `linkEmail` says what became of
+  the email. Migration `0830_trust_center_request_language`.
 - An incident counts the reports NIS2 and DORA ask for, next to the 72 hours for personal data breaches. A person says
   whether each law applies and when the team became aware; the incident then shows every deadline with its article, and
   the next report is in the owner's My work ([Incidents](docs/response.md#count-the-reports-nis2-and-dora-ask-for)).

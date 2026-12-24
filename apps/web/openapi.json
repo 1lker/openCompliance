@@ -90616,7 +90616,7 @@
         },
         "responses": {
           "200": {
-            "description": "Request approved; the documents' current versions are pinned and the link is returned once",
+            "description": "Request approved; the documents' current versions are pinned. The link is returned once and emailed to the requester; linkEmail says whether it was sent, and an email that fails does not undo the approval",
             "content": {
               "application/json": {
                 "schema": {
@@ -90922,7 +90922,7 @@
         },
         "responses": {
           "200": {
-            "description": "A new link replaces the earlier one, which stops working; it is returned once and keeps the same end date",
+            "description": "A new link replaces the earlier one, which stops working; it is returned once, emailed to the requester as linkEmail says, and keeps the same end date",
             "content": {
               "application/json": {
                 "schema": {
@@ -107114,6 +107114,17 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "linkEmail": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LinkEmail",
+                "description": "Whether the link was also emailed to the requester; present with `accessUrl`."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "request": {
@@ -128597,6 +128608,17 @@
           "email": {
             "type": "string",
             "description": "Work email the link is sent to."
+          },
+          "language": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SubscriptionLanguage",
+                "description": "Language the visitor reads the page in; the email with their link is written in it, and in\nEnglish without one."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "name": {
             "type": "string",
@@ -166644,6 +166666,16 @@
           }
         },
         "additionalProperties": false
+      },
+      "LinkEmail": {
+        "type": "string",
+        "description": "What became of the email that carries a new access link to the requester.",
+        "enum": [
+          "sent",
+          "failed",
+          "not_set_up",
+          "paused"
+        ]
       },
       "LinkHipaaThreatRisk": {
         "type": "object",
@@ -214311,6 +214343,7 @@
       },
       "SubscriptionLanguage": {
         "type": "string",
+        "description": "A language the Trust Center's emails are written in.",
         "enum": [
           "en",
           "tr",
