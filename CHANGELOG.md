@@ -458,6 +458,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Cloud and Kubernetes, and EFS, ElastiCache, OpenSearch and Redshift from AWS, from what these connections already read.
   No connection needs a new permission. Each new system starts without an owner, so **No owner** grows after the first
   run ([What each connection lists](docs/connector-setup.md#cloud-systems-in-assets)). Migration `0658`.
+- Linking a vendor to the catalog: when someone linked it to another catalog vendor while your form was open, the form
+  says so instead of dropping your choice without a word.
+- An answer you just saved in a security questionnaire no longer turns back into the earlier one while the page
+  refreshes, and the control list loads its rows after you sign in again with a form open.
 
 ## 0.3.1 (2026-12-24)
 
