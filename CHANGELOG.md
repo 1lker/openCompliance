@@ -132,6 +132,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   somebody typed for them, and their account in the source of people as soon as that source no longer lists it and no
   legal hold is open. People erased before whose details are still in such copies are listed under **Person without an
   account**, so that a manager can finish the erasure. Migration `0642_erase_people_without_account` deletes nothing.
+- Vendors and Incidents, newest first, name the right rows from the third page on, also after a reload, and **Previous**
+  goes back one page there, no longer to the first.
 
 ## 0.3.0 (2026-12-24)
 

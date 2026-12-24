@@ -147,8 +147,16 @@
   overscroll-behavior: contain;
 }
 
-/* A section's pinned header lies on the dialog's own surface; the page's surface drew a darker band in dark mode. */
+/*
+ * A section's pinned header stands above what scrolls, so it needs no fill of its own: it shows the dialog's surface and
+ * the dialog's edge. The page's surface drew a darker band in dark mode, and so did the scroll arrow of its tab row,
+ * which has to stay opaque over the tabs it scrolls.
+ */
 .oc-settings-dialog-pane .oc-layout-header {
+  background-color: transparent;
+}
+
+.oc-settings-dialog-pane .oc-page-tabs .astryx-tab-scroll-button {
   background-color: var(--color-background-popover);
 }
 

@@ -26,9 +26,9 @@ export interface IncidentsRegisterRoute extends ListDisplay {
   states: IncidentState[];
   mode: IncidentsListMode;
   sort: IncidentSort;
-  /** Cursor of the newest order; every other order pages by `page` alone. */
+  /** Cursor of the Follow-ups list; the incident lists page by `page` alone. */
   before: string | null;
-  /** Page number (from 1) of every order but newest. */
+  /** Page number, from 1, of the incident lists. */
   page: number;
   peekId: string | null;
   openCreate: boolean;
@@ -105,8 +105,6 @@ export function parseIncidentsRegisterRoute(search: string): IncidentsRegisterRo
       followUpOwner: isValidId(owner) ? owner : null,
     };
   }
-  const sort = parseSort(params.get("sort"));
-  const beforeParam = sort === "newest" ? beforeRaw : null;
   return {
     search: params.get("q") ?? "",
     kinds: parseMultiEnum(params, "kind", INCIDENT_KINDS),
@@ -114,9 +112,9 @@ export function parseIncidentsRegisterRoute(search: string): IncidentsRegisterRo
     states: parseMultiEnum(params, "state", INCIDENT_STATES),
     mode: modeParam === "exercises" ? "exercises" : "incidents",
     ...display.read(params),
-    sort,
-    before: beforeParam,
-    page: sort === "newest" ? 1 : parsePage(params.get("page")),
+    sort: parseSort(params.get("sort")),
+    before: null,
+    page: parsePage(params.get("page")),
     peekId: parsePeekId(params.get("peek")),
     openCreate: params.get("new") === "incident",
     followUpStatus: "open",
@@ -141,12 +139,8 @@ export function buildIncidentsRegisterSearch(route: IncidentsRegisterRoute): str
   for (const state of route.states) params.append("state", state);
   if (route.mode === "exercises") params.set("mode", "exercises");
   display.write(params, route);
-  if (route.sort !== "newest") {
-    params.set("sort", route.sort);
-    if (route.page > 1) params.set("page", String(route.page));
-  } else if (route.before) {
-    params.set("before", route.before);
-  }
+  if (route.sort !== "newest") params.set("sort", route.sort);
+  if (route.page > 1) params.set("page", String(route.page));
   if (route.peekId) params.set("peek", `${PEEK_PREFIX}${route.peekId}`);
   if (route.openCreate) params.set("new", "incident");
   return `?${params}`;
