@@ -62,6 +62,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   encryption secret and the notice about a local address now also link the same guide on GitHub, as the others do.
 - The box that confirms you saved a value shown once (recovery codes, API tokens, invitation and Trust Center links,
   signing secrets) stands beside **Done** and stays in view, also on a phone.
+- The templates for importing change records and vulnerabilities open as columns in a spreadsheet set to a language
+  that writes 7,5, such as German or Turkish. Both imports now read the file as such a spreadsheet saves it: with
+  semicolons or tabs between the cells, dates as 24.12.2026 and scores as 7,5.
 
 ## 0.3.0 (2026-12-24)
 
