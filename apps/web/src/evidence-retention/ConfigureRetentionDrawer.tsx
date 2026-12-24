@@ -17,15 +17,16 @@ import { useUpdateRetentionRuleMutation } from "./queries";
 import { isRetentionScopeFailure, retentionErrorKey, RetentionScopeError } from "./transport";
 import {
   formatRetentionDays,
+  MAX_NOTICE_RETENTION_DAYS,
   MAX_RETENTION_DAYS,
   MIN_RETENTION_DAYS,
   RETENTION_REASON_MAX,
-  type RetentionRuleSummary,
+  type RetentionSubject,
 } from "./types";
 
 const WHOLE_NUMBER_RE = /^[0-9]+$/;
 
-function validateDays(raw: string): string | null {
+function validateDays(raw: string, limit: number): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return translate("retention.configure.daysRequired");
   if (!WHOLE_NUMBER_RE.test(trimmed)) return translate("retention.configure.wholeDays");
@@ -33,8 +34,8 @@ function validateDays(raw: string): string | null {
   if (!Number.isSafeInteger(parsed) || parsed < MIN_RETENTION_DAYS) {
     return translate("retention.configure.positiveDays");
   }
-  if (parsed > MAX_RETENTION_DAYS) {
-    return translate("retention.configure.limit", { limit: formatNumber(MAX_RETENTION_DAYS) });
+  if (parsed > limit) {
+    return translate("retention.configure.limit", { limit: formatNumber(limit) });
   }
   return null;
 }
@@ -47,7 +48,7 @@ export function ConfigureRetentionDrawer({
   onAccessChange,
 }: {
   open: boolean;
-  rule: RetentionRuleSummary | null;
+  rule: RetentionSubject | null;
   access: WorkspaceAccess;
   onClose: () => void;
   onAccessChange?: (error?: ApiError) => void;
@@ -85,7 +86,7 @@ export function ConfigureRetentionDrawer({
     ),
   );
 
-  const daysError = keepIndefinitely ? null : validateDays(daysText);
+  const daysError = keepIndefinitely ? null : validateDays(daysText, rule?.evidenceClass === "notices" ? MAX_NOTICE_RETENTION_DAYS : MAX_RETENTION_DAYS);
   const reasonError = codePointLength(reason.trim()) > RETENTION_REASON_MAX
     ? t("retention.error.limit", { limit: formatNumber(RETENTION_REASON_MAX) })
     : null;
@@ -106,12 +107,12 @@ export function ConfigureRetentionDrawer({
         reason: reason.trim() || null,
       },
       {
-        onSuccess: (response) => {
+        onSuccess: (saved) => {
           toast.done(
-            response.rule.retentionDays === null
+            saved.retentionDays === null
               ? t("retention.configure.cleared", { name: classLabel })
               : t("retention.configure.saved", {
-                name: classLabel, duration: formatRetentionDays(response.rule.retentionDays),
+                name: classLabel, duration: formatRetentionDays(saved.retentionDays),
               }),
           );
           onClose();
@@ -147,9 +148,11 @@ export function ConfigureRetentionDrawer({
       formRef={formRef}
     >
       <FormSection title={t("connections.schedule")} description={rule ? t(`retention.classesHint.${rule.evidenceClass}`) : undefined}>
-      <Text color="secondary">
-        {t("retention.configure.hint")}
-      </Text>
+      {rule?.evidenceClass !== "notices" ? (
+        <Text color="secondary">{t("retention.configure.hint")}</Text>
+      ) : !keepIndefinitely && (
+        <Text color="secondary">{t("retention.configure.noticesHint")}</Text>
+      )}
 
       <RadioList
         label={t("retention.configure.schedule")}

@@ -32,7 +32,7 @@ A changed law changes the deadlines only in a new version of the app. A deadline
 
 ## Record an exercise
 
-Use the **Exercises** tab for a tabletop, a technical restore or a failover. Add the exercise record: its type, the scenario and the result for each target, or the reason a result was not measured. An exercise closes only with its record and at least one follow-up item with an owner. Someone other than the owner approves it.
+Use the **Exercises** tab for a tabletop, a technical restore or a failover. Add the exercise record: its type, the scenario and the result for each target, or the reason a result was not measured. Name the business process it rehearsed, if any: its recovery targets are filled in, and the result shows on the process under **Governance**, **Business impact**. An exercise closes only with its record and at least one follow-up item with an owner. Someone other than the owner approves it.
 
 ## Assign an external finding
 

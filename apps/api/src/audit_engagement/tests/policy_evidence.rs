@@ -317,6 +317,121 @@ impl PolicyFixture {
         assert_eq!(status, StatusCode::CREATED, "{acked}");
     }
 
+    /// A policy in English and Turkish, in force and acknowledged in Turkish by `p1` but not by
+    /// `p2`: its ID and its file in a package. `one_text` is an assignment of `p1` to a policy with
+    /// one text.
+    async fn bilingual_policy(&self, cookie: &str, one_text: &str) -> (String, String) {
+        let actor = |request: &str, body: Value| {
+            let mut body = body;
+            body["workspaceId"] = json!(self.workspace);
+            body["memberId"] = json!("operator");
+            body["requestId"] = json!(request);
+            body
+        };
+        let turkish = |content: &str| {
+            json!({
+                "firstLanguage": "en", "language": "tr", "title": "Erişim politikası",
+                "content": content, "prevailingLanguage": "tr",
+            })
+        };
+        let first = json!({
+            "title": "Access policy", "content": "Check every request.",
+            "secondText": turkish("Her isteği kontrol edin."),
+        });
+        let mut other = first.clone();
+        other["secondText"] = turkish("Başka bir metin.");
+        let post = |path: String, body: Value| async move {
+            call(&self.app, &path, &self.operator, Some(body)).await
+        };
+        let (status, created) = post(POLICIES.to_owned(), actor("two", first.clone())).await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        // A retry is answered with the same draft; the same request with another second text is refused.
+        let retried = post(POLICIES.to_owned(), actor("two", first)).await;
+        assert_eq!(retried.0, StatusCode::OK, "{retried:?}");
+        let reused = post(POLICIES.to_owned(), actor("two", other)).await;
+        assert_eq!(reused.0, StatusCode::CONFLICT, "{reused:?}");
+
+        // Changing one text marks the other until the author says that both still match. The mark stays with its
+        // text when only that text's language is named anew, and when the texts were changed by two people at once.
+        let id = created["revision"]["policyId"].as_str().unwrap().to_owned();
+        let revisions = format!("{POLICIES}/{id}/revisions");
+        let (once, twice) = (
+            "Her isteği kontrol edin.",
+            "Her isteği iki kez kontrol edin.",
+        );
+        for (read_edits, (request, language, text, texts_match, outdated)) in [
+            ("two-edit", "tr", once, None, Some("tr")),
+            ("two-renamed", "de", once, None, Some("de")),
+            ("two-apart", "tr", twice, Some(false), Some("tr")),
+            ("two-match", "tr", twice, Some(true), None),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut second = turkish(text);
+            second["language"] = json!(language);
+            second["prevailingLanguage"] = json!(language);
+            let body = json!({
+                "title": "Access policy", "content": "Check every request twice.", "secondText": second,
+                "expectedRevision": 1, "inPlace": true, "expectedDraftEdits": read_edits, "textsMatch": texts_match,
+            });
+            let (status, edited) = post(revisions.clone(), actor(request, body)).await;
+            assert!(status.is_success(), "{edited}");
+            assert_eq!(
+                edited["revision"]["outdatedLanguage"].as_str(),
+                outdated,
+                "{edited}"
+            );
+            assert_eq!(edited["revision"]["secondText"]["language"], language);
+        }
+        for (step, body) in [
+            (
+                "review",
+                json!({"decision": "approved", "reason": "Both read.", "singleOperator": true, "expectedDraftEdits": 4}),
+            ),
+            ("publish", json!({})),
+        ] {
+            let decided = post(
+                format!("{revisions}/1/{step}"),
+                actor(&format!("two-{step}"), body),
+            )
+            .await;
+            assert_eq!(decided.0, StatusCode::CREATED, "{decided:?}");
+        }
+
+        // The language that was read is required for two texts, and refused where there is one text.
+        let round = self.issue_round(&id, "two-round", &["p1", "p2"]).await;
+        let two_texts = assignment_for(&round, "p1");
+        for (assignment, language, expected) in [
+            (one_text, Some("en"), StatusCode::BAD_REQUEST),
+            (two_texts.as_str(), None, StatusCode::BAD_REQUEST),
+            (two_texts.as_str(), Some("de"), StatusCode::BAD_REQUEST),
+            (two_texts.as_str(), Some("tr"), StatusCode::CREATED),
+            (two_texts.as_str(), Some("tr"), StatusCode::OK),
+            (two_texts.as_str(), Some("en"), StatusCode::CONFLICT),
+        ] {
+            let path = format!("{MINE}/{assignment}");
+            let (_, detail) = call(&self.app, &path, cookie, None).await;
+            let mut body = json!({
+                "workspaceId": self.workspace, "memberId": "p1", "requestId": "two-ack",
+                "revisionDigest": detail["policy"]["revisionDigest"],
+            });
+            if let Some(language) = language {
+                body["readLanguage"] = json!(language);
+            }
+            let result = call(
+                &self.app,
+                &format!("{path}/acknowledge"),
+                cookie,
+                Some(body),
+            )
+            .await;
+            assert_eq!(result.0, expected, "{language:?}: {result:?}");
+        }
+        let file = format!("policies/{id}/r1/policy.md");
+        (id, file)
+    }
+
     async fn create_and_release(&self, body: Value) -> Value {
         let (status, created) = call(&self.app, ENGAGEMENTS, &self.operator, Some(body)).await;
         assert_eq!(status, StatusCode::CREATED, "{created}");
@@ -1123,6 +1238,7 @@ async fn handoff_export_includes_policy_docs_and_roster_csv_json_and_verifies_of
         .await;
     let round = f.issue_round(&policy_id, "ho-round", &["p1", "p2"]).await;
     let p1_aid = assignment_for(&round, "p1");
+    let (bilingual_id, bilingual_file) = f.bilingual_policy(&p1_cookie, &p1_aid).await;
     f.acknowledge(&p1_cookie, "p1", &p1_aid, "ho-ack-p1").await;
 
     let eng = f
@@ -1137,8 +1253,14 @@ async fn handoff_export_includes_policy_docs_and_roster_csv_json_and_verifies_of
             "accessStartsOn": period_from,
             "accessEndsOn": "2999-12-31",
             "selections": [],
-            "policyVersionSelections": [{"policyId": policy_id, "revision": 1}],
-            "policyRosterSelections": [{"policyId": policy_id, "revision": 1, "asOfOn": today_str}],
+            "policyVersionSelections": [
+                {"policyId": policy_id, "revision": 1},
+                {"policyId": bilingual_id, "revision": 1},
+            ],
+            "policyRosterSelections": [
+                {"policyId": policy_id, "revision": 1, "asOfOn": today_str},
+                {"policyId": bilingual_id, "revision": 1, "asOfOn": today_str},
+            ],
         }))
         .await;
     let eng_id = eng["id"].as_str().unwrap().to_owned();
@@ -1209,7 +1331,15 @@ async fn handoff_export_includes_policy_docs_and_roster_csv_json_and_verifies_of
     // Every package says the audit opinion stays with the independent auditor.
     let notice = handoff_json["opinionNotice"].as_str().unwrap();
     assert!(notice.contains("belongs to the independent auditor or certification body"));
-    let hp = &handoff_json["policies"][0];
+    let of = |list: &str, id: &str| -> Value {
+        let found = handoff_json[list].as_array().unwrap().iter();
+        found
+            .clone()
+            .find(|item| item["policyId"] == id)
+            .unwrap()
+            .clone()
+    };
+    let hp = &of("policies", &policy_id);
     assert_eq!(hp["policyId"], policy_id);
     assert_eq!(hp["revision"], 1);
     assert_eq!(
@@ -1220,7 +1350,7 @@ async fn handoff_export_includes_policy_docs_and_roster_csv_json_and_verifies_of
     assert_eq!(hp["approval"]["decision"], "approved");
     let rev_digest = hp["revisionDigest"].as_str().unwrap();
 
-    let hr = &handoff_json["policyRosters"][0];
+    let hr = &of("policyRosters", &policy_id);
     assert_eq!(hr["policyId"], policy_id);
     assert_eq!(hr["revision"], 1);
     assert_eq!(hr["asOfOn"], today_str);
@@ -1248,6 +1378,25 @@ async fn handoff_export_includes_policy_docs_and_roster_csv_json_and_verifies_of
     assert!(roster_csv_artifact.contains(rev_digest));
     assert!(roster_csv_artifact.contains("Maya Acknowledged"));
     assert!(roster_csv_artifact.contains("Omar Pending"));
+    // An acknowledgement of a policy with one text says nothing about a language.
+    assert!(!roster_csv_artifact.contains("language"));
+    assert!(hr["rows"][0].get("acknowledgedLanguage").is_none(), "{hr}");
+
+    // A policy in two languages is packed whole, and each acknowledgement names the text that was read.
+    let two = of("policies", &bilingual_id);
+    assert_eq!(two["secondText"]["prevailingLanguage"], "tr", "{two}");
+    let two_md = String::from_utf8(read_entry(&bilingual_file)).unwrap();
+    assert!(two_md.contains("The Turkish text prevails."), "{two_md}");
+    assert!(two_md.find("Her isteği").unwrap() < two_md.find("every request twice").unwrap());
+    let two_roster = of("policyRosters", &bilingual_id);
+    let two_csv = String::from_utf8(read_entry(two_roster["csvFile"].as_str().unwrap())).unwrap();
+    assert!(two_csv.contains("acknowledged_language"), "{two_csv}");
+    let two_rows: Value =
+        serde_json::from_slice(&read_entry(two_roster["jsonFile"].as_str().unwrap())).unwrap();
+    for row in two_rows["rows"].as_array().unwrap() {
+        let expected = (row["memberId"] == "p1").then_some("tr");
+        assert_eq!(row["acknowledgedLanguage"].as_str(), expected, "{row}");
+    }
 
     // 4. Tamper detection: flipping 1 byte in policy.md, roster.csv, or roster.json fails offline
     // verification and names the exact tampered file.

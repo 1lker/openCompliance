@@ -266,9 +266,11 @@ export function PublicTrustCenterFrame({
 }
 
 /** A reading column followed by a single field and its submit action. */
-export function PublicDocument({ title, facts, children, consent, error, field, action, onSubmit }: {
+export function PublicDocument({ title, facts, textControl, children, consent, error, field, action, onSubmit }: {
   title: ReactNode;
   facts: ReactNode;
+  /** Changes what the reading column shows, such as its language: above the column, in line with the title. */
+  textControl?: ReactNode;
   consent: string;
   error?: ReactNode;
   children: ReactNode;
@@ -279,6 +281,7 @@ export function PublicDocument({ title, facts, children, consent, error, field, 
   return (
     <article className="oc-public-document">
       {(title || facts) && <VStack gap={2}>{title}{facts}</VStack>}
+      {textControl}
       <section className="oc-document-reading">{children}</section>
       {error}
       <form className="oc-document-form" onSubmit={(event) => { event.preventDefault(); onSubmit(event.currentTarget); }}>

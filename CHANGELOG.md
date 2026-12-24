@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,
+  on the record and in the lists. Anyone on the team can still be chosen as owner. New vulnerabilities from Snyk,
+  Tenable and Qualys go to a member who can open them, and that member is told.
 - An incident counts the reports NIS2 and DORA ask for, next to the 72 hours for personal data breaches. A person says
   whether each law applies and when the team became aware; the incident then shows every deadline with its article, and
   the next report is in the owner's My work ([Incidents](docs/response.md#count-the-reports-nis2-and-dora-ask-for)).
@@ -23,6 +26,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Invitation, sign-in link, password reset and company registration emails come in the reader's language, in all nine
   languages of the app: the one they chose in Settings, or else the workspace's default. A company that registers
   gets its emails, and its new workspace, in the language it read the registration page in. Migration `0635`.
+- A policy can hold its text in two languages, approved together, with one of them named as the text that prevails.
+  People read and acknowledge it in their own language, and the acknowledgement, the roster and the audit package say
+  which text was read. When only one text changes, the approver sees that the other may be out of date. A policy with
+  one text, its fingerprint and its earlier acknowledgements do not change. Upgrade applies
+  migration `0651_policy_second_language`.
 - All 32 starter policy templates are also in Turkish. The template drawer has a **Policy language** field that opens on
   the language you read the app in when the templates have it.
 - Eight English templates have a new version with legal corrections: the three KVKK templates and those for incident
@@ -99,6 +107,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   on the test's page, and no longer offers a second exception. Under Evidence > Exceptions a pending exception
   opens the check where it is decided. When the test passes again, its approved exception moves to Closed with the
   time of the passing run. "Choose verified retest" shows only when there is a verified retest to link.
+- A company chooses its own periods under **Periods** on **Settings > Workspace**: how long a failed check, a review
+  finding or a nonconformity may stay open by severity, how early the end of a published document is announced, and the
+  longest auditor access and API token life. Nothing changes until someone changes one, and dates already set stay.
+- Notices are no longer deleted by themselves. Inbox items were deleted after 180 days and updates mailed in summaries
+  after 90. To keep doing so, choose a period for **Notices** on **Settings > Evidence retention**. Migration `0648`.
+  Erasing a person's details now takes their name out of notices about their departure and first weeks too. Someone
+  erased earlier whose name is still in one can be erased again from a privacy request.
 - More forms in the registers, Settings and the connectors' setup name the field they still need. Two of them
   answered an empty form as if it had saved: adding a Trust Center domain said that the domain was removed, and
   connecting Azure DevOps closed the form.
@@ -235,6 +250,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   say when backup is not in use there, instead of pointing at a missing setting or permission.
 - A corrective action can be opened from a scheduled GitHub check.
 - The page of a check says why its connection is broken and links to the connector.
+- **Change for API clients.** The largest number of Slack owners and admins you accept is now a setting of its test, like
+  every other limit, and not a field of the Slack connection. A limit you already set carries over (migration `0650`).
+  `maxOwnersAndAdmins` is gone from the Slack connection and its schedule request; a request that sends it answers `400`.
+  Set `max_owners_and_admins` of `slack.owner-admin-count` in the test's settings instead.
 - Changing one item of a shared list keeps what a colleague added or removed meanwhile: the people and linked records of
   task sync, the sites that may embed the app, the areas in the menu, the repositories a connector reads, and a test's
   list settings. API clients can send what they read (`expectedUpdatedAt`, `expectedOrigins`, `expectedHidden`,
@@ -269,6 +288,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - SOC 2 documents: a save goes through when a colleague changed another section or detail meanwhile, and both are kept.
   When both changed the same one, the form shows the newer text and keeps yours. The approval dialog loads the newer
   revision behind it.
+- **Governance** has a **Business impact** tab for a business impact analysis: the processes your business depends on,
+  what happens when one stops, the downtime you can tolerate, the recovery time (RTO) and recovery point (RPO), and the
+  assets, vendors and risks behind each. An exercise can name the process it rehearsed. That fills in its targets, and
+  the process shows what the exercise measured. Reviews show in My work, and a process can be shared with an auditor.
+  Upgrade applies migration `0649_business_impact_analysis`.
 - A document's panel names its current file once, on its version row. On phones the filters of a Prowler scan fold
   behind one button, and a vendor assessment opens with how much is answered.
 - The activity log and its export name the processing activity or governance record an event is about, and so do the
@@ -327,6 +351,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Message templates and the AI drafting settings: when a colleague changed them while your form was open, both changes are
   kept, and the form names what you both changed. A deleted template can be saved again as a new one. A typed API key is
   never sent to an address that a colleague changed meanwhile.
+- Vendor agreements, services, subprocessors and stakeholders: when a colleague changed the same section while your form
+  was open, a change to another entry no longer stops you, and the form names what you both changed in yours. An entry
+  they removed stays in your form and can be saved again as a new one.
+- The answer to an audit request and **Mark vulnerability fixed** search all evidence documents and load older ones.
+  Until now they offered only the newest 30.
+- An AI assistant is shown about 35 everyday tools instead of all of them, so clients that limit the number of tools can
+  connect. It finds and runs the others itself, with the same permissions and Activity records
+  ([AI assistants](docs/api.md#ai-assistants-mcp-server)). If a saved assistant setup names a tool that is no longer
+  listed, add `?tools=all` to the server address.
 - PCI DSS shows the automated tests that support it: 143 tests for 37 of its 279 requirements, instead of none. They cover
   network access, encrypted connections, anti-malware, code review, patches, access rights, multi-factor authentication,
   audit logs and internal scans. The links rest on the summaries this project wrote, not on the standard's own text, so

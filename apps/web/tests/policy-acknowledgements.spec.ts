@@ -142,7 +142,9 @@ test("identifies staff before any legacy route reads and acknowledges only verif
 });
 
 test("acknowledge all records every outstanding assignment with its listed digest and clears the list", { tag: "@narrow" }, async ({ page }) => {
-  const second: Assignment = { ...assignment, id: "38", policyId: "48", title: "Clean desk policy", revisionDigest: `sha256:${"a".repeat(64)}` };
+  const second: Assignment = { ...assignment, id: "38", policyId: "48", title: "Temiz masa politikası", revisionDigest: `sha256:${"a".repeat(64)}`,
+    // In Turkish and English: the reader's app is in English, so that is the text that is acknowledged.
+    languages: { first: "tr", second: "en", prevailing: "tr", secondTitle: "Clean desk policy" } };
   // Lists come newest first.
   const done = [{ ...second, acknowledgedAt: "2026-12-03T02:10:12Z", state: "acknowledged" }, acknowledged] satisfies Assignment[];
   const writes: components["schemas"]["AcknowledgeAllPolicies"][] = [];
@@ -159,16 +161,16 @@ test("acknowledge all records every outstanding assignment with its listed diges
   await page.getByRole("button", { name: "Acknowledge all", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Acknowledge all?", exact: true });
   await expect(dialog.getByText(assignment.title, { exact: true })).toBeVisible();
-  await expect(dialog.getByText(second.title, { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Clean desk policy", { exact: true })).toBeVisible();
   expect(writes).toEqual([]);
   await dialog.getByRole("button", { name: "Acknowledge 2 policies", exact: true }).click();
 
   await expect(notifications(page).getByText("Acknowledged 2 policies", { exact: true })).toBeVisible();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole("button", { name: second.title, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Clean desk policy", exact: true })).toBeVisible();
   expect(writes).toEqual([{
     workspaceId: participant.workspaceId, memberId: participant.memberId, requestId: writes[0]?.requestId,
-    assignments: [{ id: second.id, revisionDigest: second.revisionDigest }, { id: assignment.id, revisionDigest: digest }],
+    assignments: [{ id: second.id, revisionDigest: second.revisionDigest, readLanguage: "en" }, { id: assignment.id, revisionDigest: digest }],
   }]);
 });
 

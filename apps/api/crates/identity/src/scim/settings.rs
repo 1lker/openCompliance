@@ -125,7 +125,7 @@ async fn catalog(
          LEFT JOIN scim_groups g ON (g.workspace_id,g.id)=(e.workspace_id,e.group_id)
          WHERE e.workspace_id=$1 ORDER BY e.id DESC LIMIT 20"))
         .bind(w).fetch_all(&mut *db).await?;
-    let expiry = admin::expiry_choice(db, settings).await?.choice;
+    let expiry = admin::expiry_choice(db, w, settings).await?.choice;
     Ok(ScimSettings {
         givable_presets: access.givable_presets(),
         access,

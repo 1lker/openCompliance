@@ -24,6 +24,11 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
+            "/retention/notices",
+            route_guard::put(Members(PRIVACY), evidence_retention::notices::change)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/retention/preview",
             route_guard::get(Members(READ_RETENTION), evidence_retention::preview),
         )

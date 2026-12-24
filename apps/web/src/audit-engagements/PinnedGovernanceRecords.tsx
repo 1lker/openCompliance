@@ -1,5 +1,5 @@
 import { workspaceHref } from "../routes/paths";
-import type { Revision } from "../governance/api";
+import { tabParams, type Revision } from "../governance/api";
 import { inlineCount, translate } from "../i18n/auditEngagements";
 import { useTranslation } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
@@ -343,7 +343,7 @@ export function RegisterPins({ records, engagementId }: { records: readonly Revi
       {(shown) => (
         <DividerRows aria-label={t("registerRecords")}>
           {shown.map(record => <Link key={record.id} href={workspaceHref("governance", {
-            record: record.id, engagement: engagementId, ...(record.kind === "ai_system" ? { tab: "ai-systems" } : {}),
+            record: record.id, engagement: engagementId, ...tabParams(record.kind),
           })}>{t("pinnedRevision", { title: record.title, number: inlineCount(record.revision) })}</Link>)}
         </DividerRows>
       )}
