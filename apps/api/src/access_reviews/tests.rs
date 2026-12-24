@@ -2683,6 +2683,17 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
             .execute(&mut *db)
             .await
             .unwrap();
+        if matches!(provider, Provider::Anthropic | Provider::Doppler) {
+            // What the connector records when only the read beside the members was refused.
+            use open_compliance_connectors::connector_contract::{CoverageReason, health};
+            let change = health::HealthChange {
+                state: health::HealthState::Degraded,
+                reason: Some(CoverageReason::MissingPermission),
+            };
+            health::record_change(&mut db, &fixture.workspace, provider, change)
+                .await
+                .unwrap();
+        }
         let reader = Reader::open(
             &mut db,
             &fixture.workspace,

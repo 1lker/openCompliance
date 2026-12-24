@@ -14,7 +14,7 @@ In **Program → Access reviews**, choose **Start review**. Name the review and 
   | --- | --- | --- |
   | Sentry | Organization role | Unknown for a member who signs in through single sign-on without Sentry's own |
   | Notion | Not reported | Not reported |
-  | Zendesk | `admin` or `agent`. Customers are never listed | Zendesk's own |
+  | Zendesk | `admin` or `agent`. Customers are never listed | Zendesk's own, which can be off for someone who signs in through single sign-on |
   | Anthropic | Organization role | Not reported |
   | Doppler | Workplace role | Unknown for a member who signs in with SAML, Google or GitHub without Doppler's own |
 

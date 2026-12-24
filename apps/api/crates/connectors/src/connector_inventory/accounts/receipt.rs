@@ -1,6 +1,6 @@
 //! Read the last collection for the current target. Never search backwards for
 //! a successful run and never interpret check outcomes or HR matches as access.
-use super::{Provider, ReviewIdentity};
+use super::{Health, Provider, ReviewIdentity};
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -56,6 +56,18 @@ fn projection(provider: Provider) -> Option<Projection> {
 
 pub fn supported(provider: Provider) -> bool {
     projection(provider).is_some()
+}
+
+/// Whether the connection's health keeps the latest list out of a review. A degraded connection
+/// does, except where a run says itself that the members were read and only another read failed.
+pub(super) fn blocked(provider: Provider, health: Health) -> bool {
+    match health {
+        Health::Failing => true,
+        Health::Degraded => {
+            projection(provider).is_none_or(|projection| projection.complete == WHOLE_RUN)
+        }
+        _ => false,
+    }
 }
 
 #[derive(sqlx::FromRow)]
