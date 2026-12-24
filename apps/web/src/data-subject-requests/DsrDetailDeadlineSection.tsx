@@ -74,6 +74,23 @@ function PauseEntry({ pause }: { pause: DsrClockPause }) {
   );
 }
 
+/** The deadline as it stood when the request was closed, when it is not the one the request ends with. */
+function hasOtherDeadlineAtClose(request: DataSubjectRequestDetail): boolean {
+  return isDsrClosed(request)
+    && Boolean(request.effectiveDueOnAtClose)
+    && request.effectiveDueOnAtClose !== request.effectiveDueOn;
+}
+
+/** Whether the section says more than the day the request came in, which the panel at the top of the page already gives. */
+export function hasDeadlineRecord(request: DataSubjectRequestDetail): boolean {
+  return request.answeredLate
+    || request.extensionApplied
+    || request.clockPaused
+    || request.pauses.length > 0
+    || request.initialDueOn !== request.effectiveDueOn
+    || hasOtherDeadlineAtClose(request);
+}
+
 export type DsrDetailDeadlineSectionProps = {
   request: DataSubjectRequestDetail;
 };
@@ -81,7 +98,7 @@ export type DsrDetailDeadlineSectionProps = {
 /**
  * Deadline & statutory clock section on the DSR record page (unframed, aligned on the content line).
  * Shows receipt date, initial due date, calendar rule summary, Art. 12(3) extension record,
- * identity-verification pause log, and permanent late mark.
+ * identity-verification pause log, and permanent late mark. The page shows it only when `hasDeadlineRecord`.
  */
 export function DsrDetailDeadlineSection({ request }: DsrDetailDeadlineSectionProps) {
   const { t } = useTranslation("privacy");
@@ -97,9 +114,7 @@ export function DsrDetailDeadlineSection({ request }: DsrDetailDeadlineSectionPr
 
   const showInitialDue = request.initialDueOn !== request.effectiveDueOn;
   const showPauses = request.clockPaused || request.pauses.length > 0;
-  const showDeadlineAtClose = closed
-    && Boolean(request.effectiveDueOnAtClose)
-    && request.effectiveDueOnAtClose !== request.effectiveDueOn;
+  const showDeadlineAtClose = hasOtherDeadlineAtClose(request);
 
   return (
     <Region title={t("dsr.deadlineAndClock")} headingId={DSR_SECTION_IDS.deadline} isFocusTarget meta={meta}>

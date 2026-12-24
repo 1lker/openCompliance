@@ -815,6 +815,7 @@
     "couldNotMarkTheNotificationAs": "Impossible de marquer la notification comme lue. Réessayez.",
     "hideChecks": "Masquer les vérifications",
     "showChecks": "Afficher les vérifications",
+    "showAllChecks": "Tout afficher ({{value}})",
     "markAllAsRead": "Tout marquer comme lu",
     "inboxMarkedAsRead": "Boîte de réception marquée comme lue",
     "couldNotMarkTheInboxAs": "Impossible de marquer la boîte de réception comme lue. Réessayez.",

@@ -51,8 +51,9 @@ export function TestSelectionSettings({ access }: { access: WorkspaceAccess }) {
     isRetrying: query.isFetching,
     retry: () => void query.refetch(),
   });
-  const [isFoldOpen, setIsFoldOpen] = useState(false);
-  // A saved choice moves its connector into or out of the fold; its menu keeps the focus there.
+  // The connector whose menu links here most likely follows the workspace, so its row must be in view.
+  const [isFoldOpen, setIsFoldOpen] = useState(isLinked);
+  // A saved choice moves its connector into or out of the fold; its menu keeps the focus there, unless the reader has moved on.
   const movedProvider = useRef<ConnectorProvider | null>(null);
   const save = useMutation({
     mutationFn: (change: { provider?: ConnectorProvider; mode: TestSelectionMode | null }) => change.provider
@@ -92,7 +93,7 @@ export function TestSelectionSettings({ access }: { access: WorkspaceAccess }) {
             ref={(control) => {
               if (!control || movedProvider.current !== provider) return;
               movedProvider.current = null;
-              control.focus();
+              if (!document.activeElement || document.activeElement === document.body) control.focus();
             }}
             label={providerDisplay[provider].label}
             isLabelHidden

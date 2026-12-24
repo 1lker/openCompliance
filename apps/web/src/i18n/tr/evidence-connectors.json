@@ -2247,7 +2247,8 @@
       "theTestsThatNeedRecordInsufficientEvidenceUntil": "Role {{v0}} izinleri verilene kadar bu izinleri gerektiren testlerin sonucu yetersiz kanıt olarak kaydedilir.",
       "tryAgainWorkspaceSettingsNamesTheReason": "Tekrar deneyin. Nedeni çalışma alanı ayarlarında görebilirsiniz.",
       "usersAllowedToHoldAdministratorPermissionSets": "Yönetici izin kümelerine sahip olmasına izin verilen kullanıcılar.",
-      "verifiedRegions": "Doğrulanan bölgeler"
+      "verifiedRegions": "Doğrulanan bölgeler",
+      "policyText": "Politika metni"
     },
     "azure": {
       "aReadOnlyIdentityReadsEachConfiguredSubscription": "Yapılandırılan her abonelik salt okunur bir kimlikle okunur. Open Compliance Azure belirteci saklamaz.",
@@ -3649,7 +3650,9 @@
       "throughAGroup": "Grup üzerinden",
       "throughAGroup2": "grup üzerinden",
       "until": "Bitiş",
-      "until2": "· Bitiş"
+      "until2": "· Bitiş",
+      "permissionsAndLicences": "İzinler ve lisanslar",
+      "otherPermissionsAndLicences": "Diğer izinler ve lisanslar"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "Bir liste farkı henüz karara bağlanmadı.",
