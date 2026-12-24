@@ -6,7 +6,7 @@
 //! [`saved_settings::WORKSPACE_PROVIDERS`] only. The server reads those each time it uses them, so
 //! a change there reloads nothing and never touches another workspace's connector.
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use axum::{
     Extension, Json,
@@ -30,6 +30,10 @@ use crate::{
     jumpcloud_connector, mongodb_atlas_connector, render_connector,
     test_catalog_routes::{GitlabConfig, JumpcloudConfig, PlatformConfigs},
 };
+
+/// Longest the check of a new secret with its provider may take before the save is refused; the
+/// form's own wait is a little longer.
+const VERIFICATION_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Whose settings these routes read and change: the installation's, or in `multi` mode those of
 /// the administrator's own workspace.
@@ -83,6 +87,8 @@ pub struct SettingField {
     optional: bool,
     /// One of the form's alternatives: one of them is needed, so none is optional by itself.
     alternative: bool,
+    /// Changing it sends the saved secrets to another address, so they are entered again with it.
+    moves_secrets: bool,
     source: SettingSource,
     /// The current value of a non-secret setting.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -205,6 +211,7 @@ async fn view(
             secret: current.field.secret,
             optional: current.field.optional,
             alternative: current.field.alternative,
+            moves_secrets: saved_settings::moves_secrets(current.field.key),
             source: match current.source {
                 Source::Environment => SettingSource::Environment,
                 Source::App => SettingSource::App,
@@ -426,6 +433,7 @@ async fn end_granted_access(
 }
 
 mod live_credentials;
+mod proposed;
 
 /// Whether a workspace can connect with its own settings once the changes are saved over them.
 type ValidSetup = fn(&[saved_settings::Current], &[(String, Change)]) -> bool;
@@ -542,8 +550,8 @@ async fn prepare_replacement(
     params(("provider" = String, Path, description = "A connector the app can connect, such as datadog")),
     request_body = SaveRequest,
     responses(
-        (status = 200, description = "Saved. The server reloads its connectors, unless it hosts several workspaces. Replacing an active token preserves the schedule. Initial setup makes a first read due unless scheduling is off.", body = Settings),
-        (status = 400, description = "A value is empty, too long or not one line, the server address changed without its secret, or the request is malformed", body = ApiError),
+        (status = 200, description = "Saved. The server reloads its connectors, unless it hosts several workspaces. An edit of a connected connector keeps its schedule. Either makes a read due at once unless scheduling is off.", body = Settings),
+        (status = 400, description = "A value is empty, too long or not one line, the server would refuse the settings, the server address changed without its secret, or the request is malformed", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Administrator access or request origin was refused", body = ApiError),
         (status = 404, description = "No such connector, a setting outside its form, or unavailable in public demo mode", body = ApiError),
@@ -583,10 +591,17 @@ pub async fn save(
     if !changes.iter().all(|(key, _)| keys.insert(key.as_str())) {
         return Err(errors::invalid());
     }
-    if connection.provider == Provider::Confluence && !crate::confluence::valid_changes(&changes) {
+    // An edit is checked whole, with the reason, once the fields it leaves alone are known.
+    if !payload.replace
+        && connection.provider == Provider::Confluence
+        && !crate::confluence::valid_changes(&changes)
+    {
         return Err(errors::invalid());
     }
-    if connection.provider == Provider::Posthog && !crate::posthog::valid_changes(&changes) {
+    if !payload.replace
+        && connection.provider == Provider::Posthog
+        && !crate::posthog::valid_changes(&changes)
+    {
         return Err(errors::invalid());
     }
     if connection.provider == Provider::Okta {
@@ -635,16 +650,22 @@ pub async fn save(
         )
         .await?
     };
-    let live = live_credentials::verify(
-        &state.pool,
-        scope,
-        &member.workspace_id,
-        connection,
-        &changes,
-        &platforms,
+    // A provider that never answers would hold the form open for as long as a whole run may take.
+    let live = tokio::time::timeout(
+        VERIFICATION_TIMEOUT,
+        live_credentials::verify(
+            &state.pool,
+            scope,
+            &member.workspace_id,
+            connection,
+            &mut changes,
+            &platforms,
+            &state.access,
+        ),
     )
-    .await?;
-    if payload.replace && (!sets_a_value || (replacement.is_none() && live.is_none())) {
+    .await
+    .map_err(|_| errors::conflict(ErrorCode::SecretReferenceUnverified))??;
+    if payload.replace && replacement.is_none() && live.is_none() {
         return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
     }
 
@@ -683,7 +704,7 @@ pub async fn save(
             }
         }
     }
-    if saved_settings::takes_any_host(connection) {
+    if saved_settings::has_address(connection) {
         // Two saves take turns, so neither misses the other's address or secret.
         sqlx::query("SELECT pg_advisory_xact_lock(hashtext('connector_settings:' || $1))")
             .bind(connection.provider.as_str())
@@ -719,6 +740,9 @@ pub async fn save(
         .await
         .map_err(errors::database_unavailable)?;
     let removed = saved_settings::forgets_all_saved(&saved, &changes);
+    if payload.replace && removed {
+        return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
+    }
     if removing {
         remove_sealed(
             &mut tx,
@@ -767,18 +791,19 @@ pub async fn save(
     )
     .await
     .map_err(errors::database_input)?;
-    let removed = saved_settings::record_removal(
+    let left = removed || live.as_ref().is_some_and(|fence| fence.unknown_account);
+    let taken_away = saved_settings::record_removal(
         &mut tx,
         scope,
         connection,
         &member.workspace_id,
         &member.member_id,
         &before,
-        removed,
+        left,
     )
     .await
     .map_err(errors::database_unavailable)?;
-    if removed && connection.provider == Provider::Aws {
+    if taken_away && connection.provider == Provider::Aws {
         aws_connector::accounts::stop_reading_all(&mut tx, &member.workspace_id, &member.member_id)
             .await
             .map_err(errors::database_unavailable)?;
@@ -790,10 +815,10 @@ pub async fn save(
     }
     // A connected connector reads again with its new credentials or account at once: until then its
     // page still shows the refusal the change was made to end.
-    let replaced = live.is_some();
+    let edited = !initial && !removed;
     // The connector reads as soon as it is connected and the server has loaded it again with these
     // settings, where it loads them.
-    if sets_a_value && (initial || replaced) {
+    if (sets_a_value && initial) || edited {
         schedule::read_after_save(
             &mut tx,
             connection.provider,

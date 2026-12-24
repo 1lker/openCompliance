@@ -17565,7 +17565,7 @@
         },
         "responses": {
           "200": {
-            "description": "The account is connected; the next run, due now, reads it with the others",
+            "description": "The account is connected or changed; the next run, due now, reads it with the others",
             "content": {
               "application/json": {
                 "schema": {
@@ -17605,7 +17605,7 @@
             }
           },
           "404": {
-            "description": "No AWS account is connected to this workspace",
+            "description": "No AWS account is connected to this workspace, or not the one to change",
             "content": {
               "application/json": {
                 "schema": {
@@ -34243,7 +34243,7 @@
         },
         "responses": {
           "200": {
-            "description": "Saved. The server reloads its connectors, unless it hosts several workspaces. Replacing an active token preserves the schedule. Initial setup makes a first read due unless scheduling is off.",
+            "description": "Saved. The server reloads its connectors, unless it hosts several workspaces. An edit of a connected connector keeps its schedule. Either makes a read due at once unless scheduling is off.",
             "content": {
               "application/json": {
                 "schema": {
@@ -34253,7 +34253,7 @@
             }
           },
           "400": {
-            "description": "A value is empty, too long or not one line, the server address changed without its secret, or the request is malformed",
+            "description": "A value is empty, too long or not one line, the server would refuse the settings, the server address changed without its secret, or the request is malformed",
             "content": {
               "application/json": {
                 "schema": {
@@ -118081,6 +118081,7 @@
           "accountId",
           "name",
           "roleName",
+          "roleArn",
           "regions",
           "addedAt",
           "latestRun"
@@ -118122,6 +118123,13 @@
             },
             "description": "The selected Regions; empty means every Region enabled for the account."
           },
+          "roleArn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The role an administrator gave an added account; null for the connection's own account."
+          },
           "roleName": {
             "type": [
               "string",
@@ -118160,10 +118168,16 @@
           "workspaceId",
           "memberId",
           "name",
-          "roleArn",
-          "externalId"
+          "roleArn"
         ],
         "properties": {
+          "accountId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ID of a connected account to change; left out, the account is added. An account that is\nchanged keeps its external ID when none is given, and its results."
+          },
           "externalId": {
             "type": "string",
             "description": "The external ID the role's trust policy requires. It is stored and never returned."
@@ -128012,6 +128026,7 @@
           "secret",
           "optional",
           "alternative",
+          "movesSecrets",
           "source"
         ],
         "properties": {
@@ -128029,6 +128044,10 @@
           },
           "label": {
             "type": "string"
+          },
+          "movesSecrets": {
+            "type": "boolean",
+            "description": "Changing it sends the saved secrets to another address, so they are entered again with it."
           },
           "optional": {
             "type": "boolean"
@@ -146029,6 +146048,7 @@
           "connector_scope_set_by_repository_selection",
           "connector_secret_required",
           "connector_setting_set_by_environment",
+          "connector_settings_refused",
           "connector_unavailable",
           "control_already_linked",
           "control_excluded",

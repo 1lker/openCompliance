@@ -19,6 +19,8 @@ export type ConnectorSettingField = {
   optional: boolean;
   /** One of the form's alternatives: one of them is needed, so none is optional by itself. */
   alternative: boolean;
+  /** Changing it sends the saved secrets to another address, so they are entered again with it. */
+  movesSecrets?: boolean;
   source: ConnectorSettingSource;
   value?: string;
 };
@@ -124,6 +126,7 @@ function isField(value: unknown): value is ConnectorSettingField {
     && typeof value.secret === "boolean"
     && typeof value.optional === "boolean"
     && typeof value.alternative === "boolean"
+    && (value.movesSecrets === undefined || typeof value.movesSecrets === "boolean")
     && typeof value.source === "string" && SOURCES.has(value.source)
     && (value.value === undefined || (typeof value.value === "string" && !value.secret));
 }

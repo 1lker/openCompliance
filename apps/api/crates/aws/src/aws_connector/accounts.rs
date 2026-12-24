@@ -50,7 +50,7 @@ pub(crate) struct Added {
     pub(crate) account_id: String,
     pub(crate) name: String,
     role_arn: String,
-    external_id: String,
+    pub(crate) external_id: String,
     regions: Option<Vec<String>>,
     pub(crate) added_at: DateTime<Utc>,
 }
