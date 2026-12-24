@@ -158798,7 +158798,7 @@
           "noLongerShown": {
             "type": "integer",
             "format": "int32",
-            "description": "How many people an earlier run read no longer come back while nobody who left was read. A\nconfirmation that nobody has left does not count while this is above zero.",
+            "description": "How many people an earlier run read no longer come back. While this is above zero and nobody\nwho left was read, a confirmation that nobody has left does not count.",
             "minimum": 0
           },
           "notStarted": {

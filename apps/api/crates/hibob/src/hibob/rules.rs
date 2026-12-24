@@ -115,7 +115,7 @@ pub(crate) const COLLECTOR_VERSION: &str = "hibob-collector@1";
 pub const NO_ONE_LEFT: Parameter = Parameter {
     key: "no_one_left",
     label: "Nobody has left yet",
-    description: "Whether you confirm that nobody in HiBob has left the company yet. HiBob hides people who left from a new service user, so until one is read or this is confirmed, the check cannot tell a company without leavers from missing access. The confirmation stops counting when someone an earlier run read no longer comes back.",
+    description: "Whether you confirm that nobody in HiBob has left the company yet. HiBob hides people who left from a new service user, so until one is read or this is confirmed, the check cannot tell a company without leavers from missing access. Confirm it only after removing the condition Lifecycle status equals Employed in HiBob, which hides people on leave too. The confirmation does not count while someone an earlier run read no longer comes back.",
     kind: Kind::Label,
     default: None,
     valid_name: test_settings::valid_bool_label,
@@ -290,44 +290,18 @@ pub struct Inputs {
     pub people: Vec<Person>,
     #[schema(required = true)]
     pub people_error: Option<SourceError>,
-    /// The IDs of people an earlier run read who no longer come back, while nobody who left was
-    /// read ([`no_longer_shown`]).
+    /// The IDs of people an earlier run read who no longer come back ([`no_longer_shown`]). They
+    /// decide the result only while nobody who left is read: a leaver who is shown proves that the
+    /// condition that hides leavers is gone, and what is then still missing is a deleted record.
     pub no_longer_shown: Vec<String>,
 }
 
-/// What the latest run that read everyone says about who should still come back.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Earlier {
-    /// The IDs of the people it read.
-    pub people: Vec<String>,
-    /// The people it reported as no longer shown ([`Inputs::no_longer_shown`]).
-    pub no_longer_shown: Vec<String>,
-    /// Whether an operator saved the check's setting after that run ended, so knowing its report.
-    pub setting_saved_since: bool,
-}
-
-/// The people HiBob stopped showing without showing anyone who left. With its default condition
-/// (**Lifecycle status equals Employed**) HiBob drops a person who leaves without an error, so
-/// each of them may have left. The list carries over from run to run until the person is back,
-/// someone who left is read, or an operator who saw it reported confirms again that nobody left.
-pub(crate) fn no_longer_shown(
-    earlier: Earlier,
-    people: &[Person],
-    parameters: &RosterParameters,
-) -> Vec<String> {
-    if people
-        .iter()
-        .any(|person| person.lifecycle() == Lifecycle::Terminated)
-    {
-        return Vec::new();
-    }
-    let confirmed_again = parameters.no_one_left && earlier.setting_saved_since;
+/// The IDs in `expected` that `people` lacks. HiBob drops a person its permission group hides
+/// without an error, so each of them may have left. An ID leaves the list only when that person is
+/// read again.
+pub(crate) fn no_longer_shown(expected: Vec<String>, people: &[Person]) -> Vec<String> {
     let shown: BTreeSet<&str> = people.iter().map(|person| person.id.as_str()).collect();
-    let reported = earlier
-        .no_longer_shown
-        .into_iter()
-        .filter(|_| !confirmed_again);
-    let expected: BTreeSet<String> = earlier.people.into_iter().chain(reported).collect();
+    let expected: BTreeSet<String> = expected.into_iter().collect();
     expected
         .into_iter()
         .filter(|id| !shown.contains(id.as_str()))
@@ -434,8 +408,8 @@ pub struct RosterAssessment {
     /// Whether every person was read and none of them had left, and no confirmation that this is
     /// right counts. No people roster was published then.
     pub leavers_unconfirmed: bool,
-    /// How many people an earlier run read no longer come back while nobody who left was read. A
-    /// confirmation that nobody has left does not count while this is above zero.
+    /// How many people an earlier run read no longer come back. While this is above zero and nobody
+    /// who left was read, a confirmation that nobody has left does not count.
     pub no_longer_shown: u32,
     /// Active people and people whose status is unknown.
     pub in_scope: u32,
@@ -579,7 +553,7 @@ fn hidden_fields_reason(fields: &[Field]) -> String {
 const NOBODY_REASON: &str = "HiBob showed the service user no people. Add it to a permission group, and choose under Access data for whose data it may see. No people roster was published.";
 
 /// The reason a run gives when it read nobody who left.
-const NO_LEAVERS_REASON: &str = "HiBob showed no one who left. It hides people who left from a new service user: in the service user's permission group, open Access data for and remove the condition Lifecycle status equals Employed. If nobody has left yet, confirm it in this test's settings. No people roster was published.";
+const NO_LEAVERS_REASON: &str = "HiBob showed no one who left. It hides people who left from a new service user: in the service user's permission group, open Access data for and remove the condition Lifecycle status equals Employed, which hides people on leave too. If nobody has left yet, confirm it in this test's settings after that. No people roster was published.";
 
 /// The reason a run gives when people an earlier run read no longer come back.
 fn no_longer_shown_reason(count: usize) -> String {
@@ -589,7 +563,7 @@ fn no_longer_shown_reason(count: usize) -> String {
         format!("{count} people")
     };
     format!(
-        "HiBob no longer shows {people} an earlier run read, and showed no one who left, so they may have left. In the service user's permission group, open Access data for and remove the condition Lifecycle status equals Employed. If nobody has left, for example because a record was deleted, set Nobody has left yet to false and then to true again in this test's settings. No people roster was published."
+        "HiBob no longer shows {people} an earlier run read, and showed no one who left, so they may have left. In the service user's permission group, open Access data for and remove the condition Lifecycle status equals Employed, which hides people on leave too. If a record was deleted in HiBob, the result stays like this until HiBob shows someone who left. No people roster was published."
     )
 }
 
@@ -833,7 +807,7 @@ struct RosterJudged {
     undecided: u32,
     /// People who left.
     left: u32,
-    /// People an earlier run read who no longer come back while nobody who left was read.
+    /// People an earlier run read who no longer come back.
     no_longer_shown: u32,
 }
 

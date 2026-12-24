@@ -234,12 +234,12 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
 }
 
 /// Reads HiBob for one run without holding a transaction: loads the token through the
-/// active credential source, reads every person, compares them with the `earlier` run, and
-/// evaluates `hibob.roster-complete@1`.
+/// active credential source, reads every person, compares them with the people `expected`
+/// from earlier runs, and evaluates `hibob.roster-complete@1`.
 pub async fn observe(
     config: &Config,
     settings: &Settings,
-    earlier: rules::Earlier,
+    expected: Vec<String>,
     deadline: tokio::time::Instant,
 ) -> Collected {
     let started_at = Utc::now();
@@ -281,8 +281,7 @@ pub async fn observe(
 
     // Only a run that read everyone can tell who is gone.
     if inputs.people_error.is_none() && !inputs.people.is_empty() {
-        inputs.no_longer_shown =
-            rules::no_longer_shown(earlier, &inputs.people, &inputs.parameters);
+        inputs.no_longer_shown = rules::no_longer_shown(expected, &inputs.people);
     }
     inputs.observed_at = Utc::now().max(started_at);
     let health = run_health(&inputs, failure);
