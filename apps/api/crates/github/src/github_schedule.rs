@@ -635,10 +635,15 @@ async fn collect_repository(
         };
         (from, progress)
     };
-    if !open_emergencies.is_empty() {
-        let Some(missed) = collector.rejudge(&open_emergencies).await? else {
+    // Reading on after GitHub asked to wait would only prolong the wait.
+    if !open_emergencies.is_empty() && progress.resume == Resume::Interval {
+        let Some((missed, resume)) = collector
+            .rejudge(&open_emergencies, settings.backoff_min)
+            .await?
+        else {
             return Ok(None);
         };
+        progress.resume = later(progress.resume, resume);
         // A change that could not be read again still waits, so the run is not complete.
         if let Some(reason) = missed
             && progress.complete
@@ -693,36 +698,62 @@ pub struct ScheduledWindows<'a> {
 
 impl ScheduledWindows<'_> {
     /// Reads the repository's open emergency changes again and records their results. Returns why
-    /// one could not be read, or `None` when the claim was lost.
+    /// one could not be read and when to resume, or `None` when the claim was lost.
     async fn rejudge(
         &mut self,
         numbers: &[NonZeroU64],
-    ) -> Result<Option<Option<&'static str>>, sqlx::Error> {
+        backoff: Duration,
+    ) -> Result<Option<(Option<&'static str>, Resume)>, sqlx::Error> {
+        let mut tx = self.state.pool.begin().await?;
+        // Collecting the windows may have used up the lease.
+        if !schedules::renew_lease(&mut tx, self.job).await? {
+            return Ok(None);
+        }
+        tx.commit().await?;
+        self.connection.take_rate_limit_wait();
         let mut captures = Vec::with_capacity(numbers.len());
+        let mut tried = Vec::with_capacity(numbers.len());
+        let mut unread = None;
         let read = tokio::time::timeout(CAPTURE_TIMEOUT, async {
             let source = self
                 .connection
                 .prepare_selected(self.scope.repository_id)
                 .await?;
             for number in numbers {
-                let capture = self
+                tried.push(*number);
+                match self
                     .connection
                     .transport()
                     .capture_from(&source, *number)
-                    .await?;
-                captures.push((*number, source.full_name().to_owned(), capture));
+                    .await
+                {
+                    Ok(capture) => {
+                        captures.push((*number, source.full_name().to_owned(), capture));
+                    }
+                    // What is wrong with one pull request says nothing about the others.
+                    Err(CaptureError::PullRequestNotFound) => {
+                        unread = Some(SourceError::InvalidResponse);
+                    }
+                    Err(CaptureError::Source(
+                        error @ (SourceError::InvalidResponse
+                        | SourceError::ResponseTooLarge
+                        | SourceError::PageLimit),
+                    )) => unread = Some(error),
+                    Err(error) => return Err(error),
+                }
             }
             Ok::<_, CaptureError>(())
         })
         .await;
         let mut missed = match read {
-            Ok(Ok(())) => None,
+            Ok(Ok(())) => unread.map(|error| github_routes::source_status(error).1),
             Ok(Err(CaptureError::PullRequestNotFound)) => {
                 Some(github_routes::source_status(SourceError::InvalidResponse).1)
             }
             Ok(Err(CaptureError::Source(error))) => Some(github_routes::source_status(error).1),
             Err(_) => Some("source_timeout"),
         };
+        let rate_limited = github_routes::source_status(SourceError::RateLimited).1;
 
         let mut tx = self.state.pool.begin().await?;
         if !policy_current(&mut tx, self.generation).await?
@@ -738,8 +769,15 @@ impl ScheduledWindows<'_> {
         )
         .await?
         {
-            return Ok(Some(Some(NOT_SELECTED)));
+            return Ok(Some((Some(NOT_SELECTED), Resume::Interval)));
         }
+        github_emergency::tried(
+            &mut tx,
+            &self.job.workspace,
+            self.scope.repository_id,
+            &tried,
+        )
+        .await?;
         let batch_key = self.job.alert_batch_key();
         let mut recorded = Vec::with_capacity(captures.len());
         for (number, full_name, capture) in captures {
@@ -765,7 +803,7 @@ impl ScheduledWindows<'_> {
             .await;
             let Ok(stored) = stored else {
                 tx.rollback().await?;
-                return Ok(Some(Some("evidence_unavailable")));
+                return Ok(Some((Some("evidence_unavailable"), Resume::Interval)));
             };
             recorded.push((stored.check_id, stored.outcome));
         }
@@ -774,7 +812,12 @@ impl ScheduledWindows<'_> {
             self.check_ids.push(check_id);
             self.results.push(outcome);
         }
-        Ok(Some(missed))
+        let resume = if missed == Some(rate_limited) {
+            Resume::After(self.connection.take_rate_limit_wait().unwrap_or(backoff))
+        } else {
+            Resume::Interval
+        };
+        Ok(Some((missed, resume)))
     }
 }
 

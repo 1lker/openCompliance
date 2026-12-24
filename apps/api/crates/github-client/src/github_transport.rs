@@ -147,6 +147,7 @@ impl AppCredentials {
     }
 }
 
+#[derive(Clone)]
 pub struct Capture {
     pub repository_id: Option<NonZeroU64>,
     pub snapshot: ApprovalSnapshot,

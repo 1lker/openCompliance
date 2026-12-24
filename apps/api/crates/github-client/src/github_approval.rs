@@ -48,6 +48,15 @@ pub struct EmergencyReview {
     /// Whether the approval deadline had passed when the capture was judged.
     pub past_deadline: bool,
     pub approval: Option<RetrospectiveApproval>,
+    /// How many times the pull request came back to what this capture holds after a capture that
+    /// held something else, so the latest capture is always a record of its own.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub returned: u32,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde passes a reference
+fn is_zero(value: &u32) -> bool {
+    *value == 0
 }
 
 /// An approval given after an emergency merge, stamped with the server's time.

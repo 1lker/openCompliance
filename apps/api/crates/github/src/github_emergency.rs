@@ -17,7 +17,8 @@ use crate::{
         EMERGENCY_LABEL, EMERGENCY_PARAMETERS, RETROSPECTIVE_APPROVAL_DAYS,
     },
     github_approval::{
-        ApprovalSnapshot, EmergencyReview, EmergencyState, RetrospectiveApproval, emergency_state,
+        ApprovalSnapshot, EmergencyReview, EmergencyState, Outcome, RetrospectiveApproval,
+        emergency_state,
     },
     github_transport::GitHubAccount,
     people::{PersonRef, person_sql},
@@ -130,7 +131,9 @@ fn stored_number(value: &str) -> Result<NonZeroU64, sqlx::Error> {
 }
 
 /// Keeps a judged pull request on the list later jobs read again, or takes it off once settled. An
-/// incomplete read, or a label setting that was cleared, settles nothing.
+/// undecided result, such as an incomplete read or a label setting that was cleared, settles
+/// nothing.
+#[allow(clippy::too_many_arguments)] // one row's columns and what decides whether it stays
 pub(crate) async fn track(
     connection: &mut PgConnection,
     workspace: &str,
@@ -139,6 +142,7 @@ pub(crate) async fn track(
     check_id: &str,
     merged_at: Option<DateTime<Utc>>,
     state: Option<EmergencyState>,
+    outcome: Outcome,
 ) -> Result<(), sqlx::Error> {
     let open = merged_at.filter(|_| state.is_some_and(EmergencyState::is_open));
     if let Some(merged_at) = open {
@@ -157,7 +161,7 @@ pub(crate) async fn track(
         .bind(merged_at)
         .execute(connection)
         .await?;
-    } else if state.is_some_and(|state| state != EmergencyState::LabelUnset) {
+    } else if outcome != Outcome::InsufficientEvidence {
         sqlx::query(
             "DELETE FROM github_open_emergency_changes
              WHERE workspace_id = $1 AND repository_id = $2::text::numeric
@@ -169,6 +173,28 @@ pub(crate) async fn track(
         .execute(connection)
         .await?;
     }
+    Ok(())
+}
+
+/// Puts the changes a job tried to read at the end of the list, also those it could not read or
+/// that settled nothing, so none of them keeps the others from being read.
+pub(crate) async fn tried(
+    connection: &mut PgConnection,
+    workspace: &str,
+    repository_id: NonZeroU64,
+    numbers: &[NonZeroU64],
+) -> Result<(), sqlx::Error> {
+    let numbers: Vec<String> = numbers.iter().map(ToString::to_string).collect();
+    sqlx::query(
+        "UPDATE github_open_emergency_changes SET judged_at = statement_timestamp()
+         WHERE workspace_id = $1 AND repository_id = $2::text::numeric
+           AND pull_request = ANY($3::text[]::numeric[])",
+    )
+    .bind(workspace)
+    .bind(repository_id.to_string())
+    .bind(numbers)
+    .execute(connection)
+    .await?;
     Ok(())
 }
 
@@ -282,6 +308,11 @@ pub(crate) async fn read(
                 item.pull_request::text, item.check_id, item.merged_at
          FROM github_open_emergency_changes item
          WHERE item.workspace_id = $1
+           -- A repository that is no longer selected is not read, and cannot be approved for.
+           AND EXISTS (SELECT 1 FROM github_repositories repository
+                       WHERE (repository.workspace_id, repository.repository_id)
+                             = (item.workspace_id, item.repository_id)
+                         AND repository.decision = 'selected')
          ORDER BY item.merged_at, item.repository_id, item.pull_request"
     )))
     .bind(workspace)

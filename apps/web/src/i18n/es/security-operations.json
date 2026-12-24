@@ -457,6 +457,7 @@
       "github-accounts-linked-to-current-people@1": "Las cuentas que siguen activas tras una baja pueden dar acceso a código privado a terceros.",
       "github-default-code-security-configuration@1": "Si no se aplican los ajustes del equipo, el repositorio puede quedar sin controles importantes.",
       "github-security-issues-resolved-within-time@1": "Un problema de seguridad comunicado puede poner en riesgo a los usuarios si no se resuelve a tiempo.",
+      "github-change-approval@1": "Una revisión final permite detectar cambios de riesgo añadidos tras una aprobación anterior.",
       "github-change-approval@2": "Una revisión final permite detectar cambios de riesgo añadidos tras una aprobación anterior."
     },
     "passesWhen": "Se supera cuando",

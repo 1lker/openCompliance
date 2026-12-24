@@ -136,6 +136,16 @@ pub fn result(
     CheckResult::new(collection, evaluated(outcome), observations, String::new())
 }
 
+/// The target of a pull request's results.
+pub fn target_id(
+    repository_id: Option<NonZeroU64>,
+    repository: &str,
+    number: NonZeroU64,
+) -> String {
+    let repo_key = repository_id.map_or_else(|| repository.to_owned(), |id| id.to_string());
+    format!("{repo_key}{PULL_REQUEST_MARK}{number}")
+}
+
 pub fn collection(
     repository_id: Option<NonZeroU64>,
     repository: &str,
@@ -144,14 +154,13 @@ pub fn collection(
     recorded_at: DateTime<Utc>,
     rule_version: &'static str,
 ) -> Collection {
-    let repo_key = repository_id.map_or_else(|| repository.to_owned(), |id| id.to_string());
     Collection {
         rule: RuleIdentity {
             version: rule_version,
             ..RULE
         },
         target: Target {
-            id: format!("{repo_key}{PULL_REQUEST_MARK}{number}"),
+            id: target_id(repository_id, repository, number),
             name: repository.to_owned(),
         },
         run: CollectionRun {

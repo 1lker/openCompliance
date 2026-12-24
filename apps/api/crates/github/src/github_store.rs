@@ -278,7 +278,7 @@ pub(crate) async fn store_judged(
 ) -> Result<StoredCapture, StoreError> {
     let rule = EmergencyRule::load(transaction, workspace).await?;
     judge_emergency(transaction, &rule, workspace, number, &mut capture).await?;
-    let prepared = prepare_capture(workspace, repository, number, capture, None)?;
+    let prepared = prepare_latest(transaction, workspace, repository, number, capture).await?;
     store_prepared(
         transaction,
         evidence_store,
@@ -418,6 +418,52 @@ pub(crate) fn prepare_capture(
         title,
         description,
     })
+}
+
+/// [`prepare_capture`] for a pull request that may have been captured before. A label or a setting
+/// can go back to what it was: the content then equals an older record, which would leave the one
+/// in between as the latest, so the capture counts as a return and gets a record of its own.
+pub(crate) async fn prepare_latest(
+    connection: &mut PgConnection,
+    workspace: &str,
+    repository: &Repository<'_>,
+    number: NonZeroU64,
+    mut capture: Capture,
+) -> Result<PreparedCapture, StoreError> {
+    let name = format!("{}/{}", repository.owner, repository.name).to_ascii_lowercase();
+    let latest: Option<String> = sqlx::query_scalar(
+        "SELECT record.check_id FROM connector_check_records record
+         JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+         WHERE record.workspace_id = $1 AND record.provider = 'github' AND record.rule_id = $2
+           AND record.target_id = $3
+         ORDER BY checks.checked_at DESC, record.check_id DESC LIMIT 1",
+    )
+    .bind(workspace)
+    .bind(connector_contract::github::RULE.id)
+    .bind(connector_contract::github::target_id(
+        capture.repository_id,
+        &name,
+        number,
+    ))
+    .fetch_optional(&mut *connection)
+    .await?;
+    loop {
+        let prepared = prepare_capture(workspace, repository, number, capture.clone(), None)?;
+        if latest.as_deref().is_none_or(|id| id == prepared.check_id) {
+            return Ok(prepared);
+        }
+        let recorded: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM checks WHERE workspace_id = $1 AND id = $2)",
+        )
+        .bind(workspace)
+        .bind(&prepared.check_id)
+        .fetch_one(&mut *connection)
+        .await?;
+        match &mut capture.snapshot.emergency {
+            Some(emergency) if recorded => emergency.returned += 1,
+            _ => return Ok(prepared),
+        }
+    }
 }
 
 pub(crate) async fn store_prepared(
@@ -619,6 +665,7 @@ pub(crate) async fn store_prepared(
             &check_id,
             merged_at,
             emergency,
+            outcome,
         )
         .await?;
     }
@@ -702,6 +749,10 @@ fn canonicalize(snapshot: &mut ApprovalSnapshot) {
             )
         });
         dismissals.dedup();
+    }
+    if let Some(labels) = &mut snapshot.labels {
+        labels.sort();
+        labels.dedup();
     }
 }
 

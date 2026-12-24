@@ -604,5 +604,37 @@ async fn a_worker_whose_claim_moved_on_records_nothing_and_run_again_collects_th
     assert_eq!(test.captures().await, 10);
     assert!(test.checkpoint().await > Some(due));
     assert!(!run_once(&test.state, &settings()).await.unwrap());
+
+    // A job reads the waiting emergency changes again. One GitHub no longer has stays on the list
+    // and does not keep the next from being settled.
+    sqlx::query(
+        "INSERT INTO github_open_emergency_changes
+             (workspace_id, repository_id, pull_request, check_id, merged_at, judged_at)
+         SELECT $1, $2::text::numeric, number, 'waiting', $3, $3 + number * interval '-1 second'
+         FROM unnest(ARRAY[3, 99]) AS number",
+    )
+    .bind(&test.workspace)
+    .bind(REPOSITORY_ID.to_string())
+    .bind(start)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+    let mut tx = test.pool.begin().await.unwrap();
+    schedules::configure(&mut tx, &test.workspace, None, 24, true)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    test.place(start, now()).await;
+    assert!(run_once(&test.state, &settings()).await.unwrap());
+    assert!(!test.history().await.runs[0].complete);
+    let waiting: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT pull_request::text, judged_at > merged_at FROM github_open_emergency_changes
+         WHERE workspace_id = $1",
+    )
+    .bind(&test.workspace)
+    .fetch_all(&test.pool)
+    .await
+    .unwrap();
+    assert_eq!(waiting, [("99".to_owned(), true)]);
     test.server.abort();
 }

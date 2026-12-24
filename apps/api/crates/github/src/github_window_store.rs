@@ -309,8 +309,10 @@ pub(crate) async fn record_with_batch_key(
             .or(capture.dismissal_failure);
         github_store::judge_emergency(&mut write, &emergency, workspace, number, &mut capture)
             .await?;
-        let prepared = github_store::prepare_capture(workspace, repository, number, capture, None)
-            .map_err(|_| WindowStoreError::Storage)?;
+        let prepared =
+            github_store::prepare_latest(&mut write, workspace, repository, number, capture)
+                .await
+                .map_err(|_| WindowStoreError::Storage)?;
         prepared_captures.push((orig_idx, prepared));
     }
 
@@ -410,6 +412,7 @@ mod tests {
 
     use crate::{
         access::{Member, Role},
+        connector_contract,
         github_approval::{ApprovalSnapshot, CommitSha, Outcome, Review, ReviewState},
         github_emergency,
         github_transport::{Capture, GitHubAccount},
@@ -563,6 +566,35 @@ mod tests {
             commit_sha: refused.snapshot.head_sha.clone(),
         }]);
         assert_eq!(judged(tx, 1, refused).await, Outcome::Failed);
+
+        // Content that comes back is a new record, so the pass in between is not the latest.
+        for (labels, expected) in [
+            (marked, Outcome::Passed),
+            (None, Outcome::InsufficientEvidence),
+            (marked, Outcome::Passed),
+            (None, Outcome::InsufficientEvidence),
+            (None, Outcome::InsufficientEvidence),
+            (marked, Outcome::Passed),
+        ] {
+            assert_eq!(judged(tx, 1, merged(1, labels)).await, expected);
+            let latest: String = sqlx::query_scalar(
+                "SELECT checks.status::text FROM connector_check_records record
+                 JOIN checks ON (checks.workspace_id, checks.id)
+                                = (record.workspace_id, record.check_id)
+                 WHERE record.workspace_id = $1 AND record.target_id = $2
+                 ORDER BY checks.checked_at DESC, record.check_id DESC LIMIT 1",
+            )
+            .bind(workspace)
+            .bind(connector_contract::github::target_id(
+                Some(id(REPOSITORY)),
+                "",
+                id(1),
+            ))
+            .fetch_one(&mut **tx)
+            .await
+            .unwrap();
+            assert_eq!(latest == "passed", expected == Outcome::Passed, "{latest}");
+        }
         let open = github_emergency::open_changes(tx, workspace, id(REPOSITORY))
             .await
             .unwrap();

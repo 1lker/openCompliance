@@ -165,7 +165,9 @@ export function RecordApprovalDrawer({ access, target, selected, onRecorded, onC
   });
   const busy = recording.isPending;
 
-  const repositoryId = repositoryTarget(selected, chosen);
+  // The change's own repository, also once it is no longer selected: the server refuses it then,
+  // and the approval never lands on another repository.
+  const repositoryId = chosen || repositoryTarget(selected, chosen);
   const pullRequest = /^[0-9]+$/.test(number.trim()) ? Number(number.trim()) : 0;
   const isNumberValid = pullRequest > 0 && pullRequest <= maxPullRequestNumber;
   const login = approver.trim().replace(/^@/, "");

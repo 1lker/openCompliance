@@ -27,7 +27,7 @@ pub(crate) struct PullRequest {
 
 #[derive(Deserialize)]
 struct PullLabel {
-    name: String,
+    name: Option<String>,
 }
 
 impl PullRequest {
@@ -260,7 +260,8 @@ pub(crate) fn normalize(
         dismissals: Some(dismissals),
         labels: pull_request
             .labels
-            .map(|labels| labels.into_iter().map(|label| label.name).collect()),
+            // A label without a name could be the emergency label, so none of them count as read.
+            .and_then(|labels| labels.into_iter().map(|label| label.name).collect()),
         emergency: None,
     }
 }

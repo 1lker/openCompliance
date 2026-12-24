@@ -163,13 +163,13 @@ A change merged without an independent approval fails the change approval test. 
 | **Retrospective approval window** (`retrospective_approval_days`) | How many days after the merge the approval may take |
 
 - With neither set, a change without an independent approval fails, as before.
-- With only one set, or when GitHub's answer leaves the labels out, an unapproved change is recorded as insufficient evidence, and the result names what is missing.
+- With only the window set, or when GitHub's answer leaves the labels out, an unapproved change is recorded as insufficient evidence, and the result names what is missing. With only the label set, that holds for a labeled change; one without the label fails.
 - With both set, a labeled change records insufficient evidence until someone other than its author approves it. It passes once that approval is recorded in time, and fails when the deadline goes by. A change without the label fails.
 - A change merged while a reviewer still asked for changes fails, whatever is recorded afterwards.
 
 **Emergency changes** on the GitHub connection page lists the changes that wait, each with its deadline, and the approvals recorded. To record one, choose **Record approval** on its row, or **Record retrospective approval** in the page's menu, and give the approver's GitHub username and the reason. The server reads the account and the pull request from GitHub, sets the time of the approval and judges the pull request again at once. It refuses the author of the pull request, an account without access to the repository, and a pull request with no emergency change waiting. Accounts are compared by their permanent GitHub ID, not by username. The approval is part of the stored evidence and appears in the activity log.
 
-Every scheduled job reads the changes that still wait again, up to 25 for each repository, those read longest ago first. Setting the label or the window later does not judge older results again: collect the pull request with **Record pull request**. The App needs no new permission: labels come with **Pull requests**, and the account's access to the repository with **Metadata**. [GitHub collaborator permission](https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user)
+Every scheduled job reads the changes that still wait again, up to 25 for each repository, those read longest ago first. A change of a repository that is no longer selected is not read and not listed. Setting the label or the window later does not judge older results again: collect the pull request with **Record pull request**. The App needs no new permission: labels come with **Pull requests**, and the account's access to the repository with **Metadata**. [GitHub collaborator permission](https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user)
 
 ## Schedule the change approval check
 
