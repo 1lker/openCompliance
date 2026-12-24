@@ -124,7 +124,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   controls, and an audit whose period has ended keeps its 100 requirements and its figure, as do earlier days in Trends.
   Upgrade applies migration `0641_iso_27001_sub_clauses`.
 - Vendors and Incidents, newest first, name the right rows from the third page on, also after a reload, and **Previous**
-  goes back one page there and in the processing activities, no longer to the first.
+  goes back one page there, no longer to the first.
 
 ## 0.3.0 (2026-12-24)
 

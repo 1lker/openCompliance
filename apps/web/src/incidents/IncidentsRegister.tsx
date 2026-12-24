@@ -289,7 +289,6 @@ function IncidentsList({
         route.states,
         nextMode,
         route.sort,
-        null,
         1,
       ]);
       markSaved(saved.id, expectedScopeKey);
