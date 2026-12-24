@@ -46209,6 +46209,7 @@ export interface components {
             workspaceId: string;
         };
         SelectedCheck: components["schemas"]["Receipt"] & {
+            basis?: components["schemas"]["CheckBasis"] | null;
             checkId: string;
             coveredBy?: components["schemas"]["CoveringException"] | null;
             exception?: components["schemas"]["CheckException"] | null;
