@@ -6,6 +6,10 @@
     "formerMember": "Ex membro",
     "inProgress": "In corso"
   },
+  "field": {
+    "changeToSave": "Apportare una modifica per salvare.",
+    "fillIn": "Compilare il campo «{{name}}»."
+  },
   "change": {
     "notConfirmed": "Operazione non confermata. Riprovare."
   },

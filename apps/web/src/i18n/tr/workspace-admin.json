@@ -2633,6 +2633,7 @@
     "form": {
       "digestMissing": "Yedeğin SHA-256 özetini girin.",
       "digestInvalid": "64 karakterlik onaltılık SHA-256 özetini girin (sha256: ön eki isteğe bağlıdır).",
+      "checkMissing": "Bu doğrulamanın sonucunu seçin.",
       "durationMissing": "Geçen süreyi tam saniye olarak girin.",
       "durationInvalid": "Saniye değerini tam sayı olarak girin.",
       "notesLimit": "En fazla {{limit}} karakter girin.",

@@ -170,7 +170,8 @@
     "actions": "Acties voor {{question}}",
     "up": "Omhoog",
     "down": "Omlaag",
-    "empty": "Nog geen vragen. Beantwoord veelgestelde vragen van kopers zodat ze het antwoord vinden voordat ze contact opnemen."
+    "empty": "Nog geen vragen",
+    "emptyHint": "Beantwoord veelgestelde vragen van kopers zodat ze het antwoord vinden voordat ze contact opnemen."
   },
   "framework": {
     "unset": "Niet vermeld",
@@ -429,7 +430,7 @@
     "removeHint": "‘{{question}}’ verdwijnt van de openbare pagina.",
     "removeAction": "Vraag verwijderen",
     "withdraw": "{{title}} terugtrekken?",
-    "withdrawHint": "Anonieme bezoekers verliezen direct toegang tot dit document. Het bewijsdocument blijft onder Bewijs staan.",
+    "withdrawHint": "Alle bezoekers verliezen direct toegang tot dit document. Het bewijsdocument blijft onder Bewijs staan.",
     "proofQuestion": "Wat moeten bezoekers in plaats daarvan lezen?",
     "proofHint": "{{names}}: ‘Voldoet’ steunt op dit document.",
     "proof_in_progress": "In uitvoering",
@@ -606,7 +607,8 @@
     "missingDescription": "Voer een beschrijving in.",
     "editItem": "{{title}} bewerken",
     "actions": "Acties voor {{title}}",
-    "empty": "Nog geen toezeggingen. Leg in een paar korte kaarten uit hoe je gegevens beschermt, zodat bezoekers dat lezen voordat ze een document openen.",
+    "empty": "Nog geen toezeggingen",
+    "emptyHint": "Leg in een paar korte kaarten uit hoe je gegevens beschermt, zodat bezoekers dat lezen voordat ze een document openen.",
     "remove": "Deze toezegging verwijderen?",
     "removeHint": "‘{{title}}’ verdwijnt van de openbare pagina.",
     "removeAction": "Toezegging verwijderen",

@@ -115,8 +115,8 @@ export function SectionDrawer({ section, base, index, access, vendor, busy, erro
       cancelLabel={mode ? t("back") : t("cancel")}
       submitLabel={unavailable ? undefined : mode ? t(uploading ? "uploadAndUse" : "useThisVersion")
         : current ? t("records.save") : title}
-      isSubmitDisabled={mode ? picker.isSubmitDisabled : Boolean(current) && !dirty}
-      disabledReason={mode ? picker.disabledReason : undefined}
+      isSubmitDisabled={mode ? picker.isSubmitDisabled : false}
+      disabledReason={mode ? picker.disabledReason : current && !dirty ? t("changeRequired") : undefined}
       onMissing={mode ? picker.showMissing : showMissing}
       error={mode ? picker.uploadError ?? undefined : error}
       onSubmit={unavailable ? undefined : mode ? () => void choose() : () => onSave(row, request.current)}>

@@ -6,6 +6,10 @@
     "formerMember": "Voormalig lid",
     "inProgress": "In uitvoering"
   },
+  "field": {
+    "changeToSave": "Wijzig iets om op te slaan.",
+    "fillIn": "Vul “{{name}}” in."
+  },
   "change": {
     "notConfirmed": "Niet bevestigd. Probeer het opnieuw."
   },

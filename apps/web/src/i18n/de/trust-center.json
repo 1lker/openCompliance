@@ -170,7 +170,8 @@
     "actions": "Aktionen für {{question}}",
     "up": "Nach oben",
     "down": "Nach unten",
-    "empty": "Noch keine Fragen. Beantworten Sie häufige Kundenfragen, damit Interessenten die Antworten finden, bevor sie Ihnen schreiben."
+    "empty": "Noch keine Fragen",
+    "emptyHint": "Beantworten Sie häufige Kundenfragen, damit Interessenten die Antworten finden, bevor sie Ihnen schreiben."
   },
   "framework": {
     "unset": "Keine Angabe",
@@ -429,7 +430,7 @@
     "removeHint": "„{{question}}“ wird von der öffentlichen Seite entfernt.",
     "removeAction": "Frage entfernen",
     "withdraw": "{{title}} zurückziehen?",
-    "withdrawHint": "Anonyme Besucher verlieren sofort den Zugriff auf dieses Dokument. Das Nachweisdokument bleibt unter „Nachweise“ erhalten.",
+    "withdrawHint": "Alle Besucher verlieren sofort den Zugriff auf dieses Dokument. Das Nachweisdokument bleibt unter „Nachweise“ erhalten.",
     "proofQuestion": "Was sollen Besucher stattdessen lesen?",
     "proofHint": "{{names}}: „Konform“ stützt sich auf dieses Dokument.",
     "proof_in_progress": "In Bearbeitung",
@@ -606,7 +607,8 @@
     "missingDescription": "Geben Sie eine Beschreibung ein.",
     "editItem": "{{title}} bearbeiten",
     "actions": "Aktionen für {{title}}",
-    "empty": "Noch keine Zusagen. Beschreiben Sie in wenigen kurzen Karten, wie Sie Daten schützen, damit Besucher dies lesen, bevor sie ein Dokument öffnen.",
+    "empty": "Noch keine Zusagen",
+    "emptyHint": "Beschreiben Sie in wenigen kurzen Karten, wie Sie Daten schützen, damit Besucher dies lesen, bevor sie ein Dokument öffnen.",
     "remove": "Diese Zusage entfernen?",
     "removeHint": "„{{title}}“ wird von der öffentlichen Seite entfernt.",
     "removeAction": "Zusage entfernen",

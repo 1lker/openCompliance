@@ -98,6 +98,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   on the test's page, and no longer offers a second exception. Under Evidence > Exceptions a pending exception
   opens the check where it is decided. When the test passes again, its approved exception moves to Closed with the
   time of the passing run. "Choose verified retest" shows only when there is a verified retest to link.
+- In Task sync, the Asana, Slack commands and Tickets tabs open their own page; they opened Home.
+- More forms in the registers, Settings and the connectors' setup name the field they still need. Two of them
+  answered an empty form as if it had saved: adding a Trust Center domain said that the domain was removed, and
+  connecting Azure DevOps closed the form.
+- These results are no longer chosen in advance: the four checks of a restore drill, the grade of a new audit finding and the
+  ratings of a DPIA risk start empty, and saving names the one still to choose.
+- A vendor that was approved without a recorded review says so, instead of "has not been reviewed yet" above "Approved".
 - Home no longer hides waiting work, such as a broken connection or an approval, behind more than 30 failed checks: each
   tab shows, with its full count. `GET /api/my-work` also returns `waitingKinds` and `waitingMore`.
 
