@@ -57,7 +57,6 @@
     "baseUrl": "OpenAI-compatibele basis-URL",
     "baseUrlHelp": "Elk endpoint dat de chat-completions-API aanbiedt. Een openbaar adres vereist HTTPS.",
     "modelHelp": "Schrijf het zoals je provider het vermeldt.",
-    "keyKept": "Er is een sleutel opgeslagen. Laat dit leeg om hem te behouden.",
     "exampleUrl": "https://model.example/v1",
     "modelNeeded": "Vul de modelnaam in.",
     "addressNeeded": "Vul de basis-URL in.",
@@ -1006,7 +1005,7 @@
     "zendeskRequired": "Maak verbinding met Zendesk via OAuth of een bestaand API-token van een beheerder om de tweefactorauthenticatie van teamleden te controleren.",
     "zendeskAccess": "De connector leest beheerders en agents met users:read of een bestaand API-token van een beheerder.",
     "zendeskUnreadable": "Het Zendesk-credentialbestand kon niet worden gelezen",
-    "zendeskRetry": "Controleer het OAuth-clientgeheim en de scope users:read of het bestaande API-token van een beheerder. Kies Credentials wijzigen om het actieve geheim te vervangen.",
+    "zendeskRetry": "Controleer het OAuth-clientgeheim en de scope users:read of het bestaande API-token van een beheerder. Kies Verbinding bewerken om het actieve geheim te vervangen.",
     "notSet": "Niet ingesteld",
     "none": "Geen",
     "testSettings": "Testinstellingen",
@@ -3098,7 +3097,8 @@
       "member": "Lid hoort momenteel bij de werkruimte",
       "reviewer": "Toegewezen beoordelaar bij een openstaande auditopdracht",
       "expected": "Account staat als verwacht in de beheerderslijst",
-      "worksHere": "Persoon staat bij Personen als iemand die hier werkt"
+      "worksHere": "Persoon staat bij Personen als iemand die hier werkt",
+      "sharedLink": "Wordt geopend via een privélink van het Trust Center"
     }
   },
   "confirmation": "Bevestiging",

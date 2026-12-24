@@ -14,7 +14,9 @@ use super::{
     SECRETS_MANAGER_ROTATION_HYGIENE, VOLUME_SNAPSHOTS_RECENT, checked_days, checked_future_cutoff,
     obs,
 };
-use crate::connector_contract::{Coverage, CoverageReason, CoverageState, Outcome, RuleIdentity};
+use crate::connector_contract::{
+    Coverage, CoverageReason, CoverageState, Outcome, RuleIdentity, passed_unless_empty,
+};
 
 /// Rule 23: `digitalocean-certificates-valid-and-not-expiring`.
 pub(super) fn certificates_valid_and_not_expiring(
@@ -151,7 +153,7 @@ pub(super) fn certificates_valid_and_not_expiring(
     } else if pending {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(evaluated_count)
     };
     Evaluation {
         rule: CERTIFICATES_VALID_AND_NOT_EXPIRING,
@@ -350,7 +352,7 @@ pub(super) fn cdn_custom_domain_tls(
     } else if pending {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(evaluated_count)
     };
     Evaluation {
         rule: CDN_CUSTOM_DOMAIN_TLS,
@@ -511,7 +513,7 @@ pub(super) fn app_platform_tls_and_threat_control(
     } else if pending {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(inputs.apps.len())
     };
     Evaluation {
         rule: APP_PLATFORM_TLS_AND_THREAT_CONTROL,
@@ -692,7 +694,7 @@ pub(super) fn droplet_backups_enabled(
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else {
-        Outcome::Passed
+        passed_unless_empty(evaluated_count)
     };
     Evaluation {
         rule,
@@ -848,7 +850,7 @@ pub(super) fn volume_snapshots_recent(
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else {
-        Outcome::Passed
+        passed_unless_empty(evaluated_count)
     };
     Evaluation {
         rule: VOLUME_SNAPSHOTS_RECENT,
@@ -1160,7 +1162,7 @@ pub(super) fn monitoring_alert_policies_active(
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else {
-        Outcome::Passed
+        passed_unless_empty(evaluated_count)
     };
     Evaluation {
         rule,
@@ -1291,7 +1293,7 @@ pub(super) fn app_platform_secrets_encrypted(
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else {
-        Outcome::Passed
+        passed_unless_empty(inputs.apps.len())
     };
     Evaluation {
         rule: APP_PLATFORM_SECRETS_ENCRYPTED,

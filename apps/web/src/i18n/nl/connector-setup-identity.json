@@ -14,7 +14,7 @@
   "googleWorkspace": {
     "apis": "Schakel in het Google Cloud-project van je organisatie de API’s Admin SDK, Cloud Identity, Chrome Policy en Chrome Management in. De link en de opdracht schakelen ook de optionele Alert Center-API in, waarvoor een apart serviceaccount nodig is. Vervang in Cloud Shell eerst PROJECT_ID.",
     "enableApis": "De vijf API’s aanzetten",
-    "consentScreen": "Kies onder Google Auth Platform > Branding Get Started als daarom wordt gevraagd. Zet Audience op Internal. Voeg onder Data Access > Add or Remove Scopes deze negen alleen-lezenscopes toe.",
+    "consentScreen": "Kies onder Google Auth Platform > Branding Get Started als daarom wordt gevraagd. Zet Audience op Internal. Voeg onder Data Access > Add or Remove Scopes deze negen alleen-lezenscopes toe. admin.reports.audit.readonly is optioneel en dient alleen om leveranciers voor te stellen uit de apps waarbij mensen inloggen met Google.",
     "openAuthPlatform": "Google Auth Platform openen",
     "client": "Ga naar Clients > Create Client en selecteer Web application. Kies onder Authorized redirect URIs Add URI en plak het omleidingsadres uit het verbindingsformulier. Kies Create en kopieer meteen de client-ID en het geheim. Google toont het geheim maar één keer.",
     "openClients": "Clients openen",

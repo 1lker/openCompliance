@@ -185,10 +185,10 @@ function identifierWraps(root: Element): boolean {
   return [...root.querySelectorAll("dd .oc-identifier")].some((identifier) => onSeveralLines(textRects(identifier, root, range)));
 }
 
-/** True when written text in `cell` runs onto a second line of its column. */
+/** True when written text or a typed reference (`ReferenceText`) in `cell` runs onto a second line of its column. */
 function writtenTextWraps(cell: Element): boolean {
   const range = document.createRange();
-  return [...cell.querySelectorAll("dd > .oc-written-text")].some((text) => onSeveralLines(textRects(text, cell, range)));
+  return [...cell.querySelectorAll("dd > .oc-written-text, dd .oc-reference-text")].some((text) => onSeveralLines(textRects(text, cell, range)));
 }
 
 /** The boxes of the visible text under `root`, line by line. */

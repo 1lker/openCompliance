@@ -1503,6 +1503,7 @@ fn printed(row: &Row) -> Document {
         title: row.title.clone(),
         blocks,
         footer: None,
+        language: document_files::words::ENGLISH,
     }
 }
 

@@ -57,7 +57,6 @@
     "baseUrl": "OpenAI-kompatible Basis-URL",
     "baseUrlHelp": "Jeder Endpunkt, der die Chat-Completions-API anbietet. Eine öffentliche Adresse benötigt HTTPS.",
     "modelHelp": "Schreiben Sie ihn so, wie Ihr Anbieter ihn angibt.",
-    "keyKept": "Ein Schlüssel ist gespeichert. Lassen Sie das Feld leer, um ihn zu behalten.",
     "exampleUrl": "https://model.example/v1",
     "modelNeeded": "Geben Sie den Modellnamen ein.",
     "addressNeeded": "Geben Sie die Basis-URL ein.",
@@ -1006,7 +1005,7 @@
     "zendeskRequired": "Verbinden Sie Zendesk über OAuth oder ein vorhandenes API-Token eines Administrators, um die Zwei-Faktor-Authentifizierung der Teammitglieder zu prüfen.",
     "zendeskAccess": "Der Konnektor liest Administratoren und Agenten mit users:read oder einem bestehenden Admin-API-Token.",
     "zendeskUnreadable": "Die Zendesk-Zugangsdatei konnte nicht gelesen werden",
-    "zendeskRetry": "Prüfen Sie das OAuth-Client-Secret und den Bereich users:read oder das bestehende Admin-API-Token. Wählen Sie Zugangsdaten ändern, um das aktive Secret zu ersetzen.",
+    "zendeskRetry": "Prüfen Sie das OAuth-Client-Secret und den Bereich users:read oder das bestehende Admin-API-Token. Wählen Sie Verbindung bearbeiten, um das aktive Secret zu ersetzen.",
     "notSet": "Nicht festgelegt",
     "none": "Keine",
     "testSettings": "Testeinstellungen",
@@ -3098,7 +3097,8 @@
       "member": "Mitglied gehört derzeit zum Arbeitsbereich",
       "reviewer": "Zugewiesener Prüfer eines offenen Auditauftrags",
       "expected": "Konto ist in der Administratorliste als erwartet aufgeführt",
-      "worksHere": "Person ist unter „Personen“ als hier arbeitend erfasst"
+      "worksHere": "Person ist unter „Personen“ als hier arbeitend erfasst",
+      "sharedLink": "Wird über einen privaten Trust-Center-Link geöffnet"
     }
   },
   "confirmation": "Bestätigung",

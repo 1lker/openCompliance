@@ -591,7 +591,7 @@
     "cluster": "RDS cluster",
     "unreadable": "Owner tag unavailable",
     "untagged": "No owner tag",
-    "partial": "Some AWS listings are incomplete.",
+    "partial": "Some listings are incomplete: {{sources}}.",
     "retry": "Check the connector’s read permissions and run it again. Affected resources still show their last complete listing.",
     "empty": "Connect a source to discover assets, or add a system by hand."
   },
@@ -802,7 +802,6 @@
     "issuerHelp": "The provider's issuer, exactly as the provider states it. For Keycloak it is https://your-host/realms/your-realm.",
     "clientId": "Client ID",
     "clientSecret": "Client secret",
-    "secretKept": "Leave it empty to keep the saved secret.",
     "who": "A member signs in when the provider confirms the email address of the account and it is their email here. Nobody becomes a member by signing in.",
     "nameNeeded": "Enter the name for the button to continue.",
     "issuerNeeded": "Enter the issuer address, starting with https://, to continue.",

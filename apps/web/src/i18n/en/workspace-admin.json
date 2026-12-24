@@ -57,7 +57,6 @@
     "baseUrl": "OpenAI-compatible base URL",
     "baseUrlHelp": "Any endpoint that offers the chat completions API. A public address needs HTTPS.",
     "modelHelp": "Spell it as your provider lists it.",
-    "keyKept": "A key is saved. Leave this empty to keep it.",
     "exampleUrl": "https://model.example/v1",
     "modelNeeded": "Enter the model name.",
     "addressNeeded": "Enter the base URL.",
@@ -1006,7 +1005,7 @@
     "zendeskRequired": "Connect Zendesk with OAuth or an existing admin API token to check team members’ two-factor authentication.",
     "zendeskAccess": "The connector reads admins and agents with users:read or an existing admin API token.",
     "zendeskUnreadable": "The Zendesk credential file could not be read",
-    "zendeskRetry": "Check the OAuth client secret and users:read scope or the existing admin API token. Choose Change credentials to replace the active secret.",
+    "zendeskRetry": "Check the OAuth client secret and users:read scope or the existing admin API token. Choose Edit connection to replace the active secret.",
     "notSet": "Not set",
     "none": "None",
     "testSettings": "Test settings",
@@ -3098,7 +3097,8 @@
       "member": "Member currently belongs to the workspace",
       "reviewer": "Assigned reviewer on an open audit engagement",
       "expected": "Account is listed as expected in the administrator roster",
-      "worksHere": "Person is recorded in People as working here"
+      "worksHere": "Person is recorded in People as working here",
+      "sharedLink": "Opened by a private Trust Center link"
     }
   },
   "confirmation": "Confirmation",

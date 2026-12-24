@@ -29,6 +29,14 @@ const KNOWN_ROLES: Readonly<Record<string, { high: readonly string[]; usual: rea
   github: { high: ["Owner"], usual: ["Member", "Outside collaborator"] },
   google_workspace: { high: ["Super admin"], usual: ["User"] },
   slack: { high: ["Owner", "Admin"], usual: ["Member"] },
+  // docs.sentry.io/accounts/membership: an "admin" cannot change members or settings, but can remove projects.
+  sentry: { high: ["owner", "manager"], usual: ["member", "billing"] },
+  // Zendesk also reports "agent" for the custom roles of its Enterprise plans, which can hold admin permissions.
+  zendesk: { high: ["admin"], usual: [] },
+  // platform.claude.com/docs/en/manage-claude/admin-api: only an admin manages users.
+  anthropic: { high: ["admin"], usual: ["user", "claude_code_user", "developer", "billing"] },
+  // docs.doppler.com/docs/workplace-team: owners and admins have every project and environment.
+  doppler: { high: ["owner", "admin"], usual: ["collaborator"] },
   entra: { high: ENTRA_PRIVILEGED, usual: ["Member", "Guest"] },
 };
 

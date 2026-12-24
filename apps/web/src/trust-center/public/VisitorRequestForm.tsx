@@ -9,11 +9,11 @@ import { DSR_RIGHT_TYPES } from "../../data-subject-requests/format";
 import type { DsrRightType } from "../../data-subject-requests/types";
 import { fallbackLanguage, isLanguage } from "../../i18n";
 import { ApiError, isServerBusyError } from "../../shared/apiError";
-import { codePointLength } from "../../shared/decoders";
-import { EMAIL_MAX, TEXT_MAX } from "../../shared/limits";
+import { TEXT_MAX } from "../../shared/limits";
 import { fieldStatus, hasFieldProblems, useActionToast, useLeftFields, type FieldProblems } from "../../ui/feedback";
 import { FormDialog } from "../../ui/overlay/Dialogs";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
+import { isMailbox } from "../mailbox";
 import { postVisitorRequest } from "./transport";
 
 export type VisitorRequest = "subscribe" | "privacy";
@@ -67,7 +67,7 @@ export function VisitorRequestForm({
   });
 
   const problems: FieldProblems<Field> = {};
-  if (!/^[^\s@<>,;]+@[^\s@<>,;]+$/u.test(address) || codePointLength(address) > EMAIL_MAX) {
+  if (!isMailbox(address)) {
     problems.email = t("invalidEmail");
   }
   if (privacy && !requestType) problems.requestType = t("privacy.chooseType");

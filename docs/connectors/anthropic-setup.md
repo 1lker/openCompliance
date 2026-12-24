@@ -12,6 +12,8 @@ The connector reads [users and roles](https://platform.claude.com/docs/en/api/or
 - **Leaver access** matches work email against organization members and pending, unexpired invitations. Remove the membership or revoke the invitation if access remains after the grace period.
 - **API key age and ownership** checks active keys against the age limit and flags keys with no bound user or service account. The creator may differ from the principal. Legacy workspace and admin keys can be unbound by design. Review those keys before replacing them.
 
+An [access review](../access-reviews.md#choose-the-account-source) can start from the organization members of the latest run that read them all, with their role. Open invitations are left out, and the second factor shows as unknown because Anthropic does not report it.
+
 ## Anthropic settings
 
 | Setting | Value |

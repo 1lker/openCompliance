@@ -637,14 +637,137 @@ async fn every_evidence_item_route_answers_another_workspace_like_a_missing_cont
     .await;
     let event = &activity["events"][0];
     assert_eq!(event["memberId"], "operator", "{activity}");
-    assert_eq!(event["removedEvidence"]["title"], "screening");
-    assert_eq!(event["removedEvidence"]["version"], 1);
-    assert_eq!(event["removedEvidence"]["linkedBy"]["id"], "operator");
+    assert_eq!(event["linkedEvidence"]["title"], "screening");
+    assert_eq!(event["linkedEvidence"]["version"], 1);
+    assert_eq!(event["linkedEvidence"]["linkedBy"]["id"], "operator");
     let (status, linked) = f
         .link(&control, &item_id, "link-again", &document, today())
         .await;
     assert_eq!(status, StatusCode::CREATED);
     assert_eq!(linked["item"]["state"], "current");
+
+    // The control says something else afterwards: the document keeps counting and is marked, until a member
+    // confirms it for the revision they read. A new owner and review date alone do not mark it.
+    let holder = sign_in(&f.pool, &f.app, &f.workspace, "holder", Role::Operator).await;
+    sqlx::query("UPDATE workspace_members SET presets = ARRAY['control_owner']::member_preset[] WHERE workspace_id = $1 AND member_id = 'holder'")
+        .bind(&f.workspace).execute(&f.pool).await.unwrap();
+    let revisions = format!("/api/controls/{control}/revisions");
+    let mut item = Value::Null;
+    for (revision, change) in [
+        (
+            1,
+            json!({"nextReviewOn": "2031-01-01", "ownerMemberId": "holder"}),
+        ),
+        (2, json!({"objective": "Screen contractors too."})),
+    ] {
+        assert!(item["latestDocument"]["changedControlRevision"].is_null());
+        let (_, held) = call(&f.app, &revisions, Some(&f.operator), None).await;
+        let current = &held["revisions"][0];
+        let mut body = json!({
+            "workspaceId": f.workspace, "memberId": "operator", "requestId": format!("change-{revision}"),
+            "expectedRevision": revision, "title": current["title"], "objective": current["objective"],
+            "scope": current["scope"], "ownerMemberId": current["ownerMemberId"],
+            "applicability": current["applicability"], "nextReviewOn": current["nextReviewOn"],
+        });
+        for (key, value) in change.as_object().unwrap() {
+            body[key] = value.clone();
+        }
+        let (status, revised) = call(&f.app, &revisions, Some(&f.operator), Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{revised}");
+        item = f
+            .item(&control, "background-checks/screening-results")
+            .await;
+    }
+    assert_eq!(item["state"], "current");
+    assert_eq!(item["latestDocument"]["changedControlRevision"], 3);
+    let pin = item["latestDocument"]["pinId"].as_str().unwrap();
+    let confirm = format!("/api/controls/{control}/document-pins/{pin}/confirm");
+    let input = |revision: i32| json!({"workspaceId": f.workspace, "memberId": "operator", "expectedRevision": revision});
+    let (status, stale) = call(&f.app, &confirm, Some(&f.operator), Some(input(2))).await;
+    assert_eq!(
+        (status, &stale["error"]),
+        (StatusCode::CONFLICT, &json!("revision_changed"))
+    );
+    let (status, foreign) = call(
+        &other.app,
+        &confirm,
+        Some(&other.operator),
+        Some(
+            json!({"workspaceId": other.workspace, "memberId": "operator", "expectedRevision": 3}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{foreign}");
+    // The control's owner may confirm, but not a document they may not read: it answers like a missing pin.
+    sqlx::query(
+        "WITH review AS (
+             INSERT INTO access_reviews (workspace_id, request_id, system_name, source, due_on, reviewer_member_id, started_by_member_id)
+             VALUES ($1, 'review', 'Members', 'workspace_members', current_date, 'operator', 'operator') RETURNING workspace_id, id)
+         INSERT INTO access_review_evidence (workspace_id, review_id, document_id) SELECT workspace_id, id, $2 FROM review",
+    )
+    .bind(&f.workspace)
+    .bind(document.parse::<i64>().unwrap())
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let as_holder =
+        json!({"workspaceId": f.workspace, "memberId": "holder", "expectedRevision": 3});
+    let missing = format!("/api/controls/{control}/document-pins/999999999/confirm");
+    let (status, unreadable) = call(&f.app, &confirm, Some(&holder), Some(as_holder.clone())).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        call(&f.app, &missing, Some(&holder), Some(as_holder.clone())).await,
+        (status, unreadable)
+    );
+    let (status, confirmed) = call(&f.app, &confirm, Some(&f.operator), Some(input(3))).await;
+    assert_eq!(status, StatusCode::OK, "{confirmed}");
+    let item = f
+        .item(&control, "background-checks/screening-results")
+        .await;
+    assert!(item["latestDocument"]["changedControlRevision"].is_null());
+    let (_, activity) = call(
+        &f.app,
+        "/api/workspace/activity?kind=control_evidence_confirmed",
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(activity["events"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        activity["events"][0]["linkedEvidence"]["title"],
+        "screening"
+    );
+
+    // An item's row speaks for its newest document while the item is active; the pinned document says it otherwise.
+    let on_item = async || {
+        let path = format!("/api/controls/{control}/document-pins");
+        let (_, held) = call(&f.app, &path, Some(&f.operator), None).await;
+        let pins = held["pins"].as_array().unwrap().iter();
+        pins.map(|pin| pin["newestOnItem"].as_bool().unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(on_item().await, [true]);
+    let newer = f.upload("screening-later").await;
+    let (status, linked) = f
+        .link(&control, &item_id, "link-newer", &newer, today())
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+    assert_eq!(on_item().await, [true, false]);
+    // The owner may confirm a document they can read.
+    let newer_pin = linked["item"]["latestDocument"]["pinId"].as_str().unwrap();
+    let readable = format!("/api/controls/{control}/document-pins/{newer_pin}/confirm");
+    let (status, confirmed) = call(&f.app, &readable, Some(&holder), Some(as_holder)).await;
+    assert_eq!(status, StatusCode::OK, "{confirmed}");
+    let (status, set_aside) = f
+        .revise(
+            &control,
+            &linked["item"],
+            "set-aside",
+            json!({"status": "not_applicable", "notApplicableReason": "No contractors."}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{set_aside}");
+    assert_eq!(on_item().await, [false, false]);
 }
 
 async fn remove(app: &Router, path: &str, cookie: &str) -> (StatusCode, Value) {

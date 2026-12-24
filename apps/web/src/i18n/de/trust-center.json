@@ -65,7 +65,9 @@
     "newLinkEmail": "Neuen Link per E-Mail senden",
     "revoke": "Zugriff entziehen",
     "erase": "Kontaktdaten löschen",
-    "erased": "Kontaktdaten gelöscht"
+    "erased": "Kontaktdaten gelöscht",
+    "refreshFailed": "Zugriffsanfragen konnten nicht aktualisiert werden",
+    "titleWithdrawn": "{{title}} (zurückgezogen)"
   },
   "access": {
     "daysError": "Geben Sie eine ganze Zahl von 1 bis {{max}} Tagen ein.",
@@ -103,7 +105,7 @@
     "download": "Über einen privaten Link ist der Download möglich ({{titles}}). Die jeweils aktuellen Versionen werden freigegeben.",
     "downloadNda": "Nach Zustimmung zu Ihrer Vertraulichkeitsvereinbarung ist der Download über einen privaten Link möglich ({{titles}}). Die jeweils aktuellen Versionen werden freigegeben.",
     "termsVersion": "Version {{version}}, vor jedem ersten Download akzeptiert",
-    "defaultDays_one": "Standardmäßig {{number}} Tage",
+    "defaultDays_one": "Standardmäßig {{number}} Tag",
     "defaultDays_other": "Standardmäßig {{number}} Tage"
   },
   "validation": {
@@ -143,7 +145,7 @@
     "invalid": "Geben Sie einen Hostnamen wie trust.example.com ein.",
     "edit": "Eigene Domain bearbeiten",
     "add": "Eigene Domain hinzufügen",
-    "hint": "Veröffentlichen Sie nach dem Speichern die angezeigten DNS-Einträge und prüfen Sie sie anschließend. Der Server holt sich dann selbst das HTTPS-Zertifikat und stellt die Seite dort bereit.",
+    "hint": "Veröffentlichen Sie nach dem Speichern die angezeigten DNS-Einträge und prüfen Sie sie anschließend. Ein Server, der seine HTTPS-Zertifikate selbst verwaltet, stellt die Seite dort dann von selbst bereit. Andernfalls richten Sie die Adresse und ihr Zertifikat auf Ihrem Proxy ein.",
     "save": "Domain speichern",
     "name": "Domain",
     "example": "Eine beliebige Adresse unter einer Domain, die Sie verwalten, etwa trust.example.com oder security.example.com. Zum Entfernen leer lassen.",
@@ -164,7 +166,10 @@
     "pending": "der Server ruft das HTTPS-Zertifikat ab, meist innerhalb weniger Minuten",
     "wrongAddress": "die Domain zeigt noch nicht auf diesen Server; veröffentlichen Sie den {{kind}}-Eintrag unten",
     "refused": "die Zertifizierungsstelle hat abgelehnt; der Server fragt alle 10 Minuten erneut an",
-    "suggestions": "Oder eine Adresse auswählen"
+    "suggestions": "Oder eine Adresse auswählen",
+    "stop": "{{domain}} nicht mehr verwenden?",
+    "stopHint": "Die Seite, alle gesendeten privaten Links und jeder Einbettungscode mit dieser Adresse funktionieren dort nicht mehr.",
+    "stopAction": "Nicht mehr verwenden"
   },
   "faq": {
     "missingQuestion": "Geben Sie eine Frage ein.",
@@ -182,7 +187,8 @@
     "up": "Nach oben",
     "down": "Nach unten",
     "empty": "Noch keine Fragen",
-    "emptyHint": "Beantworten Sie häufige Kundenfragen, damit Interessenten die Antworten finden, bevor sie Ihnen schreiben."
+    "emptyHint": "Beantworten Sie häufige Kundenfragen, damit Interessenten die Antworten finden, bevor sie Ihnen schreiben.",
+    "full": "Die Seite fasst bis zu {{max}} Fragen. Entfernen Sie eine, um eine weitere hinzuzufügen."
   },
   "framework": {
     "unset": "Keine Angabe",
@@ -530,7 +536,7 @@
     "disabled": "Dieser Link wurde deaktiviert",
     "expired": "Dieser Link ist abgelaufen",
     "missing": "Link nicht gefunden",
-    "ask": "Bitten Sie die Organisation, die den Link freigegeben hat, um einen neuen Link.",
+    "ask": "Öffnen Sie das Trust Center und fordern Sie den Zugriff erneut an.",
     "check": "Prüfen Sie, ob Sie den vollständigen Link kopiert haben, oder bitten Sie die Organisation, die ihn freigegeben hat, um einen neuen Link.",
     "open": "Trust Center öffnen",
     "title": "Freigegebene Dokumente",
@@ -545,7 +551,7 @@
     "agree": "Ich habe diese Vereinbarung gelesen und akzeptiere sie",
     "continue": "Akzeptieren und fortfahren",
     "none": "Keine Dokumente verfügbar",
-    "withdrawn": "Die für Sie freigegebenen Dokumente wurden zurückgezogen. Bitten Sie die Organisation um einen neuen Link.",
+    "withdrawn": "Die für Sie freigegebenen Dokumente wurden zurückgezogen. Was die Organisation jetzt teilt, steht im Trust Center.",
     "after": "Nach Ihrer Zustimmung",
     "error": "Zustimmung konnte nicht erfasst werden. Versuchen Sie es erneut.",
     "pageTitle": "{{title}} – freigegebene Dokumente",
@@ -648,7 +654,8 @@
       "people": "Personen",
       "document": "Dokument",
       "monitoring": "Überwachung"
-    }
+    },
+    "full": "Die Seite fasst bis zu {{max}} Zusagen. Entfernen Sie eine, um eine weitere hinzuzufügen."
   },
   "cancel": "Abbrechen"
 }

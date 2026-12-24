@@ -12,8 +12,7 @@ import { useCallback, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
-import { ConnectorConnect } from "../connectors/ConnectorConnect";
-import { connectionHeaderLinks, useCredentialChange } from "../connectors/connectionMenu";
+import { useCredentialChange } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
@@ -309,7 +308,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
       disabled: anyBusy,
       start: () => openConnect(disconnected ? "reconnect" : "connect"),
     },
-    items: [...connectionHeaderLinks, ...removal.items(true, true)],
+    items: [...credentials.items, ...removal.items(true, true)],
   } : {
     label: t("providers.mongodbAtlas.mongodbAtlasConnectionActions"),
     primary: {
@@ -414,7 +413,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
   const overlays = (
     <>
       {removal.dialog}
-      {credentials.isOpen && <ConnectorConnect provider="mongodb_atlas" access={access} onReplacementClose={credentials.close} />}
+      {credentials.dialog}
       <OverlayPresence value={connectMode}>
         {(activeMode) => (
           <ConnectDrawer

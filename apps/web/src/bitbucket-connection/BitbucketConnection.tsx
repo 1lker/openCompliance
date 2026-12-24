@@ -13,7 +13,6 @@ import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError } from "../shared/apiError";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
-import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { SettingChange, TestSetting } from "../test-catalog/settings";
@@ -400,7 +399,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
   const overlays = (
     <>
       {removal.dialog}
-      {credentials.isOpen && <ConnectorConnect provider="bitbucket" access={access} onReplacementClose={credentials.close} />}
+      {credentials.dialog}
       <OverlayPresence value={connecting && canAdminister}>
         <ConnectWorkspaceDrawer
           existing={details}

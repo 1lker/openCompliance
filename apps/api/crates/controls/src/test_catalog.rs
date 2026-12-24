@@ -141,7 +141,7 @@ pub const SHIPPED: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: gcp::BUCKET_NOT_PUBLIC.version,
             checks: "Lists the buckets of the project and reads each bucket's allow policy, ACL and default object ACL for grants to allUsers or allAuthenticatedUsers.",
-            passes_when: "No bucket outside the intentionally public list grants access to allUsers or allAuthenticatedUsers.",
+            passes_when: "No bucket outside the intentionally public list grants access to allUsers or allAuthenticatedUsers. Not applicable when the project has no bucket (earlier releases recorded this as a pass).",
             fails_when: "At least one bucket outside the intentionally public list grants public access; each bucket and grant is listed.",
             insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests or a listing could not be read to its last page. The result names what was not read and does not pass.",
             ..RuleVersion::BASE
@@ -154,7 +154,7 @@ pub const SHIPPED: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: gcp::BUCKET_UNIFORM_ACCESS.version,
             checks: "Reads whether uniform bucket-level access is enabled on every bucket of the project.",
-            passes_when: "Every bucket has uniform bucket-level access enabled.",
+            passes_when: "Every bucket has uniform bucket-level access enabled. Not applicable when the project has no bucket (earlier releases recorded this as a pass).",
             fails_when: "At least one bucket uses fine-grained ACLs; each bucket is listed.",
             insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests or a listing could not be read to its last page. The result names what was not read and does not pass.",
             ..RuleVersion::BASE
@@ -226,7 +226,7 @@ pub const SHIPPED: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: gcp::SQL_NOT_OPEN.version,
             checks: "Reads the authorized networks of every Cloud SQL instance in the project and looks for 0.0.0.0/0 or ::/0, which accept connections from any address.",
-            passes_when: "No instance has an authorized network of 0.0.0.0/0 or ::/0.",
+            passes_when: "No instance has an authorized network of 0.0.0.0/0 or ::/0. Not applicable when the project has no Cloud SQL instance (earlier releases recorded this as a pass).",
             fails_when: "At least one instance authorizes 0.0.0.0/0 or ::/0; each instance is listed.",
             insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests, a listing could not be read to its last page or Google marked the instance listing incomplete, for example because a region could not be reached. The result names what was not read and does not pass.",
             ..RuleVersion::BASE
@@ -239,7 +239,7 @@ pub const SHIPPED: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: gcp::SQL_SSL_ENFORCED.version,
             checks: "Reads the SSL mode of every Cloud SQL instance in the project, and the older requireSsl setting when the SSL mode is unspecified.",
-            passes_when: "Every instance has SSL mode ENCRYPTED_ONLY or TRUSTED_CLIENT_CERTIFICATE_REQUIRED, or, with the SSL mode unspecified, requires SSL.",
+            passes_when: "Every instance has SSL mode ENCRYPTED_ONLY or TRUSTED_CLIENT_CERTIFICATE_REQUIRED, or, with the SSL mode unspecified, requires SSL. Not applicable when the project has no Cloud SQL instance (earlier releases recorded this as a pass).",
             fails_when: "At least one instance allows unencrypted connections; each instance and its SSL mode are listed.",
             insufficient_when: "A project could not be read: the API is not enabled, the service account lacks a permission, Google limited requests, a listing could not be read to its last page or Google marked the instance listing incomplete, for example because a region could not be reached. The result names what was not read and does not pass.",
             ..RuleVersion::BASE

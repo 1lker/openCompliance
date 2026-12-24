@@ -26,7 +26,7 @@
     "accept": "Setujui untuk mengunduh dokumen. Nama Anda dan waktunya akan dicatat.",
     "after": "Setelah Anda menyetujui",
     "agree": "Saya telah membaca dan menyetujui perjanjian ini",
-    "ask": "Minta tautan baru kepada organisasi yang membagikannya.",
+    "ask": "Buka Pusat Kepercayaan dan minta akses lagi.",
     "check": "Pastikan Anda menyalin seluruh tautan, atau minta tautan baru kepada organisasi yang membagikannya.",
     "confirm": "Konfirmasikan bahwa Anda menyetujui perjanjian.",
     "continue": "Setujui dan lanjutkan",
@@ -44,8 +44,9 @@
     "shared": "Dokumen dibagikan kepada {{name}}, {{organisation}}.",
     "sign": "Ketik nama lengkap Anda untuk menandatangani.",
     "title": "Dokumen yang dibagikan",
-    "withdrawn": "Dokumen yang dibagikan kepada Anda telah ditarik. Minta tautan baru kepada organisasi.",
-    "nameCharacters": "Catatan PDF tidak dapat menampilkan karakter ini dari nama Anda: {{characters}}. Tulis nama Anda dengan huruf Latin."
+    "withdrawn": "Dokumen yang dibagikan kepada Anda telah ditarik. Pusat Kepercayaan menampilkan yang dibagikan organisasi saat ini.",
+    "nameCharacters": "Catatan PDF tidak dapat menampilkan karakter ini dari nama Anda: {{characters}}. Tulis nama Anda dengan huruf Latin.",
+    "pageTitle": "{{title}}: dokumen yang dibagikan"
   },
   "loadHint": "Pengaturan Pusat Kepercayaan dan dokumen yang diterbitkan tidak dapat diambil. Coba lagi.",
   "loading": "Memuat Pusat Kepercayaan",
@@ -102,5 +103,10 @@
     "unavailable": "Dokumen yang dipilih tidak lagi dibagikan atas permintaan. Muat ulang halaman dan coba lagi.",
     "updated": "Terakhir diperbarui",
     "vendors": "Vendor yang memproses data atas nama organisasi ini."
+  },
+  "document": {
+    "column": {
+      "published": "Diterbitkan"
+    }
   }
 }

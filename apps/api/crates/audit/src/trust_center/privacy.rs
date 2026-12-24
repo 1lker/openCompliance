@@ -20,7 +20,7 @@ use crate::{
     people::PersonRef,
     route_guard::PRIVACY,
     valid_id,
-    validation::{multiline_text, valid_email},
+    validation::{multiline_text, valid_mailbox},
 };
 
 /// The colon keeps this actor outside the namespace of real member IDs.
@@ -93,7 +93,7 @@ pub async fn create(
     if !valid_id(&input.request_id) {
         return Err(invalid());
     }
-    let email = valid_email(&input.email).ok_or_else(invalid)?;
+    let email = valid_mailbox(&input.email).ok_or_else(invalid)?;
     let details = multiline_text(
         &input.details,
         types::IDENTIFYING_NOTES_MAX,

@@ -218,6 +218,9 @@ pub struct Inputs {
     pub observed_at: DateTime<Utc>,
     pub bindings: BTreeMap<String, bool>,
     pub namespaces: BTreeMap<String, bool>,
+    /// The UID of each namespace, for the asset inventory. No test reads it, so no receipt keeps it.
+    #[serde(skip)]
+    pub(super) namespace_uids: BTreeMap<String, String>,
     pub policies: BTreeSet<String>,
     pub pods: BTreeMap<String, bool>,
     pub errors: [Option<SourceError>; 4],
@@ -229,6 +232,7 @@ impl Inputs {
             observed_at,
             bindings: BTreeMap::new(),
             namespaces: BTreeMap::new(),
+            namespace_uids: BTreeMap::new(),
             policies: BTreeSet::new(),
             pods: BTreeMap::new(),
             errors: [Some(SourceError::Unavailable); 4],

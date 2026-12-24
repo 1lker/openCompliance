@@ -10,29 +10,37 @@ export type OwnerBatchOutcome<Reason extends string> = {
   skipped: { id: string; reason: Reason }[];
 };
 
-/**
- * Sends one owner batch (`POST <path>` with the record IDs under `idsField`) and reads its answer: every ID it
- * names must be one that was sent, once, and the answer must be for the member who sent it.
- */
-export async function postOwnerBatch<Reason extends string>({
-  path,
-  idsField,
-  reasons,
-  access,
-  ids,
-  ownerMemberId,
-  requestId,
-  signal,
-}: {
+type RecordBatch<Reason extends string> = {
   path: string;
   idsField: string;
   reasons: readonly Reason[];
   access: WorkspaceAccess;
   ids: readonly string[];
-  ownerMemberId: string;
   requestId: string;
   signal: AbortSignal;
-}): Promise<OwnerBatchOutcome<Reason>> {
+};
+
+/** Sends one owner batch, as `postRecordBatch` does. */
+export function postOwnerBatch<Reason extends string>(
+  { ownerMemberId, ...batch }: RecordBatch<Reason> & { ownerMemberId: string },
+): Promise<OwnerBatchOutcome<Reason>> {
+  return postRecordBatch({ ...batch, change: { ownerMemberId } });
+}
+
+/**
+ * Sends one batch (`POST <path>` with the record IDs under `idsField` and what each record gets under `change`) and
+ * reads its answer: every ID it names must be one that was sent, once, and the answer must be for the member who sent it.
+ */
+export async function postRecordBatch<Reason extends string>({
+  path,
+  idsField,
+  reasons,
+  access,
+  ids,
+  change,
+  requestId,
+  signal,
+}: RecordBatch<Reason> & { change: Readonly<Record<string, string>> }): Promise<OwnerBatchOutcome<Reason>> {
   if (access.role !== "operator") throw new ControlScopeError();
   const response = await fetch(path, {
     method: "POST",
@@ -43,7 +51,7 @@ export async function postOwnerBatch<Reason extends string>({
       memberId: access.memberId,
       requestId,
       [idsField]: [...ids],
-      ownerMemberId,
+      ...change,
     }),
     signal,
   });

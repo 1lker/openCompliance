@@ -2,6 +2,7 @@
 //! every project of an organization it can see, and the security tests run on a
 //! schedule. Each test records one check per project through the connector contract.
 
+mod assets;
 pub mod auth;
 pub mod collect;
 pub mod critical_tests;

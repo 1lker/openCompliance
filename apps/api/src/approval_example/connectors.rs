@@ -269,6 +269,18 @@ fn okta_apps() -> AppsRead {
     )
 }
 
+/// The apps people of the example sign in to with Google, which Vendors suggests.
+fn google_apps() -> AppsRead {
+    AppsRead::Read(
+        ["Zoom", "Miro"]
+            .map(|name| App {
+                name: name.to_owned(),
+                is_custom: true,
+            })
+            .into(),
+    )
+}
+
 /// Records each connector's health and, for every shipped rule but the scheduled GitHub change
 /// approval, three daily runs. The scheduled rule gets one run of the example's GitHub schedule
 /// that reads the bundled pull requests. Health goes last: it marks the part done.
@@ -291,6 +303,13 @@ pub(super) async fn seed(pool: &PgPool) -> Result<(), Box<dyn Error>> {
         WORKSPACE,
         Provider::Entra,
         &AppsRead::NotGranted,
+    )
+    .await?;
+    vendor_apps::record(
+        &mut connection,
+        WORKSPACE,
+        Provider::GoogleWorkspace,
+        &google_apps(),
     )
     .await?;
     for provider in example::PROVIDERS {

@@ -476,14 +476,14 @@ async fn handles_two_scan_pass_then_not_assessed_and_multi_check_catalog_rule() 
         Some("aws-guardduty-enabled@1"),
     )
     .await;
-    let ctrl_mfa = create_control(
+    let ctrl_policy = create_control(
         &f.app,
         &f.workspace,
         &f.operator,
-        "ctrl-f3-mfa",
-        "Root MFA enforcement",
+        "ctrl-f3-policy",
+        "Password policy",
         "operator",
-        Some("aws-root-mfa@1"),
+        Some("aws-iam-password-policy@1"),
     )
     .await;
     let ctrl_lock = create_control(
@@ -505,7 +505,7 @@ async fn handles_two_scan_pass_then_not_assessed_and_multi_check_catalog_rule() 
         Some(json!({
             "awsAccountId": ACCOUNT_A,
             "expectedChecks": ["guardduty_is_enabled", "backup_vaults_lock_enabled"],
-            "catalogRuleIds": ["aws-root-mfa"],
+            "catalogRuleIds": ["aws-iam-password-policy"],
             "expectedRegions": ["us-east-1"],
         })),
     )
@@ -526,18 +526,18 @@ async fn handles_two_scan_pass_then_not_assessed_and_multi_check_catalog_rule() 
 
     // Scan T2 (5.51.0 at now - 10m):
     // - 0 findings for guardduty_is_enabled (now not_assessed!)
-    // - Only iam_root_mfa_enabled PASS (omits iam_root_hardware_mfa_enabled from aws-root-mfa)
+    // - Only the minimum length check PASS (omits the other checks of aws-iam-password-policy)
     // - 5.51.0 omits version-gated backup_vaults_lock_enabled (min 5.52.0)
-    let mut root_mfa_551 = FindingSpec::new(
+    let mut policy_551 = FindingSpec::new(
         ACCOUNT_A,
-        "iam_root_mfa_enabled",
+        "iam_password_policy_minimum_length_14",
         "iam",
         "us-east-1",
         now - TimeDelta::minutes(10),
     );
-    root_mfa_551.version = "5.51.0";
+    policy_551.version = "5.51.0";
     let (status, t2) =
-        upload_report(&f.app, &f.operator, None, encode_findings(&[root_mfa_551])).await;
+        upload_report(&f.app, &f.operator, None, encode_findings(&[policy_551])).await;
     assert_eq!(status, StatusCode::CREATED, "{t2}");
 
     // F3: GuardDuty default control view has passingCount == 0, notAssessedCount >= 1,
@@ -579,35 +579,35 @@ async fn handles_two_scan_pass_then_not_assessed_and_multi_check_catalog_rule() 
     assert_eq!(history_rows.len(), 1, "{gd_history}");
     assert_eq!(history_rows[0]["scanId"], t1_id);
 
-    // Multi-check catalog rule (`aws-root-mfa`): hardware MFA check is not_assessed -> no pass!
-    let (status, mfa_view) = send_json(
+    // Multi-check catalog rule (`aws-iam-password-policy`): the reuse check is not_assessed -> no pass!
+    let (status, policy_view) = send_json(
         &f.app,
         Method::GET,
-        &format!("{CONTROLS}/{ctrl_mfa}/prowler-findings"),
+        &format!("{CONTROLS}/{ctrl_policy}/prowler-findings"),
         &f.operator,
         None,
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{mfa_view}");
+    assert_eq!(status, StatusCode::OK, "{policy_view}");
     assert!(
-        mfa_view["summary"]["notAssessedCount"].as_i64().unwrap() >= 1,
-        "{mfa_view}"
+        policy_view["summary"]["notAssessedCount"].as_i64().unwrap() >= 1,
+        "{policy_view}"
     );
     assert_eq!(
-        mfa_view["summary"]["hasPassingEvidence"], false,
-        "{mfa_view}"
+        policy_view["summary"]["hasPassingEvidence"], false,
+        "{policy_view}"
     );
     assert!(
-        mfa_view["scopeAssessments"]
+        policy_view["scopeAssessments"]
             .as_array()
             .unwrap()
             .iter()
             .any(|row| {
                 row["itemKind"] == "check"
-                    && row["itemKey"] == "iam_root_hardware_mfa_enabled"
+                    && row["itemKey"] == "iam_password_policy_reuse_24"
                     && row["assessmentState"] == "not_assessed"
             }),
-        "{mfa_view}"
+        "{policy_view}"
     );
 
     // Version-gated check (`backup_vaults_lock_enabled` with 5.51.0 scan) -> not_assessed on the scan,
