@@ -254,6 +254,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The next step is named where you stand. A draft started from a template has **Edit draft** in its notice, a policy
   nobody was asked to acknowledge has **Assign policy** on its Acknowledgements tab, **Send to audit team** says what
   it still needs, and an open task on a check says when it closes. An audit's requests open on the group that has some.
+- A document's panel names its current file once, on its version row. On phones the filters of a Prowler scan fold
+  behind one button, and a vendor assessment opens with how much is answered.
 
 ## 0.3.0 (2026-12-24)
 
