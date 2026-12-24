@@ -170555,6 +170555,13 @@
           "clusterType": {
             "type": "string"
           },
+          "createDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
           "effectiveDatabaseEdition": {
             "type": [
               "string",
@@ -175783,7 +175790,8 @@
         "enum": [
           "passed",
           "failed",
-          "insufficient_evidence"
+          "insufficient_evidence",
+          "not_applicable"
         ]
       },
       "OciPermission": {

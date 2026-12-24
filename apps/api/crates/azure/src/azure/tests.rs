@@ -1162,6 +1162,48 @@ async fn ian_219_sql_auditing_enabled_pass_secret_stripping_fail_and_gaps() {
         SQL_SERVER_ID.to_ascii_lowercase()
     );
 
+    // Firewall rules that let the whole internet in only together, or without the exact
+    // 0.0.0.0 to 255.255.255.255 span, still open the server.
+    for (ranges, expected) in [
+        (vec![("1.0.0.0", "223.255.255.255")], Outcome::Failed),
+        (
+            vec![
+                ("0.0.0.0", "127.255.255.255"),
+                ("128.0.0.0", "255.255.255.255"),
+            ],
+            Outcome::Failed,
+        ),
+        (vec![("203.0.113.1", "203.0.113.9")], Outcome::Passed),
+    ] {
+        let mut mock = sql_server_mock(now);
+        mock.list(
+            "Microsoft.Sql/servers",
+            collect::SQL_API,
+            json!([{"id": SQL_SERVER_ID, "name": "nw-sql-01",
+                "properties": {"publicNetworkAccess": "Enabled"}}]),
+        );
+        let rules: Vec<_> = ranges
+            .iter()
+            .map(|(start, end)| {
+                json!({"name": start,
+                    "properties": {"startIpAddress": start, "endIpAddress": end}})
+            })
+            .collect();
+        mock.set(
+            format!(
+                "{RESOURCE_MANAGER}{SQL_SERVER_ID}/firewallRules?api-version={}",
+                collect::SQL_API
+            ),
+            Ok(json!({ "value": rules })),
+        );
+        let res = evaluate_all(&mock, &params, now).await;
+        assert_eq!(
+            find_rule(&res, rules::SQL_PUBLIC_NETWORK).outcome(),
+            expected,
+            "{ranges:?}"
+        );
+    }
+
     // Two servers with the same name in different groups need distinct exceptions.
     let second = SQL_SERVER_ID.replace("nw-db", "nw-other");
     mock.list(

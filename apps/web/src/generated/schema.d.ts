@@ -34866,6 +34866,8 @@ export interface components {
             /** @description Cloud providers extracted for private networking lookups (`AWS`, `AZURE`, `GCP`). */
             cloudProviders?: string[];
             clusterType?: string;
+            /** Format: date-time */
+            createDate?: string | null;
             effectiveDatabaseEdition?: string | null;
             employeeAccessGrant?: components["schemas"]["MongodbAtlasSupportGrant"] | null;
             encryptionAtRestProvider?: string | null;
@@ -36301,7 +36303,7 @@ export interface components {
             workspaceId: string;
         };
         /** @enum {string} */
-        OciOutcome: "passed" | "failed" | "insufficient_evidence";
+        OciOutcome: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
         OciPermission: {
             /**
              * @description Whether the latest run was allowed under the permission; null before the first run, or when

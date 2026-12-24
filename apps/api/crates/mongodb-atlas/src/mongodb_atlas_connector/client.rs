@@ -2281,6 +2281,8 @@ struct WireCluster {
     #[serde(default)]
     paused: bool,
     #[serde(default)]
+    create_date: Option<DateTime<Utc>>,
+    #[serde(default)]
     backup_enabled: Option<bool>,
     #[serde(default)]
     pit_enabled: Option<bool>,
@@ -2467,6 +2469,7 @@ impl WireCluster {
             name: self.name,
             cluster_type: self.cluster_type,
             paused: self.paused,
+            create_date: self.create_date,
             tier,
             provider_names: provider_names.into_iter().collect(),
             cloud_providers: cloud_providers.into_iter().collect(),

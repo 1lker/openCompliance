@@ -124,7 +124,8 @@ impl Reader<'_> {
                 self.refused.store(true, Ordering::Relaxed);
                 return Err(INVALID);
             }
-            403 => return Err(Gap::MissingPermission),
+            // Oracle answers 404 (NotAuthorizedOrNotFound) when a policy does not allow the read.
+            403 | 404 => return Err(Gap::MissingPermission),
             429 => return Err(Gap::RateLimit),
             _ => return Err(INVALID),
         }

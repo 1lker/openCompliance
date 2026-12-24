@@ -327,6 +327,16 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Message templates and the AI drafting settings: when a colleague changed them while your form was open, both changes are
   kept, and the form names what you both changed. A deleted template can be saved again as a new one. A typed API key is
   never sent to an address that a colleague changed meanwhile.
+- Tests of Google Cloud, DigitalOcean and Render no longer pass when the account has none of what they check, for
+  example no database or no storage bucket: they read **Not applicable**, as with the other cloud providers. So do the
+  MongoDB Atlas cluster tests of an organization without a cluster and the Oracle Cloud bucket test of a tenancy
+  without a bucket, which stayed undecided until now. After the next run the number of passed tests, and the readiness
+  of a requirement that only such a pass supported, can go down. Recorded results do not change.
+- The Azure SQL test also fails when firewall rules let every internet address in without being exactly
+  0.0.0.0 to 255.255.255.255, alone or together, so a server can fail it that passed before.
+- A new MongoDB Atlas cluster that has no first snapshot yet is undecided for 24 hours instead of failing the backup
+  test. Oracle Cloud names a missing permission where it said that the source was unavailable, and the OpenAI and
+  Anthropic tests for people who left say when the workspace has no people list.
 
 ## 0.3.1 (2026-12-24)
 
