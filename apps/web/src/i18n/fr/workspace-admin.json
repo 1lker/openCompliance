@@ -2708,6 +2708,7 @@
     "form": {
       "digestMissing": "Entrez l’empreinte de sauvegarde SHA-256.",
       "digestInvalid": "Saisissez une empreinte SHA-256 de 64 caractères hexadécimaux (avec ou sans sha256:).",
+      "checkMissing": "Choisissez le résultat de cette vérification.",
       "durationMissing": "Saisissez la durée en secondes entières.",
       "durationInvalid": "Saisissez un nombre entier de secondes.",
       "notesLimit": "Saisissez jusqu’à {{limit}} caractères.",

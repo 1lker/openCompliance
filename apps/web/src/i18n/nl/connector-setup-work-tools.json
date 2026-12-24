@@ -12,7 +12,7 @@
     "owner": "Je moet eigenaar zijn van de GitHub-organisatie, of je persoonlijke account gebruiken.",
     "create": "Kies „GitHub App maken” bovenaan deze pagina. Vul de login van je organisatie in (laat leeg voor een persoonlijk account) en een unieke appnaam van maximaal 34 tekens. Kies „Doorgaan naar GitHub”.",
     "save": "Controleer op GitHub de alleen-lezen rechten en kies Create GitHub App. Terug hier kies je „Opslaan in de verbinding”.",
-    "install": "Kies „App installeren”. Selecteer op GitHub je organisatie of persoonlijke account, kies Only select repositories, selecteer onder Select repositories de repository's binnen het toepassingsgebied en kies Install.",
+    "install": "Kies „App installeren”. Selecteer op GitHub je organisatie of persoonlijke account, kies Only select repositories, selecteer onder Select repositories de repository’s binnen het toepassingsgebied en kies Install.",
     "connect": "GitHub brengt je hier terug. Eén installatie wordt automatisch verbonden. Kies „App is geïnstalleerd, verbinden” als daarom wordt gevraagd. Zijn er meerdere installaties, kies dan „{{button}}” en vul de installatie-ID voor deze werkruimte in."
   },
   "gitlab": {
@@ -30,7 +30,7 @@
     "workspace": "Kies „Werkruimte verbinden” en vul de workspace-slug in (na bitbucket.org/) en het e-mailadres van het Atlassian-account van het token."
   },
   "azureDevOps": {
-    "permissions": "Gebruik een apart organisatielid dat persoonlijke toegangstokens kan maken en leestoegang heeft tot de projecten en repository's binnen het toepassingsgebied. Sta onder Organization settings > Permissions View audit log toe. Open voor Advanced Security Project settings > Repositories, selecteer de repository en sta onder Security Advanced Security: Read alerts toe.",
+    "permissions": "Gebruik een apart organisatielid dat persoonlijke toegangstokens kan maken en leestoegang heeft tot de projecten en repository’s binnen het toepassingsgebied. Sta onder Organization settings > Permissions View audit log toe. Open voor Advanced Security Project settings > Repositories, selecteer de repository en sta onder Security Advanced Security: Read alerts toe.",
     "auditing": "Zet in een organisatie die aan Microsoft Entra ID is gekoppeld Organization settings > Policies > Log Audit Events aan. Voor geheimscans is GitHub Secret Protection nodig. Voor code- en afhankelijkheidsscans is GitHub Code Security nodig. Controles zonder de bijbehorende dekking tonen onvoldoende bewijs.",
     "openTokens": "Meld je als die gebruiker aan bij dev.azure.com/<je organisatie>. Open User settings > Personal access tokens > + New Token. Geef het token een naam en stel een vervaldatum in.",
     "create": "Kies onder Organization alleen de uwe. Kies onder Scopes Custom defined en vink alleen Code: Read, Project and Team: Read, Graph: Read, Member Entitlement Management: Read, Auditing: Read Audit Log en Advanced Security: Read aan. Maak het token en kopieer het.",
@@ -55,7 +55,7 @@
   "notion": {
     "owner": "Bij Free en Plus kunnen alleen workspace-eigenaren interne verbindingen maken. Bij Business en Enterprise kunnen eigenaren dit ook aan leden of groepen toestaan.",
     "create": "Schakel in Notion over naar de juiste workspace. Open in het ontwikkelaarsportaal Developer connections > New connection. Noem de verbinding Open Compliance, kies onder Authentication method API token en selecteer Create connection.",
-    "capabilities": "Schakel op het tabblad Configuration alle contentmogelijkheden uit die je kunt uitschakelen en selecteer User information with email addresses. Sla op en kopieer het API-token. Je hoeft geen pagina's te delen.",
+    "capabilities": "Schakel op het tabblad Configuration alle contentmogelijkheden uit die je kunt uitschakelen en selecteer User information with email addresses. Sla op en kopieer het API-token. Je hoeft geen pagina’s te delen.",
     "connect": "Kies „Verbinding maken met Notion”, vul de naam van je Notion-workspace in en plak het API-token bij „Integratietoken”. Kies „Opslaan en verbinden”. Stel daarna in de testinstellingen „Toegestane e-maildomeinen” in."
   },
   "zendesk": {

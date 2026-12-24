@@ -28,6 +28,7 @@ import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   Facts,
+  ListRow,
   MachineText,
   PageFailure,
   Region,
@@ -164,12 +165,11 @@ function IdentityCenterScopeRegion() {
     >
       <Rows aria-label={t("providers.aws.awsIAMIdentityCenterTestSettings")}>
         {IDENTITY_CENTER_SETTINGS.map((item) => (
-          <ListItem
+          <ListRow
             key={item.ruleId}
             href={testRecordHref(item.ruleId, "settings")}
-            align="first-line"
-            label={item.label}
-            description={item.summary}
+            title={item.label}
+            body={<Text color="secondary" type="supporting">{item.summary}</Text>}
           />
         ))}
       </Rows>

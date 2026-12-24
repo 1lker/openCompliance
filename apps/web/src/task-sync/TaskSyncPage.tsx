@@ -117,7 +117,7 @@ function TaskSyncTabs({ current, onNavigateSearch }: {
         href: workspaceHref("task-sync", id === "linear" ? {} : { provider: id }),
       }))}
       currentId={current}
-      onSelect={(id) => onNavigateSearch(id === "linear" ? "" : `?provider=${id}`)}
+      onSelect={(id) => onNavigateSearch(id === "linear" ? "?view=task-sync" : `?view=task-sync&provider=${id}`)}
     />
   );
 }

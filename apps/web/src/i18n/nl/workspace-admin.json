@@ -1669,7 +1669,7 @@
       "connector_attention": "Verbinding",
       "risk_acceptance_decision": "Risicoacceptatie",
       "risk_acceptance_review": "Beoordeling van risicoacceptatie",
-      "risk_review": "Risicobeoordeling",
+      "risk_review": "Herbeoordeling van risico",
       "risk_owner_acceptance": "Acceptatie van restrisico",
       "management_review": "Directiebeoordeling",
       "internal_audit": "Interne audit",
@@ -2633,6 +2633,7 @@
     "form": {
       "digestMissing": "Voer de SHA-256-hash van de back-up in.",
       "digestInvalid": "Voer een SHA-256-hash van 64 hexadecimale tekens in (met of zonder sha256:).",
+      "checkMissing": "Kies het resultaat van deze controle.",
       "durationMissing": "Voer de duur in hele seconden in.",
       "durationInvalid": "Voer een geheel aantal seconden in.",
       "notesLimit": "Voer maximaal {{limit}} tekens in.",

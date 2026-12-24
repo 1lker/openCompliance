@@ -1,5 +1,7 @@
 {
   "assessment": {
+    "riskRequired": "Voeg vóór de goedkeuring minstens één risico toe.",
+    "approveAloneRequired": "Bevestig dit om de beoordeling goed te keuren.",
     "draft": "Concept",
     "in_review": "In beoordeling",
     "approved": "Goedgekeurd",
@@ -17,7 +19,6 @@
     "proposedApprover": "Voorgestelde goedkeurder",
     "stale": "Het bronrecord is gewijzigd. Open de nieuwste versie opnieuw voordat je opslaat.",
     "screenFirst": "De hoofdactiviteit heeft vóór het aftekenen een voortoets nodig die een DPIA vereist.",
-    "required": "Vul de verplichte velden en elk risico in. Voor goedkeuring zijn ook een risicobeoordeling, een goedkeurder en beoordelingsdata nodig.",
     "denied": "Je hebt geen toegang tot deze beoordelingen",
     "missing": "Beoordeling niet gevonden",
     "empty_dpia": "Nog geen gegevensbeschermingseffectbeoordelingen",
@@ -25,7 +26,7 @@
     "empty_transfer": "Nog geen doorgiftebeoordelingen",
     "emptyHint_transfer": "Leg er een vast wanneer persoonsgegevens naar een ontvanger buiten de EU/EER gaan die onder geen enkel adequaatheidsbesluit van de EU valt.",
     "emptyShared": "Er zijn geen beoordelingen met je gedeeld.",
-    "pages": "Pagina's met beoordelingen",
+    "pages": "Pagina’s met beoordelingen",
     "history": "Eerdere versies meenemen",
     "current": "Alleen huidige versies",
     "open": "Volledig record openen",
@@ -72,7 +73,7 @@
     "high": "Hoog",
     "response": "Maatregelen voor dit risico",
     "remove": "Risico verwijderen",
-    "mitigation": "Risico's en waarborgen",
+    "mitigation": "Risico’s en waarborgen",
     "add": "Risico voor mensen toevoegen",
     "consultation": "Raadpleging",
     "dpoAdvice": "Advies van de functionaris voor gegevensbescherming",
@@ -181,7 +182,7 @@
     "program": "Programma",
     "sections": "Privacyonderdelen",
     "data-subject-requests": "Verzoeken van betrokkenen",
-    "dpias": "DPIA's",
+    "dpias": "DPIA’s",
     "transfer-assessments": "Doorgiftebeoordelingen",
     "processing-activities": "Verwerkingsactiviteiten"
   },
@@ -228,7 +229,9 @@
     "error": "Kan de cookie-instellingen niet laden.",
     "saveError": "Kan de banner niet publiceren. Controleer de ingevoerde gegevens en probeer het opnieuw.",
     "conflict": "Iemand heeft een nieuwere versie gepubliceerd. Vernieuw de pagina voordat je verdergaat met bewerken.",
-    "invalid": "Vul een HTTPS-herkomst in, kies minstens één optionele categorie en vul de tekst in voor minstens één taal.",
+    "originInvalid": "Vul het exacte HTTPS-adres in, bijvoorbeeld https://example.com.",
+    "categoryRequired": "Zet minstens één optionele categorie aan.",
+    "languageRequired": "Zet minstens één taal aan.",
     "republish": "Als je een nieuwe versie publiceert, moeten terugkerende bezoekers opnieuw kiezen."
   },
   "gdpr": {
@@ -2468,7 +2471,7 @@
     },
     "fileProblem": {
       "not_excel": "Kan niet worden ingevuld: het is geen Excel-werkmap (.xlsx), Word-document (.docx) of pdf-formulier.",
-      "unsafe": "Kan niet worden ingevuld: het bevat macro's of scripts, een digitale handtekening, koppelingen naar andere bestanden of onderdelen die niet te controleren zijn.",
+      "unsafe": "Kan niet worden ingevuld: het bevat macro’s of scripts, een digitale handtekening, koppelingen naar andere bestanden of onderdelen die niet te controleren zijn.",
       "no_answer_cells": "Kan niet worden ingevuld: er is geen antwoordkolom gekozen of het bestand heeft geen plek voor de antwoorden.",
       "no_storage": "Kan niet worden ingevuld: deze installatie bewaart geen bestanden."
     },
