@@ -248,6 +248,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The next step is named where you stand. A draft started from a template has **Edit draft** in its notice, a policy
   nobody was asked to acknowledge has **Assign policy** on its Acknowledgements tab, **Send to audit team** says what
   it still needs, and an open task on a check says when it closes. An audit's requests open on the group that has some.
+- SOC 2 documents: a save goes through when a colleague changed another section or detail meanwhile, and both are kept.
+  When both changed the same one, the form shows the newer text and keeps yours. The approval dialog loads the newer
+  revision behind it.
 
 ## 0.3.0 (2026-12-24)
 
