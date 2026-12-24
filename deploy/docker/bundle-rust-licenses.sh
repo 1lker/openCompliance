@@ -11,7 +11,7 @@ output=${1:?usage: deploy/docker/bundle-rust-licenses.sh <output-directory>}
 mkdir -p "$output"
 output=$(cd "$output" && pwd)
 cd "$(dirname "$0")/../.."
-standard_texts=deploy/docker/licenses
+texts=deploy/docker/licenses
 fonts=apps/api/crates/controls/src/control_register/policies/pdf/fonts
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -30,6 +30,26 @@ add_text() {
     echo "$1" >> "$work/texts/$digest.libraries"
 }
 
+# Prints the file with the text for a library that ships none, or nothing. Of a choice of licences
+# ("MIT OR Zlib", "MIT/BSD-3-Clause") one is enough, Apache-2.0 first; "AND" needs the library's own.
+own_or_standard_text() {
+    if [ -f "$texts/$1.txt" ]; then
+        echo "$texts/$1.txt"
+        return
+    fi
+    printf '%s\n' "$2" | sed 's/ OR /\n/g; s/ *\/ */\n/g' > "$work/choices"
+    if grep -qxF Apache-2.0 "$work/choices"; then
+        echo LICENSE
+        return
+    fi
+    while IFS= read -r choice; do
+        if [ -f "$texts/$choice.txt" ]; then
+            echo "$texts/$choice.txt"
+            return
+        fi
+    done < "$work/choices"
+}
+
 while IFS='|' read -r name version license source; do
     set -- "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/"$name-$version"
     [ -d "$1" ] || { echo "Missing source of $name $version" >&2; exit 1; }
@@ -40,13 +60,17 @@ while IFS='|' read -r name version license source; do
         add_text "$name $version" "$1/$file"
     done < "$work/files"
     if [ ! -s "$work/files" ]; then
-        # The package holds no licence file: the standard text of the licence it names.
-        case $license in
-            *Apache-2.0*) text=LICENSE ;;
-            *) text=$standard_texts/$license.txt ;;
-        esac
-        [ -f "$text" ] || { echo "Missing license for $name $version ($license)" >&2; exit 1; }
-        add_text "$name $version (standard text of $license)" "$text"
+        # The package holds no licence file: our copy of its own text, or else the standard text of a
+        # licence it offers with the authors it names, whose copyright MIT and BSD ask to pass on.
+        text=$(own_or_standard_text "$name" "$license")
+        if [ -z "$text" ]; then
+            echo "$name $version ($license) comes without a licence text. Add the standard text as" \
+                "$texts/<licence>.txt, or the library's own text as $texts/$name.txt." >&2
+            exit 1
+        fi
+        authors=$(sed -n '/^authors = \[/{:a;/\]$/!{N;ba};p;q}' "$1/Cargo.toml" | grep -o '"[^"]*"' \
+            | sed -e 's/"//g' -e 's/ *<[^>]*>//' | paste -sd, - | sed 's/,/, /g')
+        add_text "$name $version ($license; no licence file in the package${authors:+; authors: $authors})" "$text"
     fi
     echo "$name $version, $license, ${source:-https://crates.io/crates/$name}"
 done < "$work/libraries" > "$work/index"
