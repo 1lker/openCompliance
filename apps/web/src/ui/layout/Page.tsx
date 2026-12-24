@@ -414,7 +414,7 @@ function WorkspacePage({
   phoneActions,
   factsOnTab = false,
   keepsHeaderEmbedded = false,
-  plainFacts = false,
+  plainFacts: hasPlainFacts = false,
   leadFacts,
   notice,
   overlays,
@@ -459,10 +459,11 @@ function WorkspacePage({
     return () => setSlotClaims((claims) => ({ ...claims, [name]: claims[name] - 1 }));
   }, []);
   const isConnector = type === "connection" && mark?.kind === "connector";
-  const propertiesPlacement = isConnector && !narrow && !plainFacts ? "strip" : "peek";
+  // Every connector's page stands its facts beside its results, in each of its states.
+  const plainFacts = hasPlainFacts || isConnector;
   const slots = useMemo<PageSlotsValue>(
-    () => ({ claim: claimSlot, claimCreateAction, propertiesPlacement, targets: { status: statusSlot, notice: noticeSlot, facts: factsSlot } }),
-    [claimSlot, claimCreateAction, propertiesPlacement, statusSlot, noticeSlot, factsSlot],
+    () => ({ claim: claimSlot, claimCreateAction, targets: { status: statusSlot, notice: noticeSlot, facts: factsSlot } }),
+    [claimSlot, claimCreateAction, statusSlot, noticeSlot, factsSlot],
   );
 
   useEffect(() => {
@@ -714,10 +715,10 @@ function WorkspacePage({
 
   const propertiesLast = plainFacts || (narrow && compactOnPhone);
   const properties = asideFacts ? (
-    <aside key="properties" className={propertiesPlacement === "strip" ? "oc-properties-strip" : "oc-record-properties"} aria-labelledby={propertiesHeadingId}>
+    <aside key="properties" className="oc-record-properties" aria-labelledby={propertiesHeadingId}>
       <Text as="h2" type="label" weight="medium" display="block" id={propertiesHeadingId}>{t("shell.properties")}</Text>
       <FactShareContext.Provider value={phoneLeadFacts && { share: "rest", labels: phoneLeadFacts }}>
-        <RecordPropertiesContext.Provider value={propertiesPlacement}>{asideFacts}</RecordPropertiesContext.Provider>
+        <RecordPropertiesContext.Provider value="peek">{asideFacts}</RecordPropertiesContext.Provider>
       </FactShareContext.Provider>
     </aside>
   ) : null;
@@ -742,7 +743,7 @@ function WorkspacePage({
         <VStack gap={6} className="oc-page-regions">
           {recordIntro}
           {useRecordColumns ? (
-            <div className="oc-record-columns" data-properties={plainFacts ? "plain" : propertiesPlacement}>
+            <div className="oc-record-columns" data-properties={plainFacts ? "plain" : "peek"}>
               {!propertiesLast && properties}
               <div className="oc-record-main">
                 {tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}

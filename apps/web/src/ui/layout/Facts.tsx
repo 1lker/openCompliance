@@ -37,7 +37,7 @@ export type FactsProps = {
    * its fact needs. The strip measures its own box, not the window: when the row does not fit (a value would wrap
    * onto a second line), the facts are inline "label value" pairs in one column instead, so five facts take about
    * 150 px and no value is crushed. A wider box tries the row again. Inside a record page's Properties panel every
-   * placement follows the layout selected by the page (`RecordPropertiesContext`).
+   * placement is `"peek"` (`RecordPropertiesContext`).
    * `"pane"`: auto-reflowing multi-column vertical MetadataList with top labels ([T:table-page:899-903],
    * `columns="multi"`), for record regions where many facts line up in columns.
    * `"strip"`: one wrapping strip for a split-view detail pane: each fact a label over its value at its own width, side
@@ -63,12 +63,8 @@ const LABELS_TOP_ATTRIBUTE = "data-oc-facts-labels-top";
 /** Below 640 px, a label column wider than this share of its list puts every label of that list over its value. */
 const LONG_LABEL_SHARE = 0.3;
 
-/**
- * A record sidebar presents label/value pairs. A full-width connector puts those same facts
- * in a wrapping strip. Facts outside a Properties region keep their requested placement.
- */
-export type PropertiesPlacement = "peek" | "strip";
-export const RecordPropertiesContext = createContext<PropertiesPlacement | undefined>(undefined);
+/** A Properties region presents its facts as label/value pairs. Facts outside one keep their requested placement. */
+export const RecordPropertiesContext = createContext<"peek" | undefined>(undefined);
 
 /**
  * On a phone, a record page with `leadFacts` shows the named facts under its title and the others after its content:
