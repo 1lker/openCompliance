@@ -38,7 +38,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   which text was read. When only one text changes, the approver sees that the other may be out of date, and the audit
   package says so when the revision is approved anyway. A policy with one text, its fingerprint and its earlier
   acknowledgements do not change. Upgrade applies migration `0651_policy_second_language`.
-- All 32 starter policy templates are also in Turkish. The template drawer has a **Policy language** field that opens on
+- All 33 starter policy templates are also in Turkish. The template drawer has a **Policy language** field that opens on
   the language you read the app in when the templates have it.
 - Eight English templates have a new version with legal corrections: the three KVKK templates and those for incident
   response, personal data breaches, acceptable use, data protection and privacy notices. A policy started from an
@@ -508,6 +508,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - An audit handoff package holds `summary.pdf`, a readable list of what is in it: the checks with their results and the
   audit team's dispositions, documents, policies, controls, samples and requests
   ([Verify evidence offline](docs/offline-verification.md#verify-an-audit-handoff-package-offline)).
+- A new starter policy template, **Use of Artificial Intelligence Policy**, in English and Turkish: which AI tools may be
+  used, what may be entered into them, how output is checked, who decides about people, and rules for AI features in
+  your own product. It is mapped to ISO/IEC 42001, the EU AI Act, NIST AI RMF and four other frameworks.
 
 ## 0.3.1 (2026-12-24)
 
