@@ -2070,7 +2070,7 @@ async fn the_credential_report_requested_first_is_read_once_iam_completes_it() {
     }
     assert!(*fake.waited.lock().unwrap() > Duration::ZERO);
 
-    // A key fails on the day after the 90 allowed. One the report says too little about is a gap,
+    // A key fails on the day after the 90 allowed. One the report says too little about, or dates ahead, is a gap,
     // never a new key, and no active key at all does not apply.
     let active = |days| AccessKey::Active(fake.now_utc - chrono::Duration::days(days));
     let (allowed, old) = (active(90), active(91));
@@ -2079,6 +2079,7 @@ async fn the_credential_report_requested_first_is_read_once_iam_completes_it() {
         ([allowed, AccessKey::NotActive], Outcome::Passed),
         ([allowed, old], Outcome::Failed),
         ([allowed, AccessKey::Unread], Outcome::InsufficientEvidence),
+        ([allowed, active(-2)], Outcome::InsufficientEvidence),
         ([old, AccessKey::Unread], Outcome::Failed),
         ([AccessKey::NotActive; 2], Outcome::NotApplicable),
     ] {

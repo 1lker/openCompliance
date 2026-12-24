@@ -282,7 +282,7 @@ pub(crate) const RDS_BACKUPS: RuleIdentity = identity(
         "rds:DescribeDBClusters",
     ],
     "RDS databases have automated backups",
-    "Every DB instance and DB cluster the RDS API lists, read replicas left out, keeps automated backups for at least the set number of days in every selected Region.",
+    "Every DB instance and DB cluster the RDS API lists, DB instances that are read replicas left out, keeps automated backups for at least the set number of days in every selected Region.",
 );
 
 pub(crate) const ACCESS_KEYS_ROTATED: RuleIdentity = identity(
@@ -1678,7 +1678,7 @@ pub const CATALOG_RDS_BACKUPS: CatalogRule = catalog(
         why_it_matters: Some(
             "Without automated backups, a deleted or damaged database cannot be brought back to an earlier moment.",
         ),
-        checks: "The backup retention period of every DB instance and DB cluster the RDS API lists in each selected Region, Aurora, DocumentDB and Neptune included. A DB instance that belongs to a DB cluster is judged by its cluster, which holds the backups. Read replicas are left out and counted, as Security Hub CSPM RDS.11 does. The limit is Minimum backup retention, 7 days unless you change it.",
+        checks: "The backup retention period of every DB instance and DB cluster the RDS API lists in each selected Region, Aurora, DocumentDB and Neptune included. A DB instance that belongs to a DB cluster is judged by its cluster, which holds the backups. DB instances that are read replicas are left out and counted, as Security Hub CSPM RDS.11 does. The limit is Minimum backup retention, 7 days unless you change it.",
         passes_when: "Every DB instance and DB cluster keeps automated backups for at least the set number of days in every selected Region. Not applicable when there is no database to judge in any selected Region.",
         fails_when: "A database has automated backups off, or keeps them for fewer days than the set number; the result names it and its engine. Backups made only by AWS Backup do not count here.",
         insufficient_when: "RDS did not state the retention period of a database, or did not list the DB cluster an instance belongs to. Also when a call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer.",
