@@ -1128,6 +1128,7 @@
   "mapTo1": "{{value}}に対応付ける",
   "aSectionGroupsRequirementsMapControlsToThe": "セクションは要求事項をまとめたものです。セクション内の各要求事項に管理策を対応付けてください。",
   "thisEarlierVersionIsReadOnly": "旧版は読み取り専用です。",
+  "earlierEdition": "以前の版: {{value}}",
   "aLaterEditionIsAvailable": "このフレームワークの{{value}}版を利用できます。",
   "compareAndMove": "比較して移行",
   "moveToEdition": "{{value}}版に移行",

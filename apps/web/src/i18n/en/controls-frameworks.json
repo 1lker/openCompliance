@@ -1128,6 +1128,7 @@
   "mapTo1": "Map to {{value}}",
   "aSectionGroupsRequirementsMapControlsToThe": "A section groups requirements. Map controls to the requirements inside it.",
   "thisEarlierVersionIsReadOnly": "This earlier version is read-only.",
+  "earlierEdition": "Earlier edition: {{value}}",
   "aLaterEditionIsAvailable": "Edition {{value}} of this framework is available.",
   "compareAndMove": "Compare and move",
   "moveToEdition": "Move to edition {{value}}",

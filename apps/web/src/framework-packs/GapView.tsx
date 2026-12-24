@@ -41,7 +41,7 @@ import {
 import { formatPackEdition, OriginLabel, packHref, packSearch, parseGapFilter, type GapFilter, type PackSearchFilters } from "./pack-display";
 import { packKey, readGaps, type FrameworkReadiness, type GapView as Gaps, type MappedControl, type PackKey, type Requirement } from "./transport";
 import { isScopeFailure, useFrameworkResource } from "./useFrameworkPacks";
-import { invalidatePackReads, packKeys, readinessQuery } from "./queries";
+import { invalidateActivationReads, invalidatePackReads, packKeys, readinessQuery } from "./queries";
 import { EvidencePeriods, MissingList, MissingListSkeleton, ReadinessSummary, policyReason, type MissingPart } from "./Readiness";
 import { ReadinessText } from "../ui/status/ReadinessText";
 import { DocumentsNotCollectedText } from "../ui/status/DocumentsNotCollectedText";
@@ -955,6 +955,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
               toast.done(t("movedToEdition", { value: formatPackEdition(later) }));
               // The earlier edition turned read-only and the later one active: every reading of the packs changed.
               void queryClient.invalidateQueries({ queryKey: packKeys.all(access) });
+              void invalidateActivationReads(queryClient, access);
               onNavigateSearch(packSearch(later));
             }}
             onScopeFailure={gaps.rejectScope} />
@@ -1048,6 +1049,12 @@ export default function GapView({ access, pack, requirement, missing, period, se
       {!missingList && unmappedCitations}
       <TightStack>
         <Text type="supporting" color="secondary">{t("recordEdition", { value: formatPackEdition(view.pack) })}</Text>
+        {(view.earlierEditions ?? []).map((edition) => (
+          // The lists name a framework once, by the edition in use: this is the way to the ones it replaced.
+          <TextLink key={edition} href={packHref({ ...pack, edition })}>
+            {t("earlierEdition", { value: formatPackEdition({ ...pack, edition }) })}
+          </TextLink>
+        ))}
         <PackLicenceTrigger pack={view.pack} onOpen={() => setLicenceOpen(true)} />
       </TightStack>
     </Page>

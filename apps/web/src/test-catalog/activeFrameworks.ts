@@ -34,7 +34,7 @@ export function useActiveFrameworks(
     if (!canRead || !packs.data) return null;
     const active = new Set<string>();
     for (const pack of packs.data) {
-      if (!pack.active) continue;
+      if (!pack.active || pack.superseded) continue;
       active.add(frameworkEditionKey(pack.framework, pack.edition));
       // Requirement groups key a framework shipped in parts by its family, so any active part makes it active.
       active.add(frameworkEditionKey(frameworkGroup(pack.framework, pack.name).key, pack.edition));

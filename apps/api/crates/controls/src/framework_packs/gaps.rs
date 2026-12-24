@@ -162,6 +162,11 @@ pub struct GapView {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     later_edition: Option<String>,
+    /// Editions of this framework that this one took the place of, the latest first. They stay
+    /// readable but are listed nowhere else.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    earlier_editions: Vec<String>,
     /// Counts over the whole pack, independent of the filters.
     counts: StateCounts,
     /// Requirements in pack order after filters; the ancestors of each match are kept for context.
@@ -361,6 +366,7 @@ pub async fn requirements(
     } else {
         editions::later_edition(&mut tx, &member, &path, pack.id).await?
     };
+    let earlier_editions = editions::earlier_editions(&mut tx, &member, &path, pack.id).await?;
     tx.commit().await.map_err(database_unavailable)?;
 
     let mut by_requirement: HashMap<i64, Vec<MappedControl>> = HashMap::new();
@@ -459,6 +465,7 @@ pub async fn requirements(
     }
     Ok(Json(GapView {
         later_edition,
+        earlier_editions,
         superseded: summary.superseded,
         access: member,
         pack: summary,
@@ -522,6 +529,7 @@ fn preview_response(
     }
     Ok(Json(GapView {
         later_edition: None,
+        earlier_editions: Vec::new(),
         superseded: summary.superseded,
         access,
         pack: summary,

@@ -48421,7 +48421,7 @@
             }
           },
           "409": {
-            "description": "One of the editions was already replaced, request ID reused, or the mappings changed since the comparison was read",
+            "description": "One of the editions was already replaced, request ID reused with other choices, or the mappings changed since the comparison was read",
             "content": {
               "application/json": {
                 "schema": {
@@ -144188,9 +144188,17 @@
         "description": "Where the controls of one earlier requirement go.",
         "required": [
           "earlierIdentifier",
+          "controlIds",
           "laterIdentifiers"
         ],
         "properties": {
+          "controlIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The controls the decision was made about: those the comparison listed for the requirement."
+          },
           "earlierIdentifier": {
             "type": "string",
             "description": "The requirement in the earlier edition."
@@ -153176,6 +153184,13 @@
           "counts": {
             "$ref": "#/components/schemas/StateCounts",
             "description": "Counts over the whole pack, independent of the filters."
+          },
+          "earlierEditions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Editions of this framework that this one took the place of, the latest first. They stay\nreadable but are listed nowhere else."
           },
           "laterEdition": {
             "type": [

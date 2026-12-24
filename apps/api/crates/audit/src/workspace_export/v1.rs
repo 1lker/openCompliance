@@ -1046,7 +1046,7 @@ pub(super) const TABLES: &[Table] = &[
             legacy_framework, recorded_by_member_id, recorded_at, request_id, source_edition,
             superseded, moved_to_pack_id, moved_by_member_id, moved_at, move_request_id],
         Export(Project) => [origin],
-        Never(Operational) => [content_digest],
+        Never(Operational) => [content_digest, move_digest],
     ),
     table!(framework_requirement_mappings, Export(Workspace),
         Export(Portable) => [workspace_id, id, requirement_id, control_id, control_revision,

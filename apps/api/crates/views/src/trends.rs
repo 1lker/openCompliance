@@ -1151,7 +1151,7 @@ async fn active_packs(
 ) -> Result<Vec<(PackRow, Activations)>, sqlx::Error> {
     let packs: Vec<PackRow> = sqlx::query_as(
         "SELECT p.id, p.origin, p.framework, p.edition, p.name FROM framework_packs p
-         WHERE p.workspace_id = $1 AND COALESCE((
+         WHERE p.workspace_id = $1 AND NOT p.superseded AND COALESCE((
              SELECT a.active FROM framework_pack_activations a
              WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
              ORDER BY a.id DESC LIMIT 1), false)

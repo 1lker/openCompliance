@@ -1,14 +1,16 @@
 -- A workspace moves from one edition of a framework to another. The earlier edition becomes
 -- read-only (superseded, 0309) with its mappings kept, and records where the workspace went, who
--- moved it and when. An edition the framework editor replaced has none of this.
+-- moved it, when, and the digest of the request that did. An edition the framework editor replaced
+-- has none of this.
 ALTER TABLE framework_packs
     ADD COLUMN moved_to_pack_id bigint,
     ADD COLUMN moved_by_member_id text,
     ADD COLUMN moved_at timestamptz,
     ADD COLUMN move_request_id text,
+    ADD COLUMN move_digest text,
     ADD CONSTRAINT framework_packs_move_check CHECK (
-        num_nonnulls(moved_to_pack_id, moved_by_member_id, moved_at, move_request_id) = 0
-        OR (num_nonnulls(moved_to_pack_id, moved_by_member_id, moved_at, move_request_id) = 4
+        num_nonnulls(moved_to_pack_id, moved_by_member_id, moved_at, move_request_id, move_digest) = 0
+        OR (num_nonnulls(moved_to_pack_id, moved_by_member_id, moved_at, move_request_id, move_digest) = 5
             AND superseded AND moved_to_pack_id <> id)
     ),
     ADD FOREIGN KEY (workspace_id, moved_to_pack_id) REFERENCES framework_packs (workspace_id, id),

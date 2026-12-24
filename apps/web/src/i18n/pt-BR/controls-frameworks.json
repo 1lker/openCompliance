@@ -1139,6 +1139,7 @@
   "mapTo1": "Mapear para {{value}}",
   "aSectionGroupsRequirementsMapControlsToThe": "Uma seção agrupa requisitos. Mapeie controles para os requisitos da seção.",
   "thisEarlierVersionIsReadOnly": "Esta versão anterior é somente para leitura.",
+  "earlierEdition": "Edição anterior: {{value}}",
   "aLaterEditionIsAvailable": "A edição {{value}} deste referencial está disponível.",
   "compareAndMove": "Comparar e mudar",
   "moveToEdition": "Mudar para a edição {{value}}",

@@ -1133,6 +1133,7 @@
   "mapTo1": "Associa a {{value}}",
   "aSectionGroupsRequirementsMapControlsToThe": "Una sezione raggruppa i requisiti. Associare i controlli ai singoli requisiti della sezione.",
   "thisEarlierVersionIsReadOnly": "Questa versione precedente è in sola lettura.",
+  "earlierEdition": "Edizione precedente: {{value}}",
   "aLaterEditionIsAvailable": "È disponibile l’edizione {{value}} di questo framework.",
   "compareAndMove": "Confronta e passa",
   "moveToEdition": "Passa all’edizione {{value}}",

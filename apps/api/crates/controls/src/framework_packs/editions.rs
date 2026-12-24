@@ -12,6 +12,7 @@ use axum::{
     },
     http::{HeaderMap, StatusCode},
 };
+use open_compliance_core::canonical_json::sha256_hex;
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json as JsonColumn};
 use utoipa::ToSchema;
@@ -29,6 +30,7 @@ use crate::{
     config::DueSoonWindow,
     errors::{conflict, database_input, database_unavailable, invalid, not_found},
     program_activity::{ProgramRecord, program_record},
+    validation::positive_id,
 };
 
 /// What became of a requirement between two editions.
@@ -333,6 +335,29 @@ pub(super) async fn later_edition(
     Ok((!replaced).then_some(latest.edition))
 }
 
+/// The editions that the given one took the place of, the latest first: those a workspace moved to it
+/// from, and the ones the framework editor continued in it.
+pub(super) async fn earlier_editions(
+    connection: &mut PgConnection,
+    member: &Member,
+    path: &PackPath,
+    pack_id: i64,
+) -> Result<Vec<String>, AppError> {
+    sqlx::query_scalar(
+        "SELECT edition FROM framework_packs
+         WHERE workspace_id = $1 AND origin = $2 AND framework = $3 AND superseded
+           AND (moved_to_pack_id = $4 OR (moved_to_pack_id IS NULL AND id < $4))
+         ORDER BY id DESC",
+    )
+    .bind(&member.workspace_id)
+    .bind(path.origin)
+    .bind(&path.framework)
+    .bind(pack_id)
+    .fetch_all(connection)
+    .await
+    .map_err(database_unavailable)
+}
+
 #[derive(Deserialize)]
 pub struct ComparisonQuery {
     from: String,
@@ -469,11 +494,13 @@ pub async fn comparison(
 pub struct EditionPlacement {
     /// The requirement in the earlier edition.
     earlier_identifier: String,
+    /// The controls the decision was made about: those the comparison listed for the requirement.
+    control_ids: Vec<String>,
     /// Requirements of the later edition its controls are mapped to; empty leaves them unmapped.
     later_identifiers: Vec<String>,
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MoveEdition {
     #[serde(flatten)]
@@ -484,32 +511,43 @@ pub struct MoveEdition {
     placements: Vec<EditionPlacement>,
 }
 
-/// The requirements of the later edition that each control is mapped to.
+/// The requirements of the later edition that each control is mapped to, with whether somebody chose
+/// that or the control only follows its unchanged requirement.
 fn placed<'a>(
     differences: &'a [Difference<'a>],
     controls: &BTreeMap<String, Vec<MappedControl>>,
     placements: &'a [EditionPlacement],
-) -> Result<BTreeSet<(&'a str, i64)>, AppError> {
+) -> Result<BTreeMap<(&'a str, i64), bool>, AppError> {
     let requirements: HashSet<&str> = differences
         .iter()
         .filter_map(|difference| difference.later)
         .map(|item| item.identifier.as_str())
         .collect();
-    let mut decided: HashMap<&str, &[String]> = HashMap::new();
+    let mut decided: HashMap<&str, (&[String], BTreeSet<i64>)> = HashMap::new();
     for placement in placements {
+        let mut about = BTreeSet::new();
+        for id in &placement.control_ids {
+            if !about.insert(positive_id(id)?) {
+                return Err(invalid());
+            }
+        }
         if placement.earlier_identifier.chars().count() > IDENTIFIER_MAX
             || placement
                 .later_identifiers
                 .iter()
                 .any(|identifier| !requirements.contains(identifier.as_str()))
             || decided
-                .insert(&placement.earlier_identifier, &placement.later_identifiers)
+                .insert(
+                    &placement.earlier_identifier,
+                    (&placement.later_identifiers, about),
+                )
                 .is_some()
         {
             return Err(invalid());
         }
     }
-    let mut pairs = BTreeSet::new();
+    let stale = || conflict(ErrorCode::StaleRevision);
+    let mut pairs = BTreeMap::new();
     for difference in differences {
         let Some(earlier) = difference.earlier else {
             continue;
@@ -517,23 +555,32 @@ fn placed<'a>(
         let Some(mapped) = controls.get(&earlier.identifier) else {
             continue;
         };
-        let targets: Vec<&str> = match (difference.change, difference.later) {
-            (EditionChange::Unchanged, Some(later)) => vec![later.identifier.as_str()],
-            // Somebody mapped a control since the comparison was read.
-            _ => decided
-                .remove(earlier.identifier.as_str())
-                .ok_or_else(|| conflict(ErrorCode::StaleRevision))?
-                .iter()
-                .map(String::as_str)
-                .collect(),
-        };
+        if let (EditionChange::Unchanged, Some(later)) = (difference.change, difference.later) {
+            for control in mapped {
+                pairs
+                    .entry((later.identifier.as_str(), control.id))
+                    .or_insert(false);
+            }
+            continue;
+        }
+        // Nobody decided about a control that was mapped or unmapped since the comparison was read.
+        let (targets, about) = decided
+            .remove(earlier.identifier.as_str())
+            .ok_or_else(stale)?;
+        if !mapped.iter().map(|control| control.id).eq(about) {
+            return Err(stale());
+        }
         for target in targets {
-            pairs.extend(mapped.iter().map(|control| (target, control.id)));
+            pairs.extend(
+                mapped
+                    .iter()
+                    .map(|control| ((target.as_str(), control.id), true)),
+            );
         }
     }
     // A decision about a requirement that has no controls now, or never needed one.
     if !decided.is_empty() {
-        return Err(conflict(ErrorCode::StaleRevision));
+        return Err(stale());
     }
     Ok(pairs)
 }
@@ -553,7 +600,7 @@ fn placed<'a>(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or session binding refused", body = ApiError),
         (status = 404, description = "An edition is unavailable in this scope", body = ApiError),
-        (status = 409, description = "One of the editions was already replaced, request ID reused, or the mappings changed since the comparison was read", body = ApiError),
+        (status = 409, description = "One of the editions was already replaced, request ID reused with other choices, or the mappings changed since the comparison was read", body = ApiError),
         (status = 500, description = "The move could not be recorded", body = ApiError)
     )
 )]
@@ -572,8 +619,9 @@ pub async fn move_edition(
     let window = window.map(|Extension(window)| window);
     let from = earlier_path(&path, &input.from)?;
     let request_id = &input.binding.request_id;
+    let digest = sha256_hex(&serde_json::to_vec(&input).map_err(|_| invalid())?);
     let replay = sqlx::query_as::<_, (Origin, String, String, String)>(
-        "SELECT p.origin, p.framework, p.edition, later.edition
+        "SELECT p.origin, p.framework, later.edition, p.move_digest
          FROM framework_packs p
          JOIN framework_packs later ON (later.workspace_id, later.id) = (p.workspace_id, p.moved_to_pack_id)
          WHERE p.workspace_id = $1 AND p.moved_by_member_id = $2 AND p.move_request_id = $3",
@@ -584,9 +632,10 @@ pub async fn move_edition(
     .fetch_optional(&mut *tx)
     .await
     .map_err(database_unavailable)?;
-    if let Some((origin, framework, earlier, later)) = replay {
-        if (origin, &framework, &earlier, &later)
-            != (path.origin, &path.framework, &from.edition, &path.edition)
+    if let Some((origin, framework, later, recorded)) = replay {
+        // The digest covers the edition the workspace moved from and every decision.
+        if (origin, &framework, &later, &recorded)
+            != (path.origin, &path.framework, &path.edition, &digest)
         {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
@@ -618,6 +667,7 @@ pub async fn move_edition(
     let controls = mapped_controls(&mut tx, &member, earlier.id).await?;
     let differences = compare(&earlier_items, &later_items, &controls);
     let pairs = placed(&differences, &controls, &input.placements)?;
+    let (pairs, chosen): (Vec<(&str, i64)>, Vec<bool>) = pairs.into_iter().unzip();
     let (identifiers, ids): (Vec<&str>, Vec<i64>) = pairs.into_iter().unzip();
     let in_use = sqlx::query_scalar::<_, i64>(
         "SELECT id FROM program_controls
@@ -631,8 +681,9 @@ pub async fn move_edition(
     if in_use.len() != ids.iter().collect::<BTreeSet<_>>().len() {
         return Err(conflict(ErrorCode::StaleRevision));
     }
-    // A mapping that somebody removed from the later edition before is opened again, as the
-    // mapping route does; one that is there already stays as it is.
+    // A mapping that somebody removed from the later edition before is opened again when a person
+    // chose it now, as the mapping route does; a control that only follows its unchanged requirement
+    // stays removed there. A mapping that is there already stays as it is.
     sqlx::query(
         "WITH mapped AS (
              INSERT INTO framework_requirement_mappings
@@ -641,9 +692,13 @@ pub async fn move_edition(
                     COALESCE((SELECT max(revision) FROM program_control_revisions
                               WHERE workspace_id = $1 AND control_id = pair.control_id), 1),
                     $3, 'move:' || r.id || ':' || pair.control_id
-             FROM unnest($4::text[], $5::bigint[]) AS pair(identifier, control_id)
+             FROM unnest($4::text[], $5::bigint[], $6::boolean[]) AS pair(identifier, control_id, chosen)
              JOIN framework_pack_requirements r
                ON r.workspace_id = $1 AND r.pack_id = $2 AND r.identifier = pair.identifier
+             WHERE pair.chosen OR NOT EXISTS (
+                 SELECT 1 FROM framework_requirement_mappings removed
+                 WHERE (removed.workspace_id, removed.requirement_id, removed.control_id)
+                       = ($1, r.id, pair.control_id) AND removed.unmapped_at IS NOT NULL)
              ON CONFLICT (workspace_id, requirement_id, control_id)
              DO UPDATE SET unmapped_at = NULL, unmapped_by_member_id = NULL
              WHERE framework_requirement_mappings.unmapped_at IS NOT NULL
@@ -656,6 +711,7 @@ pub async fn move_edition(
     .bind(&member.member_id)
     .bind(&identifiers)
     .bind(&ids)
+    .bind(&chosen)
     .execute(&mut *tx)
     .await
     .map_err(database_input)?;
@@ -671,7 +727,7 @@ pub async fn move_edition(
     }
     let name = sqlx::query_scalar::<_, String>(
         "UPDATE framework_packs SET superseded = true, moved_to_pack_id = $3, moved_by_member_id = $4,
-                moved_at = statement_timestamp(), move_request_id = $5
+                moved_at = statement_timestamp(), move_request_id = $5, move_digest = $6
          WHERE workspace_id = $1 AND id = $2 RETURNING name",
     )
     .bind(&member.workspace_id)
@@ -679,6 +735,7 @@ pub async fn move_edition(
     .bind(later.id)
     .bind(&member.member_id)
     .bind(request_id)
+    .bind(&digest)
     .fetch_one(&mut *tx)
     .await
     .map_err(database_input)?;

@@ -6,16 +6,13 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { WorkspaceAccess } from "../api";
-import { connectorCoverageKeys } from "../connector-coverage/queries";
-import { myWorkKeys } from "../my-work/queries";
-import { testSelectionKeys } from "../settings/testSelection";
 import { workspaceHref } from "../routes/paths";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
-import { libraryQuery, starterKeys } from "../starter-controls/queries";
+import { libraryQuery } from "../starter-controls/queries";
 import type { StarterOpenTarget } from "../starter-controls/starterRoute";
 import { libraryPackKey } from "../starter-controls/transport";
 import { ADOPT_STARTER_CONTROLS_REQUIRES, meets } from "../workspace-session/capabilities";
@@ -32,7 +29,7 @@ import { FrameworkNotFound } from "./FrameworkNotFound";
 import FrameworkPageShell, { isIso27001Pack } from "./FrameworkPageShell";
 import { ActiveFrameworkPeek, FrameworkPreviewPeek } from "./FrameworkPreviewPeek";
 import { packHref } from "./pack-display";
-import { packKeys, packsQuery } from "./queries";
+import { invalidateActivationReads, packKeys, packsQuery } from "./queries";
 import { packKey, parsePackKey, setActivation, type PackSummary } from "./transport";
 import { isScopeFailure } from "./useFrameworkPacks";
 import { useIsNarrow } from "../ui/breakpoints";
@@ -219,10 +216,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
       queryClient.setQueryData<PackSummary[]>(packKeys.list(access), (current) =>
         current?.map((candidate) => (packKey(candidate) === packKey(updated) ? updated : candidate)));
       void queryClient.invalidateQueries({ queryKey: packKeys.activation(access), exact: true });
-      void queryClient.invalidateQueries({ queryKey: starterKeys.library(access), exact: true });
-      void queryClient.invalidateQueries({ queryKey: connectorCoverageKeys.view(access), exact: true });
-      void queryClient.invalidateQueries({ queryKey: testSelectionKeys.read(access), exact: true });
-      void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
+      void invalidateActivationReads(queryClient, access);
     },
     onError: (failure) => {
       if (!isScopeFailure(failure)) return;
@@ -245,10 +239,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: packKeys.list(access) });
-      void queryClient.invalidateQueries({ queryKey: starterKeys.library(access), exact: true });
-      void queryClient.invalidateQueries({ queryKey: connectorCoverageKeys.view(access), exact: true });
-      void queryClient.invalidateQueries({ queryKey: testSelectionKeys.read(access), exact: true });
-      void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
+      void invalidateActivationReads(queryClient, access);
     },
     onError: (failure) => {
       if (!isScopeFailure(failure)) return;

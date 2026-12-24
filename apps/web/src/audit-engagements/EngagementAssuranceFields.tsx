@@ -22,15 +22,17 @@ import type { RegisterChoices, useAssuranceChoices } from "./useAssuranceChoices
 import type { MissingStatus } from "../ui/forms/useMissingInput";
 
 /**
- * The picker's value for a stored pack. A framework shipped in parts is offered once, as its required part, so an
- * engagement that names another part of it shows that one option chosen.
+ * The packs the picker offers and its value for a stored pack. A framework shipped in parts is offered once, as its
+ * required part, so an engagement that names another part of it shows that one option chosen. An edition that a later
+ * one replaced is offered only where it is the stored one.
  */
-function pickerPackValue(packs: readonly PackSummary[], stored: string | undefined) {
+function packPicker(packs: readonly PackSummary[], stored: string | undefined) {
+  const offered = frameworkPickerPacks(packs);
   const pack = stored ? packs.find((candidate) => packKey(candidate) === stored) : undefined;
+  if (pack?.superseded) return { offered: [...offered, pack], value: stored };
   const found = pack ? familyPart(pack) : undefined;
-  if (!pack || !found) return stored;
-  const picked = frameworkPickerPacks(packs).find((candidate) => familyPart(candidate)?.family.id === found.family.id);
-  return picked ? packKey(picked) : stored;
+  const picked = found && offered.find((candidate) => familyPart(candidate)?.family.id === found.family.id);
+  return { offered, value: picked ? packKey(picked) : stored };
 }
 
 export type AssuranceInput = {
@@ -86,6 +88,7 @@ export function EngagementAssuranceFields({
   const { t: auditT } = useTranslation("audit-engagements");
   const [scopeOpen, setScopeOpen] = useState(false);
   const { packs } = choices;
+  const picker = packPicker(packs.items, value.pack);
   const firm = value.firm.trim();
   const refusedScope = refusedScopeEntries
     .map((entry) => auditT("nameInScopeValue", { name: entry.name, value: inScopeText(entry) ?? translate("onNoDay") }))
@@ -130,8 +133,8 @@ export function EngagementAssuranceFields({
           : packs.status === "ready" && packs.items.length === 0
             ? auditT("noFrameworkPacksRecordedYet")
             : auditT("chooseAPackAndEdition")}
-        options={frameworkPickerPacks(packs.items).map((pack) => ({ value: packKey(pack), label: frameworkName(pack), description: auditT("editionEdition", { edition: pack.edition }) }))}
-        value={pickerPackValue(packs.items, value.pack)}
+        options={picker.offered.map((pack) => ({ value: packKey(pack), label: frameworkName(pack), description: auditT("editionEdition", { edition: pack.edition }) }))}
+        value={picker.value}
         onChange={(pack) => onChange({ ...value, pack: pack ?? undefined })}
         isOptional
         isDisabled={disabled || !usable(packs)}

@@ -1133,6 +1133,7 @@
   "mapTo1": "Associer à {{value}}",
   "aSectionGroupsRequirementsMapControlsToThe": "Une section regroupe des exigences. Associez les mesures aux exigences qu’elle contient.",
   "thisEarlierVersionIsReadOnly": "Cette ancienne version est en lecture seule.",
+  "earlierEdition": "Édition précédente : {{value}}",
   "aLaterEditionIsAvailable": "L’édition {{value}} de ce référentiel est disponible.",
   "compareAndMove": "Comparer et changer",
   "moveToEdition": "Passer à l’édition {{value}}",

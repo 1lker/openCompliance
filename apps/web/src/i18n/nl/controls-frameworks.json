@@ -1128,6 +1128,7 @@
   "mapTo1": "Koppelen aan {{value}}",
   "aSectionGroupsRequirementsMapControlsToThe": "Een onderdeel groepeert eisen. Koppel maatregelen aan de eisen in het onderdeel.",
   "thisEarlierVersionIsReadOnly": "Deze eerdere versie is alleen-lezen.",
+  "earlierEdition": "Eerdere editie: {{value}}",
   "aLaterEditionIsAvailable": "Editie {{value}} van dit normenkader is beschikbaar.",
   "compareAndMove": "Vergelijken en overstappen",
   "moveToEdition": "Overstappen naar editie {{value}}",

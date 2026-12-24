@@ -479,7 +479,7 @@ fn register_sql() -> String {
                           ORDER BY control.title,control.id)
                 FROM control_freshness control),'[]'::jsonb) AS controls,
             COALESCE((SELECT jsonb_agg(jsonb_build_object('id',pack.id::text,'name',pack.name,'slug',pack.framework,'origin',pack.origin) ORDER BY pack.name,pack.id)
-                FROM framework_packs pack WHERE pack.workspace_id=$1 AND {PACK_ACTIVE}),'[]'::jsonb) AS frameworks
+                FROM framework_packs pack WHERE pack.workspace_id=$1 AND NOT pack.superseded AND {PACK_ACTIVE}),'[]'::jsonb) AS frameworks
          FROM input",
         ctes = register_ctes(),
         fields = pinned_request_fields(),

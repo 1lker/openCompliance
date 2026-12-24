@@ -2,6 +2,9 @@ import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query"
 import type { WorkspaceAccess } from "../api";
 import { connectorCoverageKeys } from "../connector-coverage/queries";
 import { ControlScopeError } from "../controls/transport";
+import { myWorkKeys } from "../my-work/queries";
+import { testSelectionKeys } from "../settings/testSelection";
+import { starterKeys } from "../starter-controls/queries";
 import { ApiError } from "../shared/apiError";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -142,6 +145,16 @@ export function comparisonQuery(access: WorkspaceAccess, pack: PackKey, laterEdi
     staleTime: 0,
     gcTime: 0,
   });
+}
+
+/** Invalidates what other screens derive from which frameworks are active, after one was switched or replaced. */
+export function invalidateActivationReads(queryClient: QueryClient, access: WorkspaceAccess) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: starterKeys.library(access), exact: true }),
+    queryClient.invalidateQueries({ queryKey: connectorCoverageKeys.view(access), exact: true }),
+    queryClient.invalidateQueries({ queryKey: testSelectionKeys.read(access), exact: true }),
+    queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) }),
+  ]);
 }
 
 /** Invalidates the pack list, gap requirements, and readiness readings affected by a mapping change. */

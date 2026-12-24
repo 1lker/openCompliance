@@ -1128,6 +1128,7 @@
   "mapTo1": "{{value}} ile eşleştir",
   "aSectionGroupsRequirementsMapControlsToThe": "Bölüm, gereksinimleri gruplar. Kontrolleri bölüm içindeki gereksinimlerle eşleştirin.",
   "thisEarlierVersionIsReadOnly": "Bu önceki sürüm salt okunurdur.",
+  "earlierEdition": "Önceki baskı: {{value}}",
   "aLaterEditionIsAvailable": "Bu çerçevenin {{value}} baskısı kullanılabilir.",
   "compareAndMove": "Karşılaştır ve geç",
   "moveToEdition": "{{value}} baskısına geç",

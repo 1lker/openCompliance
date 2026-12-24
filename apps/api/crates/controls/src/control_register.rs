@@ -1063,7 +1063,7 @@ pub async fn list(
         sqlx::query_as::<_, (String, String, String, Origin)>(sqlx::AssertSqlSafe(format!(
             "SELECT pack.id::text, pack.name, pack.framework, pack.origin
          FROM framework_packs pack
-         WHERE pack.workspace_id = $1 AND {PACK_ACTIVE}
+         WHERE pack.workspace_id = $1 AND NOT pack.superseded AND {PACK_ACTIVE}
          ORDER BY pack.name ASC, pack.id ASC"
         )))
         .bind(&member.workspace_id)

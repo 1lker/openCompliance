@@ -27238,6 +27238,8 @@ export interface components {
         };
         /** @description Where the controls of one earlier requirement go. */
         EditionPlacement: {
+            /** @description The controls the decision was made about: those the comparison listed for the requirement. */
+            controlIds: string[];
             /** @description The requirement in the earlier edition. */
             earlierIdentifier: string;
             /** @description Requirements of the later edition its controls are mapped to; empty leaves them unmapped. */
@@ -29776,6 +29778,11 @@ export interface components {
             access: components["schemas"]["Member"];
             /** @description Counts over the whole pack, independent of the filters. */
             counts: components["schemas"]["StateCounts"];
+            /**
+             * @description Editions of this framework that this one took the place of, the latest first. They stay
+             *     readable but are listed nowhere else.
+             */
+            earlierEditions?: string[];
             /** @description A later edition of this framework that the workspace can move to. */
             laterEdition?: string | null;
             pack: components["schemas"]["PackSummary"];
@@ -92485,7 +92492,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description One of the editions was already replaced, request ID reused, or the mappings changed since the comparison was read */
+            /** @description One of the editions was already replaced, request ID reused with other choices, or the mappings changed since the comparison was read */
             409: {
                 headers: {
                     [name: string]: unknown;

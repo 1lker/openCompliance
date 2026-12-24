@@ -26,6 +26,12 @@ const requirementName = ({ identifier, title }: { identifier: string; title: str
 /** A requirement whose controls somebody has to place: the unchanged ones move by themselves. */
 const needsDecision = (difference: EditionDifference) => difference.controls.length > 0 && difference.change !== "unchanged";
 
+const controlIds = ({ controls }: EditionDifference) => controls.map((control) => control.id);
+
+/** The controls of each earlier requirement as one text, to tell whether a decision still is about the same ones. */
+const controlsByRequirement = (differences: readonly EditionDifference[]) => new Map(differences.flatMap((difference) =>
+  (difference.earlier ? [[difference.earlier.identifier, controlIds(difference).join()] as const] : [])));
+
 /**
  * Compares the framework's edition with a later one and moves the workspace to it. Controls of unchanged requirements
  * move by themselves; for every other requirement with controls a person says where they go, and nothing is chosen for
@@ -56,6 +62,8 @@ export default function MoveEditionDrawer({ access, pack, laterEdition, onClose,
     if (comparison.error) onScopeFailure(comparison.error);
   }, [comparison.error, onScopeFailure]);
 
+  // Somebody else moved the workspace, or an earlier attempt here did and its answer was lost: nothing is left to compare.
+  const replaced = apiErrorCode(comparison.error) === "pack_superseded";
   const differences = comparison.data?.differences ?? [];
   const decisions = differences.flatMap((difference) =>
     (difference.earlier && needsDecision(difference) ? [{ ...difference, earlier: difference.earlier }] : []));
@@ -73,17 +81,29 @@ export default function MoveEditionDrawer({ access, pack, laterEdition, onClose,
     setBusy(true);
     setError("");
     try {
-      await moveEdition(access, pack, laterEdition, decisions.map(({ earlier }) => {
-        const chosen = choices[earlier.identifier];
-        return { earlierIdentifier: earlier.identifier, laterIdentifiers: chosen ? [chosen] : [] };
+      await moveEdition(access, pack, laterEdition, decisions.map((difference) => {
+        const { identifier } = difference.earlier;
+        const chosen = choices[identifier];
+        return { earlierIdentifier: identifier, controlIds: controlIds(difference), laterIdentifiers: chosen ? [chosen] : [] };
       }), requestId.current, withRequestTimeout(signal));
       if (!signal.aborted) onMoved();
     } catch (failure) {
       if (signal.aborted || onScopeFailure(failure)) return;
       const code = apiErrorCode(failure);
-      if (code === "stale_revision") {
-        // The choices made stay; the comparison shows what else needs one now.
-        await comparison.refetch();
+      if (code === "stale_revision" || code === "request_id_reused") {
+        // A choice stays while it is about the same controls; the comparison shows what needs one now. A reused request
+        // is a move that was recorded with other choices, which the comparison answers as an edition already replaced.
+        requestId.current = createRequestId();
+        const shown = controlsByRequirement(differences);
+        const { data, error: refused } = await comparison.refetch();
+        if (signal.aborted) return;
+        if (refused) {
+          setError(t("couldNotMoveToTheEdition"));
+          return;
+        }
+        const now = controlsByRequirement(data?.differences ?? []);
+        setChoices((current) => Object.fromEntries(Object.entries(current)
+          .filter(([identifier]) => shown.get(identifier) === now.get(identifier))));
         setError(t("mappingsChangedReviewAgain"));
       } else {
         setError(code === "pack_superseded" ? t("editionAlreadyReplaced") : t("couldNotMoveToTheEdition"));
@@ -97,7 +117,7 @@ export default function MoveEditionDrawer({ access, pack, laterEdition, onClose,
   const { showMissing, missingStatus } = useMissingInput(
     undecided ? [undecided.earlier.identifier, t("chooseWhereTheControlsGo")] : null);
 
-  const content = comparison.error && !comparison.data ? (
+  const content = replaced ? null : comparison.error && !comparison.data ? (
     <PageFailure kind="load" title={t("couldNotCompareTheEditions")} onRetry={() => void comparison.refetch()} />
   ) : !comparison.data ? (
     <RegionSkeleton label={t("comparingTheEditions")} rows={4} />
@@ -166,10 +186,10 @@ export default function MoveEditionDrawer({ access, pack, laterEdition, onClose,
       onSubmit={() => void submit()}
       submitLabel={t("moveToThisEdition")}
       isSubmitting={busy}
-      isSubmitDisabled={!comparison.data}
+      isSubmitDisabled={!comparison.data || replaced}
       onMissing={showMissing}
-      isDirty={Object.keys(choices).length > 0}
-      error={error || undefined}
+      isDirty={!replaced && Object.keys(choices).length > 0}
+      error={replaced ? t("editionAlreadyReplaced") : error || undefined}
     >
       {content}
     </FormDrawer>

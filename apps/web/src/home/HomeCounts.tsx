@@ -7,7 +7,7 @@ import { useCallback, useEffect } from "react";
 import { ApiError, type CheckStatus, type NextAuditMilestone, type Overview, type WorkspaceAccess } from "../api";
 import { auditEngagementKeys } from "../audit-engagements/queries";
 import { listAuditEngagements } from "../audit-engagements/transport";
-import { entryName, entryPack, entryReadiness, frameworkEntries, isEntryActive, type FrameworkEntry } from "../framework-packs/frameworkFamilies";
+import { currentEditions, entryName, entryPack, entryReadiness, frameworkEntries, isEntryActive, type FrameworkEntry } from "../framework-packs/frameworkFamilies";
 import { packHref } from "../framework-packs/pack-display";
 import { packsQuery, readinessQuery } from "../framework-packs/queries";
 import { packKey, type FrameworkReadiness, type PackSummary } from "../framework-packs/transport";
@@ -269,7 +269,7 @@ function useFrameworkCounts(access: WorkspaceAccess, onAccessChange: (error?: Ap
     if (refused) onAccessChange(refused);
   }, [refused, onAccessChange]);
   const withdrawn = Boolean(packs.error && isScopeFailure(packs.error));
-  const active = packs.data?.filter((pack) => pack.active) ?? [];
+  const active = currentEditions(packs.data ?? []).filter((pack) => pack.active);
   const failed = packs.isError && !withdrawn;
   const { refetch } = packs;
   const retry = useCallback(() => void refetch(), [refetch]);

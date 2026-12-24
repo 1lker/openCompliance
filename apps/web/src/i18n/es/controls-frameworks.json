@@ -1139,6 +1139,7 @@
   "mapTo1": "Asociar a {{value}}",
   "aSectionGroupsRequirementsMapControlsToThe": "Una sección agrupa requisitos. Asocie controles a los requisitos de la sección.",
   "thisEarlierVersionIsReadOnly": "Esta versión anterior es de solo lectura.",
+  "earlierEdition": "Edición anterior: {{value}}",
   "aLaterEditionIsAvailable": "La edición {{value}} de este marco está disponible.",
   "compareAndMove": "Comparar y cambiar",
   "moveToEdition": "Cambiar a la edición {{value}}",

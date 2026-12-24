@@ -581,7 +581,8 @@ pub(crate) async fn count_records(
 ) -> Result<Counted, AppError> {
     let workspace = member.workspace_id.as_str();
     // The custom packs are counted in the statement that lists the active ones, so the active
-    // packs never outnumber the packs the workspace can activate.
+    // packs never outnumber the packs the workspace can activate. An edition that another one
+    // replaced is neither: its framework is listed once, with the edition in use.
     let active = sqlx::query_as::<_, ActivePackRow>(sqlx::AssertSqlSafe(format!(
         "SELECT p.origin, p.framework, p.edition, p.name,
                 (SELECT count(*) FROM framework_pack_requirements r
@@ -596,14 +597,15 @@ pub(crate) async fn count_records(
                          AND m.unmapped_at IS NULL
                    )) AS mapped,
                 (SELECT count(*) FROM framework_packs custom
-                 WHERE custom.workspace_id = $1 AND custom.origin = 'custom') AS custom_packs
+                 WHERE custom.workspace_id = $1 AND custom.origin = 'custom'
+                   AND NOT custom.superseded) AS custom_packs
          FROM framework_packs p
          JOIN LATERAL (
              SELECT a.active FROM framework_pack_activations a
              WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
              ORDER BY a.id DESC LIMIT 1
          ) latest ON latest.active
-         WHERE p.workspace_id = $1
+         WHERE p.workspace_id = $1 AND NOT p.superseded
          ORDER BY p.id"
     )))
     .bind(workspace)
@@ -614,7 +616,8 @@ pub(crate) async fn count_records(
         Some(row) => row.custom_packs,
         // With no pack active, none is counted done, so the total may come from a later read.
         None => sqlx::query_scalar(
-            "SELECT count(*) FROM framework_packs WHERE workspace_id = $1 AND origin = 'custom'",
+            "SELECT count(*) FROM framework_packs
+             WHERE workspace_id = $1 AND origin = 'custom' AND NOT superseded",
         )
         .bind(workspace)
         .fetch_one(&mut *connection)

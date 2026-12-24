@@ -1128,6 +1128,7 @@
   "mapTo1": "{{value}} zuordnen",
   "aSectionGroupsRequirementsMapControlsToThe": "Ein Abschnitt fasst Anforderungen zusammen. Ordnen Sie den einzelnen Anforderungen im Abschnitt Maßnahmen zu.",
   "thisEarlierVersionIsReadOnly": "Diese frühere Version ist schreibgeschützt.",
+  "earlierEdition": "Frühere Ausgabe: {{value}}",
   "aLaterEditionIsAvailable": "Die Ausgabe {{value}} dieses Regelwerks ist verfügbar.",
   "compareAndMove": "Vergleichen und wechseln",
   "moveToEdition": "Zur Ausgabe {{value}} wechseln",

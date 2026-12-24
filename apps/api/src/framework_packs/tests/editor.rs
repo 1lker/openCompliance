@@ -337,11 +337,28 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
         );
     }
 
+    // Before the move somebody took the control off A.1 and A.2 in the later edition.
+    sqlx::query(
+        "INSERT INTO framework_requirement_mappings
+             (workspace_id, requirement_id, control_id, control_revision, mapped_by_member_id, request_id,
+              unmapped_at, unmapped_by_member_id)
+         SELECT r.workspace_id, r.id, $2::text::bigint, 1, 'operator', 'removed-' || r.identifier,
+                statement_timestamp(), 'operator'
+         FROM framework_pack_requirements r
+         JOIN framework_packs p ON (p.workspace_id, p.id) = (r.workspace_id, r.pack_id)
+         WHERE r.workspace_id = $1 AND p.edition = '2026' AND r.identifier IN ('A.1', 'A.2')",
+    )
+    .bind(&workspace)
+    .bind(control.as_str().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+
     let target = path("2026", "move");
     let mut moving = json!({"workspaceId":workspace,"memberId":"operator","requestId":"move","from":"2024",
-        "placements":[{"earlierIdentifier":"A.2","laterIdentifiers":["A.2"]},
-                      {"earlierIdentifier":"A.3","laterIdentifiers":["A.3", "B.1"]},
-                      {"earlierIdentifier":"A","laterIdentifiers":["A.6.1"]}]});
+        "placements":[{"earlierIdentifier":"A.2","controlIds":[control],"laterIdentifiers":["A.2"]},
+                      {"earlierIdentifier":"A.3","controlIds":[control],"laterIdentifiers":["A.3", "B.1"]},
+                      {"earlierIdentifier":"A","controlIds":[control],"laterIdentifiers":["A.6.1"]}]});
     // A.4 has a control and no decision yet.
     let (status, undecided) = call(&app, &target, Some(&operator), Some(moving.clone())).await;
     assert_eq!(
@@ -357,22 +374,54 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
     moving["placements"]
         .as_array_mut()
         .unwrap()
-        .push(json!({"earlierIdentifier":"A.4","laterIdentifiers":[]}));
+        .push(json!({"earlierIdentifier":"A.4","controlIds":[control],"laterIdentifiers":[]}));
     let mut elsewhere = moving.clone();
     elsewhere["workspaceId"] = json!(other);
     assert_eq!(
         call(&app, &target, Some(&foreign), Some(elsewhere)).await,
         missing
     );
+    // Somebody maps another control to A.4 after the comparison was read: nobody decided about it.
+    let (status, second) = call(
+        &app,
+        "/api/controls",
+        Some(&operator),
+        Some(json!({
+            "workspaceId":workspace,"memberId":"operator","requestId":"create-second",
+            "title":"Keep paper copies","objective":"Keep a copy.","scope":"Sandbox",
+            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2027-03-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{second}");
+    let second = &second["control"]["id"];
+    let (status, mapped) = call(
+        &app,
+        &path("2024", "mappings"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId":workspace,"memberId":"operator","requestId":"map-second",
+            "requirementIdentifier":"A.4","controlId":second
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{mapped}");
+    let (status, overtaken) = call(&app, &target, Some(&operator), Some(moving.clone())).await;
+    assert_eq!(
+        (status, &overtaken["error"]),
+        (StatusCode::CONFLICT, &json!("stale_revision"))
+    );
+    moving["placements"][3]["controlIds"] = json!([control, second]);
     let (status, moved) = call(&app, &target, Some(&operator), Some(moving.clone())).await;
     assert_eq!(status, StatusCode::OK, "{moved}");
+    // A.1 is unchanged, so its control only follows it and stays off; for A.2 somebody chose it.
     assert_eq!(
         (
             &moved["pack"]["edition"],
             &moved["pack"]["active"],
             &moved["pack"]["mappedRequirementCount"]
         ),
-        (&json!("2026"), &json!(true), &json!(5))
+        (&json!("2026"), &json!(true), &json!(4))
     );
     assert_eq!(
         call(&app, &target, Some(&operator), Some(moving.clone()))
@@ -380,17 +429,24 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
             .0,
         StatusCode::OK
     );
+    // The same request with another choice is not the move that was made.
     let mut reused = moving.clone();
-    reused["from"] = json!("2025");
+    reused["placements"][3]["laterIdentifiers"] = json!(["A.3"]);
     assert_eq!(
         call(&app, &target, Some(&operator), Some(reused)).await.1["error"],
         "request_id_reused"
+    );
+    assert_eq!(
+        call(&app, &compare, Some(&operator), None).await.1["error"],
+        "pack_superseded"
     );
     moving["requestId"] = json!("move-again");
     assert_eq!(
         call(&app, &target, Some(&operator), Some(moving)).await.1["error"],
         "pack_superseded"
     );
+    let (_, later) = call(&app, &path("2026", "requirements"), Some(&operator), None).await;
+    assert_eq!(later["earlierEditions"], json!(["2024"]));
     // The earlier edition stays as it was judged, and takes no new mapping.
     let (_, kept) = call(&app, &path("2024", "requirements"), Some(&operator), None).await;
     assert_eq!(
@@ -452,6 +508,35 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
         .map(|pack| json!([pack["edition"], pack["superseded"] == true]))
         .collect();
     assert_eq!(json!(editions), json!([["2022", false], ["2013", true]]));
+    // Setup names every framework once, by the edition in use.
+    let (status, checklist) = call(
+        &app,
+        "/api/workspace/setup-checklist",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{checklist}");
+    let named: std::collections::BTreeSet<String> = checklist["stages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|stage| stage["steps"].as_array().unwrap())
+        .flat_map(|step| step["counts"].as_array().unwrap())
+        .filter(|count| count["framework"].is_object())
+        .map(|count| {
+            let framework = &count["framework"];
+            format!(
+                "{} {}",
+                framework["framework"].as_str().unwrap(),
+                framework["edition"].as_str().unwrap()
+            )
+        })
+        .collect();
+    assert_eq!(
+        json!(named),
+        json!(["iso-iec-27001 2022", "moving 2026", "sample v2"])
+    );
     let recorded = sqlx::query_scalar::<_, Value>(
         "SELECT program_record->'displayName' FROM access_events
          WHERE workspace_id = $1 AND kind = 'framework_edition_moved' ORDER BY id",
