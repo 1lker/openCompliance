@@ -220526,7 +220526,7 @@
       },
       "TestDetachedControl": {
         "type": "object",
-        "description": "A control the workspace adopted from a starter entry that names the rule, whose current\nrevision no longer names it.",
+        "description": "A control the workspace adopted from a starter entry whose automated rule is this one, whose\ncurrent revision no longer names it.",
         "required": [
           "controlId",
           "title",
@@ -220548,7 +220548,7 @@
       },
       "TestIntendedControl": {
         "type": "object",
-        "description": "A control whose current revision names the rule as the one that checks it, before any\nresult is pinned to it.",
+        "description": "A control the rule checks, before any result is pinned to it: its current revision names the\nrule, or it was adopted from a starter entry that names the rule among its connector tests.",
         "required": [
           "controlId",
           "title",
@@ -220566,7 +220566,7 @@
           },
           "ruleVersion": {
             "type": "string",
-            "description": "The rule version the control names."
+            "description": "The rule version the control, or its starter entry, names."
           },
           "title": {
             "type": "string"
@@ -220982,7 +220982,7 @@
             "items": {
               "$ref": "#/components/schemas/TestIntendedControl"
             },
-            "description": "Controls whose current revision names this rule, whether or not it has run."
+            "description": "Controls this rule checks, by their current revision or their starter entry's connector\ntests, whether or not it has run."
           },
           "nextAfter": {
             "type": [

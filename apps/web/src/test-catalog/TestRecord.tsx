@@ -768,6 +768,7 @@ export default function TestRecord({
             access={access}
             ruleId={entry.ruleId}
             owner={owner}
+            hasControls={mergeMappedControls(loaded).length > 0}
             onChanged={(next) => setOwnerChanged({ loadedAt, owner: next })}
             onReload={() => void detail.load()}
             onAccessChange={onAccessChange}

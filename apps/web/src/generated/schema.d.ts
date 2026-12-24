@@ -49376,8 +49376,8 @@ export interface components {
             entries: components["schemas"]["TestOutcomes"][];
         };
         /**
-         * @description A control the workspace adopted from a starter entry that names the rule, whose current
-         *     revision no longer names it.
+         * @description A control the workspace adopted from a starter entry whose automated rule is this one, whose
+         *     current revision no longer names it.
          */
         TestDetachedControl: {
             controlId: string;
@@ -49389,8 +49389,8 @@ export interface components {
             title: string;
         };
         /**
-         * @description A control whose current revision names the rule as the one that checks it, before any
-         *     result is pinned to it.
+         * @description A control the rule checks, before any result is pinned to it: its current revision names the
+         *     rule, or it was adopted from a starter entry that names the rule among its connector tests.
          */
         TestIntendedControl: {
             controlId: string;
@@ -49399,7 +49399,7 @@ export interface components {
              * @description The control's current revision.
              */
             controlRevision: number;
-            /** @description The rule version the control names. */
+            /** @description The rule version the control, or its starter entry, names. */
             ruleVersion: string;
             title: string;
         };
@@ -49518,7 +49518,10 @@ export interface components {
              */
             detachedControls: components["schemas"]["TestDetachedControl"][];
             entry: components["schemas"]["TestCatalogEntry"];
-            /** @description Controls whose current revision names this rule, whether or not it has run. */
+            /**
+             * @description Controls this rule checks, by their current revision or their starter entry's connector
+             *     tests, whether or not it has run.
+             */
             intendedControls: components["schemas"]["TestIntendedControl"][];
             /** @description Pass as `after` to read older runs. */
             nextAfter?: string | null;
