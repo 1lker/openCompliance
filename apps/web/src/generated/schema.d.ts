@@ -16706,6 +16706,8 @@ export interface components {
              *     by an administrator's link a moment ago.
              */
             canReplace: boolean;
+            /** @description Whether the member can sign in through their company's SAML connection. */
+            companySignIn: boolean;
             /** @description The email the member signs in with, when they have one. A password needs it. */
             email?: string | null;
             /** @description Whether this server signs members in by password at all. */
@@ -119091,7 +119093,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Verified assertion, or a sign-in that was cancelled at the provider or refused: back to the sign-in screen (`signIn=not_finished`), or to the workspace settings for an administrator's connection test */
+            /** @description Verified assertion, or a sign-in that was cancelled at the provider or refused: back to the sign-in screen (`signIn=not_finished`, or `signIn=provider_no_member` when the account belongs to no member), or to the workspace settings for an administrator's connection test */
             303: {
                 headers: {
                     [name: string]: unknown;

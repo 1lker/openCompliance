@@ -181,7 +181,11 @@ pub(super) async fn only_administrators_can_map_a_group_and_changes_keep_their_a
                 &app,
                 Method::PATCH,
                 &path,
-                Some(json!({"Operations":[{"op":"replace","path":"active","value":false}]})),
+                // Entra sends attributes without a field here in the same request.
+                Some(json!({"Operations":[
+                    {"op":"Replace","path":"urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:department","value":"Sales"},
+                    {"op":"Replace","path":"active","value":"False"}
+                ]})),
             )
             .await;
         assert_eq!(result.status, StatusCode::OK, "{}", result.text);

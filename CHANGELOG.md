@@ -266,6 +266,29 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   assets, vendors and risks behind each. An exercise can name the process it rehearsed. That fills in its targets, and
   the process shows what the exercise measured. Reviews show in My work, and a process can be shared with an auditor.
   Upgrade applies migration `0710_business_impact_analysis`.
+- A document's panel names its current file once, on its version row. On phones the filters of a Prowler scan fold
+  behind one button, and a vendor assessment opens with how much is answered.
+- The HIPAA Security Rule shows the automated tests that support it: 206 tests for 18 of its 74 requirements, instead of
+  one test for one. They cover leavers, background checks, access requests, training, anti-malware, password rules,
+  incidents, backups and restores, access control, idle sessions, encryption, activity logs, sign-in and TLS. The other
+  56 requirements stay manual, among them the risk analysis, business associate contracts and physical safeguards. A
+  test supports a requirement only for the systems you connected; it cannot tell which of them hold health information.
+  In a workspace that uses HIPAA and counts only the tests its frameworks need, these tests now count, so failures that
+  already exist can appear on Home, in My work and as tasks of the tests' owners, and the readiness of every framework
+  that shares their controls can go up or down after the update. Trends draws earlier days with them too. An audit whose
+  period has ended keeps its figure. Results, evidence and controls do not change. Workspaces without HIPAA see no
+  change in their figures. To count every test or fewer, see **Settings > Workspace**, **Which tests count**. There is
+  no migration.
+- Members who sign in with their company's SAML service are no longer told to set a password before they sign out. When
+  that service sends someone who is no member of the workspace, the sign-in page now says so, as it does for other
+  providers.
+- User provisioning (SCIM) accepts the profile fields that Microsoft Entra ID sends with an update, such as department
+  or employee number, and a group renamed in Okta. Before, the whole update was refused when one of them was in it.
+- [Verify evidence offline](docs/offline-verification.md) uses the published image, so nobody has to build the
+  verifier. The [HTTPS guide](docs/self-hosting.md#run-shared-deployments-over-https) says how to move a server you
+  already have.
+- An AI assistant now sees the release of the server it is connected to. The `oc` command says when a command or option
+  is not valid, before it lists the commands.
 
 ## 0.3.0 (2026-12-24)
 

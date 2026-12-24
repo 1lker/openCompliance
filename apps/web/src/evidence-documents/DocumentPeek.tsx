@@ -312,7 +312,7 @@ export function DocumentParts({
   return (
     <>
       {access && isStorageSetUp && previewVersion && (
-        <DocumentPreviewBand isPage={isPage} access={access} documentId={document.id} version={previewVersion} onOpenFull={onPreview} />
+        <DocumentPreviewBand isPage={isPage} isCurrent={previewVersion === current} access={access} documentId={document.id} version={previewVersion} onOpenFull={onPreview} />
       )}
       {(precheck.notes.length > 0 || precheck.isFailed) && (
         <DocumentBand isPage={isPage} title={t("evidence.precheck.title")}>

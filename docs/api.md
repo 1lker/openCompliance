@@ -127,7 +127,7 @@ The base URL is `/api/v1/scim/v2/{workspace}`. Send JSON with `Content-Type: app
 - Setting `active` to `false` ends access and starts offboarding. Setting it back to `true` restores the same member with the current group assignments. DELETE ends access and removes the SCIM resource, keeping the departure history.
 - **Recent changes** shows the latest 20 entries. The workspace keeps 1,000 recent entries and a separate history of all mapping changes. Token-driven changes include the responsible token. Email changes record the affected member without copying email addresses into history.
 - SCIM has 20 times the standard per-token request budget (1,200 requests per minute by default). On HTTP 429, respect `Retry-After`.
-- The workspace uses `displayName` or `name.formatted` for a person's name. PATCH requests can also include individual name parts, title, preferred language and work phone fields. These additional attributes are accepted without storing them.
+- The workspace uses `displayName` or `name.formatted` for a person's name. PATCH requests can also include individual name parts, title, nickname, language, time zone, addresses, phone numbers and the enterprise extension (department, manager, employee number). These additional attributes are accepted without storing them.
 
 ## Custom rules and pushed results
 
