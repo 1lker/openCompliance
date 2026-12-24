@@ -6,6 +6,7 @@ use crate::{
     AppError, ErrorCode,
     errors::{invalid, invalid_code},
     limits::{TEXT_MAX, TITLE_MAX},
+    register_csv,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use open_compliance_core::canonical_json::hex_lower;
@@ -362,9 +363,11 @@ impl<'a> ChangeCsv<'a> {
         if csv_text.contains('\0') {
             return Err(invalid());
         }
+        let delimiter = u8::try_from(register_csv::delimiter(csv_text)).unwrap_or(b',');
         let mut reader = csv::ReaderBuilder::new()
             .has_headers(true)
             .flexible(true)
+            .delimiter(delimiter)
             .from_reader(csv_text.as_bytes());
         let headers = reader
             .headers()

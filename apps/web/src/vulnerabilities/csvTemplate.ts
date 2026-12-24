@@ -1,6 +1,6 @@
 import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { i18n } from "../i18n";
-import { saveCsv } from "../shared/download";
+import { saveCsvTemplate } from "../shared/download";
 import { LINKED_ITEMS_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 
 /**
@@ -73,21 +73,10 @@ export function importRowError(message: string): string {
   });
 }
 
-function escapeCsvCell(value: string): string {
-  if (/[",\r\n]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
-  }
-  return value;
-}
-
-/** Builds a valid RFC 4180 CSV template with all 11 importer columns and one valid example row. */
-export function buildVulnerabilityTemplateCsv(): string {
-  const headerRow = VULNERABILITY_CSV_COLUMNS.map((column) => escapeCsvCell(column.header)).join(",");
-  const exampleRow = VULNERABILITY_CSV_COLUMNS.map((column) => escapeCsvCell(column.example)).join(",");
-  return `${headerRow}\n${exampleRow}\n`;
-}
-
-/** Triggers a browser download of `vulnerabilities-template.csv`. */
+/** Downloads the template: every column the importer reads and one valid example row. */
 export function downloadVulnerabilityTemplateCsv() {
-  saveCsv(buildVulnerabilityTemplateCsv(), "vulnerabilities-template.csv");
+  saveCsvTemplate(
+    [VULNERABILITY_CSV_COLUMNS.map((column) => column.header), VULNERABILITY_CSV_COLUMNS.map((column) => column.example)],
+    "vulnerabilities-template.csv",
+  );
 }

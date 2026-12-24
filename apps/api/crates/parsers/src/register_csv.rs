@@ -164,7 +164,7 @@ pub fn read(content: &str, columns: &'static [Column]) -> Result<Table, FileProb
 }
 
 /// The separator the header line uses most, outside quotes; a comma when it uses none.
-fn delimiter(content: &str) -> char {
+pub fn delimiter(content: &str) -> char {
     let header = content
         .lines()
         .find(|line| !line.trim().is_empty())

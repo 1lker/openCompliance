@@ -12,6 +12,7 @@ use open_compliance_connectors::vulnerability_primitives::{
     closure_timeliness, compute_checked_due_date, format_human_date,
 };
 use open_compliance_core::canonical_json::sha256_hex;
+use open_compliance_parsers::register_csv;
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
 
@@ -78,12 +79,13 @@ fn map_header(raw: &str) -> Option<Column> {
     }
 }
 
-/// RFC 4180 CSV parser rejecting NUL bytes, unclosed quotes, and trailing garbage after quotes.
+/// CSV parser for a file separated by commas, semicolons or tabs, whichever its header uses, rejecting NUL bytes, unclosed quotes, and trailing garbage after quotes.
 pub(crate) fn parse_csv(input: &str) -> Result<Vec<Vec<String>>, ErrorCode> {
     let stripped = input.strip_prefix('\u{feff}').unwrap_or(input);
     if stripped.contains('\0') {
         return Err(ErrorCode::InvalidCsv);
     }
+    let delimiter = register_csv::delimiter(stripped);
     let mut rows: Vec<Vec<String>> = Vec::new();
     let mut row: Vec<String> = Vec::new();
     let mut field = String::new();
@@ -109,7 +111,7 @@ pub(crate) fn parse_csv(input: &str) -> Result<Vec<Vec<String>>, ErrorCode> {
         }
         if quote_closed {
             match ch {
-                ',' => {
+                _ if ch == delimiter => {
                     row.push(std::mem::take(&mut field));
                     field_started = false;
                     quote_closed = false;
@@ -140,7 +142,7 @@ pub(crate) fn parse_csv(input: &str) -> Result<Vec<Vec<String>>, ErrorCode> {
                 field_started = true;
             }
             '"' => return Err(ErrorCode::MalformedCsv),
-            ',' => {
+            _ if ch == delimiter => {
                 row.push(std::mem::take(&mut field));
                 field_started = false;
             }
@@ -1273,5 +1275,9 @@ mod tests {
             rows[1],
             vec!["SQL, injection", "High", "2026-01-10", "Line 1\n\"quoted\""]
         );
+        // A German or Turkish spreadsheet saves semicolons between the cells.
+        let rows =
+            parse_csv("title;severity;systems\r\n\"SQL, injection\";High;\"API;Web\"\r\n").unwrap();
+        assert_eq!(rows[1], vec!["SQL, injection", "High", "API;Web"]);
     }
 }
