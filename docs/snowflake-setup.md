@@ -22,8 +22,6 @@ Run the following SQL as a Snowflake administrator (`ACCOUNTADMIN` / `SECURITYAD
 CREATE ROLE IF NOT EXISTS OPEN_COMPLIANCE_READER;
 
 GRANT DATABASE ROLE SNOWFLAKE.SECURITY_VIEWER TO ROLE OPEN_COMPLIANCE_READER;
-GRANT DATABASE ROLE SNOWFLAKE.GOVERNANCE_VIEWER TO ROLE OPEN_COMPLIANCE_READER;
-GRANT DATABASE ROLE SNOWFLAKE.OBJECT_VIEWER TO ROLE OPEN_COMPLIANCE_READER;
 GRANT USAGE ON WAREHOUSE COMPLIANCE_WH TO ROLE OPEN_COMPLIANCE_READER;
 
 CREATE USER IF NOT EXISTS OPEN_COMPLIANCE_SVC
@@ -40,11 +38,16 @@ GRANT ROLE OPEN_COMPLIANCE_READER TO USER OPEN_COMPLIANCE_SVC;
 | Snowflake role / privilege | Why Open Compliance needs it |
 | --- | --- |
 | `SNOWFLAKE.SECURITY_VIEWER` | Reads `SNOWFLAKE.ACCOUNT_USAGE.USERS`, `GRANTS_TO_USERS`, and `LOGIN_HISTORY` to collect per-user MFA, disabled/deleted state, last login, granted roles, and admin role holders. |
-| `SNOWFLAKE.GOVERNANCE_VIEWER` | Verifies read-only governance metadata view visibility without granting `SELECT` on any customer database or table. |
-| `SNOWFLAKE.OBJECT_VIEWER` | Verifies read-only account object metadata view visibility without granting `SELECT` on any customer database or table. |
 | `USAGE ON WAREHOUSE <warehouse>` | Executes the fixed read-only `ACCOUNT_USAGE` SQL statements via `/api/v2/statements`. Never grant warehouse `MODIFY` or `OPERATE`, `ACCOUNTADMIN`, or table `SELECT`. |
 
-If any required database role is missing, a statement fails or a view is unreadable, or your Snowflake plan lacks a required view, Open Compliance marks the check **insufficient evidence** (never passing or failing on partial visibility).
+Earlier versions of this guide also granted `SNOWFLAKE.GOVERNANCE_VIEWER` and `SNOWFLAKE.OBJECT_VIEWER`. No check reads anything they open. A connection that has them keeps working, and you can take them away:
+
+```sql
+REVOKE DATABASE ROLE SNOWFLAKE.GOVERNANCE_VIEWER FROM ROLE OPEN_COMPLIANCE_READER;
+REVOKE DATABASE ROLE SNOWFLAKE.OBJECT_VIEWER FROM ROLE OPEN_COMPLIANCE_READER;
+```
+
+If the required database role is missing, a statement fails or a view is unreadable, or your Snowflake plan lacks a required view, Open Compliance marks the check **insufficient evidence** (never passing or failing on partial visibility).
 
 ## Server settings and secret handling
 

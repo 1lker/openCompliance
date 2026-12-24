@@ -437,7 +437,7 @@ pub async fn change_owner(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Privacy capability required", body = ApiError),
         (status = 404, description = "Data subject request not found", body = ApiError),
-        (status = 409, description = "Request is already closed", body = ApiError),
+        (status = 409, description = "Request is already closed, or revision_changed when it changed since expectedUpdatedAt", body = ApiError),
         (status = 500, description = "Identity verification could not be updated", body = ApiError)
     )
 )]
@@ -458,6 +458,7 @@ pub async fn update_identity(
         &mut tx,
         &member,
         dsr_id,
+        input.expected_updated_at,
         input.status,
         method,
         input.verified_on,
@@ -642,7 +643,7 @@ pub async fn extend_deadline(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Privacy capability required", body = ApiError),
         (status = 404, description = "Data subject request or affected system not found", body = ApiError),
-        (status = 409, description = "Request already closed, or executionStatus cannot be changed manually for an affected system controlled by a linked remediation task (dsr_task_controls_system_status)", body = ApiError),
+        (status = 409, description = "Request already closed, or executionStatus cannot be changed manually for an affected system controlled by a linked remediation task (dsr_task_controls_system_status), or revision_changed when the request changed since expectedUpdatedAt", body = ApiError),
         (status = 500, description = "Workflow could not be updated", body = ApiError)
     )
 )]
@@ -665,6 +666,7 @@ pub async fn update_workflow(
         &member,
         dsr_id,
         store::WorkflowParams {
+            expected_updated_at: input.expected_updated_at,
             intake_done: input.intake_done,
             verification_done: input.verification_done,
             assessment_done: input.assessment_done,

@@ -963,8 +963,9 @@ function CatalogList({
     />
   );
 
-  // Beside a peek, keep the count and display menu with the tabs so the filters get the full list width.
-  const splitToolbar = !narrow && peekRuleId !== null && activeTab === "built-in" && entries.length > 0;
+  // Beside a peek, keep the count and display menu with the tabs so the filters get the full list width. Without tabs
+  // (an auditor's list) there is no line above to keep them on, and they stay at the end of the filters.
+  const splitToolbar = hasTabs && !narrow && peekRuleId !== null && activeTab === "built-in" && entries.length > 0;
   const builtInFilterBar = searchable ? (
     <FilterBar
       committedSearch={filters.q}
@@ -1044,7 +1045,7 @@ function CatalogList({
       currentId={activeTab}
       onSelect={selectCatalogTab}
       end={splitToolbar ? (
-        <Actions align="end" isFlush>
+        <Actions align="end">
           <Text type="supporting" color="secondary" role="status" hasTabularNumbers>{countText}</Text>
           {displayOptions}
         </Actions>

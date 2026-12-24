@@ -647,7 +647,7 @@
             }
           },
           "409": {
-            "description": "The review is signed off (access_review_completed), or the account's removal is already recorded (access_review_removal_recorded)",
+            "description": "The review is signed off (access_review_completed), the account's removal is already recorded (access_review_removal_recorded), or somebody decided the account since expectedDecidedAt (revision_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6013,7 +6013,7 @@
             }
           },
           "409": {
-            "description": "Engagement is already completed or revoked",
+            "description": "Engagement is already completed or revoked, or its restrictions changed since expectedExportClasses (revision_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -41401,7 +41401,7 @@
             }
           },
           "409": {
-            "description": "Request is already closed",
+            "description": "Request is already closed, or revision_changed when it changed since expectedUpdatedAt",
             "content": {
               "application/json": {
                 "schema": {
@@ -42094,7 +42094,7 @@
             }
           },
           "409": {
-            "description": "Request already closed, or executionStatus cannot be changed manually for an affected system controlled by a linked remediation task (dsr_task_controls_system_status)",
+            "description": "Request already closed, or executionStatus cannot be changed manually for an affected system controlled by a linked remediation task (dsr_task_controls_system_status), or revision_changed when the request changed since expectedUpdatedAt",
             "content": {
               "application/json": {
                 "schema": {
@@ -48089,6 +48089,16 @@
           },
           "404": {
             "description": "Workspace unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The cadences changed since expectedUpdatedAt (revision_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -106657,6 +106667,7 @@
           "reason",
           "decidedBy",
           "decidedAt",
+          "earlierDecisions",
           "removedOn",
           "removalReference",
           "removalRecordedBy",
@@ -106736,6 +106747,13 @@
               "string",
               "null"
             ]
+          },
+          "earlierDecisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EarlierAccessDecision"
+            },
+            "description": "The decisions this one replaced, oldest first."
           },
           "email": {
             "type": [
@@ -140722,6 +140740,34 @@
             "type": "string",
             "format": "date",
             "description": "Today in UTC by the server clock; a task cannot start with a due date before it."
+          }
+        }
+      },
+      "EarlierAccessDecision": {
+        "type": "object",
+        "description": "A decision on an account that a later one replaced.",
+        "required": [
+          "decision",
+          "reason",
+          "decidedBy",
+          "decidedAt"
+        ],
+        "properties": {
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/AccessDecision"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -192969,6 +193015,14 @@
           "decision": {
             "$ref": "#/components/schemas/AccessDecision"
           },
+          "expectedDecidedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The account's `decidedAt` as the member read it, null when nobody had decided it. If someone decided it since,\nnothing is saved and the answer is `revision_changed`."
+          },
           "memberId": {
             "type": "string"
           },
@@ -221091,6 +221145,14 @@
           "status"
         ],
         "properties": {
+          "expectedUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The request's `updatedAt` as the member read it. If someone changed the request since, nothing is saved and the\nanswer is `revision_changed`."
+          },
           "memberId": {
             "type": "string"
           },
@@ -221187,6 +221249,14 @@
               "null"
             ]
           },
+          "expectedUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The request's `updatedAt` as the member read it. If someone changed the request since, nothing is saved and the\nanswer is `revision_changed`."
+          },
           "intakeDone": {
             "type": [
               "boolean",
@@ -221251,6 +221321,16 @@
           "reason"
         ],
         "properties": {
+          "expectedExportClasses": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RestrictedExportClass"
+            },
+            "description": "The restrictions as the member read them. If someone changed them since, nothing is saved and the answer is\n`revision_changed`."
+          },
           "memberId": {
             "type": "string"
           },
@@ -221357,6 +221437,14 @@
               "null"
             ],
             "format": "int32"
+          },
+          "expectedUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The cadences' `updatedAt` as the member read it, null when nobody had set any. If they changed since, nothing\nis saved and the answer is `revision_changed`."
           },
           "internalAuditIntervalMonths": {
             "type": [

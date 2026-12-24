@@ -7,7 +7,7 @@ use utoipa::ToSchema;
 use super::exercise::{
     ExerciseRecord, ExerciseScheduleSetting, ExerciseScheduleStatus, ExerciseType,
 };
-use crate::data_subject_requests::types::stated;
+use crate::validation::stated;
 use crate::{
     access::Member,
     evidence_documents::Classification,

@@ -325,6 +325,7 @@
   "unknownReach": "ロールの権限範囲は不明",
   "noMember": "一致するワークスペースメンバーなし",
   "decidedByPerson": "判定者: {{person}}",
+  "earlierDecision": "以前の判断: {{decision}}",
   "highAccess": "高い権限",
   "usualAccessHint": "注意点、高い権限、不足している情報はありません。Google Workspaceは特権管理者のみを報告するため、他の管理者ロールは表示されません。",
   "gapMfa_one": "{{systems}}はアカウントのMFA利用状況を報告していません。",

@@ -10,12 +10,15 @@ import { ControlScopeError, isControlDate } from "../controls/transport";
 import { ApiError, apiErrorCode } from "../shared/apiError";
 import { isValidText, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
+import { mergeSavedChanges, type SavedChange } from "../shared/savedChanges";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { Facts } from "../ui/layout";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
+import { Facts, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { Person } from "../ui/Person";
 import { DecidedAccounts } from "./DecidedAccounts";
+import { decisionKey, EarlierDecisions } from "./EarlierDecisions";
 import { serviceScopeLabel } from "./serviceAccounts";
 import { systemLabel } from "./systems";
 import { DateField } from "../ui/DateField";
@@ -61,12 +64,22 @@ function useWrite() {
   };
 }
 
+/** A decision and its reason merge as one: a colleague's reason never ends up under the person's own decision. */
+type DecisionForm = { answer: { decision: AccessDecision | ""; reason: string } };
+
+function decisionForm(account: AccessReviewAccount): DecisionForm {
+  return { answer: { decision: account.decision ?? "", reason: account.reason ?? "" } };
+}
+
 /** DESIGN.md pattern 11 sibling: a decision dialog with the account’s frozen access details. */
-export function DecideAccountDialog({ access, reviewId, account, label, initialDecision, onClose, onSaved, onAuthFailure, onRefused }: DialogProps & {
+export function DecideAccountDialog({ access, reviewId, account: opened, label, initialDecision, onClose, onSaved, onAuthFailure, onRefused }: DialogProps & {
   /** The decision the row's button named; the dialog opens with it chosen. */
   initialDecision?: AccessDecision;
 }) {
   const { t } = useTranslation("access-reviews");
+  /** The account as the dialog last read it: a save must not replace a colleague's decision unseen. */
+  const [account, setAccount] = useState(opened);
+  const [savedChanges, setSavedChanges] = useState<SavedChange[]>([]);
   const [decision, setDecision] = useState<AccessDecision | "">(initialDecision ?? account.decision ?? "");
   const [reason, setReason] = useState(account.reason ?? "");
   const [busy, setBusy] = useState(false);
@@ -77,8 +90,24 @@ export function DecideAccountDialog({ access, reviewId, account, label, initialD
   const toast = useActionToast();
   const service = account.serviceAccount;
 
+  /** After a save refused for a newer decision: what the person entered stays, beside the decision saved now. */
+  function showSavedChanges(saved: AccessReviewAccount) {
+    const merged = mergeSavedChanges(decisionForm(account), decisionForm(saved), { answer: { decision, reason } }, [{
+      key: "answer",
+      label: t("decision"),
+      show: ({ answer }) => answer.decision
+        && [t(decisionKey(answer.decision, saved)), answer.reason].filter(Boolean).join(" · "),
+    }]);
+    setAccount(saved);
+    setDecision(merged.draft.answer.decision);
+    setReason(merged.draft.answer.reason);
+    setSavedChanges(merged.changes);
+    if (merged.changes.length === 0) setError(t("refusedChanged"));
+  }
+
   function submit() {
     if (write.busy()) return;
+    setSavedChanges([]);
     const text = trimProgramText(reason);
     const next: typeof problem = {};
     if (decision === "") next.decision = t("decisionRequired");
@@ -90,8 +119,8 @@ export function DecideAccountDialog({ access, reviewId, account, label, initialD
     setBusy(true);
     setError("");
     const input = decision === "revoke"
-      ? { accountId: account.id, decision, reason: text }
-      : { accountId: account.id, decision, ...(text ? { reason: text } : {}) };
+      ? { accountId: account.id, expectedDecidedAt: account.decidedAt, decision, reason: text }
+      : { accountId: account.id, expectedDecidedAt: account.decidedAt, decision, ...(text ? { reason: text } : {}) };
     void recordAccessDecision(access, reviewId, input, withRequestTimeout(controller.signal)).then(
       (detail) => {
         if (controller.signal.aborted) return;
@@ -110,6 +139,10 @@ export function DecideAccountDialog({ access, reviewId, account, label, initialD
           const row = current?.accounts.find(({ id }) => id === account.id);
           const isOver = current !== undefined
             && (current.review.status === "completed" || !row || Boolean(row.removedOn ?? row.changedOn));
+          if (code === "revision_changed" && row && !isOver) {
+            showSavedChanges(row);
+            return;
+          }
           setIsClosed(isOver);
           setError(t(isOver ? "refusedAccount" : "refusedChanged"));
         } else setError(t("decisionFailed"));
@@ -132,6 +165,11 @@ export function DecideAccountDialog({ access, reviewId, account, label, initialD
       isSubmitDisabled={isClosed}
       error={error}
     >
+      {savedChanges.length > 0 && (
+        <SavedChangesNotice changes={savedChanges}
+          lastChange={account.decidedBy ? { by: account.decidedBy, at: account.decidedAt ?? undefined } : undefined} />
+      )}
+      {account.earlierDecisions.length > 0 && <TightStack><EarlierDecisions account={account} /></TightStack>}
       {account.provider && (
         <Facts placement="peek">
           <MetadataListItem label={t("system")}>

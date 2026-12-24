@@ -40,7 +40,7 @@
   "jira": {
     "cloudId": "Cloud ID: abra esta dirección con el nombre de su sitio y copie cloudId.",
     "openTokens": "Use una cuenta de Atlassian dedicada con Browse spaces en cada espacio pertinente y acceso a los tickets protegidos. Para Jira Service Management (JSM), también debe poder ver las solicitudes de los clientes.",
-    "create": "Seleccione Create API token with scopes. Ponga un nombre al token, defina una caducidad (de 1 a 365 días) y elija Jira. Seleccione read:jira-work y read:jira-user. Añada read:servicedesk-request solo para JSM. Elija Create y después Copy to clipboard.",
+    "create": "Seleccione Create API token with scopes. Ponga un nombre al token, defina una caducidad (de 1 a 365 días) y elija Jira. Seleccione read:jira-work. Añada read:servicedesk-request solo para JSM. Elija Create y después Copy to clipboard.",
     "plan": "Las comprobaciones de JSM usan los registros de aprobación. La gestión de cambios requiere Premium o Enterprise. Los espacios Free y Standard existentes conservan sus tipos de solicitud. Si faltan aprobaciones, la evidencia puede ser insuficiente. Los demás proyectos usan los estados del flujo de trabajo en cualquier plan.",
     "connect": "Elija «Conectar Jira Cloud» e introduzca el Cloud ID. Introduzca el token de API con ámbitos y el correo de su cuenta, o use un token de acceso OAuth 2.0 y deje el correo vacío. La dirección del sitio es opcional. Elija «Guardar y conectar» y después defina los proyectos y estados en la configuración de cada prueba de Jira."
   },

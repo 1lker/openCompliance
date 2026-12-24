@@ -151,6 +151,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Three tests no longer fail for something that is in order: a PagerDuty incident merged into another judged one needs no
   acknowledgement or review of its own, DMARC reports may go to another subdomain of the same organisation without an
   authorisation record, and SPF terms after `all` no longer count toward the lookup limit.
+- The Rippling and Qualys setup guides say when a saved token or password can be changed in place and when the connection
+  has to be removed and set up again.
+- Two connectors ask for less access. Snowflake no longer needs the database roles `GOVERNANCE_VIEWER` and
+  `OBJECT_VIEWER`, and Jira no longer needs the scope `read:jira-user`. Existing connections keep working, and you can
+  take the extra access away ([Snowflake](docs/snowflake-setup.md), [Jira](docs/connectors/jira-cloud-setup.md)).
+- Azure DevOps keeps the rest of a run when the organization refuses only the optional question whether the account may
+  read the audit log. The whole run used to end as a refused sign-in.
 - Processing activities, privacy requests, the follow-ups of incidents, vulnerabilities and changes page by number, so
   **Previous** goes back one page after a reload too. `GET /api/processing-activities`, `/api/data-subject-requests` and
   `/api/incidents/follow-ups` also take `page`; the cursor keeps working.
@@ -158,6 +165,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **Erase contact details** on a Trust Center access request removes the person's name, email, stated purpose, your
   team's note on a decline and the signed agreement from every request of their address. Open access ends first. The
   organisation, the documents, and which agreement was accepted and when stay. Migration `0643_erase_trust_center_requester` erases nothing.
+- Evidence opens in about a second or less for an auditor or a task owner in a workspace with a million test
+  results, where a task owner waited ten seconds or more. For members who read every result, its connector,
+  repository and latest result filters are faster, and so is its search on a server with several processors.
 - In a workspace with a long history of test results, the coverage of Connectors opens several times as fast, and so
   does Evidence without a search or connector filter for members who read every result. Frameworks, ISO 27001 and
   Controls find the later failure that replaces an attached pass with fewer reads.
@@ -197,11 +207,24 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A risk form that was open while a colleague pressed **Mark reviewed** no longer replaces the new review date without
   a word: it shows the new date and keeps what you typed. API clients can send the date they read in
   `expectedNextReviewOn` and then get `409 revision_changed`.
+- The **GitHub** page names each repository once, with its scope entry, its test counts and why it is not covered in
+  full; press a repository for its tests. Repositories that wait for a decision come first. **Verify connection**,
+  **Record pull request**, **Date-window collection** and the schedule's actions are in the page's menu. The sections
+  **Not covered**, **Repository settings tests** and **Recorded GitHub coverage** are gone from this page.
 - **Change for AI assistants.** Two people working on one audit no longer replace each other's changes without a word.
   This covers its type, framework, scope and auditor firm, the owner and internal due date of a request, and the dates
   of its plan. The app shows what changed and keeps what you typed, so you can save again. API clients can send the
   values they read in `expected` (`expectedPhases` for the plan) and then get `409 revision_changed` if one changed.
   For an AI assistant this argument is required in `update_audit`, `assign_audit_request` and `update_audit_phases`.
+- Five more forms no longer replace a colleague's change without a word: the progress and the identity check of a
+  privacy request, the decision on an account in an access review, the export restrictions of an audit, and the review
+  cadences of internal audits. The form shows what changed and keeps what you entered. API clients can send what they
+  read (`expectedUpdatedAt`, `expectedDecidedAt`, `expectedExportClasses`) and then get `409 revision_changed`.
+- An access review keeps the decisions that a later one replaced, each with its reason, who made it and when. They show
+  on the account and in the exported evidence, whose CSV has a new column `earlier_decisions`. Decisions replaced
+  before this update were not kept.
+- On phones the two buttons of a read-only panel, such as Return and Accept on an audit request, share one row, and the
+  Google Workspace administrator roster keeps its text off its frame.
 - The checks for people who left say to choose a source of people under **People**, **Source**, when the workspace has
   none, and link there. They used to ask for an HR system, though Google Workspace, Okta and Entra ID work as well.
 - The AWS password policy check starts with the settings below the standard. The backup checks for AWS and Google Cloud

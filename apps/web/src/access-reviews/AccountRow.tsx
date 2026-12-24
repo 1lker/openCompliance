@@ -2,12 +2,13 @@ import { Link } from "@astryxdesign/core/Link";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DateText } from "../ui/DateText";
-import { InlineFacts } from "../ui/layout";
+import { InlineFacts, TightStack } from "../ui/layout";
 import { DecisionDone, DecisionFlags, DecisionLines, DecisionRow, DecisionValue, type DecisionSelection } from "../ui/layout/DecisionRows";
 import { Mark } from "../ui/marks/Mark";
 import { personFact } from "../ui/Person";
 import { accountRisk, lastActivityLabel, type SystemGaps } from "./accountRisk";
 import { memberRole, systemName } from "./accountText";
+import { EarlierDecisions } from "./EarlierDecisions";
 import { serviceResponsible } from "./serviceAccounts";
 import { systemLabel } from "./systems";
 import type { AccessReviewAccount, AccessReviewDetail } from "./transport";
@@ -133,16 +134,19 @@ export function AccountRow({ account, detail, gaps, end, likelyKept, ownDecider,
       end={end}
       choices={isUndecided && isOpenReview ? (likelyKept ? "last" : "even") : undefined}
       details={onOpen ? undefined : (
-        <InlineFacts items={[
-          !isDone && !isPending && account.decidedAt && <>{t("kept")} <DateText value={account.decidedAt} /></>,
-          account.decidedBy && t("decidedByPerson", { person: personFact(account.decidedBy) }),
-          recorder && t("recordedByPerson", { person: personFact(recorder) }),
-          isDone && risk.isHighAccess && t("highAccess"),
-          account.lastActivity && <>{lastActivityLabel(account)} <DateText value={account.lastActivity} withTime /></>,
-          account.mfa != null && (account.mfa ? t("enabledMfa") : t("disabledMfa")),
-          ...risk.missing.map(({ text }) => text),
-          system && !account.isMember && t("noMember"),
-        ]} />
+        <TightStack>
+          <InlineFacts items={[
+            !isDone && !isPending && account.decidedAt && <>{t("kept")} <DateText value={account.decidedAt} /></>,
+            account.decidedBy && t("decidedByPerson", { person: personFact(account.decidedBy) }),
+            recorder && t("recordedByPerson", { person: personFact(recorder) }),
+            isDone && risk.isHighAccess && t("highAccess"),
+            account.lastActivity && <>{lastActivityLabel(account)} <DateText value={account.lastActivity} withTime /></>,
+            account.mfa != null && (account.mfa ? t("enabledMfa") : t("disabledMfa")),
+            ...risk.missing.map(({ text }) => text),
+            system && !account.isMember && t("noMember"),
+          ]} />
+          <EarlierDecisions account={account} />
+        </TightStack>
       )}
     />
   );
