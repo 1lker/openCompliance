@@ -32,6 +32,7 @@ use crate::{
     control_register::{
         ControlQuery, PAGE_SIZE,
         applicability_statements::{ImplementationStatus, RATIONALE_MAX},
+        evidence_items::records::{MatchScope, match_templates},
     },
     errors::{self, conflict, forbidden, invalid, invalid_code, not_found},
     limits, valid_id,
@@ -891,6 +892,7 @@ pub async fn approve(
     .map_err(errors::database_input)?;
 
     record_event(&mut tx, &member, "iso27001_soa_approved", id).await?;
+    match_templates(&mut tx, &member, MatchScope::Statement).await?;
 
     let version = read_header(&mut tx, &member.workspace_id, id).await?;
     let frozen_entries = read_entries_raw(&mut tx, &member.workspace_id, id).await?;

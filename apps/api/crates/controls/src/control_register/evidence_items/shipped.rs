@@ -10,6 +10,7 @@ use crate::{
     AppError, ErrorCode,
     control_register::{
         evidence_schedule::EvidenceInterval,
+        policy_templates,
         starter_controls::library::{self, Library},
     },
 };
@@ -43,6 +44,10 @@ pub struct ShippedItem {
     required_when: Option<String>,
     #[serde(default)]
     rule: Option<String>,
+    /// The policy template whose policy is exactly the document the item asks for, so a policy
+    /// published from it stands behind the item without anyone linking it.
+    #[serde(default)]
+    pub(super) policy_template: Option<String>,
 }
 
 impl ShippedItem {
@@ -157,6 +162,13 @@ pub(crate) fn validate(mut set: ItemSet, library: &Library) -> Result<ItemSet, V
             && crate::test_catalog::rule_of(rule).is_none()
         {
             problems.push(format!("evidence item {id}: unknown rule {rule}"));
+        }
+        if let Some(template) = &item.policy_template
+            && !matches!(policy_templates::find(template), Ok(Some(_)))
+        {
+            problems.push(format!(
+                "evidence item {id}: unknown policy template {template}"
+            ));
         }
         match item.definition().normalized() {
             Ok(definition) => {

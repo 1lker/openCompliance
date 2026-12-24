@@ -6195,6 +6195,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/{id}/evidence-items/record-choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listControlEvidenceRecordChoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/controls/{id}/evidence-items/{item}/checks": {
         parameters: {
             query?: never;
@@ -6221,6 +6237,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["linkControlEvidenceItemDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/controls/{id}/evidence-items/{item}/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["linkControlEvidenceItemRecord"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/controls/{id}/evidence-items/{item}/records/{link}/unlink": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["unlinkControlEvidenceItemRecord"];
         delete?: never;
         options?: never;
         head?: never;
@@ -17240,12 +17288,12 @@ export interface components {
         ActivityRemovedEvidence: {
             /** Format: date-time */
             linkedAt: string;
-            linkedBy: components["schemas"]["PersonRef"];
-            /** @description The document's or the check's title. */
+            linkedBy?: components["schemas"]["PersonRef"] | null;
+            /** @description The title of the document, the check, or the approved policy or statement. */
             title: string;
             /**
              * Format: int32
-             * @description The document version; absent for a check.
+             * @description The document version; absent for any other evidence.
              */
             version?: number | null;
         };
@@ -27789,6 +27837,11 @@ export interface components {
             linkedCheckIds?: string[];
             /** @description Why the item does not apply, while it is not applicable. */
             notApplicableReason: string | null;
+            /**
+             * @description The approved policies and Statement of Applicability linked to the item. One with a version in
+             *     force is evidence for the item.
+             */
+            records: components["schemas"]["LinkedEvidenceRecord"][];
             /** Format: date-time */
             revisedAt: string;
             /** @description Who recorded the item's current revision (for a not applicable item, who marked it). */
@@ -28031,6 +28084,42 @@ export interface components {
             controls: components["schemas"]["EvidenceCount"];
             evidenceDocuments: components["schemas"]["EvidenceCount"];
             policies: components["schemas"]["EvidenceCount"];
+        };
+        /** @description An approved record a member can link to an item of the control. */
+        EvidenceRecordChoice: {
+            /** Format: date */
+            evidenceOn: string;
+            kind: components["schemas"]["EvidenceRecordKind"];
+            /** @description The policy to link; absent for the statement. */
+            policyId: string | null;
+            title: string;
+            /** Format: int32 */
+            version: number;
+        };
+        EvidenceRecordChoices: {
+            access: components["schemas"]["Member"];
+            /**
+             * @description Policies in force that support the control first, then the others and the approved
+             *     Statement of Applicability, by title.
+             */
+            choices: components["schemas"]["EvidenceRecordChoice"][];
+        };
+        /**
+         * @description What kind of record stands behind an item.
+         * @enum {string}
+         */
+        EvidenceRecordKind: "policy" | "statement";
+        /** @description The approved version of a record that counts today. */
+        EvidenceRecordVersion: {
+            /**
+             * Format: date
+             * @description The day a policy's version took effect or was last reviewed, or a statement was approved.
+             */
+            evidenceOn: string;
+            /** @description The policy, or the approved version of the statement. */
+            recordId: string;
+            /** Format: int32 */
+            version: number;
         };
         EvidenceRegister: {
             access: components["schemas"]["Member"];
@@ -33860,6 +33949,11 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        LinkItemRecord: components["schemas"]["WriteBinding"] & {
+            kind: components["schemas"]["EvidenceRecordKind"];
+            /** @description The policy to link; absent for the statement. */
+            policyId?: string | null;
+        };
         LinkPolicyControls: {
             /** @description Controls to link, none of them already linked to the policy; at most 30. */
             controlIds: string[];
@@ -33952,6 +34046,19 @@ export interface components {
             uploadedThrough?: string;
             /** Format: int32 */
             version: number;
+        };
+        /** @description An approved record linked to an item. */
+        LinkedEvidenceRecord: {
+            inForce: components["schemas"]["EvidenceRecordVersion"] | null;
+            kind: components["schemas"]["EvidenceRecordKind"];
+            linkId: string;
+            /** Format: date-time */
+            linkedAt: string;
+            linkedBy: components["schemas"]["PersonRef"] | null;
+            /** @description The policy a policy link names; absent for the statement. */
+            policyId: string | null;
+            /** @description The title of the version in force, or of the newest version while none is. */
+            title: string;
         };
         LinkedNonconformityRef: {
             /** Format: date */
@@ -50229,6 +50336,7 @@ export interface components {
             ruleId: string;
             scopes: components["schemas"]["TestScopeState"][];
         };
+        UnlinkItemRecord: components["schemas"]["WriteBinding"];
         UnlinkPolicyControl: {
             memberId: string;
             requestId: string;
@@ -81531,6 +81639,74 @@ export interface operations {
             };
         };
     };
+    listControlEvidenceRecordChoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policies in force and the approved Statement of Applicability the member can link to an item of the control */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceRecordChoices"];
+                };
+            };
+            /** @description Invalid control ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The records could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     linkControlEvidenceItemCheck: {
         parameters: {
             query?: never;
@@ -81641,7 +81817,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The link already recorded for this request ID */
+            /** @description The link already recorded for this request ID or this attached version */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -81650,7 +81826,7 @@ export interface operations {
                     "application/json": components["schemas"]["EvidenceItemResponse"];
                 };
             };
-            /** @description The exact document version pinned to the control's current revision and linked to the item */
+            /** @description The exact document version linked to the item: the version already attached to the control's current revision for that date, or a new attachment */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -81714,6 +81890,183 @@ export interface operations {
                 };
             };
             /** @description The link could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    linkControlEvidenceItemRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+                /** @description Evidence item ID */
+                item: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkItemRecord"];
+            };
+        };
+        responses: {
+            /** @description The record is already linked to the item */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceItemResponse"];
+                };
+            };
+            /** @description The record linked to the item, which follows its version in force */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceItemResponse"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control or item unavailable in this scope, or the record has no approved version in force */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The item was retired or the request ID was reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The link could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    unlinkControlEvidenceItemRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+                /** @description Evidence item ID */
+                item: string;
+                /** @description Record link ID */
+                link: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnlinkItemRecord"];
+            };
+        };
+        responses: {
+            /** @description The link is ended and kept as history; the record itself does not change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceItemResponse"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control, item or link unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The link was already ended or the request ID was reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The link could not be ended */
             500: {
                 headers: {
                     [name: string]: unknown;

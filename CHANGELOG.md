@@ -373,6 +373,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   need, these tests now count, so failures that already exist can appear on Home, in My work and as tasks of the tests'
   owners, and the readiness of every framework that shares their controls can go up or down after the update. Workspaces
   without CMMC see no change in their figures. There is no migration.
+- An approved policy counts as evidence without uploading it again. An evidence item that asks for a policy or for the
+  Statement of Applicability rests on the approved one, always in the version in force, and is missing again once it
+  is retired. A policy made from the template an item asks for is linked when it is published; for any other, press
+  **Use policy** on the item or choose **Link approved policy** in its menu. The link can be ended and stays in the
+  history. Migration `0652_evidence_item_records` links the published policies and approved statement you already have,
+  so some items turn from Missing to Current after the update. A control with recurring evidence still asks for the
+  record of each period.
+- A document already on a control can be linked to one of its evidence items without attaching it a second time.
 
 ## 0.3.1 (2026-12-24)
 
