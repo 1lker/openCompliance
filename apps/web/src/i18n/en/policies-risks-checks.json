@@ -92,7 +92,7 @@
     "invalidDate": "Use a past or current review date and schedule the next review after it.",
     "due": "Review due",
     "overdue": "Overdue",
-    "upcoming": "Today or next 30 days",
+    "upcoming": "Due today or soon",
     "unscheduled": "Unscheduled",
     "links": "Related records",
     "policies": "Policies",

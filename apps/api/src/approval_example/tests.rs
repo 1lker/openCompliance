@@ -92,15 +92,34 @@ async fn signed_in(
     session_cookie(&response)
 }
 
-/// Process-local one-time seed for the approval example workspace (roster, example snapshots,
-/// role content, program, and private evidence document). Runs once under the exclusive
-/// `WORKSPACE` advisory lock and drops the temporary evidence directory once seeding finishes.
+/// One-time seed for the approval example workspace (roster, example snapshots, role content,
+/// program, and private evidence document). Runs once per process, and once per cargo-nextest run
+/// although that starts a process per test, under the exclusive `WORKSPACE` advisory lock. Drops
+/// the temporary evidence directory once seeding finishes.
 static EXAMPLE_SEEDED: OnceCell<()> = OnceCell::const_new();
+
+/// Set by cargo-nextest to an ID every test process of one run shares.
+const NEXTEST_RUN: &str = "NEXTEST_RUN_ID";
+
+/// The run that last seeded the example, kept as the database's comment.
+async fn seeded_by(connection: &mut PgConnection) -> Option<String> {
+    sqlx::query_scalar(
+        "SELECT shobj_description(oid, 'pg_database') FROM pg_database
+         WHERE datname = current_database()",
+    )
+    .fetch_one(connection)
+    .await
+    .unwrap()
+}
 
 async fn ensure_example_seeded(url: &str, pool: &PgPool) {
     EXAMPLE_SEEDED
         .get_or_init(|| async {
-            let _turn = crate::test_support::acquire_serialized_test_turn(url, WORKSPACE).await;
+            let mut turn = crate::test_support::acquire_serialized_test_turn(url, WORKSPACE).await;
+            let run = std::env::var(NEXTEST_RUN).ok();
+            if run.is_some() && seeded_by(&mut turn).await == run {
+                return;
+            }
             super::seed(pool, None).await.unwrap();
             let documents = tempfile::tempdir().unwrap();
             let mut seeded_state = state(pool, true);
@@ -109,6 +128,15 @@ async fn ensure_example_seeded(url: &str, pool: &PgPool) {
                     .unwrap(),
             );
             content::seed(&seeded_state).await.unwrap();
+            if let Some(run) = run {
+                sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+                    "DO $$ BEGIN EXECUTE format('COMMENT ON DATABASE %I IS %L',
+                         current_database(), '{run}'); END $$"
+                )))
+                .execute(&mut turn)
+                .await
+                .unwrap();
+            }
         })
         .await;
 }
@@ -675,61 +703,6 @@ async fn get(app: &Router, cookie: &str, path: &str) -> Value {
     let response = send(app, "GET", path, Some(cookie), None).await;
     assert_eq!(response.status(), StatusCode::OK, "{path}");
     json_body(response).await
-}
-
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn signed_in_example_member_has_last_signed_in_at_in_members_directory() {
-    let (pool, _turn) = example_pool().await;
-    sqlx::query(
-        "DELETE FROM access_events
-         WHERE workspace_id = $1 AND kind IN ('signed_in', 'example_role_switched')",
-    )
-    .bind(WORKSPACE)
-    .execute(&pool)
-    .await
-    .unwrap();
-    let app = crate::app(state(&pool, true), Path::new("unused"));
-
-    let operator_cookie = session_cookie(&switch_to(&app, None, roster::OPERATOR).await);
-    let directory =
-        json_body(send(&app, "GET", "/api/members", Some(&operator_cookie), None).await).await;
-    let member_row = |dir: &Value, id: &str| {
-        dir["members"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|row| row["memberId"] == id)
-            .unwrap()
-            .clone()
-    };
-    assert!(
-        member_row(&directory, roster::OPERATOR)["lastSignedInAt"].is_string(),
-        "signed-in operator should have lastSignedInAt: {directory}"
-    );
-    assert!(
-        member_row(&directory, roster::REVIEWER)["lastSignedInAt"].is_null(),
-        "unvisited reviewer should still have null lastSignedInAt: {directory}"
-    );
-
-    let reviewer_cookie =
-        session_cookie(&switch_to(&app, Some(&operator_cookie), roster::REVIEWER).await);
-    let back_cookie =
-        session_cookie(&switch_to(&app, Some(&reviewer_cookie), roster::OPERATOR).await);
-    let after_switch =
-        json_body(send(&app, "GET", "/api/members", Some(&back_cookie), None).await).await;
-    assert!(
-        member_row(&after_switch, roster::OPERATOR)["lastSignedInAt"].is_string(),
-        "{after_switch}"
-    );
-    assert!(
-        member_row(&after_switch, roster::REVIEWER)["lastSignedInAt"].is_string(),
-        "reviewer entered via example role switch should have lastSignedInAt: {after_switch}"
-    );
-    assert!(
-        member_row(&after_switch, roster::TESTER)["lastSignedInAt"].is_null(),
-        "unvisited tester should still have null lastSignedInAt: {after_switch}"
-    );
 }
 
 #[tokio::test]

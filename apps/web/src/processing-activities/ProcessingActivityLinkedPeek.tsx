@@ -175,7 +175,6 @@ function LinkedVendorPeek({
       tier: [],
       owner: [],
       sort: "newest",
-      before: null,
       page: 1,
       peekId: vendorId,
       vendorId: null,

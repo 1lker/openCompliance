@@ -1,7 +1,7 @@
 use std::{
     io,
     path::Path,
-    sync::{Arc, Mutex},
+    sync::{Arc, LazyLock, Mutex},
 };
 
 use axum::{
@@ -13,7 +13,7 @@ use axum::{
 use serde_json::{Value, json};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use tower::ServiceExt;
-use tracing::instrument::WithSubscriber;
+use tracing::{Dispatch, instrument::WithSubscriber, subscriber::NoSubscriber};
 use tracing_subscriber::fmt::MakeWriter;
 
 use crate::{
@@ -312,6 +312,22 @@ impl<'a> MakeWriter<'a> for Sink {
 }
 
 impl Sink {
+    /// A subscriber that receives every line of the future it is given to. While one subscriber
+    /// exists in the process, a log line first reached on a thread without it is switched off for
+    /// the whole process, so a test running beside this one could silence a line it waits for.
+    /// `SECOND` is never dropped, which keeps more than one in the process.
+    fn subscriber(&self) -> Dispatch {
+        static SECOND: LazyLock<Dispatch> =
+            LazyLock::new(|| Dispatch::new(NoSubscriber::default()));
+        LazyLock::force(&SECOND);
+        Dispatch::new(
+            tracing_subscriber::fmt()
+                .with_writer(self.clone())
+                .with_max_level(tracing::Level::TRACE)
+                .finish(),
+        )
+    }
+
     fn text(&self) -> String {
         String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
     }
@@ -327,10 +343,7 @@ async fn an_administrator_creates_a_token_that_reads_status_until_it_is_revoked(
     add_check(&pool, &workspace, "check-passed", "passed").await;
     add_check(&pool, &workspace, "check-failed", "failed").await;
     let logs = Sink::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(logs.clone())
-        .with_max_level(tracing::Level::TRACE)
-        .finish();
+    let subscriber = logs.subscriber();
     let (id, value, register_text, status_text) = async {
         let (id, value) = create(&app, &admin, "Dashboard").await;
 
@@ -442,10 +455,7 @@ async fn an_expired_or_unknown_token_is_refused_with_401_and_its_value_is_never_
     .await
     .unwrap();
     let logs = Sink::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(logs.clone())
-        .with_max_level(tracing::Level::TRACE)
-        .finish();
+    let subscriber = logs.subscriber();
     let public_part = value
         .strip_prefix("oct_")
         .unwrap()
@@ -781,10 +791,7 @@ async fn a_token_revoked_or_expired_after_it_reached_its_limit_has_its_first_ref
     .unwrap();
 
     let logs = Sink::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(logs.clone())
-        .with_max_level(tracing::Level::TRACE)
-        .finish();
+    let subscriber = logs.subscriber();
     async {
         for (value, error) in [
             (&revoked, "api_token_revoked"),

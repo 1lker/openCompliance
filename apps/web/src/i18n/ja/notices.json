@@ -59,9 +59,9 @@
     "providerUndecided_one": "チェック{{value}}件が証拠不足（{{provider}}）",
     "providerUndecided_other": "チェック{{value}}件が証拠不足（{{provider}}）",
     "assigned": "{{value}}件の項目が割り当てられました",
-    "approvals": "{{value}} 件の承認を求められています",
-    "trustAccess_one": "トラストセンターに新しいアクセスリクエストがあります",
-    "trustAccess_other": "トラストセンターに新しいアクセスリクエストが{{value}}件あります",
+    "approvals": "{{value}}件の承認を求められています",
+    "trustAccess_one": "トラストセンターに新しいアクセス申請があります",
+    "trustAccess_other": "トラストセンターに新しいアクセス申請が{{value}}件あります",
     "vendorSignals": "ベンダー{{value}}社の公開情報に変更があります"
   }
 }

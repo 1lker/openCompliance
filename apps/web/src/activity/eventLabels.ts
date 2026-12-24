@@ -479,6 +479,7 @@ const labels = new Map<string, () => string>([
   ["trust_center_access_declined", () => translate("events.trust_center_access_declined")],
   ["trust_center_access_revoked", () => translate("events.trust_center_access_revoked")],
   ["trust_center_access_link_reissued", () => translate("events.trust_center_access_link_reissued")],
+  ["trust_center_requester_erased", () => translate("events.trust_center_requester_erased")],
   ["connector_settings_saved", () => translate("events.connector_settings_saved")],
   ["connector_turned_off", () => translate("events.connector_turned_off")],
   ["connector_turned_on", () => translate("events.connector_turned_on")],

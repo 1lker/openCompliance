@@ -14,7 +14,8 @@
 # do not depend on an empty database. The other nine tests change the
 # deployment-wide sign-in policy, seed the fixed bundled example or demand a blank database, so each gets its own
 # freshly created database on every run. Those nine are dropped when the script
-# exits, pass or fail; <prefix>_main stays until you drop it:
+# exits, pass or fail, with the migrated template databases (<database>_tpl_<digest>) that
+# scratch databases are copied from; <prefix>_main stays until you drop it:
 #   psql <admin-database-url> -c "DROP DATABASE <prefix>_main"
 #
 # Databases are dropped with a plain DROP DATABASE, never WITH (FORCE), so the
@@ -70,6 +71,17 @@ recreate() {
     sql "CREATE DATABASE $1"
 }
 
+# Drops the templates apps/api/crates/core/src/scratch_database.rs made for this prefix's databases.
+drop_templates() {
+    templates=$(run_psql -X -At "$admin_url" \
+        -c "SELECT datname FROM pg_database WHERE datname ~ '^${prefix}_[a-z_]+_tpl_[0-9a-f]{12}\$'" | tr -d '\r') || return 1
+    dropped=0
+    for template in $templates; do
+        sql "DROP DATABASE IF EXISTS $template" || dropped=1
+    done
+    return "$dropped"
+}
+
 per_run="deploy oidc google policy capture_policy verify_policy writer_policy purge_policy example"
 cleanup() {
     result=$?
@@ -77,6 +89,7 @@ cleanup() {
     for name in $per_run; do
         sql "DROP DATABASE IF EXISTS ${prefix}_$name" || result=1
     done
+    drop_templates || result=1
     exit "$result"
 }
 trap cleanup EXIT

@@ -67,9 +67,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   semicolons or tabs between the cells, dates as 24.12.2026 and scores as 7,5.
 - `scripts/verify-image.sh` checks who built the published image, for Docker Compose and Helm, and prints or starts
   exactly the image it checked ([Check who built the image](docs/updates.md#check-who-built-the-image)).
-- In a workspace with a long history of test results, the coverage of Connectors opens several times as fast, and so
-  does Evidence without a search or connector filter for members who read every result. Frameworks, ISO 27001 and
-  Controls find the later failure that replaces an attached pass with fewer reads.
 - My work and Home's test totals stay fast as the history of test results grows. `GET /api/overview?sourceCounts=false`
   leaves out `repositoryCount` and `tenantCount`, which read every recorded result; without it the answer is as before.
   The API description lists the two counts as optional now.
@@ -110,6 +107,60 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A vendor that was approved without a recorded review says so, instead of "has not been reviewed yet" above "Approved".
 - Home no longer hides waiting work, such as a broken connection or an approval, behind more than 30 failed checks: each
   tab shows, with its full count. `GET /api/my-work` also returns `waitingKinds` and `waitingMore`.
+- In dark mode the check beside a chosen option and the placeholder of a search field in a dialog are easier to see, and
+  the header of a Settings section no longer stands on a darker band.
+- The **Due soon** days chosen on **Settings > Notifications** now apply on every page, such as My work, vendors, data
+  subject requests, obligations, AI systems, audit requests and incident exercises, and not only in the daily digest.
+  `OPEN_COMPLIANCE_DUE_SOON_DAYS` stays the starting value of a workspace that has not saved these settings. A workspace
+  that already saved a number sees its due soon groups change with this update; one that saved it empty has none.
+  Audit requests (7 days), incident exercises, obligations and AI systems (30 days) are the exception: without a number
+  they stay due soon that many days ahead. Where the server sets a number and the workspace saved nothing, they move
+  to the server's number.
+- ISO/IEC 27001:2022 lists the 25 sub-clauses of clauses 4 to 10, such as 6.1.2 and 9.2, each with a summary written
+  for this project, so the framework has 118 requirements instead of 100. In a workspace that already uses it, controls
+  added from the starter library move to the sub-clauses they cover. A control your team mapped to a whole clause stays
+  on that clause and counts toward none of its sub-clauses until someone opens the clause and presses **Choose
+  sub-clauses**, so today's readiness can drop after the update. Evidence, tests and applicability choices stay on the
+  controls, and an audit whose period has ended keeps its 100 requirements and its figure, as do earlier days in Trends.
+  Upgrade applies migration `0641_iso_27001_sub_clauses`.
+- A privacy request can now erase a person in **People** who left and never had an account, and the Okta and Microsoft
+  Entra ID administrators a connector recorded. No retention period deletes them: they go only when you erase them.
+- An entry in **People** that an erasure or migration `0630_erased_members_in_people` left as it was, because a source
+  still listed the person or a legal hold covered them, can now be erased from a privacy request once neither applies:
+  choose **Person without an account**.
+- An erasure also clears the person's details from the technical copies of replies kept for repeated calls, a reference
+  somebody typed for them, and their account in the source of people as soon as that source no longer lists it and no
+  legal hold is open. People erased before whose details are still in such copies are listed under **Person without an
+  account**, so that a manager can finish the erasure. Migration `0642_erase_people_without_account` deletes nothing.
+- Vendors and Incidents, newest first, name the right rows from the third page on, also after a reload, and **Previous**
+  goes back one page there, no longer to the first.
+- The starter library offers a control for each of the nine ISO/IEC 27001 sub-clauses that had none: 4.4, 6.1.1, 6.2, 6.3,
+  7.1, 7.2, 8.1, 9.1 and 10.1. None is added until someone adds it with **Add starter controls**. There, for every
+  framework, a starter control whose requirements your own controls already cover no longer starts selected and says so.
+- With the keyboard, Tab stays inside a side panel that lies over the page instead of moving to buttons hidden behind it,
+  and clearing filters or a selection keeps your place in the list instead of losing the focus.
+- The image carries the licence notices of the Rust libraries, the Rust standard library and the PDF fonts inside the
+  server, in `/opt/open-compliance/licenses`. Those of the web libraries stay in `web/licenses`.
+- Some connector tests read their source more strictly. The Jira approval tests record insufficient evidence and name
+  the project when the account cannot browse one of the configured projects. For email domains, the DMARC
+  policy of parked domains and of subdomains counts only without `t=y` or a `pct` below 100, and the subdomain test also
+  fails when there is no `sp` tag and the domain's own policy is weaker than reject. A mistyped `sp` or `np` tag fails
+  the policy, subdomain and parked domain tests, and an SPF term that is not valid fails the two tests that read the
+  record's terms. The Defender vulnerability test records insufficient evidence when the export holds no record at all.
+  Results can change with the next run.
+- Three tests no longer fail for something that is in order: a PagerDuty incident merged into another judged one needs no
+  acknowledgement or review of its own, DMARC reports may go to another subdomain of the same organisation without an
+  authorisation record, and SPF terms after `all` no longer count toward the lookup limit.
+- Processing activities, privacy requests, the follow-ups of incidents, vulnerabilities and changes page by number, so
+  **Previous** goes back one page after a reload too. `GET /api/processing-activities`, `/api/data-subject-requests` and
+  `/api/incidents/follow-ups` take `page` instead of `before`; the cursor keeps working.
+- The starter controls dialog shows long control names in full on a phone.
+- **Erase contact details** on a Trust Center access request removes the person's name, email, stated purpose, your
+  team's note on a decline and the signed agreement from every request of their address. Open access ends first. The
+  organisation, the documents, and which agreement was accepted and when stay. Migration `0643_erase_trust_center_requester` erases nothing.
+- In a workspace with a long history of test results, the coverage of Connectors opens several times as fast, and so
+  does Evidence without a search or connector filter for members who read every result. Frameworks, ISO 27001 and
+  Controls find the later failure that replaces an attached pass with fewer reads.
 
 ## 0.3.0 (2026-12-24)
 

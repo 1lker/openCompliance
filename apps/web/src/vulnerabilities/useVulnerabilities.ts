@@ -78,14 +78,13 @@ function useScopedKeptQuery<T>(
 export function useVulnerabilityList(
   access: WorkspaceAccess,
   filters: VulnerabilityListFilters,
-  before: string | null,
   onAccessChange: (error?: ApiError) => void,
   enabled = true,
 ) {
   const queryClient = useQueryClient();
   const result = useScopedKeptQuery<VulnerabilityListPage>(
     vulnerabilityKeys.all(access),
-    vulnerabilityListQuery(access, filters, before),
+    vulnerabilityListQuery(access, filters),
     onAccessChange,
     enabled,
   );

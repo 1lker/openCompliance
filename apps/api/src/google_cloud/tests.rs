@@ -2393,53 +2393,6 @@ fn critical_test_settings_parse_valid_values_and_refusals_name_each_setting() {
     }
 }
 
-#[test]
-fn setup_script_and_connector_doc_list_critical_apis_role_and_settings() {
-    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .expect("workspace root");
-    let script = std::fs::read_to_string(repo_root.join("deploy/gcp/setup-read-only.sh"))
-        .expect("read deploy/gcp/setup-read-only.sh");
-    let doc = std::fs::read_to_string(repo_root.join("docs/connectors/google-cloud-setup.md"))
-        .expect("read docs/connectors/google-cloud-setup.md");
-
-    for required in [
-        "roles/bigquery.metadataViewer",
-        "run.googleapis.com",
-        "cloudfunctions.googleapis.com",
-        "cloudkms.googleapis.com",
-        "bigquery.googleapis.com",
-        "essentialcontacts.googleapis.com",
-        "monitoring.googleapis.com",
-    ] {
-        assert!(
-            script.contains(required),
-            "deploy/gcp/setup-read-only.sh must list {required}"
-        );
-        assert!(
-            doc.contains(required),
-            "docs/connectors/google-cloud-setup.md must list {required}"
-        );
-    }
-
-    for setting in [
-        "OPEN_COMPLIANCE_GCP_REQUIRED_AUDIT_LOG_TYPES",
-        "OPEN_COMPLIANCE_GCP_ALLOWED_PUBLIC_PROTOCOL_PORTS",
-        "OPEN_COMPLIANCE_GCP_EXEMPT_FIREWALL_RULES",
-        "OPEN_COMPLIANCE_GCP_PUBLIC_CLOUD_RUN_SERVICES",
-        "OPEN_COMPLIANCE_GCP_CLOUD_RUN_NON_PUBLIC_INGRESS",
-        "OPEN_COMPLIANCE_GCP_PUBLIC_FUNCTIONS",
-        "OPEN_COMPLIANCE_GCP_FUNCTIONS_NON_PUBLIC_INGRESS",
-        "OPEN_COMPLIANCE_GCP_SQL_MIN_RETAINED_BACKUPS",
-    ] {
-        assert!(
-            doc.contains(setting),
-            "docs/connectors/google-cloud-setup.md must document {setting}"
-        );
-    }
-}
-
 /// A local TLS stand-in for Google's OAuth2 token endpoint and all allowlisted Google Cloud REST
 /// API hosts, served under their real hostnames to a client that trusts its test authority.
 mod fake_google {

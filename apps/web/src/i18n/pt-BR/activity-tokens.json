@@ -590,6 +590,7 @@
     "trust_center_access_approved": "Solicitação de acesso à Central de Confiança aprovada",
     "trust_center_access_declined": "Solicitação de acesso à Central de Confiança recusada",
     "trust_center_access_link_reissued": "Link de acesso à Central de Confiança reemitido",
+    "trust_center_requester_erased": "Dados de contato de uma solicitação da Central de Confiança apagados",
     "trust_center_access_revoked": "Acesso à Central de Confiança revogado",
     "trust_center_document_published": "Documento da Central de Confiança publicado",
     "trust_center_document_updated": "Documento da Central de Confiança atualizado",

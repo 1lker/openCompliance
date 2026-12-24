@@ -367,7 +367,8 @@ impl DsrPauseReason {
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DsrSettings {
-    /// Server-configured due-soon window (`OPEN_COMPLIANCE_DUE_SOON_DAYS`), or `null` when unset.
+    /// Due-soon window in days: the workspace's, else the server's (`OPEN_COMPLIANCE_DUE_SOON_DAYS`), or
+    /// `null` when there is none.
     #[schema(required = true)]
     pub due_soon_days: Option<u16>,
     /// Workspace-configured retention period in days after closure, or `null` when not set.
@@ -859,6 +860,7 @@ pub struct DsrExportRow {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ListDsrQuery {
     pub before: Option<String>,
+    pub page: Option<String>,
     pub queue_state: Option<DsrQueueState>,
     pub request_type: Option<DsrRightType>,
     pub verification_status: Option<DsrVerificationStatus>,
@@ -1112,8 +1114,9 @@ pub struct ErasureTarget {
     /// `bitbucket_identity:<user_uuid>`, `gitlab_identity:<project_id>:<username_lower>`,
     /// `gitlab_mr_author:<project_id>:<mr_iid>`,
     /// `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,
-    /// `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, or
-    /// `account_asset:<asset_id>` (with deterministic `:sha256:<64-hex>` compact form when a
+    /// `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`,
+    /// `account_asset:<asset_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, or
+    /// `person:<person_id>` (with deterministic `:sha256:<64-hex>` compact form when a
     /// code-host key exceeds 256 characters or starts with `sha256:`).
     #[schema(min_length = 1, max_length = 256)]
     pub record_id: String,

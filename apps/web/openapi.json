@@ -40011,7 +40011,16 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Use nextBefore from the preceding page",
+            "description": "Use nextBefore from the preceding page; cannot be combined with page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number; cannot be combined with before",
             "required": false,
             "schema": {
               "type": "string"
@@ -41022,7 +41031,7 @@
         "tags": [
           "data_subject_requests"
         ],
-        "description": "Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, and `account_asset:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
+        "description": "Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, `account_asset:`, `okta_admin:`, `entra_admin:`, and `person:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
         "operationId": "executeDataSubjectRequestErasure",
         "parameters": [
           {
@@ -47080,7 +47089,7 @@
             }
           },
           "409": {
-            "description": "Pack inactive or requirement is a section",
+            "description": "Pack inactive",
             "content": {
               "application/json": {
                 "schema": {
@@ -47792,7 +47801,7 @@
           {
             "name": "due",
             "in": "query",
-            "description": "overdue, upcoming (next 30 days), or unscheduled",
+            "description": "overdue, upcoming (today or due soon), or unscheduled",
             "required": false,
             "schema": {
               "type": "string"
@@ -49750,7 +49759,16 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Cursor from nextBefore on the preceding page",
+            "description": "Cursor from nextBefore on the preceding page; cannot be combined with page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number; cannot be combined with before",
             "required": false,
             "schema": {
               "type": "string"
@@ -49796,7 +49814,7 @@
             }
           },
           "400": {
-            "description": "Invalid filter or cursor",
+            "description": "Invalid filter, cursor or page",
             "content": {
               "application/json": {
                 "schema": {
@@ -62708,7 +62726,16 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Use nextBefore from the preceding page.",
+            "description": "Use nextBefore from the preceding page; cannot be combined with page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number; cannot be combined with before.",
             "required": false,
             "schema": {
               "type": "string"
@@ -62815,7 +62842,7 @@
             }
           },
           "400": {
-            "description": "Invalid filter, search, or page cursor",
+            "description": "Invalid filter, search, page cursor, or page",
             "content": {
               "application/json": {
                 "schema": {
@@ -66795,6 +66822,15 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "erasable",
+            "in": "query",
+            "description": "Only people whose details a privacy request can erase through their entry.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -83242,7 +83278,7 @@
         "tags": [
           "evidence_retention::legal_holds"
         ],
-        "description": "Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, and `account_asset:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
+        "description": "Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, `account_asset:`, `okta_admin:`, `entra_admin:`, and `person:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
         "operationId": "placeLegalHold",
         "requestBody": {
           "content": {
@@ -83594,7 +83630,7 @@
           {
             "name": "record_id",
             "in": "path",
-            "description": "Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, or `account_asset:<asset_id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log)",
+            "description": "Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, `account_asset:<asset_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, or `person:<person_id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log)",
             "required": true,
             "schema": {
               "type": "string"
@@ -90290,6 +90326,108 @@
           },
           "500": {
             "description": "The decision could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/trust-center/access-requests/{id}/erase-requester": {
+      "post": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "eraseTrustCenterRequester",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessRequestAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The name, the email, the stated purpose, the team's note on a decline and the signed record are erased from every request of this requester's address. Open access ends and waiting requests are declined first. The decisions, the documents, the downloads, and the accepted version of the terms with its time stay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequestDecision"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Access request not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The requester was already erased (invalid_state_transition), or a legal hold covers every people record (legal_hold_active)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The erasure could not be stored",
             "content": {
               "application/json": {
                 "schema": {
@@ -106270,7 +106408,7 @@
       },
       "AccessRequestAction": {
         "type": "object",
-        "description": "Request body to revoke an approved request or to issue it a new link.",
+        "description": "Request body to revoke an approved request, to issue it a new link or to erase its requester.",
         "required": [
           "workspaceId",
           "memberId"
@@ -140345,7 +140483,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Server-configured due-soon window (`OPEN_COMPLIANCE_DUE_SOON_DAYS`), or `null` when unset.",
+            "description": "Due-soon window in days: the workspace's, else the server's (`OPEN_COMPLIANCE_DUE_SOON_DAYS`), or\n`null` when there is none.",
             "minimum": 0
           },
           "retentionDays": {
@@ -142904,7 +143042,7 @@
           },
           "recordId": {
             "type": "string",
-            "description": "Record identifier within `evidenceClass`: check ID (`connector_receipts`),\n`<document_id>:v<version>` (`uploaded_documents`), `<event_id>` (`activity_log`), or under\n`people_records`: `member:<member_id>`, `google_admin:<user_id>`, `hr_roster:<provider>`,\n`azure_devops_identity:<identity_key>`, `azure_devops_pr_author:<repository_id>:<pr_id>`,\n`bitbucket_identity:<user_uuid>`, `gitlab_identity:<project_id>:<username_lower>`,\n`gitlab_mr_author:<project_id>:<mr_iid>`,\n`gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,\n`people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, or\n`account_asset:<asset_id>` (with deterministic `:sha256:<64-hex>` compact form when a\ncode-host key exceeds 256 characters or starts with `sha256:`).",
+            "description": "Record identifier within `evidenceClass`: check ID (`connector_receipts`),\n`<document_id>:v<version>` (`uploaded_documents`), `<event_id>` (`activity_log`), or under\n`people_records`: `member:<member_id>`, `google_admin:<user_id>`, `hr_roster:<provider>`,\n`azure_devops_identity:<identity_key>`, `azure_devops_pr_author:<repository_id>:<pr_id>`,\n`bitbucket_identity:<user_uuid>`, `gitlab_identity:<project_id>:<username_lower>`,\n`gitlab_mr_author:<project_id>:<mr_iid>`,\n`gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,\n`people_joins_screening_import:<id>`, `people_joins_training_import:<id>`,\n`account_asset:<asset_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, or\n`person:<person_id>` (with deterministic `:sha256:<64-hex>` compact form when a\ncode-host key exceeds 256 characters or starts with `sha256:`).",
             "maxLength": 256,
             "minLength": 1
           }
@@ -143358,6 +143496,7 @@
           "knowbe4_run_in_progress",
           "last_operator",
           "lead_reviewer_required",
+          "legal_hold_active",
           "legal_hold_already_released",
           "library_changed",
           "linear_run_in_progress",
@@ -145992,7 +146131,7 @@
       },
       "EvidenceRetentionClass": {
         "type": "string",
-        "description": "Evidence classes governed by per-workspace retention rules and legal holds.\n\n- `connector_receipts`: recorded connector checks (`checks`).\n- `uploaded_documents`: uploaded evidence document versions (`<document_id>:v<version>`).\n- `people_records`: deactivated workspace member profiles (`member:<member_id>`), Google\n  Workspace admin accounts (`google_admin:<user_id>`), HR rosters (`hr_roster:<provider>`),\n  code-host identity records (`azure_devops_identity:<identity_key>`,\n  `azure_devops_pr_author:<repository_id>:<pull_request_id>`, `bitbucket_identity:<user_uuid>`,\n  `gitlab_identity:<project_id>:<username_lower>`,\n  `gitlab_mr_author:<project_id>:<merge_request_iid>`, and\n  `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), vendor contacts (`vendor_contact:<id>`), training completion\n  snapshots (`training_snapshot:<provider>`), people-joins import rows\n  (`people_joins_screening_import:<id>` and `people_joins_training_import:<id>`), and accounts\n  in the asset inventory (`account_asset:<asset_id>`). When a\n  code-host key would push its plain record ID past `256` characters or begins with `sha256:`,\n  the canonical compact form replaces the text key segment with `sha256:<64-lowercase-hex>`.\n- `activity_log`: workspace activity events (`<event_id>`).",
+        "description": "Evidence classes governed by per-workspace retention rules and legal holds.\n\n- `connector_receipts`: recorded connector checks (`checks`).\n- `uploaded_documents`: uploaded evidence document versions (`<document_id>:v<version>`).\n- `people_records`: deactivated workspace member profiles (`member:<member_id>`), Google\n  Workspace admin accounts (`google_admin:<user_id>`), HR rosters (`hr_roster:<provider>`),\n  code-host identity records (`azure_devops_identity:<identity_key>`,\n  `azure_devops_pr_author:<repository_id>:<pull_request_id>`, `bitbucket_identity:<user_uuid>`,\n  `gitlab_identity:<project_id>:<username_lower>`,\n  `gitlab_mr_author:<project_id>:<merge_request_iid>`, and\n  `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), vendor contacts (`vendor_contact:<id>`), training completion\n  snapshots (`training_snapshot:<provider>`), people-joins import rows\n  (`people_joins_screening_import:<id>` and `people_joins_training_import:<id>`), and accounts\n  in the asset inventory (`account_asset:<asset_id>`), Okta and Microsoft Entra ID administrator\n  accounts (`okta_admin:<user_id>` and `entra_admin:<object_id>`), and people without a\n  membership (`person:<person_id>`); these three are erased on request and never by age. When a\n  code-host key would push its plain record ID past `256` characters or begins with `sha256:`,\n  the canonical compact form replaces the text key segment with `sha256:<64-lowercase-hex>`.\n- `activity_log`: workspace activity events (`<event_id>`).",
         "enum": [
           "connector_receipts",
           "uploaded_documents",
@@ -171743,7 +171882,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Days ahead of today that count as due soon; null when the deployment sets no window.",
+            "description": "Days ahead of today that count as due soon; null when neither the workspace nor the\nserver sets a window.",
             "minimum": 0
           },
           "groups": {
@@ -182967,7 +183106,7 @@
               "string",
               "null"
             ],
-            "description": "Optional target record ID within `evidenceClass` (omit or `null` for a class-wide hold).\nFormats: check ID (`connector_receipts`), `<document_id>:v<version>` (`uploaded_documents`),\n`<event_id>` (`activity_log`), or for `people_records`: `member:<id>`, `google_admin:<uid>`,\n`hr_roster:<provider>`, `azure_devops_identity:<key>`,\n`azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<user_uuid>`,\n`gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,\n`gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,\n`people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, and\n`account_asset:<asset_id>` (using `:sha256:<64-hex>` for long code-host keys).",
+            "description": "Optional target record ID within `evidenceClass` (omit or `null` for a class-wide hold).\nFormats: check ID (`connector_receipts`), `<document_id>:v<version>` (`uploaded_documents`),\n`<event_id>` (`activity_log`), or for `people_records`: `member:<id>`, `google_admin:<uid>`,\n`hr_roster:<provider>`, `azure_devops_identity:<key>`,\n`azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<user_uuid>`,\n`gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,\n`gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,\n`people_joins_screening_import:<id>`, `people_joins_training_import:<id>`,\n`account_asset:<asset_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, and\n`person:<person_id>` (using `:sha256:<64-hex>` for long code-host keys).",
             "maxLength": 256,
             "minLength": 1
           },
@@ -194690,7 +194829,8 @@
           "trainings",
           "screening",
           "screeningCompletedOn",
-          "section"
+          "section",
+          "erasable"
         ],
         "properties": {
           "active": {
@@ -194710,6 +194850,10 @@
               "string",
               "null"
             ]
+          },
+          "erasable": {
+            "type": "boolean",
+            "description": "Whether a privacy request can erase their details through this entry (`person:<id>`): they left,\ndetails of them are still here, and they never had an account or their account was erased before."
           },
           "excludedReason": {
             "type": [
@@ -198527,7 +198671,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MappedControl"
-            }
+            },
+            "description": "The controls mapped to it. On a section, the ones mapped before a release divided it, which\ncount for none of the requirements inside it until the team maps them there."
           },
           "description": {
             "type": [
@@ -198566,7 +198711,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/RequirementReadiness",
-                "description": "Where the requirement stands under the readiness rule; absent on a section."
+                "description": "Where the requirement stands under the readiness rule. A section has none, except an ISO/IEC\n27001 clause, which sums up the sub-clauses inside it."
               },
               {
                 "type": "null"
@@ -211941,7 +212086,8 @@
           "note",
           "packs",
           "entries",
-          "mappingUpdates"
+          "mappingUpdates",
+          "ownCoverage"
         ],
         "properties": {
           "access": {
@@ -211965,6 +212111,13 @@
           },
           "note": {
             "type": "string"
+          },
+          "ownCoverage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequirementRef"
+            },
+            "description": "Requirements of active shipped frameworks that a control the team wrote itself is mapped to,\ndirectly or through a section above them. A starter control for them could double that one."
           },
           "packs": {
             "type": "array",
@@ -219561,6 +219714,7 @@
           "id",
           "requesterName",
           "requesterEmail",
+          "requesterErasedAt",
           "organisation",
           "purpose",
           "status",
@@ -219660,7 +219814,7 @@
               "string",
               "null"
             ],
-            "description": "Name the requester typed when accepting the terms."
+            "description": "Name the requester typed when accepting the terms; null also once their details were erased."
           },
           "ndaExemptMatch": {
             "type": [
@@ -219695,10 +219849,26 @@
             "format": "date-time"
           },
           "requesterEmail": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null once the requester's details were erased."
+          },
+          "requesterErasedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a member erased the requester's details; null while they are here."
           },
           "requesterName": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null once the requester's details were erased."
           },
           "revokedAt": {
             "type": [

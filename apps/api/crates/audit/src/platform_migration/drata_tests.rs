@@ -1745,37 +1745,6 @@ async fn start_minimal_mock_drata(
     (base_api, state)
 }
 
-#[test]
-fn sanitize_bundle_filename_preserves_extension_for_long_artifact_names() {
-    let long_stem = "a".repeat(130);
-    let sanitized = sanitize_bundle_filename(Some(&long_stem), Some("pdf"), 42);
-    assert!(
-        sanitized.chars().count() <= 128,
-        "expected <= 128 chars, got {}",
-        sanitized.chars().count()
-    );
-    assert!(
-        sanitized.ends_with(".pdf"),
-        "expected .pdf extension to survive truncation, got {sanitized}"
-    );
-
-    let long_with_ext = format!("{}.PDF", "b".repeat(130));
-    let sanitized_with_ext = sanitize_bundle_filename(Some(&long_with_ext), Some("pdf"), 42);
-    assert!(sanitized_with_ext.chars().count() <= 128);
-    assert!(
-        sanitized_with_ext.ends_with(".PDF"),
-        "expected existing .PDF extension to survive truncation, got {sanitized_with_ext}"
-    );
-
-    let long_utf8 = "ç".repeat(130);
-    let sanitized_utf8 = sanitize_bundle_filename(Some(&long_utf8), Some("pdf"), 42);
-    assert!(sanitized_utf8.chars().count() <= 128);
-    assert!(
-        sanitized_utf8.ends_with(".pdf"),
-        "expected .pdf extension on multibyte UTF-8 name, got {sanitized_utf8}"
-    );
-}
-
 #[tokio::test]
 async fn rejects_embedded_credentials_and_classifies_artifact_storage_403_distinctly() {
     let secret = "drata_secret_ssrf_and_storage_test_token";

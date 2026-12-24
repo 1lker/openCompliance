@@ -52,6 +52,11 @@ COPY apps/web/src/i18n/nl/notices.json apps/web/src/i18n/nl/test-titles.json app
 COPY apps/web/src/i18n/ja/notices.json apps/web/src/i18n/ja/test-titles.json apps/web/src/i18n/ja/trust-mail.json apps/web/src/i18n/ja/
 COPY deploy/github/app-manifest.json deploy/github/
 RUN cargo build --locked --release -p open-compliance-api
+# The licence notices of the Rust libraries in the binary, from the sources it was built from.
+COPY LICENSE ./
+COPY deploy/docker/licenses/ deploy/docker/licenses/
+COPY deploy/docker/bundle-rust-licenses.sh deploy/docker/
+RUN deploy/docker/bundle-rust-licenses.sh licenses
 
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 # Apply Debian security updates published after the base digest and install CA roots
@@ -63,6 +68,7 @@ RUN apt-get update \
 WORKDIR /opt/open-compliance
 COPY --from=api /workspace/target/release/open-compliance-api /usr/local/bin/
 COPY --from=web /workspace/apps/web/dist ./web
+COPY --from=api /workspace/licenses ./licenses
 ENV APP_BIND=0.0.0.0:3000 WEB_DIST=/opt/open-compliance/web
 # The release the server reports on /api/health, in check-deployment and in About. The image
 # workflow passes the tag (0.1.2) or main-<commit>; any other build is "dev".

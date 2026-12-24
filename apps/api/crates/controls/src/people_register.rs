@@ -398,6 +398,9 @@ pub struct RegisterPerson {
     #[schema(required = true)]
     pub screening_completed_on: Option<NaiveDate>,
     pub section: PersonSection,
+    /// Whether a privacy request can erase their details through this entry (`person:<id>`): they left,
+    /// details of them are still here, and they never had an account or their account was erased before.
+    pub erasable: bool,
 }
 
 /// How many people matching the filters stand in each section of the register, whatever the page.
@@ -442,6 +445,8 @@ pub struct PeopleRegisterQuery {
     pub overdue: Option<bool>,
     /// Only people in this group.
     pub group: Option<String>,
+    /// Only people whose details a privacy request can erase through their entry.
+    pub erasable: Option<bool>,
     /// 1-based page number.
     pub page: Option<String>,
 }
@@ -472,6 +477,7 @@ struct PersonRow {
     screening: ScreeningState,
     screening_completed_on: Option<NaiveDate>,
     section: PersonSection,
+    erasable: bool,
 }
 
 /// A person of a register page, with the counts over every person matching the filters.
@@ -523,6 +529,7 @@ impl From<PersonRow> for RegisterPerson {
             screening: row.screening,
             screening_completed_on: row.screening_completed_on,
             section: row.section,
+            erasable: row.erasable,
         }
     }
 }
@@ -581,7 +588,15 @@ const PEOPLE_CTE: &str = "WITH latest_screening AS (
                 training.overdue AS trainings_overdue,
                 CASE WHEN screening.status IN ('completed', 'pending', 'unknown')
                      THEN screening.status ELSE 'not_recorded' END AS screening,
-                screening.completed_on AS screening_completed_on
+                screening.completed_on AS screening_completed_on,
+                NOT person.active
+                AND ((person.details_erased_at >= person.left_at) IS NOT TRUE OR person.erasure_unfinished)
+                AND (person.member_id IS NULL OR EXISTS (
+                    SELECT 1 FROM workspace_member_profiles profile
+                    WHERE (profile.workspace_id, profile.member_id)
+                          = (person.workspace_id, person.member_id)
+                      AND profile.tombstoned_at IS NOT NULL
+                )) AS erasable
          FROM policy_directory_people person
          LEFT JOIN policy_directory_people manager
            ON (manager.workspace_id, manager.id) = (person.workspace_id, person.manager_id)
@@ -722,6 +737,7 @@ pub async fn list(
                 OR lower(people.display_name) LIKE $3
                 OR lower(COALESCE(people.email, '')) LIKE $3
                 OR lower(COALESCE(people.department, '')) LIKE $3)
+           AND (NOT $8 OR people.erasable)
            AND (NOT $4 OR people.policies_overdue > 0 OR people.trainings_overdue > 0)
            AND ($5::bigint IS NULL OR EXISTS (
                 SELECT 1 FROM policy_audience_group_members membership
@@ -742,6 +758,7 @@ pub async fn list(
     .bind(group)
     .bind(PAGE_SIZE)
     .bind((page - 1) * PAGE_SIZE)
+    .bind(query.erasable.unwrap_or(false))
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;

@@ -866,11 +866,7 @@ async fn gitlab_manual_run_releases_lease_on_mid_flight_error_and_disconnect_and
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn gitlab_manual_run_refused_session_does_not_bump_claim_fence() {
     let base_url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-    ScratchDatabase::run_with_options(&base_url, "oc_gl_fence", 10, |pool, options| async move {
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
+    ScratchDatabase::run_with_options(ScratchDatabase::migrated(&base_url, &open_compliance_migrations::MIGRATOR), "oc_gl_fence", 10, |pool, options| async move {
         let workspace = access::random_token().unwrap();
         let app_tag = format!("gl-fence-{}", &workspace[..workspace.len().min(16)]);
         let app_pool = PgPoolOptions::new()

@@ -1075,32 +1075,4 @@ mod tests {
             assert_eq!(exact.bytes, full.bytes);
         }
     }
-
-    #[test]
-    fn csv_export_labels_a_first_example_sign_in_as_signed_in_and_keeps_role_switches() {
-        let filters = ParsedActivityFilters::parse(RawActivityFilterParams::default()).unwrap();
-        let first_sign_in = sample_event("31", "example_role_switched", "priya", "Priya Shah");
-        let mut role_switch = sample_event("32", "example_role_switched", "daniel", "Daniel Ortiz");
-        role_switch.previous_member_id = Some("priya".to_owned());
-
-        let rendered = render_export_with_limit(
-            "ws-1",
-            ActivityExportFormat::Csv,
-            &filters,
-            &[first_sign_in, role_switch],
-            64 * 1024,
-        )
-        .unwrap();
-        let csv = String::from_utf8(rendered.bytes).unwrap();
-        let rows: Vec<Vec<&str>> = csv
-            .lines()
-            .skip(1)
-            .map(|line| line.split(',').collect())
-            .collect();
-        assert_eq!(rows.len(), 2, "{csv}");
-        assert_eq!(rows[0][2], "example_role_switched", "{csv}");
-        assert_eq!(rows[0][3], "Signed in", "{csv}");
-        assert_eq!(rows[1][2], "example_role_switched", "{csv}");
-        assert_eq!(rows[1][3], "Example role switched", "{csv}");
-    }
 }

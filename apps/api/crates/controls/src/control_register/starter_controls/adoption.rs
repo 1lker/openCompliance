@@ -16,7 +16,7 @@ use super::library::AdoptionEvidence;
 use super::{
     ActivePack, PackRef, active_packs, create_control, definition, library, lock_workspace,
     map_requirements, request_digest, require_owner, today,
-    updates::{MappingUpdate, mapping_updates},
+    updates::{MappingUpdate, RequirementRef, mapping_updates},
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -79,12 +79,59 @@ pub struct StarterLibrary {
     /// Adopted controls the library maps to requirements of frameworks activated after
     /// adoption; each is applied as a new revision through the library update.
     mapping_updates: Vec<MappingUpdate>,
+    /// Requirements of active shipped frameworks that a control the team wrote itself is mapped to,
+    /// directly or through a section above them. A starter control for them could double that one.
+    own_coverage: Vec<RequirementRef>,
 }
 
 #[derive(FromRow)]
 struct EntryDecision {
     library_entry_id: String,
     control_id: Option<String>,
+}
+
+/// The requirements of active shipped packs that controls not adopted from the library are mapped to,
+/// those inside a section such a control is still mapped to included.
+async fn own_coverage(
+    connection: &mut PgConnection,
+    member: &Member,
+    active: &[ActivePack],
+) -> Result<Vec<RequirementRef>, AppError> {
+    let packs: Vec<i64> = active
+        .iter()
+        .filter(|pack| pack.origin == Origin::Shipped)
+        .map(|pack| pack.id)
+        .collect();
+    sqlx::query_as(
+        "WITH RECURSIVE covered AS (
+             SELECT r.workspace_id, r.pack_id, r.identifier
+             FROM framework_requirement_mappings m
+             JOIN framework_pack_requirements r
+               ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
+             JOIN program_controls c ON (c.workspace_id, c.id) = (m.workspace_id, m.control_id)
+             WHERE m.workspace_id = $1 AND r.pack_id = ANY($2)
+               AND m.unmapped_at IS NULL AND c.retired_at IS NULL
+               AND NOT EXISTS (
+                   SELECT 1 FROM control_adoption_entries e
+                   WHERE (e.workspace_id, e.control_id) = (c.workspace_id, c.id)
+                     AND e.library_entry_id IS NOT NULL)
+             UNION
+             SELECT r.workspace_id, r.pack_id, r.identifier
+             FROM covered
+             JOIN framework_pack_requirements r
+               ON (r.workspace_id, r.pack_id, r.parent_identifier)
+                = (covered.workspace_id, covered.pack_id, covered.identifier)
+         )
+         SELECT p.framework, p.edition, covered.identifier
+         FROM covered
+         JOIN framework_packs p ON (p.workspace_id, p.id) = (covered.workspace_id, covered.pack_id)
+         ORDER BY p.framework, p.edition, covered.identifier",
+    )
+    .bind(&member.workspace_id)
+    .bind(&packs)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)
 }
 
 /// The latest decision per library entry: adopted wins over any earlier "not adopted".
@@ -126,6 +173,7 @@ pub async fn list(
     let active = active_packs(&mut tx, &member).await?;
     let decisions = decisions(&mut tx, &member).await?;
     let mapping_updates = mapping_updates(&mut tx, &member, library, &active).await?;
+    let own_coverage = own_coverage(&mut tx, &member, &active).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     let referenced: BTreeSet<(&str, &str)> = library
         .entries
@@ -175,6 +223,7 @@ pub async fn list(
         packs,
         entries,
         mapping_updates,
+        own_coverage,
     }))
 }
 

@@ -63,10 +63,13 @@ export const EMPTY_DSR_FILTERS: DsrListFilters = {
   outcome: "",
 };
 
+function parsePage(raw: string | null): number {
+  return raw && /^[1-9][0-9]{0,6}$/.test(raw) ? Number(raw) : 1;
+}
+
 /** Parses `/data-subject-requests` search parameters into typed register, peek, and record state. */
 export function parseDsrRoute(search: string): DsrRoute {
   const params = new URLSearchParams(search);
-  const before = params.get("before");
   const tab = params.get("tab");
   const requestRaw = params.get("request");
   const peekRaw = params.get("peek");
@@ -77,7 +80,7 @@ export function parseDsrRoute(search: string): DsrRoute {
     requestType: pickOne(params.get("requestType"), RIGHT_TYPES),
     verificationStatus: pickOne(params.get("verificationStatus"), VERIFICATION_STATUSES),
     outcome: pickOne(params.get("outcome"), OUTCOMES),
-    before: before && isProgramRecordId(before) ? before : null,
+    page: parsePage(params.get("page")),
     // Keep non-numeric malformed IDs visible to the detail screen so it shows "Request not found".
     requestId: requestRaw !== null && requestRaw.trim() !== "" ? requestRaw.trim() : null,
     peekId: parseRecordParam(peekRaw),
@@ -94,7 +97,7 @@ export function buildDsrSearch(route: Partial<DsrRoute>): string {
   if (route.requestType) params.set("requestType", route.requestType);
   if (route.verificationStatus) params.set("verificationStatus", route.verificationStatus);
   if (route.outcome) params.set("outcome", route.outcome);
-  if (route.before) params.set("before", route.before);
+  if (route.page && route.page > 1) params.set("page", String(route.page));
   if (route.requestId) {
     params.set("request", route.requestId);
     if (route.tab && route.tab !== "overview") params.set("tab", route.tab);
@@ -110,9 +113,9 @@ export function dsrHref(route: Partial<DsrRoute>): string {
   return hrefForViewSearch(buildDsrSearch(route));
 }
 
-/** Direct URL for the register list preserving filters (and optional cursor). */
-export function dsrListHref(filters: DsrListFilters = EMPTY_DSR_FILTERS, before: string | null = null): string {
-  return dsrHref({ ...filters, before, peekId: null, requestId: null });
+/** Direct URL for the register list preserving filters (and the page). */
+export function dsrListHref(filters: DsrListFilters = EMPTY_DSR_FILTERS, page = 1): string {
+  return dsrHref({ ...filters, page, peekId: null, requestId: null });
 }
 
 /** Direct URL opening a record in the peek panel over the current register filters. */
@@ -126,9 +129,9 @@ export function dsrDetailHref(id: string, route: Partial<DsrRoute> = {}, tab: Ds
 }
 
 /** Builds the query string sent to `GET /api/data-subject-requests`. */
-export function dsrApiQuery(filters: DsrListFilters, before: string | null): URLSearchParams {
+export function dsrApiQuery(filters: DsrListFilters, page: number): URLSearchParams {
   const params = new URLSearchParams();
-  if (before) params.set("before", before);
+  if (page > 1) params.set("page", String(page));
   if (filters.queueState) params.set("queueState", filters.queueState);
   if (filters.requestType) params.set("requestType", filters.requestType);
   if (filters.verificationStatus) params.set("verificationStatus", filters.verificationStatus);
