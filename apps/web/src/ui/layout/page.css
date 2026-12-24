@@ -2763,6 +2763,12 @@ button.oc-list-row-trigger {
   flex: none;
 }
 
+.astryx-segmented-control:has([data-value="files"]):has([data-value="required"]) [aria-checked="true"] {
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
+  border-radius: var(--radius-full);
+}
+
 @media (width < 40rem) {
   .oc-page-content-after-header:has(.oc-page-regions > .oc-region[data-title-hidden="true"]:first-child .oc-holder-row) {
     padding-block-start: var(--spacing-1);
