@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useMemberPeople } from "../people/useMemberPeople";
 import type { ApiError } from "../shared/apiError";
-import { REGISTER_PAGE_SIZE, SEARCH_DEBOUNCE_MS, TITLE_MAX } from "../shared/limits";
+import { SEARCH_DEBOUNCE_MS, TITLE_MAX } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateRangeFilter } from "../ui/layout/DateRangeFilter";
 import { DateText } from "../ui/DateText";
@@ -98,9 +98,14 @@ function groupEventsByDay(events: readonly ActivityEvent[]): DayGroup[] {
   return groups;
 }
 
-/** The events up to the end of this page; `+` while older ones follow. */
-function countEventsText(count: number, hasMore: boolean): string {
-  return translate("activityCount", { count, total: `${formatCount(count)}${hasMore ? "+" : ""}` });
+/** The events up to the end of the page shown; `+` when there may be more than that. */
+function countEventsText(count: number, more: boolean): string {
+  return translate("activityCount", { count, total: `${formatCount(count)}${more ? "+" : ""}` });
+}
+
+/** Which page of which filtered list a cursor opens. */
+function pageCursorKey(filterScope: string, before: string): string {
+  return JSON.stringify([filterScope, before]);
 }
 
 /** DESIGN.md pattern 17. The event peek keeps the full actor, record links and changed values. */
@@ -147,6 +152,8 @@ export default function WorkspaceActivity({
     return [null, parsed.before];
   }, [cursorTrail, filterScope, parsed.before]);
   const page = parsed.before === null ? 1 : effectiveTrail.indexOf(parsed.before) + 1;
+  // How many events are newer than a page, known only for pages reached by paging from the first one.
+  const [newerCounts, setNewerCounts] = useState<ReadonlyMap<string, number>>(() => new Map());
 
   const [searchDraft, setSearchDraft] = useState(parsed.q);
   const lastCommittedQRef = useRef(parsed.q.trim());
@@ -292,6 +299,10 @@ export default function WorkspaceActivity({
       if (activity.failure !== null || activity.nextBefore === null) return;
       const nextTrail = [...effectiveTrail.slice(0, page), activity.nextBefore];
       setCursorTrail({ scope: filterScope, trail: nextTrail });
+      if (shownNewer !== undefined) {
+        const key = pageCursorKey(filterScope, activity.nextBefore);
+        setNewerCounts((counts) => new Map(counts).set(key, shownNewer + events.length));
+      }
       // Each page is its own history entry, so Back returns to the page before.
       commitFilters({ ...parsed, before: activity.nextBefore, peekId: null }, { replace: false, settled: true });
       return;
@@ -424,6 +435,12 @@ export default function WorkspaceActivity({
     />
   );
 
+  const shownNewer = !activity.data
+    ? undefined
+    : activity.data.before === null
+      ? 0
+      : newerCounts.get(pageCursorKey(activity.data.filterScope, activity.data.before));
+
   const showFilteredEmpty = Boolean(
     activity.data && filtered && events.length === 0 && page === 1 && !activity.failure,
   );
@@ -442,7 +459,12 @@ export default function WorkspaceActivity({
         }] : []),
       ]}
       label={t("filterActivity")}
-      count={activity.data ? countEventsText((page - 1) * REGISTER_PAGE_SIZE + events.length, activity.hasMore) : undefined}
+      count={activity.data
+        ? countEventsText(
+          (shownNewer ?? 0) + events.length,
+          shownNewer === undefined || activity.data.nextBefore !== null,
+        )
+        : undefined}
     >
       {searchInput}
       {narrow ? (

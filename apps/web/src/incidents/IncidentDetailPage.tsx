@@ -14,7 +14,6 @@ import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -57,6 +56,7 @@ import { Pager } from "../ui/states";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
+import { SetupStepMark } from "../ui/status/SetupStageText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { MANAGE_INCIDENTS_REQUIRES, meets } from "../workspace-session/capabilities";
@@ -132,18 +132,10 @@ function cleanChecklistLabel(label: string): string {
 
 /** One step of a notification checklist: its mark stands level with the first line of its text. */
 function BreachChecklistItem({ item, isDone }: { item: ChecklistItemDefinition; isDone: boolean }) {
-  const { t } = useTranslation("incidents-actions-registers");
   return (
     <ListRow
-      leading={isDone
-        ? <Icon icon="check" size="sm" color="success" />
-        : <Icon icon="oc:notRun" size="sm" color="secondary" />}
-      title={(
-        <>
-          {cleanChecklistLabel(item.label)}
-          {isDone && <VisuallyHidden>{t("treatment_item_completed")}</VisuallyHidden>}
-        </>
-      )}
+      leading={<SetupStepMark state={isDone ? "done" : "not_started"} />}
+      title={cleanChecklistLabel(item.label)}
       meta={item.citation || undefined}
     />
   );
