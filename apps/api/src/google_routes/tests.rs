@@ -95,6 +95,7 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
                     State(state.clone()),
                     Some(Extension(config.clone())),
                     owner.clone(),
+                    Ok(None),
                 )
             };
             let nonce = |url: Json<GoogleConsentStart>| {
@@ -227,6 +228,7 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
                         State(state.clone()),
                         Some(Extension(config.clone())),
                         owner.clone(),
+                        Ok(None),
                     )
                     .await
                     .map_err(|e| e.status())
