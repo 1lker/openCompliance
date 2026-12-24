@@ -4,6 +4,7 @@ import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { assessmentKeys } from "../assessments/keys";
 import { apiErrorCode } from "../shared/apiError";
 import { canUploadDocuments } from "../controls/DocumentVersionPicker";
 import { downloadHref } from "../evidence-documents/transport";
@@ -90,8 +91,11 @@ export function VendorSection({ access, vendor, section, isLinked, onAccessChang
   const [action, setAction] = useState<Action>();
   const query = useQuery(vendorSectionQuery(access, vendor.id, section));
   const headingId = useId();
-  // The page goes there once, after the vendor's records have come, unless the reader has started to move on their own.
-  const isSettled = useIsFetching({ queryKey: vendorKeys.all(access) }) === 0 && !query.isPending;
+  // The page goes there once, after the vendor's records and the assessments above the section have come, unless the
+  // reader has started to move on their own.
+  const vendorReads = useIsFetching({ queryKey: vendorKeys.all(access) });
+  const assessmentReads = useIsFetching({ queryKey: assessmentKeys.pages(access, "transfer") });
+  const isSettled = vendorReads === 0 && assessmentReads === 0 && !query.isPending;
   const hasArrived = useRef(false);
   useEffect(() => {
     if (!isLinked) return;
