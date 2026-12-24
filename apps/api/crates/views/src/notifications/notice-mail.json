@@ -72,8 +72,8 @@
     "turnOff": "Turn off these emails:",
     "page": {
       "digestHeading": {
-        "one": "You have {{count}} item today",
-        "other": "You have {{count}} items today"
+        "one": "You have {{count}} item to do",
+        "other": "You have {{count}} items to do"
       },
       "digestButton": "Open your work",
       "digestWork": "Your work",
@@ -184,8 +184,8 @@
     "turnOff": "Bu e-postaları kapatın:",
     "page": {
       "digestHeading": {
-        "one": "Bugün {{count}} işiniz var",
-        "other": "Bugün {{count}} işiniz var"
+        "one": "{{count}} işiniz var",
+        "other": "{{count}} işiniz var"
       },
       "digestButton": "İşlerinizi açın",
       "digestWork": "İşleriniz",
@@ -216,10 +216,10 @@
       },
       "details": "Ayrıntıları açın",
       "whyChecks": "Bu e-postayı başarısız doğrulamalar için e-posta açık olduğu için aldınız.",
-      "whyDigest": "Bu e-postayı günlük özet açık olduğu için aldınız.",
+      "whyDigest": "Bu e-postayı özet e-postası açık olduğu için aldınız.",
       "whyNotice": "Bu e-postayı bu tür bildirimler için e-posta açık olduğu için aldınız.",
-      "stopNotices": "Bu bildirimleri kapatın",
-      "stopDigest": "Günlük özeti kapatın",
+      "stopNotices": "Bu e-postaları kapatın",
+      "stopDigest": "Özet e-postasını kapatın",
       "preferences": "E-posta tercihleri"
     }
   },
@@ -296,8 +296,8 @@
     "turnOff": "Diese E-Mails abschalten:",
     "page": {
       "digestHeading": {
-        "one": "Heute haben Sie {{count}} Aufgabe",
-        "other": "Heute haben Sie {{count}} Aufgaben"
+        "one": "Sie haben {{count}} Aufgabe",
+        "other": "Sie haben {{count}} Aufgaben"
       },
       "digestButton": "Aufgaben öffnen",
       "digestWork": "Ihre Aufgaben",
@@ -408,8 +408,8 @@
     "turnOff": "Désactiver ces e-mails :",
     "page": {
       "digestHeading": {
-        "one": "Vous avez {{count}} tâche aujourd’hui",
-        "other": "Vous avez {{count}} tâches aujourd’hui"
+        "one": "Vous avez {{count}} tâche",
+        "other": "Vous avez {{count}} tâches"
       },
       "digestButton": "Ouvrir vos tâches",
       "digestWork": "Vos tâches",
@@ -520,8 +520,8 @@
     "turnOff": "Desactivar estos correos:",
     "page": {
       "digestHeading": {
-        "one": "Hoy tiene {{count}} tarea",
-        "other": "Hoy tiene {{count}} tareas"
+        "one": "Tiene {{count}} tarea",
+        "other": "Tiene {{count}} tareas"
       },
       "digestButton": "Abrir sus tareas",
       "digestWork": "Sus tareas",
@@ -632,8 +632,8 @@
     "turnOff": "Disattivare queste email:",
     "page": {
       "digestHeading": {
-        "one": "Oggi c’è {{count}} attività",
-        "other": "Oggi ci sono {{count}} attività"
+        "one": "C’è {{count}} attività",
+        "other": "Ci sono {{count}} attività"
       },
       "digestButton": "Apri le attività",
       "digestWork": "Attività",
@@ -744,8 +744,8 @@
     "turnOff": "Desativar estes e-mails:",
     "page": {
       "digestHeading": {
-        "one": "Você tem {{count}} tarefa hoje",
-        "other": "Você tem {{count}} tarefas hoje"
+        "one": "Você tem {{count}} tarefa",
+        "other": "Você tem {{count}} tarefas"
       },
       "digestButton": "Abrir suas tarefas",
       "digestWork": "Suas tarefas",
@@ -856,8 +856,8 @@
     "turnOff": "Deze e-mails uitzetten:",
     "page": {
       "digestHeading": {
-        "one": "Je hebt vandaag {{count}} taak",
-        "other": "Je hebt vandaag {{count}} taken"
+        "one": "Je hebt {{count}} taak",
+        "other": "Je hebt {{count}} taken"
       },
       "digestButton": "Je taken openen",
       "digestWork": "Je taken",
@@ -968,8 +968,8 @@
     "turnOff": "これらのメールを停止する：",
     "page": {
       "digestHeading": {
-        "one": "本日の作業は{{count}}件です",
-        "other": "本日の作業は{{count}}件です"
+        "one": "作業が{{count}}件あります",
+        "other": "作業が{{count}}件あります"
       },
       "digestButton": "作業を開く",
       "digestWork": "あなたの作業",

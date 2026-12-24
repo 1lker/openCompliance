@@ -86,13 +86,13 @@
     "bodyMany": "{{workspace}} le chiede di leggere e accettare queste {{count}} policy.\n\nLa invitiamo a usare il link personale sotto ciascuna. Ogni link è valido per {{days}} giorni e può essere usato una sola volta.",
     "itemMany": "«{{policy}}», revisione {{revision}}, entro il {{due}}",
     "page": {
-      "heading": "Una policy da leggere e accettare",
-      "headingMany": "{{count}} policy da leggere e accettare",
+      "heading": "Una politica da leggere e accettare",
+      "headingMany": "{{count}} politiche da leggere e accettare",
       "button": "Leggi e accetta",
       "note": "Il link personale funziona una sola volta e scade tra {{days}} giorni.",
       "noteMany": "Ogni link personale funziona una sola volta e scade tra {{days}} giorni.",
       "detail": "Revisione {{revision}}, entro il {{due}}",
-      "why": "Questa email è stata inviata perché {{workspace}} chiede di accettare le proprie policy."
+      "why": "Questa email è stata inviata perché {{workspace}} chiede di accettare le proprie politiche."
     }
   },
   "pt-BR": {
@@ -108,7 +108,7 @@
       "note": "Seu link pessoal funciona uma única vez e expira em {{days}} dias.",
       "noteMany": "Cada link pessoal funciona uma única vez e expira em {{days}} dias.",
       "detail": "Revisão {{revision}}, até {{due}}",
-      "why": "Você recebeu este e-mail porque {{workspace}} pede que você aceite as políticas dela."
+      "why": "Você recebeu este e-mail porque {{workspace}} pede que você aceite suas políticas."
     }
   },
   "nl": {
@@ -134,13 +134,13 @@
     "bodyMany": "{{workspace}}からのお願いです。以下の{{count}}件のポリシーをお読みのうえ、同意をお願いいたします。\n\n各ポリシーの下にある専用リンクをご利用ください。各リンクは{{days}}日以内に一度だけご利用いただけます。",
     "itemMany": "「{{policy}}」第{{revision}}版、期限：{{due}}",
     "page": {
-      "heading": "ポリシーを読んで同意してください",
-      "headingMany": "{{count}}件のポリシーを読んで同意してください",
+      "heading": "方針を読んで同意してください",
+      "headingMany": "{{count}}件の方針を読んで同意してください",
       "button": "読んで同意する",
       "note": "個人用リンクは一度しか使えず、{{days}}日間有効です。",
       "noteMany": "個人用リンクはそれぞれ一度しか使えず、{{days}}日間有効です。",
       "detail": "第{{revision}}版、期限：{{due}}",
-      "why": "{{workspace}}がポリシーへの同意を求めているため、このメールをお送りしています。"
+      "why": "{{workspace}}が方針への同意を求めているため、このメールをお送りしています。"
     }
   }
 }

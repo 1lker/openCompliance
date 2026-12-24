@@ -361,6 +361,9 @@ fn comment_said(what: &str, record_kind: &str, title: &str, author: &str) -> Sai
 /// Hours a digest may name the member's due work after it was put together. One sent later, after
 /// retries, only counts it: the work may have gone to someone else since.
 const DUE_WORK_NAMED_HOURS: i64 = 1;
+/// Rows of due work on the page of a digest; the rest are counted, and the plain text names them.
+/// Gmail hides what follows the first 102 KB of a page, where the links that stop the email are.
+const PAGE_WORK_ROWS: usize = 20;
 
 fn is_zero(value: &i64) -> bool {
     *value == 0
@@ -978,7 +981,7 @@ impl Message {
             } => {
                 let count = lines.len() as i64 + more;
                 let update_count = updates.len() as i64 + more_updates;
-                let work = lines.iter().map(|line| {
+                let work = lines.iter().take(PAGE_WORK_ROWS).map(|line| {
                     let detail = words.due_detail(line.due_on, line.overdue);
                     Row {
                         icon: line.icon,
@@ -995,16 +998,20 @@ impl Message {
                 });
                 let news = updates.iter().map(|update| Row {
                     icon: update.icon(),
-                    title: update.text(language).trim_end_matches('.').to_owned(),
+                    title: update
+                        .text(language)
+                        .trim_end_matches(['.', '。'])
+                        .to_owned(),
                     url: Some(format!("{origin}{}", update.link_path)),
                     ..Row::default()
                 });
                 let mut groups = Vec::new();
                 if !lines.is_empty() {
+                    let more = count - lines.len().min(PAGE_WORK_ROWS) as i64;
                     groups.push(Group {
                         title: Some(words.page.digest_work.clone()),
                         rows: work.collect(),
-                        more: (*more > 0).then(|| words.more(*more)),
+                        more: (more > 0).then(|| words.more(more)),
                     });
                 }
                 // Without rows the heading already counts them, unless it counts the work.
@@ -1029,6 +1036,11 @@ impl Message {
                         words.digest_updates.of(update_count)
                     },
                     when: prepared_at.map(|at| account.weekday(at.date_naive())),
+                    // A digest sent late only counts the work, so say what is counted.
+                    paragraphs: (lines.is_empty() && count > 0)
+                        .then(|| words.work_count.of(count))
+                        .into_iter()
+                        .collect(),
                     button: link(&words.page.digest_button),
                     groups,
                     why: Some(words.page.why_digest.clone()),
@@ -1148,7 +1160,11 @@ impl Message {
                 why: None,
                 ..plain
             },
-            Self::Mention { .. } | Self::CommentReply { .. } | Self::Record { .. } => plain,
+            Self::Mention { .. } | Self::CommentReply { .. } => Page {
+                paragraphs: vec![told.unwrap_or_else(|| self.summary())],
+                ..plain
+            },
+            Self::Record { .. } => plain,
         }
     }
 

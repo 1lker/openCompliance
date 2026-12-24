@@ -194,7 +194,7 @@ pub(crate) async fn send_email(
     let mut related = MultiPart::related().singlepart(SinglePart::html(page.html));
     for (id, png) in page.pictures {
         related = related.singlepart(
-            Attachment::new_inline(id)
+            Attachment::new_inline_with_name(id.clone(), format!("{id}.png"))
                 .body(png, ContentType::parse("image/png").expect("a media type")),
         );
     }

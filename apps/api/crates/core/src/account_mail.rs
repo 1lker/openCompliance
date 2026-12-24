@@ -58,6 +58,8 @@ pub struct PageWords {
     weekdays: [String; 7],
     weekday: String,
     pub sent_with: String,
+    /// Stands inside a sentence for a sender whose name is not recorded.
+    pub someone: String,
     pub invitation_heading: String,
     pub invitation_heading_outside: String,
     pub invitation_text: String,

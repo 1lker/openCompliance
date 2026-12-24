@@ -15,7 +15,7 @@
       "text": "Ora è possibile aprire i documenti richiesti sulla pagina {{site}}.",
       "button": "Apri i documenti",
       "note": "L’accesso è aperto fino al {{expires}}.",
-      "why": "Questa email è stata inviata perché sulla pagina {{site}} sono stati richiesti documenti con questo indirizzo. Se la richiesta non è partita da voi, è possibile ignorarla."
+      "why": "Questa email è stata inviata perché sulla pagina {{site}} sono stati richiesti documenti con questo indirizzo. Se la richiesta non è stata fatta dal destinatario, è possibile ignorarla."
     }
   },
   "page": {

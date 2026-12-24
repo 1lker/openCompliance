@@ -216,6 +216,9 @@ fn message(recipient: &Recipient, link: &str, logo: Option<PrintLogo>) -> Email 
 fn page(recipient: &Recipient, values: &[(&str, &str)], link: &str) -> Page {
     let words = &account_mail::words(&recipient.language).page;
     let fill = |template: &str| account_mail::fill(template, values);
+    // The reason names the sender inside the sentence.
+    let sender = recipient.sender_name.as_deref().unwrap_or(&words.someone);
+    let why = |template: &str| Some(account_mail::fill(template, &[("sender", sender)]));
     let shared = Page {
         from: recipient.workspace_name.clone(),
         ..Page::default()
@@ -227,7 +230,7 @@ fn page(recipient: &Recipient, values: &[(&str, &str)], link: &str) -> Page {
             paragraphs: vec![fill(&words.sign_in_text)],
             button: Some(Link::new(&words.sign_in_button, link)),
             note: Some(fill(&words.sign_in_note)),
-            why: Some(fill(&words.sign_in_why)),
+            why: why(&words.sign_in_why),
             ..shared
         };
     }
@@ -246,7 +249,7 @@ fn page(recipient: &Recipient, values: &[(&str, &str)], link: &str) -> Page {
         paragraphs: vec![fill(text)],
         button: Some(Link::new(&words.invitation_button, link)),
         note: Some(fill(&words.invitation_note)),
-        why: Some(fill(&words.invitation_why)),
+        why: why(&words.invitation_why),
         ..shared
     }
 }

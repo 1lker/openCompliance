@@ -148,6 +148,36 @@ fn lines(text: &str) -> String {
     escape(&text.replace("\r\n", "\n")).replace('\n', "<br>")
 }
 
+/// [`lines`] of a text a member wrote, with the web addresses in it as links.
+fn linked(text: &str) -> String {
+    let link = |word: &str| {
+        let address = word.trim_end_matches(['.', ',']);
+        anchor(
+            address,
+            address,
+            "oc-ink",
+            &format!("{INK};text-decoration:underline;word-break:break-all"),
+        ) + &escape(&word[address.len()..])
+    };
+    let line = |line: &str| {
+        line.split(' ')
+            .map(|word| {
+                if word.starts_with("https://") || word.starts_with("http://") {
+                    link(word)
+                } else {
+                    escape(word)
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    text.replace("\r\n", "\n")
+        .split('\n')
+        .map(line)
+        .collect::<Vec<_>>()
+        .join("<br>")
+}
+
 /// The size the logo is shown at: inside the box, never larger than the picture itself.
 fn logo_size(width: u32, height: u32) -> (u32, u32) {
     let (width, height) = (width.max(1) as f32, height.max(1) as f32);
@@ -432,7 +462,11 @@ pub(super) fn render(page: &Page, language: &str, logo: Option<&PrintLogo>) -> R
                     "{INK};padding-top:{room}px;text-align:{align};font-size:16px;line-height:24px;\
                      word-break:break-word"
                 ),
-                &lines(paragraph),
+                &if page.prose {
+                    linked(paragraph)
+                } else {
+                    lines(paragraph)
+                },
             );
         }
         if let Some(button) = &page.button {
