@@ -284,6 +284,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   already have.
 - An AI assistant now sees the release of the server it is connected to. The `oc` command says when a command or option
   is not valid, before it lists the commands.
+- Custom framework editor: when a colleague saves or publishes the same framework while you edit it, their entries and
+  yours are put together, and the form names what changed and what you both changed. If they discarded the draft, your
+  text stays and saving creates it again.
 
 ## 0.3.0 (2026-12-24)
 
