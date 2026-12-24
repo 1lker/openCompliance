@@ -1,5 +1,5 @@
 {
-  "searchUpdates": "Geladene Updates durchsuchen",
+  "searchUpdates": "Geladene Mitteilungen durchsuchen",
   "uploads": "Sicherheitsfragebögen",
   "uploadsHint": "Erlauben Sie Besuchern, CSV-, XLSX- oder DOCX-Dateien oder PDF-Formulare zu senden. Das Team erhält jeden Fragebogen im Posteingang.",
   "uploadsAdmin": "Nur Administratoren des Arbeitsbereichs können ändern, wer Fragebögen senden darf.",
@@ -44,7 +44,7 @@
   "review": "Mitteilung prüfen",
   "cancel": "Abbrechen",
   "confirm": "„{{title}}“ veröffentlichen?",
-  "confirmEmail": "Diese Mitteilung erscheint öffentlich auf {{site}}. E-Mails an bestätigte Abonnenten lassen sich nicht zurückrufen.",
+  "confirmEmail": "Diese Mitteilung erscheint öffentlich auf {{site}}. Nach der Veröffentlichung können Sie sie nicht mehr bearbeiten und die E-Mails an bestätigte Abonnenten nicht zurückrufen.",
   "confirmPublic": "Diese Mitteilung erscheint öffentlich auf {{site}}. Nach der Veröffentlichung können Sie sie nicht mehr bearbeiten.",
   "keepEditing": "Weiter bearbeiten",
   "publish": "Mitteilung veröffentlichen",

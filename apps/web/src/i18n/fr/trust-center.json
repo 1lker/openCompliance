@@ -66,7 +66,9 @@
     "newLinkEmail": "Envoyer un nouveau lien par e-mail",
     "revoke": "Révoquer l’accès",
     "erase": "Effacer les coordonnées",
-    "erased": "Coordonnées effacées"
+    "erased": "Coordonnées effacées",
+    "refreshFailed": "Impossible d’actualiser les demandes d’accès",
+    "titleWithdrawn": "{{title}} (retiré)"
   },
   "access": {
     "daysError": "Saisissez un nombre entier de jours entre 1 et {{max}}.",
@@ -146,7 +148,7 @@
     "invalid": "Saisissez un nom d’hôte, par exemple trust.example.com.",
     "edit": "Modifier le domaine personnalisé",
     "add": "Ajouter un domaine personnalisé",
-    "hint": "Après l’enregistrement, publiez les enregistrements DNS indiqués, puis vérifiez-les. Le serveur obtient ensuite lui-même le certificat HTTPS et sert la page à cette adresse.",
+    "hint": "Après l’enregistrement, publiez les enregistrements DNS indiqués, puis vérifiez-les. Un serveur qui gère ses propres certificats HTTPS sert ensuite la page à cette adresse. Sinon, configurez l’adresse et son certificat sur votre proxy.",
     "save": "Enregistrer le domaine",
     "name": "Domaine",
     "example": "N’importe quelle adresse d’un domaine que vous contrôlez, comme trust.example.com ou security.example.com. Laissez ce champ vide pour la retirer.",
@@ -167,7 +169,10 @@
     "pending": "le serveur obtient son certificat HTTPS, en général en quelques minutes",
     "wrongAddress": "le domaine ne pointe pas encore vers ce serveur ; publiez l’enregistrement {{kind}} ci-dessous",
     "refused": "l’autorité de certification a refusé ; le serveur redemande toutes les 10 minutes",
-    "suggestions": "Ou choisissez une adresse"
+    "suggestions": "Ou choisissez une adresse",
+    "stop": "Ne plus utiliser {{domain}} ?",
+    "stopHint": "La page, les liens privés envoyés et tout code d’intégration avec cette adresse n’y fonctionneront plus.",
+    "stopAction": "Ne plus l’utiliser"
   },
   "faq": {
     "missingQuestion": "Saisissez une question.",
@@ -185,7 +190,8 @@
     "up": "Monter",
     "down": "Descendre",
     "empty": "Aucune question pour le moment",
-    "emptyHint": "Répondez aux questions fréquentes des acheteurs pour qu’ils trouvent les réponses avant de vous écrire."
+    "emptyHint": "Répondez aux questions fréquentes des acheteurs pour qu’ils trouvent les réponses avant de vous écrire.",
+    "full": "La page contient jusqu’à {{max}} questions. Supprimez-en une pour en ajouter une autre."
   },
   "framework": {
     "unset": "Non précisé",
@@ -537,7 +543,7 @@
     "disabled": "Ce lien a été désactivé",
     "expired": "Ce lien a expiré",
     "missing": "Lien introuvable",
-    "ask": "Demandez un nouveau lien à l’organisation qui l’a partagé.",
+    "ask": "Ouvrez le Trust Center et demandez à nouveau l’accès.",
     "check": "Vérifiez que vous avez copié le lien en entier ou demandez un nouveau lien à l’organisation qui l’a partagé.",
     "open": "Ouvrir le Trust Center",
     "title": "Documents partagés",
@@ -552,7 +558,7 @@
     "agree": "J’ai lu et j’accepte cet accord",
     "continue": "Accepter et continuer",
     "none": "Aucun document disponible",
-    "withdrawn": "Les documents partagés avec vous ont été retirés. Demandez un nouveau lien à l’organisation.",
+    "withdrawn": "Les documents partagés avec vous ont été retirés. Le Trust Center indique ce que l’organisation partage maintenant.",
     "after": "Après acceptation",
     "error": "Impossible d’enregistrer votre acceptation. Réessayez.",
     "pageTitle": "{{title}} : documents partagés",
@@ -655,7 +661,8 @@
       "people": "Personnes",
       "document": "Document",
       "monitoring": "Surveillance"
-    }
+    },
+    "full": "La page contient jusqu’à {{max}} engagements. Supprimez-en un pour en ajouter un autre."
   },
   "cancel": "Annuler"
 }

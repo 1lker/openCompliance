@@ -23,7 +23,7 @@
   "loadHint": "The Trust Center could not be retrieved. Try again.",
   "refreshError": "Could not refresh the Trust Center",
   "refreshHint": "Showing the last loaded results.",
-  "requestSent": "Request sent",
+  "requestSent": "Request sent. You get a private link if it is approved.",
   "updates": {
     "title": "Updates",
     "subscribe": "Subscribe",
@@ -51,14 +51,14 @@
     "description": "You’ll get an email each time this Trust Center publishes an update.",
     "submit": "Confirm subscription",
     "done": "You’re subscribed to updates.",
-    "invalid": "Subscribe again to get a new confirmation link."
+    "invalid": "If you already confirmed, you are subscribed. If not, subscribe again to get a new confirmation link."
   },
   "unsubscribe": {
     "title": "Unsubscribe from updates",
     "description": "You’ll stop getting emails about updates from this Trust Center.",
     "submit": "Unsubscribe",
     "done": "You’ve unsubscribed from updates.",
-    "invalid": "Use the unsubscribe link in your most recent update email."
+    "invalid": "If you already used this link, you are unsubscribed. If not, use the unsubscribe link in your most recent update email."
   },
   "privacy": {
     "title": "Privacy request",

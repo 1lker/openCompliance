@@ -21,5 +21,13 @@
     "kiB": "{{value}} KiB",
     "miB": "{{value}} MiB"
   },
-  "languageFailed": "无法加载{{language}}。请重新加载页面后重试。未保存的更改将会丢失。"
+  "languageFailed": "无法加载{{language}}。请重新加载页面后重试。未保存的更改将会丢失。",
+  "dialog": {
+    "cancel": "取消",
+    "close": "关闭",
+    "discardTitle": "放弃更改？",
+    "discardBody": "您在“{{subject}}”中的更改将丢失。",
+    "discard": "放弃更改",
+    "keep": "继续编辑"
+  }
 }

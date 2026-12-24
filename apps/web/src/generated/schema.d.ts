@@ -126672,7 +126672,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Every waiting access request, then the most recent decided ones, with the documents each names and their downloads */
+            /** @description Every waiting access request and every one whose link is open, with the most recent decided ones, the documents each names and their downloads */
             200: {
                 headers: {
                     [name: string]: unknown;

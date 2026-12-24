@@ -21,7 +21,7 @@ use crate::{
         families::{family_of, same_family_sql},
     },
     limits::TITLE_MAX,
-    validation::{parse_positive_id, single_line_text, valid_email},
+    validation::{parse_positive_id, single_line_text, valid_mailbox},
     vendors::catalog::is_https_link,
 };
 use open_compliance_email_domain::email_domain::records::domain_valid;
@@ -117,7 +117,7 @@ pub(super) const ACTIVE_FRAMEWORKS: &str = "framework_packs p
 pub(crate) fn contact_email(raw: Option<&str>) -> Result<Option<String>, AppError> {
     match raw.map(str::trim).filter(|value| !value.is_empty()) {
         None => Ok(None),
-        Some(value) => valid_email(value).map(Some).ok_or_else(invalid),
+        Some(value) => valid_mailbox(value).map(Some).ok_or_else(invalid),
     }
 }
 

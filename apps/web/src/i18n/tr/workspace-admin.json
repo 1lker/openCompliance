@@ -3053,7 +3053,8 @@
       "member": "Üye hâlâ çalışma alanında",
       "reviewer": "Açık bir denetim çalışmasında inceleyen olarak atandı",
       "expected": "Hesap, yönetici listesinde beklenen hesap olarak işaretli",
-      "worksHere": "Kişi, Kişiler’de burada çalışıyor olarak kayıtlı"
+      "worksHere": "Kişi, Kişiler’de burada çalışıyor olarak kayıtlı",
+      "sharedLink": "Özel bir Güven Merkezi bağlantısıyla açılıyor"
     }
   },
   "confirmation": "Onay",

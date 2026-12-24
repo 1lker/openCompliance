@@ -388,6 +388,16 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - User provisioning (SCIM) accepts every user attribute a directory sends and keeps the ones the app has a field for.
 - A company whose identity provider signs people in on an address inside its own network can connect it for
   [SAML](docs/saml.md#connect-a-workspace) by uploading the provider's XML.
+- The Trust Center opens again on a phone when its tab names are long, as in Turkish. The screen could fail to load.
+- Trust Center access requests: every open link stays on the list, however many requests came after it. A visitor whose
+  access was turned off waits for a person, also when their work domain is approved on arrival. Evidence retention
+  keeps a version while a private link still opens it.
+- Trust Center visitors: an ended link says how to ask again, a link that was turned off says so on the open page,
+  dialogs are in the visitor's language in all 14 languages, a link to a section scrolls there, and the page prints.
+  A `HEAD` request no longer counts as a download.
+- Trust Center settings: removing or changing a verified domain asks first, **Publish newer version** no longer
+  suggests an older one, a damaged favicon is refused, and the embed code uses the Trust Center's own address. An
+  email address needs a whole domain, such as `security@example.com`.
 - Message templates and the AI drafting settings: when a colleague changed them while your form was open, both changes are
   kept, and the form names what you both changed. A deleted template can be saved again as a new one. A typed API key is
   never sent to an address that a colleague changed meanwhile.
