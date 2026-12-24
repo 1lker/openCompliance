@@ -494,7 +494,7 @@ fn new_token() -> Result<(String, [u8; 32]), AppError> {
 #[utoipa::path(
     get, path = "/api/trust-center/access-requests", operation_id = "listTrustCenterAccessRequests",
     responses(
-        (status = 200, description = "Every waiting access request, then the most recent decided ones, with the documents each names and their downloads", body = TrustCenterAccessRequestList),
+        (status = 200, description = "Every waiting access request and every one whose link is open, with the most recent decided ones, the documents each names and their downloads", body = TrustCenterAccessRequestList),
         (status = 500, description = "Access requests could not be read", body = crate::ApiError)
     )
 )]
@@ -1166,8 +1166,9 @@ struct DomainApproval {
     nda: bool,
 }
 
-/// Whether a member turned off the access this address was last given. Its next request waits for
-/// a person, so that an approved work domain never undoes that decision.
+/// Whether the last decision on this address's access was to turn it off, also while another of
+/// its links stays open. Its next request waits for a person, so that an approved work domain
+/// never undoes that decision.
 async fn last_access_was_revoked(
     connection: &mut PgConnection,
     slug: &str,
@@ -1177,7 +1178,7 @@ async fn last_access_was_revoked(
         "SELECT status FROM trust_center_access_requests
          WHERE workspace_id = $1 AND lower(requester_email) = lower($2)
            AND status IN ('approved', 'revoked')
-         ORDER BY decided_at DESC, id DESC
+         ORDER BY coalesce(revoked_at, decided_at) DESC, id DESC
          LIMIT 1",
     )
     .bind(slug)

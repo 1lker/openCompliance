@@ -165,7 +165,7 @@
     "refused": "la autoridad de certificación lo rechazó; el servidor vuelve a pedirlo cada 10 minutos",
     "suggestions": "O elija una dirección",
     "stop": "¿Dejar de usar {{domain}}?",
-    "stopHint": "La página y todos los enlaces privados que envió con esta dirección dejarán de abrirse ahí.",
+    "stopHint": "La página, los enlaces privados que envió y cualquier código de inserción con esta dirección dejarán de funcionar ahí.",
     "stopAction": "Dejar de usarlo"
   },
   "faq": {

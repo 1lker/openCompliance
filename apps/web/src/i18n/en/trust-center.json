@@ -162,7 +162,7 @@
     "refused": "the certificate authority refused; the server asks again every 10 minutes",
     "suggestions": "Or pick an address",
     "stop": "Stop using {{domain}}?",
-    "stopHint": "The page and every private link you sent at this address stop opening there.",
+    "stopHint": "The page, every private link you sent and any embed code with this address stop working there.",
     "stopAction": "Stop using it"
   },
   "faq": {

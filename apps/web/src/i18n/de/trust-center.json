@@ -162,7 +162,7 @@
     "refused": "die Zertifizierungsstelle hat abgelehnt; der Server fragt alle 10 Minuten erneut an",
     "suggestions": "Oder eine Adresse auswählen",
     "stop": "{{domain}} nicht mehr verwenden?",
-    "stopHint": "Die Seite und alle privaten Links, die Sie mit dieser Adresse gesendet haben, öffnen sich dort nicht mehr.",
+    "stopHint": "Die Seite, alle gesendeten privaten Links und jeder Einbettungscode mit dieser Adresse funktionieren dort nicht mehr.",
     "stopAction": "Nicht mehr verwenden"
   },
   "faq": {

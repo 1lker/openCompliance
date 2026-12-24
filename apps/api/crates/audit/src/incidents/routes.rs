@@ -21,7 +21,9 @@ use crate::{
     config::DueSoonWindow,
     errors::{self, conflict, invalid, invalid_code, not_found},
     notices::{self, Change},
-    people, valid_id,
+    people,
+    route_guard::ANY_INTERNAL_MEMBER,
+    valid_id,
     validation::{page_start, positive_id, text},
 };
 
@@ -30,10 +32,10 @@ use super::{
     constants::{MAX_SELECTIONS, TEXT_MAX, TITLE_MAX},
     exercise::{normalize_schedule, require_closable, schedule_status, withdraw_approval},
     store::{
-        INCIDENT_OWNERS, Idempotency, ListFilters, Reader, append_system_timeline_entry,
-        check_readable, compute_summary, db_now, list_activity, list_follow_ups, list_incidents,
-        load_follow_up, load_incident_detail, load_settings, load_timeline_entry,
-        load_timeline_page, next_reference, owner_of, parse_follow_up_status, record_idempotency,
+        Idempotency, ListFilters, Reader, append_system_timeline_entry, check_readable,
+        compute_summary, db_now, list_activity, list_follow_ups, list_incidents, load_follow_up,
+        load_incident_detail, load_settings, load_timeline_entry, load_timeline_page,
+        next_reference, owner_of, parse_follow_up_status, record_idempotency,
         record_incident_event, replace_links, save_settings, tell_owner,
     },
     types::{
@@ -363,11 +365,11 @@ pub async fn create(
         ));
     }
 
-    access::require_admitted_member(
+    access::require_owner(
         &mut tx,
         &member.workspace_id,
         &input.owner_member_id,
-        &INCIDENT_OWNERS,
+        &ANY_INTERNAL_MEMBER,
     )
     .await?;
     if reporter_member_id != member.member_id {
@@ -637,7 +639,8 @@ pub async fn update(
         current_reporter_member_id,
         current_updated_at,
     ) = sqlx::query_as::<_, (IncidentState, IncidentKind, bool, String, DateTime<Utc>)>(
-        "SELECT state, kind, is_exercise, reporter_member_id, updated_at FROM incidents
+        "SELECT state, kind, is_exercise, reporter_member_id, updated_at
+             FROM incidents
              WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(&member.workspace_id)
@@ -708,11 +711,11 @@ pub async fn update(
         .map_err(errors::database_input)?;
     }
 
-    access::require_admitted_member(
+    access::require_owner(
         &mut tx,
         &member.workspace_id,
         &input.owner_member_id,
-        &INCIDENT_OWNERS,
+        &ANY_INTERNAL_MEMBER,
     )
     .await?;
     if input.reporter_member_id != current_reporter_member_id {
@@ -1092,11 +1095,11 @@ pub async fn change_owner(
         return Err(conflict(ErrorCode::IncidentClosed));
     }
 
-    access::require_admitted_member(
+    access::require_owner(
         &mut tx,
         &member.workspace_id,
         &input.owner_member_id,
-        &INCIDENT_OWNERS,
+        &ANY_INTERNAL_MEMBER,
     )
     .await?;
 
@@ -2067,7 +2070,7 @@ pub async fn close(
             &mut tx,
             &member.workspace_id,
             &item.owner_member_id,
-            &INCIDENT_OWNERS,
+            &ANY_INTERNAL_MEMBER,
         )
         .await?;
     }

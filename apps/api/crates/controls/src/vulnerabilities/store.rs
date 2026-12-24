@@ -24,8 +24,9 @@ use crate::{
     control_register::TODAY_UTC,
     errors::{self, conflict, forbidden, invalid, not_found},
     evidence_documents::names_as_seen_by,
-    people::{self, PersonRef, person_sql},
-    route_guard, valid_id,
+    people::{self, PersonRef, owner_json, person_sql},
+    route_guard::{self, APPROVE, Admits, OPENS_VULNERABILITIES},
+    valid_id,
     validation::positive_id,
 };
 
@@ -58,15 +59,27 @@ impl Reader {
     pub fn visible_sql(self, member_param: &str) -> String {
         match self {
             Self::Operator => format!("({member_param}::text IS NOT NULL)"),
-            Self::Approver => format!(
-                "({member_param}::text IS NOT NULL AND EXISTS (
-                    SELECT 1 FROM vulnerability_acceptances proposal
-                    WHERE (proposal.workspace_id, proposal.vulnerability_id) = (v.workspace_id, v.id)
-                ))"
-            ),
+            Self::Approver => {
+                format!("({member_param}::text IS NOT NULL AND {HAS_ACCEPTANCE_PROPOSAL_SQL})")
+            }
             Self::Reviewer => reviewer_visible_sql(member_param),
         }
     }
+}
+
+/// SQL predicate: vulnerability `v` has an acceptance proposal, so approvers read it.
+const HAS_ACCEPTANCE_PROPOSAL_SQL: &str = "EXISTS (
+    SELECT 1 FROM vulnerability_acceptances proposal
+    WHERE (proposal.workspace_id, proposal.vulnerability_id) = (v.workspace_id, v.id))";
+
+/// SQL predicate: the owner of vulnerability `v` can open it, by the rules of [`Reader`].
+fn owner_opens_sql() -> String {
+    let holds = |admits: &Admits| admits.holder_sql("v.workspace_id", "v.owner_member_id");
+    format!(
+        "({} OR ({HAS_ACCEPTANCE_PROPOSAL_SQL} AND {}))",
+        holds(&OPENS_VULNERABILITIES),
+        holds(&APPROVE),
+    )
 }
 
 /// Whether `member` may open the vulnerability `id`, by the rules of its page.
@@ -293,9 +306,8 @@ pub fn vulnerability_fields(window_param: &str, reader: Reader, member_param: &s
              v.found_at,
              v.due_date,
              v.policy_days_at_recording,
-             v.owner_member_id, ",
-            person_sql!("v.workspace_id", "v.owner_member_id"),
-            " AS owner,
+             v.owner_member_id,
+             {owner} AS owner,
              EXISTS (SELECT 1 FROM workspace_members owner
                      WHERE owner.workspace_id = v.workspace_id
                        AND owner.member_id = v.owner_member_id
@@ -338,6 +350,7 @@ pub fn vulnerability_fields(window_param: &str, reader: Reader, member_param: &s
             person_sql!("v.workspace_id", "v.updated_by_member_id"),
             " AS updated_by"
         ),
+        owner = owner_json("v.workspace_id", "v.owner_member_id", &owner_opens_sql()),
         effective_status = EFFECTIVE_STATUS_SQL,
         timeliness = timeliness,
         closure_document_visible = closure_document_visible,

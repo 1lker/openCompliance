@@ -23,7 +23,7 @@ Check the published entry from a signed-out browser. Verify the download behavio
 
 ## List published documents on another site
 
-While the page is public, open **Trust Center → Overview → Visibility**. Choose **Copy embed code** and paste the snippet into the body of a page that can load scripts and fetch data from your installation. The list uses the host site’s styling. Review the installation origin before trusting its script on your site.
+While the page is public, open **Trust Center → Overview → Visibility**. Choose **Copy embed code** and paste the snippet into the body of a page that can load scripts and fetch data from the Trust Center's address: its [own address](self-hosting.md#publish-the-trust-center-on-its-own-address) where it has one, or else your installation's. After that address changes, copy the code again. The list uses the host site’s styling. Review that address before trusting its script on your site.
 
 **View JSON** opens `GET /api/public/trust-center/{slug}/entries`. It returns an array of public titles and summaries for the published document versions, including documents available on request. It does not grant download access. No session or token is needed. Withdrawn documents disappear on the next read. A hidden page answers 404.
 

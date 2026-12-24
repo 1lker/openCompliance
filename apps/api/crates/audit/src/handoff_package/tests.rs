@@ -933,6 +933,7 @@ async fn legacy_signed_package_with_report_recorded_by_active_still_verifies() {
             id: "tester-active".to_owned(),
             display_name: "Samira Patel".to_owned(),
             active: Some(true),
+            can_open: None,
         }
     );
     let former_recorder = legacy_handoff_json["reports"][1]["recordedBy"].clone();
@@ -942,6 +943,7 @@ async fn legacy_signed_package_with_report_recorded_by_active_still_verifies() {
             id: "tester-former".to_owned(),
             display_name: "Jordan Rivera".to_owned(),
             active: Some(false),
+            can_open: None,
         }
     );
     let current_recorder = json!({
@@ -954,6 +956,7 @@ async fn legacy_signed_package_with_report_recorded_by_active_still_verifies() {
             id: "tester-active".to_owned(),
             display_name: "Samira Patel".to_owned(),
             active: None,
+            can_open: None,
         }
     );
 }

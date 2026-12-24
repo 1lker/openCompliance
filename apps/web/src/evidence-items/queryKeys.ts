@@ -11,6 +11,8 @@ export const evidenceItemKeys = {
     [...evidenceItemKeys.everyTests(access), controlId] as const,
   libraryChanges: (access: WorkspaceAccess, controlId: string) =>
     [...evidenceItemKeys.all(access), "library-changes", controlId] as const,
+  recordChoices: (access: WorkspaceAccess, controlId: string) =>
+    [...evidenceItemKeys.all(access), "record-choices", controlId] as const,
   /** The revisions of one item, or without an item ID of every item of the control. */
   history: (access: WorkspaceAccess, controlId: string, itemId?: string) =>
     [...evidenceItemKeys.all(access), "history", controlId, ...(itemId ? [itemId] : [])] as const,

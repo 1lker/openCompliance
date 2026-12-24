@@ -165,7 +165,7 @@
     "refused": "l’autorità di certificazione ha rifiutato; il server riprova ogni 10 minuti",
     "suggestions": "Oppure scegli un indirizzo",
     "stop": "Smettere di usare {{domain}}?",
-    "stopHint": "La pagina e tutti i link privati inviati con questo indirizzo non si apriranno più lì.",
+    "stopHint": "La pagina, i link privati inviati e ogni codice di incorporamento con questo indirizzo non funzioneranno più lì.",
     "stopAction": "Smetti di usarlo"
   },
   "faq": {

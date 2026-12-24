@@ -162,7 +162,7 @@
     "refused": "sertifika kurumu isteği reddetti; sunucu 10 dakikada bir yeniden dener",
     "suggestions": "Ya da bir adres seçin",
     "stop": "{{domain}} artık kullanılmasın mı?",
-    "stopHint": "Sayfa ve bu adresle gönderdiğiniz özel bağlantılar artık orada açılmaz.",
+    "stopHint": "Sayfa, bu adresle gönderdiğiniz özel bağlantılar ve başka sitelere eklediğiniz kodlar bu adreste artık çalışmaz.",
     "stopAction": "Kullanımı durdur"
   },
   "faq": {

@@ -208,7 +208,7 @@ Look for `Verification: OK` and `Negotiated TLS1.3 group: X25519MLKEM768`. Repea
 
 ## Publish the Trust Center on its own address
 
-A workspace's Trust Center can have its own host name, for example `trust.example.com`, next to the app's. The app then serves it on a separate listener that answers only the published Trust Center page, its document downloads, the web app's assets, `robots.txt`, `sitemap.xml` and the two icon addresses. Sign-in, sessions and every other API route do not exist there, so the site can be public while the app is not.
+A workspace's Trust Center can have its own host name, for example `trust.example.com`, next to the app's. The app then serves it on a separate listener that answers only the published Trust Center page, its document downloads, the web app's assets, `robots.txt`, `sitemap.xml`, the two icon addresses and `trust-entries.js`, the script that [lists the published documents on another site](trust-center.md#list-published-documents-on-another-site). Sign-in, sessions and every other API route do not exist there, so the site can be public while the app is not.
 
 **On a server installed from [deploy/cloud](../deploy/cloud/README.md)** an administrator chooses the address in the app, under **Trust Center → Branding and domain → Custom domain**: type any address on a domain you control, publish the two DNS records the app shows, and press **Check DNS**. Within a few minutes the server gets a Let's Encrypt certificate for the address and serves the page there. Nobody signs in to the server, and nothing restarts but the proxy. The same row shows how the certificate request went. Changing the address there moves the site; removing it takes the site down.
 

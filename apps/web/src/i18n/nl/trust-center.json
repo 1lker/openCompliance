@@ -162,7 +162,7 @@
     "refused": "de certificaatautoriteit weigerde; de server vraagt het elke 10 minuten opnieuw aan",
     "suggestions": "Of kies een adres",
     "stop": "Stoppen met {{domain}}?",
-    "stopHint": "De pagina en alle privélinks die je met dit adres hebt verstuurd, openen daar niet meer.",
+    "stopHint": "De pagina, alle verstuurde privélinks en elke insluitcode met dit adres werken daar niet meer.",
     "stopAction": "Stoppen"
   },
   "faq": {

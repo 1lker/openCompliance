@@ -17,11 +17,12 @@ use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, document_pins,
+    ControlActivity, PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, document_pins,
     evidence_links::{self, counted_link_join},
     evidence_schedule::{
         EvidenceInterval, OnDay, already_said, control_test_results, recorded_test_results,
     },
+    record_activity,
     retirement::require_not_retired,
     revisions::{current_revision, require_control, require_own_control},
 };
@@ -37,7 +38,10 @@ use crate::{
     validation::{positive_id, text},
 };
 
+pub mod records;
 pub mod shipped;
+
+use records::{LinkedEvidenceRecord, MatchScope};
 
 /// What kind of evidence an item is.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -298,6 +302,9 @@ pub struct EvidenceItem {
     latest_document: Option<LinkedEvidenceDocument>,
     /// Document versions linked to the item.
     document_count: i64,
+    /// The approved policies and Statement of Applicability linked to the item. One with a version in
+    /// force is evidence for the item.
+    records: Vec<LinkedEvidenceRecord>,
     /// The newest linked check, with the result and time it counts with: a pass that a later failure
     /// replaced reads failed, at that failure's time.
     #[schema(required = true)]
@@ -344,6 +351,7 @@ struct ItemRow {
     revised_at: DateTime<Utc>,
     latest_document: Option<DbJson<LinkedEvidenceDocument>>,
     document_count: i64,
+    records: DbJson<Vec<LinkedEvidenceRecord>>,
     latest_check: Option<DbJson<LinkedEvidenceCheck>>,
     test_result: Option<DbJson<ConnectorTestResult>>,
     check_count: i64,
@@ -382,6 +390,7 @@ impl ItemRow {
             due_on,
             latest_document,
             document_count: self.document_count,
+            records: self.records.0,
             latest_check,
             test_result: self.test_result.map(|DbJson(result)| result),
             check_count: self.check_count,
@@ -514,7 +523,8 @@ fn item_test_results_sql(item_alias: &str, definition_expr: &str) -> String {
 }
 
 /// SQL scalar expression (`date`): the newest covering evidence date for item `item_alias` across
-/// pinned documents (`control_evidence_item_documents`), explicitly linked checks
+/// pinned documents (`control_evidence_item_documents`), approved records in force
+/// (`control_evidence_item_records`), explicitly linked checks
 /// (`control_evidence_item_checks`), and rule-matched checks (`control_evidence_links`) on the
 /// control's current revision `control_revision_expr`, excluding `not_applicable` and tombstoned
 /// checks. Read for today (`before` is `None`), an automated item is also covered by the
@@ -629,8 +639,10 @@ fn covering_evidence_sql(
             (SELECT max((l.checked_at AT TIME ZONE 'UTC')::date)
              FROM control_evidence_links l
              WHERE {covering_check}),
+            {records_on},
             {tests_on}
-        )"
+        )",
+        records_on = records::record_evidence_on_sql(item_alias, before),
     )
 }
 
@@ -703,6 +715,7 @@ fn item_select(columns: &str, filter: &str) -> String {
                 to_jsonb(latest.status) AS status, latest.not_applicable_reason,
                 {revised_by} AS revised_by, latest.revised_at,
                 newest.document AS latest_document, linked.count AS document_count,
+                {records} AS records,
                 newest_check.linked_check AS latest_check, own_tests.worst AS test_result,
                 linked_checks.count + own_tests.count AS check_count,
                 linked_checks.failed_count + own_tests.failed_count AS failed_check_count,
@@ -799,6 +812,7 @@ fn item_select(columns: &str, filter: &str) -> String {
                    FROM ({own_tests}) own) own
          ) own_tests
          WHERE i.workspace_id = $1 AND {filter}",
+        records = records::linked_records_sql("i"),
         counted = counted_link_join("l", None),
         revised_by = person_sql!("i.workspace_id", "latest.revised_by_member_id"),
         own_tests = item_test_results_sql("i", "latest.definition"),
@@ -1006,7 +1020,7 @@ pub(crate) async fn attach_shipped(
         .await?
         .ok_or_else(|| conflict(ErrorCode::RequestIdReused))?;
     }
-    Ok(())
+    records::match_templates(connection, member, MatchScope::Control(control_id)).await
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -1463,8 +1477,8 @@ pub struct LinkItemDocument {
     ),
     request_body = LinkItemDocument,
     responses(
-        (status = 200, description = "The link already recorded for this request ID", body = EvidenceItemResponse),
-        (status = 201, description = "The exact document version pinned to the control's current revision and linked to the item", body = EvidenceItemResponse),
+        (status = 200, description = "The link already recorded for this request ID or this attached version", body = EvidenceItemResponse),
+        (status = 201, description = "The exact document version linked to the item: the version already attached to the control's current revision for that date, or a new attachment", body = EvidenceItemResponse),
         (status = 400, description = "Invalid input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or session binding refused", body = ApiError),
@@ -1497,7 +1511,15 @@ pub async fn link_document(
         "SELECT p.control_id, p.document_id, p.document_version, p.evidence_on, l.item_id
          FROM control_document_pins p
          LEFT JOIN control_evidence_item_documents l ON (l.workspace_id, l.pin_id) = (p.workspace_id, p.id)
-         WHERE p.workspace_id = $1 AND p.pinned_by_member_id = $2 AND p.request_id = $3",
+         WHERE p.workspace_id = $1 AND p.id IN (
+             SELECT id FROM control_document_pins
+             WHERE workspace_id = $1 AND pinned_by_member_id = $2 AND request_id = $3
+             UNION
+             SELECT pin_id FROM control_evidence_item_documents
+             WHERE workspace_id = $1 AND linked_by_member_id = $2 AND request_id = $3
+         )
+         ORDER BY (l.linked_by_member_id, l.request_id) IS NOT DISTINCT FROM ($2, $3) DESC, l.linked_at
+         LIMIT 1",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
@@ -1532,35 +1554,65 @@ pub async fn link_document(
         return Err(conflict(ErrorCode::EvidenceItemRetired));
     }
     let revision = current_revision(&mut tx, &member, path.id).await?;
-    let pin = document_pins::insert_pin(
+    let attached = document_pins::attached(
         &mut tx,
         &member,
         (path.id, revision),
         (document, input.version),
         input.evidence_on,
-        request_id,
-        None,
     )
     .await?;
-    sqlx::query(
+    let pin = if let Some(pin) = attached {
+        pin
+    } else {
+        document_pins::insert_pin(
+            &mut tx,
+            &member,
+            (path.id, revision),
+            (document, input.version),
+            input.evidence_on,
+            request_id,
+            None,
+        )
+        .await?
+    };
+    let linked = sqlx::query(
         "INSERT INTO control_evidence_item_documents
             (workspace_id, item_id, control_id, pin_id, document_id, document_version, content_digest,
-             linked_by_member_id)
+             linked_by_member_id, request_id)
          SELECT p.workspace_id, $2, p.control_id, p.id, p.document_id, p.document_version,
-                p.content_digest, $4
-         FROM control_document_pins p WHERE (p.workspace_id, p.id) = ($1, $3)",
+                p.content_digest, $4, $5
+         FROM control_document_pins p WHERE (p.workspace_id, p.id) = ($1, $3)
+         ON CONFLICT (workspace_id, item_id, pin_id) DO NOTHING",
     )
     .bind(&member.workspace_id)
     .bind(path.item)
     .bind(pin)
     .bind(&member.member_id)
+    .bind(request_id)
     .execute(&mut *tx)
     .await
-    .map_err(errors::database_input)?;
+    .map_err(errors::database_input)?
+    .rows_affected()
+        > 0;
+    if linked && attached.is_some() {
+        record_activity(
+            &mut tx,
+            &member,
+            path.id,
+            revision,
+            ControlActivity::EvidenceAttached,
+        )
+        .await?;
+    }
     let item = read_item(&mut tx, &member, path.id, path.item, due_soon_days(window)).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
-        StatusCode::CREATED,
+        if linked {
+            StatusCode::CREATED
+        } else {
+            StatusCode::OK
+        },
         Json(EvidenceItemResponse {
             access: member,
             item,
@@ -2016,6 +2068,7 @@ pub async fn apply_library_changes(
             (EvidenceItemChangeKind::Changed, None) => return Err(invalid()),
         }
     }
+    records::match_templates(&mut tx, &member, MatchScope::Control(id)).await?;
     let changes = library_changes(&mut tx, &member, id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((

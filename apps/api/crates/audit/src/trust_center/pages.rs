@@ -2,7 +2,8 @@
 //! web app's `index.html` (title, description, canonical address, Open Graph and Twitter tags,
 //! schema.org data, the page's content as plain HTML, and the payload the web app starts from),
 //! `robots.txt` and `sitemap.xml`, and on the site `/favicon.ico` and `/apple-touch-icon.png`,
-//! which lead to the workspace's own icons. The web app then renders the same page over the
+//! which lead to the workspace's own icons, and `/trust-entries.js`, which lists the public entries
+//! on another website. The web app then renders the same page over the
 //! plain HTML.
 //!
 //! On the app (`APP_ORIGIN`) the page answers at `/trust/<workspace>`; on the Trust Center site

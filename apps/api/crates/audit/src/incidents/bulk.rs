@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::{
-    store::{INCIDENT_OWNERS, db_now, record_incident_event, tell_owner},
+    store::{db_now, record_incident_event, tell_owner},
     types::IncidentState,
     validation::bind_request,
 };
@@ -32,6 +32,7 @@ use crate::{
         OwnerBatchResult, batch_ids, owner_batch_digest, record_owner_batch, replay_owner_batch,
     },
     errors::{self, invalid},
+    route_guard::ANY_INTERNAL_MEMBER,
     valid_id,
 };
 
@@ -154,11 +155,11 @@ pub async fn reassign_owner(
     if locked.len() != sorted.len() {
         return Err(errors::not_found());
     }
-    access::require_admitted_member(
+    access::require_owner(
         &mut tx,
         &member.workspace_id,
         &input.owner_member_id,
-        &INCIDENT_OWNERS,
+        &ANY_INTERNAL_MEMBER,
     )
     .await?;
 

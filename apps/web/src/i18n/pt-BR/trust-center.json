@@ -165,7 +165,7 @@
     "refused": "a autoridade certificadora recusou; o servidor pede de novo a cada 10 minutos",
     "suggestions": "Ou escolha um endereço",
     "stop": "Parar de usar {{domain}}?",
-    "stopHint": "A página e todos os links privados enviados com este endereço deixarão de abrir nele.",
+    "stopHint": "A página, os links privados enviados e qualquer código de incorporação com este endereço deixarão de funcionar nele.",
     "stopAction": "Parar de usar"
   },
   "faq": {

@@ -9,6 +9,7 @@ import { decodeDescendingCursorPage, isProgramRecordId, listProgramRecords, type
 import { ALLOW_MISSING_CHARACTERS } from "../pdf-characters/missingCharacters";
 import { readApiError } from "../shared/apiError";
 import { isPolicyRecipientState } from "./recipientState";
+import { isPolicyLanguage, sameSecondText, type PolicyLanguages, type PolicyText, type SecondText } from "./secondText";
 import {
   codePointLength,
   isNonNegativeSafeInteger,
@@ -53,7 +54,11 @@ export type PolicyRevision = Omit<OptionalPeople<RevisionSchema, "createdBy">, "
   publication: OptionalPeople<NonNullable<RevisionSchema["publication"]>, "publishedBy"> | null;
 };
 export type PolicyListPage = ScopePage<Policy> & { owners?: PersonRecord[] };
-export type PolicyDraft = Pick<Create, "title" | "content">;
+/**
+ * A draft's text. `textsMatch`: the author read both texts and they say the same, so neither is marked as possibly
+ * outdated; `false` when someone else changed a text at the same time and nobody compared the two.
+ */
+export type PolicyDraft = Pick<Create, "title" | "content"> & { secondText?: SecondText; textsMatch?: boolean };
 export type PolicyChange = { changeClass: "material" | "minor"; changeReason?: string | null };
 export type PolicyReview = Pick<Review, "decision" | "reason" | "singleOperator" | "effectiveFrom" | "nextReviewOn">;
 export type PolicyState = Policy["currentState"];
@@ -112,6 +117,45 @@ export function normalizePolicyDraft(title: string, content: string): PolicyDraf
   const literal = content.replaceAll("\r\n", "\n");
   if (validTitle(name) && validContent(literal)) return { title: name, content: literal };
   return undefined;
+}
+
+/** A second text as it is saved, when both its languages are known and different and one of them prevails. */
+export function normalizeSecondText(text: SecondText): SecondText | undefined {
+  const { firstLanguage, language, prevailingLanguage } = text;
+  const draft = normalizePolicyDraft(text.title, text.content);
+  if (!draft || !isPolicyLanguage(firstLanguage) || !isPolicyLanguage(language) || firstLanguage === language
+    || (prevailingLanguage !== firstLanguage && prevailingLanguage !== language)) return undefined;
+  return { firstLanguage, language, title: draft.title, content: draft.content, prevailingLanguage };
+}
+
+/** The second text of a policy, absent for one in a single language, and refused when malformed. */
+export function decodeSecondText(value: unknown): SecondText | undefined {
+  if (value === undefined || value === null) return undefined;
+  const { firstLanguage, language, title, content, prevailingLanguage } = record(value);
+  if (!isPolicyLanguage(firstLanguage) || !isPolicyLanguage(language) || !validTitle(title) || !validContent(content)
+    || !isPolicyLanguage(prevailingLanguage)) throw new ControlScopeError();
+  const text = normalizeSecondText({ firstLanguage, language, title, content, prevailingLanguage });
+  if (!text) throw new ControlScopeError();
+  return text;
+}
+
+/** Whether a second text is absent or well formed. */
+export function isOptionalSecondText(value: unknown): value is SecondText | null | undefined {
+  try {
+    decodeSecondText(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The languages of a policy with two texts, absent for one in a single language, and refused when malformed. */
+export function decodePolicyLanguages(value: unknown): PolicyLanguages | undefined {
+  if (value === undefined || value === null) return undefined;
+  const { first, second, prevailing, secondTitle } = record(value);
+  if (!isPolicyLanguage(first) || !isPolicyLanguage(second) || first === second || !validTitle(secondTitle)
+    || !isPolicyLanguage(prevailing) || (prevailing !== first && prevailing !== second)) throw new ControlScopeError();
+  return { first, second, prevailing, secondTitle };
 }
 
 export function normalizePolicyReason(value: string): string | undefined {
@@ -197,6 +241,10 @@ function decodeRevision(value: unknown, expectedId?: string): PolicyRevision {
   if (editedByMemberIds !== undefined && (!Array.isArray(editedByMemberIds) || !editedByMemberIds.every(isRecordActorId))) {
     throw new ControlScopeError();
   }
+  const secondText = decodeSecondText(raw.secondText);
+  const { outdatedLanguage } = raw;
+  if (outdatedLanguage !== undefined && outdatedLanguage !== null && outdatedLanguage !== secondText?.firstLanguage
+    && outdatedLanguage !== secondText?.language) throw new ControlScopeError();
   const participants = raw.participants;
   if (participants !== undefined && (!Array.isArray(participants) || !participants.every((entry) =>
     isRecord(entry) && isRecord(entry.person) && isValidMemberId(entry.person.id)
@@ -244,6 +292,8 @@ function decodeRevision(value: unknown, expectedId?: string): PolicyRevision {
     revision,
     title,
     content,
+    ...(secondText ? { secondText } : {}),
+    ...(isPolicyLanguage(outdatedLanguage) ? { outdatedLanguage } : {}),
     createdAt,
     createdByMemberId,
     ...(participants ? { participants: participants as PolicyRevision["participants"] } : {}),
@@ -257,8 +307,8 @@ function decodeRevision(value: unknown, expectedId?: string): PolicyRevision {
   };
 }
 
-function sameDraft(left: PolicyDraft, right: PolicyDraft) {
-  return left.title === right.title && left.content === right.content;
+function sameDraft(left: PolicyText, right: PolicyText) {
+  return left.title === right.title && left.content === right.content && sameSecondText(left.secondText, right.secondText);
 }
 
 function sameRevision(left: PolicyRevision, right: PolicyRevision) {
@@ -448,6 +498,17 @@ export async function readPolicy(access: WorkspaceAccess, id: string, signal: Ab
   return { access, policy, currentRevision, lastPublishedRevision, inForceRevision };
 }
 
+/** The text a write sends. A policy in one language sends what it always did; going back to one text is said on its own. */
+function revisedText(base: PolicyRevision | undefined, { title, content, secondText, textsMatch }: PolicyDraft) {
+  return {
+    title,
+    content,
+    ...(secondText ? { secondText } : {}),
+    ...(base?.secondText && !secondText ? { removeSecondText: true } : {}),
+    ...(base && secondText && textsMatch !== undefined ? { textsMatch } : {}),
+  };
+}
+
 export async function writePolicy(access: WorkspaceAccess, write: PolicyWrite, requestId: string, signal: AbortSignal) {
   const actor = { workspaceId: access.workspaceId, memberId: access.memberId, requestId };
   const base = write.kind === "create" ? undefined : write.base;
@@ -455,11 +516,11 @@ export async function writePolicy(access: WorkspaceAccess, write: PolicyWrite, r
   let body: Create | Record<string, unknown> | Review | Publish | Submit;
   let endpoint = path;
   switch (write.kind) {
-    case "create": body = { ...actor, ...write.draft, ...(write.template ? { template: write.template } : {}) }; break;
+    case "create": body = { ...actor, ...revisedText(undefined, write.draft), ...(write.template ? { template: write.template } : {}) }; break;
     case "edit_draft":
       body = {
         ...actor,
-        ...write.draft,
+        ...revisedText(write.base, write.draft),
         ...(write.change ?? {}),
         expectedRevision: write.base.revision,
         inPlace: true,
@@ -469,7 +530,7 @@ export async function writePolicy(access: WorkspaceAccess, write: PolicyWrite, r
     case "revise":
       body = {
         ...actor,
-        ...write.draft,
+        ...revisedText(write.base, write.draft),
         ...(write.change ?? {}),
         expectedRevision: write.base.revision,
       };
@@ -527,30 +588,30 @@ export async function writePolicy(access: WorkspaceAccess, write: PolicyWrite, r
 export async function comparePolicyRevisions(access: WorkspaceAccess, id: string, from: number, to: number, signal: AbortSignal) {
   const query = new URLSearchParams({ from: String(from), to: String(to) });
   const { payload, status } = await requestControlResponse(`${policiesPath}/${encodeURIComponent(id)}/comparison?${query}`, access, { signal });
-  const changes = payload.changes;
-  if (status !== 200 || !Array.isArray(changes)) throw new ControlScopeError();
+  if (status !== 200) throw new ControlScopeError();
+  const second = payload.secondTextChanges;
+  return {
+    changes: decodeTextChanges(payload.changes),
+    ...(second === undefined || second === null ? {} : { secondTextChanges: decodeTextChanges(second) }),
+  };
+}
+
+function decodeTextChanges(changes: unknown): PolicyComparison["changes"] {
+  if (!Array.isArray(changes)) throw new ControlScopeError();
   return changes.map((value: unknown) => {
     const { kind, text } = record(value);
     if ((kind !== "unchanged" && kind !== "added" && kind !== "removed") || typeof text !== "string") throw new ControlScopeError();
     return { kind, text };
-  }) as PolicyComparison["changes"];
+  });
 }
 
 /** The policy's current text beside the template text this release ships. Nothing is applied to the policy. */
 export async function comparePolicyWithTemplate(access: WorkspaceAccess, id: string, signal: AbortSignal) {
   const { payload, status } = await requestControlResponse(`${policiesPath}/${encodeURIComponent(id)}/template-comparison`, access, { signal });
-  const changes = payload.changes;
-  if (status !== 200 || !Array.isArray(changes)) throw new ControlScopeError();
+  if (status !== 200) throw new ControlScopeError();
   const template = decodeTemplateOrigin(payload.template);
   if (!template) throw new ControlScopeError();
-  return {
-    template,
-    changes: changes.map((value: unknown) => {
-      const { kind, text } = record(value);
-      if ((kind !== "unchanged" && kind !== "added" && kind !== "removed") || typeof text !== "string") throw new ControlScopeError();
-      return { kind, text };
-    }) as PolicyComparison["changes"],
-  };
+  return { template, changes: decodeTextChanges(payload.changes) };
 }
 
 export function policyExportPath(revision: PolicyRevision) {
@@ -855,6 +916,7 @@ function decodeRosterRow(value: unknown): PolicyRosterRow {
     acknowledgedAt,
     revisionDigest,
     reason,
+    acknowledgedLanguage,
   } = raw;
   if (
     !isRosterPersonId(personId) ||
@@ -869,7 +931,8 @@ function decodeRosterRow(value: unknown): PolicyRosterRow {
     !isPolicyRecipientState(state) ||
     (acknowledgedAt !== null && !isTimestamp(acknowledgedAt)) ||
     (revisionDigest !== null && !isDigest(revisionDigest)) ||
-    !isNullableString(reason)
+    !isNullableString(reason) ||
+    (acknowledgedLanguage !== undefined && acknowledgedLanguage !== null && !isPolicyLanguage(acknowledgedLanguage))
   ) {
     throw new ControlScopeError();
   }
@@ -886,6 +949,7 @@ function decodeRosterRow(value: unknown): PolicyRosterRow {
     acknowledgedAt,
     revisionDigest,
     reason,
+    ...(acknowledgedLanguage ? { acknowledgedLanguage } : {}),
   };
 }
 

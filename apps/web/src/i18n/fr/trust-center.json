@@ -165,7 +165,7 @@
     "refused": "l’autorité de certification a refusé ; le serveur redemande toutes les 10 minutes",
     "suggestions": "Ou choisissez une adresse",
     "stop": "Ne plus utiliser {{domain}} ?",
-    "stopHint": "La page et tous les liens privés envoyés avec cette adresse ne s’y ouvriront plus.",
+    "stopHint": "La page, les liens privés envoyés et tout code d’intégration avec cette adresse n’y fonctionneront plus.",
     "stopAction": "Ne plus l’utiliser"
   },
   "faq": {
