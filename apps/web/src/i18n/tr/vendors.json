@@ -64,7 +64,9 @@
     "confirm": "“{{name}}” kaldırılsın mı?",
     "removeAgreement": "Sözleşme ve yenileme kaydı {{name}} tedarikçisinden kaldırılır. Dosya kanıt belgelerinde kalır.",
     "removeRow": "Bu öğe {{name}} tedarikçisinin kaydından kaldırılır.",
-    "conflict": "Kayıt değişti veya bir dosyaya erişilemiyor. Formu kapatıp bölümün son hâlini kontrol ettikten sonra tekrar deneyin.",
+    "gone": "Siz açtıktan sonra bu girdi silindi veya değiştirildi. Henüz bir şey kaydedilmedi. Tekrar kaydederseniz sizinki yeni bir girdi olarak eklenir.",
+    "roleTaken": "Bu role başka biri zaten bir kişi kaydetti. Başka bir rol seçin veya formu kapatıp o girdiyi düzenleyin.",
+    "fileDeleted": "Bu sözleşmelerden birine ekli dosya saklama kuralları gereği silindi. Başka bir sürüm ekleyin veya dosyayı kaldırın, ardından tekrar kaydedin.",
     "failed": "Tedarikçi kaydının bu bölümü yüklenemedi",
     "loading": "Üye bilgileri yükleniyor…",
     "unknown": "Üye bilgilerine erişilemiyor"

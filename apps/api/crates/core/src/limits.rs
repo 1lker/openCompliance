@@ -21,6 +21,8 @@ pub const ID_MAX: usize = 64;
 pub const TITLE_MAX: usize = 160;
 /// Longest narrative text field (objective, scope, rationale, follow-up, note), in characters.
 pub const TEXT_MAX: usize = 2000;
+/// Longest recovery target, tolerated downtime or measured recovery, in minutes (ten years).
+pub const RECOVERY_MINUTES_MAX: i32 = 5_256_000;
 /// Reply templates must fit the shortest destination, a resolution note.
 pub const REVIEW_MESSAGE_MAX: usize = 1000;
 /// Longest optional external identifier or reference code, in characters.

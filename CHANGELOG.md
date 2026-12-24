@@ -99,6 +99,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   on the test's page, and no longer offers a second exception. Under Evidence > Exceptions a pending exception
   opens the check where it is decided. When the test passes again, its approved exception moves to Closed with the
   time of the passing run. "Choose verified retest" shows only when there is a verified retest to link.
+- A company chooses its own periods under **Periods** on **Settings > Workspace**: how long a failed check, a review
+  finding or a nonconformity may stay open by severity, how early the end of a published document is announced, and the
+  longest auditor access and API token life. Nothing changes until someone changes one, and dates already set stay.
+- Notices are no longer deleted by themselves. Inbox items were deleted after 180 days and updates mailed in summaries
+  after 90. To keep doing so, choose a period for **Notices** on **Settings > Evidence retention**. Migration `0648`.
+  Erasing a person's details now takes their name out of notices about their departure and first weeks too. Someone
+  erased earlier whose name is still in one can be erased again from a privacy request.
 - More forms in the registers, Settings and the connectors' setup name the field they still need. Two of them
   answered an empty form as if it had saved: adding a Trust Center domain said that the domain was removed, and
   connecting Azure DevOps closed the form.
@@ -235,6 +242,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   say when backup is not in use there, instead of pointing at a missing setting or permission.
 - A corrective action can be opened from a scheduled GitHub check.
 - The page of a check says why its connection is broken and links to the connector.
+- **Change for API clients.** The largest number of Slack owners and admins you accept is now a setting of its test, like
+  every other limit, and not a field of the Slack connection. A limit you already set carries over (migration `0650`).
+  `maxOwnersAndAdmins` is gone from the Slack connection and its schedule request; a request that sends it answers `400`.
+  Set `max_owners_and_admins` of `slack.owner-admin-count` in the test's settings instead.
 - Changing one item of a shared list keeps what a colleague added or removed meanwhile: the people and linked records of
   task sync, the sites that may embed the app, the areas in the menu, the repositories a connector reads, and a test's
   list settings. API clients can send what they read (`expectedUpdatedAt`, `expectedOrigins`, `expectedHidden`,
@@ -269,6 +280,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - SOC 2 documents: a save goes through when a colleague changed another section or detail meanwhile, and both are kept.
   When both changed the same one, the form shows the newer text and keeps yours. The approval dialog loads the newer
   revision behind it.
+- **Governance** has a **Business impact** tab for a business impact analysis: the processes your business depends on,
+  what happens when one stops, the downtime you can tolerate, the recovery time (RTO) and recovery point (RPO), and the
+  assets, vendors and risks behind each. An exercise can name the process it rehearsed. That fills in its targets, and
+  the process shows what the exercise measured. Reviews show in My work, and a process can be shared with an auditor.
+  Upgrade applies migration `0649_business_impact_analysis`.
 - A document's panel names its current file once, on its version row. On phones the filters of a Prowler scan fold
   behind one button, and a vendor assessment opens with how much is answered.
 - The activity log and its export name the processing activity or governance record an event is about, and so do the
@@ -296,6 +312,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - [Verify evidence offline](docs/offline-verification.md) uses the published image, so nobody has to build the
   verifier. The [HTTPS guide](docs/self-hosting.md#run-shared-deployments-over-https) says how to move a server you
   already have.
+- A Google Workspace connection survives a start with the wrong encryption secret, for example after a restore. The
+  stored access is kept and works again once the right secret is back; before, the next scheduled run deleted it and
+  Google had to be connected again.
+- The saved keys of Slack and Google Workspace can be removed only after disconnecting, so the access given on their
+  side is always withdrawn first. If the server can't open those keys, removing them also deletes the stored access.
+- Fleet, Sentry, Jamf Pro, SentinelOne and Okta check the server address the way GitLab does. A server in your private
+  network keeps working; a name that leads to the server Open Compliance runs on, or to a link-local address, is
+  refused.
 - An AI assistant now sees the release of the server it is connected to. The `oc` command says when a command or option
   is not valid, before it lists the commands.
 - A failed check says how to fix it, in its panel, on its page and first on its test's page. On the check, external
@@ -327,14 +351,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Message templates and the AI drafting settings: when a colleague changed them while your form was open, both changes are
   kept, and the form names what you both changed. A deleted template can be saved again as a new one. A typed API key is
   never sent to an address that a colleague changed meanwhile.
-- A Google Workspace connection survives a start with the wrong encryption secret, for example after a restore. The
-  stored access is kept and works again once the right secret is back; before, the next scheduled run deleted it and
-  Google had to be connected again.
-- The saved keys of Slack and Google Workspace can be removed only after disconnecting, so the access given on their
-  side is always withdrawn first. If the server can't open those keys, removing them also deletes the stored access.
-- Fleet, Sentry, Jamf Pro, SentinelOne and Okta check the server address the way GitLab does. A server in your private
-  network keeps working; a name that leads to the server Open Compliance runs on, or to a link-local address, is
-  refused.
+- Vendor agreements, services, subprocessors and stakeholders: when a colleague changed the same section while your form
+  was open, a change to another entry no longer stops you, and the form names what you both changed in yours. An entry
+  they removed stays in your form and can be saved again as a new one.
 
 ## 0.3.1 (2026-12-24)
 

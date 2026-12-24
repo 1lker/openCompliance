@@ -4,12 +4,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { apiErrorCode } from "../shared/apiError";
 import { canUploadDocuments } from "../controls/DocumentVersionPicker";
 import { downloadHref } from "../evidence-documents/transport";
 import { myWorkQueuesListing } from "../my-work/queries";
 import { createRequestId } from "../shared/requestId";
+import { RecordChangedError, saveOverRead } from "../shared/savedChanges";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { Person } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import { useActionToast } from "../ui/feedback";
 import { InlineFacts, ListRow, PageFailure, Region, Rows, TextLink, TightStack } from "../ui/layout";
@@ -17,22 +19,11 @@ import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { EmptyState } from "../ui/states/EmptyState";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
-import { meets } from "../workspace-session/capabilities";
-import { SectionDrawer } from "./SectionDrawer";
+import { SectionDrawer, Stakeholder } from "./SectionDrawer";
 import { formatInlineCount } from "./labels";
-import { stakeholderQuery, vendorKeys, vendorSectionQuery } from "./queries";
-import { knownMembers, stakeholderRoles, vendorSection, type Agreement, type Item, type Section, type SectionName } from "./sections";
-import { dataSharedLabels, type Vendor } from "./transport";
-
-function Stakeholder({ access, vendor, id }: { access: WorkspaceAccess; vendor: Vendor; id: string }) {
-  const { t } = useTranslation("vendors");
-  const known = knownMembers(access, vendor).find(member => member.id === id);
-  const query = useQuery({
-    ...stakeholderQuery(access, id),
-    enabled: !known && meets(access, "contribution:own_controls"),
-  });
-  return <Person person={known ?? query.data ?? null} emptyLabel={t(query.isFetching ? "records.loading" : "records.unknown")} />;
-}
+import { vendorKeys, vendorSectionQuery } from "./queries";
+import { findSavedItem, itemKey, stakeholderRoles, vendorSection, type Agreement, type Item, type Section, type SectionName } from "./sections";
+import { dataSharedLabels, reasonMessages, type Vendor } from "./transport";
 
 function rowFacts(row: Item, access: WorkspaceAccess, vendor: Vendor) {
   if ("description" in row) return {
@@ -68,7 +59,22 @@ type Props = {
 };
 
 // Rows have no IDs. Keep their original positions and revision together across background reads.
-type Action = { base: Section; index: number; remove?: string; requestId: string };
+type Action = {
+  base: Section; index: number; remove?: string; requestId: string;
+  /** Why the last save needs a new decision: the row is no longer in the section, or a colleague filled its role. */
+  problem?: "gone" | "roleTaken";
+};
+
+const isAdded = ({ base, index }: Action) => index >= base.items.length;
+
+/** Where the action's row stands in a newer section, and what keeps `item` from being saved there. */
+function placeIn(action: Action, saved: Section, item?: Item) {
+  const found = isAdded(action) ? undefined : findSavedItem(action.base, action.index, saved);
+  const index = found && found.state !== "gone" ? found.index : saved.items.length;
+  const isRoleTaken = !!item && "role" in item && saved.items.some((row, at) => at !== index && itemKey(row) === item.role);
+  const problem: Action["problem"] = isRoleTaken ? "roleTaken" : found?.state === "gone" ? "gone" : undefined;
+  return { found, index, problem };
+}
 
 export function VendorSection({ access, vendor, section, onAccessChange }: Props) {
   const { t } = useTranslation("vendors");
@@ -78,14 +84,31 @@ export function VendorSection({ access, vendor, section, onAccessChange }: Props
   const query = useQuery(vendorSectionQuery(access, vendor.id, section));
   const key = vendorKeys.section(access, vendor.id, section);
   const save = useMutation({
-    mutationFn: ({ base, index, requestId, item }: Action & { item?: Item }) => {
-      const items: Item[] = [...base.items];
-      if (!item) items.splice(index, 1);
-      else items[index] = item;
-      return vendorSection(access, vendor.id, section, new AbortController().signal, {
-        expectedRevision: base.revision, requestId, items,
-      });
-    },
+    mutationFn: ({ item, ...sent }: Action & { item?: Item }) => saveOverRead({
+      opened: sent.base,
+      save: (read) => {
+        const index = read === sent.base ? sent.index : placeIn(sent, read).index;
+        const items: Item[] = [...read.items];
+        if (!item) items.splice(index, 1);
+        else items[index] = item;
+        return vendorSection(access, vendor.id, section, new AbortController().signal, {
+          expectedRevision: read.revision, requestId: sent.requestId, items,
+        });
+      },
+      reload: () => vendorSection(access, vendor.id, section, withRequestTimeout()),
+      changesForm: (saved) => {
+        const { found, problem } = placeIn(sent, saved, item);
+        return found?.state === "changed" || problem !== undefined;
+      },
+    }).catch((failure: unknown) => {
+      if (!item && failure instanceof RecordChangedError) {
+        const saved = failure.saved as Section;
+        const { found } = placeIn(sent, saved);
+        // A row that a colleague removed first is gone, as asked.
+        if (found?.state === "gone" && found.isRemoved) return saved;
+      }
+      throw failure;
+    }),
     onSuccess: async (updated, { base }) => {
       await client.cancelQueries({ queryKey: key, exact: true });
       client.setQueryData<Section>(key, current => current && current.revision > updated.revision ? current : updated);
@@ -95,7 +118,16 @@ export function VendorSection({ access, vendor, section, onAccessChange }: Props
       setAction(undefined);
       toast.done(t(`records.${section}.saved`));
     },
-    onError: error => {
+    onError: (error, { item, ...sent }) => {
+      if (error instanceof RecordChangedError) {
+        const saved = error.saved as Section;
+        client.setQueryData<Section>(key, saved);
+        // A removal stays on the row the person saw, so it cannot remove the newer one unread.
+        if (!item) return;
+        const { index, problem } = placeIn(sent, saved, item);
+        setAction({ ...sent, base: saved, index, problem });
+        return;
+      }
       if (error instanceof ApiError && error.status === 409) void query.refetch();
     },
   });
@@ -120,8 +152,12 @@ export function VendorSection({ access, vendor, section, onAccessChange }: Props
     rows.sort((a, b) => due(a.row).localeCompare(due(b.row)));
   }
   const close = () => setAction(undefined);
-  const error = save.isError ? t(save.error instanceof ApiError && save.error.status === 409
-    ? "records.conflict" : "writeFailed") : undefined;
+  const code = apiErrorCode(save.error);
+  const error = !save.isError ? undefined
+    : action?.problem ? t(`records.${action.problem}`)
+      : save.error instanceof RecordChangedError ? (action?.remove ? t("shell-home:savedChanges.decideAgain") : undefined)
+        : code === "evidence_tombstoned" ? t("records.fileDeleted")
+          : (code && reasonMessages[code]) || t("writeFailed");
   return (
     <>
       {query.isError && failure}
@@ -150,7 +186,10 @@ export function VendorSection({ access, vendor, section, onAccessChange }: Props
       ) : (
         <SectionDrawer section={section} access={access} vendor={vendor} base={action.base} index={action.index}
           onAccessChange={onAccessChange} onClose={close} busy={save.isPending} error={error}
-          onSave={(item, requestId) => save.mutate({ ...action, item, requestId })} />
+          onSave={(item, requestId) => {
+            setAction({ ...action, problem: undefined });
+            save.mutate({ ...action, problem: undefined, item, requestId });
+          }} />
       ))}
     </>
   );

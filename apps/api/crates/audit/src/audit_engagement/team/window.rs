@@ -9,7 +9,7 @@ use sqlx::PgConnection;
 use crate::{
     AppError, ErrorCode,
     config::{invalid_setting, setting},
-    errors,
+    errors, workspace_periods,
 };
 
 /// Longest access window, in days including both ends, that the deployment allows.
@@ -58,23 +58,32 @@ pub(crate) fn ordered(starts_on: NaiveDate, ends_on: NaiveDate) -> Result<(), Ap
 }
 
 /// A window is ordered, has not already ended on the database's UTC date and stays within the
-/// deployment's maximum.
+/// workspace's and the deployment's maximum.
 pub(crate) async fn check(
     connection: &mut PgConnection,
+    workspace: &str,
     starts_on: NaiveDate,
     ends_on: NaiveDate,
     maximum: Option<MaxAccessWindow>,
 ) -> Result<(), AppError> {
     ordered(starts_on, ends_on)?;
     let today = sqlx::query_scalar::<_, NaiveDate>("SELECT (now() AT TIME ZONE 'UTC')::date")
-        .fetch_one(connection)
+        .fetch_one(&mut *connection)
         .await
         .map_err(errors::database_unavailable)?;
     if ends_on < today {
         return Err(errors::invalid_code(ErrorCode::InvalidAccessWindow));
     }
-    let too_long = maximum
-        .is_some_and(|MaxAccessWindow(days)| (ends_on - starts_on).num_days() >= i64::from(days));
+    let own = workspace_periods::read(connection, workspace)
+        .await
+        .map_err(errors::database_unavailable)?
+        .auditor_access_max_days;
+    let longest = maximum
+        .map(|MaxAccessWindow(days)| i64::from(days))
+        .into_iter()
+        .chain(own.map(i64::from))
+        .min();
+    let too_long = longest.is_some_and(|days| (ends_on - starts_on).num_days() >= days);
     if too_long {
         return Err(errors::unprocessable(ErrorCode::AccessWindowTooLong));
     }

@@ -612,10 +612,46 @@ pub struct RetentionOverviewResponse {
     pub can_configure_retention: bool,
     pub can_manage_legal_holds: bool,
     pub rules: Vec<RetentionRuleSummary>,
+    pub notices: NoticeRetention,
     pub active_hold_count: i64,
     pub tombstone_count: i64,
     #[schema(required = true)]
     pub last_run: Option<RetentionRunSummary>,
+}
+
+/// How long the workspace keeps the notices of its members: inbox items and mailed summary lines.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NoticeRetention {
+    /// Days a notice is kept, or `null` to keep notices (the default).
+    #[schema(required = true)]
+    pub retention_days: Option<i32>,
+    /// Inbox items the workspace holds now.
+    pub record_count: i64,
+    #[schema(required = true)]
+    pub updated_by: Option<PersonRef>,
+    #[schema(required = true)]
+    pub updated_at: Option<DateTime<Utc>>,
+}
+
+/// Response for `PUT /api/retention/notices`.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NoticeRetentionResponse {
+    pub access: Member,
+    pub notices: NoticeRetention,
+}
+
+/// Request body for `PUT /api/retention/notices`.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateNoticeRetentionRequest {
+    /// Days a notice is kept (1 to 36,500), or `null` to keep notices.
+    #[schema(minimum = 1, maximum = 36500, required = true)]
+    pub retention_days: Option<i32>,
+    #[serde(default)]
+    #[schema(max_length = 2000)]
+    pub reason: Option<String>,
 }
 
 /// Request body for `PUT /api/retention/rules/{evidence_class}`.
