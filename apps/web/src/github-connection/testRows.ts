@@ -125,7 +125,13 @@ export function githubTestRows(
     const [only] = relevant;
     if (only && targets === 1) return { ...targetRow(entry, only, read), facts: [only.targetName], isUncounted };
     const summary = summarizeTargets({ ruleId, title }, relevant.map((scope) => isUnreadTarget(scope) ? { ...scope, checkedAt: null } : scope), targets);
-    return { ...summary, isUncounted, ...recordedGaps(relevant), reason: reasonFor(ruleId, summary.result ?? "not_run", relevant, read) };
+    return {
+      ...summary,
+      isLapsed: summary.isLapsed || (summary.result === "not_run" && entry.hasPastRuns),
+      isUncounted,
+      ...recordedGaps(relevant),
+      reason: reasonFor(ruleId, summary.result ?? "not_run", relevant, read),
+    };
   });
 }
 
