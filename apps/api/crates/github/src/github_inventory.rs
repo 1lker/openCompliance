@@ -243,9 +243,15 @@ pub async fn key_in_force(connection: &Connection, pool: Option<&PgPool>) -> Act
     let Ok(mut database) = pool.acquire().await else {
         return connection.bootstrap_key();
     };
-    active_key(&mut database, connection)
-        .await
-        .unwrap_or_else(|_| connection.bootstrap_key())
+    // A key rotated for another GitHub never signs for this one, as in [`use_server`].
+    match previous_server(&mut database, connection.workspace()).await {
+        Ok(host) if host == connection.transport().server().host() => {
+            active_key(&mut database, connection)
+                .await
+                .unwrap_or_else(|_| connection.bootstrap_key())
+        }
+        _ => connection.bootstrap_key(),
+    }
 }
 
 /// Reads the active key again when the one in memory could not be read, so a key file that
@@ -281,7 +287,7 @@ const GITHUB_COM: &str = "github.com";
 
 /// Whether this workspace already holds records the connection's installation number brought from
 /// another GitHub: the two would be read as one.
-async fn installed_on_another_server(
+pub async fn installed_on_another_server(
     database: &mut PgConnection,
     connection: &Connection,
 ) -> Result<bool, sqlx::Error> {
@@ -303,6 +309,21 @@ async fn installed_on_another_server(
     .bind(GITHUB_COM)
     .fetch_one(database)
     .await
+}
+
+/// The GitHub the workspace's connection was used with last.
+async fn previous_server(
+    database: &mut PgConnection,
+    workspace: &str,
+) -> Result<String, sqlx::Error> {
+    Ok(sqlx::query_scalar(
+        "SELECT host FROM github_installation_servers WHERE workspace_id = $1
+         ORDER BY connected_at DESC, installation_id LIMIT 1",
+    )
+    .bind(workspace)
+    .fetch_optional(database)
+    .await?
+    .unwrap_or_else(|| GITHUB_COM.to_owned()))
 }
 
 /// What the server says of an installation number it used with another GitHub.
@@ -328,13 +349,7 @@ pub async fn use_server(
     if installed_on_another_server(&mut tx, connection).await? {
         return Ok(Err(other_server_refusal()));
     }
-    let previous = sqlx::query_scalar::<_, String>(
-        "SELECT host FROM github_installation_servers WHERE workspace_id = $1
-         ORDER BY connected_at DESC, installation_id LIMIT 1",
-    )
-    .bind(workspace)
-    .fetch_optional(&mut *tx)
-    .await?;
+    let previous = previous_server(&mut tx, workspace).await?;
     sqlx::query(
         "INSERT INTO github_installation_servers (workspace_id, installation_id, host)
          VALUES ($1, $2::text::numeric, $3)
@@ -346,7 +361,7 @@ pub async fn use_server(
     .bind(host)
     .execute(&mut *tx)
     .await?;
-    if previous.as_deref().unwrap_or(GITHUB_COM) != host {
+    if previous != host {
         use_settings_key(&mut tx, workspace).await?;
     }
     tx.commit().await?;

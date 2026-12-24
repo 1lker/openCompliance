@@ -1301,6 +1301,10 @@ pub fn moves_secrets(key: &str) -> bool {
         || key == "OPEN_COMPLIANCE_JUMPCLOUD_REGION"
 }
 
+/// Secrets a connector also reads from the environment under a name the form has no field for.
+const ENVIRONMENT_SECRETS: &[(Provider, &str)] =
+    &[(Provider::Github, "OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY")];
+
 /// Whether `connection` has a setting that decides where its secret goes.
 pub fn has_address(connection: &Connection) -> bool {
     connection
@@ -1321,7 +1325,8 @@ pub fn sends_kept_secret_elsewhere(fields: &[Current], changes: &[(String, Chang
                     && match change {
                         Change::Set(_) if certificate => current.source != Source::Unset,
                         Change::Set(value) => current.value.as_deref() != Some(value.trim()),
-                        Change::Clear => current.source != Source::Unset,
+                        // Without it only public authorities vouch for the same address.
+                        Change::Clear => !certificate && current.source != Source::Unset,
                     }
             })
     });
@@ -1362,7 +1367,14 @@ pub fn validate(
         let field = connection
             .field(key)
             .ok_or_else(|| SaveError::UnknownSetting(key.clone()))?;
-        if scope.set_in_environment(field.key) {
+        // A key only the environment can hold belongs to the address the environment gives it.
+        if scope.set_in_environment(field.key)
+            || (matches!(change, Change::Set(_))
+                && moves_secrets(field.key)
+                && ENVIRONMENT_SECRETS.iter().any(|(provider, secret)| {
+                    *provider == connection.provider && scope.set_in_environment(secret)
+                }))
+        {
             return Err(SaveError::SetByEnvironment(key.clone()));
         }
         match change {

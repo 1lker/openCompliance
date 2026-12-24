@@ -120,7 +120,7 @@ pub(crate) async fn still_selected(
 /// recorded as selected at upgrade. When a member's listing or verification selects it, a
 /// selection event under that member records when it entered scope; a scheduled job has no
 /// member, and the collection run it starts at once records that time. Returns whether it was
-/// selected now.
+/// selected now. One whose number the workspace decided on another GitHub is not, as in [`decide`].
 pub async fn select_at_upgrade(
     database: &mut PgConnection,
     workspace: &str,
@@ -131,6 +131,9 @@ pub async fn select_at_upgrade(
 ) -> Result<bool, sqlx::Error> {
     // Serialize upgrades without blocking a concurrent schedule save's workspace foreign key.
     crate::access::lock_workspace(database, workspace).await?;
+    if number_used_elsewhere(database, workspace, installation, repository_id).await? {
+        return Ok(false);
+    }
     let selected = sqlx::query_scalar::<_, bool>(
         "INSERT INTO github_repositories
              (workspace_id, installation_id, repository_id, full_name, accessible,
@@ -292,7 +295,8 @@ pub(crate) async fn record_listing(
 /// Ends the results of the GitHub account the connection read before it was moved to another one: its
 /// organization, and its repositories the installation does not list. An installation lists the
 /// repositories of one account, so their owner tells the two apart. A repository of the same account
-/// that is not listed stays, because lost access looks the same.
+/// that is not listed stays, because lost access looks the same. On another GitHub every account is
+/// another one, also under the same name; a repository number selected here is this GitHub's.
 async fn note_former_account(
     database: &mut PgConnection,
     workspace: &str,
@@ -308,26 +312,43 @@ async fn note_former_account(
         return Ok(());
     }
     let ids: Vec<String> = listed.iter().map(|item| item.id.to_string()).collect();
+    let host: String = sqlx::query_scalar(
+        "SELECT COALESCE((SELECT host FROM github_installation_servers
+                          WHERE workspace_id = $1 AND installation_id = $2::text::numeric),
+                         'github.com')",
+    )
+    .bind(workspace)
+    .bind(installation.to_string())
+    .fetch_one(&mut *database)
+    .await?;
     let former: Vec<String> = sqlx::query_scalar(
         "SELECT former.repository_id::text FROM github_repositories former
+         LEFT JOIN github_installation_servers server USING (workspace_id, installation_id)
+         LEFT JOIN github_repositories known
+           ON (known.workspace_id, known.installation_id, known.repository_id)
+              = ($1, $2::text::numeric, former.repository_id)
          WHERE former.workspace_id = $1 AND former.installation_id <> $2::text::numeric
-           AND former.repository_id::text <> ALL($3)
-           AND lower(split_part(former.full_name, '/', 1)) <> ALL($4)
-           AND NOT EXISTS (SELECT 1 FROM github_repositories known
-                           WHERE (known.workspace_id, known.installation_id, known.repository_id)
-                                 = ($1, $2::text::numeric, former.repository_id))
+           AND CASE WHEN COALESCE(server.host, 'github.com') <> $5 THEN known.decision IS NULL
+               ELSE known.repository_id IS NULL
+                    AND former.repository_id::text <> ALL($3)
+                    AND lower(split_part(former.full_name, '/', 1)) <> ALL($4) END
          UNION
          SELECT record.target_id FROM live_connector_heads head
          JOIN connector_check_records record USING (workspace_id, check_id)
          JOIN github_organization_reads read USING (workspace_id, check_id)
+         LEFT JOIN github_installation_servers server
+           ON (server.workspace_id, server.installation_id)
+              = (read.workspace_id, read.installation_id)
          WHERE head.workspace_id = $1 AND head.provider = 'github'
            AND read.installation_id <> $2::text::numeric
-           AND lower(record.target_name) <> ALL($4)",
+           AND (COALESCE(server.host, 'github.com') <> $5
+                OR lower(record.target_name) <> ALL($4))",
     )
     .bind(workspace)
     .bind(installation.to_string())
     .bind(&ids)
     .bind(&owners)
+    .bind(&host)
     .fetch_all(&mut *database)
     .await?;
     crate::checks::note_targets_gone(

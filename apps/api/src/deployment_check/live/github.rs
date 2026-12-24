@@ -3,7 +3,7 @@ use sqlx::PgPool;
 use crate::{
     access::AccessPolicy,
     connector_inventory::SecretProblem,
-    github_inventory::key_in_force,
+    github_inventory::{installed_on_another_server, key_in_force},
     github_routes::{self, Connection},
     github_transport::{AppCredentials, GitHubTransport, Repository, SourceError},
 };
@@ -85,6 +85,13 @@ pub(super) async fn probes(
             if paused {
                 return vec![paused_probe(ProbeId::GithubApp)];
             }
+            if on_another_server(pool, connection).await {
+                return vec![Probe::failed(
+                    ProbeId::GithubApp,
+                    "installation_on_another_server",
+                    "OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID was used with another GitHub than OPEN_COMPLIANCE_GITHUB_URL names. Enter the installation ID the App has on this GitHub.",
+                )];
+            }
             let (transport, repository) = connection.verification_parts();
             let probe = match key_in_force(connection, pool).await.credentials {
                 Ok(credentials) => app(transport, &credentials, repository.as_ref()).await,
@@ -108,6 +115,18 @@ pub(super) async fn probes(
             )]
         }
     }
+}
+
+/// Whether the server would refuse this installation number at its next start. False when the
+/// database cannot be read, which its own check reports.
+async fn on_another_server(pool: Option<&PgPool>, connection: &Connection) -> bool {
+    let Some(pool) = pool else { return false };
+    let Ok(mut database) = pool.acquire().await else {
+        return false;
+    };
+    installed_on_another_server(&mut database, connection)
+        .await
+        .unwrap_or(false)
 }
 
 /// Names the refused setting and what it must hold, never its value.

@@ -286,4 +286,8 @@ fn a_save_refuses_what_the_form_does_not_hold() {
         &saved,
         &[set(authority, "new authority"), set(key, "new")]
     ));
+    assert!(!sends_kept_secret_elsewhere(
+        &saved,
+        &[(authority.to_owned(), Change::Clear)]
+    ));
 }
