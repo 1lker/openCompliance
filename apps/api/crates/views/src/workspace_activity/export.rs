@@ -643,6 +643,20 @@ fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
             name.clone(),
         );
     }
+    if let Some(name) = &event.processing_activity_name {
+        return (
+            "processing_activity",
+            event.audit_item_id.clone().unwrap_or_default(),
+            name.clone(),
+        );
+    }
+    if let Some(title) = &event.governance_record_title {
+        return (
+            "governance_record",
+            event.audit_item_id.clone().unwrap_or_default(),
+            title.clone(),
+        );
+    }
     if let Some(rule) = &event.custom_rule_title {
         return ("custom_rule", String::new(), rule.clone());
     }
@@ -803,6 +817,17 @@ fn event_summary(event: &ActivityEvent) -> String {
                 ControlReviewOutcome::NotApplicable => "not applicable",
                 ControlReviewOutcome::NeedsWork => "needs work",
             }
+        ));
+    }
+    if let Some(removed) = &event.removed_evidence {
+        let version = removed
+            .version
+            .map_or_else(String::new, |version| format!(" version {version}"));
+        parts.push(format!(
+            "Evidence: {}{version}, linked by {} on {}",
+            removed.title,
+            csv_person_name(&removed.linked_by.id, &removed.linked_by.display_name),
+            removed.linked_at.date_naive()
         ));
     }
     if let Some(item) = &event.audit_feedback_item_title {

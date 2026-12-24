@@ -84,7 +84,8 @@ function isDefinition(value: Record<string, unknown>) {
 const digestPattern = /^sha256:[a-f0-9]{64}$/;
 
 function isLinkedDocument(value: unknown) {
-  return value === null || (isRecord(value) && typeof value.documentId === "string" && recordId.test(value.documentId)
+  return value === null || (isRecord(value) && typeof value.pinId === "string" && recordId.test(value.pinId)
+    && typeof value.documentId === "string" && recordId.test(value.documentId)
     && isNonBlankString(value.title) && isPositiveSafeInteger(value.version)
     && isControlDate(value.evidenceOn)
     && (value.uploadedThrough === undefined || isNonBlankString(value.uploadedThrough)));

@@ -40,6 +40,7 @@ const NO_OWNER_KINDS: readonly WorkKind[] = [
   "vulnerability",
   "change_record",
   "security_incident",
+  "incident_report",
   "incident_follow_up",
   "ad_hoc_task",
   "offboarding_overdue",

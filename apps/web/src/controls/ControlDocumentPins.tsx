@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -26,6 +27,7 @@ import { DocumentPinDrawer } from "./DocumentPinDrawer";
 import { listDocumentPins, type DocumentPin, type DocumentPinPage } from "./documentPinsTransport";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 import type { Control } from "./transport";
+import { UnlinkEvidenceDialog, unlinkItem } from "./UnlinkEvidenceDialog";
 import { useDocumentPinAction } from "./useDocumentPinAction";
 
 const nextBeforeOf = (page: DocumentPinPage) => page.nextBefore;
@@ -57,6 +59,7 @@ export default function ControlDocumentPins({
   const subsectionLevel = useControlSubsectionLevel();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [inspected, setInspected] = useState<DocumentPin | null>(null);
+  const [unlinking, setUnlinking] = useState<DocumentPin | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const wasDrawerOpen = useRef(false);
   const handledOpen = useRef(openPinSignal);
@@ -117,6 +120,22 @@ export default function ControlDocumentPins({
         onPin={(next, source) => void pinAction.pin(next, { afterUpload: source.uploaded })}
         onClose={() => setDrawerOpen(false)}
       />
+      <OverlayPresence value={unlinking}>
+        {(pin) => (
+          <UnlinkEvidenceDialog
+            access={access}
+            controlId={control.id}
+            evidence={{ kind: "document", id: pin.id, title: pin.documentTitle, documentId: pin.documentId, version: pin.version }}
+            onAccessError={onAccessError}
+            onClose={() => setUnlinking(null)}
+            onUnlinked={() => {
+              setUnlinking(null);
+              void load();
+              onEvidenceChange?.();
+            }}
+          />
+        )}
+      </OverlayPresence>
       <OverlayPresence value={inspected}>
         {(pin) => (
           <InfoDrawer
@@ -190,6 +209,9 @@ export default function ControlDocumentPins({
               date={item.evidenceOn}
               openHint={t("inspectDetails")}
               onOpen={() => setInspected(item)}
+              menu={canChange ? (
+                <MoreMenu label={t("moreActionsFor1", { value: item.documentTitle })} items={[unlinkItem(t("unlinkEvidence"), () => setUnlinking(item))]} />
+              ) : undefined}
             />
           ))}
         </ProofList>

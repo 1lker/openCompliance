@@ -37,6 +37,19 @@ pub async fn is_readable(
     .await
 }
 
+/// Checks a document the member names for others to read: only one they may open themselves
+/// through `/documents`. Every other answers exactly like a missing one.
+pub async fn require_nameable(
+    connection: &mut PgConnection,
+    member: &Member,
+    document: i64,
+) -> Result<(), AppError> {
+    if !member.reads_uploaded_documents() {
+        return Err(not_found());
+    }
+    require_readable(connection, member, document).await
+}
+
 /// Reports a document the member may not read exactly like a missing one.
 pub async fn require_readable(
     connection: &mut PgConnection,
@@ -50,5 +63,31 @@ pub async fn require_readable(
         Ok(())
     } else {
         Err(not_found())
+    }
+}
+
+/// A response record that names linked documents.
+pub trait NamesDocuments {
+    /// Whether approval alone opens these records, to decide on them. An approver then sees the
+    /// names in them, whatever else their role adds.
+    const APPROVAL_OPENS: bool = false;
+
+    /// Every title and file name of a linked document in the record.
+    fn document_names(&mut self) -> Vec<&mut Option<String>>;
+}
+
+/// Leaves the titles and file names of linked documents out of `records` unless `member` sees them
+/// ([`Member::sees_document_names`], [`NamesDocuments::APPROVAL_OPENS`]). The link itself stays, so the record still says it has one.
+pub fn names_as_seen_by<'a, T: NamesDocuments + 'a>(
+    member: &Member,
+    records: impl IntoIterator<Item = &'a mut T>,
+) {
+    if member.sees_document_names() || (T::APPROVAL_OPENS && member.has_approval()) {
+        return;
+    }
+    for record in records {
+        for name in record.document_names() {
+            *name = None;
+        }
     }
 }

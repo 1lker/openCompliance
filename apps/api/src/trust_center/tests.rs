@@ -423,6 +423,83 @@ async fn operator_routes_refuse_anonymous_external_roles_and_non_program_presets
     .await;
     assert_eq!(status, StatusCode::OK, "{overview}");
     assert_eq!(overview["settings"]["subprocessorsEnabled"], false);
+
+    // A contributor whose custom role adds program management reads no uploaded documents, so they
+    // can name none either: to publish it, to publish another version of it, or to open it to all.
+    let operator = UploadActor {
+        app: &fx.app,
+        cookie: &fx.operator,
+        workspace: &fx.workspace,
+        member: "priya",
+    };
+    let stored = upload_pdf(
+        &operator,
+        "narrow-1",
+        "Board minutes",
+        "minutes.pdf",
+        &one_page_pdf("One"),
+    )
+    .await;
+    let document = stored["document"]["id"].as_str().unwrap();
+    upload_pdf_version(
+        &operator,
+        document,
+        "narrow-2",
+        "minutes-2.pdf",
+        &one_page_pdf("Two"),
+    )
+    .await;
+    let nora = sign_in_as(
+        &fx.pool,
+        &fx.app,
+        &fx.workspace,
+        "nora",
+        Role::Operator,
+        &[Preset::Contributor],
+    )
+    .await;
+    sqlx::query(
+        "WITH added AS (
+            INSERT INTO workspace_custom_roles (workspace_id, name, grants)
+            VALUES ($1, 'Program', $2) RETURNING id
+         )
+         UPDATE workspace_members SET custom_role_id = (SELECT id FROM added)
+         WHERE workspace_id = $1 AND member_id = 'nora'",
+    )
+    .bind(&fx.workspace)
+    .bind(json!([{"capability":"program_management","reach":"workspace"}]))
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    let missing = (StatusCode::NOT_FOUND, json!({ "error": "not_found" }));
+    let post = async |cookie: &str, path: &str, body: Value| {
+        call_json(&fx.app, Method::POST, path, Some(cookie), Some(body)).await
+    };
+    let file = format!("/api/documents/{document}/versions/1/download");
+    let (status, _) = call_json(&fx.app, Method::GET, &file, Some(&nora), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let publish = |member: &str, access: &str| {
+        json!({"workspaceId":fx.workspace,"memberId":member,"requestId":format!("p-{member}"),
+            "documentId":document,"version":1,"access":access,"confirmNonPublicDisclosure":true})
+    };
+    let path = "/api/trust-center/documents";
+    assert_eq!(post(&nora, path, publish("nora", "public")).await, missing);
+    let (status, published) = post(&fx.operator, path, publish("priya", "on_request")).await;
+    assert_eq!(status, StatusCode::CREATED, "{published}");
+    let published = &published["document"];
+    let one = format!("{path}/{}", published["id"].as_str().unwrap());
+    for change in [json!({"version":2}), json!({"access":"public"})] {
+        let mut body = json!({"workspaceId":fx.workspace,"memberId":"nora",
+            "expectedUpdatedAt":published["updatedAt"],"confirmNonPublicDisclosure":true});
+        body.as_object_mut()
+            .unwrap()
+            .extend(change.as_object().unwrap().clone());
+        assert_eq!(
+            call_json(&fx.app, Method::PUT, &one, Some(&nora), Some(body)).await,
+            missing
+        );
+    }
 }
 
 #[tokio::test]

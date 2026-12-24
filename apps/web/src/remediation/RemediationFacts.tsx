@@ -10,6 +10,7 @@ import { DateText } from "../ui/DateText";
 import { TightStack } from "../ui/layout";
 import { Person, type PersonRecord } from "../ui/Person";
 import { reachesSection } from "../workspace-session/capabilities";
+import { documentName } from "../shared/documentName";
 
 /**
  * Who did a step of a remediation task, with when they did it beneath. A fix verified by the member who recorded it, which
@@ -36,7 +37,7 @@ export function TaskActor({ person, at, selfVerified = false }: {
   );
 }
 
-export type FixDocument = { id: string; version: number; title: string; uploadedThrough?: string };
+export type FixDocument = { id: string; version: number; title?: string; uploadedThrough?: string };
 
 /** The document a fix was recorded with, at its version: a link to it for a member who opens evidence documents. */
 export function FixDocumentFact({ document, access }: { document: FixDocument; access: WorkspaceAccess }) {
@@ -45,9 +46,9 @@ export function FixDocumentFact({ document, access }: { document: FixDocument; a
   return (
     <TightStack>
       {opens ? (
-        <Link href={hrefForViewSearch(documentSearch(document.id))} color="inherit">{document.title}</Link>
+        <Link href={hrefForViewSearch(documentSearch(document.id))} color="inherit">{documentName(document.title)}</Link>
       ) : (
-        <Text>{document.title}</Text>
+        <Text>{documentName(document.title)}</Text>
       )}
       <Text type="supporting" color="secondary">{t("remediation.version", { version: formatInlineCount(document.version) })}</Text>
       {document.uploadedThrough && (

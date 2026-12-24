@@ -29,7 +29,7 @@
   },
   "entra": {
     "register": "Microsoft Entra管理センターでEntra ID > App registrations > New registrationを開きます。アプリに名前を付け、自社テナント用にSingle tenant onlyを選んでRegisterを選びます。OverviewからApplication (client) IDとDirectory (tenant) IDをコピーします。",
-    "permissions": "API permissions > Add a permission > Microsoft Graph > Application permissionsを選びます。管理者のMFAには次の権限を選択します。ほかのチェックには、ガイドに記載されている権限だけを追加します。Add permissionsを選びます。",
+    "permissions": "API permissions > Add a permission > Microsoft Graph > Application permissionsを選びます。管理者のMFAには次の権限を選択します。ほかのチェックには、ガイドに記載されている権限だけを追加します。Add permissionsを選びます。Application.Read.Allは任意で、Entraのアプリからベンダーの候補を見つけるためだけに使います。",
     "connect": "{{button}}を選びます。テナントIDとクライアントIDに加え、シークレットの値、またはPEM証明書とそのRSA秘密鍵を入力します。保存してチェックを実行し、管理者ごとに確認または除外します。"
   },
   "intune": {
@@ -45,7 +45,7 @@
   "okta": {
     "app": "Super AdminとしてOkta Admin ConsoleでApplications and Resources > Applications > Create App Integrationを開きます。Integrator Free Plan以外では、Classic experienceを選びます。API Servicesを選んでNextに進み、アプリに名前を付けてSaveを選びます。GeneralからClient IDをコピーします。",
     "key": "GeneralのClient CredentialsでEdit > Public key/Private keyを選びます。Save keys in Oktaはそのままにします。Add key > Generate new key > PEMを選びます。すぐに秘密鍵をコピーします。Oktaが表示するのは一度だけです。Done、Saveの順に選んで確定します。DPoPの要件が選択されている場合は、選択を外します。",
-    "scopes": "Okta API Scopesでこの4つを許可します。ログストリーミングのチェックにはokta.logStreams.readも追加します。",
+    "scopes": "Okta API Scopesでこの4つを許可します。ログストリーミングのチェックにはokta.logStreams.readも追加します。okta.apps.readは任意で、Oktaのアプリからベンダーの候補を見つけるためだけに使います。",
     "roles": "Admin Roles > Edit assignmentsで、Read-only Administratorと、View roles, resources, and admin assignmentsを持つカスタムロールを割り当てます。Save Changesを選びます。",
     "connect": "{{button}}を選び、-adminを除いたOktaのアドレス、クライアントID、PEM鍵を入力して保存します。次に実行して、管理者ごとに確認または除外します。"
   },

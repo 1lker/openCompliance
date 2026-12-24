@@ -30,8 +30,8 @@ On an erasure request, use **Execute evidence erasure** for each record that nam
 
 | Record | What goes | What stays, and why |
 | --- | --- | --- |
-| Former member | Name and email on the member profile, the name, email and department in their entry in **People**, their name in Activity's rename and correction events and in the request that added them. Passwords, passkeys, sessions, invitations and the inbox go earlier, when the membership ends. | The member ID on decisions, approvals and Activity events. An auditor needs to see that the same person approved, reviewed or acknowledged something. Avoid names in member IDs when you choose them. A people source that still lists them as working here can add them again as a new person, so remove them there first. |
-| Person in **People** who left and never had an account, or whose details an earlier erasure left there | Name, email, department and a reference somebody typed for them, the old and new details in Activity's correction events, the technical copies of replies kept for repeated calls, and their account in the source of people as soon as that source no longer lists it and no legal hold is open | The entry under a number, because policy rounds, trainings and departures refer to it. A source of people that still lists them as working here can add them again as a new person, so remove them there first. |
+| Former member | Name and email on the member profile, the name, email and department in their entry in **People**, their name in Activity's rename and correction events and in the request that added them, and in notices about their departure and first weeks. Passwords, passkeys, sessions, invitations and the inbox go earlier, when the membership ends. | The member ID on decisions, approvals and Activity events. An auditor needs to see that the same person approved, reviewed or acknowledged something. Avoid names in member IDs when you choose them. A people source that still lists them as working here can add them again as a new person, so remove them there first. |
+| Person in **People** who left and never had an account, or whose details an earlier erasure left there | Name, email, department and a reference somebody typed for them, the old and new details in Activity's correction events, the technical copies of replies kept for repeated calls, their name in notices about their departure and first weeks, and their account in the source of people as soon as that source no longer lists it and no legal hold is open | The entry under a number, because policy rounds, trainings and departures refer to it. A source of people that still lists them as working here can add them again as a new person, so remove them there first. |
 | Vendor contact, imported screening or training file, HR roster, Google Workspace, Okta or Microsoft Entra ID administrator, account in **Assets**, code host identity | The whole record | A roster or an account comes back with the next read while its source still lists the person. Remove the person there first. |
 | Uploaded document version | The file, its name and its redacted copies, except a copy an open audit engagement uses | The document's title and the version's date, so that a control still shows that evidence existed |
 | Check result | The observations and the recorded payload | The date, the test and the result |
@@ -45,6 +45,7 @@ Some records name people and have no erasure of their own, because changing them
 - the name, email and typed name on a policy acknowledgement, and the accounts listed in an access review;
 - signed documents and their signatures;
 - what an audit engagement froze when its scope was released, and exported packages;
+- the stored copy of a daily or weekly summary email that listed them under overdue or due work;
 - text that people typed themselves, such as comments, notes, incident timelines and meeting attendees. Edit or delete these where the screen allows it.
 
 Record why you keep them in the request's closure note.
@@ -53,7 +54,7 @@ An account that is gone from the source of people and belongs to nobody in **Peo
 
 A legal hold on every people record also stops the erasure of a Trust Center requester. Files they downloaded before keep their email at the foot of each page. An address you typed in the list that skips the agreement stays until you remove it there.
 
-A subscriber to Trust Center updates leaves with the link in every email, which deletes the address. An address that was never confirmed is deleted after 24 hours. Inbox items go after 180 days.
+A subscriber to Trust Center updates leaves with the link in every email, which deletes the address. An address that was never confirmed is deleted after 24 hours. Inbox items and the updates mailed in summaries stay until you choose a period for **Notices** on **Settings > Evidence retention**. The delivery log stays either way, because it shows which reminders were sent. A notice that an offboarding or a new hire step is overdue stays after an erasure too, with the entry's number or member ID instead of the name.
 
 A [backup](workspace-recovery.md) still holds what was erased after it was taken. Keep backups only as long as you need them, and repeat the erasure if you restore one.
 

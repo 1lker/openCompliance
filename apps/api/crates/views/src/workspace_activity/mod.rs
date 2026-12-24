@@ -192,6 +192,11 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(crate) control_review_outcome: Option<ControlReviewOutcome>,
+    /// What a `control_evidence_removed` event took off the control, and who had linked it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    #[sqlx(json(nullable))]
+    pub(crate) removed_evidence: Option<ActivityRemovedEvidence>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) document_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -478,6 +483,14 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(crate) new_hire_name: Option<String>,
+    /// Current name of the processing activity an event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) processing_activity_name: Option<String>,
+    /// Current title of the governance record (an obligation or an AI system) an event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) governance_record_title: Option<String>,
     /// Program scope entry ID and current name when the event concerns a scope entry.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
@@ -661,6 +674,20 @@ pub(crate) struct ActivityRecordComment {
     pub(crate) comment_id: String,
 }
 
+/// Evidence a member took off a control.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ActivityRemovedEvidence {
+    /// The document's or the check's title.
+    pub(crate) title: String,
+    /// The document version; absent for a check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) version: Option<i32>,
+    pub(crate) linked_by: PersonRef,
+    pub(crate) linked_at: DateTime<Utc>,
+}
+
 /// A program responsibility after a change of holder.
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -733,6 +760,7 @@ impl ActivityEvent {
             name_change: None,
             task_title: None,
             control_review_outcome: None,
+            removed_evidence: None,
             document_id: None,
             document_version: None,
             previous_member_id: None,
@@ -808,6 +836,8 @@ impl ActivityEvent {
             risk_treatment_item_title: None,
             isms_objective_title: None,
             new_hire_name: None,
+            processing_activity_name: None,
+            governance_record_title: None,
             scope_entry_id: None,
             access_review_id: None,
             scope_entry_name: None,
@@ -840,7 +870,8 @@ impl ActivityEvent {
         })
     }
 
-    /// Leaves out what only the People register shows about a person: names, emails, departments.
+    /// Leaves out what only the People register shows about a person (names, emails, departments), and the names only
+    /// Privacy and Governance show: a processing activity's name and a governance record's title.
     fn withhold_people(&mut self) {
         if let Some(change) = &mut self.person_change {
             change.display_name = None;
@@ -855,6 +886,8 @@ impl ActivityEvent {
             record.current_name = None;
         }
         self.new_hire_name = None;
+        self.processing_activity_name = None;
+        self.governance_record_title = None;
     }
 
     fn retain_target_ids(&mut self) {
@@ -1090,6 +1123,7 @@ fn select_prefix() -> String {
                 a.actor_member_id, a.previous_role, a.role, a.previous_member_id,
                 a.previous_presets, a.presets, a.custom_role_change->>'name' AS custom_role_name,
                 {name_change}, resolved.task_title, resolved.control_review_outcome,
+                resolved.removed_evidence,
                 a.document_id::text AS document_id, a.document_version,
                 a.report_file_id::text AS report_file_id,
                 engagement.title AS audit_engagement_title, a.audit_phase_change, {people},
@@ -1173,6 +1207,8 @@ fn select_prefix() -> String {
                 resolved.risk_treatment_item_title,
                 resolved.isms_objective_title,
                 resolved.new_hire_name,
+                resolved.processing_activity_name,
+                resolved.governance_record_title,
                 a.access_review_id::text AS access_review_id, a.scope_entry_id::text AS scope_entry_id,
                 scope_entry.name AS scope_entry_name,
                 scope_correction.previous_in_scope_from,
@@ -1398,6 +1434,19 @@ fn select_prefix() -> String {
                              ON (person.workspace_id, person.id) = (hire.workspace_id, hire.person_id)
                            WHERE (hire.workspace_id, hire.id) = (a.workspace_id, a.audit_item_id::bigint))
                 END AS new_hire_name,
+                CASE WHEN a.kind IN ('processing_activity_created', 'processing_activity_revised',
+                                     'processing_activity_reviewed', 'processing_dpia_screened',
+                                     'processing_dpia_recorded')
+                      AND a.audit_item_id ~ '^[1-9][0-9]*$'
+                     THEN (SELECT rev.name FROM processing_activity_revisions rev
+                           WHERE (rev.workspace_id, rev.activity_id) = (a.workspace_id, a.audit_item_id::bigint)
+                           ORDER BY rev.revision DESC LIMIT 1)
+                END AS processing_activity_name,
+                CASE WHEN a.kind = 'governance_recorded' AND a.audit_item_id ~ '^[1-9][0-9]*$'
+                     THEN (SELECT rev.title FROM governance_revisions rev
+                           WHERE (rev.workspace_id, rev.record_id) = (a.workspace_id, a.audit_item_id::bigint)
+                           ORDER BY rev.revision DESC LIMIT 1)
+                END AS governance_record_title,
                 CASE WHEN a.sync_record ~ '^task [1-9][0-9]{{0,17}}$'
                      THEN (SELECT task.title FROM ad_hoc_tasks task
                            WHERE (task.workspace_id, task.id)
@@ -1408,6 +1457,23 @@ fn select_prefix() -> String {
                            WHERE (review.workspace_id, review.control_id, review.id)
                                = (a.workspace_id, a.control_id, a.audit_item_id::bigint))
                 END AS control_review_outcome,
+                CASE WHEN a.kind = 'control_evidence_removed' AND a.audit_item_id LIKE 'document:%'
+                     THEN (SELECT jsonb_build_object(
+                                      'title', held.title, 'version', pin.document_version,
+                                      'linkedBy', {pinned_by}, 'linkedAt', pin.pinned_at)
+                           FROM control_document_pins pin
+                           JOIN evidence_documents held
+                             ON (held.workspace_id, held.id) = (pin.workspace_id, pin.document_id)
+                           WHERE (pin.workspace_id, pin.control_id, pin.id)
+                               = (a.workspace_id, a.control_id, split_part(a.audit_item_id, ':', 2)::bigint))
+                     WHEN a.kind = 'control_evidence_removed'
+                     THEN (SELECT jsonb_build_object(
+                                      'title', linked.check_title,
+                                      'linkedBy', {linked_by}, 'linkedAt', linked.linked_at)
+                           FROM control_evidence_links linked
+                           WHERE (linked.workspace_id, linked.control_id, linked.id)
+                               = (a.workspace_id, a.control_id, split_part(a.audit_item_id, ':', 2)::bigint))
+                END AS removed_evidence,
                 CASE WHEN a.kind IN ('audit_feedback_recorded', 'audit_feedback_read')
                       AND a.audit_engagement_id IS NOT NULL
                       AND a.audit_item_id ~ '^[1-9][0-9]*$'
@@ -1421,6 +1487,8 @@ fn select_prefix() -> String {
          ) resolved ON true
          WHERE a.workspace_id = ",
         people = people_sql(),
+        pinned_by = person_json("pin.workspace_id", "pin.pinned_by_member_id"),
+        linked_by = person_json("linked.workspace_id", "linked.linked_by_member_id"),
         name_change = "CASE WHEN COALESCE(a.member_name_change, a.workspace_name_change) IS NOT NULL
                   THEN jsonb_build_object(
                         'previousName', COALESCE(a.member_name_change, a.workspace_name_change)->>'previous',

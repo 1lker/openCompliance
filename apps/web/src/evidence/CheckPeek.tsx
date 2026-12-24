@@ -13,6 +13,7 @@ import { useConnectorRemediation, type Assignment } from "../connector-remediati
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { PeekBand, PeekDetails } from "../ui/overlay/ResultCard";
+import { failureFix } from "../test-catalog/PeekGuidance";
 import { ResultPeek, summarySentence } from "../test-catalog/ResultPeek";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, PageFailure } from "../ui/layout";
@@ -90,6 +91,7 @@ export default function CheckPeek({
     || (query.isError && (query.error instanceof CheckScopeError || isAuthError(query.error)));
   const failed = query.isError && !unavailable;
   const check = !unavailable ? query.data : undefined;
+  const fix = failureFix(check?.howToFix);
   const loadFailed = failed && !check;
   const refreshFailed = failed && Boolean(check);
   const loading = query.isPending && !check;
@@ -166,7 +168,7 @@ export default function CheckPeek({
         title={title}
         mark={provider ? { kind: "connector", id: provider } : undefined}
         subtitle={provider ? providerDisplay[provider].label : subtitle}
-        status={check ? <CheckResultBadge result={check.status} /> : undefined}
+        status={check && !omitRowFacts ? <CheckResultBadge result={check.status} /> : undefined}
         isOpen={!assignOpen}
         wholeTimes
         onClose={onClose}
@@ -197,6 +199,7 @@ export default function CheckPeek({
       ) : (
         <>
           {omitRowFacts && <ResultPeek access={access} result={check.status} check={check} openHref={openHref} hasPrimaryAction={canAssignNow} />}
+          {fix && <PeekBand title={t("security-operations:tests.peekHowToFix")}><WrittenText>{fix}</WrittenText></PeekBand>}
           <ContentStack>
             {refreshFailed && (
               <PageFailure

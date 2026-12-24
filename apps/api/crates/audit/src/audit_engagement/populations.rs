@@ -33,6 +33,7 @@ use crate::{
     connector_contract::CoverageReason,
     csv_export::{CRLF, write_row},
     errors::{self, conflict, invalid, not_found},
+    evidence_documents::names_as_seen_by,
     new_hires::{self, NewHireGap, NewHireRecord},
     offboarding::{self, OffboardingRecord},
     people::{self, NamesPeople, PersonRef, person_sql},
@@ -1028,6 +1029,7 @@ pub async fn sampled_offboarding(
             .await?
             .ok_or_else(not_found)?;
     people::as_seen_by(member.role, [&mut record]);
+    names_as_seen_by(&member, [&mut record]);
     event(
         &mut tx,
         &member,
@@ -1085,6 +1087,7 @@ pub async fn sampled_new_hire(
     .await?
     .ok_or_else(not_found)?;
     people::as_seen_by(member.role, [&mut record]);
+    names_as_seen_by(&member, [&mut record]);
     event(
         &mut tx,
         &member,

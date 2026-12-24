@@ -40,7 +40,9 @@ use crate::{
     access::{self, Member},
     control_register::policies::audience::ensure_workspace_members_present_in_tx,
     errors,
-    evidence_documents::{self, Received, settings::DocumentLimits},
+    evidence_documents::{
+        self, NamesDocuments, Received, names_as_seen_by, settings::DocumentLimits,
+    },
     limits::{TEXT_MAX, TITLE_MAX},
     notices::{self, Change},
     offboarding,
@@ -201,7 +203,20 @@ pub struct TrainingList {
 #[serde(rename_all = "camelCase")]
 pub struct TrainingProof {
     pub id: String,
-    pub title: String,
+    /// Absent when the member may not open the document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub title: Option<String>,
+}
+
+impl NamesDocuments for TrainingPersonStatus {
+    fn document_names(&mut self) -> Vec<&mut Option<String>> {
+        self.completion
+            .iter_mut()
+            .filter_map(|completion| completion.document.as_mut())
+            .map(|document| &mut document.title)
+            .collect()
+    }
 }
 
 /// What happened to a training.
@@ -840,6 +855,7 @@ async fn read_people(
     .map(TrainingPersonStatus::from)
     .collect::<Vec<_>>();
     people::as_seen_by(member.role, &mut people);
+    names_as_seen_by(member, &mut people);
     Ok(people)
 }
 
@@ -860,6 +876,7 @@ async fn read_person(
     .map_err(errors::database_unavailable)?
     .map(TrainingPersonStatus::from);
     people::as_seen_by(member.role, row.iter_mut());
+    names_as_seen_by(member, row.iter_mut());
     Ok(row)
 }
 

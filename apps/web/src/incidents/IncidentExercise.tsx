@@ -31,6 +31,7 @@ import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { EXERCISE_TYPE_LABELS, exerciseCloseBlocker, isUnanswered, missedTarget } from "./exercise";
 import type { IncidentDetail, RecoveryResult } from "./types";
+import { documentName } from "../shared/documentName";
 
 /** One recovery objective as a tile: the measured result large, the target beside it and whether it was met. */
 function ObjectiveTile({ label, result }: { label: string; result: RecoveryResult }) {
@@ -208,10 +209,10 @@ export function ExerciseTab({
                             href={workspaceHref("evidence", { section: "documents", document: doc.id })}
                             color="inherit"
                           >
-                            {doc.title}
+                            {documentName(doc.title)}
                           </Link>
                         ) : (
-                          <Text key={doc.id}>{doc.title}</Text>
+                          <Text key={doc.id}>{documentName(doc.title)}</Text>
                         )
                       ))}
                     </ItemLines>

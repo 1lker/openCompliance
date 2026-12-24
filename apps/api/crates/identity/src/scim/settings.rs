@@ -5,6 +5,7 @@ use crate::{
     validation,
 };
 use chrono::{DateTime, Utc};
+use open_compliance_core::route_guard::MANAGE_SIGN_IN;
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -40,6 +41,9 @@ struct ScimEvent {
 #[derive(Serialize, ToSchema)]
 pub struct ScimSettings {
     access: access::Member,
+    /// The presets the administrator who asks may give a group or take from it.
+    #[serde(rename = "givablePresets")]
+    givable_presets: Vec<Preset>,
     groups: Vec<ScimGroup>,
     events: Vec<ScimEvent>,
     tokens: Vec<admin::ApiTokenRow>,
@@ -81,13 +85,31 @@ async fn catalog(
     let statement = admin::row_statement(
         "AND t.scopes = ARRAY['scim'] AND t.revoked_at IS NULL AND t.expires_at > statement_timestamp() ORDER BY t.id DESC",
     );
-    let tokens = sqlx::query_as::<_, admin::StoredRow>(sqlx::AssertSqlSafe(statement.as_str()))
+    let mut tokens: Vec<admin::ApiTokenRow> =
+        sqlx::query_as::<_, admin::StoredRow>(sqlx::AssertSqlSafe(statement.as_str()))
+            .bind(w)
+            .fetch_all(&mut *db)
+            .await?
+            .into_iter()
+            .map(Into::into)
+            .collect();
+    if MANAGE_SIGN_IN.admits(&access) {
+        // They keep provisioning until somebody who may make one today replaces them.
+        let replaceable: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT t.id::text FROM api_tokens t
+             JOIN workspace_members creator
+               ON (creator.workspace_id, creator.member_id) = (t.workspace_id, t.created_by_member_id)
+             WHERE t.workspace_id = $1 AND t.scopes = ARRAY['scim'] AND t.revoked_at IS NULL
+               AND NOT {}",
+            MANAGE_SIGN_IN.member_sql("creator")
+        )))
         .bind(w)
         .fetch_all(&mut *db)
-        .await?
-        .into_iter()
-        .map(Into::into)
-        .collect();
+        .await?;
+        for token in &mut tokens {
+            token.replace_advised = replaceable.contains(&token.id);
+        }
+    }
     let groups = sqlx::query_as(
         "SELECT id::text,display_name,preset FROM scim_groups
         WHERE workspace_id=$1 ORDER BY lower(display_name),id",
@@ -103,8 +125,9 @@ async fn catalog(
          LEFT JOIN scim_groups g ON (g.workspace_id,g.id)=(e.workspace_id,e.group_id)
          WHERE e.workspace_id=$1 ORDER BY e.id DESC LIMIT 20"))
         .bind(w).fetch_all(&mut *db).await?;
-    let expiry = admin::expiry_choice(db, settings).await?.choice;
+    let expiry = admin::expiry_choice(db, w, settings).await?.choice;
     Ok(ScimSettings {
+        givable_presets: access.givable_presets(),
         access,
         tokens,
         expiry,
@@ -116,7 +139,7 @@ async fn catalog(
 #[utoipa::path(put,path="/api/workspace/scim",operation_id="mapScimGroup",request_body=ScimMapping,
     responses((status=200,description="Updated provisioning settings",body=ScimSettings),
         (status=400,description="Invalid mapping or administrator preset"),
-        (status=404,description="Unknown group"),(status=409,description="Request ID reused")))]
+        (status=404,description="Unknown group"),(status=409,description="Request ID reused, or the old or new preset has permissions the administrator lacks")))]
 pub async fn map_group(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -154,6 +177,16 @@ pub async fn map_group(
         .map_err(errors::database_unavailable)?
         .ok_or_else(errors::not_found)?;
         if old != preset {
+            // Both ways: the change takes the old preset from the group's members and gives the new.
+            // Later syncs apply a mapping as it is, whoever set it.
+            let givable = actor.givable_presets();
+            if [old, preset]
+                .iter()
+                .flatten()
+                .any(|preset| !givable.contains(preset))
+            {
+                return Err(MemberError::GivesMoreRights.into());
+            }
             sqlx::query("UPDATE scim_groups SET preset=$3 WHERE workspace_id=$1 AND id=$2")
                 .bind(w)
                 .bind(group_id)

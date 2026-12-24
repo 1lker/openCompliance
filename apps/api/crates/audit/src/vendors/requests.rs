@@ -491,6 +491,9 @@ pub struct CreateVendor {
     /// The starter catalog vendor ID this record was created from, if any.
     #[serde(default)]
     pub(super) catalog_vendor_id: Option<String>,
+    /// The suggestion this vendor is added from, which is then not made again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) suggestion_key: Option<String>,
 }
 
 /// Every vendor change names the revision it was made against.

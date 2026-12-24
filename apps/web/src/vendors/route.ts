@@ -26,8 +26,12 @@ export const VENDOR_SORT_OPTIONS: { value: VendorSort; label: string }[] = [
 
 const display = listDisplay("tier", ["tier", "owner", "review", "certificate", "signals", "threads"]);
 
+/** The page's lists: the register's two, and the vendors suggested for it. */
+export type VendorListView = VendorView | "suggested";
+const LIST_VIEWS: readonly VendorListView[] = ["subprocessors", "suggested"];
+
 export interface VendorRoute extends ListDisplay {
-  view: VendorView;
+  view: VendorListView;
   search: string;
   status: VendorStatus[];
   tier: VendorTierFilter[];
@@ -81,7 +85,7 @@ export function parseVendorRoute(search: string): VendorRoute {
   const vendorId = params.get("vendor");
   const reviewId = params.get("review");
   const questionnaire = vendorId !== null && rawTab === "questionnaire";
-  const view: VendorView = params.get("list") === "subprocessors" ? "subprocessors" : "all";
+  const view = LIST_VIEWS.find((known) => known === params.get("list")) ?? "all";
   return {
     view,
     search: params.get("q") ?? "",
