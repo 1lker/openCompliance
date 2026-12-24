@@ -403,6 +403,24 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   so some items turn from Missing to Current after the update. A control with recurring evidence still asks for the
   record of each period.
 - A document already on a control can be linked to one of its evidence items without attaching it a second time.
+- FedRAMP shows the automated tests that support it: 135 tests for 16 of its 289 requirements, instead of none. The
+  pack holds FedRAMP's own Key Security Indicators and process rules, not NIST SP 800-53 controls, so most of it has
+  no automated test. In a workspace that uses FedRAMP and counts only the tests its frameworks need, these tests now
+  count, so failures that already exist can appear on Home, in My work and as tasks of the tests' owners, and the
+  readiness of every framework that shares their controls can go up or down after the update. Workspaces without
+  FedRAMP see no change in their figures. There is no migration.
+- NYDFS Part 500 shows the automated tests that support it: 178 tests for 16 of its 75 requirements, instead of none.
+  Written policies, annual reviews and notices to the superintendent have no automated test. In a workspace that uses
+  NYDFS Part 500 and counts only the tests its frameworks need, these tests now count, so failures that already exist
+  can appear on Home, in My work and as tasks of the tests' owners, and the readiness of every framework that shares
+  their controls can go up or down after the update. Workspaces without NYDFS Part 500 see no change in their figures.
+  There is no migration.
+- The FTC Safeguards Rule shows the automated tests that support it: 157 tests for 9 of its 43 requirements, instead
+  of none. Risk assessments, written plans and reports to the board have no automated test. In a workspace that uses
+  the FTC Safeguards Rule and counts only the tests its frameworks need, these tests now count, so failures that
+  already exist can appear on Home, in My work and as tasks of the tests' owners, and the readiness of every framework
+  that shares their controls can go up or down after the update. Workspaces without the FTC Safeguards Rule see no
+  change in their figures. There is no migration.
 - Assigning a task from a failed test, a finding or a control review: when a colleague gave it to someone else while your
   form was open, their choice is no longer replaced without a word. The form names the owner they chose, keeps yours and
   asks you to save again.

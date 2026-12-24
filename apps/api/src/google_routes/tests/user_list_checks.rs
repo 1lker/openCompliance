@@ -1005,6 +1005,7 @@ async fn a_person_who_left_with_an_active_account_after_the_grace_days_fails_unt
             ("eu-dora", "RTS-1774-ART-33"),
             ("eu-nis2", "CIR-11.2.2"),
             ("eu-nis2", "CIR-11.5.4"),
+            ("ftc-safeguards", "314.4(c)(1)(i)"),
             ("hipaa-security-rule", "164.308(a)(3)(ii)(C)"),
             ("iso-iec-27001", "A.5.18"),
             ("nist-csf", "PR.AA-01"),
@@ -1013,6 +1014,7 @@ async fn a_person_who_left_with_an_active_account_after_the_grace_days_fails_unt
             ("nist-sp-800-171", "03.09.02"),
             ("nist-sp-800-53", "AC-2(3)"),
             ("nist-sp-800-53", "PS-4"),
+            ("nydfs-500", "500.7(a)(6)"),
             ("tr-big-rehberi", "3.1.12.8"),
             ("uk-cyber-essentials", "CE-4.3"),
         ]
