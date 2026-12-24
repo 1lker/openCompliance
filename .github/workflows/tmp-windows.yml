@@ -1,0 +1,46 @@
+# Throwaway measurement on a branch. Never merged.
+name: tmp-windows
+on:
+  push:
+    branches: [ilker/project-thread-vq2lf6]
+    paths: [.github/workflows/tmp-windows.yml]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [main, ilker/project-thread-vq2lf6]
+    steps:
+      # The runner's git turns line endings into CRLF, as Git for Windows does by default.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, ref: "${{ matrix.ref }}" }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "22" }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with: { package_json_file: apps/web/package.json }
+      - name: measure
+        shell: bash
+        run: |
+          set +e
+          t() { l=$1; shift; s=$(date +%s); "$@" > "$RUNNER_TEMP/o.log" 2>&1; r=$?; echo "MEASURE $l rc=$r $(( $(date +%s)-s ))s"; [ $r = 0 ] || tail -40 "$RUNNER_TEMP/o.log"; return 0; }
+          git config --show-origin core.autocrlf; file scripts/test-database.sh apps/web/src/App.tsx
+          t web-install pnpm --dir apps/web install --frozen-lockfile
+          t web-typecheck pnpm --dir apps/web typecheck
+          t web-lint pnpm --dir apps/web lint
+          t i18n-missing pnpm --dir apps/web i18n:missing --check
+          t web-build pnpm --dir apps/web build
+          t playwright-install pnpm --dir apps/web exec playwright install --only-shell chromium
+          t web-test pnpm --dir apps/web test
+          t generate-api pnpm --dir apps/web generate:api
+          t cargo-fmt cargo fmt --all -- --check
+          git status --short | head
+          t test-budget node scripts/test-budget.mjs
+          cargo fetch --locked
+          t cli-build cargo build --locked --manifest-path apps/cli/Cargo.toml
+          t api-check cargo check --locked -p open-compliance-api

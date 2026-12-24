@@ -3,6 +3,7 @@ name: tmp-local-speed
 on:
   push:
     branches: [ilker/project-thread-vq2lf6]
+    paths: [.github/tmp-wsl.sh]
 permissions:
   contents: read
 env:
