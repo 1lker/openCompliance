@@ -1,7 +1,7 @@
 {
   "threadProperty": "Opmerkingen",
   "seals": {
-    "pages": "Pagina's met handtekeningverzoeken",
+    "pages": "Pagina’s met handtekeningverzoeken",
     "blocked": "Sta pop-ups toe voor deze site en open het pdf-bestand opnieuw.",
     "unavailable": "Handtekeningverzoeken hebben een bewijsopslag en een versleutelingsgeheim van de server nodig. Vraag je beheerder om beide instellingen te controleren.",
     "panel": "Documenten ter ondertekening",
@@ -11,7 +11,7 @@
     "title": "Titel van de overeenkomst",
     "agreement": "Overeenkomst uploaden",
     "pdf": "Pdf van de overeenkomst",
-    "limits": "Maximaal 6 MiB en 200 pagina's. Gebruik een pdf zonder versleuteling, links, annotaties, formulieren of scripts.",
+    "limits": "Maximaal 6 MiB en 200 pagina’s. Gebruik een pdf zonder versleuteling, links, annotaties, formulieren of scripts.",
     "size": "Kies een pdf van maximaal 6 MiB.",
     "missing": "Voer een titel in en kies een pdf.",
     "pick": "Selecteer voor elke handtekening een lid van de werkruimte.",

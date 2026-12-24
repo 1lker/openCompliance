@@ -55,7 +55,7 @@
   "notion": {
     "owner": "Bij Free en Plus kunnen alleen workspace-eigenaren interne verbindingen maken. Bij Business en Enterprise kunnen eigenaren dit ook aan leden of groepen toestaan.",
     "create": "Schakel in Notion over naar de juiste workspace. Open in het ontwikkelaarsportaal Developer connections > New connection. Noem de verbinding Open Compliance, kies onder Authentication method API token en selecteer Create connection.",
-    "capabilities": "Schakel op het tabblad Configuration alle contentmogelijkheden uit die je kunt uitschakelen en selecteer User information with email addresses. Sla op en kopieer het API-token. Je hoeft geen pagina's te delen.",
+    "capabilities": "Schakel op het tabblad Configuration alle contentmogelijkheden uit die je kunt uitschakelen en selecteer User information with email addresses. Sla op en kopieer het API-token. Je hoeft geen pagina’s te delen.",
     "connect": "Kies „Verbinding maken met Notion”, vul de naam van je Notion-workspace in en plak het API-token bij „Integratietoken”. Kies „Opslaan en verbinden”. Stel daarna in de testinstellingen „Toegestane e-maildomeinen” in."
   },
   "zendesk": {

@@ -1398,7 +1398,7 @@
       },
       "AZURE_SUBSCRIPTIONS": {
         "label": "Abonnementen",
-        "hint": "Abonnements-ID's met komma's, uit az account list -o table"
+        "hint": "Abonnements-ID's met komma’s, uit az account list -o table"
       },
       "AZURE_CLIENT_ID": {
         "label": "Client-ID",

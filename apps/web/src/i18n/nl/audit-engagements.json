@@ -884,7 +884,7 @@
   "review": "Beoordeling",
   "controlsValue": "Maatregelen ({{value}})",
   "pinnedControls": "Vastgezette maatregelen",
-  "pinnedPages": "{{list}}: pagina's",
+  "pinnedPages": "{{list}}: pagina’s",
   "nextReviewNextReviewOn": "Volgende beoordeling {{nextReviewOn}}",
   "inspectTitleRevisionRevision": "{{title}} bekijken, versie {{revision}}",
   "aRedactedCopyHasNotYetBeenPreparedFor2": "Voor deze documentversie is nog geen afgeschermde kopie gemaakt.",
