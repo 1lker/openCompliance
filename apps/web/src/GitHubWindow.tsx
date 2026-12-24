@@ -8,13 +8,14 @@ import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { collectionRefusals } from "./connectors/CollectionNotice";
 import { ApiError, apiErrorCode, errorCodeFromPayload } from "./shared/apiError";
 import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "./shared/decoders";
 import { DateText } from "./ui/DateText";
 import { DateFieldPair, FixedDateField } from "./ui/forms/FormSection";
 import { Actions, ContentStack, TightStack } from "./ui/layout";
+import { FormDrawer } from "./ui/overlay/FormDrawer";
 import { CollectionResult } from "./ui/status/CollectionResult";
 import type { components } from "./generated/schema";
 import { repositoryTarget, RepositorySelect, type SelectedRepository } from "./github-connection/RepositorySelect";
@@ -137,6 +138,7 @@ export default function GitHubWindow({
   repositories = [],
   onAccessFailure,
   onHealthChanged,
+  onClose,
   backfill,
 }: {
   workspaceId: string;
@@ -147,6 +149,8 @@ export default function GitHubWindow({
   repositories?: SelectedRepository[];
   onAccessFailure: (error: unknown) => boolean | Promise<boolean>;
   onHealthChanged?: () => void;
+  /** Shows the form as a drawer that this closes; without it the form stands in the page. */
+  onClose?: () => void;
   backfill?: { runId: string; from: string; until: string; repositoryId?: string };
 }) {
   const { t } = useTranslation("evidence-connectors");
@@ -168,6 +172,7 @@ export default function GitHubWindow({
   const restoreFocus = useRef<HTMLElement | null>(null);
   const lifetime = useRef<AbortController | null>(null);
   const headingId = useId();
+  const drawerForm = useRef<HTMLFormElement>(null);
   const focusCutoff = backfill !== undefined;
   const fixedStart = startCheckpoint ?? backfill?.from;
   const start = fixedStart ?? (from ? `${from}T00:00:00Z` : undefined);
@@ -205,15 +210,14 @@ export default function GitHubWindow({
     field.current?.focus();
   }, [startCheckpoint]);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function submit(form: HTMLFormElement | null) {
     const localSignal = lifetime.current?.signal;
     if (!localSignal || signal.aborted || localSignal.aborted || submitting.current || !start || !end || !valid || blocked
       || (choosing && repositoryId === undefined)) return;
     const requestSignal = AbortSignal.any([signal, localSignal]);
     restoreFocus.current = document.activeElement instanceof HTMLElement
-      && (event.currentTarget.contains(document.activeElement)
-        || (document.activeElement instanceof HTMLButtonElement && document.activeElement.form === event.currentTarget))
+      && (form?.contains(document.activeElement)
+        || (document.activeElement instanceof HTMLButtonElement && document.activeElement.form === form))
       ? document.activeElement
       : null;
     submitting.current = true;
@@ -281,8 +285,47 @@ export default function GitHubWindow({
       ref={untilField} max={today} onChange={setUntil} isDisabled={busy}
       status={start && end && !valid ? { type: "error", message: t("connectors.githubSchedule.invalidEnd") } : undefined} />
   );
+  const outcome = (busy || result) && (
+    <ContentStack role="status">
+      {busy ? (
+        <Text as="p" color="secondary">{t("connectors.githubSchedule.collecting", { seconds: WINDOW_SECONDS })}</Text>
+      ) : result && (
+        <WindowResultSummary result={result} onUseCheckpoint={(checkpoint) => {
+          focusNext.current = "until";
+          setStartCheckpoint(checkpoint);
+        }} start={start} requestedStart={resultStart} />
+      )}
+    </ContentStack>
+  );
+  const repositoryField = choosing && (
+    <RepositorySelect selected={repositories} value={chosen} isDisabled={busy} onChange={(id) => {
+      setChosen(id);
+      setStartCheckpoint(undefined);
+      setResult(undefined);
+      setError("");
+    }} />
+  );
+  if (onClose) {
+    return (
+      <FormDrawer
+        title={title}
+        formRef={drawerForm}
+        onClose={onClose}
+        onSubmit={() => void submit(drawerForm.current)}
+        submitLabel={t("connectors.githubSchedule.collectDates")}
+        isSubmitting={busy}
+        isSubmitDisabled={!valid || blocked || (choosing && repositoryId === undefined)}
+        isDirty={!result && Boolean(from || until || chosen)}
+        error={error || undefined}
+      >
+        {repositoryField}
+        <DateFieldPair>{startField}{endField}</DateFieldPair>
+        {outcome}
+      </FormDrawer>
+    );
+  }
   return (
-    <form id={formId} onSubmit={(event) => void submit(event)}
+    <form id={formId} onSubmit={(event) => { event.preventDefault(); void submit(event.currentTarget); }}
       aria-labelledby={headingId}>
       <ContentStack>
         <Heading level={backfill ? 3 : 2} id={headingId}>{title}</Heading>
@@ -295,33 +338,14 @@ export default function GitHubWindow({
           </TightStack>
         )}
         <FormLayout defaultOptionality="required">
-          {choosing && (
-            <RepositorySelect selected={repositories} value={chosen} isDisabled={busy} onChange={(id) => {
-              setChosen(id);
-              setStartCheckpoint(undefined);
-              setResult(undefined);
-              setError("");
-            }} />
-          )}
+          {repositoryField}
           {backfill ? <>{startField}{endField}</> : <DateFieldPair>{startField}{endField}</DateFieldPair>}
         </FormLayout>
         <Actions stretchBelow="narrow">{collect}</Actions>
-        {(busy || result) && (
-          <ContentStack role="status">
-            {busy ? (
-              <Text as="p" color="secondary">{t("connectors.githubSchedule.collecting", { seconds: WINDOW_SECONDS })}</Text>
-            ) : result && (
-              <WindowResultSummary result={result} onUseCheckpoint={(checkpoint) => {
-                focusNext.current = "until";
-                setStartCheckpoint(checkpoint);
-              }} start={start} requestedStart={resultStart} />
-            )}
-          </ContentStack>
-        )}
+        {outcome}
       </ContentStack>
     </form>
   );
-
 }
 
 function WindowResultSummary({ result, start, requestedStart, onUseCheckpoint }: {
