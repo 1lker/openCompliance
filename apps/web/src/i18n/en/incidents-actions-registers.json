@@ -2274,6 +2274,7 @@
   "tooManyAssetsToDownload": "Too many assets for one file. Filter the list and download again.",
   "assetsNotDownloaded": "The assets could not be downloaded. Try again.",
   "chooseAScopeEntry": "Choose a scope entry.",
+  "scopeEntryPlaceholder": "Choose a scope entry",
   "assetsOrScopeUnavailable": "The scope entry or one of the assets is no longer available. Reload and try again.",
   "couldNotSetScope": "The scope could not be set. Try again.",
   "chooseTheirOwner_one": "Choose a new owner for {{number}} selected asset. It is skipped if this member already owns it or it is retired.",
