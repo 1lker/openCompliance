@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use super::harness::{
-    FIXTURE_PULL_REQUEST, FIXTURE_REPOSITORY_ID, backend, github_connection, github_source, router, scratch_pool,
-    signed_in_operator, waiting_for,
+    FIXTURE_PULL_REQUEST, FIXTURE_REPOSITORY_ID, backend, github_connection, github_source, router,
+    scratch_pool, signed_in_operator, waiting_for,
 };
 use super::*;
 use crate::jumpcloud_connector::{

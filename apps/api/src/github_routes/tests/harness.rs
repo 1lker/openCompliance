@@ -191,10 +191,12 @@ pub(super) async fn github_source() -> (Url, tokio::task::JoinHandle<()>) {
         )
         .route(
             "/repos/example/app/collaborators/{login}/permission",
-            get(|axum::extract::Path(login): axum::extract::Path<String>| async move {
-                let id = if login == "author" { 1 } else { 2 };
-                Json(json!({"permission": "write", "user": {"id": id, "login": login}}))
-            }),
+            get(
+                |axum::extract::Path(login): axum::extract::Path<String>| async move {
+                    let id = if login == "author" { 1 } else { 2 };
+                    Json(json!({"permission": "write", "user": {"id": id, "login": login}}))
+                },
+            ),
         );
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let api = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
