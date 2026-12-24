@@ -31,10 +31,17 @@ import { type Fields, type Harm, type Kind, type Version, useOptions, useSaveAss
 export const mechanisms = ["adequacy", "scc", "bcr", "derogation"];
 const ratings = ["low", "medium", "high"];
 const workflows = ["draft", "in_review", "approved", "needs_update"];
-const blankHarm = (): Harm => ({
+/** A harm as it is filled in: its ratings start empty, so that no rating is saved that nobody chose. */
+type DraftHarm = Omit<Harm, "likelihood" | "severity"> & {
+  likelihood: Harm["likelihood"] | null;
+  severity: Harm["severity"] | null;
+};
+type DraftFields = Omit<Fields, "harms"> & { harms?: DraftHarm[] };
+const isRated = (harm: DraftHarm): harm is Harm => harm.likelihood !== null && harm.severity !== null;
+const blankHarm = (): DraftHarm => ({
   harm: "",
-  likelihood: "medium",
-  severity: "medium",
+  likelihood: null,
+  severity: null,
   measures: "",
   riskIds: [],
   controlIds: [],
@@ -55,7 +62,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
   const save = useSaveAssessment(access, kind);
   const toast = useActionToast();
   const transfer = kind === "transfer";
-  const [draft, setDraft] = useState<Fields>(() => ({
+  const [draft, setDraft] = useState<DraftFields>(() => ({
     description: "",
     ownerId: access.memberId,
     ...previous?.fields,
@@ -84,12 +91,12 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
   const choices = (values: string[]) => values.map((value) => ({ value, label: t(`assessment.${value}`) }));
   const names = (values: { id: string; name: string }[]) =>
     values.map(({ id, name }) => ({ value: id, label: name }));
-  const patch = (change: Partial<Fields>) => {
+  const patch = (change: Partial<DraftFields>) => {
     setDraft({ ...draft, ...change });
     setDirty(true);
     setError("");
   };
-  const update = (index: number, change: Partial<Harm>) =>
+  const update = (index: number, change: Partial<DraftHarm>) =>
     patch({ harms: harms.map((item, i) => (index === i ? { ...item, ...change } : item)) });
   const picker = { access, onAuthFailure: onAccessChange };
   /** The first field, in the order the form shows them, that this version still needs. */
@@ -112,6 +119,8 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
       if (purpose) return fillIn(purpose);
       for (const [index, item] of harms.entries()) {
         if (!item.harm.trim()) return fillIn(`harm${index}`, "harm");
+        if (!item.likelihood) return fillIn(`likelihood${index}`, "likelihood");
+        if (!item.severity) return fillIn(`severity${index}`, "severity");
         if (!item.measures.trim()) return fillIn(`response${index}`, "response");
       }
       if (isComplete && !harms.length) return ["harms", t("assessment.riskRequired")];
@@ -143,6 +152,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
     if (save.isPending || !data || existingDpia || missing) return;
     const fields = {
       ...draft,
+      harms: draft.harms?.filter(isRated),
       approverId: signed ? access.memberId : draft.approverId || null,
       approvalDate: signed ? draft.approvalDate || null : null,
       reviewDate: draft.reviewDate || null,
@@ -335,7 +345,8 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
                       key={key}
                       label={t(`assessment.${key}`)}
                       options={choices(ratings)}
-                      value={h[key]}
+                      value={h[key] ?? ""}
+                      status={missingStatus(`${key}${index}`)}
                       onChange={(value) => update(index, { [key]: value })}
                     />
                   ))}
