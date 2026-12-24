@@ -19,9 +19,13 @@ if ! command -v sha256sum >/dev/null; then
   hash=(shasum -a 256)
 fi
 
+# A download server that refuses requests for a while (429) gets up to ten minutes for each file: a
+# release that goes out without the clients cannot be given them later.
+download=(curl --fail --silent --show-error --retry 12 --retry-delay 45 --retry-max-time 600 --retry-all-errors)
+
 generator=7.28.0
 sha256=5790e99b92fb0d3c423aebe524222fbb7b835e7088bafcc4f241f93f73845b00
-curl --fail --silent --show-error --retry 3 -o generator.jar \
+"${download[@]}" -o generator.jar \
   "https://repo.maven.apache.org/maven2/org/openapitools/openapi-generator-cli/$generator/openapi-generator-cli-$generator.jar"
 echo "$sha256  generator.jar" | "${hash[@]}" -c -
 
@@ -49,7 +53,7 @@ setup = Path("python/setup.py")
 setup.write_text(setup.read_text().replace('author_email="team@openapitools.org",', ''))
 PY
 
-curl --fail --silent --show-error --retry 3 -o typescript.tgz \
+"${download[@]}" -o typescript.tgz \
   https://registry.npmjs.org/typescript/-/typescript-5.9.3.tgz
 echo '10e108c9cf7d5f2879053dff18515fb405abf2ccef63eaaf017d9c571687a1d3  typescript.tgz' | "${hash[@]}" -c -
 tar xzf typescript.tgz
