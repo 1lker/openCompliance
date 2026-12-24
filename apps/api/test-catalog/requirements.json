@@ -7704,6 +7704,327 @@
       ]
     },
     {
+      "rule": "hetzner.server-admin-ports",
+      "source": {
+        "file": "docs/connectors/hetzner-setup.md#hetzner-setup",
+        "test": "hetzner-server-admin-ports"
+      },
+      "review": "Reads every server with a public address and the inbound rules of the firewalls applied to it, and fails a server that lets every address reach SSH (22) or RDP (3389), or that has no firewall.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.7.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-13",
+            "RTS-1774-ART-35"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "hetzner.server-firewall",
+      "source": {
+        "file": "docs/connectors/hetzner-setup.md#hetzner-setup",
+        "test": "hetzner-server-firewall"
+      },
+      "review": "Reads every server with a public address and whether a Hetzner Cloud Firewall is applied to its public interface.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.5",
+            "5.3.2.4"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.7.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-13",
+            "RTS-1774-ART-35"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "hetzner.server-backups",
+      "source": {
+        "file": "docs/connectors/hetzner-setup.md#hetzner-setup",
+        "test": "hetzner-server-backups"
+      },
+      "review": "Reads whether automatic daily backups are on for every server outside the labels the operator leaves out. Attached Volumes are not part of a Hetzner server backup, and the test says so. Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2. For the HIPAA Security Rule, backups that are switched on evidence the data backup plan (164.308(a)(7)(ii)(A)).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.13"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "5.3.2.14"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1511"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-4.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "DORA-ART-12(1)-(3)"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(7)(ii)(A)"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "hetzner.load-balancer-https",
+      "source": {
+        "file": "docs/connectors/hetzner-setup.md#hetzner-setup",
+        "test": "hetzner-load-balancer-https"
+      },
+      "review": "Reads the services of every public Load Balancer and fails one that serves unencrypted HTTP. For the HIPAA Security Rule, encrypted connections evidence transmission security, its integrity controls and its encryption (164.312(e)(1), (e)(2)(i) and (e)(2)(ii)).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.9.1",
+            "4.3.1.3",
+            "5.3.1.11"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-9.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-6",
+            "RTS-1774-ART-14",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.312(e)(1)",
+            "164.312(e)(2)(i)",
+            "164.312(e)(2)(ii)"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "hetzner.certificates-valid",
+      "source": {
+        "file": "docs/connectors/hetzner-setup.md#hetzner-setup",
+        "test": "hetzner-certificates-valid"
+      },
+      "review": "Reads the expiry date of every certificate in use and, for certificates Hetzner manages, whether issuance and renewal worked.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.9.2",
+            "3.2.9.4"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-9.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-6",
+            "RTS-1774-ART-14",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "cloudflare-account-2fa-enforced",
       "source": {
         "file": "tests-cloudflare.json",

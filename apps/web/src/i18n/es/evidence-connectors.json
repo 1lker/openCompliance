@@ -893,8 +893,12 @@
     "anthropicResources": "Miembros, invitaciones, espacios de trabajo y claves de API",
     "openClerk": "Abrir Clerk",
     "openDoppler": "Abrir Doppler",
+    "openHetzner": "Abrir Hetzner",
     "clerkResources": "Administradores de la organización y MFA",
     "dopplerResources": "Workplace",
+    "hetznerResources": "Servidores, firewalls y balanceadores de carga",
+    "addProject": "Añadir otro proyecto",
+    "removeProject": "Quitar el proyecto {{name}}",
     "openKubernetes": "Abrir Kubernetes",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Acceso al clúster, namespaces y pods",
@@ -925,6 +929,7 @@
     "openOpenai": "Abrir OpenAI",
     "clerk": "Clerk",
     "doppler": "Doppler",
+    "hetzner": "Hetzner",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -2010,6 +2015,42 @@
       "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
         "label": "Token de cuenta de servicio",
         "hint": "Empieza por dp.sa. Solo para la prueba de tokens; su rol solo necesita View Service Accounts y View Service Account API Tokens."
+      },
+      "HETZNER_PROJECT": {
+        "label": "Nombre del proyecto",
+        "hint": "El nombre que ve en Hetzner Console. Hetzner no lo envía, así que los resultados usan el nombre que escriba aquí."
+      },
+      "HETZNER_TOKEN_FILE": {
+        "label": "Token de API",
+        "hint": "Creado en este proyecto en Security, API tokens, con el permiso Read."
+      },
+      "HETZNER_PROJECT_2": {
+        "label": "Nombre del proyecto 2"
+      },
+      "HETZNER_TOKEN_2_FILE": {
+        "label": "Token de API del proyecto 2",
+        "hint": "Creado en ese proyecto, con el permiso Read."
+      },
+      "HETZNER_PROJECT_3": {
+        "label": "Nombre del proyecto 3"
+      },
+      "HETZNER_TOKEN_3_FILE": {
+        "label": "Token de API del proyecto 3",
+        "hint": "Creado en ese proyecto, con el permiso Read."
+      },
+      "HETZNER_PROJECT_4": {
+        "label": "Nombre del proyecto 4"
+      },
+      "HETZNER_TOKEN_4_FILE": {
+        "label": "Token de API del proyecto 4",
+        "hint": "Creado en ese proyecto, con el permiso Read."
+      },
+      "HETZNER_PROJECT_5": {
+        "label": "Nombre del proyecto 5"
+      },
+      "HETZNER_TOKEN_5_FILE": {
+        "label": "Token de API del proyecto 5",
+        "hint": "Creado en ese proyecto, con el permiso Read."
       },
       "KUBERNETES_URL": {
         "label": "Servidor de API",

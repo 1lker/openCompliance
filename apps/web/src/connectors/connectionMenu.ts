@@ -20,7 +20,7 @@ const verifiedProviders = new Set<ConnectorProvider>([
   "okta", "jamf_pro", "crowdstrike_falcon", "sophos_central", "snowflake", "jira", "linear", "bamboohr",
   "azure", "entra", "google_cloud", "intune", "microsoft_defender_endpoint", "clerk", "doppler",
   "aws", "oci", "kubernetes", "snyk", "posthog",
-  "digitalocean", "jumpcloud", "render", "mongodb_atlas", "azure_devops", "bitbucket", "gitlab",
+  "digitalocean", "hetzner", "jumpcloud", "render", "mongodb_atlas", "azure_devops", "bitbucket", "gitlab",
   "cloudflare", "vercel", "supabase", "netlify", "auth0", "sentry", "zendesk", "confluence",
 ]);
 
@@ -28,9 +28,10 @@ const verifiedProviders = new Set<ConnectorProvider>([
  * Providers whose account fields (a Confluence site, an organization ID) the server lets a connected connector change
  * while keeping the saved secret: the secret can only reach the provider's own host. Mirrors `RETARGETABLE` in
  * `apps/api/crates/views/src/connector_settings_routes/live_credentials.rs`.
+ * Hetzner's saved projects are edited through a path of their own there (`hetzner::edits_projects`).
  */
 export const retargetableProviders: ReadonlySet<ConnectorProvider> = new Set<ConnectorProvider>([
-  "anthropic", "clerk", "confluence", "openai", "zendesk",
+  "anthropic", "clerk", "confluence", "hetzner", "openai", "zendesk",
 ]);
 
 const identityProviders = new Set<ConnectorProvider>([

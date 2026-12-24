@@ -290,6 +290,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   already have.
 - An AI assistant now sees the release of the server it is connected to. The `oc` command says when a command or option
   is not valid, before it lists the commands.
+- Hetzner Cloud is a new connector. With a read-only token for each of up to five projects it checks that SSH and RDP
+  are closed to the internet, public servers have a firewall, servers have backups, public load balancers use HTTPS
+  and certificates are valid. Hetzner does not show who can sign in or their two-factor authentication
+  ([Hetzner setup](docs/connectors/hetzner-setup.md)). Migration `0770_hetzner_connector`.
 
 ## 0.3.0 (2026-12-24)
 

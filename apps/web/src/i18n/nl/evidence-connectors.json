@@ -878,8 +878,12 @@
     "anthropicResources": "Leden, uitnodigingen, workspaces en API-sleutels",
     "openClerk": "Clerk openen",
     "openDoppler": "Doppler openen",
+    "openHetzner": "Hetzner openen",
     "clerkResources": "Organisatiebeheerders en MFA",
     "dopplerResources": "Workplace",
+    "hetznerResources": "Servers, firewalls en loadbalancers",
+    "addProject": "Nog een project toevoegen",
+    "removeProject": "Project {{name}} verwijderen",
     "openKubernetes": "Kubernetes openen",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Clustertoegang, namespaces en pods",
@@ -910,6 +914,7 @@
     "openOpenai": "OpenAI openen",
     "clerk": "Clerk",
     "doppler": "Doppler",
+    "hetzner": "Hetzner",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1976,6 +1981,42 @@
       "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
         "label": "Serviceaccounttoken",
         "hint": "Begint met dp.sa. Alleen voor de tokentest; de rol heeft alleen View Service Accounts en View Service Account API Tokens nodig."
+      },
+      "HETZNER_PROJECT": {
+        "label": "Projectnaam",
+        "hint": "De naam die je in Hetzner Console ziet. Hetzner stuurt die niet mee, dus de resultaten gebruiken de naam die je hier invoert."
+      },
+      "HETZNER_TOKEN_FILE": {
+        "label": "API-token",
+        "hint": "In dit project gemaakt onder Security, API tokens, met het recht Read."
+      },
+      "HETZNER_PROJECT_2": {
+        "label": "Naam van project 2"
+      },
+      "HETZNER_TOKEN_2_FILE": {
+        "label": "API-token van project 2",
+        "hint": "In dat project gemaakt, met het recht Read."
+      },
+      "HETZNER_PROJECT_3": {
+        "label": "Naam van project 3"
+      },
+      "HETZNER_TOKEN_3_FILE": {
+        "label": "API-token van project 3",
+        "hint": "In dat project gemaakt, met het recht Read."
+      },
+      "HETZNER_PROJECT_4": {
+        "label": "Naam van project 4"
+      },
+      "HETZNER_TOKEN_4_FILE": {
+        "label": "API-token van project 4",
+        "hint": "In dat project gemaakt, met het recht Read."
+      },
+      "HETZNER_PROJECT_5": {
+        "label": "Naam van project 5"
+      },
+      "HETZNER_TOKEN_5_FILE": {
+        "label": "API-token van project 5",
+        "hint": "In dat project gemaakt, met het recht Read."
       },
       "KUBERNETES_URL": {
         "label": "API-server",

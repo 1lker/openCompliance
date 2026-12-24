@@ -588,7 +588,10 @@ pub async fn save(
         &platforms,
     )
     .await?;
-    if payload.replace && (!sets_a_value || (replacement.is_none() && live.is_none())) {
+    // Taking one Hetzner project out of a connection sets nothing, and is still an edit of it.
+    let edits = sets_a_value
+        || (connection.provider == Provider::Hetzner && crate::hetzner::edits_projects(&changes));
+    if payload.replace && (!edits || (replacement.is_none() && live.is_none())) {
         return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
     }
 
@@ -734,7 +737,7 @@ pub async fn save(
     let replaced = live.is_some();
     // The connector reads as soon as it is connected and the server has loaded it again with these
     // settings, where it loads them.
-    if sets_a_value && (initial || replaced) {
+    if (sets_a_value && initial) || (edits && replaced) {
         schedule::read_after_save(
             &mut tx,
             connection.provider,

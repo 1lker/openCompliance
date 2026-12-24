@@ -1742,6 +1742,7 @@
   "openaiOrganization": "OpenAI-Organisation",
   "clerkInstance": "Clerk-Instanz",
   "dopplerWorkplace": "Doppler-Workplace",
+  "hetznerSource": "Hetzner Cloud",
   "kubernetesCluster": "Kubernetes-Cluster",
   "sentryOrganization": "Sentry-Organisation",
   "notionWorkspace": "Notion-Workspace",

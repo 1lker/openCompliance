@@ -952,6 +952,32 @@
       "viewer": "Lecteur",
       "no_access": "Aucun accès"
     },
+    "hetznerAdminPortsRule": "SSH et RDP des serveurs Hetzner fermés à Internet",
+    "hetznerFirewallRule": "Serveurs Hetzner protégés par un pare-feu",
+    "hetznerBackupsRule": "Sauvegardes des serveurs Hetzner",
+    "hetznerHttpsRule": "HTTPS sur les répartiteurs de charge Hetzner",
+    "hetznerCertificatesRule": "Certificats Hetzner valides",
+    "hetznerProjects": "Projets",
+    "hetznerProject": "Projet",
+    "hetznerServers": "Serveurs",
+    "hetznerFirewalls": "Pare-feu",
+    "hetznerLoadBalancers": "Répartiteurs de charge",
+    "hetznerCertificatesHeader": "Certificats",
+    "hetznerSetup": "Un jeton avec l’autorisation Read lit un seul projet et ne peut rien modifier. Il n’indique pas qui peut se connecter ni si l’authentification à deux facteurs est utilisée.",
+    "hetznerRefused": "Vérifiez que chaque jeton existe toujours dans son projet, puis relancez les tests.",
+    "hetznerRequired": "Connectez un projet Hetzner Cloud pour vérifier ses serveurs, pare-feu, répartiteurs de charge et certificats.",
+    "hetznerSummary": "{{number}} sur {{total}} réussis",
+    "hetznerBackupLabels": "Étiquettes des serveurs sans sauvegarde",
+    "hetznerMinDays": "Nombre minimal de jours avant l’expiration d’un certificat",
+    "hetznerRead": {
+      "complete": "Lu en entier",
+      "pending": "Pas encore lu",
+      "secret_unreadable": "Jeton illisible sur le serveur",
+      "authentication": "Jeton refusé",
+      "permission_denied": "Autorisation manquante",
+      "duplicate_project": "Même projet qu’un autre jeton",
+      "incomplete": "Lecture incomplète"
+    },
     "kubernetesCluster": "Cluster",
     "kubernetesBindings": "Liaisons cluster-admin",
     "kubernetesPolicies": "NetworkPolicies dans chaque namespace",
@@ -1431,6 +1457,10 @@
     "dopplerServiceAccounts": {
       "label": "Jeton de compte de service (facultatif)",
       "purpose": "Liste les comptes de service ainsi que l’expiration et la dernière utilisation de leurs jetons d’API. Ne donnez au compte aucun accès aux projets, afin qu’il ne puisse lire aucun secret."
+    },
+    "hetzner": {
+      "label": "Autorisation Read sur le projet",
+      "purpose": "Lit les serveurs, pare-feu, répartiteurs de charge et certificats du projet dans lequel le jeton a été créé. Un jeton Read ne peut rien modifier."
     },
     "fleet": {
       "label": "Observer",

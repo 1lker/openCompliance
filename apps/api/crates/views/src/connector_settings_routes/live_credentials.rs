@@ -3,6 +3,7 @@
 //! These connectors keep no connection of their own: they run on the installation's settings or,
 //! in `multi` mode, on those the workspace saved for itself.
 
+use crate::hetzner::EditRefusal;
 use crate::{
     AppError, ErrorCode, connector_contract::Provider, connector_inventory as inventory, errors,
     test_catalog_routes::PlatformConfigs,
@@ -133,6 +134,7 @@ pub(super) async fn verify(
         Provider::MicrosoftDefenderEndpoint => configs.microsoft_defender_endpoint.is_some(),
         Provider::Clerk => configs.clerk.is_some(),
         Provider::Doppler => configs.doppler.is_some(),
+        Provider::Hetzner => configs.hetzner.is_some(),
         Provider::Posthog => configs.posthog.is_some(),
         Provider::Aws => configs.aws.is_some(),
         Provider::Oci => configs.oci.is_some(),
@@ -198,6 +200,22 @@ pub(super) async fn verify(
             settings,
         }
     };
+    // A Hetzner connection has one token per project, so one save may rename, add, remove and
+    // re-key projects. The tokens only ever reach Hetzner's own host.
+    if provider == Provider::Hetzner && crate::hetzner::edits_projects(changes) {
+        let config = crate::hetzner::routes::configured_for(&configs.hetzner, workspace)
+            .ok_or_else(changed)?;
+        let saved = saved_settings::current(pool, scope, connection)
+            .await
+            .map_err(errors::database_unavailable)?;
+        return match Box::pin(config.accepts_edit(&saved, changes)).await {
+            Ok(()) => Ok(Some(fence)),
+            Err(EditRefusal::Incomplete) => Err(errors::invalid()),
+            Err(EditRefusal::TokenRefused) => {
+                Err(errors::conflict(ErrorCode::SecretReferenceUnverified))
+            }
+        };
+    }
     // Removing all app-managed fields is distinct from rotating a credential. Keep
     // the same fence for removal so a concurrent save cannot be silently erased.
     if removing {

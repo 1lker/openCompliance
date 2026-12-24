@@ -10,6 +10,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
+import { formatNumber } from "../i18n";
 import { apiErrorCode } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
@@ -30,6 +31,10 @@ import {
   type ConnectorSettings,
 } from "./connectorSettings";
 import { retargetableProviders } from "./connectionMenu";
+import {
+  freeProject, isRemovableProject, NO_PROJECT_EDITS, projectFields, projectOf, removedProjectChanges, withoutProject,
+  withProject, type ProjectEdits,
+} from "./hetznerProjects";
 import { NoEncryptionSecretBanner } from "./NoEncryptionSecretBanner";
 import { providerDisplay } from "./providerDisplay";
 import { connectorRedirectPath, serverSetupQueryOptions } from "./serverSetup";
@@ -203,6 +208,8 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   // Saved secrets the administrator chose to remove with this save.
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const [zendeskMethod, setZendeskMethod] = useState("oauth");
+  // The projects of a Hetzner connection the administrator added or took out with this save.
+  const [projects, setProjects] = useState<ProjectEdits>(NO_PROJECT_EDITS);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
 
@@ -230,6 +237,7 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
     onSuccess: ({ next, reloaded }) => {
       // The removals were saved: a field the server then refuses must be free to fill in again.
       setRemoved(new Set());
+      setProjects(NO_PROJECT_EDITS);
       readAgainAfterReload(next);
       // Only a read after the server loaded its connectors again says whether it took these settings.
       if (reloaded && next.refusal) {
@@ -281,6 +289,7 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
     setZendeskMethod("oauth");
     setDraft(draftOf(fields ?? []));
     setRemoved(new Set());
+    setProjects(NO_PROJECT_EDITS);
     setSubmitted(false);
     setError("");
     openNow.current = true;
@@ -307,7 +316,11 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   const replacePair = replacing && (provider === "datadog" || provider === "tenable_vm" || provider === "qualys_vmdr");
   // A connector whose secret only reaches its provider's own host edits its account fields too.
   const retargeting = replacing && retargetableProviders.has(provider);
-  const current = replacing ? {
+  const hasProjects = provider === "hetzner";
+  const current = hasProjects ? {
+    ...settings.data,
+    fields: projectFields(settings.data.fields, projects, replacing),
+  } : replacing ? {
     ...settings.data,
     fields: settings.data.fields.filter((field) => field.source === "app"
       && field.key !== "OPEN_COMPLIANCE_KUBERNETES_CA_FILE"
@@ -322,13 +335,30 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   } : settings.data;
 
   // The form leaves the account fields out when it only replaces a key, so it says how to change the account.
-  const keepsAccount = replacing && settings.data.fields.some((field) => field.source === "app" && !field.secret
+  const keepsAccount = replacing && !hasProjects && settings.data.fields.some((field) => field.source === "app" && !field.secret
     && !current.fields.some((shown) => shown.key === field.key));
+
+  const savedFields = settings.data.fields;
+  function changesOfForm(): ConnectorSettingChange[] {
+    const changes = changesOf(current.fields, draft, removed);
+    return hasProjects ? [...changes, ...removedProjectChanges(savedFields, projects)] : changes;
+  }
+
+  const nextProject = hasProjects ? freeProject(savedFields, projects) : undefined;
+
+  /** Shows or takes out one project; its fields start empty when it comes back. */
+  function editProject(project: number, next: ProjectEdits) {
+    const keys = savedFields.filter((field) => projectOf(field) === project).map((field) => [field.key, ""]);
+    setDraft((before) => ({ ...before, ...Object.fromEntries(keys) }));
+    setProjects(next);
+    setSubmitted(false);
+    setError("");
+  }
 
   function submit() {
     setSubmitted(true);
     if (save.isPending || missingOf(current.fields, draft, removed).length > 0) return;
-    const changes = changesOf(current.fields, draft, removed);
+    const changes = changesOfForm();
     if (changes.length === 0) {
       setIsOpen(false);
       return;
@@ -357,7 +387,7 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
     );
   }
 
-  const isDirty = isOpen && changesOf(current.fields, draft, removed).length > 0;
+  const isDirty = isOpen && changesOfForm().length > 0;
   const missing = new Set(submitted ? missingOf(current.fields, draft, removed).map((field) => field.key) : []);
 
   const problems = (
@@ -451,7 +481,18 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
               : undefined,
           };
           // A connector that takes one of two credentials refuses both: the saved one must be removable here.
-          const removal = !replacing && isRemovable(field) && (
+          const project = hasProjects ? projectOf(field) : undefined;
+          const projectName = project === undefined ? "" : (draft[`OPEN_COMPLIANCE_HETZNER_PROJECT_${project}`] ?? "").trim() || formatNumber(project);
+          const removal = project !== undefined ? field.secret && isRemovableProject(savedFields, project) && (
+            <Actions>
+              <Button
+                label={t("connectors.removeProject", { name: projectName })}
+                variant="secondary"
+                isDisabled={save.isPending}
+                onClick={() => editProject(project, withoutProject(savedFields, projects, project))}
+              />
+            </Actions>
+          ) : !replacing && isRemovable(field) && (
             <Actions>
               <Button
                 label={isRemoved ? t("connectors.keepTheSavedValue") : t("connectors.removeTheSavedValue")}
@@ -483,6 +524,16 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
             </TightStack>
           );
         })}
+        {nextProject !== undefined && (
+          <Actions>
+            <Button
+              label={t("connectors.addProject")}
+              variant="secondary"
+              isDisabled={save.isPending}
+              onClick={() => editProject(nextProject, withProject(projects, nextProject))}
+            />
+          </Actions>
+        )}
         </FormSection>
       </FormDrawer>
   );
