@@ -18,7 +18,7 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import { endMembershipLabel, memberState, newLinkLabel, signInSummary, unusedLinkLabel } from "./signInLinkText";
 import { isManageable, memberRoleLabel, memberStandings, type MemberRow, type MemberStanding, type MemberStandingTotals, type SignInMethod } from "./transport";
 
-export type MemberAction = "role" | "presets" | "code" | "deactivate";
+export type MemberAction = "role" | "email" | "presets" | "code" | "deactivate";
 
 /** The loaded members by standing, in the list's order: those who need an action, the active, the deactivated. A standing nobody has is left out. */
 export function memberGroups(members: readonly MemberRow[]) {
@@ -251,6 +251,7 @@ export default function MemberTable({
           items={[
             { label: t("members.changeRole"), onClick: () => onAction(member, "role") },
             ...(member.role === "operator" ? [{ label: t("members.changePermissions"), onClick: () => onAction(member, "presets") }] : []),
+            { label: t(member.contactEmail ? "members.editEmail.action" : "members.editEmail.add"), onClick: () => onAction(member, "email") },
             ...(method === "accessCode" || !member.identityLinked
               ? [{ label: newLinkLabel(member), onClick: () => onAction(member, "code") }]
               : []),

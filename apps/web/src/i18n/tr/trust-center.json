@@ -15,7 +15,10 @@
     "subject": "{{title}} için talep ettiğiniz belgeler",
     "body": "Merhaba {{name}},\n\nTalep ettiğiniz belgelere şu bağlantıdan ulaşabilirsiniz:\n{{link}}\n",
     "title": "{{name}} için erişim bağlantısı",
-    "once": "Bu bağlantı yalnızca bir kez gösterilir",
+    "sent": "Bağlantı e-postayla gönderildi",
+    "failedEmail": "E-posta gönderilemedi. Bağlantıyı şimdi kopyalayın.",
+    "noEmail": "Bu sunucu henüz e-posta gönderemiyor. Bağlantıyı şimdi kopyalayın.",
+    "pausedEmail": "Geri yüklenen bu kopya henüz e-posta göndermiyor. Bağlantıyı şimdi kopyalayın.",
     "replace": "Bağlantıyı tekrar görüntüleyemezsiniz. Yeni bir bağlantı oluşturursanız eskisi geçersiz olur.",
     "label": "Erişim bağlantısı",
     "copy": "Bağlantıyı kopyala",
@@ -23,7 +26,8 @@
     "failed": "Bağlantı kopyalanamadı. Bağlantıyı seçip elle kopyalayın.",
     "write": "E-postayı hazırla",
     "confirm": "Bağlantıyı kopyaladım veya gönderdim",
-    "instructions": "Bağlantı <date/> tarihine kadar geçerlidir. Bağlantıyı {{name}} adlı kişiye özel bir kanaldan gönderin."
+    "instructions": "Bağlantı <date/> tarihine kadar geçerlidir. Bağlantıyı {{name}} adlı kişiye özel bir kanaldan gönderin.",
+    "works": "Bağlantı <date/> tarihine kadar geçerlidir."
   },
   "done": "Tamam",
   "requests": {
@@ -58,6 +62,7 @@
     "decline": "Reddet",
     "actions": "{{name}} için işlemler",
     "newLink": "Yeni bağlantı",
+    "newLinkEmail": "Yeni bağlantıyı e-postala",
     "revoke": "Erişimi iptal et",
     "erase": "İletişim bilgilerini sil",
     "erased": "İletişim bilgileri silindi"
@@ -67,6 +72,7 @@
     "approve": "{{name}} için erişim onaylansın mı?",
     "contact": "{{organisation}}, {{email}}",
     "create": "Onayla ve bağlantı oluştur",
+    "createEmail": "Onayla ve bağlantıyı e-postala",
     "days": "Bağlantının geçerli olacağı gün sayısı",
     "invalidExempt": "legal@example.com veya example.com gibi e-posta adresleri ya da alan adları girin. Şu girdileri kontrol edin: {{invalid}}.",
     "invalidDomains": "example.com gibi tam alan adları girin. Şu girdileri kontrol edin: {{invalid}}.",

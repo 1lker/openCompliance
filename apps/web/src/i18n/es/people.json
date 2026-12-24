@@ -1367,5 +1367,29 @@
     "removalsOpen_one": "{{value}} cuenta aún por eliminar",
     "removalsOpen_many": "{{value}} cuentas aún por eliminar",
     "removalsOpen_other": "{{value}} cuentas aún por eliminar"
+  },
+  "handList": {
+    "title": "Lista de personas mantenida a mano",
+    "worksHere": "Trabajan aquí: {{value}}",
+    "left": "Se han ido: {{value}}",
+    "hint": "Sin un sistema de RR. HH. ni un directorio, las pruebas sobre personas pueden usar esta lista cuando alguien confirme que está completa.",
+    "confirm": "Confirmar esta lista",
+    "confirmAgain": "Confirmar de nuevo",
+    "withdraw": "Retirar",
+    "consequence": "Confirma que la lista incluye a todas las personas que trabajan aquí y a todas las que se fueron. Las pruebas sobre personas la usan desde su próxima ejecución, durante {{days}} días.",
+    "reason": "Por qué se puede confiar en la lista",
+    "placeholder": "Por ejemplo, somos cinco personas y actualizamos la lista el día en que alguien entra o se va.",
+    "reasonMissing": "Indique por qué se puede confiar en la lista.",
+    "confirmed": "Confirmada",
+    "earlier": "Confirmaciones anteriores",
+    "until": "Válida hasta el <date/>",
+    "ended": "Terminó el <date/>",
+    "withdrawnBy": "Retirada por {{name}} el <date/>",
+    "withdrawTitle": "¿Retirar la confirmación?",
+    "withdrawBody": "Las pruebas sobre personas no tendrán lista desde su próxima ejecución. La confirmación queda en el historial.",
+    "saved": "Lista de personas confirmada.",
+    "withdrawn": "Confirmación retirada.",
+    "couldNotSave": "No se pudo guardar. Inténtelo de nuevo.",
+    "inUse": "Mientras tanto se conectó una fuente de personas y las pruebas usan esa."
   }
 }

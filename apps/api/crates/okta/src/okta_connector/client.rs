@@ -6,7 +6,7 @@ use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::{DateTime, Utc};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
-use reqwest::{Client, StatusCode, header, redirect::Policy};
+use reqwest::{Client, StatusCode, header};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use tokio::time::Instant;
@@ -23,7 +23,7 @@ const ASSERTION_TYPE: &str = "urn:ietf:params:oauth:client-assertion-type:jwt-be
 const ASSERTION_LIFETIME_SECONDS: i64 = 3600;
 /// The response header that tells when Okta's rate limit window resets, in Unix seconds.
 const RATE_LIMIT_RESET: &str = "x-rate-limit-reset";
-use open_compliance_connectors::http_support::MAX_PAGES;
+use open_compliance_connectors::http_support::{MAX_PAGES, build_server_client};
 
 /// The service app's private key. Its value never prints.
 pub struct PrivateKey(String);
@@ -140,13 +140,11 @@ pub enum TokenFailure {
 impl Okta {
     /// The org at `origin`, which must be the org's base URL with no path.
     pub fn new(origin: Url) -> Result<Self, SourceError> {
-        let client = Client::builder()
-            .https_only(origin.scheme() == "https")
-            .redirect(Policy::none())
-            .timeout(open_compliance_core::http_defaults::REQUEST_TIMEOUT)
-            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
-            .build()
-            .map_err(|_| SourceError::Unavailable)?;
+        let client = build_server_client(
+            &origin,
+            open_compliance_core::http_defaults::REQUEST_TIMEOUT,
+        )
+        .map_err(|_| SourceError::Unavailable)?;
         Ok(Self {
             client,
             origin,
