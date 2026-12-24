@@ -149,7 +149,7 @@ When the pull request merges, your pipeline installs the chart of the same relea
 version=$(yq '.image.tag' deploy/open-compliance/values.yaml)
 curl -fsSLO "https://github.com/1lker/openCompliance/releases/download/v$version/open-compliance-$version.tgz"
 helm upgrade office "open-compliance-$version.tgz" -n compliance \
-  -f deploy/open-compliance/values.yaml --wait --timeout 15m
+  -f deploy/open-compliance/values.yaml --wait --timeout 35m
 ```
 
 Follow the steps in [Upgrade](helm.md#upgrade) for the backup before the upgrade. Leave Renovate's automerge off for this package, so a person reads the release notes first.
