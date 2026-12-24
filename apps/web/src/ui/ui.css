@@ -2163,6 +2163,12 @@ a:has(.oc-break-at-separators) {
     flex: none;
   }
 
+  /* Buttons that need two lines share the second one with the menu, instead of leaving it alone on a third. */
+  .oc-region-tools:has(> .oc-region-menu:not(:empty)) > .oc-region-actions,
+  .oc-region-tools:has(> .oc-region-menu:not(:empty)) > .oc-region-actions > .oc-actions:not(:empty) {
+    display: contents;
+  }
+
   /* A region with a description keeps its title line as tall as a button, with or without an action, so an action that
    * arrives after the data moves nothing, and the description keeps its gap to the title line above it. */
   .oc-region-title-row:has(> .oc-region-heading > .oc-region-description) > .oc-region-heading > .oc-region-title {
