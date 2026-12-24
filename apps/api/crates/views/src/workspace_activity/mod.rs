@@ -850,7 +850,8 @@ impl ActivityEvent {
         })
     }
 
-    /// Leaves out what only the People register shows about a person: names, emails, departments.
+    /// Leaves out what only the People register shows about a person (names, emails, departments), and the names only
+    /// Privacy and Governance show: a processing activity's name and a governance record's title.
     fn withhold_people(&mut self) {
         if let Some(change) = &mut self.person_change {
             change.display_name = None;
