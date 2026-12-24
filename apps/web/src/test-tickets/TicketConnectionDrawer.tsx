@@ -75,8 +75,8 @@ export function TicketConnectionDrawer({ access, settings, onSaved, onClose }: {
 
   const choices = found?.targets;
   const target = choices?.find((item) => item.id === targetId);
-  const required = (value: string, label: string) =>
-    (submitted && value.trim() === "" ? { type: "error" as const, message: t("taskSync.enter", { name: label }) } : undefined);
+  const required = (value: string) =>
+    (submitted && value.trim() === "" ? { type: "error" as const, message: t("taskSync.enter") } : undefined);
   const isDirty = token !== "" || provider !== (saved?.provider ?? "linear")
     || (jira && (site !== savedSite || email !== (saved?.accountEmail ?? ""))) || (choices !== undefined && targetId !== saved?.targetId);
   const title = saved ? t("tickets.editConnection") : t("tickets.connect");
@@ -165,9 +165,9 @@ export function TicketConnectionDrawer({ access, settings, onSaved, onClose }: {
         {jira && (
           <>
             <TextInput label={t("tickets.site")} labelTooltip={t("tickets.siteHint")} value={site} onChange={setSite}
-              autoComplete="off" isDisabled={targets.isPending} status={required(site, t("tickets.site"))} />
+              autoComplete="off" isDisabled={targets.isPending} status={required(site)} />
             <TextInput label={t("tickets.email")} labelTooltip={t("tickets.emailHint")} type="email" value={email} onChange={setEmail}
-              autoComplete="off" isDisabled={targets.isPending} status={required(email, t("tickets.email"))} />
+              autoComplete="off" isDisabled={targets.isPending} status={required(email)} />
           </>
         )}
         <TextInput
@@ -180,7 +180,7 @@ export function TicketConnectionDrawer({ access, settings, onSaved, onClose }: {
           onChange={setToken}
           isOptional={keeps}
           isDisabled={targets.isPending}
-          status={keeps ? undefined : required(token, t(`tickets.token.${provider}`))}
+          status={keeps ? undefined : required(token)}
         />
       </FormSection>
     </FormDrawer>

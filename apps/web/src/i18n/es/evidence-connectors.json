@@ -6193,7 +6193,7 @@
     },
     "savedLeaveEmptyToKeep": "Guardado. Déjelo vacío para conservarlo.",
     "secretTooShort": "Introduzca al menos 16 caracteres.",
-    "enter": "{{name}} es obligatorio.",
+    "enter": "Complete este campo.",
     "workflowStates": "Estados del flujo de trabajo",
     "workflowStatesHint": "Los ID de los estados del equipo para trabajo abierto y completado. Una incidencia en otro estado no se sincroniza.",
     "openState": "ID del estado abierto",

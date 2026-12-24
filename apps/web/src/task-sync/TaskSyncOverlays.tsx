@@ -47,14 +47,14 @@ export function ConnectionDrawer({ provider, name, settings, busy, error, onSave
   const entered = {
     token: token.trim(), secret: secret.trim(), openState: openState.trim(), doneState: doneState.trim(), team: team.trim(),
   };
-  const required = (value: string, label: string): FieldStatus =>
-    (submitted && value === "" ? { type: "error", message: t("taskSync.enter", { name: label }) } : undefined);
+  const required = (value: string): FieldStatus =>
+    (submitted && value === "" ? { type: "error", message: t("taskSync.enter") } : undefined);
   const secretStatus: FieldStatus = submitted && entered.secret !== "" && entered.secret.length < 16
     ? { type: "error", message: t("taskSync.secretTooShort") }
-    : keeps ? undefined : required(entered.secret, t("taskSync.signingSecret"));
+    : keeps ? undefined : required(entered.secret);
   const sameStates: FieldStatus = submitted && entered.doneState !== "" && entered.doneState === entered.openState
     ? { type: "error", message: t("taskSync.statesMustDiffer") }
-    : required(entered.doneState, t("taskSync.doneState"));
+    : required(entered.doneState);
   const kept = keeps ? t("taskSync.savedLeaveEmptyToKeep") : undefined;
 
   function submit() {
@@ -100,7 +100,7 @@ export function ConnectionDrawer({ provider, name, settings, busy, error, onSave
             onChange={setToken}
             isOptional={keeps}
             isDisabled={busy}
-            status={keeps ? undefined : required(entered.token, t(`taskSync.token.${provider}`))}
+            status={keeps ? undefined : required(entered.token)}
           />
         )}
         <TextInput
@@ -124,7 +124,7 @@ export function ConnectionDrawer({ provider, name, settings, busy, error, onSave
             value={openState}
             onChange={setOpenState}
             isDisabled={busy}
-            status={required(entered.openState, t("taskSync.openState"))}
+            status={required(entered.openState)}
           />
           <TextInput
             label={t("taskSync.doneState")}
@@ -145,7 +145,7 @@ export function ConnectionDrawer({ provider, name, settings, busy, error, onSave
             value={team}
             onChange={setTeam}
             isDisabled={busy}
-            status={required(entered.team, t("taskSync.teamId"))}
+            status={required(entered.team)}
           />
         </FormSection>
       )}
@@ -170,7 +170,7 @@ export function AddPersonDialog({ access, name, mapped, busy, error, onAdd, onCl
   const [submitted, setSubmitted] = useState(false);
   const userId = remote.trim();
   const remoteStatus: FieldStatus = !submitted ? undefined
-    : userId === "" ? { type: "error", message: t("taskSync.enter", { name: t("taskSync.userId", { name }) }) }
+    : userId === "" ? { type: "error", message: t("taskSync.enter") }
       : mapped.some((user) => user.remote === userId) ? { type: "error", message: t("taskSync.userAlreadyMapped") }
         : undefined;
 
@@ -236,7 +236,7 @@ export function LinkRecordDialog({ name, linkable, linked, busy, error, onLink, 
   const remoteId = remote.trim();
   const record = options.find((option) => recordValue(option) === chosen);
   const remoteStatus: FieldStatus = !submitted ? undefined
-    : remoteId === "" ? { type: "error", message: t("taskSync.enter", { name: t("taskSync.remoteId", { name }) }) }
+    : remoteId === "" ? { type: "error", message: t("taskSync.enter") }
       : !/^[A-Za-z0-9-]+$/.test(remoteId) ? { type: "error", message: t("taskSync.remoteIdShape") }
         : linked.some((link) => link.remote === remoteId) ? { type: "error", message: t("taskSync.remoteAlreadyLinked") }
           : undefined;

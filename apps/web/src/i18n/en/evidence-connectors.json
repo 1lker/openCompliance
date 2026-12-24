@@ -6072,7 +6072,7 @@
     },
     "savedLeaveEmptyToKeep": "Saved. Leave empty to keep it.",
     "secretTooShort": "Enter at least 16 characters.",
-    "enter": "{{name}} is required.",
+    "enter": "Complete this field.",
     "workflowStates": "Workflow states",
     "workflowStatesHint": "The IDs of the team's states for open and completed work. An issue in any other state is not synced.",
     "openState": "Open state ID",

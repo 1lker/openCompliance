@@ -6072,7 +6072,7 @@
     },
     "savedLeaveEmptyToKeep": "Opgeslagen. Laat leeg om het te behouden.",
     "secretTooShort": "Voer minstens 16 tekens in.",
-    "enter": "{{name}} is verplicht.",
+    "enter": "Vul dit veld in.",
     "workflowStates": "Workflowstatussen",
     "workflowStatesHint": "De ID's van de teamstatussen voor open en afgerond werk. Een issue in een andere status wordt niet gesynchroniseerd.",
     "openState": "ID van open status",

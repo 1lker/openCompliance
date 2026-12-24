@@ -6193,7 +6193,7 @@
     },
     "savedLeaveEmptyToKeep": "Enregistré. Laissez vide pour le conserver.",
     "secretTooShort": "Saisissez au moins 16 caractères.",
-    "enter": "{{name}} est obligatoire.",
+    "enter": "Remplissez ce champ.",
     "workflowStates": "États du workflow",
     "workflowStatesHint": "Les identifiants des états de l'équipe pour le travail ouvert et terminé. Un ticket dans un autre état n'est pas synchronisé.",
     "openState": "ID de l'état ouvert",
