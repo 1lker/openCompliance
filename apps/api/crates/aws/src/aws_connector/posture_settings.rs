@@ -127,10 +127,12 @@ pub(crate) struct AccessKeys {
     pub(crate) read_incomplete: bool,
 }
 
-/// Whole days since an access key was created or last replaced; negative for a date more than a day
-/// ahead of the run.
+/// Whole days since an access key was created or last replaced; negative for any date
+/// after the run.
 pub(crate) fn key_age_days(rotated: DateTime<Utc>, now: DateTime<Utc>) -> i64 {
-    (now - rotated).num_days()
+    (now - rotated)
+        .num_seconds()
+        .div_euclid(chrono::TimeDelta::days(1).num_seconds())
 }
 
 pub(crate) fn min_retention(settings: &Settings) -> Option<u32> {

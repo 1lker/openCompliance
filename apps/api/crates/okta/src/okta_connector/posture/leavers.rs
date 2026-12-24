@@ -69,7 +69,7 @@ fn account(user: &User) -> DirectoryAccount {
             .filter(|address| address.contains('@'))
             .map(str::to_owned)
             .collect(),
-        address_unstated: user.email().is_none(),
+        address_unstated: user.email().is_none() || user.login().is_none(),
         closed: accounts::can_sign_in(&user.status)
             .map(|_| matches!(user.status.as_str(), "SUSPENDED" | "DEPROVISIONED")),
         state: user.status.clone(),

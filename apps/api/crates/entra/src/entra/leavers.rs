@@ -130,9 +130,10 @@ fn account(user: &Value) -> Option<DirectoryAccount> {
             .filter(|address| address.contains('@'))
             .map(str::to_owned)
             .collect(),
-        address_unstated: !(stated("mail", Value::is_string)
-            && stated("proxyAddresses", list)
-            && stated("otherMails", list)),
+        address_unstated: principal.is_none()
+            || !(stated("mail", Value::is_string)
+                && stated("proxyAddresses", list)
+                && stated("otherMails", list)),
         closed: enabled.map(|enabled| !enabled),
         state: match enabled {
             Some(true) => "enabled",
