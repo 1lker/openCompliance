@@ -10,9 +10,8 @@ import { ListItem } from "@astryxdesign/core/List";
 import { useMemo, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
-import { connectionHeaderLinks, useCredentialChange } from "../connectors/connectionMenu";
+import { useCredentialChange } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
@@ -209,7 +208,7 @@ export default function DigitalOceanConnection({ access }: {
       disabled: busy,
       start: () => state.openConnect(disconnected ? "reconnect" : "connect"),
     },
-    items: [...connectionHeaderLinks, ...removal.items(true, true)],
+    items: [...credentials.items, ...removal.items(true, true)],
   } : {
     label: t("providers.digitalocean.digitaloceanConnectionActions"),
     primary: {
@@ -302,7 +301,7 @@ export default function DigitalOceanConnection({ access }: {
   const overlays = (
     <>
       {removal.dialog}
-      {credentials.isOpen && <ConnectorConnect provider="digitalocean" access={access} onReplacementClose={credentials.close} />}
+      {credentials.dialog}
       <OverlayPresence value={state.connectMode}>
         {(activeMode) => (
           <ConnectDialog

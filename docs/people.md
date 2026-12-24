@@ -6,6 +6,8 @@
 
 Open **People → Source** and choose **Choose a source**. People come from Google Workspace, Okta, Microsoft Entra ID or your connected HR systems, one source at a time. The connectors need no extra permission for it. An identity provider is read when you choose it, every 24 hours and with **Read now**.
 
+No source? Tests about people, such as "accounts of people who left are suspended", then have no list to compare with. When you keep the list by hand, choose **Confirm this list** on the same page and write why it is complete. The tests judge by the list as it stands while the confirmation holds, at most 90 days, and each check shows who confirmed it, when and why. A new confirmation or **Withdraw** ends the one before; all of them stay listed, and an auditor sees them on the checks shared with them.
+
 Suspended and deleted accounts wait under **To confirm** until someone answers whether the person left. Guests and shared addresses are left out, and you can correct that. [People from an identity provider](connectors/people-joins-setup.md#people-from-an-identity-provider) explains each answer.
 
 You can also use **Add person**, or **Import from CSV** in the page's menu on a computer or tablet. An import matches people by work email and only adds: see [Add records from a CSV file](migrations.md#add-records-from-a-csv-file).

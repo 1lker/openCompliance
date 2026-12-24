@@ -601,7 +601,7 @@
     "cluster": "Clúster de RDS",
     "unreadable": "Etiqueta de responsable no disponible",
     "untagged": "Sin etiqueta de responsable",
-    "partial": "Algunas listas de AWS están incompletas.",
+    "partial": "Algunas listas están incompletas: {{sources}}.",
     "retry": "Revise los permisos de lectura del conector y vuelva a ejecutarlo. Los recursos afectados siguen mostrando la última lista completa.",
     "empty": "Conecte una fuente para detectar activos o añada un sistema manualmente."
   },
@@ -812,7 +812,6 @@
     "issuerHelp": "El emisor del proveedor, exactamente como lo indica el proveedor. En Keycloak es https://su-host/realms/su-realm.",
     "clientId": "ID de cliente",
     "clientSecret": "Secreto de cliente",
-    "secretKept": "Déjelo vacío para conservar el secreto guardado.",
     "who": "Un miembro inicia sesión cuando el proveedor confirma la dirección de correo de la cuenta y esa es su dirección aquí. Nadie se convierte en miembro por iniciar sesión.",
     "nameNeeded": "Introduzca el nombre del botón para continuar.",
     "issuerNeeded": "Introduzca la dirección del emisor, que empieza por https://, para continuar.",

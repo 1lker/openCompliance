@@ -3,10 +3,11 @@ import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import AssignTaskDrawer, { type AssignableTask, type AssignCopy } from "../connector-remediation/AssignTaskDrawer";
-import { failureOf, type Assignment, type WriteFailure } from "../connector-remediation/useConnectorRemediation";
+import { changesOwnerOnly, failureOf, openTaskOf, type Assignment, type WriteFailure } from "../connector-remediation/useConnectorRemediation";
 import {
   assignFindingRemediation,
   loadFindingDueDates,
+  loadFindingRemediationTasks,
   type RemediationTaskRecord,
 } from "../remediation/remediationTransport";
 import { isAuthError, type ApiError } from "../shared/apiError";
@@ -37,6 +38,7 @@ export function AssignFindingRemediationDrawer({
   task,
   onClose,
   onAssigned,
+  onOutdated,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
@@ -49,7 +51,10 @@ export function AssignFindingRemediationDrawer({
   /** The open task whose owner changes, or null to open one. */
   task: AssignableTask | null;
   onClose: () => void;
-  onAssigned: (saved: RemediationTaskRecord) => void;
+  /** `ownerChanged` when the save only gave an open task another owner. */
+  onAssigned: (saved: RemediationTaskRecord, ownerChanged: boolean) => void;
+  /** Closed after a refused save, so the page that opened it shows an older task. */
+  onOutdated?: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("audit-review");
@@ -74,7 +79,7 @@ export function AssignFindingRemediationDrawer({
   const assign = useCallback(async (choice: Assignment): Promise<WriteFailure | null> => {
     const signal = mountedRef.current?.signal;
     if (!signal || signal.aborted) return "failed";
-    const key = JSON.stringify([findingId, choice.ownerMemberId, choice.severity, choice.dueOn, choice.dueReason]);
+    const key = JSON.stringify([findingId, choice.ownerMemberId, choice.expectedOwnerMemberId, choice.severity, choice.dueOn, choice.dueReason]);
     if (requestRef.current?.key !== key) requestRef.current = { key, id: createRequestId("req") };
     try {
       const saved = await assignFindingRemediation(
@@ -84,7 +89,7 @@ export function AssignFindingRemediationDrawer({
       );
       if (signal.aborted) return null;
       requestRef.current = null;
-      onAssigned(saved);
+      onAssigned(saved, changesOwnerOnly(choice));
       return null;
     } catch (failure) {
       if (signal.aborted) return null;
@@ -95,6 +100,16 @@ export function AssignFindingRemediationDrawer({
       return failureOf(failure);
     }
   }, [access, findingId, onAccessChange, onAssigned]);
+
+  const readOpenTask = useCallback(async () => {
+    try {
+      const tasks = await loadFindingRemediationTasks(findingId, withRequestTimeout(mountedRef.current?.signal));
+      return tasks ? openTaskOf(tasks) : undefined;
+    } catch (failure) {
+      if (isAuthError(failure)) onAccessChange(failure);
+      return undefined;
+    }
+  }, [findingId, onAccessChange]);
 
   const copy: AssignCopy = {
     openTitle: t("assignRemediation"),
@@ -110,6 +125,8 @@ export function AssignFindingRemediationDrawer({
       suggestedOwner={remediationOwner}
       onClose={onClose}
       onAssign={assign}
+      readOpenTask={readOpenTask}
+      onOutdated={onOutdated}
       loadDueDates={loadDueDates}
       onAccessChange={onAccessChange}
       copy={copy}

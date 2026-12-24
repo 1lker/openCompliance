@@ -176,6 +176,10 @@ const labels = new Map<string, () => string>([
   ["new_hire_dismissed", () => translate("events.new_hire_dismissed")],
   ["new_hire_step_confirmed", () => translate("events.new_hire_step_confirmed")],
   ["new_hire_step_withdrawn", () => translate("events.new_hire_step_withdrawn")],
+  ["people_list_confirmed", () => translate("events.people_list_confirmed")],
+  ["people_list_confirmation_withdrawn", () => translate("events.people_list_confirmation_withdrawn")],
+  ["test_not_applicable", () => translate("events.test_not_applicable")],
+  ["test_applicable_again", () => translate("events.test_applicable_again")],
   ["people_source_changed", () => translate("events.people_source_changed")],
   ["people_person_corrected", () => translate("events.people_person_corrected")],
   ["framework_activated", () => translate("events.framework_activated")],
@@ -840,13 +844,13 @@ export function controlReviewOutcomeText(event: ActivityEvent): string | null {
   return event.controlReviewOutcome === null ? null : reviewOutcomeLabels[event.controlReviewOutcome];
 }
 
-/** The evidence a member unlinked from a control: its title, and a document's version. */
-export function removedEvidenceText(event: ActivityEvent): string | null {
-  const removed = event.removedEvidence;
-  if (!removed) return null;
-  return removed.version === null
-    ? testTitle(removed.title)
-    : `${removed.title}${controlText("versionText")} ${removed.version}`;
+/** The evidence a member unlinked from a control or confirmed for it: its title, and a document's version. */
+export function linkedEvidenceText(event: ActivityEvent): string | null {
+  const linked = event.linkedEvidence;
+  if (!linked) return null;
+  return linked.version === null
+    ? testTitle(linked.title)
+    : `${linked.title}${controlText("versionText")} ${linked.version}`;
 }
 
 /** What the event set, and what it replaced where the server kept it (`old → new`): a role, a name or a review's outcome. */

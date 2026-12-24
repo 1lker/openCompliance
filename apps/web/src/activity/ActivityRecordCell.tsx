@@ -26,7 +26,7 @@ import {
   oidcPolicySummary,
   restoreDrillSummary,
   personChangeLines,
-  removedEvidenceText,
+  linkedEvidenceText,
   responsibilitySummary,
   riskDecisionRule,
   settingStateText,
@@ -225,10 +225,10 @@ function ActivityText({ label, value, supporting = false }: { label: string; val
   );
 }
 
-/** Who had linked the evidence that was unlinked, and when. */
-export function RemovedEvidenceLink({ event }: { event: ActivityEvent }) {
-  if (!event.removedEvidence?.linkedAt) return null;
-  const { linkedAt, linkedBy } = event.removedEvidence;
+/** Who had linked the evidence that was unlinked or confirmed, and when. */
+export function LinkedEvidenceSource({ event }: { event: ActivityEvent }) {
+  if (!event.linkedEvidence?.linkedAt) return null;
+  const { linkedAt, linkedBy } = event.linkedEvidence;
   return (
     <Text type="supporting" color="secondary">
       <Trans ns="controls-frameworks" i18nKey="evidenceLinkedOnBy"
@@ -410,7 +410,7 @@ export function ActivityRecordDetails({
   const oidcText = oidcPolicySummary(event);
   const drillText = restoreDrillSummary(event);
   const responsibilityText = responsibilitySummary(event);
-  const removedText = removedEvidenceText(event);
+  const evidenceText = linkedEvidenceText(event);
   const personLines = personChangeLines(event);
   const changed = changedValue(event);
   const fallbackLink = named.length === 0 && ids.length === 0 && feedbackItemTitle === null ? registerFallbackLink(event) : null;
@@ -434,7 +434,7 @@ export function ActivityRecordDetails({
     || oidcText !== null
     || drillText !== null
     || responsibilityText !== null
-    || removedText !== null
+    || evidenceText !== null
     || namesAffectedMember(event)
     || personLines.length > 0
     || changed !== null
@@ -472,8 +472,8 @@ export function ActivityRecordDetails({
       {oidcText !== null && <WrittenText color="secondary"><bdi>{oidcText}</bdi></WrittenText>}
       {drillText !== null && <WrittenText><bdi>{drillText}</bdi></WrittenText>}
       {responsibilityText !== null && <WrittenText><bdi>{responsibilityText}</bdi></WrittenText>}
-      {removedText !== null && <WrittenText><bdi>{removedText}</bdi></WrittenText>}
-      <RemovedEvidenceLink event={event} />
+      {evidenceText !== null && <WrittenText><bdi>{evidenceText}</bdi></WrittenText>}
+      <LinkedEvidenceSource event={event} />
       {changed !== null && <ActivityText label={changed.label} value={changed.value} />}
       {personLines.map((line) => <WrittenText key={line}><bdi>{line}</bdi></WrittenText>)}
       {fallbackLink && (

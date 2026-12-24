@@ -662,7 +662,11 @@
     "access_review_signed_off": "アクセス権レビューを最終承認",
     "access_review_signed_off_by_participant": "関与した人がアクセス権レビューを最終承認",
     "access_review_repeat_started": "アクセス権レビューの繰り返しを設定",
-    "access_review_repeat_stopped": "アクセス権レビューの繰り返しを停止"
+    "access_review_repeat_stopped": "アクセス権レビューの繰り返しを停止",
+    "people_list_confirmed": "手動管理のユーザーリストを確認",
+    "people_list_confirmation_withdrawn": "ユーザーリストの確認を取り消し",
+    "test_not_applicable": "テストを対象外に設定",
+    "test_applicable_again": "テストを再び適用に設定"
   },
   "evidenceClass": "証拠区分",
   "evidenceRequest": "証拠の提出依頼",

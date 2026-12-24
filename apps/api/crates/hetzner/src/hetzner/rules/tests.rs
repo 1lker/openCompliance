@@ -201,8 +201,8 @@ fn each_rule_passes_fails_and_never_passes_what_it_could_not_read() {
             cert(i).used_by.clear();
         }),
     ];
-    for i in 0..COUNT {
-        assert_eq!(passing().assessment(i).outcome, Passed, "{}", RULES[i].id);
+    for (i, rule) in RULES.iter().enumerate() {
+        assert_eq!(passing().assessment(i).outcome, Passed, "{}", rule.id);
 
         let mut unread = passing();
         let refused = Project::unread("Staging", SourceError::Authentication);
@@ -211,7 +211,7 @@ fn each_rule_passes_fails_and_never_passes_what_it_could_not_read() {
             unread.assessment(i).outcome,
             InsufficientEvidence,
             "{}",
-            RULES[i].id
+            rule.id
         );
     }
     for (name, rule, expected, change) in cases {

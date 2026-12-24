@@ -1,6 +1,7 @@
 import type { WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
 import { isNonBlankString, isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
+import { withRequestTimeout } from "../shared/timeouts";
 import { ControlScopeError, isControlDate, requestControlPayload } from "./transport";
 
 export type DocumentPin = components["schemas"]["DocumentPin"];
@@ -25,7 +26,10 @@ export function isDocumentPin(value: unknown): value is DocumentPin {
     && typeof value.pinnedByMemberId === "string"
     && (value.pinnedByName == null || typeof value.pinnedByName === "string")
     && (value.uploadedThrough === undefined || isNonBlankString(value.uploadedThrough))
-    && typeof value.newerVersionExists === "boolean";
+    && typeof value.newerVersionExists === "boolean" && typeof value.newestOnItem === "boolean"
+    && (value.changedControlRevision === undefined || isPositiveSafeInteger(value.changedControlRevision))
+    && (value.confirmedAt === undefined || (isTimestamp(value.confirmedAt) && typeof value.confirmedByMemberId === "string"))
+    && (value.confirmedByName === undefined || typeof value.confirmedByName === "string");
 }
 
 function pinsPath(controlId: string) {
@@ -55,6 +59,17 @@ export async function listAllDocumentPins(access: WorkspaceAccess, controlId: st
     before = page.nextBefore;
   } while (before !== null);
   return all;
+}
+
+/** Records that a linked document still fits the control at `expectedRevision`. */
+export async function confirmDocumentPin(access: WorkspaceAccess, controlId: string, pinId: string, expectedRevision: number) {
+  const body: components["schemas"]["ConfirmDocumentPin"] = { workspaceId: access.workspaceId, memberId: access.memberId, expectedRevision };
+  await requestControlPayload(`${pinsPath(controlId)}/${encodeURIComponent(pinId)}/confirm`, access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: withRequestTimeout(),
+  });
 }
 
 export async function pinDocumentVersion(

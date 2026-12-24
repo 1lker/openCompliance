@@ -807,26 +807,133 @@ pub async fn is_configured<'e>(
     Ok(setup(executor, scope, connection).await?.configured)
 }
 
-/// The setting that names the account a connector reads, for the connectors whose saved secret may
-/// be kept while it changes, with the domain its value may be written with. Every other connector
-/// refuses a save that would read another account.
-const ACCOUNT_SETTINGS: [(Provider, &str, Option<&str>); 5] = [
+/// The settings that together name the account a connector reads, with the domain a value may be
+/// written with (an empty one for a whole address). An edit that changes one reads another account,
+/// so what was read before counts no more. AWS, Azure and Google Cloud are not here: they record
+/// each account, subscription or project on its own and leave those they no longer read. Neither is
+/// Hetzner: one run covers all of its projects, and the run after an edit replaces the results.
+const ACCOUNT_SETTINGS: &[(Provider, &str, Option<&str>)] = &[
     (
         Provider::Anthropic,
         "OPEN_COMPLIANCE_ANTHROPIC_ORGANIZATION",
         None,
     ),
+    (Provider::Auth0, "OPEN_COMPLIANCE_AUTH0_DOMAIN", Some("")),
+    (
+        Provider::Bamboohr,
+        "OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN",
+        Some(".bamboohr.com"),
+    ),
     (Provider::Clerk, "OPEN_COMPLIANCE_CLERK_INSTANCE_ID", None),
+    (
+        Provider::Cloudflare,
+        "OPEN_COMPLIANCE_CLOUDFLARE_ACCOUNT_ID",
+        None,
+    ),
     (
         Provider::Confluence,
         "OPEN_COMPLIANCE_CONFLUENCE_SITE",
         Some(".atlassian.net"),
     ),
     (
+        Provider::CrowdstrikeFalcon,
+        "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL",
+        Some(""),
+    ),
+    (Provider::Datadog, "OPEN_COMPLIANCE_DATADOG_SITE", Some("")),
+    (
+        Provider::Doppler,
+        "OPEN_COMPLIANCE_DOPPLER_WORKPLACE_ID",
+        None,
+    ),
+    (Provider::Entra, "OPEN_COMPLIANCE_ENTRA_TENANT_ID", None),
+    (Provider::Fleet, "OPEN_COMPLIANCE_FLEET_URL", Some("")),
+    (Provider::Intune, "OPEN_COMPLIANCE_INTUNE_TENANT_ID", None),
+    (Provider::JamfPro, "OPEN_COMPLIANCE_JAMF_PRO_URL", Some("")),
+    (Provider::Jira, "OPEN_COMPLIANCE_JIRA_CLOUD_ID", None),
+    (Provider::Kandji, "OPEN_COMPLIANCE_KANDJI_URL", Some("")),
+    (
+        Provider::Knowbe4,
+        "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
+        Some(""),
+    ),
+    (
+        Provider::Kubernetes,
+        "OPEN_COMPLIANCE_KUBERNETES_URL",
+        Some(""),
+    ),
+    (
+        Provider::Linear,
+        "OPEN_COMPLIANCE_LINEAR_ORGANIZATION",
+        None,
+    ),
+    (
+        Provider::MicrosoftDefenderEndpoint,
+        "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID",
+        None,
+    ),
+    (
+        Provider::Netlify,
+        "OPEN_COMPLIANCE_NETLIFY_ACCOUNT_SLUG",
+        None,
+    ),
+    (Provider::Oci, "OPEN_COMPLIANCE_OCI_TENANCY", None),
+    (Provider::Okta, "OPEN_COMPLIANCE_OKTA_ORG_URL", Some("")),
+    (
+        Provider::Onepassword,
+        "OPEN_COMPLIANCE_ONEPASSWORD_ACCOUNT_ID",
+        None,
+    ),
+    (
         Provider::Openai,
         "OPEN_COMPLIANCE_OPENAI_ORGANIZATION",
         None,
     ),
+    (
+        Provider::Pagerduty,
+        "OPEN_COMPLIANCE_PAGERDUTY_REGION",
+        None,
+    ),
+    (
+        Provider::Posthog,
+        "OPEN_COMPLIANCE_POSTHOG_ORGANIZATION",
+        None,
+    ),
+    (Provider::Posthog, "OPEN_COMPLIANCE_POSTHOG_PROJECT", None),
+    (
+        Provider::QualysVmdr,
+        "OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM",
+        None,
+    ),
+    (
+        Provider::Sentinelone,
+        "OPEN_COMPLIANCE_SENTINELONE_URL",
+        Some(""),
+    ),
+    (Provider::Sentry, "OPEN_COMPLIANCE_SENTRY_URL", Some("")),
+    (
+        Provider::Sentry,
+        "OPEN_COMPLIANCE_SENTRY_ORGANIZATION",
+        None,
+    ),
+    (
+        Provider::Snowflake,
+        "OPEN_COMPLIANCE_SNOWFLAKE_ACCOUNT",
+        Some(".snowflakecomputing.com"),
+    ),
+    (Provider::Snyk, "OPEN_COMPLIANCE_SNYK_REGION", None),
+    (Provider::Snyk, "OPEN_COMPLIANCE_SNYK_ORG_ID", None),
+    (
+        Provider::Supabase,
+        "OPEN_COMPLIANCE_SUPABASE_ORG_SLUG",
+        None,
+    ),
+    (
+        Provider::Tailscale,
+        "OPEN_COMPLIANCE_TAILSCALE_TAILNET",
+        None,
+    ),
+    (Provider::Vercel, "OPEN_COMPLIANCE_VERCEL_TEAM_ID", None),
     (
         Provider::Zendesk,
         "OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN",
@@ -851,8 +958,8 @@ fn account_named(value: &str, domain: Option<&str>) -> String {
 pub struct Setup {
     /// Whether it has every setting it needs ([`is_configured`]).
     pub configured: bool,
-    /// The account its settings name ([`ACCOUNT_SETTINGS`]).
-    pub account: Option<String>,
+    /// The account its settings name, one value for each of its [`ACCOUNT_SETTINGS`].
+    pub account: Vec<Option<String>>,
 }
 
 /// What `connection` is set up to read now.
@@ -864,13 +971,14 @@ pub async fn setup(
     let from_environment = scope == Scope::Installation
         && environment_credential(connection.provider, &config::environment);
     let fields = current(executor, scope, connection).await?;
-    let account = ACCOUNT_SETTINGS
+    let account: Vec<Option<String>> = ACCOUNT_SETTINGS
         .iter()
-        .find(|(provider, _, _)| *provider == connection.provider)
-        .and_then(|(_, key, domain)| {
+        .filter(|(provider, _, _)| *provider == connection.provider)
+        .map(|(_, key, domain)| {
             let field = fields.iter().find(|field| field.field.key == *key)?;
             Some(account_named(field.value.as_deref()?, *domain))
-        });
+        })
+        .collect();
     Ok(Setup {
         configured: from_environment || configured(&fields),
         account,
@@ -933,9 +1041,10 @@ fn configured_where(fields: &[Current], set: impl Fn(&Current) -> bool) -> bool 
 /// Records what a save did to the settings the connector needs, given what it was set up to read
 /// `before`: since when it lacks them, or since when it has them again. The results read in between
 /// count no more (`connector_result_counts`). A connector that never had them all is left alone.
-/// With `removing`, a member removed the connection itself: what it read counts no more, also when
-/// the server's environment supplies the settings from now on. The same holds when the settings
-/// now name another account.
+/// With `left`, the account is left: a member removed the connection itself, or gave it a secret
+/// nothing ties to the account read before. What it read counts no more, also when the server's
+/// environment supplies the settings from now on. The same holds when the settings now name another
+/// account.
 /// True when this save took them away: the connector has them no more.
 pub async fn record_removal(
     tx: &mut sqlx::PgConnection,
@@ -944,7 +1053,7 @@ pub async fn record_removal(
     workspace: &str,
     member_id: &str,
     before: &Setup,
-    removing: bool,
+    left: bool,
 ) -> Result<bool, sqlx::Error> {
     let provider = connection.provider.as_str();
     let after = setup(&mut *tx, scope, connection).await?;
@@ -958,7 +1067,7 @@ pub async fn record_removal(
         .execute(&mut *tx)
         .await?;
     }
-    let left = removing || after.account != before.account;
+    let left = left || after.account != before.account;
     if before.configured && (left || !after.configured) {
         sqlx::query(
             "INSERT INTO connector_settings_removals
@@ -1064,6 +1173,80 @@ impl Candidate<'_> {
     }
 }
 
+/// A connector's settings as they would be once a change is saved, to check them before that. A
+/// secret is the name of its file, as the server hands it to the connector; a secret in the change
+/// gets a private file of its own that is gone when this value is dropped.
+pub struct Proposed {
+    values: HashMap<&'static str, String>,
+    form: &'static Connection,
+    _files: Vec<ProposedFile>,
+}
+
+struct ProposedFile(PathBuf);
+
+impl Drop for ProposedFile {
+    fn drop(&mut self) {
+        // A reload may have emptied the directory already.
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+impl Proposed {
+    /// `changes` over `fields`, for a connection that serves `workspace`.
+    pub fn new(
+        connection: &'static Connection,
+        workspace: &str,
+        fields: &[Current],
+        changes: &[(String, Change)],
+    ) -> io::Result<Self> {
+        let directory = runtime_directory();
+        let mut values = HashMap::from([(connection.workspace, workspace.to_owned())]);
+        let mut files = Vec::new();
+        for current in fields {
+            let key = current.field.key;
+            let change = changes.iter().find(|(name, _)| name == key);
+            let value = match (change, current.source) {
+                (Some((_, Change::Clear)), _) | (None, Source::Unset) => continue,
+                (Some((_, Change::Set(value))), _) if current.field.secret => {
+                    let name = open_compliance_core::access::random_token()?;
+                    let file = ProposedFile(directory.join(format!("OPEN_COMPLIANCE_{name}")));
+                    if !directory.exists() {
+                        prepare_directory(&directory)?;
+                    }
+                    write_private(&file.0, value.trim().as_bytes())?;
+                    let path = file.0.to_string_lossy().into_owned();
+                    files.push(file);
+                    path
+                }
+                (Some((_, Change::Set(value))), _) => value.trim().to_owned(),
+                (None, Source::App) if current.field.secret => {
+                    directory.join(key).to_string_lossy().into_owned()
+                }
+                (None, Source::Environment) if current.field.secret => {
+                    config::environment(key).unwrap_or_default()
+                }
+                (None, _) => current.value.clone().unwrap_or_default(),
+            };
+            values.insert(key, value);
+        }
+        Ok(Self {
+            values,
+            form: connection,
+            _files: files,
+        })
+    }
+
+    /// The value of `key`, like `config::setting` once the change is saved. A setting outside the
+    /// form keeps the server's own value.
+    pub fn read(&self, key: &str) -> Option<String> {
+        self.values.get(key).cloned().or_else(|| {
+            (!self.form.keys().any(|own| own == key))
+                .then(|| config::setting(key))
+                .flatten()
+        })
+    }
+}
+
 /// Whether the app's own value of `key` is set once `changes` are saved over `fields`.
 pub fn set_after(fields: &[Current], changes: &[(String, Change)], key: &str) -> bool {
     match changes.iter().rfind(|(name, _)| name == key) {
@@ -1074,29 +1257,52 @@ pub fn set_after(fields: &[Current], changes: &[(String, Change)], key: &str) ->
     }
 }
 
-/// The settings that may name any host, a customer's own server or domain included, so whoever
-/// changes one decides which server receives the connector's secret. Every other address is a
-/// name or a choice under its provider's own domain.
-const ANY_HOST_ADDRESSES: &[&str] = &[
+/// The settings that decide which server receives the connector's secret: a whole address, or a
+/// site, account or region under its provider's own domain. An identifier the provider reads on
+/// one fixed address, such as a tenant or an organization, is not one.
+const ADDRESSES: &[&str] = &[
     "OPEN_COMPLIANCE_AUTH0_DOMAIN",
+    "OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN",
+    "OPEN_COMPLIANCE_CONFLUENCE_SITE",
+    "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL",
+    "OPEN_COMPLIANCE_DATADOG_SITE",
     "OPEN_COMPLIANCE_FLEET_URL",
     "OPEN_COMPLIANCE_JAMF_PRO_URL",
+    "OPEN_COMPLIANCE_KANDJI_URL",
+    "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
     "OPEN_COMPLIANCE_KUBERNETES_URL",
     "OPEN_COMPLIANCE_OKTA_ORG_URL",
+    "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+    "OPEN_COMPLIANCE_PAGERDUTY_REGION",
     "OPEN_COMPLIANCE_POSTHOG_URL",
+    "OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM",
     "OPEN_COMPLIANCE_SENTINELONE_URL",
     "OPEN_COMPLIANCE_SENTRY_URL",
+    "OPEN_COMPLIANCE_SNOWFLAKE_ACCOUNT",
+    "OPEN_COMPLIANCE_SNYK_REGION",
+    "OPEN_COMPLIANCE_TENABLE_VM_DEPLOYMENT",
+    "OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN",
 ];
 
-/// A certificate the form keeps like a secret; sending it to another server gives nothing away.
-const PUBLIC_CERTIFICATE: &str = "OPEN_COMPLIANCE_KUBERNETES_CA_FILE";
+/// A certificate the form keeps like a secret. Sending it to another server gives nothing away, but
+/// it says which server is trusted with the token, so replacing it moves the token like an address.
+pub const PUBLIC_CERTIFICATE: &str = "OPEN_COMPLIANCE_KUBERNETES_CA_FILE";
 
-/// Whether `connection` has an address that may name any host.
-pub fn takes_any_host(connection: &Connection) -> bool {
+/// Whether a new value of `key` sends the connector's kept secrets to another address, or trusts
+/// another server with them, so that they have to be entered again with it.
+pub fn moves_secrets(key: &str) -> bool {
+    ADDRESSES.contains(&key)
+        || key == PUBLIC_CERTIFICATE
+        // The sealed connection checks its key in the region it is saved with.
+        || key == "OPEN_COMPLIANCE_JUMPCLOUD_REGION"
+}
+
+/// Whether `connection` has a setting that decides where its secret goes.
+pub fn has_address(connection: &Connection) -> bool {
     connection
         .fields
         .iter()
-        .any(|field| ANY_HOST_ADDRESSES.contains(&field.key))
+        .any(|field| ADDRESSES.contains(&field.key))
 }
 
 /// Whether `changes` point the connector at another server while keeping a secret it has over
@@ -1104,10 +1310,12 @@ pub fn takes_any_host(connection: &Connection) -> bool {
 /// again or remove it, whether the connector runs or is turned off.
 pub fn sends_kept_secret_elsewhere(fields: &[Current], changes: &[(String, Change)]) -> bool {
     let moved = fields.iter().any(|current| {
-        ANY_HOST_ADDRESSES.contains(&current.field.key)
+        let certificate = current.field.key == PUBLIC_CERTIFICATE;
+        (certificate || ADDRESSES.contains(&current.field.key))
             && changes.iter().any(|(key, change)| {
                 key == current.field.key
                     && match change {
+                        Change::Set(_) if certificate => current.source != Source::Unset,
                         Change::Set(value) => current.value.as_deref() != Some(value.trim()),
                         Change::Clear => current.source != Source::Unset,
                     }

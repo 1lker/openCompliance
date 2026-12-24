@@ -8,7 +8,7 @@ use std::io::{self, Cursor, Write};
 
 use open_compliance_core::workspace_logo::PrintLogo;
 
-use super::{Block, Document, markdown_blocks, printable};
+use super::{Block, Column, ColumnWidth, Document, markdown_blocks, printable, words::ENGLISH};
 use crate::control_register::policies::pdf::{
     Style as Face,
     markdown::{self, Cell, Span},
@@ -29,6 +29,19 @@ const DOCUMENT_RELATIONSHIPS: &str = r#"<?xml version="1.0" encoding="UTF-8" sta
 const STYLES: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="21"/><w:szCs w:val="21"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="80" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="160"/></w:pPr><w:rPr><w:b/><w:sz w:val="36"/><w:szCs w:val="36"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="320" w:after="80"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="280" w:after="60"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="40"/><w:outlineLvl w:val="2"/></w:pPr><w:rPr><w:b/></w:rPr></w:style></w:styles>"#;
 
+/// The styles of a document in `language`, which Word needs for its spelling check and for the shapes
+/// of Japanese characters. An English document names none, as before there were others.
+fn styles(language: &str) -> String {
+    if language == ENGLISH {
+        return STYLES.to_owned();
+    }
+    STYLES.replacen(
+        "</w:rPr></w:rPrDefault>",
+        &format!(r#"<w:lang w:val="{language}" w:eastAsia="{language}"/></w:rPr></w:rPrDefault>"#),
+        1,
+    )
+}
+
 /// The relationship of the document to its logo picture.
 const LOGO_RELATIONSHIP: &str = r#"<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo.png"/></Relationships>"#;
 /// The relationship and content type of the list definitions.
@@ -40,6 +53,12 @@ const LIST_LEVEL_MAX: u16 = 8;
 const LIST_INDENT: u32 = 360;
 /// The width between the page margins, in twentieths of a point.
 const TEXT_WIDTH: usize = 9638;
+
+/// The text of a [`Block::Table`]: 9.5 pt, as in the PDF.
+const TABLE_TEXT: &str = r#"<w:sz w:val="19"/><w:szCs w:val="19"/>"#;
+/// The room a character of that text takes, and a cell's left and right margins, in twentieths of a point.
+const TABLE_CHARACTER: usize = 115;
+const CELL_MARGINS: usize = 230;
 
 /// The box the logo fits in, in points, as in the PDF files, and the EMU one point is.
 const LOGO_MAX_WIDTH: f32 = 120.0;
@@ -87,7 +106,7 @@ pub fn render(document: &Document, logo: Option<&PrintLogo>) -> io::Result<Vec<u
         ("[Content_Types].xml", content_types.into_bytes()),
         ("_rels/.rels", PACKAGE_RELATIONSHIPS.as_bytes().to_vec()),
         ("word/_rels/document.xml.rels", relationships.into_bytes()),
-        ("word/styles.xml", STYLES.as_bytes().to_vec()),
+        ("word/styles.xml", styles(document.language).into_bytes()),
         ("word/document.xml", xml.into_bytes()),
     ];
     if let Some(numbering) = numbering {
@@ -128,6 +147,7 @@ fn document_xml(document: &Document, first_line: Option<&str>, lists: &mut Lists
                 .iter()
                 .map(|block| markdown_block(block, lists))
                 .collect(),
+            Block::Table { columns, rows } => plain_table(columns, rows),
             Block::Note(text) => paragraph(None, None, text, Run::Note),
         });
     }
@@ -283,25 +303,81 @@ fn table(header: &[Cell], rows: &[Vec<Cell>]) -> String {
     if columns == 0 {
         return String::new();
     }
-    let width = TEXT_WIDTH / columns;
-    let row = |cells: &[Cell], is_header: bool| -> String {
-        let (row_properties, shading, bold) = if is_header {
+    let cells = |row: &[Cell], bold: &str| -> Vec<String> {
+        row.iter().map(|spans| runs(spans, bold)).collect()
+    };
+    ruled_table(
+        &vec![TEXT_WIDTH / columns; columns],
+        &cells(header, "<w:b/>"),
+        &rows.iter().map(|row| cells(row, "")).collect::<Vec<_>>(),
+    )
+}
+
+/// A table of plain text in columns of the widths it asks for.
+fn plain_table(columns: &[Column], rows: &[Vec<String>]) -> String {
+    let longest_word = |column: usize, header: &str| {
+        rows.iter()
+            .filter_map(|row| row.get(column))
+            .map(String::as_str)
+            .chain([header])
+            .flat_map(str::split_whitespace)
+            .map(|word| word.chars().count())
+            .max()
+            .unwrap_or(0)
+    };
+    let words: Vec<Option<usize>> = columns
+        .iter()
+        .enumerate()
+        .map(|(index, column)| match column.width {
+            ColumnWidth::Word => Some(
+                (longest_word(index, &column.header) * TABLE_CHARACTER + CELL_MARGINS)
+                    .min(TEXT_WIDTH / 5),
+            ),
+            ColumnWidth::Share(_) => None,
+        })
+        .collect();
+    let left = TEXT_WIDTH - words.iter().flatten().sum::<usize>();
+    let share = |column: &Column| match column.width {
+        ColumnWidth::Word => 0,
+        ColumnWidth::Share(share) => usize::from(share),
+    };
+    let shares = columns.iter().map(share).sum::<usize>().max(1);
+    let widths: Vec<usize> = columns
+        .iter()
+        .zip(&words)
+        .map(|(column, word)| word.unwrap_or(left * share(column) / shares))
+        .collect();
+    let header: Vec<String> = columns
+        .iter()
+        .map(|column| run(&format!("<w:b/>{TABLE_TEXT}"), &column.header))
+        .collect();
+    let rows: Vec<Vec<String>> = rows
+        .iter()
+        .map(|row| row.iter().map(|text| run(TABLE_TEXT, text)).collect())
+        .collect();
+    ruled_table(&widths, &header, &rows)
+}
+
+/// A ruled table from the runs of its cells. No row is split over two pages when it fits on one.
+fn ruled_table(widths: &[usize], header: &[String], rows: &[Vec<String>]) -> String {
+    let row = |cells: &[String], is_header: bool| -> String {
+        let (row_properties, shading) = if is_header {
             (
-                "<w:trPr><w:tblHeader/></w:trPr>",
+                "<w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>",
                 r#"<w:shd w:val="clear" w:color="auto" w:fill="EDEDED"/>"#,
-                "<w:b/>",
             )
         } else {
-            ("", "", "")
+            ("<w:trPr><w:cantSplit/></w:trPr>", "")
         };
-        let cells: String = (0..columns)
-            .map(|column| {
-                let spans = cells.get(column).map(Vec::as_slice).unwrap_or_default();
+        let cells: String = widths
+            .iter()
+            .enumerate()
+            .map(|(column, width)| {
                 format!(
                     r#"<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/>{shading}</w:tcPr>{}</w:tc>"#,
                     wrapped(
                         r#"<w:spacing w:before="40" w:after="40"/>"#,
-                        &runs(spans, bold)
+                        cells.get(column).map_or("", String::as_str)
                     )
                 )
             })
@@ -312,7 +388,10 @@ fn table(header: &[Cell], rows: &[Vec<Cell>]) -> String {
         .iter()
         .map(|edge| format!(r#"<w:{edge} w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/>"#))
         .collect();
-    let grid = format!(r#"<w:gridCol w:w="{width}"/>"#).repeat(columns);
+    let grid: String = widths
+        .iter()
+        .map(|width| format!(r#"<w:gridCol w:w="{width}"/>"#))
+        .collect();
     let head = if header.is_empty() {
         String::new()
     } else {
@@ -321,7 +400,7 @@ fn table(header: &[Cell], rows: &[Vec<Cell>]) -> String {
     let body: String = rows.iter().map(|cells| row(cells, false)).collect();
     format!(
         r#"<w:tbl><w:tblPr><w:tblW w:w="{}" w:type="dxa"/><w:tblBorders>{borders}</w:tblBorders></w:tblPr><w:tblGrid>{grid}</w:tblGrid>{head}{body}</w:tbl><w:p/>"#,
-        width * columns
+        widths.iter().sum::<usize>()
     )
 }
 
@@ -435,9 +514,23 @@ mod tests {
                     label: "What they require".to_owned(),
                     value: "Uptime <99.9%> & reports\nMonthly \u{1}İş".to_owned(),
                 },
+                Block::Table {
+                    columns: vec![
+                        Column {
+                            header: "Kontrol".to_owned(),
+                            width: ColumnWidth::Word,
+                        },
+                        Column {
+                            header: "Gerekçe".to_owned(),
+                            width: ColumnWidth::Share(1),
+                        },
+                    ],
+                    rows: vec![vec!["A.5.1".to_owned(), "R&D | yes".to_owned()]],
+                },
                 Block::Note("Record 4, revision 2".to_owned()),
             ],
             footer: None,
+            language: "tr",
         };
         let file = render(&document, None).unwrap();
         assert!(file.starts_with(b"PK\x03\x04"));
@@ -460,6 +553,7 @@ mod tests {
         assert!(xml.contains(r#"<w:pStyle w:val="Title"/></w:pPr><w:r><w:t xml:space="preserve">Interested parties (4.2)</w:t>"#));
         assert!(xml.contains("Uptime &lt;99.9%&gt; &amp; reports</w:t><w:br/><w:t xml:space=\"preserve\">Monthly İş</w:t>"));
         assert!(xml.contains(r#"<w:pStyle w:val="Heading1"/>"#));
+        assert!(xml.contains("Gerekçe") && xml.contains("R&amp;D | yes"));
         assert!(!xml.contains('\u{1}'));
     }
 }

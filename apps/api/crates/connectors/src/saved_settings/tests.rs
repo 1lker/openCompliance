@@ -244,4 +244,20 @@ fn a_save_refuses_what_the_form_does_not_hold() {
         &saved,
         &[set("OPEN_COMPLIANCE_FLEET_TEAM_ID", "4")]
     ));
+    // A site under the provider's own domain is another address too.
+    let site = "OPEN_COMPLIANCE_CONFLUENCE_SITE";
+    let confluence = connection(Provider::Confluence).expect("Confluence connects from the app");
+    let saved: Vec<Current> = confluence
+        .fields
+        .iter()
+        .map(|field| Current {
+            field,
+            source: Source::App,
+            value: (field.key == site).then(|| "northwind".into()),
+        })
+        .collect();
+    assert!(sends_kept_secret_elsewhere(
+        &saved,
+        &[set(site, "southwind")]
+    ));
 }

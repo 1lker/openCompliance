@@ -15,7 +15,10 @@
     "subject": "{{title}}: documenti richiesti",
     "body": "Buongiorno {{name}},\n\npuò consultare i documenti richiesti al seguente link:\n{{link}}\n",
     "title": "Link di accesso per {{name}}",
-    "once": "Questo link viene mostrato una sola volta",
+    "sent": "Il link è stato inviato via email",
+    "failedEmail": "Impossibile inviare l’email. Copiare il link ora.",
+    "noEmail": "Questo server non può ancora inviare email. Copiare il link ora.",
+    "pausedEmail": "Questa copia ripristinata non invia ancora email. Copiare il link ora.",
     "replace": "Non sarà possibile visualizzarlo di nuovo. Un nuovo link lo sostituirà.",
     "label": "Link di accesso",
     "copy": "Copia link",
@@ -23,7 +26,8 @@
     "failed": "Impossibile copiare il link. Selezionarlo e copiarlo manualmente.",
     "write": "Scrivi email",
     "confirm": "Ho copiato o inviato il link",
-    "instructions": "Valido fino al <date/>. Inviarlo a {{name}} tramite un canale privato."
+    "instructions": "Valido fino al <date/>. Inviarlo a {{name}} tramite un canale privato.",
+    "works": "Valido fino al <date/>."
   },
   "done": "Fine",
   "requests": {
@@ -59,15 +63,19 @@
     "decline": "Rifiuta",
     "actions": "Azioni per {{name}}",
     "newLink": "Nuovo link",
+    "newLinkEmail": "Invia un nuovo link via email",
     "revoke": "Revoca accesso",
     "erase": "Cancella dati di contatto",
-    "erased": "Dati di contatto cancellati"
+    "erased": "Dati di contatto cancellati",
+    "refreshFailed": "Impossibile aggiornare le richieste di accesso",
+    "titleWithdrawn": "{{title}} (ritirato)"
   },
   "access": {
     "daysError": "Inserire un numero intero di giorni da 1 a {{max}}.",
     "approve": "Approvare l’accesso per {{name}}?",
     "contact": "{{organisation}}, {{email}}",
     "create": "Approva e crea link",
+    "createEmail": "Approva e invia link",
     "days": "Giorni di validità del link",
     "invalidExempt": "Inserire indirizzi o domini completi, come legal@example.com o example.com. Verificare {{invalid}}.",
     "invalidDomains": "Inserire domini completi, come example.com. Verificare {{invalid}}.",
@@ -99,7 +107,7 @@
     "download": "È possibile scaricare {{titles}} tramite un link privato. Vengono condivise le versioni correnti.",
     "downloadNda": "Dopo aver accettato l’accordo di riservatezza è possibile scaricare {{titles}} tramite un link privato. Vengono condivise le versioni correnti.",
     "termsVersion": "Versione {{version}}, da accettare prima del primo download di ciascun documento",
-    "defaultDays_one": "{{number}} giorni per impostazione predefinita",
+    "defaultDays_one": "{{number}} giorno per impostazione predefinita",
     "defaultDays_many": "{{number}} giorni per impostazione predefinita",
     "defaultDays_other": "{{number}} giorni per impostazione predefinita"
   },
@@ -140,7 +148,7 @@
     "invalid": "Inserire un nome host, ad esempio trust.example.com.",
     "edit": "Modifica dominio personalizzato",
     "add": "Aggiungi dominio personalizzato",
-    "hint": "Dopo il salvataggio, pubblicare i record DNS indicati e verificarli. Il server ottiene poi da solo il certificato HTTPS e pubblica la pagina a quell’indirizzo.",
+    "hint": "Dopo il salvataggio, pubblicare i record DNS indicati e verificarli. Un server che gestisce da sé i certificati HTTPS pubblica poi la pagina a quell’indirizzo. Altrimenti configurare l’indirizzo e il suo certificato sul proxy.",
     "save": "Salva dominio",
     "name": "Dominio",
     "example": "Qualsiasi indirizzo di un dominio sotto il proprio controllo, ad esempio trust.example.com o security.example.com. Lasciare vuoto per rimuoverlo.",
@@ -161,7 +169,10 @@
     "pending": "il server sta ottenendo il certificato HTTPS, di solito in pochi minuti",
     "wrongAddress": "il dominio non punta ancora a questo server; pubblica il record {{kind}} qui sotto",
     "refused": "l’autorità di certificazione ha rifiutato; il server riprova ogni 10 minuti",
-    "suggestions": "Oppure scegli un indirizzo"
+    "suggestions": "Oppure scegli un indirizzo",
+    "stop": "Smettere di usare {{domain}}?",
+    "stopHint": "La pagina, i link privati inviati e ogni codice di incorporamento con questo indirizzo non funzioneranno più lì.",
+    "stopAction": "Smetti di usarlo"
   },
   "faq": {
     "missingQuestion": "Inserire una domanda.",
@@ -179,7 +190,8 @@
     "up": "Sposta su",
     "down": "Sposta giù",
     "empty": "Nessuna domanda",
-    "emptyHint": "Rispondere alle domande più frequenti degli acquirenti per aiutarli a trovare le risposte prima di scrivere."
+    "emptyHint": "Rispondere alle domande più frequenti degli acquirenti per aiutarli a trovare le risposte prima di scrivere.",
+    "full": "La pagina può contenere fino a {{max}} domande. Rimuoverne una per aggiungerne un’altra."
   },
   "framework": {
     "unset": "Non dichiarato",
@@ -531,7 +543,7 @@
     "disabled": "Link disattivato",
     "expired": "Link scaduto",
     "missing": "Link non trovato",
-    "ask": "Richiedere un nuovo link all’organizzazione che lo ha condiviso.",
+    "ask": "Aprire il Trust Center e richiedere di nuovo l’accesso.",
     "check": "Verificare di aver copiato il link completo o richiederne uno nuovo all’organizzazione che lo ha condiviso.",
     "open": "Apri il Trust Center",
     "title": "Documenti condivisi",
@@ -546,7 +558,7 @@
     "agree": "Ho letto e accetto questo accordo",
     "continue": "Accetta e continua",
     "none": "Nessun documento disponibile",
-    "withdrawn": "I documenti condivisi sono stati ritirati. Richiedere un nuovo link all’organizzazione.",
+    "withdrawn": "I documenti condivisi sono stati ritirati. Il Trust Center elenca ciò che l’organizzazione condivide ora.",
     "after": "Dopo l’accettazione",
     "error": "Impossibile registrare l’accettazione. Riprovare.",
     "pageTitle": "{{title}}: documenti condivisi",
@@ -649,7 +661,8 @@
       "people": "Persone",
       "document": "Documento",
       "monitoring": "Monitoraggio"
-    }
+    },
+    "full": "La pagina può contenere fino a {{max}} impegni. Rimuoverne uno per aggiungerne un altro."
   },
   "cancel": "Annulla"
 }

@@ -579,6 +579,8 @@ export async function assignFindingRemediation(
     requestId: string;
     findingId: string;
     ownerMemberId: string;
+    /** Who owned the open task when it was read, empty for none; anyone else by now makes the server refuse. */
+    expectedOwnerMemberId?: string;
     severity?: Severity;
     dueOn?: string;
     dueReason?: string;

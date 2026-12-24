@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { sep } from "node:path";
 import ts from "typescript";
 
 function catalogue(locale) {
@@ -162,7 +163,7 @@ function wording(node) {
   return text.trim().replace(/\s+/g, " ");
 }
 
-for (const file of readdirSync("src", { recursive: true }).sort()) {
+for (const file of readdirSync("src", { recursive: true }).map((path) => path.split(sep).join("/")).sort()) {
   const shared = file.startsWith("ui/") && !file.startsWith("ui/gallery/") && !file.startsWith("ui/marks/");
   if (!(file.endsWith(".tsx") || (shared && file.endsWith(".ts"))) || file.startsWith("ui/gallery/")) continue;
   const source = ts.createSourceFile(file, readFileSync("src/" + file, "utf8"), ts.ScriptTarget.Latest, true,

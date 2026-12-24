@@ -16,7 +16,6 @@ import { useCallback, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
-import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -44,7 +43,7 @@ import { isRoleRestricted } from "../workspace-session/selectors";
 import { ISM_1660_POLICY_NAME, ISM_1660_RULE_ID, ISM_1660_SCOPED_POLICY } from "./ism1660Policy";
 import { awsConnectionKeys, awsRunRefetchInterval } from "./queries";
 import AccountsRegion from "./AccountsRegion";
-import AddAccountDrawer from "./AddAccountDrawer";
+import AccountDrawer from "./AccountDrawer";
 import { accountName, testRow, unreadReason, unreadRegions } from "./accounts";
 import {
   loadAwsConnection,
@@ -222,6 +221,7 @@ export default function AwsConnection({ access }: {
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
   const [disconnectError, setDisconnectError] = useState("");
   const [addingAccount, setAddingAccount] = useState(false);
+  const [editingAccount, setEditingAccount] = useState<AwsAccount | null>(null);
   const [removing, setRemoving] = useState<AwsAccount | null>(null);
   const [removeError, setRemoveError] = useState("");
 
@@ -520,7 +520,7 @@ export default function AwsConnection({ access }: {
 
   const overlays = (
     <>
-      {credentials.isOpen && <ConnectorConnect provider="aws" access={access} onReplacementClose={credentials.close} />}
+      {credentials.dialog}
       {removal.dialog}
       <OverlayPresence value={scheduleOpen}>
         <ScheduleDialog
@@ -545,10 +545,10 @@ export default function AwsConnection({ access }: {
         />
       </OverlayPresence>
       <OverlayPresence value={addingAccount}>
-        <AddAccountDrawer
+        <AccountDrawer
           access={access}
           onClose={() => setAddingAccount(false)}
-          onAdded={(next) => {
+          onSaved={(next) => {
             setConnection(next);
             setAddingAccount(false);
             // Adding the first account turns on a schedule nobody had set.
@@ -557,6 +557,20 @@ export default function AwsConnection({ access }: {
               : t("providers.aws.accounts.added"));
           }}
         />
+      </OverlayPresence>
+      <OverlayPresence value={editingAccount}>
+        {(account) => (
+          <AccountDrawer
+            access={access}
+            account={account}
+            onClose={() => setEditingAccount(null)}
+            onSaved={(next) => {
+              setConnection(next);
+              setEditingAccount(null);
+              toast.done(t("providers.aws.accounts.saved"));
+            }}
+          />
+        )}
       </OverlayPresence>
       <OverlayPresence value={removing}>
         {(account) => (
@@ -582,6 +596,10 @@ export default function AwsConnection({ access }: {
       disconnected={disconnected}
       busy={verifying || removingAccount}
       onAdd={addAccount}
+      onEdit={(account) => {
+        toast.clearFailures();
+        setEditingAccount(account);
+      }}
       onVerify={(account) => verify(account.addedAt ? account : null)}
       onRemove={(account) => {
         toast.clearFailures();

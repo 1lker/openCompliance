@@ -436,6 +436,7 @@
   "item": "item",
   "catalogCheckFailed": "Não foi possível verificar se {{name}} já está no cadastro. Selecione novamente.",
   "catalogAlreadyLinked": "{{name}} no registro já está vinculado a {{catalog}}.",
+  "otherCatalogLinkStays": "Alguém já vinculou este fornecedor a outro fornecedor do catálogo, e esse vínculo permanece. Confira os dados preenchidos pela sua escolha e salve novamente.",
   "riskScore": "Risco {{level}} ({{likelihood}} × {{impact}})",
   "mitigate": "Mitigar",
   "accept": "Aceitar",
@@ -753,6 +754,7 @@
     "empty": "Nenhum fornecedor a sugerir",
     "emptyHint": "As sugestões vêm dos serviços conectados, dos serviços que enviam e-mails em nome dos seus domínios e dos aplicativos do seu provedor de identidade.",
     "allowGuide": "Como permitir",
+    "openProvider": "Abrir {{provider}}",
     "unreadDomains": "O registro SPF de {{domains}} ainda não foi lido, por isso os serviços que enviam seus e-mails não são sugeridos.",
     "appList": {
       "not_granted": "O {{provider}} pode sugerir mais fornecedores a partir da lista de aplicativos. Para isso é necessária mais uma permissão de leitura, que não é usada para mais nada.",

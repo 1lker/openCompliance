@@ -6,7 +6,7 @@
     "emailHint": "Ekip, yanıt verebilmek için adınızı, e-posta adresinizi ve dosyanızı saklar. Bu bilgiler ekip tarafından silinene veya anketiniz reddedilene kadar tutulur.",
     "file": "Güvenlik anketi",
     "format": "CSV, XLSX, DOCX veya PDF formu, en fazla {{size}} MB",
-    "hint": "“Question” başlıklı bir sütun kullanın veya her satıra tek bir soru yazın. En fazla {{limit}} soru ekleyebilirsiniz. PDF'te her form alanı ne sorduğunu belirtmelidir.",
+    "hint": "“Soru” başlıklı bir sütun kullanın veya her satıra tek bir soru yazın. En fazla {{limit}} soru ekleyebilirsiniz. PDF'te her form alanı ne sorduğunu belirtmelidir.",
     "submit": "Anketi gönder",
     "sent": "Anket ekibe iletildi.",
     "invalidName": "Adınızı en fazla 160 karakterle yazın.",
@@ -23,7 +23,7 @@
   "loadHint": "Güven Merkezi’ne erişilemedi. Tekrar deneyin.",
   "refreshError": "Güven Merkezi yenilenemedi",
   "refreshHint": "Son yüklenen sonuçlar gösteriliyor.",
-  "requestSent": "Talep gönderildi",
+  "requestSent": "Talep gönderildi. Onaylanırsa size özel bir bağlantı gelecek.",
   "updates": {
     "title": "Güncellemeler",
     "subscribe": "Abone ol",
@@ -51,14 +51,14 @@
     "description": "Bu Güven Merkezi’nde her güncelleme yayımlandığında e-posta alacaksınız.",
     "submit": "Aboneliği onayla",
     "done": "Güncellemelere abone oldunuz.",
-    "invalid": "Yeni bir onay bağlantısı almak için tekrar abone olun."
+    "invalid": "Daha önce onayladıysanız aboneliğiniz sürüyor. Onaylamadıysanız yeni bir onay bağlantısı almak için tekrar abone olun."
   },
   "unsubscribe": {
     "title": "Güncelleme aboneliğini iptal et",
     "description": "Bu Güven Merkezi’ndeki güncellemelerle ilgili e-posta almayı bırakacaksınız.",
     "submit": "Aboneliği iptal et",
     "done": "Güncelleme aboneliğiniz iptal edildi.",
-    "invalid": "Son güncelleme e-postasındaki abonelik iptali bağlantısını kullanın."
+    "invalid": "Bu bağlantıyı daha önce kullandıysanız aboneliğiniz iptal edilmiştir. Kullanmadıysanız son güncelleme e-postasındaki abonelik iptali bağlantısını kullanın."
   },
   "privacy": {
     "title": "Gizlilik talebi",

@@ -421,6 +421,7 @@ export function VendorRecord({
             reviewId={reviewId}
             onRecord={() => runTask(vendor.tier ? "review" : "tier")}
             onSaved={onSaved}
+            onOutdated={onRetry}
             onAccessChange={onAccessChange}
           />
         </>
@@ -447,7 +448,7 @@ export function VendorRecord({
   );
 }
 
-function Reviews({ detail, access, primary, startsAtQuestionnaire, item, reviewId, onRecord, onSaved, onAccessChange }: {
+function Reviews({ detail, access, primary, startsAtQuestionnaire, item, reviewId, onRecord, onSaved, onOutdated, onAccessChange }: {
   detail: VendorDetail;
   access: WorkspaceAccess;
   primary: VendorTask | null;
@@ -456,6 +457,8 @@ function Reviews({ detail, access, primary, startsAtQuestionnaire, item, reviewI
   item: string | null;
   onRecord: () => void;
   onSaved: (message: string) => void;
+  /** A form closed after a refused save, so this record is older than what is recorded. */
+  onOutdated: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t: tVendor } = useTranslation("vendors");
@@ -487,19 +490,21 @@ function Reviews({ detail, access, primary, startsAtQuestionnaire, item, reviewI
   return (
     <Rows aria-label={tVendor("reviews")}>
       {detail.reviews.map((review) => (
-        <ReviewItem key={review.id} review={review} linked={review.id === reviewId} access={access} item={item} onSaved={onSaved}
+        <ReviewItem key={review.id} review={review} linked={review.id === reviewId} access={access} item={item} onSaved={onSaved} onOutdated={onOutdated}
           onAccessChange={onAccessChange} />
       ))}
     </Rows>
   );
 }
 
-function ReviewItem({ review, linked, access, item, onSaved, onAccessChange }: {
+function ReviewItem({ review, linked, access, item, onSaved, onOutdated, onAccessChange }: {
   review: VendorReview;
   linked: boolean;
   access: WorkspaceAccess;
   item: string | null;
   onSaved: (message: string) => void;
+  /** A form closed after a refused save, so this record is older than what is recorded. */
+  onOutdated: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t: tVendor } = useTranslation("vendors");
@@ -590,7 +595,7 @@ function ReviewItem({ review, linked, access, item, onSaved, onAccessChange }: {
               <Text type="label" color="secondary">{tVendor("findings")}</Text>
               {review.findings.map((finding) => (
                 <FindingRemediation key={finding.id} finding={finding} access={access} linked={item}
-                  onSaved={onSaved} onAccessChange={onAccessChange} />
+                  onSaved={onSaved} onOutdated={onOutdated} onAccessChange={onAccessChange} />
               ))}
             </ContentStack>
           )}

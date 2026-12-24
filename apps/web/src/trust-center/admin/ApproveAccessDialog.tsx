@@ -14,6 +14,7 @@ export default function ApproveAccessDialog({
   request,
   defaultDays,
   ndaSet,
+  emailAvailable,
   busy,
   error,
   onClose,
@@ -22,6 +23,8 @@ export default function ApproveAccessDialog({
   request: TrustCenterAccessRequest;
   defaultDays: number;
   ndaSet: boolean;
+  /** Whether this server can email the link to the requester. */
+  emailAvailable: boolean;
   busy: boolean;
   error: string;
   onClose: () => void;
@@ -49,7 +52,7 @@ export default function ApproveAccessDialog({
       isOpen
       title={t("access.approve", { name: requesterLabel(request) })}
       subtitle={t("access.contact", { organisation: request.organisation, email: request.requesterEmail ?? "" })}
-      submitLabel={t("access.create")}
+      submitLabel={t(emailAvailable ? "access.createEmail" : "access.create")}
       isSubmitting={busy}
       error={error || undefined}
       onClose={onClose}

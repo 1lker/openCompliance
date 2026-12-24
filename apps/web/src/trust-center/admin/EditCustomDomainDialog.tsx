@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { Actions, ContentStack } from "../../ui/layout";
-import { FormDialog } from "../../ui/overlay/Dialogs";
+import { ConfirmDialog, FormDialog } from "../../ui/overlay/Dialogs";
+import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { SavedChangesNotice } from "../../ui/forms/SavedChangesNotice";
 import { useOpenedSettings, type SaveOverRead } from "./useOpenedSettings";
 import type { TrustCenterOverview } from "../types";
@@ -68,6 +69,8 @@ export default function EditCustomDomainDialog({
   const { t } = useTranslation("trust-center");
   const [value, setValue] = useState(() => formState(overview).domain);
   const [problem, setProblem] = useState<string>();
+  /** The verified domain about to stop serving the page, and what takes its place. */
+  const [leaving, setLeaving] = useState<{ from: string; to: string | null }>();
   const form = useOpenedSettings<FormState>(overview, {
     values: formState,
     fields: () => [{ key: "domain", label: t("domain.name"), show: (values) => values.domain || t("access.unset") }],
@@ -84,55 +87,81 @@ export default function EditCustomDomainDialog({
       setProblem(t("domain.invalid"));
       return;
     }
+    if (savedDomain?.verifiedAt && domain !== savedDomain.domain) {
+      setLeaving({ from: savedDomain.domain, to: domain });
+      return;
+    }
+    save(domain);
+  }
+
+  function save(domain: string | null) {
     void form.save({ domain: domain ?? "" }, domain, onSubmit);
   }
 
   return (
-    <FormDialog
-      cancelLabel={t("cancel")}
-      isOpen
-      title={savedDomain ? t("domain.edit") : t("domain.add")}
-      subtitle={t("domain.hint")}
-      submitLabel={t("domain.save")}
-      isSubmitting={busy}
-      error={error || form.error || undefined}
-      onClose={onClose}
-      onSubmit={submit}
-    >
-      <ContentStack>
-        {form.changes.length > 0 && <SavedChangesNotice changes={form.changes} />}
-        <TextInput
-          label={t("domain.name")}
-          labelTooltip={t("domain.example")}
-          value={value}
-          isOptional={Boolean(savedDomain)}
-          isDisabled={busy}
-          onChange={(next) => {
-            setValue(next);
-            if (problem) setProblem(undefined);
-          }}
-          status={problem ? { type: "error", message: problem } : undefined}
-        />
-        {suggestions.length > 0 ? (
-          <ContentStack as="section" aria-label={t("domain.suggestions")}>
-            <Text color="secondary">{t("domain.suggestions")}</Text>
-            <Actions>
-              {suggestions.map((name) => (
-                <Button
-                  key={name}
-                  label={name}
-                  variant="secondary"
-                  isDisabled={busy}
-                  onClick={() => {
-                    setValue(name);
-                    setProblem(undefined);
-                  }}
-                />
-              ))}
-            </Actions>
-          </ContentStack>
-        ) : null}
-      </ContentStack>
-    </FormDialog>
+    <>
+      <FormDialog
+        cancelLabel={t("cancel")}
+        isOpen
+        title={savedDomain ? t("domain.edit") : t("domain.add")}
+        subtitle={t("domain.hint")}
+        submitLabel={t("domain.save")}
+        isSubmitting={busy}
+        error={error || form.error || undefined}
+        onClose={onClose}
+        onSubmit={submit}
+      >
+        <ContentStack>
+          {form.changes.length > 0 && <SavedChangesNotice changes={form.changes} />}
+          <TextInput
+            label={t("domain.name")}
+            labelTooltip={t("domain.example")}
+            value={value}
+            isOptional={Boolean(savedDomain)}
+            isDisabled={busy}
+            onChange={(next) => {
+              setValue(next);
+              if (problem) setProblem(undefined);
+            }}
+            status={problem ? { type: "error", message: problem } : undefined}
+          />
+          {suggestions.length > 0 ? (
+            <ContentStack as="section" aria-label={t("domain.suggestions")}>
+              <Text color="secondary">{t("domain.suggestions")}</Text>
+              <Actions>
+                {suggestions.map((name) => (
+                  <Button
+                    key={name}
+                    label={name}
+                    variant="secondary"
+                    isDisabled={busy}
+                    onClick={() => {
+                      setValue(name);
+                      setProblem(undefined);
+                    }}
+                  />
+                ))}
+              </Actions>
+            </ContentStack>
+          ) : null}
+        </ContentStack>
+      </FormDialog>
+      <OverlayPresence value={leaving ?? null}>
+        {({ from, to }) => (
+          <ConfirmDialog
+            isOpen
+            title={t("domain.stop", { domain: from })}
+            description={t("domain.stopHint")}
+            actionLabel={t("domain.stopAction")}
+            cancelLabel={t("cancel")}
+            onClose={() => setLeaving(undefined)}
+            onConfirm={() => {
+              setLeaving(undefined);
+              save(to);
+            }}
+          />
+        )}
+      </OverlayPresence>
+    </>
   );
 }

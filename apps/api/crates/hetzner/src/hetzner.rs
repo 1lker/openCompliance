@@ -129,14 +129,6 @@ pub enum EditRefusal {
     TokenRefused,
 }
 
-/// Whether `changes` edit the projects of a connection rather than remove it: the first project
-/// is required, so clearing one of its settings is only ever part of removing everything.
-pub fn edits_projects(changes: &[(String, Change)]) -> bool {
-    !changes.iter().any(|(key, change)| {
-        matches!(change, Change::Clear) && (key == PROJECTS[0].0 || key == PROJECTS[0].1)
-    })
-}
-
 impl Config {
     /// Whether the connection works once `changes` are saved over `saved`: every project keeps a
     /// name and a token, and Hetzner accepts each new token. Records no evidence and changes no

@@ -15,7 +15,10 @@
     "subject": "{{title}}: documentos solicitados",
     "body": "Hola, {{name}}:\n\nPuede abrir los documentos solicitados aquí:\n{{link}}\n",
     "title": "Enlace de acceso para {{name}}",
-    "once": "Este enlace solo se muestra una vez",
+    "sent": "El enlace se envió por correo",
+    "failedEmail": "No se pudo enviar el correo. Copie el enlace ahora.",
+    "noEmail": "Este servidor aún no puede enviar correos. Copie el enlace ahora.",
+    "pausedEmail": "Esta copia restaurada aún no envía correos. Copie el enlace ahora.",
     "replace": "No podrá volver a verlo. Cada enlace nuevo sustituye al anterior.",
     "label": "Enlace de acceso",
     "copy": "Copiar enlace",
@@ -23,7 +26,8 @@
     "failed": "No se pudo copiar el enlace. Selecciónelo y cópielo manualmente.",
     "write": "Redactar correo",
     "confirm": "He copiado o enviado este enlace",
-    "instructions": "Es válido hasta el <date/>. Envíeselo a {{name}} por un canal privado."
+    "instructions": "Es válido hasta el <date/>. Envíeselo a {{name}} por un canal privado.",
+    "works": "Es válido hasta el <date/>."
   },
   "done": "Listo",
   "requests": {
@@ -59,15 +63,19 @@
     "decline": "Denegar",
     "actions": "Acciones para {{name}}",
     "newLink": "Nuevo enlace",
+    "newLinkEmail": "Enviar un enlace nuevo por correo",
     "revoke": "Revocar acceso",
     "erase": "Suprimir datos de contacto",
-    "erased": "Datos de contacto suprimidos"
+    "erased": "Datos de contacto suprimidos",
+    "refreshFailed": "No se pudieron actualizar las solicitudes de acceso",
+    "titleWithdrawn": "{{title}} (retirado)"
   },
   "access": {
     "daysError": "Introduzca un número entero de días entre 1 y {{max}}.",
     "approve": "¿Aprobar el acceso de {{name}}?",
     "contact": "{{organisation}}, {{email}}",
     "create": "Aprobar y crear enlace",
+    "createEmail": "Aprobar y enviar enlace",
     "days": "Días de validez del enlace",
     "invalidExempt": "Introduzca direcciones o dominios completos, como legal@example.com o example.com. Revise {{invalid}}.",
     "invalidDomains": "Introduzca dominios completos, como example.com. Revise {{invalid}}.",
@@ -99,7 +107,7 @@
     "download": "Pueden descargar {{titles}} mediante un enlace privado. Se comparten las versiones actuales.",
     "downloadNda": "Pueden descargar {{titles}} mediante un enlace privado tras aceptar su acuerdo de confidencialidad. Se comparten las versiones actuales.",
     "termsVersion": "Versión {{version}}, aceptada antes de la primera descarga de cada documento",
-    "defaultDays_one": "{{number}} días de forma predeterminada",
+    "defaultDays_one": "{{number}} día de forma predeterminada",
     "defaultDays_many": "{{number}} días de forma predeterminada",
     "defaultDays_other": "{{number}} días de forma predeterminada"
   },
@@ -140,7 +148,7 @@
     "invalid": "Introduzca un nombre de host, como trust.example.com.",
     "edit": "Editar dominio personalizado",
     "add": "Añadir dominio personalizado",
-    "hint": "Después de guardar, publique los registros DNS indicados y compruébelos. A continuación, el servidor obtiene el certificado HTTPS y publica la página allí por sí solo.",
+    "hint": "Después de guardar, publique los registros DNS indicados y compruébelos. Un servidor que gestiona sus propios certificados HTTPS publica luego la página allí por sí solo. Si no, configure la dirección y su certificado en su proxy.",
     "save": "Guardar dominio",
     "name": "Dominio",
     "example": "Cualquier dirección de un dominio que controle, como trust.example.com o security.example.com. Déjelo en blanco para quitarla.",
@@ -161,7 +169,10 @@
     "pending": "el servidor está obteniendo su certificado HTTPS, normalmente en pocos minutos",
     "wrongAddress": "el dominio aún no apunta a este servidor; publique el registro {{kind}} de abajo",
     "refused": "la autoridad de certificación lo rechazó; el servidor vuelve a pedirlo cada 10 minutos",
-    "suggestions": "O elija una dirección"
+    "suggestions": "O elija una dirección",
+    "stop": "¿Dejar de usar {{domain}}?",
+    "stopHint": "La página, los enlaces privados que envió y cualquier código de inserción con esta dirección dejarán de funcionar ahí.",
+    "stopAction": "Dejar de usarlo"
   },
   "faq": {
     "missingQuestion": "Introduzca una pregunta.",
@@ -179,7 +190,8 @@
     "up": "Subir",
     "down": "Bajar",
     "empty": "Aún no hay preguntas",
-    "emptyHint": "Responda a las más frecuentes para que los compradores encuentren la información antes de escribirle."
+    "emptyHint": "Responda a las más frecuentes para que los compradores encuentren la información antes de escribirle.",
+    "full": "La página admite hasta {{max}} preguntas. Quite una para añadir otra."
   },
   "framework": {
     "unset": "Sin declarar",
@@ -531,7 +543,7 @@
     "disabled": "Este enlace se desactivó",
     "expired": "Este enlace ha caducado",
     "missing": "No se encontró el enlace",
-    "ask": "Pida otro enlace a la organización que lo compartió.",
+    "ask": "Abra el Centro de confianza y vuelva a solicitar acceso.",
     "check": "Compruebe que copió el enlace completo o pida otro a la organización que lo compartió.",
     "open": "Abrir el Centro de confianza",
     "title": "Documentos compartidos",
@@ -546,7 +558,7 @@
     "agree": "He leído y acepto este acuerdo",
     "continue": "Aceptar y continuar",
     "none": "Sin documentos disponibles",
-    "withdrawn": "Se retiraron los documentos compartidos con usted. Pida otro enlace a la organización.",
+    "withdrawn": "Se retiraron los documentos compartidos con usted. El Centro de confianza muestra lo que la organización comparte ahora.",
     "after": "Tras la aceptación",
     "error": "No se pudo registrar su aceptación. Inténtelo de nuevo.",
     "pageTitle": "{{title}}: documentos compartidos",
@@ -649,7 +661,8 @@
       "people": "Personas",
       "document": "Documento",
       "monitoring": "Supervisión"
-    }
+    },
+    "full": "La página admite hasta {{max}} compromisos. Quite uno para añadir otro."
   },
   "cancel": "Cancelar"
 }

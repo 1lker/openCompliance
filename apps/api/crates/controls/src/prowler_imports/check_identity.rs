@@ -102,11 +102,8 @@ pub(crate) fn bounded_target_name(
     bound_display_text(&raw, MAX_TARGET_NAME_CHARS)
 }
 
-/// Builds the deterministic [`ImportedCheckResult`] for one Prowler finding.
-pub(crate) fn build_check_result(input: &FindingIdentityInput<'_>) -> ImportedCheckResult {
-    build_check_result_with_rule_override(input, None)
-}
-
+/// Builds the deterministic [`ImportedCheckResult`] for one Prowler finding, under `legacy_rule`
+/// when the finding was recorded while its check was mapped to that rule.
 fn build_check_result_with_rule_override(
     input: &FindingIdentityInput<'_>,
     legacy_rule: Option<(&'static str, &'static str)>,
@@ -251,6 +248,14 @@ pub(crate) fn build_check_result_for_parsed(
     report: &ParsedReport,
     finding: &ParsedFinding,
 ) -> ImportedCheckResult {
+    build_parsed_with_rule_override(report, finding, None)
+}
+
+fn build_parsed_with_rule_override(
+    report: &ParsedReport,
+    finding: &ParsedFinding,
+    rule_override: Option<(&'static str, &'static str)>,
+) -> ImportedCheckResult {
     let source_digest = report.source_digest();
     let input = FindingIdentityInput {
         scanner_version: report.scanner_version,
@@ -269,7 +274,7 @@ pub(crate) fn build_check_result_for_parsed(
         suppression_note: finding.suppression_note.as_deref(),
         reported_verdict: finding.reported_verdict,
     };
-    build_check_result(&input)
+    build_check_result_with_rule_override(&input, rule_override)
 }
 
 /// Convenience wrapper computing the deterministic `check_id` directly from a [`ParsedReport`]
@@ -281,11 +286,26 @@ pub fn check_id_for_parsed(
     build_check_result_for_parsed(report, finding).check_id()
 }
 
+/// Every earlier `(reported_verdict, check_id)` a receipt of `finding` may carry: the one recorded
+/// while its check was mapped to another catalog rule, and the one before the verdicts of muted findings changed.
+pub(crate) fn legacy_identities_for_parsed(
+    report: &ParsedReport,
+    finding: &ParsedFinding,
+) -> Result<Vec<(ReportedVerdict, String)>, serde_json::Error> {
+    let mut identities = Vec::new();
+    if let Some(rule) = catalog::formerly_mapped_catalog_rule(&finding.prowler_check_id) {
+        let result = build_parsed_with_rule_override(report, finding, Some(rule));
+        identities.push((finding.reported_verdict, result.check_id()?));
+    }
+    identities.extend(legacy_pre_ian549_identity_for_parsed(report, finding)?);
+    Ok(identities)
+}
+
 /// Computes the pre-IAN-549 `(reported_verdict, check_id)` for `finding` when pre-IAN-549
 /// semantics differ from current semantics (either one of the four F-22 checks that previously
 /// mapped to stricter AWS catalog rules, or a scanner-suppressed `PASS`/`MANUAL` finding that
 /// previously persisted `reported_verdict = fail` with the legacy suppression note).
-pub(crate) fn legacy_pre_ian549_identity_for_parsed(
+fn legacy_pre_ian549_identity_for_parsed(
     report: &ParsedReport,
     finding: &ParsedFinding,
 ) -> Result<Option<(ReportedVerdict, String)>, serde_json::Error> {
@@ -322,7 +342,9 @@ pub(crate) fn legacy_pre_ian549_identity_for_parsed(
         suppression_note: legacy_note.as_deref(),
         reported_verdict: legacy_verdict,
     };
-    let check_id = build_check_result_with_rule_override(&input, legacy_f22).check_id()?;
+    let legacy_rule =
+        legacy_f22.or_else(|| catalog::formerly_mapped_catalog_rule(&finding.prowler_check_id));
+    let check_id = build_check_result_with_rule_override(&input, legacy_rule).check_id()?;
     Ok(Some((legacy_verdict, check_id)))
 }
 

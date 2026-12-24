@@ -91,6 +91,14 @@ fn rule_29_app_platform_secrets_encrypted() {
         Outcome::Passed
     );
 
+    // No app proves nothing about apps, so it does not pass; an unread list stays undecided (below).
+    let mut none = passing_inputs(now);
+    none.apps.clear();
+    assert_eq!(
+        eval(APP_PLATFORM_SECRETS_ENCRYPTED, &none).outcome(),
+        Outcome::NotApplicable
+    );
+
     // Fail: sensitive key stored as GENERAL plaintext
     let mut fail_inputs = passing_inputs(now);
     fail_inputs.apps[0].env_vars.push(AppEnvVarMeta {

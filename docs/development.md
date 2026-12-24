@@ -45,12 +45,16 @@ pnpm --dir apps/web exec vite preview --host 127.0.0.1 --port 4780 --strictPort 
 OPEN_COMPLIANCE_BASE_URL=http://127.0.0.1:4780 pnpm --dir apps/web test
 ```
 
-For Rust tests, `cargo test --locked --workspace` runs the non-database unit suite without PostgreSQL, and `scripts/test-database.sh <admin-database-url> [prefix]` runs the database-backed suite against an existing PostgreSQL server (`psql` and a role with `CREATEDB`). On laptops with limited CPU or RAM, cap build and test concurrency (and use `CARGO_BUILD_JOBS=1` on memory-constrained laptops, because compiling the workspace test binary alone peaks around 8 GiB RAM):
+For Rust tests, `cargo test --locked --workspace` runs the non-database unit suite without PostgreSQL, and `scripts/test-database.sh <admin-database-url> [prefix]` runs the database-backed suite against an existing PostgreSQL server (`psql` and a role with `CREATEDB`). Install [cargo-nextest](https://nexte.st) for the second: the script uses it when it is there, and starts the longest tests first.
+
+The first Rust build is long; later ones are not. On four cores with 16 GB of memory, building every test from nothing took about 17 minutes and up to 12 GB for the whole machine, and building them again after a change in a crate most others use took about 3 minutes. The build folder grew to 28 GB. When memory is short, cap the build and the tests:
 
 ```sh
 CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 cargo test --locked --workspace
-CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 scripts/test-database.sh postgres://user:password@127.0.0.1:5432/postgres oc_test
+CARGO_BUILD_JOBS=2 NEXTEST_TEST_THREADS=2 RUST_TEST_THREADS=2 scripts/test-database.sh postgres://user:password@127.0.0.1:5432/postgres oc_test
 ```
+
+While you work, run one test instead of all of them: `cargo test --locked --workspace <part of its name>`, with `-- --include-ignored` and the database variable it names when it reads PostgreSQL.
 
 ## Windows
 
@@ -65,7 +69,8 @@ CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 scripts/test-database.sh postgres://user:
 
   Run Python helper scripts with `python3` (or `py -3`).
 - **Docker Compose:** `docker compose up --build -d` works with Docker Desktop because images build and run in Linux containers.
-- **Rust API, database tests, and `scripts/*.sh`:** Run these inside **WSL2** (with Docker Desktop or local PostgreSQL) using a checkout stored on the WSL2 Linux filesystem rather than `/mnt/c` to avoid CRLF shell failures and slow cross-OS builds. The API uses Unix file and process descriptors (`std::os::unix` and `rustix`), and the helper scripts under `scripts/` assume POSIX `sh`. Set `memory=12GB` to `16GB` in `%UserProfile%\.wslconfig` for cold Rust workspace builds alongside the `CARGO_BUILD_JOBS` and `RUST_TEST_THREADS` settings above.
+- **Line endings:** `.gitattributes` keeps LF in every checkout. A clone made before that file existed may still hold CRLF files, which break the image build and the shell scripts. Commit or stash your work, then run `git rm --cached -r -q .` and `git reset --hard`, or clone again.
+- **Rust API, database tests, and `scripts/*.sh`:** Run these inside **WSL2** (with Docker Desktop or local PostgreSQL) using a checkout stored on the WSL2 Linux filesystem rather than `/mnt/c` to avoid slow cross-OS builds. The API uses Unix file and process descriptors (`std::os::unix` and `rustix`), and the helper scripts under `scripts/` assume POSIX `sh`. Set `memory=12GB` to `16GB` in `%UserProfile%\.wslconfig` for cold Rust workspace builds alongside the settings above.
 
 ## CI budget
 

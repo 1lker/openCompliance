@@ -35,6 +35,7 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person, PersonNameText } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
+import { ReferenceText } from "../ui/ReferenceText";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { useIsNarrow } from "../ui/breakpoints";
@@ -529,9 +530,10 @@ function AnswerBlock({ engagementId, request, answer }: { engagementId: string; 
     <TightStack>
       <WrittenText>{answer.note}</WrittenText>
       {answer.sourceReference && (
-        /^https:\/\//.test(answer.sourceReference)
-          ? <Link href={answer.sourceReference} target="_blank" rel="noopener noreferrer">{answer.sourceReference}</Link>
-          : <Text color="secondary">{answer.sourceReference}</Text>
+        <ReferenceText
+          value={answer.sourceReference}
+          plain={<Text color="secondary">{answer.sourceReference}</Text>}
+        />
       )}
       {answer.attachment && (
         <Link href={answerAttachmentHref(engagementId, request.id, answer.id)} download>
