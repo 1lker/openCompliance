@@ -106,6 +106,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   after 90. To keep doing so, choose a period for **Notices** on **Settings > Evidence retention**. Migration `0648`.
   Erasing a person's details now takes their name out of notices about their departure and first weeks too. Someone
   erased earlier whose name is still in one can be erased again from a privacy request.
+- Erasing a person's details also replaces the lines about leavers and new hires in the stored copies of summary emails
+  with a general one, such as "Offboarding is overdue". The emails already in members' mailboxes do not change.
 - More forms in the registers, Settings and the connectors' setup name the field they still need. Two of them
   answered an empty form as if it had saved: adding a Trust Center domain said that the domain was removed, and
   connecting Azure DevOps closed the form.

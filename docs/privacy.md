@@ -45,7 +45,6 @@ Some records name people and have no erasure of their own, because changing them
 - the name, email and typed name on a policy acknowledgement, and the accounts listed in an access review;
 - signed documents and their signatures;
 - what an audit engagement froze when its scope was released, and exported packages;
-- the stored copy of a daily or weekly summary email that listed them under overdue or due work;
 - text that people typed themselves, such as comments, notes, incident timelines and meeting attendees. Edit or delete these where the screen allows it.
 
 Record why you keep them in the request's closure note.
@@ -54,7 +53,7 @@ An account that is gone from the source of people and belongs to nobody in **Peo
 
 A legal hold on every people record also stops the erasure of a Trust Center requester. Files they downloaded before keep their email at the foot of each page. An address you typed in the list that skips the agreement stays until you remove it there.
 
-A subscriber to Trust Center updates leaves with the link in every email, which deletes the address. An address that was never confirmed is deleted after 24 hours. Inbox items and the updates mailed in summaries stay until you choose a period for **Notices** on **Settings > Evidence retention**. The delivery log stays either way, because it shows which reminders were sent. A notice that an offboarding or a new hire step is overdue stays after an erasure too, with the entry's number or member ID instead of the name.
+A subscriber to Trust Center updates leaves with the link in every email, which deletes the address. An address that was never confirmed is deleted after 24 hours. Inbox items and the updates mailed in summaries stay until you choose a period for **Notices** on **Settings > Evidence retention**. The delivery log stays either way, because it shows which reminders were sent. A notice that an offboarding or a new hire step is overdue stays after an erasure too, with the entry's number or member ID instead of the name. The stored copies of summary emails list overdue leavers and new hires by name only, so an erasure replaces all of those lines in the workspace with a general one, such as "Offboarding is overdue".
 
 A [backup](workspace-recovery.md) still holds what was erased after it was taken. Keep backups only as long as you need them, and repeat the erasure if you restore one.
 
