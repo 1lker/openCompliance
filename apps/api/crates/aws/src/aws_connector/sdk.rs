@@ -40,7 +40,7 @@ use super::{
     Config,
     essential_eight_constants::GUARDDUTY_LIST_MAX_RESULTS,
     source::{
-        AccountOrganization, AccountSummary, AgentBrowserDetails, AgentBrowserSummary,
+        AccessKey, AccountOrganization, AccountSummary, AgentBrowserDetails, AgentBrowserSummary,
         AgentCodeInterpreterDetails, AgentCodeInterpreterSummary, AgentGatewayDetails,
         AgentGatewaySummary, AgentRuntimeDetails, AgentRuntimeSummary, Analyzer, AnalyzerKind,
         AnalyzerStatus, AtRest, Authorization, BackupJob, BackupPlan, BackupSelection,
