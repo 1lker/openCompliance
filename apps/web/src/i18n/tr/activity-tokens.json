@@ -467,6 +467,7 @@
     "management_review_created": "Yönetimin gözden geçirmesi oluşturuldu",
     "management_review_revised": "Yönetimin gözden geçirmesi güncellendi",
     "member_added": "Üye eklendi",
+    "member_email_changed": "Üyenin e-postası değiştirildi",
     "member_role_changed": "Üyenin rolü değiştirildi",
     "microsoft_defender_endpoint_collected": "Microsoft Defender for Endpoint doğrulaması çalıştırıldı",
     "microsoft_defender_endpoint_schedule_configured": "Microsoft Defender for Endpoint zamanlaması güncellendi",
@@ -660,7 +661,11 @@
     "access_review_signed_off": "Erişim incelemesi onaylandı",
     "access_review_signed_off_by_participant": "Erişim incelemesini, incelemede yer alan biri onayladı",
     "access_review_repeat_started": "Erişim incelemesi tekrarlanacak",
-    "access_review_repeat_stopped": "Erişim incelemesinin tekrarı durduruldu"
+    "access_review_repeat_stopped": "Erişim incelemesinin tekrarı durduruldu",
+    "people_list_confirmed": "Elle tutulan kişi listesi onaylandı",
+    "people_list_confirmation_withdrawn": "Kişi listesinin onayı geri çekildi",
+    "test_not_applicable": "Test uygulanmaz olarak işaretlendi",
+    "test_applicable_again": "Test yeniden uygulanır olarak işaretlendi"
   },
   "evidenceClass": "Kanıt sınıfı",
   "evidenceRequest": "Kanıt talebi",

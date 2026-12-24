@@ -13,9 +13,9 @@ use open_compliance_core::route_guard::{
 };
 
 use crate::{
-    check_drafts, check_review, connector_record, control_register, evidence_documents,
-    evidence_forms, evidence_prechecks, evidence_upload, external_findings, framework_packs,
-    restore_drills,
+    check_basis, check_drafts, check_review, connector_record, control_register,
+    evidence_documents, evidence_forms, evidence_prechecks, evidence_upload, external_findings,
+    framework_packs, restore_drills, test_applicability,
 };
 
 pub(super) fn routes() -> ApiRoutes {
@@ -77,6 +77,18 @@ pub(super) fn routes() -> ApiRoutes {
                 Members(READ_CHECKS_OR_APPROVE.or(&[Role::Reviewer])),
                 check_review::exceptions::coverage::list,
             ),
+        )
+        .route(
+            "/checks/{id}/basis",
+            route_guard::get(
+                Members(READ_CHECKS_OR_APPROVE.or(&[Role::Reviewer])),
+                check_basis::read,
+            ),
+        )
+        .route(
+            "/test-catalog/{ruleId}/applicability",
+            route_guard::put(Members(APPROVE), test_applicability::decide)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/checks/{id}/review/revisions/{digest}",

@@ -467,6 +467,7 @@
     "management_review_created": "Management review created",
     "management_review_revised": "Management review revised",
     "member_added": "Member added",
+    "member_email_changed": "Member email changed",
     "member_role_changed": "Member role changed",
     "microsoft_defender_endpoint_collected": "Microsoft Defender for Endpoint check run",
     "microsoft_defender_endpoint_schedule_configured": "Microsoft Defender for Endpoint schedule updated",
@@ -660,7 +661,11 @@
     "access_review_signed_off": "Access review signed off",
     "access_review_signed_off_by_participant": "Access review signed off by somebody who took part",
     "access_review_repeat_started": "Access review set to repeat",
-    "access_review_repeat_stopped": "Repeating access review stopped"
+    "access_review_repeat_stopped": "Repeating access review stopped",
+    "people_list_confirmed": "People list kept by hand confirmed",
+    "people_list_confirmation_withdrawn": "Confirmation of the people list withdrawn",
+    "test_not_applicable": "Test marked as not applicable",
+    "test_applicable_again": "Test marked as applicable again"
   },
   "evidenceClass": "Evidence class",
   "evidenceRequest": "Evidence request",

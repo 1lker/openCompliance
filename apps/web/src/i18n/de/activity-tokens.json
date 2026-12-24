@@ -467,6 +467,7 @@
     "management_review_created": "Managementbewertung erstellt",
     "management_review_revised": "Managementbewertung überarbeitet",
     "member_added": "Mitglied hinzugefügt",
+    "member_email_changed": "E-Mail-Adresse des Mitglieds geändert",
     "member_role_changed": "Rolle des Mitglieds geändert",
     "microsoft_defender_endpoint_collected": "Prüfung für Microsoft Defender for Endpoint ausgeführt",
     "microsoft_defender_endpoint_schedule_configured": "Zeitplan für Microsoft Defender for Endpoint aktualisiert",
@@ -660,7 +661,11 @@
     "access_review_signed_off": "Zugriffsüberprüfung abgezeichnet",
     "access_review_signed_off_by_participant": "Zugriffsüberprüfung von einer mitwirkenden Person abgezeichnet",
     "access_review_repeat_started": "Wiederholung der Zugriffsüberprüfung eingerichtet",
-    "access_review_repeat_stopped": "Wiederholung der Zugriffsüberprüfung beendet"
+    "access_review_repeat_stopped": "Wiederholung der Zugriffsüberprüfung beendet",
+    "people_list_confirmed": "Von Hand geführte Personenliste bestätigt",
+    "people_list_confirmation_withdrawn": "Bestätigung der Personenliste zurückgezogen",
+    "test_not_applicable": "Test als nicht anwendbar markiert",
+    "test_applicable_again": "Test wieder als anwendbar markiert"
   },
   "evidenceClass": "Nachweisklasse",
   "evidenceRequest": "Nachweisanfrage",

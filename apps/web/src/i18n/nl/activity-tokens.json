@@ -467,6 +467,7 @@
     "management_review_created": "Directiebeoordeling aangemaakt",
     "management_review_revised": "Directiebeoordeling herzien",
     "member_added": "Lid toegevoegd",
+    "member_email_changed": "E-mailadres van lid gewijzigd",
     "member_role_changed": "Rol van lid gewijzigd",
     "microsoft_defender_endpoint_collected": "Controle voor Microsoft Defender for Endpoint uitgevoerd",
     "microsoft_defender_endpoint_schedule_configured": "Planning voor Microsoft Defender for Endpoint bijgewerkt",
@@ -660,7 +661,11 @@
     "access_review_signed_off": "Toegangsbeoordeling afgetekend",
     "access_review_signed_off_by_participant": "Toegangsbeoordeling afgetekend door iemand die meewerkte",
     "access_review_repeat_started": "Herhaling van toegangsbeoordeling ingesteld",
-    "access_review_repeat_stopped": "Herhaling van toegangsbeoordeling gestopt"
+    "access_review_repeat_stopped": "Herhaling van toegangsbeoordeling gestopt",
+    "people_list_confirmed": "Met de hand bijgehouden personenlijst bevestigd",
+    "people_list_confirmation_withdrawn": "Bevestiging van de personenlijst ingetrokken",
+    "test_not_applicable": "Test gemarkeerd als niet van toepassing",
+    "test_applicable_again": "Test weer gemarkeerd als van toepassing"
   },
   "evidenceClass": "Bewijsklasse",
   "evidenceRequest": "Bewijsverzoek",

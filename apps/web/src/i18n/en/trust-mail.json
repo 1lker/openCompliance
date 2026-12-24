@@ -3,5 +3,12 @@
   "confirm": "Confirm your subscription",
   "instructions": "Open the link below to confirm that you want to receive updates by email. The link expires in 24 hours.",
   "ignore": "If you didn’t ask to subscribe, you can ignore this message.",
-  "unsubscribe": "Unsubscribe from updates"
+  "unsubscribe": "Unsubscribe from updates",
+  "access": {
+    "subject": "Your access to {{site}}",
+    "body": "The documents you asked for on {{site}} are ready. Open them with this link until {{expires}}.",
+    "replaced": "This link replaces the one you had, which no longer works.",
+    "terms": "You will be asked to accept the confidentiality agreement before the first download.",
+    "ignore": "If you did not ask for these documents, you can ignore this email."
+  }
 }

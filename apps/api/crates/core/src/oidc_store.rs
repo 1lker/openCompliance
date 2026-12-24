@@ -342,14 +342,16 @@ pub async fn link(
 
 /// The member an identity signs in as, holding the membership row until the transaction ends.
 /// The row is held for update: a member's first sign-in writes it (`first_signed_in_at`), and
-/// two sign-ins that both held it shared and then both wrote it would deadlock.
+/// two sign-ins that both held it shared and then both wrote it would deadlock. The identity is
+/// read again once the row is held: a change of the member's email that held it before may have
+/// unlinked it.
 pub async fn member(
     connection: &mut PgConnection,
     workspace: &str,
     issuer: &str,
     subject: &str,
 ) -> Result<Option<Member>, sqlx::Error> {
-    sqlx::query_as(
+    let member: Option<Member> = sqlx::query_as(
         "SELECT m.*
          FROM oidc_identities identity
          JOIN effective_workspace_members m USING (workspace_id, member_id)
@@ -359,13 +361,27 @@ pub async fn member(
     .bind(workspace)
     .bind(issuer)
     .bind(subject)
-    .fetch_optional(connection)
-    .await
+    .fetch_optional(&mut *connection)
+    .await?;
+    let Some(member) = member else {
+        return Ok(None);
+    };
+    let linked: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM oidc_identities
+         WHERE workspace_id = $1 AND issuer = $2 AND subject = $3 AND member_id = $4)",
+    )
+    .bind(workspace)
+    .bind(issuer)
+    .bind(subject)
+    .bind(&member.member_id)
+    .fetch_one(connection)
+    .await?;
+    Ok(linked.then_some(member))
 }
 
 /// Records the display name (falling back to username or email) and contact email sent by the
 /// sign-in provider when the member profile does not already have one, leaving any administrator-
-/// or previously-recorded display name intact.
+/// or previously-recorded display name intact. An email another member has is not recorded.
 pub async fn sync_sign_in_profile(
     connection: &mut PgConnection,
     workspace: &str,
@@ -376,6 +392,10 @@ pub async fn sync_sign_in_profile(
     if display_name.is_none() && contact_email.is_none() {
         return Ok(());
     }
+    let contact_email = match contact_email {
+        Some(email) if free_for(connection, workspace, member, email).await? => Some(email),
+        _ => None,
+    };
     sqlx::query(
         "INSERT INTO workspace_member_profiles
              (workspace_id, member_id, display_name, contact_email, created_at)
@@ -393,6 +413,48 @@ pub async fn sync_sign_in_profile(
     .execute(connection)
     .await?;
     Ok(())
+}
+
+/// Whether no other current member has the email, holding the workspace until the transaction ends
+/// as every other change of an email does. The caller holds the member's row, which those take
+/// after the workspace, so this never waits for it: while a change is under way the answer is no,
+/// and the next sign-in asks again.
+async fn free_for(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    email: &str,
+) -> Result<bool, sqlx::Error> {
+    let missing: bool = sqlx::query_scalar(
+        "SELECT NOT EXISTS (SELECT 1 FROM workspace_member_profiles
+         WHERE workspace_id = $1 AND member_id = $2 AND contact_email IS NOT NULL)",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_one(&mut *connection)
+    .await?;
+    if !missing {
+        return Ok(false);
+    }
+    let held: Option<i32> =
+        sqlx::query_scalar("SELECT 1 FROM workspaces WHERE id = $1 FOR NO KEY UPDATE SKIP LOCKED")
+            .bind(workspace)
+            .fetch_optional(&mut *connection)
+            .await?;
+    if held.is_none() {
+        return Ok(false);
+    }
+    sqlx::query_scalar(
+        "SELECT NOT EXISTS (SELECT 1 FROM workspace_members m
+         JOIN workspace_member_profiles p USING (workspace_id, member_id)
+         WHERE m.workspace_id = $1 AND m.member_id <> $2
+           AND lower(btrim(p.contact_email)) = lower(btrim($3)))",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(email)
+    .fetch_one(connection)
+    .await
 }
 
 #[cfg(test)]

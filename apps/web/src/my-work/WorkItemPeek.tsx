@@ -376,9 +376,9 @@ export default function WorkItemPeek({
             isConfirmed
             task={null}
             onClose={onCloseAction}
-            onAssigned={() => {
+            onAssigned={(_saved, ownerChanged) => {
               onCloseAction();
-              onMutated(t("myWork.peek.assigned"), false);
+              onMutated(ownerChanged ? t("audit-review:ownerChanged") : t("myWork.peek.assigned"), false);
             }}
             onAccessChange={onAccessError}
           />

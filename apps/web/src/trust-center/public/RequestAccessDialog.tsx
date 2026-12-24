@@ -1,5 +1,5 @@
 import { formatCount } from "../../ui/format";
-import { i18n } from "../../i18n";
+import { fallbackLanguage, i18n, isLanguage } from "../../i18n";
 import { useTranslation } from "react-i18next";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { Text } from "@astryxdesign/core/Text";
@@ -97,6 +97,8 @@ export function RequestAccessDialog({
         email: email.trim(),
         organisation: organisation.trim(),
         purpose: purpose.trim() || undefined,
+        // The email with the link is not written in the visitor-only languages.
+        language: isLanguage(i18n.language) ? i18n.language : fallbackLanguage,
         documentIds: documents.filter((doc) => selected.has(doc.id)).map((doc) => doc.id),
       });
       onSent();
