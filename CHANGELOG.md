@@ -404,6 +404,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Assigning a task from a failed test, a finding or a control review: when a colleague gave it to someone else while your
   form was open, their choice is no longer replaced without a word. The form names the owner they chose, keeps yours and
   asks you to save again.
+- Sign-in, first setup, sign-up and turning off emails: the picture beside the form stands in the middle of its panel
+  with its words and grows with it, and the form keeps one gap above its first field, between fields and above the
+  button.
 
 ## 0.3.1 (2026-12-24)
 
