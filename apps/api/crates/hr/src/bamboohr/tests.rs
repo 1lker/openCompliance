@@ -324,7 +324,10 @@ async fn offline_replay_and_64kib_portable_trimming_and_no_secret_or_pii_leakage
         now,
     );
     assert_eq!(check.failing_resources()[0].id, "employee/emp-0000");
-    assert_eq!(check.failing_resources()[0].name, "emp-0000");
+    assert_eq!(
+        check.failing_resources()[0].name,
+        "missing-start@northwind.example"
+    );
     for i in 1..=350 {
         employees.push(Employee {
             id: format!("emp-roster-trim-padding-{i:04}"),

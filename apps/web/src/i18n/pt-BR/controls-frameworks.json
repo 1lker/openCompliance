@@ -98,6 +98,7 @@
   "noChecksAvailableToLink": "Não há verificações disponíveis para vincular.",
   "noChecksMatch": "Nenhuma verificação encontrada",
   "searchChecks": "Buscar verificações",
+  "linkedResultPassed": "Resultado vinculado: aprovado, <date/>",
   "newerResult": "Resultado mais recente, <date/>",
   "waitingForReview": "Aguardando análise",
   "loadOlderChecks": "Carregar verificações anteriores",

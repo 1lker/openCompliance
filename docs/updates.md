@@ -9,11 +9,11 @@ The image `ghcr.io/1lker/opencompliance` is published with these tags:
 | Tag | What it follows |
 | --- | --- |
 | `latest` | The newest release |
-| `0.2` | The newest release of 0.2, so only fixes within that line |
-| `0.2.0` | That release only. It never changes |
+| `0.3` | The newest release of 0.3, so only fixes within that line |
+| `0.3.0` | That release only. It never changes |
 | `main` | Every change to the main branch. Not for a workspace your company relies on |
 
-Pin a release such as `0.2.0` when you want to choose when to update, and `latest` or `0.2` when an automatic update may move you on its own.
+Pin a release such as `0.3.0` when you want to choose when to update, and `latest` or `0.3` when an automatic update may move you on its own.
 
 ## Before an update
 
@@ -26,23 +26,23 @@ Pin a release such as `0.2.0` when you want to choose when to update, and `lates
 
 | Install | Command |
 | --- | --- |
-| [Cloud install](../deploy/cloud/README.md#updates) | `sudo opencompliance update`. It takes a backup first. `sudo opencompliance update 0.2.1` moves to another release |
+| [Cloud install](../deploy/cloud/README.md#updates) | `sudo opencompliance update`. It takes a backup first. `sudo opencompliance update 0.3.1` moves to another release |
 | Docker Compose with the published image | [Three steps](#docker-compose-by-hand): the files of the new release, its number, and a new start |
 | Docker Compose built from source | `git pull` and then `docker compose up --build -d` |
 | [Kubernetes with Helm](helm.md#upgrade) | Download the new chart and run `helm upgrade` |
 
 ### Docker Compose by hand
 
-An install from the quick start stays on the release it was installed with until you name another one. For example, to move to 0.2.0:
+An install from the quick start stays on the release it was installed with until you name another one. For example, to move to 0.3.0:
 
 1. Get the Compose files of that release. New settings only work with the files that know them.
 
    ```sh
-   git fetch --depth 1 origin tag v0.2.0
-   git checkout v0.2.0
+   git fetch --depth 1 origin tag v0.3.0
+   git checkout v0.3.0
    ```
 
-2. Set the number in `.env`: `OPEN_COMPLIANCE_VERSION=0.2.0`.
+2. Set the number in `.env`: `OPEN_COMPLIANCE_VERSION=0.3.0`.
 3. Download the image and start it:
 
    ```sh
@@ -50,9 +50,27 @@ An install from the quick start stays on the release it was installed with until
    docker compose up -d --wait
    ```
 
+   The app answers once it has copied the database and applied the new migrations. That takes seconds on a small database and minutes on a large one, and the command waits up to 30 minutes for it. Do not stop the app meanwhile.
+
+If step 3 fails or takes long, read what the app says:
+
+```sh
+docker compose logs app
+```
+
+- **No error, and no `Listening` line at the end:** it is still working. Wait, also when the command has given up: the app goes on by itself. Ctrl+C is safe once `docker compose ps` lists the app as `Up`, and only ends the waiting. Earlier it can leave the app stopped: run `docker compose up -d --wait` again.
+- **`Listening`:** the update is done, and `docker compose ps` shows the app as healthy within seconds. If it does not, waiting longer will not help. Ask what is missing ([Health checks](operations.md#health-checks-liveness-and-readiness)), with your own port if you changed it:
+
+  ```sh
+  curl -s http://127.0.0.1:3000/api/health/ready
+  ```
+
+- **"Migration … failed":** the message gives the reason. Fix it and run `docker compose up -d --wait` again, or go back to the version you had: [Undo an update](workspace-recovery.md#undo-an-update).
+- **"Could not copy the database":** nothing was changed. The message says what to fix.
+
 If you installed 0.1.5 or earlier from the README, the password and the version are not in `.env`, and the commands need `-f compose.yaml -f compose.image.yaml`. After step 1, with the server still running, [`scripts/setup.sh`](install.md#add-storage-to-a-server-you-already-have) saves them for you, and also turns on document uploads and saved connector credentials. Then go on with step 3.
 
-In step 2 name a release, `latest` or `0.2`, whichever you want to follow. With `latest` or `0.2`, step 3 alone moves you to the newest image, but do step 1 too from time to time.
+In step 2 name a release, `latest` or `0.3`, whichever you want to follow. With `latest` or `0.3`, step 3 alone moves you to the newest image, but do step 1 too from time to time.
 
 The database image is not part of an update. `compose.yaml` pins PostgreSQL 16, which gets fixes [until November 2028](https://www.postgresql.org/support/versioning/). Do not change its major version there: PostgreSQL 17 or 18 cannot read the data files of 16 and will not start. To use a newer one, restore a backup into [your own PostgreSQL](self-hosting.md#use-external-postgresql).
 
@@ -72,7 +90,7 @@ Add `:deploy/compose/auto-update.yaml` to the end of the `COMPOSE_FILE` line in 
 docker compose -f compose.yaml -f compose.image.yaml -f deploy/compose/auto-update.yaml up -d
 ```
 
-- Choose the tag with `OPEN_COMPLIANCE_VERSION`: `latest` for every release, or `0.2` for fixes only. A full release number such as `0.2.0` never changes, so Watchtower has nothing to update.
+- Choose the tag with `OPEN_COMPLIANCE_VERSION`: `latest` for every release, or `0.3` for fixes only. A full release number such as `0.3.0` never changes, so Watchtower has nothing to update.
 - Watchtower reads the Docker socket, which gives it full control of Docker on the host. Leave the file out if that is not acceptable, and use a notification instead.
 - To change the time, edit the `--schedule` line. It is a cron expression with seconds first.
 - The original `containrrr/watchtower` was archived in December 2025. The file uses its maintained fork, `nickfedor/watchtower`, pinned to one version.
@@ -87,7 +105,7 @@ To be told about a new release without changing anything, run [Diun](https://cra
 # deploy/open-compliance/values.yaml
 image:
   repository: ghcr.io/1lker/opencompliance
-  tag: "0.2.0"
+  tag: "0.3.0"
 ```
 
 Add `renovate.json` at the repository root:

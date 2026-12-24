@@ -110,6 +110,7 @@ export function ConnectorCatalogue(props: Props) {
             return (
               <CatalogueCard
                 key={provider}
+                wrapText
                 mark={<Mark kind="connector" id={provider} size="lg">{null}</Mark>}
                 name={display.label}
                 meta={CONNECTOR_CATEGORY_LABELS[display.category]}

@@ -2080,14 +2080,16 @@ pub fn result(
             .iter()
             .filter(|m| m.standing.is_failing())
             .map(|m| {
-                if m.standing == Standing::Unmatched {
+                let resource = if m.standing == Standing::Unmatched {
                     super::rules::roster_device(
                         inputs.roster.as_ref(),
                         m.roster_device_id.as_deref().unwrap_or_default(),
                     )
                 } else {
                     ("machine", m.machine_id.as_deref().unwrap_or_default())
-                }
+                };
+                let name = m.computer_dns_name.as_deref().or(m.roster_name.as_deref());
+                (resource, name)
             }),
     )
 }

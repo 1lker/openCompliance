@@ -40,6 +40,7 @@ import {
   type TrainingMaterialFile,
   type TrainingMaterialKind,
 } from "./transport";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 type Field = "title" | "lesson" | "url" | "file" | "dueDays" | "audience";
 
@@ -174,7 +175,7 @@ export default function TrainingDrawer({
   );
   const refuse = (failure: unknown) => {
     onScopeError(failure);
-    onClose();
+    stopUnlessDeferred(onClose);
   };
   const groupsPicker = useAudienceGroupsPicker({ access, enabled: !everyone, seedGroups, onScopeError: refuse });
   const peoplePicker = useAudiencePeoplePicker({ access, enabled: !everyone, activeOnly: true, seedPeople, onScopeError: refuse });

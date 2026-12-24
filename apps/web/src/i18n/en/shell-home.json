@@ -8,7 +8,9 @@
   "refusedSave": {
     "expired": "Your session ended",
     "denied": "You do not have permission to save this",
-    "signIn": "Copy what you need, or sign in in another tab and save again.",
+    "kept": "What you typed is still here. Sign in again as the same person in the new tab, then come back to this one.",
+    "signIn": "Sign in",
+    "discardBody": "Your session ended, and what you typed will be gone.",
     "checkRole": "Copy what you need before closing, or ask an administrator to check your role.",
     "back": "Back is unavailable while this save is refused. {{submit}} tries again, and {{cancel}} closes the drawer.",
     "saving": "Saving"
@@ -596,7 +598,7 @@
     "setUpEmailOrAWebhook": "Set up email or a webhook on the server first.",
     "testQueueFailure": "The test message could not be queued. Try again.",
     "assignedToMe": "Assigned to me",
-    "assignedHelp": "Evidence requests, tasks and policies given to you, and comments that mention you.",
+    "assignedHelp": "Evidence requests, tasks, access reviews, trainings and policies given to you, comments that mention you, replies to your comments, and finished tasks you asked for.",
     "approvals": "Approvals",
     "approvalsHelp": "When your approval is asked for, and when a decision is recorded.",
     "remindersAboutWorkDueOrOverdue": "Reminders about work due or overdue, such as a policy to acknowledge.",
@@ -773,7 +775,9 @@
     "auditRequestMessage": "Audit request message",
     "auditCompleted": "Audit completed",
     "trustCenterProofExpiring": "Trust Center proof ends soon",
-    "trustCenterProofExpired": "Trust Center proof expired"
+    "trustCenterProofExpired": "Trust Center proof expired",
+    "commentReply": "Reply to a comment",
+    "requestedTaskFinished": "Requested task finished"
   },
   "inbox": {
     "accessEnded": "You no longer have access to this record",
@@ -807,12 +811,15 @@
     "failed_other": "{{value}} checks failed",
     "providerFailed_one": "{{value}} checks failed in {{provider}}",
     "providerFailed_other": "{{value}} checks failed in {{provider}}",
-    "digest": "{{value}} items due soon or overdue in your workspace.",
+    "digest_one": "{{value}} item due soon or overdue in your workspace.",
+    "digest_other": "{{value}} items due soon or overdue in your workspace.",
     "assigned": "You were assigned {{value}} items",
     "vendorSignals": "Public signals changed for {{value}} vendors",
     "approvals": "Your approval is asked for {{value}} items",
     "updates_one": "{{value}} items due soon or overdue and {{updates}} update in your workspace.",
-    "updates_other": "{{value}} items due soon or overdue and {{updates}} updates in your workspace."
+    "updates_other": "{{value}} items due soon or overdue and {{updates}} updates in your workspace.",
+    "oneItemAndUpdates_one": "{{value}} item due soon or overdue and {{updates}} update in your workspace.",
+    "oneItemAndUpdates_other": "{{value}} item due soon or overdue and {{updates}} updates in your workspace."
   },
   "states": {
     "showingDataFrom": "Showing data from",
@@ -1033,6 +1040,8 @@
     "risk_acceptance_withdrawn": "withdrew a risk acceptance",
     "risk_closed": "closed a risk",
     "risk_reopened": "reopened a risk",
+    "risk_reviewed": "reviewed a risk",
+    "risk_review_date_changed": "changed a risk's review date",
     "record_comment_added": "added a comment",
     "record_comment_edited": "edited a comment",
     "record_comment_deleted": "deleted a comment",
@@ -1482,6 +1491,8 @@
     "risk_acceptance_withdrawn": "withdrew a risk acceptance for <target/>",
     "risk_closed": "closed <target/>",
     "risk_reopened": "reopened <target/>",
+    "risk_reviewed": "reviewed <target/>",
+    "risk_review_date_changed": "changed the review date of <target/>",
     "record_comment_added": "commented on <target/>",
     "record_comment_edited": "edited a comment on <target/>",
     "record_comment_deleted": "deleted a comment on <target/>",
@@ -1961,7 +1972,8 @@
     "audit_request_message": "There is a new message on the audit request {{title}}",
     "audit_completed": "The auditor completed the audit {{title}}",
     "trust_center_proof_expiring": "{{title}} is valid until {{date}}. After that day your Trust Center shows only the framework’s name, without “Compliant”.",
-    "trust_center_proof_expired": "{{title}} was valid until {{date}}. Your Trust Center now shows only the framework’s name, without “Compliant”."
+    "trust_center_proof_expired": "{{title}} was valid until {{date}}. Your Trust Center now shows only the framework’s name, without “Compliant”.",
+    "requested_task_finished": "The task you asked for is done: {{title}}"
   },
   "mention": {
     "control": "{{author}} mentioned you in a comment on the control {{title}}.",
@@ -1971,6 +1983,15 @@
     "vendor": "{{author}} mentioned you in a comment on the vendor {{title}}.",
     "test": "{{author}} mentioned you in a comment on the test {{title}}.",
     "record": "{{author}} mentioned you in a comment on the record {{title}}."
+  },
+  "reply": {
+    "control": "{{author}} replied in your comment thread on the control {{title}}.",
+    "evidence_request_for": "{{author}} replied in your comment thread on the evidence request for {{title}}.",
+    "policy": "{{author}} replied in your comment thread on the policy {{title}}.",
+    "risk": "{{author}} replied in your comment thread on the risk {{title}}.",
+    "vendor": "{{author}} replied in your comment thread on the vendor {{title}}.",
+    "test": "{{author}} replied in your comment thread on the test {{title}}.",
+    "record": "{{author}} replied in your comment thread on the record {{title}}."
   },
   "destinations": {
     "searchDestinations": "Search destinations",
@@ -2011,7 +2032,7 @@
     "signedWebhook": "Signed webhook",
     "endpoint": "Endpoint URL",
     "webhookHelp": "An HTTPS endpoint of yours. Each request is signed with a secret you get once it is added.",
-    "assignmentsHelp": "Evidence requests, tasks and policies given to someone.",
+    "assignmentsHelp": "Evidence requests, tasks, access reviews, trainings and policies given to someone, and finished tasks someone asked for.",
     "approvalsHelp": "An approval that is asked for, and the decision.",
     "dueHelp": "Work that is due or overdue.",
     "accessHelp": "When someone is given access to an audit.",

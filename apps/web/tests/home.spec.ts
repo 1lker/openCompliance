@@ -113,6 +113,17 @@ const myWork: MyWork = {
   },
 };
 
+/** A finding's open task, owned by the operator: its panel asks for the document that shows the fix. */
+const fixTask = {
+  id: "901",
+  sourceKind: "external_finding",
+  sourceId: null,
+  title: "Redirect plain HTTP to HTTPS",
+  owner: { id: "example-operator", displayName: "Example operator", active: true },
+  status: "open",
+  history: [],
+};
+
 const requestPrompt = "Upload the approved change record";
 
 const soc2: Pack = {
@@ -210,4 +221,10 @@ test("names every kind of open work on Home, the late work first, with Coverage 
   await expect(reviews.getByRole("link", { name: "Review 3 controls", exact: true }))
     .toHaveAttribute("href", "/controls?owner=example-operator&review=upcoming");
   await expect(queue(page).getByRole("link", { name: "All 3 open", exact: true })).toHaveAttribute("href", "/my-work?scope=everyone");
+
+  // A notification links straight to a task: My work opens with the task's panel, its fix form included.
+  await page.route(`**/api/remediations/${fixTask.id}`, (route) => route.fulfill({ json: fixTask }));
+  await page.goto(`/my-work?peek=remediation_task:${fixTask.id}`);
+  await expect(page.getByRole("heading", { name: fixTask.title, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Record fix", exact: true })).toBeEnabled();
 });

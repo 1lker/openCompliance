@@ -26,6 +26,10 @@ export const worstResult = (results: readonly (CheckResult | null)[]) => WORST_F
 /** A failure or a gap that a run recorded stays visible while nobody can say what counts; a pass does not. */
 const needsSomeone = (row: ConnectorTestRow) => row.result === "failed" || row.result === "insufficient_evidence";
 
+/** A row while nobody can say what still counts: a pass is held back, and a failure or a gap stays named. */
+export const withheldRow = (row: ConnectorTestRow, status: "loading" | "unavailable"): ConnectorTestRow => (
+  needsSomeone(row) ? row : { ...row, status, result: null });
+
 type Scope = TestCatalogEntry["scopes"][number];
 
 /** A failure or gap from a run that the catalogue has not read yet: newer than everything it holds. */
@@ -162,7 +166,7 @@ export function CountedRows<Row extends ConnectorTestRow>({ rows, disconnected, 
   const status = catalog.isError && !catalog.isFetching ? "unavailable" : "loading";
   // Where the catalogue brings the other tests, a failure kept until then is no share of all of them.
   const kept = completeFor && !catalog.data ? { status, isPartOfList: true } as const : {};
-  const withhold = (row: ConnectorTestRow): ConnectorTestRow => (needsSomeone(row) ? { ...row, ...kept } : { ...row, ...kept, status, result: null });
+  const withhold = (row: ConnectorTestRow): ConnectorTestRow => ({ ...withheldRow(row, status), ...kept });
   if (!catalog.data) {
     return (
       <>

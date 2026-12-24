@@ -3,6 +3,7 @@
 //! feature crate.
 
 pub mod access;
+pub mod account_mail;
 pub mod api_core;
 pub mod api_tokens;
 pub mod attachment;
@@ -15,6 +16,7 @@ pub mod document_access;
 pub mod error_codes;
 pub mod errors;
 pub mod evidence_store;
+pub mod file_turns;
 pub mod http_defaults;
 pub mod installation_identity;
 pub mod limits;

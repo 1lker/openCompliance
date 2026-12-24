@@ -198,7 +198,7 @@ pub struct ControlReviewInput {
 }
 
 /// A key that is present, null or not, apart from one that is missing.
-fn stated<'de, D: Deserializer<'de>>(
+pub(super) fn stated<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<Option<NaiveDate>>, D::Error> {
     Option::<NaiveDate>::deserialize(deserializer).map(Some)

@@ -90,7 +90,6 @@
     "leavers": "Cessazioni",
     "leaverPages": "Pagine delle persone in uscita",
     "completed": "Completati {{done}} di {{total}}",
-    "noSystem": "Nessun sistema da verificare",
     "removed_one": "Accesso rimosso da {{done}} sistema su {{total}}",
     "removed_many": "Accesso rimosso da {{done}} sistemi su {{total}}",
     "removed_other": "Accesso rimosso da {{done}} sistemi su {{total}}"
@@ -127,6 +126,8 @@
     "responsible": "Responsabile: {{person}}",
     "handOverOrRevoke": "Trasferisci o revoca",
     "invalidDate": "Inserire una data tra il 2000 e oggi.",
+    "beforeStart": "L’accesso non può terminare prima del primo giorno della persona. Controllare la data.",
+    "beforeLastDay": "È prima dell’ultimo giorno, {{date}}.",
     "ownDeparture": "Chi lascia l’azienda non può confermare la propria uscita. Chiedere a un’altra persona.",
     "ownRemoval": "Chi lascia l’azienda non può confermare la propria rimozione. Chiedere a un’altra persona.",
     "confirmedItem": "Voce già confermata. Aggiornare per visualizzarla.",
@@ -186,7 +187,6 @@
     "auditSample": "Campione di audit",
     "proof": "Prova",
     "proofHint": "Screenshot o esportazione dalla console di amministrazione del sistema, fino a {{size}}. Il file viene salvato come documento di evidenza riservato.",
-    "proofOptional": "Prova (facoltativa)",
     "proofRefused": "File non accettato per tipo o dimensioni. Scegliere un altro file.",
     "proofTitle": "Prova di uscita: {{person}}, {{item}}",
     "proofTooLarge": "Il file supera {{size}}."
@@ -728,7 +728,7 @@
     "couldNotLoadTrainings": "Impossibile caricare i corsi.",
     "newTraining": "Nuovo corso",
     "emptyTitle": "Ancora nessun corso",
-    "emptyTrainings": "Aggiungere un corso come link, video o file e assegnarlo a tutti o a singoli gruppi. Ciascuno potrà completarlo da Il mio lavoro.",
+    "emptyTrainings": "Scegliere un corso integrato o aggiungere un testo, un link, un video o un file, poi assegnarlo a persone, a gruppi o a tutti. Il corso si completa da «Il mio lavoro».",
     "couldNotRefreshTrainings": "Impossibile aggiornare i corsi.",
     "trainings": "Corsi"
   },
@@ -781,7 +781,6 @@
     "archiveHint": "Il corso non sarà più richiesto e scomparirà da Il mio lavoro. I completamenti già registrati verranno conservati.",
     "archiveTraining": "Archivia corso",
     "proof": "Prova",
-    "proofOptional": "Prova (facoltativa)",
     "proofHint": "Un certificato o un file esportato dallo strumento di formazione, fino a {{size}}. Il file viene conservato come documento di evidenza riservato.",
     "proofTooLarge": "Il file supera {{size}}.",
     "proofRefused": "File non accettato per tipo o dimensioni. Scegliere un altro file.",
@@ -1120,13 +1119,15 @@
       "on_time": "Rimosso nei tempi",
       "late": "Rimosso in ritardo",
       "open": "Aperta",
-      "overdue": "In ritardo"
+      "overdue": "In ritardo",
+      "nothing_to_check": "Nulla da verificare"
     },
     "offboarding_checklist": {
       "on_time": "Nei tempi",
       "late": "Completata in ritardo",
       "open": "Aperta",
-      "overdue": "In ritardo"
+      "overdue": "In ritardo",
+      "nothing_to_check": "Nulla da verificare"
     },
     "new_hire": {
       "in_progress": "In corso",

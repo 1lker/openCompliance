@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { useStableRequestId } from "../../audit-engagements/useStableRequestId";
 import { DSR_RIGHT_TYPES } from "../../data-subject-requests/format";
 import type { DsrRightType } from "../../data-subject-requests/types";
+import { fallbackLanguage, isLanguage } from "../../i18n";
 import { ApiError, isServerBusyError } from "../../shared/apiError";
 import { codePointLength } from "../../shared/decoders";
 import { EMAIL_MAX, TEXT_MAX } from "../../shared/limits";
@@ -47,7 +48,8 @@ export function VisitorRequestForm({
       if (!privacy) {
         return postVisitorRequest(slug, "subscriptions", {
           email: address,
-          language: i18n.language === "tr" ? "tr" : "en",
+          // The emails are not written in the visitor-only languages.
+          language: isLanguage(i18n.language) ? i18n.language : fallbackLanguage,
         });
       }
       if (!requestType) throw new Error("Missing request type");

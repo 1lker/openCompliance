@@ -7,6 +7,7 @@ export const ProductNameContext = createContext<string | undefined>(undefined);
 
 let openRecord: string | undefined;
 let openScreen: string | undefined;
+let concealed = false;
 const listeners = new Set<() => void>();
 
 function notify() {
@@ -21,6 +22,16 @@ function publishRecord(record: string | undefined) {
 function publishScreen(screen: string | undefined) {
   openScreen = screen;
   notify();
+}
+
+/** Leaves only the product name in the browser tab, for a page that is hidden while its reader is signed out. */
+export function concealDocumentTitle(): () => void {
+  concealed = true;
+  notify();
+  return () => {
+    concealed = false;
+    notify();
+  };
 }
 
 function subscribe(listener: () => void) {
@@ -63,8 +74,9 @@ export function useDocumentTitle(screen: string) {
   const product = useContext(ProductNameContext) ?? PRODUCT_NAME;
   const record = useSyncExternalStore(subscribe, () => openRecord);
   const screenOverride = useSyncExternalStore(subscribe, () => openScreen);
+  const isConcealed = useSyncExternalStore(subscribe, () => concealed);
   const effectiveScreen = screenOverride ?? screen;
   useEffect(() => {
-    document.title = [record, effectiveScreen, product].filter(Boolean).join(" · ");
-  }, [record, effectiveScreen, product]);
+    document.title = (isConcealed ? [product] : [record, effectiveScreen, product]).filter(Boolean).join(" · ");
+  }, [isConcealed, record, effectiveScreen, product]);
 }

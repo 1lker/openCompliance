@@ -36,7 +36,7 @@ const WORK_GLYPHS: Record<string, LucideIcon> = {
   vendor_review: Building2, vendor_certificate: Building2, vendor_agreement_renewal: Building2,
   vendor_signal_change: Building2,
   failed_check: CircleAlert, insufficient_evidence: CircleAlert, connector_attention: Plug,
-  risk_owner: Target, risk_acceptance_decision: Target, risk_acceptance_review: Target, risk_owner_acceptance: Target,
+  risk_owner: Target, risk_acceptance_decision: Target, risk_acceptance_review: Target, risk_review: Target, risk_owner_acceptance: Target,
   management_review: CalendarCheck, internal_audit: ClipboardCheck, setup_step: ListChecks,
   processing_activity: IdCard, data_subject_request: IdCard, vulnerability: ShieldAlert,
   change_record: GitPullRequest, security_incident: Siren, incident_follow_up: Siren,
@@ -62,7 +62,7 @@ const WORK_TINTS: Record<string, "violet" | "blue" | "teal" | "pink"> = {
   access_review: "pink", new_hire_step: "pink", leaver_membership: "pink",
   remediation_task: "teal", corrective_action: "teal",
   vulnerability: "violet", risk_owner: "violet", risk_acceptance_decision: "violet",
-  risk_acceptance_review: "violet", risk_owner_acceptance: "violet",
+  risk_acceptance_review: "violet", risk_review: "violet", risk_owner_acceptance: "violet",
   risk_treatment_item: "violet", vulnerability_decision: "violet", evidence_review: "blue", policy_review: "teal", policy_publication: "teal", policy_changes: "teal", document_signature: "teal",
   privacy_approval: "pink", dpia_review: "pink", transfer_assessment_review: "pink", management_review_action: "blue",
 };

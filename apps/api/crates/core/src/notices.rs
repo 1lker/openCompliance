@@ -1,6 +1,7 @@
-//! Tells members about work that became theirs, an approval that is asked of them, and the decision on
-//! what they proposed. Each function adds one event to the notification outbox in the caller's
-//! transaction, so a change that rolls back tells nobody. The member who acts is never told.
+//! Tells members about work that became theirs, an approval that is asked of them, the decision on
+//! what they proposed and the end of a task they asked for. Each function adds one event to the
+//! notification outbox in the caller's transaction, so a change that rolls back tells nobody. The
+//! member who acts is never told.
 
 use sqlx::PgConnection;
 
@@ -55,7 +56,37 @@ pub async fn assigned(
     change: Change<'_>,
     owner: &str,
 ) -> Result<(), sqlx::Error> {
-    if change.workspace == DEMO_WORKSPACE || change.actor == Some(owner) {
+    if change.actor == Some(owner) {
+        return Ok(());
+    }
+    assigned_to(connection, change, vec![owner.to_owned()], owner).await
+}
+
+/// The record was assigned to each of `members`. What one transaction assigns to the same members
+/// reaches them as one notice.
+pub async fn assigned_to_all(
+    connection: &mut PgConnection,
+    change: Change<'_>,
+    mut members: Vec<String>,
+) -> Result<(), sqlx::Error> {
+    members.retain(|member| change.actor != Some(member.as_str()));
+    if members.is_empty() {
+        return Ok(());
+    }
+    members.sort_unstable();
+    members.dedup();
+    let group = sha256_hex(members.join("\n").as_bytes());
+    assigned_to(connection, change, members, &group).await
+}
+
+/// `group` names the members in the key that joins their assignments into one notice.
+async fn assigned_to(
+    connection: &mut PgConnection,
+    change: Change<'_>,
+    members: Vec<String>,
+    group: &str,
+) -> Result<(), sqlx::Error> {
+    if change.workspace == DEMO_WORKSPACE {
         return Ok(());
     }
     let moment: i64 = sqlx::query_scalar(
@@ -69,9 +100,9 @@ pub async fn assigned(
         .event(
             NotificationEventKind::Assignment,
             &format!("assigned:{moment}"),
-            vec![owner.to_owned()],
+            members,
         )
-        .with_batch_key(format!("assigned:{owner}:{moment}"));
+        .with_batch_key(format!("assigned:{group}:{moment}"));
     emit_in_connection(connection, event).await?;
     Ok(())
 }
@@ -173,6 +204,24 @@ pub async fn decided(
         NotificationEventKind::ApprovalDecided,
         &format!("decided:{occurrence}"),
         vec![proposer.to_owned()],
+    );
+    emit_in_connection(connection, event).await?;
+    Ok(())
+}
+
+/// The member the task was given to finished it, and `requester` had asked for it.
+pub async fn finished(
+    connection: &mut PgConnection,
+    change: Change<'_>,
+    requester: &str,
+) -> Result<(), sqlx::Error> {
+    if change.workspace == DEMO_WORKSPACE || change.actor == Some(requester) {
+        return Ok(());
+    }
+    let event = change.event(
+        NotificationEventKind::RequestedTaskFinished,
+        "finished",
+        vec![requester.to_owned()],
     );
     emit_in_connection(connection, event).await?;
     Ok(())

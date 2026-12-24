@@ -50,7 +50,7 @@
     {
       "identifier": "EXI 09",
       "title": "Information security objectives and plans to achieve them",
-      "description": "Include protection of the health data customers entrust to the host in security objectives."
+      "description": "Include protection of the health data customers entrust to the host, and compliance with GDPR obligations, in the security objectives."
     },
     {
       "identifier": "EXI 10",
