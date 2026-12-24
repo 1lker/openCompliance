@@ -92,8 +92,13 @@ function refusedReason(failure: unknown): string | undefined {
   return isRecord(payload) && typeof payload.reason === "string" ? payload.reason : undefined;
 }
 
+/** The text that asks for a saved secret again. HiBob has no address: its token belongs to the service user. */
+function secretAgainKey(provider: ConnectorProvider) {
+  return provider === "hibob" ? "connectors.hibobNeedsToken" : "connectors.enterTheSecretAgainForTheNewAddress";
+}
+
 /** What a refused save or switch says, by the server's error code. */
-function failureMessage(failure: unknown, fallback: string, fields: readonly ConnectorSettingField[] = []): string {
+function failureMessage(failure: unknown, fallback: string, provider: ConnectorProvider, fields: readonly ConnectorSettingField[] = []): string {
   switch (apiErrorCode(failure)) {
     case "connector_settings_refused": {
       const reason = refusedReason(failure);
@@ -108,7 +113,7 @@ function failureMessage(failure: unknown, fallback: string, fields: readonly Con
     case "connector_setting_set_by_environment":
       return connectorText("connectors.theServerSetsOneOfTheseSettings");
     case "connector_secret_required":
-      return connectorText("connectors.enterTheSecretAgainForTheNewAddress");
+      return connectorText(secretAgainKey(provider));
     case "encryption_not_configured":
       return connectorText("connectors.theServerHasNoEncryptionSecretSo");
     case "connector_unavailable":
@@ -309,7 +314,7 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
         : editing ? t("connectors.credentialsChanged") : t("connectors.settingsSavedTheServerIsConnectingIt", { name: label }));
       onEditSaved?.(changes.map((change) => change.key));
     },
-    onError: (failure) => setError(failureMessage(failure, t("connectors.settingsCouldNotBeSaved", { name: label }), settings.data?.fields)),
+    onError: (failure) => setError(failureMessage(failure, t("connectors.settingsCouldNotBeSaved", { name: label }), provider, settings.data?.fields)),
   });
 
   const turn = useMutation({
@@ -333,7 +338,7 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
       readAgainAfterReload(next);
       toast.done(on ? t("connectors.turnedOn", { name: label }) : t("connectors.turnedOffItsTestsStopRunning", { name: label }));
     },
-    onError: (failure, on) => toast.failed(failureMessage(failure, on ? t("connectors.turnOnFailed", { name: label }) : t("connectors.couldNotBeTurnedOff", { name: label }))),
+    onError: (failure, on) => toast.failed(failureMessage(failure, on ? t("connectors.turnOnFailed", { name: label }) : t("connectors.couldNotBeTurnedOff", { name: label }), provider)),
   });
 
   const setActions = useContext(SetupActionsContext);
@@ -517,7 +522,7 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
           const isMoved = moved.includes(field);
           const shared = {
             label,
-            description: isMoved ? t(provider === "hibob" ? "connectors.hibobNeedsToken" : "connectors.enterTheSecretAgainForTheNewAddress") : fieldDescription(field, name, isRemoved),
+            description: isMoved ? t(secretAgainKey(provider)) : fieldDescription(field, name, isRemoved),
             value: isRemoved ? "" : draft[field.key] ?? "",
             onChange: (value: string) => setDraft((before) => ({ ...before, [field.key]: value })),
             // One of the alternatives is needed, so none of them reads "Optional".
