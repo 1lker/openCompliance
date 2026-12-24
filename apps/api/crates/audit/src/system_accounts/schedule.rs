@@ -75,8 +75,17 @@ pub async fn read_due(
     Ok(())
 }
 
-/// The digest of the connection a reader was opened for. AWS reads the accounts an administrator
-/// added beside its own, so they are part of it.
+/// What a reader was opened for.
+#[derive(PartialEq)]
+pub(super) struct Connection {
+    /// The digest of what it reads, such as the organization, since the system was last disconnected.
+    pub(super) scope: String,
+    /// The digest of the scope and of everything else an administrator can change, such as the secret.
+    digest: String,
+    /// The AWS accounts it reads: its own and those an administrator added.
+    aws_accounts: Vec<String>,
+}
+
 pub(super) async fn connection(
     db: &mut PgConnection,
     state: &AppState,
@@ -84,25 +93,37 @@ pub(super) async fn connection(
     workspace: &str,
     provider: Provider,
     reader: &accounts::Reader,
-) -> Result<String, AppError> {
-    let added: Vec<String> = if provider == Provider::Aws {
+) -> Result<Connection, AppError> {
+    let account = connections.account(state, provider);
+    let mut aws_accounts: Vec<String> = if provider == Provider::Aws {
         sqlx::query_scalar(
             "SELECT account_id FROM aws_accounts
              WHERE workspace_id = $1 AND removed_at IS NULL ORDER BY account_id",
         )
         .bind(workspace)
-        .fetch_all(db)
+        .fetch_all(&mut *db)
         .await
         .map_err(database_unavailable)?
     } else {
         Vec::new()
     };
-    let parts = serde_json::json!([
-        reader.connection(),
-        connections.account(state, provider),
-        added
-    ]);
-    Ok(sha256_hex(parts.to_string().as_bytes()))
+    let generation: Option<i64> = sqlx::query_scalar(
+        "SELECT connection_generation FROM connector_inventory
+         WHERE (workspace_id, provider) = ($1, $2)",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .fetch_optional(db)
+    .await
+    .map_err(database_unavailable)?;
+    let scope = serde_json::json!([reader.scope(), account, generation.unwrap_or_default()]);
+    let whole = serde_json::json!([scope, reader.connection(), aws_accounts]);
+    aws_accounts.push(account);
+    Ok(Connection {
+        scope: sha256_hex(scope.to_string().as_bytes()),
+        digest: sha256_hex(whole.to_string().as_bytes()),
+        aws_accounts,
+    })
 }
 
 async fn read_one(
@@ -153,7 +174,7 @@ async fn read_one(
     )
     .bind(workspace)
     .bind(provider.as_str())
-    .bind(&connection)
+    .bind(&connection.digest)
     .bind(LEASE.as_secs_f64())
     .bind(collected_at)
     .fetch_optional(&mut *tx)
@@ -188,10 +209,10 @@ async fn read_one(
             if failed.is_empty() {
                 keep(&mut tx, workspace, provider, &connection, snapshot).await?;
             } else {
-                fail(&mut tx, workspace, provider, Some(&connection)).await?;
+                fail(&mut tx, workspace, provider, Some(&connection.digest)).await?;
             }
         }
-        _ => fail(&mut tx, workspace, provider, Some(&connection)).await?,
+        _ => fail(&mut tx, workspace, provider, Some(&connection.digest)).await?,
     }
     tx.commit().await.map_err(database_unavailable)
 }
@@ -220,29 +241,32 @@ async fn fail(
 }
 
 /// Brings the kept list in line with a complete one. An account missing from it lost its access
-/// between the two reads, but only when both were read through the same connection: after a change
-/// of connection the new list says nothing about the accounts of the earlier one, and they go.
+/// between the two reads, but only when both read the same scope: otherwise the new list says nothing
+/// about the accounts of the earlier one, and they go. After a change of connection, such as a new
+/// secret, the scope counts as the same only when an account of the earlier list is still there.
 async fn keep(
     db: &mut PgConnection,
     workspace: &str,
     provider: Provider,
-    connection: &str,
+    connection: &Connection,
     snapshot: Snapshot,
 ) -> Result<(), AppError> {
-    let current: Option<(bool, bool)> = sqlx::query_as(
-        "SELECT connection IS NOT DISTINCT FROM $3, COALESCE(read_at > $4, false)
+    let current: Option<(bool, bool, bool)> = sqlx::query_as(
+        "SELECT scope IS NOT DISTINCT FROM $5, connection IS NOT DISTINCT FROM $3,
+                COALESCE(read_at > $4, false)
          FROM system_account_sources
          WHERE (workspace_id, provider) = ($1, $2) AND attempted_connection = $3
          FOR UPDATE",
     )
     .bind(workspace)
     .bind(provider.as_str())
-    .bind(connection)
+    .bind(&connection.digest)
     .bind(snapshot.fetched_at)
+    .bind(&connection.scope)
     .fetch_optional(&mut *db)
     .await
     .map_err(database_unavailable)?;
-    let Some((same_connection, false)) = current else {
+    let Some((same_scope, same_connection, false)) = current else {
         return Ok(());
     };
     let linked = snapshot.linked(&mut *db, workspace).await?;
@@ -289,18 +313,28 @@ async fn keep(
     .execute(&mut *db)
     .await
     .map_err(database_input)?;
-    if !same_connection {
-        sqlx::query(
-            "DELETE FROM system_accounts
-             WHERE (workspace_id, provider) = ($1, $2) AND closed_at IS NULL AND last_listed_at < $3",
-        )
-        .bind(workspace)
-        .bind(provider.as_str())
-        .bind(snapshot.fetched_at)
-        .execute(&mut *db)
-        .await
-        .map_err(database_unavailable)?;
-    }
+    // An account an erasure marked goes through `remove_erased`, which keeps it under a legal hold.
+    sqlx::query(
+        "DELETE FROM system_accounts
+         WHERE (workspace_id, provider) = ($1, $2) AND closed_at IS NULL AND last_listed_at < $3
+           AND erased_person_id IS NULL
+           AND (NOT $4
+                OR ($2 = 'aws' AND position('/' IN account_key) > 0
+                    AND split_part(account_key, '/', 1) <> ALL ($6))
+                OR (NOT $5 AND NOT EXISTS (
+                    SELECT 1 FROM system_accounts still
+                    WHERE (still.workspace_id, still.provider) = ($1, $2)
+                      AND still.last_listed_at = $3 AND still.first_listed_at < $3)))",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .bind(snapshot.fetched_at)
+    .bind(same_scope)
+    .bind(same_connection)
+    .bind(&connection.aws_accounts)
+    .execute(&mut *db)
+    .await
+    .map_err(database_unavailable)?;
     sqlx::query(
         "UPDATE system_accounts SET closed_at = $3
          WHERE (workspace_id, provider) = ($1, $2) AND closed_at IS NULL AND last_listed_at < $3",
@@ -314,15 +348,16 @@ async fn keep(
     remove_erased(&mut *db, workspace, provider, true).await?;
     sqlx::query(
         "UPDATE system_account_sources
-         SET connection = $3, read_at = $4, failed = false,
+         SET connection = $3, scope = $6, read_at = $4, failed = false,
              next_read_at = statement_timestamp() + make_interval(secs => $5)
          WHERE (workspace_id, provider) = ($1, $2)",
     )
     .bind(workspace)
     .bind(provider.as_str())
-    .bind(connection)
+    .bind(&connection.digest)
     .bind(snapshot.fetched_at)
     .bind(READ_EVERY.as_secs_f64())
+    .bind(&connection.scope)
     .execute(db)
     .await
     .map_err(database_unavailable)?;

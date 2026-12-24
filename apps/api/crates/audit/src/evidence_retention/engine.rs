@@ -1879,7 +1879,7 @@ async fn erase_person_details(
          AND NOT EXISTS (
              SELECT 1 FROM policy_directory_people other
              WHERE other.workspace_id = person.workspace_id AND other.id <> person.id
-               AND {})",
+               AND (other.active OR other.details_erased_at IS NULL) AND {})",
         SYSTEM_ACCOUNT.replace("person.", "other.")
     );
     for statement in [

@@ -270,15 +270,16 @@ impl Reader {
 impl Reader {
     /// What tells this connection from an earlier one of the same system: the account it reads,
     /// when it was connected or last changed, and which parts of the account are selected.
-    pub fn connection(&self) -> String {
-        let binding = self.binding.as_ref();
-        serde_json::json!([
-            self.target,
-            self.fence,
-            binding.map(|b| b.connected_at),
-            binding.map(|b| &b.selection),
-        ])
-        .to_string()
+    pub fn connection(&self) -> serde_json::Value {
+        let connected_at = self.binding.as_ref().map(|b| b.connected_at);
+        serde_json::json!([self.scope(), self.fence, connected_at])
+    }
+
+    /// What the connection reads: the account and the parts of it that are selected. A new secret
+    /// for the same account leaves it as it is.
+    pub fn scope(&self) -> serde_json::Value {
+        let selection = self.binding.as_ref().map(|b| &b.selection);
+        serde_json::json!([self.target, selection])
     }
 
     pub fn recorded(&self) -> bool {

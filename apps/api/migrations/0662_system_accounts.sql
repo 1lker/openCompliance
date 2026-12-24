@@ -6,8 +6,10 @@
 CREATE TABLE system_account_sources (
     workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
     provider text NOT NULL CHECK (length(provider) BETWEEN 1 AND 40),
-    -- The digest of the connection the kept list was read through. A list read through another one
-    -- is not shown, and an account it does not name has not lost its access.
+    -- The digest of what the kept list was read from, such as the organization. A list read from
+    -- another one is not shown, and an account it does not name has not lost its access.
+    scope text CHECK (length(scope) = 64),
+    -- The digest of the connection it was read through, which a new secret changes too.
     connection text CHECK (length(connection) = 64),
     -- As of when the kept list is: the end of the last read that was complete.
     read_at timestamptz,
@@ -18,7 +20,7 @@ CREATE TABLE system_account_sources (
     failed boolean NOT NULL DEFAULT false,
     next_read_at timestamptz NOT NULL,
     PRIMARY KEY (workspace_id, provider),
-    CHECK ((connection IS NULL) = (read_at IS NULL))
+    CHECK ((scope IS NULL) = (read_at IS NULL) AND (connection IS NULL) = (read_at IS NULL))
 );
 
 CREATE TABLE system_accounts (

@@ -2510,7 +2510,7 @@ pub(super) const TABLES: &[Table] = &[
     ),
     table!(system_account_sources, Export(Workspace),
         Export(Portable) => [workspace_id, provider, read_at, attempted_at, failed],
-        Never(Operational) => [connection, attempted_connection, next_read_at],
+        Never(Operational) => [scope, connection, attempted_connection, next_read_at],
     ),
     table!(system_accounts, Export(Workspace),
         Export(Portable) => [workspace_id, id, provider, account_key, account, user_name, display_name,

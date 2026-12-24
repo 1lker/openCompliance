@@ -43,12 +43,13 @@ use open_compliance_github_client::{github_approval, github_transport};
 /// The subset of directory data that may be frozen for a review. Never retain raw responses.
 #[derive(Default, serde::Serialize)]
 pub struct ReviewIdentity {
-    /// Provider subject used only to match workspace identities, never exported.
+    /// The provider's own ID of the account. An access review matches workspace identities by it and
+    /// does not export it; the list of accounts keeps it as the key of the account.
     pub subject: Option<String>,
     /// What the review calls the account.
     pub account: String,
     /// The provider's own user name when `account` says more than that. Used only to match
-    /// workspace members, never exported.
+    /// workspace members and people; an access review does not export it.
     pub user_name: Option<String>,
     pub display_name: Option<String>,
     pub email: Option<String>,

@@ -12,10 +12,7 @@ use axum::{
     http::HeaderMap,
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use open_compliance_connectors::{
-    connector_contract::Provider,
-    connector_inventory::accounts::{READERS, provider},
-};
+use open_compliance_connectors::connector_inventory::accounts::READERS;
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::{IntoParams, ToSchema};
@@ -196,16 +193,16 @@ pub(crate) const PERSON_ACCOUNT: &str = "(person.member_id = ANY(account.linked_
      OR lower(btrim(person.email)) IN
          (lower(account.email), lower(COALESCE(account.user_name, account.account))))";
 
-/// SQL: the accounts of the systems connected now (`$2`, each read through the connection in `$3`)
+/// SQL: the accounts of the systems connected now (`$2`, each with the scope in `$3`)
 /// in workspace `$1`, each with its person. An account is a person's by their workspace member or
 /// their email. Someone who works here comes before people who left, and when that leaves more than
 /// one person the account is nobody's.
 const ACCOUNTS: &str = "WITH connected AS (
          SELECT account.*
-         FROM unnest($2::text[], $3::text[]) AS shown(provider, connection)
+         FROM unnest($2::text[], $3::text[]) AS shown(provider, scope)
          JOIN system_account_sources source
-           ON (source.workspace_id, source.provider, source.connection)
-              = ($1, shown.provider, shown.connection)
+           ON (source.workspace_id, source.provider, source.scope)
+              = ($1, shown.provider, shown.scope)
          JOIN system_accounts account
            ON (account.workspace_id, account.provider) = (source.workspace_id, source.provider)
      ), matches AS (
@@ -218,7 +215,7 @@ const ACCOUNTS: &str = "WITH connected AS (
          UNION
          SELECT account.id, person.id, person.active
          FROM connected account
-         CROSS JOIN LATERAL (VALUES (lower(account.email)), 
+         CROSS JOIN LATERAL (VALUES (lower(account.email)),
                  (lower(COALESCE(account.user_name, account.account)))) AS known(email)
          JOIN policy_directory_people person
            ON person.workspace_id = $1 AND lower(btrim(person.email)) = known.email
@@ -256,7 +253,7 @@ const MATCHING: &str = "CASE $4
 #[derive(FromRow)]
 struct SourceRow {
     provider: String,
-    connection: Option<String>,
+    scope: Option<String>,
     read_at: Option<DateTime<Utc>>,
     failed: bool,
 }
@@ -270,7 +267,7 @@ async fn sources(
     workspace: &str,
 ) -> Result<(Vec<SystemAccountSource>, Vec<String>, Vec<String>), AppError> {
     let rows = sqlx::query_as::<_, SourceRow>(
-        "SELECT provider, connection, read_at, failed FROM system_account_sources
+        "SELECT provider, scope, read_at, failed FROM system_account_sources
          WHERE workspace_id = $1",
     )
     .bind(workspace)
@@ -290,16 +287,17 @@ async fn sources(
             Source::Connected(reader) => (
                 Some(
                     schedule::connection(&mut *db, state, connections, workspace, known, &reader)
-                        .await?,
+                        .await?
+                        .scope,
                 ),
                 false,
             ),
         };
         // With nothing to compare it to, the list of an unreadable source could be another one's.
-        let kept = row.filter(|row| current.is_some() && current == row.connection);
-        if let Some(connection) = current.filter(|_| kept.is_some()) {
+        let kept = row.filter(|row| current.is_some() && current == row.scope);
+        if let Some(scope) = current.filter(|_| kept.is_some()) {
             shown.push(known.as_str().to_owned());
-            through.push(connection);
+            through.push(scope);
         }
         sources.push(SystemAccountSource {
             provider: known.as_str().to_owned(),

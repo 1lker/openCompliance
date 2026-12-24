@@ -2974,23 +2974,35 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
     assert_eq!(names(&left), ["tomas-berg"]);
     assert_eq!(left["accounts"][0]["person"]["displayName"], "Tomas Berg");
 
-    // The list of an earlier connection is not shown, and what only it named did not lose access.
+    // A new secret for the same account hides nothing and loses no account that closed meanwhile.
+    let changed = async |column: &str| {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE system_account_sources
+             SET {column} = repeat('0', 64), attempted_connection = repeat('0', 64)
+             WHERE workspace_id = $1"
+        )))
+        .bind(&fixture.workspace)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+    };
+    earlier("meanwhile").await;
+    changed("connection").await;
+    assert_eq!(list("open").await["total"], 6);
+    read(state).await;
+    let mut closed = names(&list("ended").await);
+    closed.sort();
+    assert_eq!(closed, ["gone", "meanwhile"]);
+
+    // The list of another scope is not shown, and what only it named did not lose access.
     earlier("elsewhere").await;
-    sqlx::query(
-        "UPDATE system_account_sources
-         SET connection = repeat('0', 64), attempted_connection = repeat('0', 64)
-         WHERE workspace_id = $1",
-    )
-    .bind(&fixture.workspace)
-    .execute(&fixture.pool)
-    .await
-    .unwrap();
+    changed("scope").await;
     let hidden = list("open").await;
     assert_eq!(hidden["accounts"], json!([]));
     assert_eq!(hidden["sources"][0]["readAt"], Value::Null);
     read(state).await;
     assert_eq!(list("open").await["total"], 5);
-    assert_eq!(names(&list("ended").await), ["gone"]);
+    assert_eq!(list("ended").await["total"], 2);
 }
 
 /// A due schedule starts one review, however often it is looked at; when the accounts cannot be
