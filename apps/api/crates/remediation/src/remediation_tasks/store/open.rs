@@ -1,6 +1,7 @@
 use std::num::NonZeroU64;
 
 use chrono::NaiveDate;
+use open_compliance_core::workspace_periods;
 use sqlx::{Postgres, Transaction};
 
 use super::{
@@ -197,6 +198,19 @@ pub(crate) async fn open(
     let id = match existing {
         // The job that follows failing tests leaves an open task as it is: its owner was chosen.
         Some((id, ..)) if input.automatic => return task(tx, workspace, id).await,
+        // Asking for the owner the task has by now overwrites nobody.
+        ref open
+            if input
+                .expected_owner_member_id
+                .as_deref()
+                .is_some_and(|expected| {
+                    let owner = open.as_ref().and_then(|(.., owner, _)| owner.as_deref());
+                    owner.unwrap_or_default() != expected
+                        && owner != Some(input.owner_member_id.as_str())
+                }) =>
+        {
+            return Err(Error::OwnerChanged);
+        }
         None => {
             let severity = input.severity.ok_or(Error::SeverityRequired)?;
             // Re-evaluate connector-check eligibility and earliest failure after SUBJECT_LOCK and
@@ -219,7 +233,8 @@ pub(crate) async fn open(
             if found.left_behind {
                 return Err(Error::NotEligible);
             }
-            let default_due_on = severity.default_due_on(found.discovered_on)?;
+            let periods = workspace_periods::read(tx, workspace).await?;
+            let default_due_on = severity.default_due_on(found.discovered_on, &periods)?;
             let due_on = input.due_on.unwrap_or(default_due_on);
             if due_on != default_due_on && input.due_reason.is_none() {
                 return Err(Error::DueReasonRequired);

@@ -5,6 +5,7 @@
 //! allowed changes when making it; then it may also call the tools that change the workspace,
 //! as the member. Every tool call is recorded in Activity under the token's name.
 
+mod catalog;
 pub mod mcp;
 pub mod oauth;
 mod tools;
@@ -169,7 +170,9 @@ async fn view(
     .into_iter()
     .map(ApiTokenRow::from)
     .collect();
-    let expiry = expiry_choice(connection, settings).await?.choice;
+    let expiry = expiry_choice(connection, &member.workspace_id, settings)
+        .await?
+        .choice;
     let may_allow_changes = write_tools::may_change(&member);
     Ok(AiAssistantAccess {
         access: member,
@@ -337,9 +340,10 @@ pub async fn create_token(
     {
         return Err(errors::invalid());
     }
-    let ExpiryAt { at, choice: expiry } = expiry_choice(&mut tx, settings(extension))
-        .await
-        .map_err(errors::database_unavailable)?;
+    let ExpiryAt { at, choice: expiry } =
+        expiry_choice(&mut tx, &actor.workspace_id, settings(extension))
+            .await
+            .map_err(errors::database_unavailable)?;
     if input.expires_on < expiry.earliest_expires_on {
         return Err(errors::invalid_code(ErrorCode::InvalidExpiry));
     }

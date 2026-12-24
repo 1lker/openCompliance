@@ -153,6 +153,7 @@ const labels = new Map<string, () => string>([
   ["custom_role_deleted", () => translate("events.custom_role_deleted")],
   ["custom_role_assigned", () => translate("events.custom_role_assigned")],
   ["custom_role_removed", () => translate("events.custom_role_removed")],
+  ["member_email_changed", () => translate("events.member_email_changed")],
   ["member_role_changed", () => translate("events.member_role_changed")],
   ["member_language_changed", () => i18n.t("account.changed")],
   ["member_name_changed", () => translate("events.member_name_changed")],
@@ -163,6 +164,7 @@ const labels = new Map<string, () => string>([
   ["workspace_brand_changed", () => translate("events.workspace_brand_changed")],
   ["workspace_areas_changed", () => translate("events.workspace_areas_changed")],
   ["test_selection_changed", () => translate("events.test_selection_changed")],
+  ["workspace_periods_changed", () => translate("events.workspace_periods_changed")],
   ["session_settings_changed", () => translate("events.session_settings_changed")],
   ["password_set", () => translate("events.password_set")],
   ["password_changed", () => translate("events.password_changed")],
@@ -1253,6 +1255,9 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
   }
 
   if (event.kind === "retention_rule_updated") {
+    if (detail.targetRef === "notices") {
+      primary.push({ label: translate("evidenceClass"), value: evidenceClassLabel("notices") });
+    }
     const days = metadata.retentionDays;
     supporting.push({
       label: translate("retentionPeriod"),

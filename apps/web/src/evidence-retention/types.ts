@@ -43,6 +43,14 @@ export type RetentionRuleSummary = {
   updatedAt: string | null;
 };
 
+/** Records with a period of their own that are not an evidence class. */
+export type KeptRecordsKind = "notices" | "cookie_consents";
+
+/** What a period can be chosen for. */
+export type RetentionSubject = Omit<RetentionRuleSummary, "evidenceClass"> & {
+  evidenceClass: EvidenceRetentionClass | KeptRecordsKind;
+};
+
 export type RetentionRunSummary = {
   id: string;
   trigger: DeletionTrigger;
@@ -60,6 +68,8 @@ export type RetentionOverviewResponse = {
   canConfigureRetention: boolean;
   canManageLegalHolds: boolean;
   rules: RetentionRuleSummary[];
+  notices: RetentionSubject;
+  cookieConsents: RetentionSubject;
   activeHoldCount: number;
   tombstoneCount: number;
   lastRun: RetentionRunSummary | null;
@@ -155,6 +165,8 @@ export type LegalHoldResponse = {
 export const MIN_RETENTION_DAYS = 1;
 /** PostgreSQL signed 32-bit `integer` ceiling (the API validates timestamp representability). */
 export const MAX_RETENTION_DAYS = 2_147_483_647;
+/** The longest period for notices and cookie consent records the API accepts (one hundred years). */
+export const MAX_KEPT_RECORDS_DAYS = 36_500;
 export const RETENTION_TITLE_MAX = TITLE_MAX;
 export const RETENTION_REASON_MAX = TEXT_MAX;
 export const SYSTEM_RETENTION_ACTOR = "system:retention-scheduler";
@@ -170,7 +182,12 @@ export function isEvidenceRetentionClass(value: unknown): value is EvidenceReten
   return typeof value === "string" && Object.hasOwn(EVIDENCE_CLASS_LABELS, value);
 }
 
+export function isKeptRecordsKind(value: string): value is KeptRecordsKind {
+  return value === "notices" || value === "cookie_consents";
+}
+
 export function evidenceClassLabel(value: string): string {
+  if (isKeptRecordsKind(value)) return translate(`retention.classes.${value}`);
   return Object.hasOwn(EVIDENCE_CLASS_LABELS, value)
     ? EVIDENCE_CLASS_LABELS[value as EvidenceRetentionClass]
     : value;

@@ -32,8 +32,8 @@ use crate::{
         ClientSecret, Config, Install, TokenSeal,
         client::{AdminListing, Listing, Slack, SlackError, UserToken},
         rules::{
-            ADMIN_USERS_READ, ENTERPRISE_SCOPES, LEAVER_GRACE_DAYS, LEAVERS_PARAMETERS, Parameters,
-            Plan, REQUIRED_SCOPES, Reading,
+            ADMIN_USERS_READ, ENTERPRISE_SCOPES, LEAVER_GRACE_DAYS, LEAVERS_PARAMETERS,
+            MAX_OWNERS_AND_ADMINS, OWNER_ADMIN_COUNT_PARAMETERS, Plan, REQUIRED_SCOPES, Reading,
         },
         schedule,
     },
@@ -351,11 +351,18 @@ pub(crate) async fn results_of_a_run(rate_limited: bool) -> Vec<CheckResult> {
     };
     let settings = Settings::defaults(LEAVERS_PARAMETERS.parameters)
         .with(LEAVER_GRACE_DAYS.key, SettingValue::Days { days: 14 });
-    let mut results = read.results(Parameters {
-        max_owners_and_admins: Some(5),
-    });
+    let mut results = read.results(&count_settings(Some(5)));
     results.push(read.leavers_result("northwind", Some(&roster), &settings));
     results
+}
+
+/// The settings of the owner and admin count test with `limit`, or without one.
+fn count_settings(limit: Option<u32>) -> Settings {
+    let settings = Settings::defaults(OWNER_ADMIN_COUNT_PARAMETERS.parameters);
+    match limit {
+        Some(count) => settings.with(MAX_OWNERS_AND_ADMINS.key, SettingValue::Count { count }),
+        None => settings,
+    }
 }
 
 /// Marcus Lee, an admin, has two-factor off in `users.list`; `admin.users.list` (two pages) says
@@ -393,10 +400,10 @@ async fn enterprise_listings(marcus_sso: bool) -> (Listing, AdminListing, FakeSl
 #[tokio::test]
 async fn on_the_enterprise_path_sso_counts_only_where_the_operator_confirms_mfa() {
     let (listing, admin, _fake) = enterprise_listings(true).await;
-    let results = enterprise_reading(&listing, &admin, true).results(Parameters::default());
+    let results = enterprise_reading(&listing, &admin, true).results(&count_settings(None));
     assert_eq!(results[0].outcome(), Outcome::Passed);
     assert_eq!(results[1].outcome(), Outcome::Passed);
-    let results = enterprise_reading(&listing, &admin, false).results(Parameters::default());
+    let results = enterprise_reading(&listing, &admin, false).results(&count_settings(None));
     assert_eq!(results[0].outcome(), Outcome::InsufficientEvidence);
     assert_eq!(results[1].outcome(), Outcome::InsufficientEvidence);
     // A refused admin listing on the Enterprise path never fails a member.
@@ -404,7 +411,7 @@ async fn on_the_enterprise_path_sso_counts_only_where_the_operator_confirms_mfa(
         users: Vec::new(),
         error: Some(SlackError::MissingScope),
     };
-    let results = enterprise_reading(&listing, &refused, true).results(Parameters::default());
+    let results = enterprise_reading(&listing, &refused, true).results(&count_settings(None));
     assert_eq!(results[0].outcome(), Outcome::InsufficientEvidence);
     assert!(
         results[0]
@@ -428,9 +435,7 @@ async fn a_refused_scope_a_rate_limit_or_a_broken_page_is_never_a_pass() {
         .members(&token(), None, deadline())
         .await;
     assert_eq!(listing.error, Some(SlackError::MissingScope));
-    for result in reading(&listing, Some(Plan::NotEnterprise)).results(Parameters {
-        max_owners_and_admins: Some(5),
-    }) {
+    for result in reading(&listing, Some(Plan::NotEnterprise)).results(&count_settings(Some(5))) {
         assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
         assert_eq!(result.collection().coverage.state(), CoverageState::Unknown);
     }
@@ -445,9 +450,7 @@ async fn a_refused_scope_a_rate_limit_or_a_broken_page_is_never_a_pass() {
     let listing = limited.slack.members(&token(), None, deadline()).await;
     assert_eq!(listing.error, Some(SlackError::RateLimited));
     assert_eq!(listing.members.len(), 3);
-    for result in reading(&listing, Some(Plan::NotEnterprise)).results(Parameters {
-        max_owners_and_admins: Some(5),
-    }) {
+    for result in reading(&listing, Some(Plan::NotEnterprise)).results(&count_settings(Some(5))) {
         assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
         assert_eq!(result.collection().coverage.state(), CoverageState::Partial);
         assert_eq!(
@@ -464,7 +467,7 @@ async fn a_refused_scope_a_rate_limit_or_a_broken_page_is_never_a_pass() {
     .await;
     let listing = restricted.slack.members(&token(), None, deadline()).await;
     assert_eq!(listing.error, Some(SlackError::Plan));
-    let result = &reading(&listing, Some(Plan::Enterprise)).results(Parameters::default())[0];
+    let result = &reading(&listing, Some(Plan::Enterprise)).results(&count_settings(None))[0];
     assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
         result.collection().coverage.reasons(),
@@ -489,9 +492,8 @@ async fn a_refused_scope_a_rate_limit_or_a_broken_page_is_never_a_pass() {
         fields.extend(stated.as_object().unwrap().clone());
         let fake = FakeSlack::start(pages).await;
         let listing = fake.slack.members(&token(), None, deadline()).await;
-        let results = reading(&listing, Some(Plan::NotEnterprise)).results(Parameters {
-            max_owners_and_admins: Some(5),
-        });
+        let results =
+            reading(&listing, Some(Plan::NotEnterprise)).results(&count_settings(Some(5)));
         assert_eq!(results[0].outcome(), expected, "{stated}");
         assert_eq!(results[2].outcome(), expected, "{stated}");
     }
@@ -599,9 +601,7 @@ async fn an_empty_member_list_is_insufficient_evidence_never_a_pass() {
     let fake = FakeSlack::start(vec![("users.list", 200, page(Vec::new(), ""))]).await;
     let listing = fake.slack.members(&token(), None, deadline()).await;
     assert_eq!(listing.error, Some(SlackError::NoActiveMembers));
-    for result in reading(&listing, Some(Plan::NotEnterprise)).results(Parameters {
-        max_owners_and_admins: Some(5),
-    }) {
+    for result in reading(&listing, Some(Plan::NotEnterprise)).results(&count_settings(Some(5))) {
         assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
         assert_ne!(
             result.collection().coverage.state(),

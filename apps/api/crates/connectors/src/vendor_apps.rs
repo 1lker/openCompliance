@@ -135,7 +135,7 @@ pub async fn is_granted(
 }
 
 /// Removes what was read of a provider's app list, for a connection that ended.
-pub(crate) async fn forget(
+pub async fn forget(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,

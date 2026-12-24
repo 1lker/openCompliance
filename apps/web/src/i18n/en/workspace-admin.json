@@ -1704,6 +1704,7 @@
       "document_signature": "Signature",
       "ai_system_review": "AI system review",
       "obligation_review": "Obligation review",
+      "process_review": "Business process review",
       "dpia_review": "DPIA review",
       "privacy_approval": "Privacy approval",
       "transfer_assessment_review": "Transfer assessment review",
@@ -2169,6 +2170,21 @@
     "changeRole": "Change role",
     "newRole": "New role",
     "changeRoleFor": "Change role for {{name}}",
+    "editEmail": {
+      "action": "Edit email",
+      "add": "Add email",
+      "title": "Email for {{name}}",
+      "save": "Save email",
+      "saved": "The email of {{name}} is saved.",
+      "invalid": "Enter an email address such as name@example.com.",
+      "first": "Where this server offers passwords, a member needs an email to set one.",
+      "own": "Your other sessions and unused sign-in links end now.",
+      "invited": "The invitation sent to the old address stops working. Send a new one after saving.",
+      "effect": "{{name}} is signed out, and unused links sent to the old address stop working.",
+      "unlinked": "A linked account, such as Google, is unlinked.",
+      "saml": "SAML sign-in is required for {{domains}}. With an address there, this session ends too and you sign in with SAML.",
+      "taken": "Another member or a waiting invitation already has this email."
+    },
     "roleNow": "Current role: {{role}}",
     "roleEffect": "{{name}} is signed out and signs in again with the new role. Review grants, audit engagement access, finding assignments and policy acknowledgement requests that only the current role can hold end now.",
     "refusal": {
@@ -2178,6 +2194,8 @@
       "last_operator": "The workspace needs at least one administrator. Give another operator Administrator permissions first.",
       "role_unchanged": "This member already has that role.",
       "identity_linked": "This identity or member is already linked.",
+      "person_managed_elsewhere": "This member comes from your identity provider. Change the email there.",
+      "member_email_unavailable": "This email cannot be used for this member. Enter another one.",
       "sign_in_method_unavailable": "Sign-in links are not used in this workspace.",
       "request_id_reused": "This request conflicts with one already saved. Review the details and try again."
     },
@@ -2734,9 +2752,13 @@
       "uploaded_documents": "Uploaded documents",
       "people_records": "People records",
       "activity_log": "Activity log",
+      "notices": "Notices",
+      "cookie_consents": "Cookie consent records",
       "all": "All classes"
     },
     "classesHint": {
+      "notices": "Members’ inbox items and the updates already sent in email summaries.",
+      "cookie_consents": "The choices visitors made on your website’s cookie banner.",
       "connector_receipts": "Automated check results, connector records, and review receipts.",
       "uploaded_documents": "Uploaded evidence documents and file versions.",
       "people_records": "Deactivated member profiles, directory accounts, HR rosters, code-host identities, and vendor contacts after removal or offboarding.",
@@ -2796,6 +2818,10 @@
       "limit": "Enter at most {{limit}} characters."
     },
     "configure": {
+      "olderHint": {
+        "notices": "Older notices leave every member’s inbox. The record of which reminders were sent stays.",
+        "cookie_consents": "Older choices are deleted and can’t be restored. A legal hold does not cover them."
+      },
       "daysRequired": "Enter a retention period in days, or keep indefinitely.",
       "wholeDays": "Enter a whole number of days.",
       "positiveDays": "Enter a positive whole number of days.",
@@ -3047,7 +3073,7 @@
     "failed": "Could not save the change. Try again.",
     "about": {
       "vulnerabilities": "Findings from scanners and penetration tests, with their remediation deadlines.",
-      "governance": "The registers of legal and contractual obligations and of AI systems.",
+      "governance": "The registers of legal and contractual obligations, of AI systems and of business processes with their recovery targets.",
       "privacy": "Data subject requests, processing activities and assessments for GDPR, UK GDPR and KVKK.",
       "trust-center": "The public page that shares your policies and documents with customers."
     }
@@ -3089,6 +3115,32 @@
     "part": "Which tests count",
     "loadError": "Could not load which tests count",
     "refreshError": "Could not refresh which tests count"
+  },
+  "periods": {
+    "title": "Periods",
+    "severity": "Time to fix, by severity",
+    "severityHint": "How long after it is found a failed check, a review finding or a nonconformity is due. Dates already set stay.",
+    "severityValue": "Critical {{critical}} · High {{high}} · Medium {{medium}} · Low {{low}} days",
+    "change": "Change",
+    "critical": "Critical (days)",
+    "high": "High (days)",
+    "medium": "Medium (days)",
+    "low": "Low (days)",
+    "save": "Save periods",
+    "range": "Enter a whole number of days from 1 to {{max}}.",
+    "notice": "Tell us before a published document ends",
+    "noticeHint": "For certificates and reports on the Trust Center that have an end date.",
+    "auditor": "Longest auditor access",
+    "auditorHint": "Counts the first and the last day. Access already given keeps its dates. A shorter limit of the server still applies.",
+    "token": "Longest API token life",
+    "tokenHint": "Applies to new tokens and AI assistant connections. A shorter limit of the server still applies.",
+    "noLimit": "No company limit",
+    "saved": "Periods saved",
+    "failed": "Could not save the periods. Try again.",
+    "loading": "Loading periods",
+    "part": "periods",
+    "loadError": "Could not load periods",
+    "refreshError": "Periods could not be refreshed"
   },
   "sessions": {
     "idle": "Sign out after no use for",

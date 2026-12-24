@@ -854,6 +854,51 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     .fetch_one(&pool)
     .await
     .unwrap();
+    // Notices about their departure and first weeks, beside one about somebody else with the same name.
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        r#"WITH namesake AS (
+             INSERT INTO policy_directory_people (workspace_id, external_ref, display_name, active)
+             VALUES ('{workspace}', 'bamboohr:hire-2', 'Secret Hire', true) RETURNING id),
+         hires AS (
+             INSERT INTO new_hires (workspace_id, person_id, start_on)
+             SELECT '{workspace}', id, current_date FROM namesake
+             UNION ALL SELECT '{workspace}', {person}, current_date RETURNING id),
+         departures AS (
+             INSERT INTO policy_directory_person_departures (workspace_id, person_id, left_on, reason)
+             VALUES ('{workspace}', {person}, current_date, 'Left') RETURNING id),
+         notices AS (
+             SELECT 'new_hire' AS kind, 'A new hire step is overdue' AS head, id, '/people?tab=new-hires&peek=' || id AS link FROM hires
+             UNION ALL SELECT 'offboarding', 'Offboarding is overdue', id, '/people?tab=leavers&peek=' || id FROM departures),
+         events AS (
+             INSERT INTO notification_events (workspace_id, event_kind, category, dedupe_key, target_kind,
+                 target_id, target_title, link_path, recipient_scope, processed_at)
+             SELECT '{workspace}', kind || '_overdue', 'due_reminders', kind || id, kind, id::text,
+                 'Secret Hire: Laptop', link, '{{}}', now() FROM notices),
+         inbox AS (
+             INSERT INTO in_app_notifications (workspace_id, recipient_member_id, category, event_kind,
+                 dedupe_key, title, target_kind, target_id, target_title, link_path)
+             SELECT '{workspace}', 'operator', 'due_reminders', kind || '_overdue', kind || id,
+                 head || ' for Secret Hire: Laptop', kind, id::text, head || ' for Secret Hire: Laptop', link FROM notices),
+         mailed AS (
+             INSERT INTO notification_deliveries (workspace_id, event, channel, recipient_member_id, dedupe_key, status, finished_at, message)
+             SELECT '{workspace}', kind || '_overdue', 'email', 'operator', kind || id, 'sent', now(), jsonb_build_object(
+                 'event', 'update', 'headline', head || ' for Secret Hire: Laptop', 'targetKind', kind,
+                 'targetId', id::text, 'said', jsonb_build_object('key', 'k', 'title', 'Secret Hire: Laptop')) FROM notices
+             UNION ALL
+             SELECT '{workspace}', 'work_digest', 'email', 'operator', 'digest', 'sent', now(), jsonb_build_object(
+                 'event', 'work_digest', 'lines', '[
+                     {{"title": "Review access", "overdue": true, "leaver": false}},
+                     {{"title": "Secret Hire", "overdue": true, "leaver": true}},
+                     {{"title": "Secret Hire", "overdue": false, "leaver": false, "newHire": true}},
+                     {{"title": "Secret Hire", "overdue": true}}]'::jsonb, 'updates', jsonb_agg(jsonb_build_object('text', head || ' for Secret Hire: Laptop',
+                     'linkPath', link, 'said', jsonb_build_object('key', 'k', 'title', 'Secret Hire: Laptop')))) FROM notices)
+         INSERT INTO notification_digest_items (workspace_id, member_id, category, dedupe_key, title, link_path, said)
+         SELECT '{workspace}', 'operator', 'due_reminders', kind || id, head || ' for Secret Hire: Laptop', link,
+             jsonb_build_object('key', 'k', 'title', 'Secret Hire: Laptop') FROM notices"#
+    )))
+    .execute(&pool)
+    .await
+    .unwrap();
     let (status, erased) = send_json(
         &app,
         Method::POST,
@@ -888,6 +933,43 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     .await
     .unwrap();
     assert_eq!(left, 0);
+    // The notices stay under the entry's number, and the namesake's are untouched.
+    let named: Vec<(i64, i64)> = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE stored LIKE '%Secret Hire%'),
+                count(*) FILTER (WHERE stored LIKE '%Person ' || $2::bigint || '%')
+         FROM (SELECT 1 AS place, event::text AS stored FROM notification_events event WHERE workspace_id = $1
+               UNION ALL SELECT 2, item::text FROM in_app_notifications item WHERE workspace_id = $1
+               UNION ALL SELECT 3, item::text FROM notification_digest_items item WHERE workspace_id = $1
+               UNION ALL SELECT 4, mail::text FROM notification_deliveries mail
+                         WHERE workspace_id = $1 AND event <> 'work_digest'
+               UNION ALL SELECT 5, jsonb_array_elements(message->'updates')::text FROM notification_deliveries
+                         WHERE workspace_id = $1 AND event = 'work_digest') kept
+         GROUP BY place ORDER BY place",
+    )
+    .bind(&workspace)
+    .bind(person)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(named, [(1, 2); 5]);
+    // A summary's lines have no ID, so all that name a leaver or a new hire become general.
+    let lines: Value = sqlx::query_scalar(
+        "SELECT jsonb_path_query_array(message, '$.lines[*].title') FROM notification_deliveries
+         WHERE workspace_id = $1 AND event = 'work_digest'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        lines,
+        json!([
+            "Review access",
+            "Offboarding is overdue",
+            "A new hire step is due soon",
+            "Overdue item",
+        ])
+    );
 
     // The entries in People stay for the records that point at them, without their details, and an HR
     // system that still lists them does not fill them again. A member whose erasure left the entry as
@@ -984,6 +1066,7 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
             [
                 ("erased-person".to_owned(), true),
                 (format!("Person {person}"), true),
+                ("Secret Hire".to_owned(), true),
                 (skipped.to_owned(), skipped == "skipped"),
             ],
             "{step}"

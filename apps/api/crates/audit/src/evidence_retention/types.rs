@@ -612,10 +612,56 @@ pub struct RetentionOverviewResponse {
     pub can_configure_retention: bool,
     pub can_manage_legal_holds: bool,
     pub rules: Vec<RetentionRuleSummary>,
+    pub notices: KeptRecords,
+    pub cookie_consents: KeptRecords,
     pub active_hold_count: i64,
     pub tombstone_count: i64,
     #[schema(required = true)]
     pub last_run: Option<RetentionRunSummary>,
+}
+
+/// How long the workspace keeps records that are not an evidence class: the notices of its members
+/// (inbox items and mailed summary lines), or the cookie choices of its website visitors.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct KeptRecords {
+    /// Days a record is kept, or `null` to keep all of them (the default).
+    #[schema(required = true)]
+    pub retention_days: Option<i32>,
+    /// Records the workspace holds now: inbox items, or cookie choices.
+    pub record_count: i64,
+    #[schema(required = true)]
+    pub updated_by: Option<PersonRef>,
+    #[schema(required = true)]
+    pub updated_at: Option<DateTime<Utc>>,
+}
+
+/// Response for `PUT /api/retention/notices`.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NoticeRetentionResponse {
+    pub access: Member,
+    pub notices: KeptRecords,
+}
+
+/// Response for `PUT /api/retention/cookie-consents`.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CookieConsentRetentionResponse {
+    pub access: Member,
+    pub cookie_consents: KeptRecords,
+}
+
+/// Request body for `PUT /api/retention/notices` and `PUT /api/retention/cookie-consents`.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateKeptRecordsRequest {
+    /// Days a record is kept (1 to 36,500), or `null` to keep all of them.
+    #[schema(minimum = 1, maximum = 36500, required = true)]
+    pub retention_days: Option<i32>,
+    #[serde(default)]
+    #[schema(max_length = 2000)]
+    pub reason: Option<String>,
 }
 
 /// Request body for `PUT /api/retention/rules/{evidence_class}`.

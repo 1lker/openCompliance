@@ -150,7 +150,7 @@ pub async fn rotate(
         expires_on,
         request_id,
     }) = payload.map_err(|_| errors::invalid())?;
-    let ExpiryAt { at, choice } = expiry_choice(&mut tx, settings(extension))
+    let ExpiryAt { at, choice } = expiry_choice(&mut tx, &token.workspace_id, settings(extension))
         .await
         .map_err(db)?;
     if expires_on < choice.earliest_expires_on {

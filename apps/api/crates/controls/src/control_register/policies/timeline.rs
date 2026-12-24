@@ -14,8 +14,11 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::{IntoParams, ToSchema};
 
 use super::{
-    PolicyChange, PolicyLifecycleState, PolicyReviewDecision, acknowledgements::revision_digest,
-    require_policy, validate_calendar_date,
+    PolicyChange, PolicyLifecycleState, PolicyReviewDecision,
+    acknowledgements::revision_digest,
+    require_policy,
+    second_text::{SecondText, second_text_sql},
+    validate_calendar_date,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -47,6 +50,9 @@ const TIMELINE_SELECT: &str = concat!(
     "SELECT draft.revision,
         draft.title,
         draft.content,
+        ",
+    second_text_sql!("draft"),
+    " AS second_text,
         lifecycle.state,
         CASE WHEN draft.change_class IS NULL THEN 'null'::jsonb
              ELSE jsonb_build_object('class', draft.change_class, 'reason', draft.change_reason)
@@ -144,6 +150,7 @@ pub struct PublishedVersionDetail {
     pub revision: i32,
     pub title: String,
     pub content: String,
+    pub second_text: Option<SecondText>,
     pub revision_digest: String,
     pub effective_from: NaiveDate,
     pub superseded_on: Option<NaiveDate>,
@@ -196,6 +203,8 @@ struct TimelineRow {
     revision: i32,
     title: String,
     content: String,
+    #[sqlx(json(nullable))]
+    second_text: Option<SecondText>,
     state: PolicyLifecycleState,
     #[sqlx(json)]
     change: Option<PolicyChange>,
@@ -209,6 +218,8 @@ struct TimelineRow {
 struct PublishedRevisionLifecycleRow {
     title: String,
     content: String,
+    #[sqlx(json(nullable))]
+    second_text: Option<SecondText>,
     effective_from: Option<NaiveDate>,
     superseded_on: Option<NaiveDate>,
 }
@@ -217,6 +228,7 @@ struct PublishedRevisionLifecycleRow {
 pub(crate) struct PublishedRevisionLifecycle {
     pub title: String,
     pub content: String,
+    pub second_text: Option<SecondText>,
     pub effective_from: NaiveDate,
     pub superseded_on: Option<NaiveDate>,
 }
@@ -243,6 +255,7 @@ pub(crate) async fn load_published_revision_lifecycle(
     let row = sqlx::query_as::<_, PublishedRevisionLifecycleRow>(sqlx::AssertSqlSafe(format!(
         "SELECT draft.title,
                 draft.content,
+                {second_text} AS second_text,
                 publication.effective_from,
                 {SUPERSEDED_ON_SQL} AS superseded_on
          FROM program_policy_revisions draft
@@ -252,6 +265,7 @@ pub(crate) async fn load_published_revision_lifecycle(
            ON (publication.workspace_id, publication.policy_id, publication.revision)
               = (draft.workspace_id, draft.policy_id, draft.revision)
          WHERE draft.workspace_id = $1 AND draft.policy_id = $2 AND draft.revision = $3",
+        second_text = second_text_sql!("draft"),
     )))
     .bind(workspace_id)
     .bind(policy_id)
@@ -270,6 +284,7 @@ pub(crate) async fn load_published_revision_lifecycle(
     Ok(PublishedRevisionLifecycle {
         title: row.title,
         content: row.content,
+        second_text: row.second_text,
         effective_from,
         superseded_on: row.superseded_on,
     })
@@ -325,6 +340,7 @@ pub async fn versions_for_policy(
             row.revision,
             &row.title,
             &row.content,
+            row.second_text.as_ref(),
         )?;
         let in_force_for_query =
             in_force_for_mode(row.effective_from, row.superseded_on, row.state, mode);
@@ -377,12 +393,14 @@ pub async fn published_version_detail(
         row.revision,
         &row.title,
         &row.content,
+        row.second_text.as_ref(),
     )?;
     Ok(Some(PublishedVersionDetail {
         policy_id,
         revision: row.revision,
         title: row.title,
         content: row.content,
+        second_text: row.second_text,
         revision_digest: digest,
         effective_from,
         superseded_on: row.superseded_on,

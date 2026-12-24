@@ -238,7 +238,8 @@ function TemplateDraftNotice({
   const { t } = useTranslation("policies-risks-checks");
   const { template, notLinked } = draft;
   const remaining = template.placeholders.filter(
-    (token) => currentRevision.title.includes(token) || currentRevision.content.includes(token),
+    (token) => [currentRevision.title, currentRevision.content, currentRevision.secondText?.title, currentRevision.secondText?.content]
+      .some((text) => text?.includes(token)),
   );
   // One field of the template form can stand for two spellings of a placeholder; the notice counts the fields.
   const count = parsePlaceholderFields(remaining).length;

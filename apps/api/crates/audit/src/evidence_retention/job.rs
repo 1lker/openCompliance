@@ -26,10 +26,15 @@ pub async fn run(pool: PgPool, store: Option<EvidenceStore>) {
 }
 
 /// Executes one scheduled retention pass across all workspaces that have at least one configured
-/// non-null retention rule. Returns the total number of records deleted to tombstones.
+/// non-null retention rule, and removes the cookie choices a workspace no longer keeps. Returns the
+/// total number of records deleted to tombstones.
 pub async fn run_once(pool: &PgPool, store: Option<&EvidenceStore>) -> Result<u64, sqlx::Error> {
     if open_compliance_core::installation_identity::is_paused(pool).await? {
         return Ok(0);
+    }
+
+    if let Err(error) = super::kept_records::prune_cookie_consents(pool).await {
+        tracing::warn!(%error, "Scheduled clean-up of cookie choices failed");
     }
 
     let workspaces: Vec<String> = sqlx::query_scalar(

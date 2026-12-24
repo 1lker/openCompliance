@@ -21,6 +21,7 @@ import {
   type BlockerKind,
   type DeletionTrigger,
   type EvidenceRetentionClass,
+  type KeptRecordsKind,
   type LegalHold,
   type LegalHoldPage,
   type LegalHoldResponse,
@@ -33,6 +34,7 @@ import {
   type RetentionPreviewResponse,
   type RetentionRuleResponse,
   type RetentionRuleSummary,
+  type RetentionSubject,
   type RetentionRunResponse,
   type RetentionRunSummary,
   type RetentionTombstone,
@@ -179,6 +181,13 @@ function decodeRuleSummary(value: unknown): RetentionRuleSummary {
     updatedBy: decodeNullablePersonRef(value.updatedBy),
     updatedAt: value.updatedAt,
   };
+}
+
+function decodeKeptRecords(value: unknown, kind: KeptRecordsKind): RetentionSubject {
+  if (!isRecord(value)) throw new Error("Invalid retention period payload");
+  // The same facts as an evidence class; these records have no scheduled date of their own.
+  const rule = decodeRuleSummary({ ...value, evidenceClass: "activity_log", nextDueAt: null });
+  return { ...rule, evidenceClass: kind };
 }
 
 function decodeRunSummary(value: unknown): RetentionRunSummary {
@@ -373,10 +382,28 @@ export async function readRetentionOverview(
     canConfigureRetention: payload.canConfigureRetention,
     canManageLegalHolds: payload.canManageLegalHolds,
     rules: payload.rules.map(decodeRuleSummary),
+    notices: decodeKeptRecords(payload.notices, "notices"),
+    cookieConsents: decodeKeptRecords(payload.cookieConsents, "cookie_consents"),
     activeHoldCount: payload.activeHoldCount,
     tombstoneCount: payload.tombstoneCount,
     lastRun: payload.lastRun === null ? null : decodeRunSummary(payload.lastRun),
   };
+}
+
+export async function updateKeptRecords(
+  access: WorkspaceAccess,
+  kind: KeptRecordsKind,
+  input: { retentionDays: number | null; reason?: string | null },
+): Promise<RetentionSubject> {
+  const { payload } = await requestRetentionJson(kind === "notices" ? "/api/retention/notices" : "/api/retention/cookie-consents", access, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      retentionDays: input.retentionDays,
+      ...(input.reason?.trim() ? { reason: input.reason.trim() } : {}),
+    }),
+  });
+  return decodeKeptRecords(kind === "notices" ? payload.notices : payload.cookieConsents, kind);
 }
 
 export async function updateRetentionRule(

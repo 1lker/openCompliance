@@ -1807,12 +1807,31 @@ async fn lock_people_source(
     Ok(())
 }
 
+/// Replaces every leaver and new hire in the stored copies of summary emails with the general line a
+/// shared channel gets. Such a line holds a name without an ID, so the person's own line cannot be told
+/// from another's. A line stored before it said whether it names somebody is replaced too.
+const ERASE_NAMES_IN_SUMMARIES: &str = "UPDATE notification_deliveries delivery
+    SET message = jsonb_set(delivery.message, '{lines}', (
+        SELECT jsonb_agg(CASE
+            WHEN line->'newHire' = 'true' THEN line || jsonb_build_object('title',
+                CASE WHEN line->'overdue' = 'true' THEN 'A new hire step is overdue' ELSE 'A new hire step is due soon' END)
+            WHEN line->'leaver' = 'true' THEN line || jsonb_build_object('title', 'Offboarding is overdue')
+            WHEN line->'leaver' = 'false' THEN line
+            ELSE line || jsonb_build_object('title',
+                CASE WHEN line->'overdue' = 'true' THEN 'Overdue item' ELSE 'Item due soon' END)
+            END ORDER BY place)
+        FROM jsonb_array_elements(delivery.message->'lines') WITH ORDINALITY AS listed(line, place)))
+    WHERE delivery.workspace_id = $1 AND delivery.channel = 'email' AND delivery.event = 'work_digest'
+      AND EXISTS (SELECT 1 FROM jsonb_array_elements(delivery.message->'lines') line
+                  WHERE line->'newHire' = 'true' OR line->'leaver' IS DISTINCT FROM 'false')";
+
 /// Clears what a person's entry in People says about them. The entry stays, because policy rounds,
 /// trainings and departures refer to it: under the member ID of a former member, otherwise under its
 /// number. An entry of somebody who works here now keeps its details. The accounts of the person that
 /// the people source no longer lists go, and one it still lists goes once it does not. A reference
 /// somebody typed goes too. Activity keeps which details were once corrected without their values, and
-/// so do the technical copies of replies kept for repeated calls.
+/// so do the technical copies of replies kept for repeated calls. Notices about their departures and
+/// first weeks stay without the name, and the stored summary emails without any leaver's or new hire's.
 async fn erase_person_details(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -1895,6 +1914,18 @@ async fn erase_person_details(
     .execute(&mut *connection)
     .await
     .map_err(database_unavailable)?;
+    sqlx::query("SELECT erase_person_in_notices($1, $2, $3)")
+        .bind(workspace_id)
+        .bind(person_id)
+        .bind(&name)
+        .execute(&mut *connection)
+        .await
+        .map_err(database_unavailable)?;
+    sqlx::query(ERASE_NAMES_IN_SUMMARIES)
+        .bind(workspace_id)
+        .execute(&mut *connection)
+        .await
+        .map_err(database_unavailable)?;
     Ok(())
 }
 

@@ -15,7 +15,10 @@
     "subject": "{{title}}: documents you asked for",
     "body": "Hello {{name}},\n\nYou can open the documents you asked for here:\n{{link}}\n",
     "title": "Access link for {{name}}",
-    "once": "This link is shown only once",
+    "sent": "The link was emailed",
+    "failedEmail": "The email could not be sent. Copy the link now.",
+    "noEmail": "This server can’t send email yet. Copy the link now.",
+    "pausedEmail": "This restored copy sends no email yet. Copy the link now.",
     "replace": "It cannot be shown again. A new link replaces it.",
     "label": "Access link",
     "copy": "Copy link",
@@ -23,7 +26,8 @@
     "failed": "Could not copy the link. Select it and copy it manually.",
     "write": "Write the email",
     "confirm": "I copied or sent this link",
-    "instructions": "It works until <date/>. Send it to {{name}} through a private channel."
+    "instructions": "It works until <date/>. Send it to {{name}} through a private channel.",
+    "works": "It works until <date/>."
   },
   "done": "Done",
   "requests": {
@@ -58,6 +62,7 @@
     "decline": "Decline",
     "actions": "Actions for {{name}}",
     "newLink": "New link",
+    "newLinkEmail": "Email a new link",
     "revoke": "Revoke access",
     "erase": "Erase contact details",
     "erased": "Contact details erased"
@@ -67,6 +72,7 @@
     "approve": "Approve access for {{name}}?",
     "contact": "{{organisation}}, {{email}}",
     "create": "Approve and create link",
+    "createEmail": "Approve and email link",
     "days": "Days the link stays open",
     "invalidExempt": "Enter addresses or whole domains, like legal@example.com or example.com. Check {{invalid}}.",
     "invalidDomains": "Enter whole domains, like example.com. Check {{invalid}}.",
@@ -214,7 +220,7 @@
     "request": "On request",
     "existing": "Visitors ask for it. Links you already sent keep working until they end.",
     "validUntil": "Valid until",
-    "validUntilHint": "For a certificate or report that ends. After this day, frameworks that rest on this document no longer read “Compliant”. You are told 30 days before.",
+    "validUntilHint": "For a certificate or report that ends. After this day, frameworks that rest on this document no longer read “Compliant”. You are told beforehand.",
     "validUntilPassed": "This day has passed. Frameworks that rest on this document don’t read “Compliant” until you change it.",
     "name": "Document",
     "version": "Version",

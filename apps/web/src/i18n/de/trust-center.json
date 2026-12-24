@@ -15,7 +15,10 @@
     "subject": "{{title}} – angeforderte Dokumente",
     "body": "Guten Tag {{name}},\n\nhier können Sie die angeforderten Dokumente öffnen:\n{{link}}\n",
     "title": "Zugriffslink für {{name}}",
-    "once": "Dieser Link wird nur einmal angezeigt",
+    "sent": "Der Link wurde per E-Mail gesendet",
+    "failedEmail": "Die E-Mail konnte nicht gesendet werden. Kopieren Sie den Link jetzt.",
+    "noEmail": "Dieser Server kann noch keine E-Mails senden. Kopieren Sie den Link jetzt.",
+    "pausedEmail": "Diese wiederhergestellte Kopie sendet noch keine E-Mails. Kopieren Sie den Link jetzt.",
     "replace": "Er lässt sich später nicht mehr anzeigen. Ein neuer Link ersetzt ihn.",
     "label": "Zugriffslink",
     "copy": "Link kopieren",
@@ -23,7 +26,8 @@
     "failed": "Link konnte nicht kopiert werden. Markieren und kopieren Sie ihn manuell.",
     "write": "E-Mail verfassen",
     "confirm": "Ich habe diesen Link kopiert oder gesendet",
-    "instructions": "Gültig bis <date/>. Senden Sie den Link über einen privaten Kanal an {{name}}."
+    "instructions": "Gültig bis <date/>. Senden Sie den Link über einen privaten Kanal an {{name}}.",
+    "works": "Gültig bis <date/>."
   },
   "done": "Fertig",
   "requests": {
@@ -58,6 +62,7 @@
     "decline": "Ablehnen",
     "actions": "Aktionen für {{name}}",
     "newLink": "Neuer Link",
+    "newLinkEmail": "Neuen Link per E-Mail senden",
     "revoke": "Zugriff entziehen",
     "erase": "Kontaktdaten löschen",
     "erased": "Kontaktdaten gelöscht"
@@ -67,6 +72,7 @@
     "approve": "Zugriff für {{name}} genehmigen?",
     "contact": "{{organisation}}, {{email}}",
     "create": "Genehmigen und Link erstellen",
+    "createEmail": "Genehmigen und Link senden",
     "days": "Gültigkeit des Links in Tagen",
     "invalidExempt": "Geben Sie Adressen oder vollständige Domains wie legal@example.com oder example.com ein. Prüfen Sie {{invalid}}.",
     "invalidDomains": "Geben Sie vollständige Domains wie example.com ein. Prüfen Sie {{invalid}}.",
@@ -214,7 +220,7 @@
     "request": "Auf Anfrage",
     "existing": "Besucher fordern das Dokument an. Bereits versendete Links bleiben bis zum Ablauf gültig.",
     "validUntil": "Gültig bis",
-    "validUntilHint": "Für ein Zertifikat oder einen Bericht mit Ablaufdatum. Nach diesem Tag steht bei Regelwerken, die sich auf dieses Dokument stützen, nicht mehr „Konform“. Sie werden 30 Tage vorher benachrichtigt.",
+    "validUntilHint": "Für ein Zertifikat oder einen Bericht mit Ablaufdatum. Nach diesem Tag steht bei Regelwerken, die sich auf dieses Dokument stützen, nicht mehr „Konform“. Sie werden vorher benachrichtigt.",
     "validUntilPassed": "Dieser Tag ist vorbei. Bei Regelwerken, die sich auf dieses Dokument stützen, steht nicht „Konform“, bis Sie ihn ändern.",
     "name": "Dokument",
     "version": "Version",

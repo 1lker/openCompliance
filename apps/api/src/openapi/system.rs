@@ -9,7 +9,7 @@ use crate::{
 };
 use open_compliance_identity::{
     embedding, language_settings, my_name, password_sign_in, platform, roles, saml, scim,
-    session_settings, website_profile,
+    session_settings, website_profile, workspace_period_settings,
 };
 
 define_openapi! {
@@ -57,6 +57,8 @@ define_openapi! {
         language_settings::set_default,
         session_settings::show,
         session_settings::change,
+        workspace_period_settings::show,
+        workspace_period_settings::change,
         password_sign_in::options,
         password_sign_in::sign_in,
         password_sign_in::finish,
@@ -115,6 +117,7 @@ define_openapi! {
         members::routes::add,
         members::routes::reissue_code,
         members::routes::change_role,
+        members::routes::change_email,
         members::routes::deactivate,
         api_tokens::service::revoke_account,
         api_tokens::service::revoke_grant,

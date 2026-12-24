@@ -5,6 +5,7 @@ import { sameMemberScope } from "../shared/access";
 import { errorCodeFromPayload, readErrorPayload } from "../shared/apiError";
 import { isHandoverNote, isNonNegativeSafeInteger, isPositiveSafeInteger, isRecord } from "../shared/decoders";
 import type { PersonRecord } from "../ui/Person";
+import { DEFAULT_PERIODS } from "../shared/workspacePeriods";
 import { defaultDueDateForSeverity, MANAGEMENT_REVIEW_INPUTS } from "./constants";
 import {
   GovernanceApiError,
@@ -573,7 +574,7 @@ export function decodeNonconformity(value: unknown): Nonconformity {
   const severity = decodeSeverity(value.severity);
   const defaultDueOn = isString(value.defaultDueOn) && value.defaultDueOn.length > 0
     ? value.defaultDueOn
-    : defaultDueDateForSeverity(discoveredOn, severity);
+    : defaultDueDateForSeverity(discoveredOn, severity, DEFAULT_PERIODS);
   return {
     id: value.id,
     revision: typeof value.revision === "number" ? value.revision : 1,

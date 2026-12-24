@@ -64,7 +64,9 @@
     "confirm": "¿Quitar «{{name}}»?",
     "removeAgreement": "Se quitan el acuerdo y su renovación de {{name}}. El archivo permanece en los documentos de evidencia.",
     "removeRow": "Se quita la entrada del registro del proveedor {{name}}.",
-    "conflict": "El registro ha cambiado o un archivo no está disponible. Cierre este formulario y revise la sección más reciente antes de volver a intentarlo.",
+    "gone": "Alguien eliminó o sustituyó esta entrada después de que la abriera. Aún no se ha guardado nada. Guarde de nuevo para añadir la suya como una entrada nueva.",
+    "roleTaken": "Otra persona ya registró a alguien para este rol. Elija otro rol o cierre este formulario y edite esa entrada.",
+    "fileDeleted": "Un archivo adjunto a uno de estos acuerdos se eliminó según las reglas de conservación. Adjunte otra versión o quite el archivo y guarde de nuevo.",
     "failed": "No se pudo cargar esta sección del proveedor",
     "loading": "Cargando miembro…",
     "unknown": "Miembro no disponible"

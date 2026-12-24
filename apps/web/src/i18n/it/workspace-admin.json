@@ -1736,6 +1736,7 @@
       "document_signature": "Firma",
       "ai_system_review": "Revisione di un sistema di IA",
       "obligation_review": "Revisione di un obbligo",
+      "process_review": "Revisione di un processo aziendale",
       "dpia_review": "Revisione DPIA",
       "privacy_approval": "Approvazione privacy",
       "transfer_assessment_review": "Revisione di una valutazione dei trasferimenti",
@@ -2216,6 +2217,21 @@
     "changeRole": "Modifica ruolo",
     "newRole": "Nuovo ruolo",
     "changeRoleFor": "Modifica ruolo per {{name}}",
+    "editEmail": {
+      "action": "Modifica email",
+      "add": "Aggiungi email",
+      "title": "Email di {{name}}",
+      "save": "Salva email",
+      "saved": "L’email di {{name}} è stata salvata.",
+      "invalid": "Inserire un indirizzo email come name@example.com.",
+      "first": "Se questo server offre le password, un membro ha bisogno di un’email per impostarne una.",
+      "own": "Le altre sessioni e i link di accesso non usati terminano subito.",
+      "invited": "L’invito inviato al vecchio indirizzo non funzionerà più. Inviarne uno nuovo dopo il salvataggio.",
+      "effect": "{{name}} verrà disconnesso e i link non usati inviati al vecchio indirizzo non funzioneranno più.",
+      "unlinked": "Un eventuale account collegato, come Google, verrà scollegato.",
+      "saml": "L’accesso SAML è obbligatorio per {{domains}}. Con un indirizzo di questo tipo termina anche questa sessione e si accede con SAML.",
+      "taken": "Un altro membro o un invito in attesa ha già questa email."
+    },
     "roleNow": "Ruolo attuale: {{role}}",
     "roleEffect": "{{name}} verrà disconnesso e dovrà accedere di nuovo con il nuovo ruolo. Terminano subito le autorizzazioni di riesame, gli accessi agli incarichi di audit, le assegnazioni di rilievi e le richieste di presa visione riservati al ruolo attuale.",
     "refusal": {
@@ -2225,6 +2241,8 @@
       "last_operator": "L’area di lavoro richiede almeno un amministratore. Assegnare prima le autorizzazioni di amministratore a un altro operatore.",
       "role_unchanged": "Il membro ha già questo ruolo.",
       "identity_linked": "Identità o membro già collegato.",
+      "person_managed_elsewhere": "Questo membro proviene dal provider di identità. Modificare lì l’email.",
+      "member_email_unavailable": "Questa email non può essere usata per questo membro. Inserirne un’altra.",
       "sign_in_method_unavailable": "Questa area di lavoro non usa link di accesso.",
       "request_id_reused": "La richiesta è in conflitto con una già salvata. Verificare i dettagli e riprovare."
     },
@@ -2809,9 +2827,13 @@
       "uploaded_documents": "Documenti caricati",
       "people_records": "Record delle persone",
       "activity_log": "Registro attività",
+      "notices": "Notifiche",
+      "cookie_consents": "Registrazioni del consenso ai cookie",
       "all": "Tutte le classi"
     },
     "classesHint": {
+      "notices": "Le notifiche nella posta in arrivo dei membri e le novità già inviate nei riepiloghi via email.",
+      "cookie_consents": "Le scelte fatte dai visitatori nel banner dei cookie del vostro sito.",
       "connector_receipts": "Esiti delle verifiche automatiche, record dei connettori e ricevute di riesame.",
       "uploaded_documents": "Documenti di evidenza caricati e versioni dei file.",
       "people_records": "Profili dei membri disattivati, account di directory, elenchi del personale, identità sulle piattaforme di hosting del codice e contatti dei fornitori dopo la rimozione o l’uscita.",
@@ -2872,6 +2894,10 @@
       "limit": "Inserire al massimo {{limit}} caratteri."
     },
     "configure": {
+      "olderHint": {
+        "notices": "Le notifiche più vecchie spariscono dalla posta in arrivo di tutti i membri. La registrazione dei promemoria inviati resta.",
+        "cookie_consents": "Le scelte più vecchie vengono eliminate e non si possono recuperare. Un blocco per motivi legali non le copre."
+      },
       "daysRequired": "Inserire un periodo di conservazione in giorni o conservare a tempo indeterminato.",
       "wholeDays": "Inserire un numero intero di giorni.",
       "positiveDays": "Inserire un numero intero positivo di giorni.",
@@ -3130,7 +3156,7 @@
     "failed": "Impossibile salvare la modifica. Riprovare.",
     "about": {
       "vulnerabilities": "Rilievi da scanner e penetration test, con le relative scadenze di correzione.",
-      "governance": "I registri degli obblighi legali e contrattuali e dei sistemi di IA.",
+      "governance": "I registri degli obblighi legali e contrattuali, dei sistemi di IA e dei processi aziendali con i relativi obiettivi di ripristino.",
       "privacy": "Richieste degli interessati, attività di trattamento e valutazioni per GDPR, UK GDPR e KVKK.",
       "trust-center": "La pagina pubblica che condivide politiche e documenti con i clienti."
     }
@@ -3172,6 +3198,32 @@
     "part": "Quali test contano",
     "loadError": "Impossibile caricare quali test contano",
     "refreshError": "Impossibile aggiornare quali test contano"
+  },
+  "periods": {
+    "title": "Termini",
+    "severity": "Tempo di correzione per gravità",
+    "severityHint": "Quanto tempo dopo la rilevazione scade un test non superato, un rilievo di revisione o una non conformità. Le date già fissate restano.",
+    "severityValue": "Critico {{critical}} · Alto {{high}} · Medio {{medium}} · Basso {{low}} giorni",
+    "change": "Modifica",
+    "critical": "Critico (giorni)",
+    "high": "Alto (giorni)",
+    "medium": "Medio (giorni)",
+    "low": "Basso (giorni)",
+    "save": "Salva termini",
+    "range": "Inserire un numero intero di giorni da 1 a {{max}}.",
+    "notice": "Avvisa prima della scadenza di un documento pubblicato",
+    "noticeHint": "Per i certificati e i report del Trust Center che hanno una data di scadenza.",
+    "auditor": "Accesso massimo degli auditor",
+    "auditorHint": "Contano il primo e l’ultimo giorno. Gli accessi già concessi mantengono le loro date. Se il server ha un limite più breve, vale quello.",
+    "token": "Durata massima di un token API",
+    "tokenHint": "Vale per i nuovi token e le connessioni degli assistenti IA. Se il server ha un limite più breve, vale quello.",
+    "noLimit": "Nessun limite aziendale",
+    "saved": "Termini salvati",
+    "failed": "Impossibile salvare i termini. Riprovare.",
+    "loading": "Caricamento dei termini",
+    "part": "termini",
+    "loadError": "Impossibile caricare i termini",
+    "refreshError": "Impossibile aggiornare i termini"
   },
   "sessions": {
     "idle": "Disconnetti dopo inattività di",

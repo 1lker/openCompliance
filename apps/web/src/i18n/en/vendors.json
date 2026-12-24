@@ -64,7 +64,9 @@
     "confirm": "Remove “{{name}}”?",
     "removeAgreement": "This removes the agreement and its renewal from {{name}}. The file stays in Evidence documents.",
     "removeRow": "This removes the entry from the vendor record for {{name}}.",
-    "conflict": "The record changed or a file is unavailable. Close this form and check the latest section before trying again.",
+    "gone": "Someone removed or replaced this entry after you opened it. Nothing was saved yet. Save again to add yours as a new entry.",
+    "roleTaken": "Someone else already recorded a person for this role. Choose another role, or close this form and edit that entry.",
+    "fileDeleted": "A file attached to one of these agreements was deleted under retention. Attach another version or remove the file, then save again.",
     "failed": "Could not load this vendor section",
     "loading": "Loading member…",
     "unknown": "Member unavailable"

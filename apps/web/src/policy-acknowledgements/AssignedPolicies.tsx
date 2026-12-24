@@ -45,6 +45,8 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { SignatureInbox } from "../policies/DocumentSigning";
 import AcknowledgeAllDialog from "./AcknowledgeAllDialog";
+import { PolicyLanguageSwitch, usePolicyTextLanguage } from "../policies/PolicyTextLanguage";
+import { assignmentTitle, policyLanguageName, textIn } from "../policies/secondText";
 import {
   DEFAULT_AGREEMENT_STATEMENT,
   downloadAssignedPolicyPdf,
@@ -93,12 +95,15 @@ function AssignmentDetail({
   detail: AssignedPolicy;
   model: ReturnType<typeof useAssignedPolicies>;
   downloading: boolean;
-  onDownload: () => void;
+  /** `language` is the one the text is open in, for a policy with two. */
+  onDownload: (language: string | undefined) => void;
 }) {
   const { t } = useTranslation("policies-risks-checks");
   const heading = useRef<HTMLHeadingElement>(null);
   const { assignment, policy } = detail;
-  useRecordTitle(policy.title);
+  const { language, setLanguage } = usePolicyTextLanguage(policy.secondText, assignment.acknowledgedLanguage);
+  const text = textIn(policy, language);
+  useRecordTitle(text.title);
   useLayoutEffect(() => {
     heading.current?.focus();
   }, [policy.revisionDigest]);
@@ -126,7 +131,7 @@ function AssignmentDetail({
           {t("ack.assignedRevision")}
         </Heading>
         <InlineRow wrap="nowrap" fill="start" justify="between">
-          <Heading level={3}>{policy.title}</Heading>
+          <Heading level={3}>{text.title}</Heading>
           <Actions align="end">
             <IconButton
               label={t("ack.downloadPdf")}
@@ -134,7 +139,7 @@ function AssignmentDetail({
               variant="ghost"
               icon={<Icon icon="oc:download" />}
               isLoading={downloading}
-              onClick={onDownload}
+              onClick={() => onDownload(language)}
             />
           </Actions>
         </InlineRow>
@@ -156,6 +161,7 @@ function AssignmentDetail({
               i18nKey="ack.acknowledgedOn"
               components={{ date: <CheckTimestamp value={assignment.acknowledgedAt} /> }}
             />
+            {assignment.acknowledgedLanguage && ` · ${t("policies.readInLanguage", { language: policyLanguageName(assignment.acknowledgedLanguage) })}`}
           </Text>
         )}
       </TightStack>
@@ -181,17 +187,21 @@ function AssignmentDetail({
         ]}
       />
 
-      <MarkdownText text={withoutTitleHeading(policy.content, policy.title)} />
+      {policy.secondText && (
+        <PolicyLanguageSwitch second={policy.secondText} value={language} onChange={setLanguage} isDisabled={model.saving} />
+      )}
+      <MarkdownText text={withoutTitleHeading(text.content, text.title)} />
 
       {model.error && <Banner role="alert" status="error" title={model.error} />}
 
       {assignment.acknowledgedAt === null && (
         <TightStack>
           <Text color="secondary">
-            {t("ack.confirmAgreement", {
+            {t(language ? "ack.confirmAgreementInLanguage" : "ack.confirmAgreement", {
               statement: policy.agreementStatement === DEFAULT_AGREEMENT_STATEMENT
                 ? t("ack.agreementStatement") : policy.agreementStatement,
               revision: formatInlineCount(policy.revision),
+              ...(language ? { language: policyLanguageName(language) } : {}),
             })}
           </Text>
           <Actions stretchBelow="narrow">
@@ -199,7 +209,7 @@ function AssignmentDetail({
               label={t("ack.acknowledgeRevision")}
               variant="primary"
               isLoading={model.saving}
-              onClick={model.acknowledge}
+              onClick={() => model.acknowledge(language)}
             />
           </Actions>
         </TightStack>
@@ -281,16 +291,16 @@ export default function AssignedPolicies({
     }
   }
 
-  async function downloadPdf(assignmentId: string, allowMissingCharacters = false) {
+  async function downloadPdf(assignmentId: string, language: string | undefined, allowMissingCharacters = false) {
     if (downloading) return;
     setDownloading(true);
     try {
-      const file = await downloadAssignedPolicyPdf(assignmentId, withRequestTimeout(), allowMissingCharacters);
+      const file = await downloadAssignedPolicyPdf(assignmentId, withRequestTimeout(), allowMissingCharacters, language);
       saveBlob(file.blob, file.filename);
     } catch (failure: unknown) {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
-      else if (!incompletePdf.offer(failure, () => void downloadPdf(assignmentId, true))) {
-        toast.failed(t("ack.downloadFailed"), { retry: () => void downloadPdf(assignmentId) });
+      else if (!incompletePdf.offer(failure, () => void downloadPdf(assignmentId, language, true))) {
+        toast.failed(t("ack.downloadFailed"), { retry: () => void downloadPdf(assignmentId, language) });
       }
     } finally {
       setDownloading(false);
@@ -308,7 +318,7 @@ export default function AssignedPolicies({
   }, [outstanding, toast]);
 
   function acknowledgedAll(outcome: AcknowledgeAllOutcome) {
-    const titles = new Map((outstanding?.items ?? []).map((item) => [item.id, item.title]));
+    const titles = new Map((outstanding?.items ?? []).map((item) => [item.id, assignmentTitle(item)]));
     const left = outstanding ? outstanding.total - outstanding.items.length : 0;
     setOutstanding(null);
     setSkipped(outcome.skipped.map(({ id, reason }) => ({
@@ -439,7 +449,7 @@ export default function AssignedPolicies({
                         key={item.id}
                         title={
                           <WrittenText as="span" type="label" weight="semibold">
-                            {item.title}
+                            {assignmentTitle(item)}
                           </WrittenText>
                         }
                         buttonRef={bindRowButton(item.id)}
@@ -505,7 +515,7 @@ export default function AssignedPolicies({
             detail={screen.detail}
             model={model}
             downloading={downloading}
-            onDownload={() => void downloadPdf(screen.detail.assignment.id)}
+            onDownload={(language) => void downloadPdf(screen.detail.assignment.id, language)}
           />
         )}
       </TightStack>

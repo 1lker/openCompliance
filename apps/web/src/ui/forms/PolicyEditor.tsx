@@ -19,6 +19,8 @@ import { PolicyEditorStyles } from "./PolicyEditorStyles";
 type Props = Pick<Parameters<typeof MarkdownEditor>[0], "value" | "onChange" | "onBlur" | "isDisabled" | "placeholders" | "status"> & {
   access: WorkspaceAccess;
   onUnsafe: (unsafe: boolean) => void;
+  /** Names the text when a form holds more than one; "Policy text" otherwise. */
+  label?: string;
 };
 
 function locations(doc: Node, placeholders: readonly string[]) {
@@ -37,15 +39,16 @@ export default function PolicyEditor(props: Props) {
   const { t } = useTranslation("policies-risks-checks");
   const [source, setSource] = useState(false);
   return source ? (
-    <MarkdownEditor {...props} label={t("policies.policyText")}
+    <MarkdownEditor {...props} label={props.label ?? t("policies.policyText")}
       switchAction={<Button variant="secondary" size="sm" label={t("policies.editorVisual")} isDisabled={props.isDisabled} onClick={() => setSource(false)} />} />
   ) : <VisualEditor {...props} showSource={() => setSource(true)} />;
 }
 
-function VisualEditor({ value, onChange, onUnsafe, isDisabled, onBlur, status, placeholders = [], access, showSource }: Props & {
+function VisualEditor({ value, onChange, onUnsafe, isDisabled, onBlur, status, placeholders = [], access, showSource, label: given }: Props & {
   showSource: () => void;
 }) {
   const { t } = useTranslation("policies-risks-checks");
+  const label = given ?? t("policies.policyText");
   const [initial] = useState(() => ({ value, doc: openMarkdown(value) }));
   const [unsafe, setUnsafe] = useState(false);
   // In a page drawer the formatting bar is held at the top of the scrolling page and the member list at its bottom:
@@ -62,7 +65,7 @@ function VisualEditor({ value, onChange, onUnsafe, isDisabled, onBlur, status, p
     editorProps: {
       scrollMargin: scrollClearance,
       scrollThreshold: scrollClearance,
-      attributes: { role: "textbox", "aria-label": t("policies.policyText"), "aria-multiline": "true", spellcheck: "true" },
+      attributes: { role: "textbox", "aria-label": label, "aria-multiline": "true", spellcheck: "true" },
       decorations: ({ doc }) => DecorationSet.create(doc, locations(doc, placeholders).tokens.map(({ from, to }) =>
         Decoration.inline(from, to, { class: "oc-placeholder-mark" }))),
     },
@@ -100,7 +103,7 @@ function VisualEditor({ value, onChange, onUnsafe, isDisabled, onBlur, status, p
   if (!initial.doc) return (
     <>
       <Text as="p" color="secondary">{t("policies.editorSourceHint")}</Text>
-      <MarkdownEditor label={t("policies.policyText")} value={value} onChange={onChange} onBlur={onBlur} isDisabled={isDisabled}
+      <MarkdownEditor label={label} value={value} onChange={onChange} onBlur={onBlur} isDisabled={isDisabled}
         status={status} placeholders={placeholders} />
     </>
   );
@@ -112,7 +115,7 @@ function VisualEditor({ value, onChange, onUnsafe, isDisabled, onBlur, status, p
     }}>
       <PolicyEditorStyles />
       <div className="pe-label">
-        <Text as="span" type="label" weight="semibold">{t("policies.policyText")}</Text>
+        <Text as="span" type="label" weight="semibold">{label}</Text>
         {tokens.length > 0 && (
           <Button variant="ghost" size="sm" label={t("policies.placeholdersLeft", { count: tokens.length, value: formatInlineCount(tokens.length) })}
             onClick={() => editor.chain().focus().setTextSelection(
