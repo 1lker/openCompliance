@@ -14,7 +14,10 @@ use crate::{
     access::{self, AccessPolicy, Role},
     capabilities::Preset,
     config::DueSoonWindow,
-    control_register::tests::{ORIGIN, call, sign_in},
+    control_register::{
+        PAGE_SIZE,
+        tests::{ORIGIN, call, sign_in},
+    },
 };
 
 const ACTIVITIES: &str = "/api/processing-activities";
@@ -217,6 +220,26 @@ async fn permission_and_cross_workspace_boundaries() {
     .await;
     assert_eq!(st, StatusCode::CREATED);
     let exp_id = exp["export"]["id"].as_str().unwrap().to_owned();
+
+    // A page number reaches the same records as the cursor, only this workspace's, and never both at once.
+    for number in 0..PAGE_SIZE {
+        let body = f.activity_body(&format!("perm-p{number}"), "Paged", "controller");
+        let (st, _) = call(&f.app, ACTIVITIES, Some(&f.operator), Some(body)).await;
+        assert_eq!(st, StatusCode::CREATED);
+    }
+    let read = |query: String| {
+        let (app, operator) = (f.app.clone(), f.operator.clone());
+        async move { call(&app, &format!("{ACTIVITIES}{query}"), Some(&operator), None).await }
+    };
+    let (_, first) = read(String::new()).await;
+    let cursor = first["nextBefore"].as_str().unwrap();
+    let (_, second) = read("?page=2".to_owned()).await;
+    assert_eq!(second["activities"].as_array().unwrap().len(), 1);
+    assert_eq!(second["activities"][0]["id"], act_id.as_str());
+    assert_eq!(second, read(format!("?before={cursor}")).await.1);
+    for refused in [format!("?before={cursor}&page=2"), "?page=0".to_owned()] {
+        assert_eq!(read(refused).await.0, StatusCode::BAD_REQUEST);
+    }
 
     let participant = sign_in(&f.pool, &f.app, &f.workspace, "marco", Role::Participant).await;
     let tester = sign_in(&f.pool, &f.app, &f.workspace, "lena", Role::Tester).await;
