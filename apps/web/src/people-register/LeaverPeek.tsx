@@ -221,10 +221,12 @@ export default function LeaverPeek({
   const order: Record<OffboardingItem["state"], number> = { overdue: 0, open: 1, late: 2, on_time: 3, nothing_to_check: 4 };
   const hasChecklist = record?.items.some((item) => item.kind === "checklist");
   const items = record ? [...record.items].sort((a, b) => order[a.state] - order[b.state]) : [];
-  // Rows of one state stand under it once. A checklist item words its states in its own way, so it has its own groups.
+  // Rows of one state stand under it once. A checklist item has its own group only where it words the state in its own way.
+  const stateWord = (item: OffboardingItem) =>
+    t(`status.${item.kind === "checklist" ? "offboarding_checklist" : "offboarding"}.${item.state}`);
   const groups = new Map<string, OffboardingItem[]>();
   for (const item of items) {
-    const key = `${item.state}:${item.kind === "checklist"}`;
+    const key = `${item.state}:${stateWord(item)}`;
     groups.set(key, [...groups.get(key) ?? [], item]);
   }
   // What a person removes by hand and records with one ticket: a rotated credential or a checklist task says more.
@@ -320,7 +322,7 @@ export default function LeaverPeek({
                   <RowGroups>
                   {[...groups].map(([group, members]) => (
                   <RowGroup key={group} label={<OffboardingStatus entry={members[0]!} />}>
-                  <Rows aria-label={t(`status.${members[0]!.kind === "checklist" ? "offboarding_checklist" : "offboarding"}.${members[0]!.state}`)}>
+                  <Rows aria-label={stateWord(members[0]!)}>
                   {members.map((item) => {
                     const removed = item.state === "on_time" || item.state === "late";
                     const canConfirm = !removed && !item.confirmation && item.kind !== "service_account";

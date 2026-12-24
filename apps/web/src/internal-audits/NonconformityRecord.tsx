@@ -317,6 +317,9 @@ export default function NonconformityRecord({
 
   // The panel on the details tab dates the finding and, while the action is open, its deadline; the other tabs have none.
   const hasPanel = tab === "details";
+  const isPanelPinned = isPinned || !(canManageProgram || canUpdateNonconformity);
+  // A pinned panel gives the deadline without saying that it has passed.
+  const panelSaysDue = hasPanel && nc.status === "open" && !(isPanelPinned && nc.overdue);
   const facts = (
     <Facts placement="page">
       <MetadataListItem label={t("owner")}>
@@ -333,7 +336,7 @@ export default function NonconformityRecord({
       <MetadataListItem label={t("severity")}>
         <SeverityFact severity={nc.severity} isLabelled />
       </MetadataListItem>
-      {!(hasPanel && nc.status === "open") && (
+      {!panelSaysDue && (
         <MetadataListItem label={t("dueDate")}>
           {nc.status === "closed"
             ? <DateText value={nc.dueOn} />
@@ -412,7 +415,7 @@ export default function NonconformityRecord({
           <NonconformityOutcome
             nc={nc}
             reviews={detail.effectivenessReviews}
-            isPinned={isPinned || !(canManageProgram || canUpdateNonconformity)}
+            isPinned={isPanelPinned}
             onRecordCause={canEdit ? () => onEdit(detail) : undefined}
             onCompleteAction={canEdit ? () => onEdit(detail, "action_completed") : undefined}
             onReview={canReviewEffectiveness ? () => onReviewEffectiveness(detail) : undefined}
