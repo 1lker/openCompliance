@@ -795,6 +795,7 @@
     "couldNotMarkTheNotificationAs": "Could not mark the notification as read. Try again.",
     "hideChecks": "Hide checks",
     "showChecks": "Show checks",
+    "showAllChecks": "Show all {{value}}",
     "markAllAsRead": "Mark all as read",
     "inboxMarkedAsRead": "Inbox marked as read",
     "couldNotMarkTheInboxAs": "Could not mark the inbox as read. Try again.",

@@ -815,6 +815,7 @@
     "couldNotMarkTheNotificationAs": "No se pudo marcar la notificación como leída. Inténtelo de nuevo.",
     "hideChecks": "Ocultar comprobaciones",
     "showChecks": "Mostrar comprobaciones",
+    "showAllChecks": "Mostrar los {{value}}",
     "markAllAsRead": "Marcar todo como leído",
     "inboxMarkedAsRead": "Bandeja de entrada marcada como leída",
     "couldNotMarkTheInboxAs": "No se pudo marcar la bandeja de entrada como leída. Inténtelo de nuevo.",
