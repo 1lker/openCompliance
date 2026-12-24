@@ -446,6 +446,10 @@ pub(crate) struct CatalogEntry {
     /// The latest recorded health of the source connection, separate from any result.
     pub(crate) connector_health: HealthState,
     state: RuleState,
+    /// Present and true when runs are recorded although the state is `never_run`: none of them counts
+    /// for the source as it is connected now, as when the only account the test read was removed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    has_past_runs: bool,
     /// Whether the workspace follows the test's results: false when the workspace (or the test's
     /// connector) follows only the tests its active frameworks need and none of them needs this
     /// one. A test that is not followed still records its runs, but no result of it counts as
@@ -504,6 +508,9 @@ struct Outcome {
 #[schema(as = TestOutcomes)]
 struct RuleOutcomes {
     state: RuleState,
+    /// As in the catalog's `hasPastRuns`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    has_past_runs: bool,
     /// Whether the workspace follows the test's results, as in the catalog's `needed`.
     needed: bool,
     scopes: Vec<Outcome>,
@@ -543,6 +550,7 @@ impl CatalogOutcomes {
                 }
                 RuleOutcomes {
                     state: entry.state,
+                    has_past_runs: entry.has_past_runs,
                     needed: entry.needed,
                     scopes,
                 }
@@ -917,6 +925,29 @@ async fn any_visible(
     .bind(rule_id)
     .fetch_one(connection)
     .await
+}
+
+/// Those of the rules the viewer may read any record of.
+async fn rules_with_records(
+    connection: &mut PgConnection,
+    viewer: Viewer<'_>,
+    rule_ids: &[&str],
+) -> Result<BTreeSet<String>, sqlx::Error> {
+    if rule_ids.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let rules: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT asked.rule_id FROM unnest($3::text[]) AS asked(rule_id)
+         WHERE EXISTS (SELECT 1 FROM connector_check_records record
+                       WHERE {VISIBLE} AND record.target_id NOT LIKE 'prowler:%'
+                         AND record.rule_id = asked.rule_id)"
+    )))
+    .bind(viewer.workspace)
+    .bind(viewer.reviewer)
+    .bind(rule_ids)
+    .fetch_all(connection)
+    .await?;
+    Ok(rules.into_iter().collect())
 }
 
 /// The latest visible result per rule and resource scope, with the time of the
@@ -1373,6 +1404,7 @@ fn entry(
         current: catalog_rule.versions[0],
         connector_health,
         state,
+        has_past_runs: false,
         needed: true,
         not_applicable: false,
         scopes,
@@ -1446,16 +1478,26 @@ pub(crate) async fn catalog(
     let catalog_rules: Vec<&CatalogRule> = rules.iter().map(|item| item.rule).collect();
     let unfollowed = unfollowed_rules(connection, viewer.workspace, &catalog_rules).await?;
     let not_applicable = rules_not_applicable(connection, viewer.workspace).await?;
+    let mut entries: Vec<CatalogEntry> = rules
+        .into_iter()
+        .map(|item| {
+            let mut entry = entry(item.rule, direct, sources, item.scopes);
+            entry.needed = !unfollowed.contains(entry.rule_id);
+            entry.not_applicable = not_applicable.contains(entry.rule_id);
+            entry
+        })
+        .collect();
+    let never_run: Vec<&str> = entries
+        .iter()
+        .filter(|entry| entry.state == RuleState::NeverRun)
+        .map(|entry| entry.rule_id)
+        .collect();
+    let recorded = rules_with_records(connection, viewer, &never_run).await?;
+    for entry in &mut entries {
+        entry.has_past_runs = recorded.contains(entry.rule_id);
+    }
     Ok(Catalog {
-        entries: rules
-            .into_iter()
-            .map(|item| {
-                let mut entry = entry(item.rule, direct, sources, item.scopes);
-                entry.needed = !unfollowed.contains(entry.rule_id);
-                entry.not_applicable = not_applicable.contains(entry.rule_id);
-                entry
-            })
-            .collect(),
+        entries,
         unknown,
         access: None,
     })
@@ -1904,6 +1946,8 @@ pub async fn rule(
     let source_disconnected_at =
         stopped_at(connection, viewer.workspace, catalog_rule.provider()).await?;
     let mut entry = entry(catalog_rule, direct, sources, scopes);
+    entry.has_past_runs =
+        entry.state == RuleState::NeverRun && any_visible(connection, viewer, rule_id).await?;
     entry.needed = unfollowed_rules(connection, viewer.workspace, &[catalog_rule])
         .await?
         .is_empty();

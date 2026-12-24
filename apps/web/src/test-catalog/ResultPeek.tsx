@@ -76,8 +76,8 @@ export function ResultPeek({ access, result, entry, check, target, lastComplete,
   const { t: connector } = useTranslation("evidence-connectors");
   const scopes = entry?.scopes ?? [];
   // A test that ran, but whose last result is only kept: its source is gone, or was connected again or not read since.
-  const lapsed = !check && result === "not_run" && scopes.length > 0 && entry !== undefined && entry.state !== "never_run"
-    && testEntryResult(entry) === null;
+  const lapsed = !check && result === "not_run" && entry !== undefined
+    && (entry.hasPastRuns || (scopes.length > 0 && entry.state !== "never_run")) && testEntryResult(entry) === null;
   // The card speaks of a result that still counts, as the steps under it do, and first of a failure no exception covers.
   const deciding = lapsed ? scopes : scopes.filter((scope) => !scope.lapsed && scope.result === result);
   const primary = deciding.find((scope) => scope.checkId && !scope.exceptionUntil)

@@ -220452,6 +220452,10 @@
             "$ref": "#/components/schemas/TestRuleVersion",
             "description": "What the version this release runs checks and how its outcomes are decided."
           },
+          "hasPastRuns": {
+            "type": "boolean",
+            "description": "Present and true when runs are recorded although the state is `never_run`: none of them counts\nfor the source as it is connected now, as when the only account the test read was removed."
+          },
           "howToFix": {
             "type": "string"
           },
@@ -220607,6 +220611,10 @@
           "scopes"
         ],
         "properties": {
+          "hasPastRuns": {
+            "type": "boolean",
+            "description": "As in the catalog's `hasPastRuns`."
+          },
           "needed": {
             "type": "boolean",
             "description": "Whether the workspace follows the test's results, as in the catalog's `needed`."
