@@ -22,7 +22,8 @@ export type DraftFailure = "unavailable" | "timed_out" | "changed" | "paused" | 
 function failureOf(error: unknown): DraftFailure {
   if (!(error instanceof ApiError)) return "failed";
   if (error.status === 502 || (error.status === 503 && !isServerBusyError(error))) return "unavailable";
-  if (error.status === 504) return "timed_out";
+  // The server also answers 504 when its database connection was lost, which says nothing about the model.
+  if (error.status === 504 && (!error.code || error.code === "drafting_timed_out")) return "timed_out";
   if (error.code === "draft_citations_unverified") return "unverified";
   if (error.code === "collection_paused") return "paused";
   if (error.status === 409) return "changed";

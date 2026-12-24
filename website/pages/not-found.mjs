@@ -12,7 +12,7 @@ export default {
   <div class="wrap">
     <h1>Page not found</h1>
     <p>The page you were looking for does not exist or has moved.</p>
-    <div class="hero-actions"><a class="btn btn-primary" href="/">Go to the home page</a><a class="btn btn-ghost" href="/frameworks">Browse frameworks</a></div>
+    <div class="actions"><a class="btn btn-primary" href="/">Go to the home page</a><a class="btn btn-ghost" href="/frameworks">Browse frameworks</a></div>
   </div>
 </section>
 `,

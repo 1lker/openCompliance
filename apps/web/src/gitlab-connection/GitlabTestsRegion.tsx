@@ -89,7 +89,14 @@ export function buildGitlabTestRows(
     // A result that no longer counts, such as one of a project taken out of scope, says nothing about the test.
     const counted = entry?.scopes.filter((scope) => !scope.lapsed) ?? [];
     const lapsed = new Set(entry?.scopes.filter((scope) => scope.lapsed).map((scope) => scope.checkId));
-    const runChecks = latestRun?.checks.filter((check) => check.ruleId === ruleId && !lapsed.has(check.checkId)) ?? [];
+    const ruleChecks = latestRun?.checks.filter((check) => check.ruleId === ruleId) ?? [];
+    // A run can record several merge request windows of one project, and the catalogue names only the newest: once
+    // that one lapsed, none of the project's others counts either.
+    const standing = new Set(counted.map((scope) => scope.targetId));
+    const lapsedProjects = new Set(ruleChecks
+      .filter((check) => lapsed.has(check.checkId) && !standing.has(String(check.projectId)))
+      .map((check) => check.projectId));
+    const runChecks = ruleChecks.filter((check) => !lapsed.has(check.checkId) && !lapsedProjects.has(check.projectId));
     const newestScope = latestScope(entry);
     const runTime = latestRun ? timestampMs(latestRun.finishedAt) : Number.NEGATIVE_INFINITY;
     const scopeTime = newestScope ? timestampMs(newestScope.checkedAt) : Number.NEGATIVE_INFINITY;

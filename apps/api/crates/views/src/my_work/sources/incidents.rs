@@ -2,9 +2,9 @@ use open_compliance_audit::incidents::constants::GDPR_AUTHORITY_DEADLINE_HOURS;
 
 use super::{
     super::{Source, WorkAction, WorkKind},
-    current_owner, owned_or_stuck, program_member,
+    current_owner, owned_or_left, program_member,
 };
-use crate::route_guard::MANAGE_PROGRAM;
+use crate::route_guard::{ANY_INTERNAL_MEMBER, MANAGE_PROGRAM};
 
 /// Real personal data breaches (`is_exercise = false`, kind `personal_data_breach` or `both`)
 /// owned by the member, or by nobody who may still own one, whose GDPR Art. 33(1) 72-hour supervisory authority notification clock is
@@ -27,6 +27,18 @@ pub(super) const BREACHES: Source = Source {
     no_owner_items: Some(no_owner_breaches),
 };
 
+/// Open incidents, exercises apart, whose owner left or cannot open them: they would reach nobody, so
+/// every member who manages the program is asked. One that [`BREACHES`] lists by its deadline is left to it.
+pub(super) const STUCK: Source = Source {
+    kind: WorkKind::SecurityIncident,
+    action: WorkAction::OpenIncident,
+    asks: MANAGE_PROGRAM,
+    grouped: false,
+    items: stuck,
+    everyone_items: Some(stuck),
+    no_owner_items: Some(no_owner_stuck),
+};
+
 /// Open closing follow-up items (`incident_follow_ups.status = 'open'`) assigned to the member.
 /// Dated items follow the register's UTC date rule (`due_on < TODAY_UTC` -> overdue) and the
 /// queue's due-soon window (`$4`); undated items appear under `no_date`. Carries only the parent
@@ -34,12 +46,18 @@ pub(super) const BREACHES: Source = Source {
 pub(super) const FOLLOW_UPS: Source = Source {
     kind: WorkKind::IncidentFollowUp,
     action: WorkAction::OpenIncidentFollowUp,
-    asks: MANAGE_PROGRAM,
+    asks: ANY_INTERNAL_MEMBER,
     grouped: false,
     items: follow_ups,
     everyone_items: Some(everyone_follow_ups),
     no_owner_items: Some(no_owner_follow_ups),
 };
+
+/// SQL predicate: the notification clock of incident `i` with the breach assessment `b` still runs.
+const CLOCK_RUNNING: &str = "i.kind IN ('personal_data_breach', 'both')
+           AND b.aware_at IS NOT NULL
+           AND b.authority_notified_at IS NULL
+           AND b.authority_notification_decision <> 'not_required'";
 
 fn breaches_where(extra: &str) -> String {
     let deadline_hours = GDPR_AUTHORITY_DEADLINE_HOURS;
@@ -70,11 +88,8 @@ fn breaches_where(extra: &str) -> String {
          LEFT JOIN incident_workspace_settings s
            ON s.workspace_id = i.workspace_id
          WHERE i.workspace_id = $1
-           AND NOT i.is_exercise
-           AND i.kind IN ('personal_data_breach', 'both'){extra}
-           AND b.aware_at IS NOT NULL
-           AND b.authority_notified_at IS NULL
-           AND b.authority_notification_decision <> 'not_required'"
+           AND NOT i.is_exercise{extra}
+           AND {CLOCK_RUNNING}"
     )
 }
 
@@ -96,6 +111,35 @@ fn no_owner_breaches() -> String {
     ))
 }
 
+fn stuck_where(owner_may_act: &str) -> String {
+    let active = current_owner("i.owner_member_id");
+    format!(
+        "SELECT i.id::text AS id, NULL::text AS parent_id, NULL::int AS revision,
+                NULL::text AS check_id, NULL::text AS evidence_revision_digest,
+                i.reference || ' · ' || i.title AS title, NULL::text AS detail,
+                NULL::date AS due_on, i.reported_at AS waiting_since,
+                i.owner_member_id AS owner_member_id,
+                ({active}) AS owner_active,
+                FALSE AS can_move_due_date, NULL::text AS state_override
+         FROM incidents i
+         WHERE i.workspace_id = $1
+           AND NOT i.is_exercise
+           AND i.state <> 'closed'
+           AND NOT ({owner_may_act})
+           AND NOT EXISTS (
+               SELECT 1 FROM incident_breach_assessments b
+               WHERE (b.workspace_id, b.incident_id) = (i.workspace_id, i.id) AND {CLOCK_RUNNING})"
+    )
+}
+
+fn stuck() -> String {
+    stuck_where(&program_member("i.owner_member_id"))
+}
+
+fn no_owner_stuck() -> String {
+    stuck_where(&current_owner("i.owner_member_id"))
+}
+
 fn follow_ups_where(extra: &str) -> String {
     let active = current_owner("f.owner_member_id");
     format!(
@@ -115,7 +159,10 @@ fn follow_ups_where(extra: &str) -> String {
 }
 
 fn follow_ups() -> String {
-    follow_ups_where(&owned_or_stuck("f.owner_member_id"))
+    follow_ups_where(&format!(
+        "\n           AND {}",
+        owned_or_left("f.owner_member_id")
+    ))
 }
 
 fn everyone_follow_ups() -> String {

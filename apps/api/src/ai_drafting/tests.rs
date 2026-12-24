@@ -387,7 +387,8 @@ async fn drafting_and_prechecks(scratch: ScratchPool) {
 
     // The evidence pre-check: off until it is turned on, never a restricted file, no quote the file
     // does not hold, read only by who may open the document, and gone with the file.
-    let directory = std::env::temp_dir().join(format!("oc-prechecks-{workspace}"));
+    // Test only: the directory is named after a workspace made for this run and removed at the end.
+    let directory = std::env::temp_dir().join(format!("oc-prechecks-{workspace}")); // nosemgrep
     let store = EvidenceStore::create(directory.clone()).unwrap();
     let state = AppState {
         pool: pool.clone(),

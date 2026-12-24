@@ -394,6 +394,8 @@ export default function FrameworkPageShell({
               onRetry={() => void packs.refetch()}
             />
           ) : undefined}
+          plainFacts
+          leadFacts={[t("status")]}
           facts={(
             <Facts
               placement="page"

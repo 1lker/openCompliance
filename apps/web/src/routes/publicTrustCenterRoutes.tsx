@@ -1,7 +1,6 @@
 import { createRoute, lazyRouteComponent, type AnyRootRoute } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { PublicTrustCenterShell } from "../trust-center/public/PublicTrustCenterShell";
-import { PageFailure } from "../ui/layout";
+import { PageFailure, PublicTrustCenterFrame } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { GuardedReloadButton } from "./GuardedReloadButton";
 import { LazyRoutePending } from "./loadedRoutes";
@@ -13,9 +12,9 @@ export function PublicTrustCenterPending() {
   const { t } = useTranslation("trust-center");
   const appearanceMenu = usePublicAppearanceMenu();
   return (
-    <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
+    <PublicTrustCenterFrame appearanceMenu={appearanceMenu}>
       <PageSkeleton kind="record" label={t("loading")} />
-    </PublicTrustCenterShell>
+    </PublicTrustCenterFrame>
   );
 }
 
@@ -23,7 +22,7 @@ function PublicTrustCenterRouteError() {
   const { t } = useTranslation("trust-visitor");
   const appearanceMenu = usePublicAppearanceMenu();
   return (
-    <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
+    <PublicTrustCenterFrame appearanceMenu={appearanceMenu}>
       <PageFailure
         kind="load"
         headingLevel={2}
@@ -31,7 +30,7 @@ function PublicTrustCenterRouteError() {
         description={t("loadHint")}
         action={<GuardedReloadButton />}
       />
-    </PublicTrustCenterShell>
+    </PublicTrustCenterFrame>
   );
 }
 

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { DateText } from "../ui/DateText";
 import { TightStack } from "../ui/layout";
 import { DueText } from "../ui/status/DueText";
+import { LevelMark } from "../ui/status/LevelMark";
 import { StatusMark, type StatusForm } from "../ui/status/StatusMark";
 import {
   acceptanceStateLabels,
@@ -86,15 +87,11 @@ export function VulnerabilityDueCell({ vulnerability }: { vulnerability: Vulnera
 }
 
 /**
- * Severity in a register row's meta line, ranked by ink as Incidents' severity: only Critical keeps a status mark,
- * High reads in primary ink, Medium and Low stay muted.
+ * Severity in a register row: the same level chip as Risks, Incidents and Corrective actions.
  */
 export function VulnerabilitySeverityFact({ severity }: { severity: Vulnerability["severity"] }) {
   useTranslation("security-operations");
-  const label = severityLabels[severity];
-  if (severity === "critical") return <StatusMark form="attention" label={label} />;
-  if (severity === "high") return <Text type="supporting" color="primary">{label}</Text>;
-  return <>{label}</>;
+  return <LevelMark level={severity} label={severityLabels[severity]} />;
 }
 
 /**
@@ -130,8 +127,8 @@ export function VulnerabilityDeadlineFact({ vulnerability }: { vulnerability: Vu
 }
 
 /**
- * Severity as plain text per DESIGN.md 2.2 (category values carry no status mark or Badge),
- * optionally accompanied by CVSS score and scale as supporting text.
+ * Severity on the record and its side panel: the level chip, what the source says now, and the CVSS score with its
+ * scale as supporting text.
  */
 export function VulnerabilitySeverityText({
   vulnerability,
@@ -148,7 +145,7 @@ export function VulnerabilitySeverityText({
       : null;
   return (
     <TightStack>
-      <Text>{severityLabels[vulnerability.severity]}</Text>
+      <LevelMark level={vulnerability.severity} label={severityLabels[vulnerability.severity]} />
       {/* Scans stop updating a fixed finding, so what the source said then is no longer "now". */}
       {vulnerability.sourceSeverity && vulnerability.status !== "fixed" && (
         <Text type="supporting" color="primary">

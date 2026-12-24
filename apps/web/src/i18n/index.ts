@@ -3,6 +3,8 @@ import type en from "./en.json";
 import languageNames from "../languages.json";
 import visitorOnlyNames from "../visitor-languages.json";
 import type { ProtectedView } from "../workspace-session/types";
+import { hasComponentWords, loadComponentWords } from "./astryxWords";
+import { isEnglishSource } from "./englishSource";
 import { PUBLIC_NAMESPACES, ROOT_NAMESPACE } from "./publicNamespaces";
 
 export { languageNames };
@@ -92,11 +94,19 @@ void i18n.init({
   fallbackLng: fallbackLanguage,
   returnEmptyString: false,
   interpolation: { escapeValue: false },
+  parseMissingKeyHandler: (key, defaultValue) => {
+    if (defaultValue !== undefined) return defaultValue;
+    readAllEnglish();
+    return key;
+  },
 });
 
 /** Which words a page needs: every catalogue, or only those the public Trust Center shows. */
 export type Words = "all" | "public";
 let words: Words = "all";
+
+/** Whether the first language is on screen: until then a message can be missing only because its words are on their way. */
+let shown = false;
 
 const loading = new Map<string, Promise<void>>();
 const loaded = new Set<string>();
@@ -127,19 +137,51 @@ function loadCatalogues(language: string): Promise<void> {
 }
 
 /**
- * The languages `language` is shown from. The build checks that every language of the app has every message, so on a
- * public page only the visitor-only languages, which are partly translated, need English beside them. The workspace
- * also compares the server's English messages with the English catalogue, so it always holds English.
+ * Reads the English the workspace compares the server's messages with (`ENGLISH_SOURCE`). It fills gaps only, so it never
+ * takes the place of the whole English catalogue.
+ */
+let source: Promise<void> | undefined;
+function loadEnglishSource(): Promise<void> {
+  if (!source) {
+    source = import("virtual:english-source").then(({ default: messages }) => {
+      for (const [namespace, part] of Object.entries(messages)) i18n.addResourceBundle(fallbackLanguage, namespace, part, true, false);
+      sourceLoaded = true;
+    });
+    source.catch(() => { source = undefined; });
+  }
+  return source;
+}
+let sourceLoaded = false;
+
+/**
+ * Reads all of English when the workspace asks for a message its language lacks, then draws the page again, so the gap
+ * shows English and not the message's key. The build checks that every language of the app has every message, so this
+ * is for what that check cannot see.
+ */
+function readAllEnglish() {
+  const key = `all:${fallbackLanguage}`;
+  if (!shown || words !== "all" || loaded.has(key) || loading.has(key)) return;
+  loadCatalogues(fallbackLanguage).then(() => i18n.changeLanguage(i18n.language), () => undefined);
+}
+
+/** An English message by its path, for comparing with English the server sent; undefined when there is none. */
+export function englishMessage<Message extends ResourceKey = string>(namespace: string, path: string): Message | undefined {
+  const message = i18n.getResource(fallbackLanguage, namespace, path) as Message | undefined;
+  if (message === undefined && !isEnglishSource(namespace, path)) readAllEnglish();
+  return message;
+}
+
+/**
+ * The languages `language` is shown from. The build checks that every language of the app has every message, so only
+ * the visitor-only languages, which are partly translated, need English beside them.
  */
 function catalogueLanguages(language: string): string[] {
-  return language === fallbackLanguage || (words === "public" && isLanguage(language))
-    ? [language]
-    : [language, fallbackLanguage];
+  return language === fallbackLanguage || isLanguage(language) ? [language] : [language, fallbackLanguage];
 }
 
 /**
  * Reads the words of a language the page is not shown in. Await it before any `t(…, { lng })` that names a language
- * other than English or the one on screen: without its words i18next answers in English and says nothing.
+ * other than the one on screen: without its words i18next answers in another language or with the message's key.
  */
 export function loadLanguage(language: string): Promise<void> {
   return loadCatalogues(language);
@@ -151,8 +193,9 @@ let asked = 0;
 async function showLanguage(language: string): Promise<void> {
   const turn = ++asked;
   const needed = catalogueLanguages(language);
-  if (!needed.every((code) => loaded.has(`${words}:${code}`))) {
-    await Promise.all(needed.map(loadCatalogues));
+  const needsSource = words === "all" && language !== fallbackLanguage && !sourceLoaded;
+  if (needsSource || !hasComponentWords(language) || !needed.every((code) => loaded.has(`${words}:${code}`))) {
+    await Promise.all([...needed.map(loadCatalogues), needsSource ? loadEnglishSource() : undefined, loadComponentWords(language)]);
     // Another language was asked for meanwhile: the last choice wins, not the last file to arrive.
     if (turn !== asked) return;
   } else if (i18n.language === language && i18n.resolvedLanguage === language) {
@@ -160,6 +203,7 @@ async function showLanguage(language: string): Promise<void> {
     return;
   }
   await i18n.changeLanguage(language);
+  shown = true;
 }
 
 const failureListeners = new Set<(language: string) => void>();

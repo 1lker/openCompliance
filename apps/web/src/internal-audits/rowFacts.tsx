@@ -1,9 +1,8 @@
 import { Trans, useTranslation } from "react-i18next";
-import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { DateText } from "../ui/DateText";
 import { LateFact } from "../ui/layout/RowFacts";
-import { StatusMark } from "../ui/status/StatusMark";
+import { LevelMark } from "../ui/status/LevelMark";
 import { SEVERITY_LABELS } from "./constants";
 import type { InternalAudit, ManagementReview, Nonconformity, Severity } from "./types";
 
@@ -33,14 +32,10 @@ export function correctiveDueFact(nc: Nonconformity): ReactNode {
 }
 
 /**
- * A corrective action's severity on its row's meta line, ranked as Incidents and Vulnerabilities rank theirs: only
- * Critical keeps a mark, High is primary ink, Medium and Low stay muted. In a column named Severity (`inColumn`) the
- * value stands alone.
+ * A corrective action's severity as the level chip of Risks and Vulnerabilities. A row's meta line names it
+ * ("Severity: High"); under a label or in a column named Severity (`isLabelled`) the level stands alone.
  */
-export function SeverityFact({ severity, inColumn = false }: { severity: Severity; inColumn?: boolean }) {
+export function SeverityFact({ severity, isLabelled = false }: { severity: Severity; isLabelled?: boolean }) {
   const { t } = useTranslation("incidents-actions-registers");
-  const label = inColumn ? SEVERITY_LABELS[severity] : t("severityLevel", { value: SEVERITY_LABELS[severity] });
-  if (severity === "critical") return <StatusMark form="attention" label={label} />;
-  if (severity === "high") return <Text type="supporting" color="primary">{label}</Text>;
-  return <>{label}</>;
+  return <LevelMark level={severity} label={isLabelled ? SEVERITY_LABELS[severity] : t("severityLevel", { value: SEVERITY_LABELS[severity] })} />;
 }

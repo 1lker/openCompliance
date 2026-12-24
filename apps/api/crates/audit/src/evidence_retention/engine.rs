@@ -44,7 +44,8 @@
 //!     `github_remediation_store::{assign,verify}`, and `check_review::exceptions::retest::link`
 //!   - `UD.0`: `evidence_document_versions` — `(document_id ASC, version ASC)`
 //!   - `PR.0`: `workspace_members` — `(member_id COLLATE "C" ASC)`
-//!   - `PR.1`: `workspace_member_profiles` — `(member_id COLLATE "C" ASC)`
+//!   - `PR.1`: `workspace_member_profiles` — `(member_id COLLATE "C" ASC)`; erasing one then writes
+//!     its `policy_directory_people` row, before the member's `access_events`
 //!   - `PR.2`: `google_admin_accounts` — `(user_id COLLATE "C" ASC)`
 //!   - `PR.3`: `hr_rosters` — `(provider COLLATE "C" ASC)`
 //!   - `PR.4`: `azure_devops_identities` — `(identity_key COLLATE "C" ASC)`
@@ -90,11 +91,12 @@ use super::{
         EvidenceRetentionClass, MAX_PREVIEW_LIMIT, PAGE_SIZE, PeopleRecordRef, RetentionHeldItem,
         RetentionPreviewItem, RetentionPreviewQuery, RetentionPreviewResponse,
         RetentionRunResponse, RetentionRunSummary, RetentionTombstone, RetentionTombstonePage,
-        RunRetentionRequest, TextKeyRef, TombstoneQuery, bind_actor, canonical_request_digest,
-        canonical_sha256_prefixed, format_azure_devops_identity_record_id,
-        format_azure_devops_pr_author_record_id, format_bitbucket_identity_record_id,
-        format_gitlab_identity_record_id, parse_connector_receipt_record_id,
-        parse_document_version_record_id, parse_people_record_id,
+        RunRetentionRequest, SCHEDULED_DELETIONS_PER_RUN, TextKeyRef, TombstoneQuery, bind_actor,
+        canonical_request_digest, canonical_sha256_prefixed,
+        format_azure_devops_identity_record_id, format_azure_devops_pr_author_record_id,
+        format_bitbucket_identity_record_id, format_gitlab_identity_record_id,
+        parse_connector_receipt_record_id, parse_document_version_record_id,
+        parse_people_record_id,
     },
 };
 use crate::{
@@ -337,6 +339,26 @@ pub struct RunTxOutcome {
     pub held_count: i32,
     pub tombstones: Vec<RetentionTombstone>,
     pub candidate_digests: Vec<String>,
+    /// The run stopped at its deletion limit, before it had looked at every due record.
+    pub unfinished: bool,
+}
+
+/// Whether a legal hold covers every record of the class.
+async fn class_on_hold(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    class: EvidenceRetentionClass,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM evidence_legal_holds
+             WHERE workspace_id = $1 AND evidence_class = $2
+               AND record_id IS NULL AND released_at IS NULL)",
+    )
+    .bind(workspace_id)
+    .bind(class)
+    .fetch_one(connection)
+    .await
 }
 
 async fn due_candidates(
@@ -352,15 +374,25 @@ async fn due_candidates(
     for &class in classes {
         match class {
             EvidenceRetentionClass::ConnectorReceipts => {
-                let rows: Vec<TextPkCandidateRow> = sqlx::query_as(concat!(
+                // `check_has_evidence!` in two parts, so that the first can use the index of the
+                // records not yet deleted instead of reading the whole history.
+                let rows: Vec<TextPkCandidateRow> = sqlx::query_as(
                     "SELECT id AS pk_text, title AS label, checked_at AS recorded_at, retention_due_at
                      FROM checks
                      WHERE workspace_id = $1
-                       AND ", check_has_evidence!(), "
+                       AND tombstoned_at IS NULL
                        AND retention_due_at IS NOT NULL
                        AND retention_due_at <= statement_timestamp()
-                     ORDER BY retention_due_at ASC, id COLLATE \"C\" ASC"
-                ))
+                     UNION ALL
+                     SELECT checks.id, checks.title, checks.checked_at, checks.retention_due_at
+                     FROM removed_connector_check_records removed
+                     JOIN checks ON (checks.workspace_id, checks.id)
+                                  = (removed.workspace_id, removed.check_id)
+                     WHERE removed.workspace_id = $1
+                       AND removed.record IS NOT NULL
+                       AND checks.tombstoned_at IS NOT NULL
+                       AND checks.retention_due_at <= statement_timestamp()",
+                )
                 .bind(workspace_id)
                 .fetch_all(&mut *connection)
                 .await?;
@@ -2288,6 +2320,21 @@ pub async fn delete_record_to_tombstone(
                 .await
                 .map_err(database_unavailable)?;
 
+                // Their entry in People keeps its place in policy rounds and trainings under the member
+                // ID, without their name, address or department. Somebody who works here again without
+                // an account keeps the entry they have now.
+                sqlx::query(
+                    "UPDATE policy_directory_people
+                     SET display_name = left(member_id, 160), email = NULL, department = NULL,
+                         updated_at = statement_timestamp()
+                     WHERE workspace_id = $1 AND member_id = $2 AND NOT active",
+                )
+                .bind(params.workspace_id)
+                .bind(member_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
+
                 // Their name-change events keep the names they had: the event stays, the names go.
                 sqlx::query(
                     "UPDATE access_events SET member_name_change = NULL
@@ -3416,6 +3463,16 @@ pub async fn execute_retention_run_in_tx(
     tx: &mut PgConnection,
     params: ExecuteRunParams<'_>,
 ) -> Result<RunTxOutcome, AppError> {
+    execute_step_in_tx(tx, params, None).await
+}
+
+/// One transaction of a run. `earlier` is the run as its previous steps left it: this step then adds
+/// to that run instead of recording another, so the last run shows what all its steps deleted.
+async fn execute_step_in_tx(
+    tx: &mut PgConnection,
+    params: ExecuteRunParams<'_>,
+    earlier: Option<&RetentionRunSummary>,
+) -> Result<RunTxOutcome, AppError> {
     let locked: bool = sqlx::query_scalar(
         "SELECT pg_try_advisory_xact_lock(hashtextextended('evidence-retention:' || $1, 0))",
     )
@@ -3448,6 +3505,7 @@ pub async fn execute_retention_run_in_tx(
             held_count,
             tombstones,
             candidate_digests: Vec::new(),
+            unfinished: false,
         });
     }
 
@@ -3483,7 +3541,12 @@ pub async fn execute_retention_run_in_tx(
     // Phased execution in ALL class order (CR -> UD -> PR -> AL): acquire L3(S, class) right
     // before scanning and locking class rows so L3(S, ActivityLog) is never held while waiting on
     // non-ActivityLog row locks.
-    for class in ordered {
+    let deletion_limit = match params.trigger {
+        DeletionTrigger::Schedule => SCHEDULED_DELETIONS_PER_RUN,
+        DeletionTrigger::Manual | DeletionTrigger::DsrErasure => usize::MAX,
+    };
+    let mut unfinished = false;
+    'classes: for class in ordered {
         lock_rule_shared(tx, params.workspace_id, &[class])
             .await
             .map_err(database_unavailable)?;
@@ -3491,9 +3554,27 @@ pub async fn execute_retention_run_in_tx(
         let mut candidates = due_candidates(tx, params.workspace_id, Some(class))
             .await
             .map_err(database_unavailable)?;
+        if candidates.is_empty() {
+            continue;
+        }
+        // A hold on the whole class holds every record of it. The lifecycle lock taken above keeps
+        // new holds waiting; records of a hold released meanwhile go in the next pass.
+        if class_on_hold(tx, params.workspace_id, class)
+            .await
+            .map_err(database_unavailable)?
+        {
+            let held = i32::try_from(candidates.len()).unwrap_or(i32::MAX);
+            held_count = held_count.saturating_add(held);
+            held_by_class.insert(class.as_str(), held);
+            continue;
+        }
         candidates.sort_by(|a, b| a.lock_key.cmp(&b.lock_key));
 
         for candidate in candidates {
+            if tombstones.len() >= deletion_limit {
+                unfinished = true;
+                break 'classes;
+            }
             match delete_record_to_tombstone(
                 tx,
                 DeleteRecordParams {
@@ -3538,22 +3619,30 @@ pub async fn execute_retention_run_in_tx(
 
     let deleted_count = i32::try_from(tombstones.len()).unwrap_or(i32::MAX);
 
-    // Skip inserting scheduled rows when nothing was deleted so 30s ticks never overwrite
+    // Skip inserting scheduled rows when nothing was deleted so scheduled passes never overwrite
     // overview.lastRun or accumulate unbounded rows in evidence_retention_runs while expired
     // records remain held.
-    if params.trigger == DeletionTrigger::Schedule && deleted_count == 0 {
+    if params.trigger == DeletionTrigger::Schedule && deleted_count == 0 && earlier.is_none() {
         return Ok(RunTxOutcome {
             run: None,
             deleted_count: 0,
             held_count,
             tombstones,
             candidate_digests,
+            unfinished,
         });
     }
 
+    let mut run_deleted_by_class: BTreeMap<String, i32> = earlier
+        .and_then(|run| serde_json::from_value(run.summary["deletedByClass"].clone()).ok())
+        .unwrap_or_default();
+    for (class, deleted) in &deleted_by_class {
+        let entry = run_deleted_by_class.entry((*class).to_owned()).or_insert(0);
+        *entry = entry.saturating_add(*deleted);
+    }
     let summary = json!({
         "evidenceClass": params.evidence_class.map(EvidenceRetentionClass::as_str),
-        "deletedByClass": deleted_by_class,
+        "deletedByClass": run_deleted_by_class,
         "heldByClass": held_by_class,
     });
 
@@ -3562,34 +3651,58 @@ pub async fn execute_retention_run_in_tx(
         .filter_map(|t| t.id.parse::<i64>().ok())
         .collect();
 
-    let run_row: RunRow = sqlx::query_as(concat!(
-        "INSERT INTO evidence_retention_runs (
+    let recorded = if let Some(run) = earlier {
+        // What is held comes from this step alone: it looked again at all that the earlier ones left.
+        sqlx::query_as::<_, RunRow>(concat!(
+            "UPDATE evidence_retention_runs
+             SET completed_at = statement_timestamp(), deleted_count = deleted_count + $3,
+                 held_count = $4, summary = $5, tombstone_ids = tombstone_ids || $6
+             WHERE workspace_id = $1 AND id = $2::bigint
+             RETURNING id::text AS id, trigger, ",
+            person_sql!(
+                "evidence_retention_runs.workspace_id",
+                "evidence_retention_runs.actor_member_id"
+            ),
+            " AS actor, reason, started_at, completed_at, deleted_count, held_count, summary"
+        ))
+        .bind(params.workspace_id)
+        .bind(&run.id)
+        .bind(deleted_count)
+        .bind(held_count)
+        .bind(&summary)
+        .bind(&tombstone_ids)
+        .fetch_one(&mut *tx)
+        .await
+    } else {
+        sqlx::query_as::<_, RunRow>(concat!(
+            "INSERT INTO evidence_retention_runs (
              workspace_id, trigger, actor_member_id, reason,
              started_at, completed_at, deleted_count, held_count, summary,
              request_id, request_digest, tombstone_ids
          )
          VALUES ($1, $2, $3, $4, $5, statement_timestamp(), $6, $7, $8, $9, $10, $11)
          RETURNING id::text AS id, trigger, ",
-        person_sql!(
-            "evidence_retention_runs.workspace_id",
-            "evidence_retention_runs.actor_member_id"
-        ),
-        " AS actor, reason, started_at, completed_at, deleted_count, held_count, summary"
-    ))
-    .bind(params.workspace_id)
-    .bind(params.trigger.as_str())
-    .bind(params.actor_member_id)
-    .bind(params.reason)
-    .bind(started_at)
-    .bind(deleted_count)
-    .bind(held_count)
-    .bind(&summary)
-    .bind(params.request_id)
-    .bind(params.request_digest)
-    .bind(&tombstone_ids)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(|error| {
+            person_sql!(
+                "evidence_retention_runs.workspace_id",
+                "evidence_retention_runs.actor_member_id"
+            ),
+            " AS actor, reason, started_at, completed_at, deleted_count, held_count, summary"
+        ))
+        .bind(params.workspace_id)
+        .bind(params.trigger.as_str())
+        .bind(params.actor_member_id)
+        .bind(params.reason)
+        .bind(started_at)
+        .bind(deleted_count)
+        .bind(held_count)
+        .bind(&summary)
+        .bind(params.request_id)
+        .bind(params.request_digest)
+        .bind(&tombstone_ids)
+        .fetch_one(&mut *tx)
+        .await
+    };
+    let run_row = recorded.map_err(|error| {
         if matches!(
             &error,
             sqlx::Error::Database(db) if db.code().as_deref() == Some("23505")
@@ -3604,6 +3717,16 @@ pub async fn execute_retention_run_in_tx(
 
     // Always log Activity on manual runs; log on scheduled runs whenever at least 1 record was deleted.
     if params.trigger == DeletionTrigger::Manual || deleted_count > 0 {
+        let mut metadata = json!({
+            "trigger": params.trigger.as_str(),
+            "deletedCount": deleted_count,
+            "deletedByClass": deleted_by_class,
+        });
+        // A step that stopped early does not know how many records are held.
+        if !unfinished {
+            metadata["heldCount"] = json!(held_count);
+            metadata["heldByClass"] = json!(held_by_class);
+        }
         record_lifecycle_event(
             tx,
             LifecycleEvent {
@@ -3615,13 +3738,7 @@ pub async fn execute_retention_run_in_tx(
                 target_ref: Some(&run.id),
                 reason: Some(deletion_reason),
                 audit_engagement_id: None,
-                metadata: json!({
-                    "trigger": params.trigger.as_str(),
-                    "deletedCount": deleted_count,
-                    "heldCount": held_count,
-                    "deletedByClass": deleted_by_class,
-                    "heldByClass": held_by_class,
-                }),
+                metadata,
             },
         )
         .await
@@ -3634,6 +3751,7 @@ pub async fn execute_retention_run_in_tx(
         held_count,
         tombstones,
         candidate_digests,
+        unfinished,
     })
 }
 
@@ -3644,8 +3762,18 @@ pub async fn execute_retention_run(
     store: Option<&EvidenceStore>,
     params: ExecuteRunParams<'_>,
 ) -> Result<RunTxOutcome, AppError> {
+    execute_retention_step(pool, store, params, None).await
+}
+
+/// Runs one step of a run, see [`execute_step_in_tx`].
+pub(super) async fn execute_retention_step(
+    pool: &PgPool,
+    store: Option<&EvidenceStore>,
+    params: ExecuteRunParams<'_>,
+    earlier: Option<&RetentionRunSummary>,
+) -> Result<RunTxOutcome, AppError> {
     let mut tx = pool.begin().await.map_err(database_unavailable)?;
-    let outcome = execute_retention_run_in_tx(&mut tx, params).await?;
+    let outcome = execute_step_in_tx(&mut tx, params, earlier).await?;
     tx.commit().await.map_err(database_unavailable)?;
     cleanup_unreferenced_blobs(pool, store, &outcome.candidate_digests).await;
     Ok(outcome)
@@ -3694,7 +3822,22 @@ pub async fn preview(
     let mut eligible = Vec::new();
     let mut held = Vec::new();
 
+    let mut classes_on_hold = Vec::new();
+    for class in EvidenceRetentionClass::ALL {
+        if class_on_hold(&mut tx, &member.workspace_id, class)
+            .await
+            .map_err(database_unavailable)?
+        {
+            classes_on_hold.push(class);
+        }
+    }
+
     for candidate in candidates {
+        // Nothing more to say about a record that its class's hold keeps than that it is held.
+        if held.len() >= limit && classes_on_hold.contains(&candidate.evidence_class) {
+            held_count += 1;
+            continue;
+        }
         let blockers = evaluate_blockers(
             &mut tx,
             &member.workspace_id,

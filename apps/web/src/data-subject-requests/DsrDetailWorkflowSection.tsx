@@ -526,7 +526,7 @@ export function DsrDetailWorkflowSection({
                       key={system.scopeEntryId}
                       label={(
                         <InlineRow>
-                          <Text>{system.name}</Text>
+                          <Text wordBreak="break-word">{system.name}</Text>
                           <DsrSystemExecutionText status={system.executionStatus} />
                         </InlineRow>
                       )}

@@ -13,6 +13,7 @@ on:
       - "README.md"
       - "apps/api/starter-controls/library.json"
       - "apps/api/policy-templates/policy-templates.json"
+      - "apps/web/src/ui/marks/assets/**"
       - ".github/workflows/website.yml"
       - ".github/workflows/pages.yml"
   push:
@@ -26,6 +27,7 @@ on:
       - "README.md"
       - "apps/api/starter-controls/library.json"
       - "apps/api/policy-templates/policy-templates.json"
+      - "apps/web/src/ui/marks/assets/**"
       - ".github/workflows/website.yml"
   workflow_dispatch:
 
@@ -58,7 +60,6 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           OC_SITE_OFFLINE: "1"
-          OC_SITE_ORIGIN: https://1lker.github.io
           OC_SITE_BASE_PATH: /openCompliance
         run: |
           node website/build.mjs

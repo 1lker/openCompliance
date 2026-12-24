@@ -370,6 +370,24 @@ recovery_report() {
     compose run --rm --no-deps --pull never -T app verify-recovery 2>/dev/null | grep -m 1 '^{' || true
 }
 
+restored_database() { json_field "$(recovery_report)" database; }
+
+# Starts only the app and waits until it is ready. Compose can also report success when the wait
+# runs out, so the database has the last word.
+start_restored_app() {
+    compose up -d --no-deps --wait --wait-timeout "$START_WAIT_SECONDS" app && [ "$(restored_database)" = current ]
+}
+
+# Between two looks at an app that is still updating a restored database.
+UPDATE_CHECK_SECONDS=30
+
+# Whether the app still applies migrations: it runs, never restarted, and the database is behind, or
+# keeps the check waiting because a migration has locked a table.
+app_updates_database() {
+    [ "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$(compose ps -aq app)" 2>/dev/null)" = "true 0" ] || return 1
+    case "$(restored_database)" in pending|unavailable) ;; *) return 1 ;; esac
+}
+
 # Fails, naming why, unless the restored evidence files match the database and the encryption
 # secret opens what the database holds sealed. verify-recovery itself only warns about the secret.
 restored_copy_problem() {
@@ -621,10 +639,16 @@ cmd_restore() {
         # A backup of an older version: the app brings the database up to date when it starts.
         # Only the app starts, so nobody reaches it through the proxy before the copy is checked.
         log "the backup is from an older version; starting the app, without the proxy, to update the database"
-        if ! compose up -d --no-deps --wait --wait-timeout 600 app; then
-            compose stop app >/dev/null 2>&1 || true
-            fail "the app could not bring the backup's database up to date; see sudo opencompliance logs app"
-        fi
+        until start_restored_app; do
+            # Stopping an app that is still at work would only make the next try start over. One that
+            # finished between the two looks is ready at the second try.
+            if ! app_updates_database && ! start_restored_app; then
+                compose stop app >/dev/null 2>&1 || true
+                fail "the app could not bring the backup's database up to date; see sudo opencompliance logs app"
+            fi
+            log "the app is still updating the database; waiting for it"
+            sleep "$UPDATE_CHECK_SECONDS"
+        done
         report=$(recovery_report)
         database=$(json_field "$report" database)
         compose stop app >/dev/null
@@ -639,7 +663,7 @@ cmd_restore() {
     rm -f "$RESTORE_MARKER"
     trap - EXIT
     block_metadata_from_containers
-    compose up -d --remove-orphans --wait --wait-timeout 600
+    compose up -d --remove-orphans --wait --wait-timeout "$START_WAIT_SECONDS"
 
     log "restored. Open Compliance is running at https://$OC_DOMAIN with the backup's records."
     if [ -n "$RESTORE_OWN_BACKUP" ]; then
@@ -669,17 +693,20 @@ cmd_update() {
     if [ -n "$version" ]; then
         [[ "$version" =~ ^[A-Za-z0-9._-]+$ ]] || fail "not an image tag: $version"
     fi
-    # Check the new image before anything on the server changes.
+    # The check reads the registry and changes nothing here, so a refused image costs no backup.
     if wants_verification; then
-        OC_VERSION=${version:-$OC_VERSION} pull_image
-        verify_image "${version:-$OC_VERSION}"
+        verify_image "${version:-$OC_VERSION}" >/dev/null
+    else
+        log "this update does not check who built the image; to check every update, set OC_VERIFY_IMAGE='true' in $CONFIG"
     fi
+    # Back up before the new image is pulled: the pull moves the version's tag, and a restart starts what it
+    # names. The demo holds only fictional records.
+    [ "$OC_DEMO" = true ] || cmd_backup
     if [ -n "$version" ]; then
         sed -i "s/^OC_VERSION=.*/OC_VERSION='$version'/" "$CONFIG"
         log "switching to version $version"
     fi
-    # The demo holds only fictional records.
-    [ "$OC_DEMO" = true ] || cmd_backup
+    # It checks the image again and pulls exactly what it checked.
     exec "$SRC/deploy/cloud/host/install.sh"
 }
 
@@ -703,7 +730,7 @@ run() {
         check) compose run --rm --no-deps app check-deployment --live ;;
         certs) cmd_certs ;;
         site) cmd_site ;;
-        up) refuse_unfinished_restore; block_metadata_from_containers; compose up -d --remove-orphans --wait --wait-timeout 600 ;;
+        up) refuse_unfinished_restore; block_metadata_from_containers; compose up -d --remove-orphans --wait --wait-timeout "$START_WAIT_SECONDS" ;;
         compose) compose "$@" ;;
         *) usage >&2; return 2 ;;
     esac

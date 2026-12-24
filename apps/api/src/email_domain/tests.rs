@@ -814,8 +814,17 @@ async fn the_scheduled_claim_waits_for_a_live_lease_and_takes_an_expired_one() {
         }
     }
     assert_eq!(schedule_fence(&test).await, fence);
-    assert_eq!(test.count(SCHEDULED_RUNS).await, 0);
+    // A run that ended without recording is not read again a few minutes later.
     sqlx::query("UPDATE email_domain_schedules SET lease_expires_at = statement_timestamp() - interval '1 second' WHERE workspace_id = $1")
+        .bind(&test.workspace).execute(&test.pool).await.unwrap();
+    for _ in 0..50 {
+        if !schedule::run_once(&test.pool, &healthy).await.unwrap() {
+            break;
+        }
+    }
+    assert_eq!(schedule_fence(&test).await, fence);
+    assert_eq!(test.count(SCHEDULED_RUNS).await, 0);
+    sqlx::query("UPDATE email_domain_schedules SET lease_expires_at = statement_timestamp() - interval '1 hour' WHERE workspace_id = $1")
         .bind(&test.workspace).execute(&test.pool).await.unwrap();
     for _ in 0..50 {
         if !schedule::run_once(&test.pool, &healthy).await.unwrap()

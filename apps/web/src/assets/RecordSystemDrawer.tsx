@@ -14,6 +14,7 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { ClassificationField, ScopeEntryField, useAssetWrite } from "./AssetFields";
 import { useAssetCacheSync } from "./queries";
 import { recordSystem, tagProblem, type AssetDetail } from "./transport";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 const NAME_MAX = 300;
 
@@ -68,16 +69,12 @@ export function RecordSystemDrawer({ access, isOpen, onClose, onRecorded, onAcce
 
   const name = fields.name.trim();
   const description = fields.description.trim();
-  const missing = !name ? t("enterTheSystemSName")
-    : [...name].length > NAME_MAX ? t("keepTheNameToCharacters", { limit: formatCount(NAME_MAX) })
-      : [...description].length > ASSET_DESCRIPTION_MAX ? t("keepTheDescriptionToCharacters", { limit: formatCount(ASSET_DESCRIPTION_MAX) })
-        : !fields.reviewDueOn ? t("chooseWhenItIsReviewedNext")
-          : tagProblem(fields.classification);
+  const tags = tagProblem(fields.classification);
   const isDirty = (Object.keys(fields) as (keyof Fields)[])
     .some((key) => JSON.stringify(fields[key]) !== JSON.stringify(opened[key]));
 
   function submit() {
-    if (missing || !fields.reviewDueOn) return;
+    if (!fields.reviewDueOn) return;
     const reviewDueOn = fields.reviewDueOn;
     void write.run(
       (requestId, signal) => recordSystem(access, {
@@ -96,6 +93,11 @@ export function RecordSystemDrawer({ access, isOpen, onClose, onRecorded, onAcce
     );
   }
 
+  const { showMissing, missingStatus } = useMissingInput(!name ? ["name", t("enterTheSystemSName")]
+    : [...name].length > NAME_MAX ? ["name", t("keepTheNameToCharacters", { limit: formatCount(NAME_MAX) })]
+      : [...description].length > ASSET_DESCRIPTION_MAX ? ["description", t("keepTheDescriptionToCharacters", { limit: formatCount(ASSET_DESCRIPTION_MAX) })]
+        : tags ? ["classification", tags]
+          : !fields.reviewDueOn ? ["review", t("chooseWhenItIsReviewedNext")] : null, isOpen);
   return (
     <FormDrawer
       cancelLabel={t("cancel")}
@@ -108,12 +110,11 @@ export function RecordSystemDrawer({ access, isOpen, onClose, onRecorded, onAcce
       isSubmitting={write.busy}
       isDirty={isDirty}
       error={write.error || undefined}
-      disabledReason={missing ?? undefined}
-      isSubmitDisabled={Boolean(missing)}
+      onMissing={showMissing}
     >
       <FormSection title={t("basics")}>
-      <TextInput label={t("name")} value={fields.name} onChange={set("name")} isDisabled={write.busy} isRequired />
-      <TextArea label={t("description")} isOptional rows={3} value={fields.description} onChange={set("description")}
+      <TextInput label={t("name")} status={missingStatus("name")} value={fields.name} onChange={set("name")} isDisabled={write.busy} isRequired />
+      <TextArea label={t("description")} status={missingStatus("description")} isOptional rows={3} value={fields.description} onChange={set("description")}
         isDisabled={write.busy} />
       </FormSection>
       <FormSection title={t("ownershipAndScope")}>
@@ -125,7 +126,7 @@ export function RecordSystemDrawer({ access, isOpen, onClose, onRecorded, onAcce
       </FormSection>
       <FormSection title={t("classificationAndReview")}>
       <ClassificationField value={fields.classification} onChange={set("classification")} isDisabled={write.busy} />
-      <DateField label={t("nextReview")} value={toDateValue(fields.reviewDueOn ?? "")}
+      <DateField label={t("nextReview")} status={missingStatus("review")} value={toDateValue(fields.reviewDueOn ?? "")}
         onChange={(value) => set("reviewDueOn")(value ?? null)} isDisabled={write.busy} isRequired />
       </FormSection>
     </FormDrawer>

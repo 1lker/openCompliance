@@ -89,6 +89,21 @@ pub struct AccountSource {
     pub expired: bool,
 }
 
+impl AccountSource {
+    /// A connected source whose stored rows cannot be read: listed as failing, so nobody takes it
+    /// for a system that is not connected.
+    pub fn unreadable(provider: Provider) -> Self {
+        Self {
+            provider,
+            health: Health::Failing,
+            coverage: Some(RunCoverage::Incomplete),
+            collected_at: None,
+            expires_at: None,
+            expired: false,
+        }
+    }
+}
+
 pub struct Reader {
     pub source: AccountSource,
     fence: Option<DateTime<Utc>>,
@@ -133,7 +148,8 @@ impl Reader {
         };
         let stored = receipt::supported(provider);
         let (health, coverage, collected_at) = if example {
-            let item = example::connector(db, workspace, provider).await?;
+            let runs = example::recorded_runs(db, workspace, &[provider]).await?;
+            let item = example::connector(db, workspace, provider, &runs).await?;
             (
                 item.health,
                 item.last_run_coverage,

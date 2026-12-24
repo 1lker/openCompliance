@@ -65,6 +65,8 @@ import {
 } from "./remediationTransport";
 import { SendBackFixDialog } from "./SendBackFixDialog";
 import { TextLink } from "../ui/layout/TextLink";
+import { useMissingInput } from "../ui/forms/useMissingInput";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 type Loaded = { kind: "loading" | "error" | "unavailable" } | { kind: "ready"; task: RemediationTaskRecord };
 
@@ -325,6 +327,21 @@ function TaskDataSubjectRequest({ dsr, href, inForm }: {
   );
 }
 
+/** True when the signed-in member owns the task. */
+function ownsTask(task: RemediationTaskRecord, access: WorkspaceAccess): boolean {
+  return !task.unowned && task.owner?.id === access.memberId;
+}
+
+/** True when the task waits for its owner's fix document. */
+function takesFixFrom(task: RemediationTaskRecord, access: WorkspaceAccess): boolean {
+  return closesByFixDocument(task) && task.status === "open" && !task.fixDocument && ownsTask(task, access);
+}
+
+/** True when the task's owner may still replace the fix document they recorded. */
+function mayReplaceFix(task: RemediationTaskRecord, access: WorkspaceAccess): boolean {
+  return closesByFixDocument(task) && task.status === "fixed" && ownsTask(task, access);
+}
+
 /**
  * Shared remediation task drawer opened from My work and Home for check tasks, external-finding
  * tasks, vendor-finding tasks, and data-subject-request tasks. Supports assignee fix recording and
@@ -415,6 +432,16 @@ export default function RemediationTaskDrawer({
     return () => controller.current?.abort();
   }, [load]);
 
+  // Before the returns below: a hook after them runs only once the task has loaded, which ends the render.
+  const loadedTask = loaded.kind === "ready" ? loaded.task : undefined;
+  const takesFix = loadedTask !== undefined && takesFixFrom(loadedTask, access);
+  const canReplace = loadedTask !== undefined && mayReplaceFix(loadedTask, access);
+  const showFixForm = takesFix || (canReplace && replacing);
+  const name = title.trim();
+  const { showMissing, missingStatus } = useMissingInput(
+    showFixForm && !file ? ["file", t("remediation.chooseDocument")]
+      : showFixForm && !name ? ["name", t("remediation.nameDocument")] : null, showFixForm);
+
   if (loaded.kind !== "ready") {
     return (
       <PeekPanel title={t("remediation.task")} isOpen onClose={onClose}>
@@ -441,9 +468,6 @@ export default function RemediationTaskDrawer({
   const open = task.status === "open";
   const active = open || task.status === "fixed";
   const operator = meets(access, "any_internal_member");
-  const isAssignee = !task.unowned && task.owner?.id === access.memberId;
-  const takesFix = byFix && open && !task.fixDocument && isAssignee;
-  const canReplace = byFix && task.status === "fixed" && isAssignee;
   // No run can close a task whose source is gone, so a decision with a note does.
   const canCloseByDecision = (retrospective || task.connectorDisconnected === true) && open && !task.fixDocument && access.role === "operator"
     && reachesSection(access, "assignRemediation");
@@ -454,8 +478,6 @@ export default function RemediationTaskDrawer({
   // Another member verifies a fix, unless no one else in the workspace holds program management.
   const verifies = mayManageFix && (task.fixedBy?.id !== access.memberId || task.fixerMayVerify);
   const maySendBack = mayManageFix;
-  const showFixForm = takesFix || (canReplace && replacing);
-  const name = title.trim();
   const checkLink = task.checkId && task.checkId !== currentCheckId && !lacksViewCapability(access, "evidence")
     ? evidenceHref(task.checkId)
     : undefined;
@@ -563,8 +585,8 @@ export default function RemediationTaskDrawer({
       if (current.signal.aborted) return;
       setSendingBack(false);
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-        setSendBackOpen(false);
         onAccessErrorRef.current(failure);
+        stopUnlessDeferred(() => setSendBackOpen(false));
       } else if (failure instanceof ApiError && failure.status === 404) {
         setSendBackOpen(false);
         setLoaded({ kind: "unavailable" });
@@ -607,8 +629,8 @@ export default function RemediationTaskDrawer({
       if (current.signal.aborted) return;
       setClosingByDecision(false);
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-        setCloseDecisionOpen(false);
         onAccessErrorRef.current(failure);
+        stopUnlessDeferred(() => setCloseDecisionOpen(false));
       } else if (failure instanceof ApiError && failure.status === 404) {
         setCloseDecisionOpen(false);
         setLoaded({ kind: "unavailable" });
@@ -647,8 +669,8 @@ export default function RemediationTaskDrawer({
       if (current.signal.aborted) return;
       setClosingByDecision(false);
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-        setNotRelevantOpen(false);
         onAccessErrorRef.current(failure);
+        stopUnlessDeferred(() => setNotRelevantOpen(false));
       } else if (failure instanceof ApiError && failure.status === 404) {
         setNotRelevantOpen(false);
         setLoaded({ kind: "unavailable" });
@@ -724,13 +746,6 @@ export default function RemediationTaskDrawer({
 
   const submitAction = showFixForm ? submitFix : verifies ? verify : undefined;
   const submitLabel = replacing ? t("remediation.replaceFix") : verifies ? t("remediation.verifyFix") : t("remediation.recordFix");
-  const disabledReason = showFixForm && !file
-    ? t("remediation.chooseDocument")
-    : showFixForm && !name
-      ? t("remediation.nameDocument")
-      : !showFixForm && mayManageFix && !verifies
-        ? t("remediation.otherVerifier")
-        : undefined;
 
   const isInteractive = showFixForm || verifies || maySendBack || canReplace;
 
@@ -835,7 +850,7 @@ export default function RemediationTaskDrawer({
         {showFixForm && (
           <FormSection title={replacing ? t("remediation.replaceTheFix") : t("remediation.recordTheFix")}>
             <FileInput
-              label={t("remediation.document")}
+              label={t("remediation.document")} status={missingStatus("file")}
               value={file}
               isDisabled={busy}
               onChange={(next) => {
@@ -846,7 +861,7 @@ export default function RemediationTaskDrawer({
               }}
             />
             <TextInput
-              label={t("remediation.documentTitle")}
+              label={t("remediation.documentTitle")} status={missingStatus("name")}
               value={title}
               isDisabled={busy}
               onChange={(next) => { setTitle(next); requestId.current = undefined; }}
@@ -961,7 +976,8 @@ export default function RemediationTaskDrawer({
         cancelLabel={showFixForm || verifies ? t("common.cancel") : t("common.close")}
         secondaryActions={secondaryActions}
         error={error && t(error)}
-        disabledReason={disabledReason}
+        onMissing={showMissing}
+        disabledReason={!showFixForm && mayManageFix && !verifies ? t("remediation.otherVerifier") : undefined}
       >
         {taskBody}
       </FormDrawer>

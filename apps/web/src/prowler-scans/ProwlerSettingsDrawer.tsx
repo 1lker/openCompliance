@@ -232,7 +232,7 @@ export function ProwlerSettingsDrawer({
     ? t("prowler.editSettings.loading")
     : !settings
       ? t("prowler.editSettings.loadBeforeSaving")
-      : undefined;
+      : isDirty ? undefined : t("common:field.changeToSave");
 
   const accountDescription = accountLocked
     ? t("prowler.editSettings.accountLocked")
@@ -250,7 +250,6 @@ export function ProwlerSettingsDrawer({
       submitLabel={t("prowler.editSettings.save")}
       isSubmitting={isSubmitting}
       isDirty={isDirty}
-      isSubmitDisabled={!settingsLoading && Boolean(settings) && !isDirty}
       disabledReason={disabledReason}
       error={serverError.shown || undefined}
       onFormChange={serverError.edited}

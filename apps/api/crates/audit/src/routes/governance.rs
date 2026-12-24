@@ -5,7 +5,7 @@ use open_compliance_core::access::Role;
 use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::Members;
 use open_compliance_core::route_guard::{
-    self, APPROVE, ASSIGNED_WORK, ApiRoutes, MANAGE_PROGRAM, READ_VENDORS,
+    self, ANY_INTERNAL_MEMBER, APPROVE, ASSIGNED_WORK, ApiRoutes, MANAGE_PROGRAM, READ_VENDORS,
 };
 
 use crate::{control_register, governance, incidents, vendors};
@@ -432,7 +432,7 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/incidents/{id}/follow-ups/{follow_up_id}/complete",
             route_guard::post(
-                Members(MANAGE_PROGRAM),
+                Members(ANY_INTERNAL_MEMBER),
                 incidents::routes::complete_follow_up,
             )
             .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),

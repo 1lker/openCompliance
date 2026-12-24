@@ -112,7 +112,6 @@ export function PlaceLegalHoldDrawer({
 
   const hasPresetOptions = Boolean(recordOptions && recordOptions.length > 1 && evidenceClass === initialClass);
   const hasPresetRecord = Boolean(defaultRecordId && evidenceClass === initialClass && !browsingPreset);
-  const usesTargetPicker = scope === "record" && !hasPresetOptions && !hasPresetRecord;
 
   const recordIdError = scope === "record"
     ? (!trimmedRecordId
@@ -198,11 +197,7 @@ export function PlaceLegalHoldDrawer({
       submitLabel={t("retention.placeHold")}
       isSubmitting={mutation.isPending}
       isSubmitDisabled={targetWaiting}
-      disabledReason={targetWaiting
-        ? t("retention.place.loading")
-        : submitted && (usesTargetPicker || hasPresetRecord) && recordIdError
-          ? recordIdError
-          : undefined}
+      disabledReason={targetWaiting ? t("retention.place.loading") : undefined}
       isDirty={isDirty}
       error={error ? t(error) : undefined}
       onFormChange={() => { if (error) setError(""); }}

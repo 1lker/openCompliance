@@ -54,7 +54,7 @@ export type OffboardingPage = {
   summary: OffboardingSummary;
 };
 
-const STATES = ["overdue", "late", "open", "on_time"] as const satisfies readonly OffboardingState[];
+const STATES = ["overdue", "late", "open", "on_time", "nothing_to_check"] as const satisfies readonly OffboardingState[];
 const KINDS = ["connector", "system", "shared_account", "checklist"] as const satisfies readonly Definition["kind"][];
 const EVIDENCE = ["observed", "confirmed", "still_active", "recorded", "not_verified"] as const satisfies readonly Schemas["OffboardingEvidence"][];
 const MEMBERSHIPS = ["open", "last_administrator", "recovery_account", "closed_with_departure",
@@ -63,12 +63,12 @@ const ENDS = ["revoked", "expired", "handed_over"] as const satisfies readonly S
 
 const path = "/api/program/offboarding";
 
-/** `3 of 4 systems removed`, or what is left to say when nothing applies. */
-export function removalText(record: OffboardingRecord): string {
+/** `3 of 4 systems removed`. Nothing when no system applies: the state says so. */
+export function removalText(record: OffboardingRecord): string | undefined {
   const { systems, onTime, late } = record.counts;
   const progress = { done: inlineCount(onTime + late), total: inlineCount(systems) };
   if (record.items.some((item) => item.kind === "checklist")) return translate("leaverList.completed", progress);
-  if (systems === 0) return translate("leaverList.noSystem");
+  if (systems === 0) return undefined;
   return translate("leaverList.removed", { count: systems, ...progress });
 }
 
@@ -224,7 +224,7 @@ export async function listOffboarding(access: WorkspaceAccess, query: Offboardin
     || !Array.isArray(connectors) || !connectors.every(isConnector)
     || !Array.isArray(records) || !records.every(isOffboardingRecord)
     || !isNonNegativeSafeInteger(total) || !isNonNegativeSafeInteger(page) || !isNonNegativeSafeInteger(pageSize)
-    || !isCount(summary, ["leavers", "overdue", "late", "open", "onTime"])) {
+    || !isCount(summary, ["leavers", "overdue", "late", "open", "onTime", "nothingToCheck"])) {
     throw new Error("Invalid leavers page");
   }
   return { settings, systems, connectors, records, total, page, pageSize, summary: summary as OffboardingSummary };

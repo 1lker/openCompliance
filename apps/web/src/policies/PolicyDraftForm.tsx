@@ -54,23 +54,16 @@ export default function PolicyDraftForm({
   const contentValid = Boolean(normalizePolicyDraft("x", content));
   const changeReason = normalizePolicyReason(reason);
   const needsChangeClass = Boolean(initial) && requiresChangeClass;
-  const disabledReason = unsafe ? t("policies.resolveFormatting") : !titleValid
-    ? (title.trim() ? t("policies.titleLimit", { limit: formatInlineCount(TITLE_MAX) }) : t("policies.enterAPolicyTitle"))
-    : !contentValid
-      ? (content.trim() ? t("policies.contentLimit", { limit: formatNumber(LONG_CONTENT_MAX) }) : t("policies.enterPolicyText"))
-      : needsChangeClass && !changeClass
-        ? t("policies.chooseChangeClass")
-        : needsChangeClass && changeClass === "minor" && !changeReason
-          ? (reason.trim() ? t("policies.reasonLimit", { limit: formatNumber(TEXT_MAX) }) : t("policies.minorChangeRequired"))
-          : undefined;
 
   function submit() {
     if (unsafe) return;
     const found: Errors = {};
-    if (!titleValid) found.title = t("policies.titleLimit", { limit: formatInlineCount(TITLE_MAX) });
-    if (!contentValid) found.content = t("policies.contentLimit", { limit: formatNumber(LONG_CONTENT_MAX) });
+    if (!titleValid) found.title = title.trim() ? t("policies.titleLimit", { limit: formatInlineCount(TITLE_MAX) }) : t("policies.enterAPolicyTitle");
+    if (!contentValid) found.content = content.trim() ? t("policies.contentLimit", { limit: formatNumber(LONG_CONTENT_MAX) }) : t("policies.enterPolicyText");
     if (needsChangeClass && !changeClass) found.changeClass = t("policies.chooseChangeClass");
-    else if (needsChangeClass && changeClass === "minor" && !changeReason) found.reason = t("policies.minorChangeRequired");
+    else if (needsChangeClass && changeClass === "minor" && !changeReason) {
+      found.reason = reason.trim() ? t("policies.reasonLimit", { limit: formatNumber(TEXT_MAX) }) : t("policies.minorChangeRequired");
+    }
     setErrors(found);
     const draft = normalizePolicyDraft(title, content);
     if (draft && Object.keys(found).length === 0) {
@@ -91,7 +84,7 @@ export default function PolicyDraftForm({
 
   return (
     <FormDrawer title={drawerTitle} size="page"
-      submitLabel={t("policies.saveDraft")} isSubmitting={busy} error={error} disabledReason={disabledReason} onSubmit={submit} onClose={onCancel}
+      submitLabel={t("policies.saveDraft")} isSubmitting={busy} error={error} disabledReason={unsafe ? t("policies.resolveFormatting") : undefined} onSubmit={submit} onClose={onCancel}
       returnFocusFallbackRef={returnFocusFallbackRef}
       isDirty={
         unsafe || title !== (initial?.title ?? "")

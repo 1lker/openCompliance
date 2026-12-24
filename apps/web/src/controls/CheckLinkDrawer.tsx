@@ -6,6 +6,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { checkSubjectText, SelfReportedSubject } from "../evidence/CheckSourceFacts";
+import { testTitle } from "../i18n/testTitles";
 import { TITLE_MAX } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
@@ -124,7 +125,7 @@ export function CheckLinkDrawer({
                 return (
                   <ListItem
                     key={check.id}
-                    label={check.title}
+                    label={testTitle(check.title)}
                     onClick={alreadyLinked ? undefined : () => {
                       // A search still waiting to run would end the check's own read.
                       searchBox.reset(search);
@@ -172,7 +173,7 @@ export function CheckLinkDrawer({
       )}
       {stage === "confirm" && preview && (
         <Facts placement="stack">
-          <MetadataListItem label={t("check")}>{preview.title}</MetadataListItem>
+          <MetadataListItem label={t("check")}>{testTitle(preview.title)}</MetadataListItem>
           {preview.selfReported ? (
             <SelfReportedSubject subject={preview.repository} source={preview.selfReported} />
           ) : (

@@ -1,4 +1,5 @@
 {
+  "handoffTooLargeNext": "Withdraw evidence the audit team does not need, or split the evidence over two engagements, then export again. Reopen a completed engagement first.",
   "actionOutcome": {
     "effectiveOn": "The fix was found effective on {{date}}.",
     "reviewedBy": "Reviewed by {{person}}.",
@@ -1274,7 +1275,6 @@
   "couldNotApproveTheRegisterTryAgain": "Could not approve the register. Try again.",
   "recordCount_one": "{{recordCount}} record",
   "recordCount_other": "{{recordCount}} records",
-  "keepTheApprovalNoteWithinCharacters": "Keep the approval note within {{limit}} characters.",
   "approvalRecordsYourNameAndTheDate": "Approval records your name and the date, and keeps a copy of the register's {{records}}.",
   "lastApproved": "Last approved",
   "changesSince": "Changes since",
@@ -1496,7 +1496,6 @@
   "draftVRevision": "Draft v{{versionNumber}} · Revision {{revision}}",
   "saveEntry": "Save entry",
   "keepTheJustificationWithinCharacters": "Keep the justification within {{limit}} characters.",
-  "linkAtMostWorkspaceControls": "Link at most {{limit}} workspace controls.",
   "currentLinkedControls": "Current linked controls",
   "suggestedExclusionForReview": "Suggested exclusion for review",
   "currentlyApplicableNothingIsExcludedUntilYou": "Currently applicable — nothing is excluded until you confirm",
@@ -2138,5 +2137,36 @@
     "steps": "Steps of this asset",
     "stepNotSeen": "Marked as not seen",
     "reviewToday": "The review of this asset is due today."
+  },
+  "timelineText": {
+    "followUpCompleted": "Follow-up item completed",
+    "incidentRecorded": "Incident {{reference}} recorded",
+    "exerciseRecorded": "Exercise {{reference}} recorded",
+    "statusChanged": "Status changed from {{from}} to {{to}}",
+    "movedTo": "Incident moved to {{to}}.",
+    "severityChanged": "Severity changed from {{from}} to {{to}}",
+    "severitySet": "Incident severity set to {{to}}.",
+    "breachUpdated": "Personal data breach assessment updated",
+    "breachDecisions": "Breach assessment updated (authority decision: {{authority}}, data subjects decision: {{subjects}}).",
+    "closed": "Incident closed",
+    "closedWithReview": "Incident closed with closing review recorded.",
+    "closedWithItems_one": "Incident closed with closing review and {{total}} follow-up item.",
+    "closedWithItems_other": "Incident closed with closing review and {{total}} follow-up items.",
+    "exerciseAdded": "Exercise record added",
+    "exerciseUpdated": "Exercise record updated",
+    "exerciseApproved": "Exercise approved",
+    "exerciseResultsApproved": "Exercise results and corrective actions approved.",
+    "target": "target {{minutes}} min",
+    "noTarget": "no target",
+    "measured": "measured {{minutes}} min",
+    "notMeasured": "not measured, reason recorded",
+    "notMeasuredYet": "not measured yet",
+    "result": "{{target}}, {{result}}",
+    "results": "Recovery time: {{time}}. Recovery point: {{point}}.",
+    "breachRedacted": "Breach assessment entry redacted",
+    "notificationRedacted": "Notification entry redacted",
+    "breachCorrectionRedacted": "Breach assessment correction redacted",
+    "notificationCorrectionRedacted": "Notification correction redacted",
+    "entryRedacted": "Timeline entry redacted"
   }
 }

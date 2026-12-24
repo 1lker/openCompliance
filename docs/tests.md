@@ -1,6 +1,6 @@
 # Tests and exceptions
 
-**Tests** lists every check the connected sources can answer, with its latest result and its owner. Each test has a page that says what it checks, when it passes, which controls and requirements it supports, and what the last run read.
+**Tests** lists every check the connected sources can answer, with its latest result and its owner. A test's page opens with what its last run found. A test that reads several repositories or accounts lists each with its own state. The page also says what the test checks, when it passes, and which controls and requirements it supports.
 
 ## Read a result
 

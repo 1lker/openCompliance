@@ -7,7 +7,8 @@
 //! when. A comment can mention members who may take part, and each open mention is work in the
 //! mentioned member's My work until they reply on the record, mark it done, or the thread is
 //! resolved. A mention is also sent to the mentioned member through the per-member notification
-//! channels, without the comment. Its author can edit a comment while its thread is open, and
+//! channels, without the comment, and a reply to the others who wrote in its thread. Its author can
+//! edit a comment while its thread is open, and
 //! delete it: a deleted comment keeps its place while replies stand under it, without its text, and
 //! its mentions no longer ask anyone. Its author can attach files to a comment while its thread is
 //! open; they are kept in private document storage like evidence files, read by whoever reads the
@@ -975,7 +976,7 @@ struct ThreadRoot {
     request_body = NewComment,
     responses(
         (status = 200, description = "The saved comment, for an exact retry", body = Comment),
-        (status = 201, description = "Comment added; each mentioned member is asked in My work and notified, and the author's open mentions on the record are done", body = Comment),
+        (status = 201, description = "Comment added; each mentioned member is asked in My work and notified, the others who wrote in the thread are told of a reply, and the author's open mentions on the record are done", body = Comment),
         (status = 400, description = "Invalid record, comment, mention, or request ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding, or role refused", body = ApiError),
@@ -1128,14 +1129,16 @@ pub async fn create(
             .control_id
             .as_deref()
             .and_then(|control| control.parse().ok());
+        let author_name = Some(comment.author.display_name.clone())
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| "A member".to_owned());
+        let link_path = link_path(kind, &id, control_id);
         let message = Message::Mention {
             comment_id,
             record_kind: kind.as_str().to_owned(),
             record_title: record.title.clone(),
-            author_name: Some(comment.author.display_name.clone())
-                .filter(|name| !name.trim().is_empty())
-                .unwrap_or_else(|| "A member".to_owned()),
-            link_path: link_path(kind, &id, control_id),
+            author_name: author_name.clone(),
+            link_path: link_path.clone(),
         };
         let key = format!("mention:{comment_id}");
         for mentioned in &mentions {
@@ -1151,10 +1154,64 @@ pub async fn create(
             .await
             .map_err(errors::database_unavailable)?;
         }
+        if let Some(thread) = reply_to {
+            let message = Message::CommentReply {
+                comment_id,
+                record_kind: kind.as_str().to_owned(),
+                record_title: record.title.clone(),
+                author_name,
+                link_path,
+            };
+            let key = format!("comment_reply:{comment_id}");
+            for writer in thread_writers(&mut tx, &member, kind, &id, thread, &mentions).await? {
+                worker::queue_for(
+                    &mut tx,
+                    config,
+                    &member.workspace_id,
+                    &writer,
+                    &key,
+                    &message,
+                    BeforeSetup::default(),
+                )
+                .await
+                .map_err(errors::database_unavailable)?;
+            }
+        }
     }
     tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, std::iter::once(&mut comment));
     Ok((StatusCode::CREATED, Json(comment)))
+}
+
+/// The members to tell of a reply in the thread `thread` opened: those whose comments stand in it and
+/// who still take part, without the reply's author and those it mentions, who are told of that.
+async fn thread_writers(
+    connection: &mut PgConnection,
+    member: &Member,
+    kind: RecordKind,
+    record_id: &str,
+    thread: i64,
+    mentioned: &[String],
+) -> Result<Vec<String>, AppError> {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT m.member_id FROM ({record}) record
+         JOIN workspace_members m ON m.workspace_id=$1
+         WHERE m.member_id<>$4 AND m.member_id<>ALL($5) AND {NOT_DEACTIVATED} AND {takes_part}
+           AND EXISTS (SELECT 1 FROM record_comments written
+                       WHERE written.workspace_id=$1 AND written.author_member_id=m.member_id
+                         AND (written.id=$3 OR written.reply_to_id=$3) AND written.deleted_at IS NULL)
+         ORDER BY m.member_id",
+        record = record_sql(kind, "$2"),
+        takes_part = takes_part(kind, "m"),
+    )))
+    .bind(&member.workspace_id)
+    .bind(record_id)
+    .bind(thread)
+    .bind(&member.member_id)
+    .bind(mentioned)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)
 }
 
 #[derive(FromRow)]

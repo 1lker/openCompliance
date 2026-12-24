@@ -18,7 +18,7 @@ import { inboxKeys } from "../inbox/transport";
 import { ControlScopeError } from "../controls/transport";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { ApiError, apiErrorCode } from "../shared/apiError";
-import { withRequestTimeout } from "../shared/timeouts";
+import { EXPORT_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
@@ -39,7 +39,7 @@ import { TRUST_CENTER_ACTOR, trustCenterActor } from "../trust-center/privacyAct
 import { replyDraft } from "./reply";
 import { questionnairesHref } from "./route";
 import {
-  completeQuestionnaire, exportQuestionnaire, manageVisitorQuestionnaire, suggestAnswers, type QuestionnaireDetail, type SecurityQuestion,
+  completeQuestionnaire, exportQuestionnaire, hasCommentPlace, manageVisitorQuestionnaire, suggestAnswers, type QuestionnaireDetail, type SecurityQuestion,
 } from "./transport";
 import { saveBlob } from "../shared/download";
 import { useBulkDraft } from "./useBulkDraft";
@@ -70,9 +70,9 @@ function emptyTab(tab: QuestionTab, open: boolean): { title: string; description
   return { title: translate("questionnaires.noApproved"), description: translate("questionnaires.noApprovedHint") };
 }
 
-/** Whether the customer's file takes only the choice of an answer, as it has no cell for the text beside it. */
+/** Whether the customer's file takes only the choice of an answer, as it has no place for the text beside it. */
 function isTextLeftOut({ answerPlace, choice, answer }: SecurityQuestion): boolean {
-  return Boolean(answerPlace && !answerPlace.commentCell && choice && answer && choice !== answer);
+  return Boolean(answerPlace && !hasCommentPlace(answerPlace) && choice && answer && choice !== answer);
 }
 
 /**
@@ -101,6 +101,7 @@ export default function QuestionnaireRecord({
   const query = useQuery(questionnaireQuery(access, questionnaireId));
   const heading = useRef<HTMLHeadingElement>(null);
   const [chosenTab, setTab] = useState<QuestionTab | null>(null);
+  const questionsTable = useRef<HTMLTableElement>(null);
   const [answering, setAnswering] = useState<SecurityQuestion | null>(null);
   const [completing, setCompleting] = useState(false);
   const [completeBusy, setCompleteBusy] = useState(false);
@@ -149,6 +150,11 @@ export default function QuestionnaireRecord({
     if (detail) heading.current?.focus();
   }, [detail?.questionnaire.id]);
 
+  // Filling the answers opens another tab, and the button that did it leaves the page: the list takes its focus.
+  useLayoutEffect(() => {
+    if (chosenTab && document.activeElement === document.body) questionsTable.current?.focus({ preventScroll: true });
+  }, [chosenTab]);
+
   const failure = query.error;
   const refused = failure instanceof ControlScopeError
     || (failure instanceof ApiError && (failure.status === 401 || failure.status === 403));
@@ -196,10 +202,10 @@ export default function QuestionnaireRecord({
 
   const { questionnaire, questions } = detail;
   const hasFile = questionnaire.originalName !== null;
-  /** Answers the customer's file gets, whole: approved, with a cell for the choice and for the text beside it. */
+  /** Answers the customer's file gets, whole: approved, with a place for the choice and for the text beside it. */
   const placed = questions.filter((question) => question.state === "approved" && question.answerPlace);
   const written = placed.filter((question) => !isTextLeftOut(question)).length;
-  /** Questions whose answer has no sure cell in the customer's file. */
+  /** Questions whose answer has no sure place in the customer's file. */
   const withoutCell = hasFile ? questions.filter((question) => !question.answerPlace).length : 0;
   const withoutText = questions.filter(isTextLeftOut).length;
   const open = questionnaire.status === "open";
@@ -291,20 +297,21 @@ export default function QuestionnaireRecord({
     if (exporting) return;
     setExporting(format);
     try {
-      const signal = withRequestTimeout();
-      const { blob, filename, sent } = await exportQuestionnaire(access, questionnaireId, format, signal).then(
+      // Writing the answers into a file takes longer than a read, and each file has its own time.
+      const exported = (kind: "csv" | "file") => exportQuestionnaire(access, questionnaireId, kind, withRequestTimeout(undefined, EXPORT_TIMEOUT_MS));
+      const { blob, filename, sent } = await exported(format).then(
         (file) => ({ ...file, sent: format }),
         // An email can always go with the answers as rows.
         async (error: unknown) => {
           if (!reply || format === "csv" || !(error instanceof ApiError) || error.status !== 503) throw error;
-          return { ...await exportQuestionnaire(access, questionnaireId, "csv", signal), sent: "csv" as const };
+          return { ...await exported("csv"), sent: "csv" as const };
         },
       );
       if (reply && !open && questionnaire.requesterEmail) {
         const attachments: Parameters<typeof replyDraft>[3] = [{ format: sent, answers: blob }];
-        // What the customer's file has no cell for goes along as CSV.
+        // What the customer's file has no place for goes along as CSV.
         const partly = sent === "file" && written < questions.length;
-        if (partly) attachments.push({ format: "csv", answers: (await exportQuestionnaire(access, questionnaireId, "csv", signal)).blob });
+        if (partly) attachments.push({ format: "csv", answers: (await exported("csv")).blob });
         const message = sent === "csv" ? "questionnaires.message" : partly ? "questionnaires.messageBoth" : "questionnaires.messageFile";
         const draft = await replyDraft(questionnaire.requesterEmail, t("questionnaires.subject"), t(message), attachments);
         saveBlob(draft, t("questionnaires.draftName"));
@@ -436,6 +443,8 @@ export default function QuestionnaireRecord({
           action={<Button label={t("questionnaires.draftStop")} variant="secondary" onClick={bulk.stop} />}
         />
       ) : undefined}
+      plainFacts
+      leadFacts={[t("questionnaires.due"), t("questionnaires.progress")]}
       facts={(
         <Facts placement="page">
           <MetadataListItem label={t("questionnaires.sender")}><bdi>{visitor && !questionnaire.requesterEmail ? t("questionnaires.removed") : questionnaire.requester}</bdi></MetadataListItem>
@@ -476,6 +485,7 @@ export default function QuestionnaireRecord({
                 questionnaireId={questionnaireId}
                 question={question}
                 onClose={() => setAnswering(null)}
+                returnFocusFallbackRef={questionsTable}
                 onStale={() => refreshAnswering(question.position)}
                 onAuthFailure={onAccessChange}
                 onSaved={(next, addedToLibrary) => {
@@ -555,6 +565,7 @@ export default function QuestionnaireRecord({
         ) : (
           <RegisterTable
             kind="records"
+            tableRef={questionsTable}
             aria-label={t("questionnaires.questions")}
             data={shown.map((question) => ({ ...question, id: String(question.position) }))}
             idKey="id"

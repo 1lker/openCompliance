@@ -2,6 +2,7 @@ import { isCheckStatus, isOptionalSelfReported, type SelfReportedSource, type Wo
 import { loadCheckReview, loadReviewedEvidenceRevision, reviewMatchesAccess } from "../auditor-review/transport";
 import type { ReviewedEvidenceReceipt } from "../auditor-review/types";
 import type { components } from "../generated/schema";
+import { i18n } from "../i18n";
 import { isPersonOf } from "../people/personRecord";
 import { ApiError } from "../shared/apiError";
 import { isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
@@ -31,7 +32,8 @@ function evidenceLinkId(value: unknown): value is string {
 }
 
 function isOptionalNewerResult(value: unknown): value is components["schemas"]["NewerResult"] | undefined {
-  return value === undefined || (isRecord(value) && isCheckStatus(value.result) && isTimestamp(value.checkedAt));
+  return value === undefined || (isRecord(value) && isCheckStatus(value.result) && isTimestamp(value.checkedAt)
+    && typeof value.replacesPass === "boolean");
 }
 
 function isCheckSummary(value: unknown): value is CheckSummary {
@@ -75,7 +77,10 @@ export async function listEvidenceChoices(
   results?: readonly CheckSummary["status"][],
 ) {
   const query = new URLSearchParams({ limit: "15", newerResults: "true" });
-  if (search) query.set("search", search);
+  if (search) {
+    query.set("search", search);
+    query.set("language", i18n.language);
+  }
   if (results?.length) {
     query.set("result", results.join(","));
   }

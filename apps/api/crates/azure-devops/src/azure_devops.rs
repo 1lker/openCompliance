@@ -54,6 +54,7 @@ use self::{
 };
 use crate::{
     access::{self, AccessPolicy},
+    checks,
     config::{self, invalid_setting},
     connector_contract::{
         CheckResult, Coverage, CoverageReason, Observation, Outcome, Provider, Target, health,
@@ -652,10 +653,7 @@ async fn observe(
         };
     }
 
-    let audit_start = as_of
-        .checked_sub_signed(Duration::days(i64::from(AUDIT_RETENTION_DAYS)))
-        .unwrap_or(default_window_from);
-    let auditing = match client.audit_log_sample(audit_start, as_of, deadline).await {
+    let auditing = match client.audit_log_sample(as_of, deadline).await {
         Err(SourceError::RateLimited { .. }) => {
             return empty_observed_run(ShortCircuit::RateLimited);
         }
@@ -1763,8 +1761,17 @@ pub async fn run(
     }
 
     // Rule 7: ado-public-projects-approved (per project, or org-level gap if projects failed)
+    let project_list = rules::project_list_target(&stored.organization);
     match &observed.projects {
         Ok(projects) => {
+            // The list was read, so a gap an earlier run recorded says nothing any more.
+            checks::note_targets_gone(
+                &mut tx,
+                &claim.workspace_id,
+                Provider::AzureDevops,
+                std::slice::from_ref(&project_list),
+            )
+            .await?;
             for project in projects {
                 let judged = JudgedProjectVisibility {
                     project_id: project.id.clone(),
@@ -1788,6 +1795,14 @@ pub async fn run(
             }
         }
         Err(err) => {
+            checks::note_targets_read(
+                &mut tx,
+                &claim.workspace_id,
+                Provider::AzureDevops,
+                std::slice::from_ref(&project_list),
+                started_at,
+            )
+            .await?;
             let cov = note_source_error(err, &mut health_issues, &mut all_complete);
             let judged = JudgedProjectVisibility {
                 project_id: stored.organization.clone(),
@@ -1798,7 +1813,10 @@ pub async fn run(
                 serde_json::to_value(&judged).expect("JudgedProjectVisibility serializes");
             let res = attach_permission_observation(
                 rules::public_project_check(
-                    org_target.clone(),
+                    Target {
+                        id: project_list,
+                        name: stored.organization.clone(),
+                    },
                     &judged,
                     &settings.public_projects,
                     cov,

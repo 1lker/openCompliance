@@ -278,7 +278,7 @@ async fn the_audit_team_samples_a_frozen_population_the_operator_released() {
             .to_vec(),
     )
     .unwrap();
-    assert!(csv.starts_with("ordinal,item,label,occurred_at,sampled_by_draw,facts\r\n"));
+    assert!(csv.starts_with("\u{feff}ordinal,item,label,occurred_at,sampled_by_draw,facts\r\n"));
     assert_eq!(csv.lines().count(), 3);
 
     // Outside the team, outside the workspace: missing.

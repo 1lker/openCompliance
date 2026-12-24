@@ -25,6 +25,7 @@ import {
 } from "./transport";
 import { useAudienceGroupsPicker } from "./useAudienceGroupsPicker";
 import { useAudiencePeoplePicker } from "./useAudiencePeoplePicker";
+import { MissingNote, useMissingInput } from "../ui/forms/useMissingInput";
 
 type DueMode = "days" | "date";
 
@@ -172,24 +173,9 @@ export default function PolicyAssignDrawer({
   const parsedRenewal = parsePositiveInteger(renewalText);
   const hasAudience = selectedGroupIds.length > 0 || selectedPersonIds.length > 0;
 
-  let disabledReason: string | undefined;
-  if (overviewLoading) {
-    disabledReason = undefined;
-  } else if (!hasAudience) {
-    disabledReason = t("ack.selectAudience");
-  } else if (dueMode === "days") {
-    if (parsedDueDays === null || parsedDueDays === "invalid") {
-      disabledReason = t("ack.enterDueWindow");
-    }
-  } else if (dueDateRejected || !dueOn) {
-    disabledReason = t("ack.chooseDueDate");
-  }
-  if (!disabledReason && parsedRenewal === "invalid") {
-    disabledReason = t("ack.enterRenewal");
-  }
 
   async function handleSubmit() {
-    if (submitting || overviewLoading || disabledReason) return;
+    if (submitting || overviewLoading) return;
     const trigger = overview && overview.rounds.length > 0 ? "reissue" : "initial";
     const input = {
       trigger: trigger as "initial" | "reissue",
@@ -258,6 +244,11 @@ export default function PolicyAssignDrawer({
     }
   }
 
+  const { showMissing, missingStatus } = useMissingInput(overviewLoading ? null
+    : !hasAudience ? ["audience", t("ack.selectAudience")]
+      : dueMode === "days" && typeof parsedDueDays !== "number" ? ["dueDays", t("ack.enterDueWindow")]
+        : dueMode === "date" && (dueDateRejected || !dueOn) ? ["dueOn", t("ack.chooseDueDate")]
+          : parsedRenewal === "invalid" ? ["renewal", t("ack.enterRenewal")] : null, isOpen);
   return (
     <FormDrawer
       title={t("ack.assignPolicy")}
@@ -269,7 +260,7 @@ export default function PolicyAssignDrawer({
       submitLabel={t("ack.assignPolicy")}
       isSubmitting={submitting}
       isSubmitDisabled={overviewLoading || Boolean(loadError)}
-      disabledReason={disabledReason}
+      onMissing={showMissing}
       isDirty={dirty}
       error={submitError || loadError || undefined}
     >
@@ -306,6 +297,7 @@ export default function PolicyAssignDrawer({
         isLoading={overviewLoading || (!groupsPicker.hasLoaded && groupsPicker.loading)}
         isDisabled={submitting || Boolean(loadError)}
       />
+      <MissingNote status={missingStatus("audience")} />
       </FormSection>
 
       <FormSection title={t("panelSections.schedule")}>
@@ -344,15 +336,13 @@ export default function PolicyAssignDrawer({
             setDueDaysText(value);
             setDirty(true);
           }}
-          status={
-            parsedDueDays === "invalid"
+          status={missingStatus("dueDays") ?? (parsedDueDays === "invalid"
               ? { type: "error", message: t("ack.positiveInteger") }
-              : undefined
-          }
+              : undefined)}
         />
       ) : (
         <DateField
-          label={t("ack.dueDateUtc")}
+          label={t("ack.dueDateUtc")} status={missingStatus("dueOn")}
           labelTooltip={t("ack.overdueHint")}
           presentation="popover"
           value={dueOn}
@@ -377,11 +367,9 @@ export default function PolicyAssignDrawer({
           setRenewalText(value);
           setDirty(true);
         }}
-        status={
-          parsedRenewal === "invalid"
+        status={missingStatus("renewal") ?? (parsedRenewal === "invalid"
             ? { type: "error", message: t("ack.optionalPositiveInteger") }
-            : undefined
-        }
+            : undefined)}
       />
 
       <CheckboxInput

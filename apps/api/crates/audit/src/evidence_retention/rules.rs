@@ -891,13 +891,6 @@ pub async fn update_rule(
     .await
     .map_err(database_input)?;
 
-    let default_reason = if input.retention_days.is_some() {
-        "Retention period configured"
-    } else {
-        "Retention period cleared"
-    };
-    let event_reason = reason.as_deref().unwrap_or(default_reason);
-
     record_lifecycle_event(
         &mut tx,
         LifecycleEvent {
@@ -907,7 +900,7 @@ pub async fn update_rule(
             evidence_class: Some(evidence_class),
             target_kind: Some(TARGET_RETENTION_RULE),
             target_ref: Some(evidence_class.as_str()),
-            reason: Some(event_reason),
+            reason: reason.as_deref(),
             audit_engagement_id: None,
             metadata: json!({
                 "retentionDays": input.retention_days,

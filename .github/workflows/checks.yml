@@ -63,7 +63,7 @@ jobs:
           files=$(git diff --name-only "$BASE_SHA" HEAD)
           printf '%s\n' "$files"
           has() { grep -Eq "$1" <<< "$files" && echo true || echo false; }
-          rust=$(has '^(apps/api/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|scripts/test-database\.sh$|scripts/build-api-clients\.sh$|\.config/nextest\.toml$|apps/web/openapi\.json$|apps/web/src/generated/|\.github/workflows/(checks|api-clients|release)\.yml$)')
+          rust=$(has '^(apps/api/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|scripts/test-database\.sh$|scripts/build-api-clients\.sh$|\.config/nextest\.toml$|apps/web/openapi\.json$|apps/web/src/generated/|apps/web/src/i18n/[^/]+/test-titles\.json$|\.github/workflows/(checks|api-clients|release)\.yml$)')
           image=$(has '^(Dockerfile$|\.dockerignore$|compose[^/]*\.yaml$|deploy/docker/|scripts/test-evidence-access\.sh$|\.github/workflows/checks\.yml$)')
           api_clients=$(has '^(apps/api/src/openapi/v1\.rs$|apps/web/openapi\.json$|scripts/build-api-clients\.sh$|\.github/workflows/(checks|api-clients|release)\.yml$)')
           {

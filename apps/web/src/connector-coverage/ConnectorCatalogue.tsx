@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { connectorText, searchText } from "../connectors/connectorText";
 import { Button } from "@astryxdesign/core/Button";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import type { WorkspaceAccess } from "../api";
@@ -78,10 +77,8 @@ export function ConnectorCatalogue(props: Props) {
   const { query, category, onFilter } = props;
   const language = i18n.language;
   const needle = searchText(query.trim(), language);
-  const matches = props.rows.filter((row) => {
-    if (connectorRowHealth(row) !== "not_configured") return false;
-    const { provider } = row;
-    if (!canOpenProviderSetup(props.access, provider)) return false;
+  const addable = props.rows.filter((row) => connectorRowHealth(row) === "not_configured" && canOpenProviderSetup(props.access, row.provider));
+  const matches = addable.filter(({ provider }) => {
     const display = providerDisplay[provider];
     if (category && display.category !== category) return false;
     return !needle || [
@@ -97,12 +94,14 @@ export function ConnectorCatalogue(props: Props) {
           hasClear value={query} onChange={(value) => onFilter(value, category)} />
       </FilterBar>
     )}>
-      <InlineRow role="group" aria-label={t("connectors.connectorCategories")}>
-        {CONNECTOR_CATEGORY_ORDER.map((key) => (
-          <ToggleButton key={key} label={CONNECTOR_CATEGORY_LABELS[key]} isPressed={category === key}
-            onPressedChange={(pressed) => onFilter(query, pressed ? key : undefined)} />
-        ))}
-      </InlineRow>
+      {addable.length > 0 && (
+        <InlineRow role="group" aria-label={t("connectors.connectorCategories")}>
+          {CONNECTOR_CATEGORY_ORDER.map((key) => (
+            <ToggleButton key={key} label={CONNECTOR_CATEGORY_LABELS[key]} isPressed={category === key}
+              onPressedChange={(pressed) => onFilter(query, pressed ? key : undefined)} />
+          ))}
+        </InlineRow>
+      )}
       {matches.length ? (
         <TileGrid maxColumns={2} aria-label={t("connectors.availableConnectors")}>
           {matches.map((row) => {
@@ -111,6 +110,7 @@ export function ConnectorCatalogue(props: Props) {
             return (
               <CatalogueCard
                 key={provider}
+                wrapText
                 mark={<Mark kind="connector" id={provider} size="lg">{null}</Mark>}
                 name={display.label}
                 meta={CONNECTOR_CATEGORY_LABELS[display.category]}
@@ -120,13 +120,13 @@ export function ConnectorCatalogue(props: Props) {
             );
           })}
         </TileGrid>
-      ) : needle || category ? (
+      ) : addable.length > 0 ? (
         <EmptyState variant="no-results" placement="region"
           action={<Button label={t("connectors.clearFilters")} variant="secondary" onClick={() => onFilter("")} />}>
           {t("connectors.noConnectorsMatch")}
         </EmptyState>
       ) : (
-        <Text color="secondary">{t("connectors.noConnectorsAreAvailableToAdd")}</Text>
+        <EmptyState variant="first-use">{t("connectors.noConnectorsAreAvailableToAdd")}</EmptyState>
       )}
     </Region>
   );

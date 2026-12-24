@@ -3,7 +3,7 @@ import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,14 +11,20 @@ import type { WorkspaceAccess } from "../api";
 import { ApiError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { Facts, InlineRow, SettingRow } from "../ui/layout";
+import { guide } from "../ui/GuideLinks";
+import { ActionLink, Facts, InlineRow, SettingRow } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { Notice } from "../ui/states";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import {
   readSignInProviders, removeSignInProvider, saveSignInProvider, signInProvidersKey,
   type SignInProvider, type SignInProviderKind, type SignInProviderSettings,
 } from "./signInProviders";
+import { useMissingInput } from "../ui/forms/useMissingInput";
+
+/** Gives a server that runs without an encryption secret one. */
+const ENCRYPTION_GUIDE = guide("install", "add-storage-to-a-server-you-already-have");
 
 const KINDS: SignInProviderKind[] = ["google", "oidc"];
 
@@ -39,6 +45,32 @@ function refusalText(t: TFunction, failure: unknown, kind: SignInProviderKind): 
   return t("signInProviders.saveFailed");
 }
 
+function signInProvidersQuery(access: WorkspaceAccess) {
+  return queryOptions({
+    queryKey: signInProvidersKey(access),
+    queryFn: ({ signal }) => readSignInProviders(access, signal),
+  });
+}
+
+/**
+ * Says that sign-in secrets (members' authenticator secrets, a provider's client secret) are kept without encryption,
+ * because the server has no encryption secret, and where the steps to set one are. Once it is set and the server
+ * restarts, the secrets kept so far are encrypted too and the notice is gone.
+ */
+export function SignInSecretsNotice({ access }: { access: WorkspaceAccess }) {
+  const { t } = useTranslation();
+  const settings = useQuery(signInProvidersQuery(access)).data;
+  if (!settings || settings.sealsSecrets || (!settings.offered && settings.providers.length === 0)) return null;
+  return (
+    <Notice
+      status="warning"
+      title={t("signInProviders.notEncrypted")}
+      description={t("signInProviders.notEncryptedStep")}
+      action={<ActionLink href={ENCRYPTION_GUIDE.site} label={t("signInProviders.howToSetSecret")} isExternal />}
+    />
+  );
+}
+
 /**
  * The identity providers a workspace signs in with besides its own link, password and passkey: Google, and one
  * OpenID Connect provider. An administrator connects each with the client it registered there; its button is on the
@@ -51,7 +83,7 @@ export function SignInProviderRows({ access }: { access: WorkspaceAccess }) {
   const client = useQueryClient();
   const toast = useActionToast();
   const queryKey = signInProvidersKey(access);
-  const query = useQuery({ queryKey, queryFn: ({ signal }) => readSignInProviders(access, signal) });
+  const query = useQuery(signInProvidersQuery(access));
   function saved(settings: SignInProviderSettings) {
     void client.cancelQueries({ queryKey, exact: true });
     client.setQueryData(queryKey, settings);
@@ -145,11 +177,6 @@ function ProviderDrawer({ access, kind, settings, close, saved }: {
   const issuerChanged = custom && Boolean(current) && issuer.trim() !== current?.issuer;
   // The saved secret stays with the issuer it was saved for.
   const secretNeeded = !current || issuerChanged;
-  const problem = custom && !label.trim() ? t("signInProviders.nameNeeded")
-    : custom && !/^https?:\/\/\S+$/.test(issuer.trim()) ? t("signInProviders.issuerNeeded")
-      : !clientId.trim() ? t("signInProviders.clientIdNeeded")
-        : secretNeeded && !secret.trim() ? t(issuerChanged ? "signInProviders.secretAgain" : "signInProviders.secretNeeded")
-          : undefined;
   const dirty = label !== (current?.label ?? "") || issuer !== (custom ? current?.issuer ?? "" : "")
     || clientId !== (current?.clientId ?? "") || secret !== "";
   const save = useMutation({
@@ -166,6 +193,11 @@ function ProviderDrawer({ access, kind, settings, close, saved }: {
       saved(result);
     },
   });
+  const { showMissing, missingStatus } = useMissingInput(custom && !label.trim() ? ["name", t("signInProviders.nameNeeded")]
+    : custom && !/^https?:\/\/\S+$/.test(issuer.trim()) ? ["issuer", t("signInProviders.issuerNeeded")]
+      : !clientId.trim() ? ["clientId", t("signInProviders.clientIdNeeded")]
+        : secretNeeded && !secret.trim()
+          ? ["secret", t(issuerChanged ? "signInProviders.secretAgain" : "signInProviders.secretNeeded")] : null);
   return (
     <FormDrawer
       title={t(custom ? "signInProviders.oidcTitle" : "signInProviders.googleTitle")}
@@ -174,11 +206,10 @@ function ProviderDrawer({ access, kind, settings, close, saved }: {
       onClose={close}
       isSubmitting={save.isPending}
       isDirty={dirty}
-      disabledReason={problem}
-      isSubmitDisabled={Boolean(problem)}
+      onMissing={showMissing}
       error={save.isError ? refusalText(t, save.error, kind) : undefined}
       onSubmit={() => {
-        if (!problem && !save.isPending) save.mutate();
+        if (!save.isPending) save.mutate();
       }}
     >
       <Facts placement="stack" items={[{
@@ -188,16 +219,16 @@ function ProviderDrawer({ access, kind, settings, close, saved }: {
       <Text color="secondary">{t(custom ? "signInProviders.oidcSteps" : "signInProviders.googleSteps")}</Text>
       <FormLayout defaultOptionality="required">
         {custom && (
-          <TextInput label={t("signInProviders.name")} labelTooltip={t("signInProviders.nameHelp")} type="text" isRequired
+          <TextInput label={t("signInProviders.name")} status={missingStatus("name")} labelTooltip={t("signInProviders.nameHelp")} type="text" isRequired
             isDisabled={save.isPending} value={label} onChange={setLabel} />
         )}
         {custom && (
-          <TextInput label={t("signInProviders.issuer")} labelTooltip={t("signInProviders.issuerHelp")} type="url" isRequired
+          <TextInput label={t("signInProviders.issuer")} status={missingStatus("issuer")} labelTooltip={t("signInProviders.issuerHelp")} type="url" isRequired
             hasSpellCheck={false} isDisabled={save.isPending} value={issuer} onChange={setIssuer} />
         )}
-        <TextInput label={t("signInProviders.clientId")} type="text" isRequired hasSpellCheck={false}
+        <TextInput label={t("signInProviders.clientId")} status={missingStatus("clientId")} type="text" isRequired hasSpellCheck={false}
           isDisabled={save.isPending} value={clientId} onChange={setClientId} />
-        <TextInput label={t("signInProviders.clientSecret")} type="password" autoComplete="off"
+        <TextInput label={t("signInProviders.clientSecret")} status={missingStatus("secret")} type="password" autoComplete="off"
           labelTooltip={secretNeeded ? undefined : t("signInProviders.secretKept")}
           isRequired={secretNeeded} isOptional={!secretNeeded} isDisabled={save.isPending} value={secret} onChange={setSecret} />
       </FormLayout>

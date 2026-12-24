@@ -6,6 +6,13 @@
     "formerMember": "Voormalig lid",
     "inProgress": "In uitvoering"
   },
+  "field": {
+    "changeToSave": "Wijzig iets om op te slaan.",
+    "fillIn": "Vul “{{name}}” in."
+  },
+  "change": {
+    "notConfirmed": "Niet bevestigd. Probeer het opnieuw."
+  },
   "person": {
     "noOwner": "Geen eigenaar",
     "left": "Heeft de werkruimte verlaten",
@@ -448,7 +455,8 @@
       "on_time": "Op tijd",
       "late": "Te laat",
       "open": "Open",
-      "overdue": "Te laat"
+      "overdue": "Te laat",
+      "nothing_to_check": "Niets te controleren"
     },
     "new_hire": {
       "in_progress": "Bezig",
@@ -470,7 +478,8 @@
       "on_time": "Op tijd verwijderd",
       "late": "Te laat verwijderd",
       "open": "Open",
-      "overdue": "Te laat"
+      "overdue": "Te laat",
+      "nothing_to_check": "Niets te controleren"
     },
     "training": {
       "complete": "Voltooid",
@@ -535,6 +544,6 @@
     "description": "De pdf drukt een markering af op de plaats van elk teken dat niet kan worden weergegeven: {{characters}}",
     "download": "Toch downloaden",
     "refused": "De pdf kan sommige tekens niet weergeven. Vervang ze en probeer het opnieuw: {{characters}}",
-    "nameRefused": "De ondertekende pdf kan deze tekens van uw naam niet weergeven: {{characters}}. Schrijf uw naam in Latijnse letters."
+    "nameRefused": "De ondertekende pdf kan deze tekens van je naam niet weergeven: {{characters}}. Schrijf je naam in Latijnse letters."
   }
 }

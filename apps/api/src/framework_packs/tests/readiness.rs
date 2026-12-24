@@ -334,7 +334,7 @@ async fn only_this_frameworks_closed_periods_are_listed_latest_first_and_each_ot
     a_failure_attached_later_holds_the_days_before_it_was_attached().await;
     a_custom_test_checks_a_control_from_the_day_it_named_it().await;
     a_past_day_doubts_pull_requests_while_a_window_was_not_read().await;
-    a_past_day_doubts_aws_passes_while_an_account_was_not_read().await;
+    a_past_day_doubts_passes_while_another_account_was_not_read().await;
 }
 
 /// The first of the days the Trends checks below read, counted back from today.
@@ -371,7 +371,8 @@ impl Fixture {
              INSERT INTO connector_check_records
                  (workspace_id,check_id,provider,rule_id,rule_version,target_id,target_name,coverage,
                   coverage_reasons,record)
-             SELECT workspace_id,id,CASE WHEN $2 LIKE 'github.%' THEN 'github' ELSE 'aws' END,
+             SELECT workspace_id,id,CASE WHEN $2 LIKE 'github.%' THEN 'github'
+                                          WHEN $2 LIKE 'azure-%' THEN 'azure' ELSE 'aws' END,
                     $2,$2||'@1',id,id,'complete','{}','{}' FROM run",
         )
         .bind(&self.workspace)
@@ -690,6 +691,83 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
             "{run}"
         );
     }
+
+    // A linked pass stops counting from the day a later run on its target failed, and a run that
+    // gives no answer does not bring it back. A closed audit period keeps what was linked.
+    let f = fixture().await;
+    let control = f.evidenced_control("synthetic-rule-without-runs").await;
+    let today = f.today().await;
+    let closed = f
+        .engagement("closed", today - Days::new(90), today, true)
+        .await;
+    f.connector_run("pinned", RULE, "passed", RUN_DAYS_AGO)
+        .await;
+    let (_, review) = call(&f.app, "/api/checks/pinned/review", Some(&f.operator), None).await;
+    let path = format!("/api/controls/{control}/evidence-links");
+    let link = json!({
+        "workspaceId":f.workspace,"memberId":"operator","expectedRevision":1,"checkId":"pinned",
+        "evidenceRevisionDigest":review["evidenceRevisionDigest"]
+    });
+    let (status, linked) = call(&f.app, &path, Some(&f.operator), Some(link)).await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+    f.backdate("control_evidence_links", "linked_at", RUN_DAYS_AGO, "TRUE")
+        .await;
+    assert_eq!(f.met_by_day().await, [Some(1); 4]);
+    for (run, days_ago, state, failed, met) in [
+        (
+            "failed",
+            2,
+            "check_failed",
+            1,
+            [Some(1), Some(0), Some(0), Some(0)],
+        ),
+        (
+            "insufficient_evidence",
+            1,
+            "check_failed",
+            1,
+            [Some(1), Some(0), Some(0), Some(0)],
+        ),
+        (
+            "passed",
+            0,
+            "current",
+            0,
+            [Some(1), Some(0), Some(0), Some(1)],
+        ),
+    ] {
+        f.connector_run(run, RULE, run, days_ago).await;
+        for sql in [
+            "DELETE FROM live_connector_heads WHERE workspace_id=$1 AND target_id='pinned' AND check_id<>$2",
+            "WITH heads AS (UPDATE live_connector_heads SET target_id='pinned'
+                            WHERE workspace_id=$1 AND check_id=$2)
+             UPDATE connector_check_records SET target_id='pinned' WHERE workspace_id=$1 AND check_id=$2",
+        ] {
+            sqlx::query(sql)
+                .bind(&f.workspace)
+                .bind(run)
+                .execute(&f.pool)
+                .await
+                .unwrap();
+        }
+        assert_eq!(f.met_by_day().await, met, "{run}");
+        let (_, read) = call(
+            &f.app,
+            &format!("/api/controls/{control}/tests"),
+            Some(&f.operator),
+            None,
+        )
+        .await;
+        let health = &read["health"];
+        assert_eq!(health["state"], state, "{run}: {health}");
+        assert_eq!(health["failedChecks"], failed, "{run}: {health}");
+        let (_, links) = call(&f.app, &path, Some(&f.operator), None).await;
+        let newer = &links["links"][0]["newerResult"];
+        assert_eq!(newer["replacesPass"], failed == 1, "{run}: {newer}");
+        let (status, then) = f.read_period(&closed).await;
+        assert_eq!(status, StatusCode::OK, "{then}");
+        assert_eq!(then["readiness"]["checks"]["met"], 1, "{run}: {then}");
+    }
 }
 
 /// A custom test somebody maps to a control today did not check it on the days before.
@@ -785,8 +863,8 @@ async fn a_past_day_doubts_pull_requests_while_a_window_was_not_read() {
     assert_eq!(f.met_by_day().await, [Some(1), Some(0), Some(0), Some(0)]);
 }
 
-/// A pass on one AWS account proves nothing while another is connected and was not read.
-async fn a_past_day_doubts_aws_passes_while_an_account_was_not_read() {
+/// A pass on one AWS account or Azure subscription proves nothing while another was not read.
+async fn a_past_day_doubts_passes_while_another_account_was_not_read() {
     let f = fixture().await;
     f.evidenced_control(RULE).await;
     f.connector_run("run", RULE, "passed", RUN_DAYS_AGO).await;
@@ -803,6 +881,42 @@ async fn a_past_day_doubts_aws_passes_while_an_account_was_not_read() {
                     removed_at=statement_timestamp()-interval '1 day'
              WHERE workspace_id=$1",
             [Some(1), Some(0), Some(1), Some(1)],
+        ),
+    ] {
+        sqlx::query(sql)
+            .bind(&f.workspace)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+        assert_eq!(f.met_by_day().await, expected);
+    }
+
+    // Nor does one on an Azure subscription.
+    let f = fixture().await;
+    let rule = crate::azure::rules::NSG_NO_SSH.id;
+    f.evidenced_control(rule).await;
+    f.connector_run("run", rule, "passed", RUN_DAYS_AGO).await;
+    for (sql, expected) in [
+        (
+            "INSERT INTO connector_read_targets (workspace_id,provider,target_id,since)
+             VALUES ($1,'azure','run',statement_timestamp()-interval '30 days'),
+                    ($1,'azure','unread',statement_timestamp()-interval '2 days')",
+            [Some(1), Some(0), Some(0), Some(0)],
+        ),
+        (
+            "SELECT note_connector_targets($1,'azure','{run}',
+                                           statement_timestamp()-interval '1 day')",
+            [Some(1), Some(0), Some(1), Some(1)],
+        ),
+        // A later run without it, and adding it again, leave the past days as they were.
+        (
+            "SELECT note_connector_targets($1,'azure','{run}',
+                                           statement_timestamp()-interval '1 minute')",
+            [Some(1), Some(0), Some(1), Some(1)],
+        ),
+        (
+            "SELECT note_connector_targets($1,'azure','{run,unread}',statement_timestamp())",
+            [Some(1), Some(0), Some(1), Some(0)],
         ),
     ] {
         sqlx::query(sql)

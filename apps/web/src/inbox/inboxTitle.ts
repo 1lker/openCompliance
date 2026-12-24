@@ -1,23 +1,28 @@
-import { i18n } from "../i18n";
-import english from "../i18n/en/shell-home.json";
+import { englishMessage, i18n } from "../i18n";
 import { formatCount, formatDate } from "../ui/format";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { vendorSignalSummary } from "../vendors/signalSummary";
 import type { InboxItem } from "./transport";
+import { testTitle } from "../i18n/testTitles";
 
 const t = i18n.getFixedT(null, "shell-home");
+/** The words an event is told in, here and in the emails the server writes. */
+const notice = i18n.getFixedT(null, "notices");
 
 // The inbox API stores a rendered digest line, not the record title separately.
 // Only unwrap the known template for that event. Preserve custom and older lines.
-function headlineSubject(key: keyof typeof english.headline, line: string) {
-  const [before, after] = english.headline[key].split("{{title}}");
+function headlineSubject(key: string, line: string) {
+  const [before, after] = (englishMessage("notices", `headline.${key}`) ?? "").split("{{title}}");
   if (before === undefined || after === undefined || !line.startsWith(before) || !line.endsWith(after)) return;
   return line.slice(before.length, line.length - after.length) || undefined;
 }
 
-function headline(key: keyof typeof english.headline, line: string) {
+/** The lines whose title is a check's: the server writes it in English. */
+const isCheckHeadline = (key: string) => key === "check_failed" || key === "check_undecided";
+
+function headline(key: string, line: string) {
   const title = headlineSubject(key, line);
-  if (title) return t(`headline.${key}`, { title });
+  if (title) return notice(`headline.${key}`, { title: isCheckHeadline(key) ? testTitle(title) : title });
 }
 
 const PROVIDER_FAILED = /^(\d+) checks failed(?: in (.+))?$/;
@@ -45,7 +50,8 @@ export function inboxConnector({ event, title }: InboxItem): string | undefined 
 
 /** A check's own name, for a list whose heading already says what its checks came to. */
 export function runCheckName(item: InboxItem): string {
-  return headlineSubject("check_failed", item.title) ?? headlineSubject("check_undecided", item.title) ?? inboxTitle(item);
+  const name = headlineSubject("check_failed", item.title) ?? headlineSubject("check_undecided", item.title);
+  return name ? testTitle(name) : inboxTitle(item);
 }
 
 export function inboxTitle({ event, title, linkPath, accessEnded }: InboxItem): string {
@@ -58,55 +64,63 @@ export function inboxTitle({ event, title, linkPath, accessEnded }: InboxItem): 
     const revoked = headline("revoked", title);
     if (revoked) return revoked;
   }
+  if (event === "engagement_access") {
+    const opens = /^You were invited to an audit that opens on (\d{4}-\d{2}-\d{2})$/.exec(title);
+    if (opens) return notice("headline.engagement_invited", { date: formatDate(opens[1]!) });
+  }
   if (event === "check_failed") {
     const match = PROVIDER_FAILED.exec(title);
     if (match) {
       const count = Number(match[1]);
-      return t(match[2] ? "inbox.providerFailed" : "inbox.failed", { count, value: formatCount(count), provider: match[2] });
+      return notice(match[2] ? "batch.providerFailed" : "batch.failed", { count, value: formatCount(count), provider: match[2] });
     }
     const undecided = PROVIDER_UNDECIDED.exec(title);
     if (undecided) {
       const count = Number(undecided[1]);
-      return t(undecided[2] ? "inbox.providerUndecided" : "inbox.undecided", { count, value: formatCount(count), provider: undecided[2] });
+      return notice(undecided[2] ? "batch.providerUndecided" : "batch.undecided", { count, value: formatCount(count), provider: undecided[2] });
     }
     const single = headline("check_undecided", title);
     if (single) return single;
   }
   if (event === "assignment") {
     const match = /^You were assigned (\d+) items$/.exec(title);
-    if (match) return t("inbox.assigned", { value: formatCount(Number(match[1])) });
+    if (match) return notice("batch.assigned", { value: formatCount(Number(match[1])) });
   }
   if (event === "approval_requested" && linkPath.startsWith("/trust-center?section=access")) {
     const count = Number(/^(\d+) new access requests in the Trust Center$/.exec(title)?.[1] ?? 1);
-    return t("inbox.trustAccess", { count, value: formatCount(count) });
+    return notice("batch.trustAccess", { count, value: formatCount(count) });
   }
   if (event === "approval_requested" || event === "policy_approval_requested") {
     const match = /^Your approval is asked for (\d+) items$/.exec(title);
-    if (match) return t("inbox.approvals", { value: formatCount(Number(match[1])) });
+    if (match) return notice("batch.approvals", { value: formatCount(Number(match[1])) });
   }
   if (event === "mention") {
     const match = /^(.+) mentioned you in a comment on the (control|policy|risk|vendor|test|record|evidence request for) (.+)\.$/.exec(title);
-    if (match) return t(`mention.${match[2]!.replaceAll(" ", "_")}`, { author: match[1], title: match[3] });
+    if (match) return notice(`mention.${match[2]!.replaceAll(" ", "_")}`, { author: match[1], title: match[3] });
+  }
+  if (event === "comment_reply") {
+    const match = /^(.+) replied in your comment thread on the (control|policy|risk|vendor|test|record|evidence request for) (.+)\.$/.exec(title);
+    if (match) return notice(`reply.${match[2]!.replaceAll(" ", "_")}`, { author: match[1], title: match[3] });
   }
   if (event === "vendor_signal_changed") {
     const vendors = /^Public signals changed for (\d+) vendors$/.exec(title);
-    if (vendors) return t("inbox.vendorSignals", { value: formatCount(Number(vendors[1])) });
+    if (vendors) return notice("batch.vendorSignals", { value: formatCount(Number(vendors[1])) });
     const change = title.lastIndexOf(": ");
     return change < 0 ? title : `${title.slice(0, change)}: ${vendorSignalSummary(title.slice(change + 2))}`;
   }
   if (event === "trust_center_proof_expiring" || event === "trust_center_proof_expired") {
     const match = /^Trust Center proof (?:was )?valid until (\d+ \w+ \d{4}): (.+)\. (?:After that day|Your Trust Center now) /.exec(title);
-    if (match) return t(`headline.${event}`, { title: match[2], date: formatDate(new Date(`${match[1]} UTC`).toISOString()) });
+    if (match) return notice(`headline.${event}`, { title: match[2], date: formatDate(new Date(`${match[1]} UTC`).toISOString()) });
   }
   if (event === "work_digest") {
-    const match = /^(\d+) items due soon or overdue(?: and (\d+) updates?)? in your workspace\.$/.exec(title);
+    const match = /^(\d+) items? due soon or overdue(?: and (\d+) updates?)? in your workspace\.$/.exec(title);
     if (match) {
-      const value = formatCount(Number(match[1]));
+      const items = Number(match[1]);
+      const value = formatCount(items);
+      if (!match[2]) return t("inbox.digest", { count: items, value });
       const count = Number(match[2]);
-      return match[2] ? t("inbox.updates", { count, value, updates: formatCount(count) }) : t("inbox.digest", { value });
+      return t(items === 1 ? "inbox.oneItemAndUpdates" : "inbox.updates", { count, value, updates: formatCount(count) });
     }
   }
-  return Object.hasOwn(english.headline, event)
-    ? headline(event as keyof typeof english.headline, title) ?? title
-    : title;
+  return headline(event, title) ?? title;
 }

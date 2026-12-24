@@ -6,8 +6,9 @@ use crate::{
     AppError, ErrorCode,
     errors::{invalid, invalid_code},
     limits::{TEXT_MAX, TITLE_MAX},
+    register_csv,
 };
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Utc};
 use open_compliance_core::canonical_json::hex_lower;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -137,7 +138,7 @@ pub fn parse_flexible_timestamp(raw: &str) -> Option<DateTime<Utc>> {
     if let Ok(dt) = DateTime::parse_from_rfc3339(trimmed) {
         return valid_timestamp(dt.with_timezone(&Utc)).ok();
     }
-    if let Ok(day) = NaiveDate::parse_from_str(trimmed, "%Y-%m-%d") {
+    if let Some(day) = register_csv::day(trimmed) {
         let day = valid_day(day).ok()?;
         let dt = day.and_hms_opt(0, 0, 0)?.and_utc();
         return valid_timestamp(dt).ok();
@@ -362,9 +363,11 @@ impl<'a> ChangeCsv<'a> {
         if csv_text.contains('\0') {
             return Err(invalid());
         }
+        let delimiter = u8::try_from(register_csv::delimiter(csv_text)).unwrap_or(b',');
         let mut reader = csv::ReaderBuilder::new()
             .has_headers(true)
             .flexible(true)
+            .delimiter(delimiter)
             .from_reader(csv_text.as_bytes());
         let headers = reader
             .headers()

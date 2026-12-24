@@ -13,7 +13,7 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
 
 - Records with columns: `RegisterTable kind="records"`; logs and run histories: `kind="log"`. One line per record:
   `Rows` + `ListRow` / `RowSummary`. Static entries: `DividerRows`. Never Astryx `Table` (lint) or `List` in a screen.
-- For test runs, use `RegisterTable kind="log" frameRows` inside the Runs region. Keep the timestamp, target and result in each frame. Pass the pagination failure to `Region banner` so it spans the same width as the rows. See [DESIGN §4.1](pages.md#result-cards-and-actions).
+- For test runs, use `ProofList` with a `ProofRow` for each run inside the Runs region. Pass the pagination failure to `Region banner` so it spans the same width as the rows. See [DESIGN §4.1](pages.md#result-cards-and-actions).
 - The wrapper owns density, dividers, hover, control size and stacking; a screen passes no `density` or `size`.
 
 ### Rows
@@ -29,7 +29,7 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
 - No line between rows (product owner, 17 Dec 2026), in a list, a log, a checkbox list and a table with column
   headers alike: rows are told apart by space and the hover fill; a table has no rule under its column names either (Linear, 18 Dec 2026).
   Pass no `hasDividers`, and never put an interactive Astryx `ListItem` or a raw `Table` in a screen. Never add a
-  hairline between rows. Only the shared `frameRows` option frames individual runs. Hover uses `--color-overlay-hover` and selected rows use `--oc-selected-bg`.
+  hairline between rows. Hover uses `--color-overlay-hover` and selected rows use `--oc-selected-bg`.
 - A row's text starts on the content line, level with the page title, tabs and section titles, and its rounded fill
   (hover, focus, selected) reaches `--spacing-3` past it on both sides (product owner, 22 Dec 2026). Never
   give a row a negative margin, a square fill or a fill wider than its column (`--oc-row-reach`, `--oc-row-inset`).

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { i18n } from "../i18n";
+import { englishMessage } from "../i18n";
 import { formatInlineCount, translate } from "../i18n/privacy";
 import {
   scoreLevel,
@@ -30,7 +30,7 @@ export function countText(done: number, total: number): string {
 
 /** A different server version can ship new or revised descriptions. Only translate the wording we know. */
 function catalogueText(key: string, original: string): string {
-  return i18n.getResource("en", "privacy", key) === original ? translate(key) : original;
+  return englishMessage("privacy", key) === original ? translate(key) : original;
 }
 
 export function safeguardText(safeguard: Safeguard, field: "standard" | "summary" | "name"): string {

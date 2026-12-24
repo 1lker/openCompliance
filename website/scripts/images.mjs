@@ -12,58 +12,48 @@ const { chromium } = require("playwright");
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const inter = readFileSync(join(root, "assets/fonts/inter-latin.woff2")).toString("base64");
-const serif = readFileSync(join(root, "assets/fonts/source-serif-latin.woff2")).toString("base64");
-const shot = readFileSync(join(root, "assets/images/home-detail-1880.webp")).toString("base64");
+const display = readFileSync(join(root, "assets/fonts/schibsted-grotesk-latin.woff2")).toString("base64");
+const shot = readFileSync(join(root, "assets/images/home-2880.webp")).toString("base64");
 
 const base = raw(`
 @font-face { font-family: Inter; src: url(data:font/woff2;base64,${inter}) format("woff2"); font-weight: 100 900; }
-@font-face { font-family: Serif; src: url(data:font/woff2;base64,${serif}) format("woff2"); font-weight: 200 900; }
+@font-face { font-family: Display; src: url(data:font/woff2;base64,${display}) format("woff2"); font-weight: 400 900; }
 * { box-sizing: border-box; margin: 0; }
 body { font-family: Inter, sans-serif; -webkit-font-smoothing: antialiased; }
 `);
 
 // The logo: an open ring closed by a dot, as in lib/html.mjs. With a tile it is the app icon: the glyph in white on the tile.
-const GLYPH = (ring, dot) => `<path d="M51.41 27.16A20 20 0 1 1 36.84 12.59" fill="none" stroke="${ring}" stroke-width="9.5"/><circle cx="46.14" cy="17.86" r="6" fill="${dot}"/>`;
+// Reviewed: the values below are fixed sizes and colours from this file (`nosemgrep`).
+const GLYPH = (ring, dot) => `<path d="M51.41 27.16A20 20 0 1 1 36.84 12.59" fill="none" stroke="${ring}" stroke-width="9.5"/><circle cx="46.14" cy="17.86" r="6" fill="${dot}"/>`; // nosemgrep
 const mark = (size, tile = "") =>
   raw(tile
-    ? `<svg width="${size}" height="${size}" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="${tile}"/><g transform="translate(9.6 9.6) scale(.7)">${GLYPH("#fff", "#fff")}</g></svg>`
-    : `<svg width="${size}" height="${size}" viewBox="0 0 64 64">${GLYPH("#1c1b18", "#1d6b45")}</svg>`);
+    ? `<svg width="${size}" height="${size}" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="${tile}"/><g transform="translate(9.6 9.6) scale(.7)">${GLYPH("#fff", "#fff")}</g></svg>` // nosemgrep
+    : `<svg width="${size}" height="${size}" viewBox="0 0 64 64">${GLYPH("#14161c", "#4f48c4")}</svg>`); // nosemgrep
 
-const PRODUCT_LOOK = `
-  body { color: #18181b; background: #ffffff; }
-  h1 { font-family: Inter, sans-serif; font-weight: 650; font-size: 66px; line-height: 1.06; letter-spacing: -0.035em; }
-  p { color: #52525b; }
-  .foot { color: #52525b; }
-  .tag { background: #e2eee5; color: #165536; }
-  .stage { background: #f4f4f8; }
-  .stage::before { background: radial-gradient(70% 60% at 30% 0%, #e2eee5, transparent 70%); }
-  .shot { border-color: #e4e4e7; box-shadow: 0 32px 64px -24px rgba(24,24,27,.3); }
-`;
+// The app's sidebar takes this much of a 1440 px screenshot; the card starts beside it.
+const SIDEBAR = 262;
+const SHOT_WIDTH = 1240;
 
-function card(width, height, product = false) {
-  // product: the app's own look (Inter) for the GitHub social preview; the website card keeps the site's serif.
-  const look = product ? raw(PRODUCT_LOOK) : raw("");
+// The website's social card and the GitHub social preview differ in size only.
+function card(width, height) {
   return markup`<!doctype html><html><head><style>${base}
-  body { width: ${width}px; height: ${height}px; overflow: hidden; position: relative; color: #1c1b18; background: #fbfaf7; }
-  .text { position: absolute; left: 72px; top: 64px; width: 560px; }
+  body { width: ${width}px; height: ${height}px; overflow: hidden; position: relative; color: #14161c; background: #fff; }
+  .text { position: absolute; left: 64px; top: 60px; width: 600px; }
   .brand { display: flex; align-items: center; gap: 14px; font-size: 28px; font-weight: 600; letter-spacing: -0.01em; }
-  h1 { margin-top: 52px; font-family: Serif, serif; font-weight: 400; font-size: 74px; line-height: 1.02; letter-spacing: -0.025em; }
-  p { margin-top: 26px; font-size: 25px; line-height: 1.45; color: #6e6b63; }
-  .foot { position: absolute; left: 72px; bottom: 52px; font-size: 21px; color: #6e6b63; display: flex; gap: 12px; align-items: center; }
-  .tag { padding: 5px 14px; border-radius: 999px; background: #e2eee5; color: #165536; font-weight: 500; }
-  .stage { position: absolute; left: ${width - 520}px; top: 64px; width: 900px; height: ${height}px; padding: 40px 0 0 40px; border-radius: 28px; background: #f3f1ea; }
-  .stage::before { content: ""; position: absolute; inset: 0; border-radius: 28px; background: radial-gradient(70% 60% at 30% 0%, #e2eee5, transparent 70%); }
-  .shot { position: relative; border-radius: 14px; overflow: hidden; border: 1px solid #e4e0d5; box-shadow: 0 32px 64px -24px rgba(28,27,24,.3); background: #fff; }
-  .shot img { display: block; width: 100%; }
-  ${look}
+  h1 { margin-top: 48px; font-family: Display, sans-serif; font-weight: 600; font-size: 68px; line-height: 1.02; letter-spacing: -0.038em; }
+  p { margin-top: 28px; font-size: 24px; line-height: 1.45; color: #3a3e49; }
+  .foot { position: absolute; left: 64px; bottom: 52px; font-size: 21px; color: #5f6472; }
+  .stage { position: absolute; left: ${width - 480}px; top: 0; width: 480px; height: ${height}px; padding: 60px 0 0 44px; background: #ecebfc; overflow: hidden; }
+  .shot { width: ${SHOT_WIDTH}px; height: ${height}px; overflow: hidden; border-radius: 14px 0 0 0; background: #fff; }
+  .shot img { display: block; width: ${SHOT_WIDTH}px; margin-left: -${Math.round((SIDEBAR * SHOT_WIDTH) / 1440)}px; }
   </style></head><body>
   <div class="stage"><div class="shot"><img src="data:image/webp;base64,${shot}"></div></div>
   <div class="text">
-    <div class="brand">${mark(product ? 44 : 48)}Open Compliance</div>
+    <div class="brand">${mark(46)}Open Compliance</div>
     <h1>Open-source compliance automation</h1>
-    <p>${product ? "SOC 2, ISO 27001, GDPR and 27 more frameworks. Self-hosted and free." : "SOC 2, ISO 27001, GDPR, HIPAA and the EU AI Act. Self-hosted and free."}</p>
+    <p>SOC 2, ISO 27001, GDPR, HIPAA and the EU AI Act. Self-hosted and free.</p>
   </div>
-  <div class="foot"><span class="tag">Apache 2.0</span>github.com/1lker/openCompliance</div>
+  <div class="foot">Apache 2.0 · github.com/1lker/openCompliance</div>
   </body></html>`;
 }
 
@@ -84,7 +74,7 @@ async function render(htmlText, width, height, out, transparent = false) {
 }
 
 await render(card(1200, 630), 1200, 630, "public/og.png");
-await render(card(1280, 640, true), 1280, 640, "social-preview.png");
+await render(card(1280, 640), 1280, 640, "social-preview.png");
 const SITE_TILE = "#1d6b45";
 await render(icon(32, SITE_TILE), 32, 32, "public/favicon-32.png", true);
 await render(icon(180, SITE_TILE, true), 180, 180, "public/apple-touch-icon.png");

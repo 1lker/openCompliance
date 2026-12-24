@@ -24,6 +24,7 @@ import {
   loadAllDocumentVersions,
   requiresDisclosureConfirm,
 } from "./disclosureConfirm";
+import { useMissingInput } from "../../ui/forms/useMissingInput";
 
 type PendingVersionConfirm = {
   documentTitle: string;
@@ -107,9 +108,7 @@ export default function PublishNewerVersionDialog({
         ? t("publish.retry")
         : alternativeVersions.length === 0
           ? t("publish.new")
-          : !chosenVersion
-            ? t("publish.which")
-            : undefined;
+          : undefined;
 
   /** Sent only when it changed, so an end nobody touched stays. */
   const changedEnd = validUntil !== (publishedDoc.validUntil ?? "") ? { validUntil: validUntil || null } : {};
@@ -130,6 +129,7 @@ export default function PublishNewerVersionDialog({
     onSubmit({ version: chosenVersion.version, ...changedEnd });
   }
 
+  const { showMissing, missingStatus } = useMissingInput(chosenVersion ? null : ["version", t("publish.which")]);
   return (
     <>
       <FormDialog
@@ -139,6 +139,7 @@ export default function PublishNewerVersionDialog({
         subtitle={t("publish.current", { title: publishedDoc.publicTitle, version: formatCount(publishedDoc.documentVersion) })}
         submitLabel={t("publish.version")}
         isSubmitting={busy}
+        onMissing={showMissing}
         disabledReason={disabledReason}
         error={serverError.shown || undefined}
         returnFocusFallbackRef={returnFocusFallbackRef}
@@ -179,7 +180,7 @@ export default function PublishNewerVersionDialog({
         ) : (
           <>
             <Selector
-              label={t("document.version")}
+              label={t("document.version")} status={missingStatus("version")}
               placeholder={t("publish.chooseVersion")}
               value={selectedVersion === undefined ? "" : String(selectedVersion)}
               onChange={(value) => {

@@ -90,9 +90,6 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
       : periodRange && (evidenceOn < periodRange.start || evidenceOn > periodRange.end)
         ? t("enterADateWithinThisPeriod")
         : null;
-  // The picker says what is missing in the document and version fields, in the words every drawer that picks a version uses.
-  const existingProblem = picker.waitingForVersions ? null : picker.disabledReason ?? dateProblem;
-  const missing = upload ? picker.uploadMissing ?? dateProblem : existingProblem;
 
   function handBack(choice: DocumentVersionChoice, source: PinSource) {
     if (props.evidenceDate === false) props.onPin(choice, source);
@@ -107,11 +104,10 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
       if (choice) handBack(choice, { uploaded: true });
       return;
     }
-    if (existingProblem || picker.waitingForVersions || !picker.selectedChoice) return;
+    if (dateProblem || !picker.selectedChoice) return;
     handBack(picker.selectedChoice, { uploaded: false });
   }
 
-  const isSubmitDisabled = (!upload && picker.waitingForVersions) || (upload && picker.storageSetUp !== true);
   const showDateField = withDate && (!upload || picker.storageSetUp === true);
 
   return (
@@ -125,14 +121,14 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
       onSubmit={() => void submit()}
       submitLabel={upload ? uploadSubmitLabel : submitLabel}
       isSubmitting={locked}
-      isSubmitDisabled={isSubmitDisabled}
+      isSubmitDisabled={picker.isSubmitDisabled}
       isDirty={picker.isDirty || evidenceOn !== undefined}
-      disabledReason={submitted && missing && !isSubmitDisabled ? missing : undefined}
+      disabledReason={picker.disabledReason}
+      onMissing={picker.showMissing && (() => { setSubmitted(true); picker.showMissing?.(); })}
       error={error || (upload ? picker.uploadError : null) || undefined}
     >
       <FormSection title={t("document")} description={note}>
-      <DocumentVersionPickerFields picker={picker} containerRef={containerRef} isDisabled={busy}
-        documentProblem={submitted && !picker.documentId ? picker.disabledReason : null}>
+      <DocumentVersionPickerFields picker={picker} containerRef={containerRef} isDisabled={busy}>
         {showDateField && (
           <DateField
             label={t("evidenceDate")} utcSuffix={false}

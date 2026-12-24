@@ -15,6 +15,8 @@ import ConnectorPeek from "../connector-coverage/ConnectorPeek";
 import { connectorCoverageKeys } from "../connector-coverage/queries";
 import { summarizeConnectorCoverage, type ConnectorCoverageSummary } from "../connector-coverage/summary";
 import { readConnectorCoverage, type ConnectorCoverage, type CoverageConnector } from "../connector-coverage/transport";
+import { suggestedConnectors } from "../program-profile/options";
+import { programProfileQuery } from "../program-profile/transport";
 import { hrefForViewSearch } from "../routes/paths";
 import type { ApiError } from "../shared/apiError";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
@@ -114,7 +116,7 @@ function rowBucket(row: ConnectorListRow): RowBucket {
   return "ready";
 }
 
-type SectionId = "attention" | "unfinished" | "connected" | "not_connected";
+type SectionId = "attention" | "unfinished" | "connected" | "named" | "not_connected";
 
 /** The list is grouped by connection state, in the order a reader acts on it. */
 const SECTIONS: readonly { id: SectionId; label: string }[] = [
@@ -122,19 +124,22 @@ const SECTIONS: readonly { id: SectionId; label: string }[] = [
   { id: "unfinished", get label() { return connectorText("connectors.finishConnecting"); } },
   // The rows carry the connection's own badge, so the group says what sets them apart: nothing in them needs a look.
   { id: "connected", get label() { return connectorText("connectors.working"); } },
+  // The tools the company profile names and nobody connected yet: what a new workspace connects first.
+  { id: "named", get label() { return connectorText("connectors.toolsYouUse"); } },
   { id: "not_connected", get label() { return connectorText("connectors.notConnected"); } },
 ];
 
 /**
  * The group a row is listed in. A row still reading its state waits with the connected ones until its state is known.
  */
-function sectionOf(row: ConnectorListRow): SectionId {
+function sectionOf(row: ConnectorListRow, named: ReadonlySet<string>): SectionId {
   if (needsAttention(row)) return "attention";
   const health = connectorRowHealth(row);
   // Settings are saved and the source was never reached: a consent or a first read is still owed, so the row is listed
   // on its own, open, above the connections that work.
   if (health === "configured") return "unfinished";
-  return health === "not_configured" ? "not_connected" : "connected";
+  if (health !== "not_configured") return "connected";
+  return named.has(row.provider) ? "named" : "not_connected";
 }
 
 type SectionGroup = { id: SectionId; label: string; rows: ConnectorListRow[]; startsOpen: boolean; foldKey: string };
@@ -143,16 +148,18 @@ type SectionGroup = { id: SectionId; label: string; rows: ConnectorListRow[]; st
 const OPEN_CONNECTED_ROWS = 12;
 
 const SECTION_VARIANTS = {
-  attention: "warning", unfinished: "accent", connected: "success", not_connected: "neutral",
+  attention: "warning", unfinished: "accent", connected: "success", named: "accent-soft", not_connected: "neutral",
 } as const satisfies Record<SectionId, BarSegment["variant"]>;
 
-function sectionGroups(rows: readonly ConnectorListRow[], searching: boolean): SectionGroup[] {
+function sectionGroups(rows: readonly ConnectorListRow[], named: ReadonlySet<string>, searching: boolean, namedPending: boolean): SectionGroup[] {
   const groups = SECTIONS
-    .map(({ id, label }) => ({ id, label, rows: rows.filter((row) => sectionOf(row) === id) }))
+    .map(({ id, label }) => ({ id, label, rows: rows.filter((row) => sectionOf(row, named) === id) }))
     .filter((group) => group.rows.length > 0);
   return groups.map((group) => ({
     ...group,
-    startsOpen: searching || group.id === "attention" || group.id === "unfinished"
+    startsOpen: searching || group.id === "attention" || group.id === "unfinished" || group.id === "named"
+      // Alone on the page, a folded group would read as an empty list.
+      || (groups.length === 1 && !namedPending)
       || (group.id === "connected" && group.rows.length <= OPEN_CONNECTED_ROWS),
     foldKey: searching ? `search:${group.id}` : group.id,
   }));
@@ -235,7 +242,14 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
     return searchText(`${display.label} ${display.resources} ${categoryLabel} ${row.provider.replaceAll("_", " ")} ${kind}`, language).includes(needle);
   }), [sortedRows, categoryFilter, needle, language]);
 
-  const allGroups = useMemo(() => sectionGroups(matchingRows, needle.length > 0 || categoryFilter !== "all"), [matchingRows, needle, categoryFilter]);
+  const profile = useQuery({
+    ...programProfileQuery(access),
+    enabled: access.workspaceId !== "demo" && !lacksViewCapability(access, "program-profile"),
+    meta: { shellBackground: true },
+  });
+  const answers = profile.data?.answers;
+  const named = useMemo(() => new Set<string>(answers ? suggestedConnectors(answers) : []), [answers]);
+  const allGroups = useMemo(() => sectionGroups(matchingRows, named, needle.length > 0 || categoryFilter !== "all", profile.isLoading), [matchingRows, named, profile.isLoading, needle, categoryFilter]);
   const groups = useMemo(
     () => (statusFilter === "all" ? allGroups : allGroups.filter((group) => group.id === statusFilter)
       .map((group) => ({ ...group, startsOpen: true, foldKey: `only:${group.id}` }))),

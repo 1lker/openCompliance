@@ -78,7 +78,7 @@ pub(super) async fn seed(
     let requests = format!("/api/audit-engagements/{engagement}/requests");
     let ask = |extra: Value| send(app, reviewer, &requests, with(reviewer, extra));
     let id = |detail: &Value| string(&detail["request"], "id").map(str::to_owned);
-    // The operator answers as the workspace's only operator, then sends it.
+    // The operator prepares the answer, then sends it as the only one who can.
     let answer = |request: String, note: &'static str, reference: &'static str| {
         let path = format!("{requests}/{request}");
         async move {
@@ -96,6 +96,10 @@ pub(super) async fn seed(
             let Some(prepared) = answers.iter().find(|answer| answer["sentAt"].is_null()) else {
                 return Ok::<Option<String>, Box<dyn Error>>(None);
             };
+            // Somebody else who can send it does; the answer waits for them.
+            if detail["anotherSender"] == true {
+                return Ok(None);
+            }
             let answer = string(prepared, "id")?.to_owned();
             send(
                 app,

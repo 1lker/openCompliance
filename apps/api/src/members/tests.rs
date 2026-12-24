@@ -1770,6 +1770,7 @@ impl open_compliance_core::outbound_mail::OutboundMail for Outbox {
     fn send<'a>(
         &'a self,
         to: &'a str,
+        _language: &'a str,
         _subject: String,
         body: String,
         _logo: Option<open_compliance_core::workspace_logo::PrintLogo>,
@@ -1901,6 +1902,23 @@ impl Device {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_member_signs_in_with_a_password_and_a_second_step() {
+    // A database of its own: a server that starts looks at every sign-in secret in it.
+    let base_url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    open_compliance_core::scratch_database::ScratchDatabase::run(
+        &base_url,
+        "oc_password",
+        |pool| async move {
+            open_compliance_migrations::MIGRATOR
+                .run(&pool)
+                .await
+                .unwrap();
+            signs_in_with_a_password_and_a_second_step(pool).await;
+        },
+    )
+    .await;
+}
+
+async fn signs_in_with_a_password_and_a_second_step(pool: PgPool) {
     use open_compliance_core::signin_throttle::{Settings as ThrottleSettings, SignInThrottle};
     use open_compliance_identity::password_sign_in::current_totp_code;
 
@@ -1923,7 +1941,6 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
     // The server as it runs: with an encryption secret, and with the sign-in limits, here
     // LIMIT wrong tries for one password or one member's second step.
     const LIMIT: u32 = 8;
-    let pool = database().await;
     let app = app(&pool)
         .layer(axum::Extension(std::sync::Arc::new(
             open_compliance_core::server_secret::EncryptionSecret::from_bytes(&[7u8; 32]),
@@ -2400,11 +2417,6 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
     use crate::oidc_store::tests::{
         IdpPersonClaims, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, OidcIdpFixture,
     };
-    // What an earlier run left when it stopped half-way; no other test connects a provider.
-    sqlx::query("DELETE FROM workspace_sign_in_providers")
-        .execute(&pool)
-        .await
-        .unwrap();
     let idp =
         OidcIdpFixture::start_for("http://localhost:3000/api/sign-in/provider/callback").await;
     let (idp, router) = (&idp, &app);
@@ -2460,6 +2472,7 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
         saved["redirectUrl"],
         "http://localhost:3000/api/sign-in/provider/callback"
     );
+    assert_eq!(saved["sealsSecrets"], true);
     // The secret is never read back, and it is kept sealed.
     assert!(!saved.to_string().contains(OIDC_CLIENT_SECRET));
     let (kept, sealed): (Vec<u8>, bool) = sqlx::query_as(
@@ -2601,6 +2614,112 @@ async fn a_member_signs_in_with_a_password_and_a_second_step() {
         through_provider("another-account", email.clone(), true).await,
         ("/?signIn=provider_no_member".to_owned(), None)
     );
+    // A server that got its encryption secret after both were set up seals them when it starts,
+    // also beside another server that starts at the same moment, and both keep signing in. An
+    // encryption secret that opens nothing kept here seals nothing.
+    {
+        use crate::deployment_check::sealing::seal_sign_in_secrets;
+        use open_compliance_core::server_secret::{EncryptionSecret, Purpose};
+        let own = EncryptionSecret::from_bytes(&[7u8; 32]);
+        let other = EncryptionSecret::from_bytes(&[9u8; 32]);
+        let kept = || async {
+            sqlx::query_as::<_, (Vec<u8>, bool, Vec<u8>, bool)>(
+                "SELECT totp_secret, totp_sealed, client_secret, secret_sealed
+                 FROM member_passwords JOIN workspace_sign_in_providers USING (workspace_id)
+                 WHERE workspace_id = $1 AND member_id = 'pat'",
+            )
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        };
+        let sealed = kept().await;
+        let app_context = format!("{workspace}\0pat");
+        let app_secret = own
+            .open_for(
+                Purpose::MemberTotpSecret,
+                app_context.as_bytes(),
+                &sealed.0,
+                |plain| Some(plain.to_vec()),
+            )
+            .unwrap();
+        // A revision of its own, so the next sign-in reads the client secret again.
+        sqlx::query(
+            "UPDATE workspace_sign_in_providers
+             SET client_secret = $2, secret_sealed = false, revision = revision || '-unsealed'
+             WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .bind(OIDC_CLIENT_SECRET.as_bytes())
+        .execute(&pool)
+        .await
+        .unwrap();
+        let half = kept().await;
+        for not_ours in [None, Some(&other)] {
+            seal_sign_in_secrets(&pool, not_ours).await.unwrap();
+            assert_eq!(kept().await, half);
+        }
+        sqlx::query(
+            "UPDATE member_passwords SET totp_secret = $2, totp_sealed = false, totp_last_step = 0
+             WHERE workspace_id = $1 AND member_id = 'pat'",
+        )
+        .bind(&workspace)
+        .bind(&app_secret)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let unsealed = kept().await;
+        let (one, two) = tokio::join!(
+            seal_sign_in_secrets(&pool, Some(&own)),
+            seal_sign_in_secrets(&pool, Some(&own))
+        );
+        one.unwrap();
+        two.unwrap();
+        let sealed = kept().await;
+        assert!(sealed.1 && sealed.0 != unsealed.0);
+        assert!(sealed.3 && sealed.2 != unsealed.2);
+        seal_sign_in_secrets(&pool, Some(&own)).await.unwrap();
+        assert_eq!(kept().await, sealed);
+
+        let start = || async {
+            let (status, cookies, _) = first_step(changed).await;
+            assert_eq!(status, StatusCode::OK);
+            cookies[0].split(';').next().unwrap().to_owned()
+        };
+        let code = || json!({"code": current_totp_code(&secret, now())});
+        let (status, _, body) = second_step(Some(start().await), code()).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+        let (landed, again) = through_provider("account-of-pat", email.clone(), true).await;
+        assert_eq!((landed.as_str(), again.is_some()), ("/", true));
+
+        // Under another encryption secret the app's code answers with a reason of its own, and
+        // a recovery code still signs the member in.
+        sqlx::query("UPDATE member_passwords SET totp_secret = $2 WHERE workspace_id = $1")
+            .bind(&workspace)
+            .bind(
+                other
+                    .seal_for(
+                        Purpose::MemberTotpSecret,
+                        app_context.as_bytes(),
+                        &app_secret,
+                    )
+                    .unwrap(),
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+        let step = start().await;
+        let (status, _, body) = second_step(Some(step.clone()), code()).await;
+        assert_eq!(
+            (status, body),
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                json!({"error": "authenticator_unreadable"})
+            )
+        );
+        let (status, _, _) = second_step(Some(step), json!({"recoveryCode": recovery[2]})).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
     // Removing the connection takes the button away and ends the sessions it opened.
     let (status, removed) = call(
         &app,

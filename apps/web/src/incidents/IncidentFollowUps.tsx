@@ -1,3 +1,4 @@
+import { personOption } from "../ui/people/personOption";
 import { PersonCell } from "../ui/layout/RowFacts";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -12,7 +13,6 @@ import { Trans, useTranslation } from "react-i18next";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { formatCount, overflowLabels } from "../i18n/incidents-actions-registers";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
-import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
@@ -104,7 +104,7 @@ export default function IncidentFollowUps({
     if (member.displayName.trim()) knownOwners.current.set(member.memberId, member.displayName);
   }
   for (const item of followUps) knownOwners.current.set(item.ownerMemberId, personName(item.owner));
-  const ownerOptions = [...knownOwners.current].map(([value, label]) => ({ value, label }));
+  const ownerOptions = [...knownOwners.current].map(([value, label]) => personOption(value, label));
   if (route.followUpOwner && !knownOwners.current.has(route.followUpOwner)) {
     ownerOptions.push({ value: route.followUpOwner, label: t("selectedOwner") });
   }
@@ -291,14 +291,14 @@ export default function IncidentFollowUps({
   if (!page && list.isLoading) return <WorkspacePending view="incidents" />;
 
   if (list.unavailable) {
-    return withRegisterLocale(
+    return (
       <Page type="register" title={t("incidents")}>
         <PageUnavailable />
-      </Page>,
+      </Page>
     );
   }
 
-  return withRegisterLocale(
+  return (
     <Page
       type="register"
       title={t("incidents")}
@@ -395,6 +395,6 @@ export default function IncidentFollowUps({
           </EmptyState>
         )}
       </ContentStack>
-    </Page>,
+    </Page>
   );
 }

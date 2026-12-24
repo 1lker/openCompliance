@@ -1692,6 +1692,88 @@ async fn workspaces_read_cloudflare_with_their_own_token(pool: &sqlx::PgPool) {
     assert_eq!(left, 0);
 }
 
+/// A GitLab token saved in the app goes only to the address it was connected to. After a disconnect,
+/// another address needs a token saved again, even if the server wrote the kept one to its file
+/// again. Leaves no saved setting.
+async fn a_gitlab_token_saved_in_the_app_stays_with_its_address(pool: &sqlx::PgPool) {
+    use open_compliance_connectors::{
+        connector_contract::Provider,
+        saved_settings::{self, Change, Scope},
+    };
+    use open_compliance_core::{access, server_secret::EncryptionSecret};
+    use open_compliance_gitlab::gitlab::{
+        Config,
+        test_support::{FakeGitLab, FakePage},
+    };
+
+    const KEY: &str = "OPEN_COMPLIANCE_GITLAB_TOKEN_FILE";
+
+    let (kept, entered) = (
+        format!("glpat-{}", access::random_token().unwrap()),
+        format!("glpat-{}", access::random_token().unwrap()),
+    );
+    let (first, second) = (
+        FakeGitLab::start(&kept).await,
+        FakeGitLab::start(&entered).await,
+    );
+    for fake in [&first, &second] {
+        fake.set("/api/v4/projects", FakePage::ok(json!([])));
+    }
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let config = Config::fixture("north", file.path().to_path_buf());
+    let app = shared_server(pool, |app| app.layer(axum::Extension(config.clone())));
+    let admin = Admin::sign_in(pool, &app, "gitlab", "north", "nora").await;
+    let save = |token: String| async move {
+        let connection = saved_settings::connection(Provider::Gitlab).unwrap();
+        let changes = saved_settings::validate(
+            Scope::Installation,
+            connection,
+            &[(KEY.into(), Change::Set(token))],
+            Some(&EncryptionSecret::from_bytes(&[7; 32])),
+        )
+        .unwrap();
+        let mut conn = pool.acquire().await.unwrap();
+        saved_settings::save(
+            &mut conn,
+            Scope::Installation,
+            connection,
+            "north",
+            "nora",
+            changes,
+        )
+        .await
+        .unwrap();
+    };
+    let connect = |fake: &FakeGitLab| {
+        let body = json!({"baseUrl": fake.origin, "scheduleEnabled": false});
+        admin.on_connector("POST", "connect", body)
+    };
+
+    save(kept.clone()).await;
+    fs::write(file.path(), &kept).unwrap();
+    let (status, body) = connect(&first).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = admin.on_connector("POST", "disconnect", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    fs::write(file.path(), &kept).unwrap();
+    let (status, body) = connect(&second).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"], "connector_secret_required");
+    assert!(second.seen_tokens().is_empty());
+
+    save(entered.clone()).await;
+    fs::write(file.path(), &entered).unwrap();
+    let (status, body) = connect(&second).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!second.seen_tokens().contains(&kept));
+
+    sqlx::query("DELETE FROM connector_settings WHERE provider = 'gitlab'")
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
 // Reuse the migrated, isolated installation after both command-line servers have stopped.
 async fn shared_installation_controls(pool: &sqlx::PgPool) {
     use axum::{
@@ -1915,6 +1997,7 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
     workspaces_connect_render_with_their_own_keys(pool).await;
     workspaces_connect_mongodb_atlas_with_their_own_service_account(pool).await;
     workspaces_read_cloudflare_with_their_own_token(pool).await;
+    a_gitlab_token_saved_in_the_app_stays_with_its_address(pool).await;
 
     // Both workspaces' own settings stay saved below. Neither mode may serve or change them.
     let before = snapshot().await;

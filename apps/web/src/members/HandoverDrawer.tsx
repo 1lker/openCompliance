@@ -143,11 +143,7 @@ export default function HandoverDrawer({
       : codePointLength(trimmedReason) > TEXT_MAX
         ? t("members.handover.reasonTooLong", { limit: formatNumber(TEXT_MAX) })
         : "";
-  const disabledReason = departed
-    ? t("members.handover.replaceOwner")
-    : leftCount > 0 && !leaveRest
-      ? t("members.handover.chooseOrLeave")
-      : undefined;
+  const mustChoose = leftCount > 0 && !leaveRest;
   const name = memberLabel(member);
   const submitLabel = purpose === "deactivate"
     ? handingOver ? t("members.handover.deactivate") : t("members.deactivateMember")
@@ -157,7 +153,7 @@ export default function HandoverDrawer({
 
   function submit() {
     setSubmitted(true);
-    if (busy || disabledReason || reasonError) return;
+    if (busy || departed || mustChoose || reasonError) return;
     onSubmit({
       reason: trimmedReason,
       assignments: [
@@ -224,7 +220,6 @@ export default function HandoverDrawer({
       isSubmitting={busy}
       isDirty={isDirty}
       error={error || undefined}
-      disabledReason={disabledReason}
     >
       {waiting && !error && (
         <Notice
@@ -273,7 +268,7 @@ export default function HandoverDrawer({
         <FormSection title={t("confirmation")}>
       {leftCount > 0 && (
         <CheckboxInput
-          label={t("members.handover.leave", { count: leftCount, value: formatInlineCount(leftCount) })}
+          label={t("members.handover.leave", { count: leftCount, value: formatInlineCount(leftCount) })} status={submitted && mustChoose ? { type: "error", message: t("members.handover.chooseOrLeave") } : undefined}
           value={leaveRest}
           isDisabled={busy}
           onChange={setLeaveRest}

@@ -1,4 +1,3 @@
-import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
@@ -68,6 +67,7 @@ import {
   scopedOnGitHub,
 } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 type Task = "scope" | "classification" | "description" | "review" | "retire";
 
@@ -184,7 +184,7 @@ function History({ asset, history }: { asset: Asset; history: readonly AssetEven
       {history.map((event) => (
         <TimelineEntry
           key={event.id}
-          title={eventLabel(event.event)}
+          title={eventLabel(event.event, asset.provider)}
           meta={[
             event.member ? personInSentence(event.member) : source,
             <DateText key="at" value={event.at} withTime />,
@@ -324,7 +324,7 @@ function TaskDialog({ task, asset: current, access, onClose, onSaved, onStale, o
   }
 
   function submit() {
-    if (problem || !dirty) return;
+    if (!dirty) return;
     setSavedChanges([]);
     const change = task === "scope" ? { scopeEntryId }
       : task === "classification" ? { classification: tags }
@@ -341,7 +341,9 @@ function TaskDialog({ task, asset: current, access, onClose, onSaved, onStale, o
     });
   }
 
-  return withRegisterLocale(
+  const { showMissing, missingStatus } = useMissingInput(problem ? [task, problem] : null);
+
+  return (
     <FormDialog
       cancelLabel={t("cancel")}
       title={titles[task]}
@@ -351,8 +353,7 @@ function TaskDialog({ task, asset: current, access, onClose, onSaved, onStale, o
       submitLabel={t("save")}
       isSubmitting={write.busy}
       isDirty={dirty}
-      isSubmitDisabled={Boolean(problem) || !dirty}
-      disabledReason={problem ?? (dirty ? undefined : t("makeAChangeToSave"))}
+      onMissing={showMissing} disabledReason={dirty ? undefined : t("makeAChangeToSave")}
       error={write.error || undefined}
     >
       {savedChanges.length > 0 && <SavedChangesNotice changes={savedChanges} />}
@@ -362,10 +363,10 @@ function TaskDialog({ task, asset: current, access, onClose, onSaved, onStale, o
       )}
       {task === "classification" && <ClassificationField value={tags} onChange={(next) => edit({ tags: next })} isDisabled={write.busy} />}
       {task === "description" && (
-        <TextArea label={t("description")} isOptional rows={4} value={description} onChange={(next) => edit({ description: next })} isDisabled={write.busy} />
+        <TextArea label={t("description")} status={missingStatus("description")} isOptional rows={4} value={description} onChange={(next) => edit({ description: next })} isDisabled={write.busy} />
       )}
       {task === "review" && (
-        <DateField label={t("nextReview")} value={toDateValue(reviewDueOn ?? "")}
+        <DateField label={t("nextReview")} status={missingStatus("review")} value={toDateValue(reviewDueOn ?? "")}
           onChange={(value) => edit({ reviewDueOn: value ?? null })} isDisabled={write.busy} isRequired />
       )}
     </FormDialog>
@@ -437,7 +438,7 @@ function AssetRecordPage({ access, assetId, search, onNavigateSearch, onAccessCh
   );
 
   if (detail.notFound) {
-    return withRegisterLocale(
+    return (
       <Page type="record" title={t("asset")} breadcrumbs={crumbs}>
         <RecordNotFound title={t("assetNotFound")} back={{ href: backHref, label: t("backToAssets") }} />
       </Page>
@@ -445,13 +446,13 @@ function AssetRecordPage({ access, assetId, search, onNavigateSearch, onAccessCh
   }
   if (!asset) {
     if (detail.isError) {
-      return withRegisterLocale(
+      return (
         <Page type="record" title={t("asset")} breadcrumbs={crumbs}>
           <PageFailure kind="load" title={t("theAssetCouldNotBeLoaded")} onRetry={detail.retry} />
         </Page>
       );
     }
-    return withRegisterLocale(
+    return (
       <PageSkeleton kind="record" label={t("loadingAsset")} breadcrumbs={crumbs} hasOutcome hasTabs />
     );
   }
@@ -552,7 +553,7 @@ function AssetRecordPage({ access, assetId, search, onNavigateSearch, onAccessCh
     );
   }
 
-  return withRegisterLocale(
+  return (
     <Page
       type="record"
       breadcrumbs={crumbs}

@@ -15,6 +15,7 @@ use open_compliance_github::{
 };
 use open_compliance_google::google_routes;
 use open_compliance_okta::okta_connector;
+use sqlx::Connection as _;
 use std::{sync::Arc, time::Duration};
 
 /// How long one source may take to list its accounts.
@@ -188,6 +189,35 @@ impl Connections {
             state.access.approval_example,
         )
         .await
+    }
+
+    /// The source as the list of sources shows it, `None` when it is not connected. A source whose
+    /// stored data cannot be read is listed as failing and does not hide the others. The savepoint
+    /// keeps the transaction usable after PostgreSQL refused that data.
+    pub(super) async fn listed(
+        &self,
+        db: &mut PgConnection,
+        state: &AppState,
+        workspace: &str,
+        provider: Provider,
+    ) -> Result<Option<accounts::AccountSource>, sqlx::Error> {
+        let mut savepoint = db.begin().await?;
+        match self.open(&mut savepoint, state, workspace, provider).await {
+            Ok(reader) => {
+                savepoint.commit().await?;
+                Ok(reader.map(|reader| reader.source))
+            }
+            Err(error) if source_data_failed(&error) => {
+                savepoint.rollback().await?;
+                tracing::error!(
+                    source = provider.as_str(),
+                    kind = error_kind(&error),
+                    "An access review source could not be read from the database"
+                );
+                Ok(Some(accounts::AccountSource::unreadable(provider)))
+            }
+            Err(error) => Err(error),
+        }
     }
 
     /// The source's accounts now: `None` when the source could not be read, an error when the

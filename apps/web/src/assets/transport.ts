@@ -71,7 +71,12 @@ const eventLabels: Record<string, string> = {
   get retired() { return translate("retiredStatus"); },
 };
 
-export function eventLabel(event: string): string {
+/**
+ * An AWS resource is also marked as not seen when its account is no longer read, so its entry says only that. Any other
+ * source is marked so by a listing that left it out.
+ */
+export function eventLabel(event: string, provider?: string | null): string {
+  if (event === "not_seen" && provider === "aws") return translate("assetOpening.stepNotSeen");
   return eventLabels[event] ?? translate("changed");
 }
 

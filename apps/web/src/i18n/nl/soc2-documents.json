@@ -31,7 +31,7 @@
     "toFill_one": "{{value}} hiaat in te vullen",
     "toFill_other": "{{value}} hiaten in te vullen",
     "empty": "Geen SOC 2-documenten",
-    "emptyHint": "Een nieuw document begint met uw vastgelegde scope, leveranciers, beleid en beheersmaatregelen en markeert wat ontbreekt.",
+    "emptyHint": "Een nieuw document begint met je vastgelegde scope, leveranciers, beleid en beheersmaatregelen en markeert wat ontbreekt.",
     "emptyReader": "Documenten verschijnen hier zodra iemand die het programma beheert er een begint.",
     "pages": "Pagina’s met SOC 2-documenten",
     "pageFailed": "Meer documenten laden is mislukt",
@@ -43,12 +43,12 @@
     "submit": "Concept maken",
     "done": "Concept gemaakt",
     "document": "Document",
-    "kind": "Wat u opstelt",
+    "kind": "Wat je opstelt",
     "audit": "Audit",
     "auditHint": "Vult de periode en het auditkantoor in en beperkt het concept tot de scope van de audit.",
     "noAudit": "Geen audit",
     "auditsLoading": "Audits laden",
-    "auditsFailed": "Audits laden is mislukt. U kunt de gegevens zelf invullen."
+    "auditsFailed": "Audits laden is mislukt. Je kunt de gegevens zelf invullen."
   },
   "details": {
     "report": "Rapportgegevens",
@@ -75,10 +75,10 @@
     "edit": "{{section}} bewerken",
     "text": "Tekst",
     "saved": "Sectie opgeslagen",
-    "recorded": "Volgens uw gegevens nu",
-    "recordedHint": "Uw gegevens zijn gewijzigd nadat deze sectie is geschreven. Bij opslaan blijft de tekst hierboven behouden.",
+    "recorded": "Volgens je gegevens nu",
+    "recordedHint": "Je gegevens zijn gewijzigd nadat deze sectie is geschreven. Bij opslaan blijft de tekst hierboven behouden.",
     "useRecorded": "Deze tekst gebruiken",
-    "recordsDiffer": "Uw gegevens zijn sindsdien gewijzigd.",
+    "recordsDiffer": "Je gegevens zijn sindsdien gewijzigd.",
     "changed_one": "Gegevens gewijzigd voor {{value}} sectie",
     "changed_other": "Gegevens gewijzigd voor {{value}} secties",
     "changedHint": "Bewerk een gemarkeerde sectie om de tekst met de huidige gegevens te vergelijken.",
@@ -89,8 +89,8 @@
     "open": "Goedkeuren",
     "title": "Document goedkeuren",
     "submit": "Document goedkeuren",
-    "body": "U keurt revisie {{revision}} goed als eigen tekst van het management. Uw naam en het tijdstip worden vastgelegd. Een latere wijziging vraagt een nieuwe goedkeuring.",
-    "ownRevision": "U hebt een deel van deze tekst geschreven. Laat iemand anders goedkeuren of bevestig dat u alleen goedkeurt.",
+    "body": "Je keurt revisie {{revision}} goed als eigen tekst van het management. Je naam en het tijdstip worden vastgelegd. Een latere wijziging vraagt een nieuwe goedkeuring.",
+    "ownRevision": "Je hebt een deel van deze tekst geschreven. Laat iemand anders goedkeuren of bevestig dat je alleen goedkeurt.",
     "alone": "Goedkeuren zonder onafhankelijke goedkeurder",
     "aloneHint": "De geschiedenis toont dat de auteur heeft goedgekeurd.",
     "aloneMark": "Goedgekeurd door de auteur",
@@ -115,7 +115,7 @@
   "revision": {
     "history": "Geschiedenis",
     "number": "Revisie {{revision}}",
-    "earlier": "U leest revisie {{revision}}, een eerdere versie",
+    "earlier": "Je leest revisie {{revision}}, een eerdere versie",
     "openCurrent": "Huidige versie openen",
     "newDraft": "Opslaan maakt een nieuw concept",
     "newDraftHint": "De goedgekeurde revisie {{revision}} blijft in de geschiedenis. Het nieuwe concept vraagt een eigen goedkeuring."
@@ -151,10 +151,10 @@
     "sectionTooLong": "Gebruik maximaal {{limit}} tekens."
   },
   "refusal": {
-    "changed": "Iemand heeft dit document intussen gewijzigd. Kopieer uw tekst, sluit het formulier en laad de pagina opnieuw.",
+    "changed": "Iemand heeft dit document intussen gewijzigd. Kopieer je tekst, sluit het formulier en laad de pagina opnieuw.",
     "invalid": "De gegevens zijn niet geaccepteerd. Controleer de datums en de tekst en probeer het opnieuw.",
-    "incomplete": "Het document heeft nog hiaten. Vul ze in voordat u goedkeurt.",
-    "recordsChanged": "Uw gegevens zijn sindsdien gewijzigd. Sluit dit en laad de pagina opnieuw om ze te vergelijken.",
+    "incomplete": "Het document heeft nog hiaten. Vul ze in voordat je goedkeurt.",
+    "recordsChanged": "Je gegevens zijn sindsdien gewijzigd. Sluit dit en laad de pagina opnieuw om ze te vergelijken.",
     "periodOpen": "De periode van dit document is nog niet voorbij, dus het kan niet worden goedgekeurd.",
     "failed": "Opslaan is mislukt. Probeer het opnieuw."
   }

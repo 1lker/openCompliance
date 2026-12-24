@@ -6,11 +6,23 @@ use std::{
 };
 
 use chrono::NaiveDate;
-use open_compliance_audit::evidence_retention::SYSTEM_RETENTION_ACTOR;
+use open_compliance_audit::{
+    access_reviews::role_label, evidence_retention::SYSTEM_RETENTION_ACTOR,
+};
 use open_compliance_connectors::admin_roster::timed_decision_label;
-use open_compliance_controls::people_register::details::{PersonDetail, PersonDetails};
+use open_compliance_controls::{
+    control_register::reviews::ControlReviewOutcome,
+    people_register::details::{PersonDetail, PersonDetails},
+};
 use open_compliance_core::{
-    AppError, ErrorCode, canonical_json::sha256_prefixed, errors::unprocessable,
+    AppError, ErrorCode,
+    access::Role,
+    attachment::CSV_BOM,
+    canonical_json::sha256_prefixed,
+    capabilities::Preset,
+    csv_export::{LF, write_row},
+    errors::unprocessable,
+    people::PersonRef,
 };
 use serde::Serialize;
 
@@ -235,7 +247,9 @@ impl<'a> ActivityExportEncoder<'a> {
         let writer = match format {
             ActivityExportFormat::Csv => {
                 let mut writer = CappedWriter::new(limit);
-                if write_csv_row(&mut writer, CSV_HEADER).is_err() {
+                if writer.write_all(CSV_BOM.as_bytes()).is_err()
+                    || write_row(&mut writer, CSV_HEADER, LF).is_err()
+                {
                     return Err(writer_error(&writer));
                 }
                 writer
@@ -400,9 +414,9 @@ fn write_csv_event(out: &mut impl Write, event: &ActivityEvent) -> io::Result<()
     let engagement_id = event.audit_engagement_id.as_deref().unwrap_or("");
     let engagement_title = event.audit_engagement_title.as_deref().unwrap_or("");
     let summary = event_summary(event);
-    write_csv_row(
+    write_row(
         out,
-        &[
+        [
             &event.id,
             &recorded_at,
             &event.kind,
@@ -418,6 +432,7 @@ fn write_csv_event(out: &mut impl Write, event: &ActivityEvent) -> io::Result<()
             engagement_title,
             &summary,
         ],
+        LF,
     )
 }
 
@@ -433,14 +448,22 @@ fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
                 "task" => "ad_hoc_task",
                 _ => "unknown",
             };
-            return (record, id.to_owned(), String::new());
+            return (
+                record,
+                id.to_owned(),
+                event.task_title.clone().unwrap_or_default(),
+            );
         }
         let record = match kind {
             "action" => "corrective_action",
             "policy" => "policy_assignment",
             _ => "ad_hoc_task",
         };
-        return (record, id.to_owned(), String::new());
+        return (
+            record,
+            id.to_owned(),
+            event.task_title.clone().unwrap_or_default(),
+        );
     }
     if let Some(commented) = &event.record_comment {
         return (
@@ -667,6 +690,14 @@ fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
     ("workspace", String::new(), String::new())
 }
 
+/// A membership in words. Events recorded before members had presets name only that it was internal.
+fn membership(role: Role, presets: Option<&[Preset]>) -> String {
+    match presets {
+        None | Some([]) if role == Role::Operator => "Operator".to_owned(),
+        presets => role_label(role, presets.unwrap_or_default()),
+    }
+}
+
 fn event_summary(event: &ActivityEvent) -> String {
     if event.details_unreadable {
         return "Details could not be read".to_owned();
@@ -731,6 +762,48 @@ fn event_summary(event: &ActivityEvent) -> String {
                 _ => format!("{label} corrected"),
             });
         }
+    }
+    if let Some(role) = event.role {
+        let previous = event
+            .previous_role
+            .map(|role| membership(role, event.previous_presets.as_deref()));
+        let current = membership(role, event.presets.as_deref());
+        parts.push(match previous {
+            Some(previous) => format!("Role: {previous} -> {current}"),
+            None => format!("Role: {current}"),
+        });
+    }
+    if let Some(name) = &event.custom_role_name {
+        parts.push(format!("Custom role: {name}"));
+    }
+    if let Some(change) = &event.name_change {
+        parts.push(format!(
+            "Name: {} -> {}",
+            change.previous_name.as_deref().unwrap_or("none"),
+            change.current_name
+        ));
+    }
+    if let Some(responsibility) = &event.responsibility {
+        let name = |holder: &Option<PersonRef>| match holder {
+            Some(person) => csv_person_name(&person.id, &person.display_name).to_owned(),
+            None => "none".to_owned(),
+        };
+        parts.push(format!(
+            "Holder: {} -> {}",
+            name(&responsibility.previous_holder),
+            name(&responsibility.holder)
+        ));
+    }
+    if let Some(outcome) = event.control_review_outcome {
+        parts.push(format!(
+            "Outcome: {}",
+            match outcome {
+                ControlReviewOutcome::ConfirmedUnchanged => "confirmed unchanged",
+                ControlReviewOutcome::Changed => "changed",
+                ControlReviewOutcome::NotApplicable => "not applicable",
+                ControlReviewOutcome::NeedsWork => "needs work",
+            }
+        ));
     }
     if let Some(item) = &event.audit_feedback_item_title {
         parts.push(format!("Item: {item}"));
@@ -882,6 +955,11 @@ fn event_summary(event: &ActivityEvent) -> String {
             }
         ));
     }
+    if event.trust_center_unstamped == Some(true) {
+        parts.push(
+            "Encrypted PDF shared as uploaded: downloads do not name the requester".to_owned(),
+        );
+    }
     if let Some(ack) = &event.disclosure_acknowledgement {
         let confirmer = csv_person_name(&ack.confirmed_by.id, &ack.confirmed_by.display_name);
         let confirmer = if confirmer.is_empty() {
@@ -940,37 +1018,6 @@ fn format_window(seconds: i32) -> String {
     }
 }
 
-/// Writes one RFC 4180 CSV row terminated with `\n`, neutralizing leading spreadsheet formula
-/// prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`).
-fn write_csv_row(out: &mut impl Write, fields: &[&str]) -> io::Result<()> {
-    for (index, field) in fields.iter().enumerate() {
-        if index > 0 {
-            out.write_all(b",")?;
-        }
-        let neutralized = matches!(
-            field.as_bytes().first(),
-            Some(b'=' | b'+' | b'-' | b'@' | b'\t' | b'\r')
-        );
-        let needs_quotes = neutralized || field.contains([',', '"', '\n', '\r']);
-        if needs_quotes {
-            out.write_all(b"\"")?;
-            if neutralized {
-                out.write_all(b"'")?;
-            }
-            for (part_index, part) in field.split('"').enumerate() {
-                if part_index > 0 {
-                    out.write_all(b"\"\"")?;
-                }
-                out.write_all(part.as_bytes())?;
-            }
-            out.write_all(b"\"")?;
-        } else {
-            out.write_all(field.as_bytes())?;
-        }
-    }
-    out.write_all(b"\n")
-}
-
 #[cfg(test)]
 mod tests {
     use axum::http::StatusCode;
@@ -996,20 +1043,6 @@ mod tests {
             control_id: None,
             control_title: None,
         })
-    }
-
-    #[test]
-    fn csv_neutralizes_spreadsheet_formulas_and_escapes_quotes() {
-        let mut out = Vec::new();
-        write_csv_row(
-            &mut out,
-            &["=CMD()", "+SUM(A1)", "safe, \"quoted\"", "plain"],
-        )
-        .unwrap();
-        assert_eq!(
-            String::from_utf8(out).unwrap(),
-            "\"'=CMD()\",\"'+SUM(A1)\",\"safe, \"\"quoted\"\"\",plain\n"
-        );
     }
 
     #[test]

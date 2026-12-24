@@ -340,7 +340,8 @@ export function useDataViewLifecycle({
       (next, sessionSeq) => {
         const participantSwitch = next.role === "participant" && access?.role !== "participant";
         if (revision !== scopeRevision.current || sessionSeq < (participantSwitch ? latestSession200SeqRef.current : confirmedDataSeq.current)) return;
-        releaseDeferredFormSignIns(sessionSeq);
+        // Another member's sign-in never uncovers what this one typed: the switch below drops it.
+        if (access && sameMember(access, next)) releaseDeferredFormSignIns(sessionSeq);
         if (access && sameAccess(access, next)) {
           latestSession200SeqRef.current = Math.max(latestSession200SeqRef.current, sessionSeq);
           setSessionResolved(true);
@@ -399,7 +400,7 @@ export function useDataViewLifecycle({
             }
             : () => {
               const failure = accessFailure(error);
-              // A sign-out found here waits only for a drawer saving, or holding a save refused because the session ended.
+              // A session that ended waits for a form that is saving or holds typed input, hidden until the member is back.
               if (error.status === 401 && deferFormAuthFailure(401, {
                 onDismiss: () => {
                   if (revision === scopeRevision.current) discardScope(failure);

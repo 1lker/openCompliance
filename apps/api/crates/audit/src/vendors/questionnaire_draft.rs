@@ -94,6 +94,9 @@ fn bind_session(member: &Member, workspace_id: &str, member_id: &str) -> Result<
     Ok(())
 }
 
+/// The option of a multiple-choice question that says none of the others applies.
+const NONE_OPTION: &str = "none";
+
 fn normalize_answer(
     question: &ReviewQuestion,
     raw: QuestionnaireDraftAnswer,
@@ -146,6 +149,10 @@ fn normalize_answer(
             }
             if normalized.is_empty() {
                 return Ok(None);
+            }
+            // "None" says that no other option applies, so it never stands beside one.
+            if normalized.len() > 1 && seen.contains(NONE_OPTION) {
+                return Err(invalid());
             }
             Ok(Some(QuestionnaireDraftAnswer::Multi(normalized)))
         }

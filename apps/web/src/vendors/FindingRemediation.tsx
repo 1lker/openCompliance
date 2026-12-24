@@ -24,6 +24,7 @@ import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { VendorFinding } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 /** What the drawers of an item that closes by decision say about the record it was opened from. */
 export type DecisionCopy = AssignCopy & { closeSubtitle: string };
@@ -287,10 +288,9 @@ function CloseItemDialog({ taskId, subtitle, access, returnFocusFallbackRef, onC
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<keyof typeof CLOSE_FAILURE | null>(null);
-  const missing = note.trim() ? null : tVendor("closureRequired");
 
   async function submit() {
-    if (missing || busy) return;
+    if (busy) return;
     setBusy(true);
     setFailure(null);
     try {
@@ -305,12 +305,13 @@ function CloseItemDialog({ taskId, subtitle, access, returnFocusFallbackRef, onC
     }
   }
 
+  const { showMissing, missingStatus } = useMissingInput(note.trim() ? null : ["note", tVendor("closureRequired")]);
   return (
     <FormDialog title={tVendor("closeItem")} subtitle={subtitle}
       onClose={onClose} onSubmit={() => void submit()} submitLabel={tVendor("closeItem")} isSubmitting={busy}
-      disabledReason={missing ?? undefined} error={failure ? CLOSE_FAILURE[failure] : undefined}
+      onMissing={showMissing} error={failure ? CLOSE_FAILURE[failure] : undefined}
       returnFocusFallbackRef={returnFocusFallbackRef}>
-      <TextArea label={tVendor("note")} value={note} onChange={setNote} rows={4} isRequired isDisabled={busy} />
+      <TextArea label={tVendor("note")} status={missingStatus("note")} value={note} onChange={setNote} rows={4} isRequired isDisabled={busy} />
     </FormDialog>
   );
 }

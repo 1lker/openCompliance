@@ -1,8 +1,9 @@
-import { withRegisterLocale } from "../i18n/RegisterLocale";
+import { testTitle } from "../i18n/testTitles";
 import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
 import { TabCount } from "../ui/layout/TabCount";
 import { NONCONFORMITY_STATUS_LABELS } from "./constants";
+import { SeverityFact } from "./rowFacts";
 import { RecordStatusSelect } from "../ui/status/RecordStatusSelect";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
@@ -41,14 +42,13 @@ import { Region } from "../ui/Region";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
-import { isReadyForEffectivenessReview, NONCONFORMITY_SOURCE_LABELS, SEVERITY_LABELS } from "./constants";
+import { isReadyForEffectivenessReview, NONCONFORMITY_SOURCE_LABELS } from "./constants";
 import { useNonconformityOwnerSave } from "./ownerSave";
 import { governanceKeys, nonconformityDetailQuery, useGovernanceRevisionHistory } from "./queries";
 import { engagementBackLink } from "./EngagementBackLink";
 import { ACTION_DETAILS_ID, LatestEffectivenessReview, NonconformityOutcome } from "./NonconformityOutcome";
 import { NonconformityRevisionItem } from "./RevisionHistoryEntries";
 import {
-  governanceHref,
   internalAuditHref,
   managementReviewHref,
   nonconformityHref,
@@ -231,7 +231,6 @@ export default function NonconformityRecord({
 
   const crumbs = (
     <Breadcrumbs label={t("correctiveActionNavigation")}>
-      <BreadcrumbItem href={governanceHref({ section: "audits" })}>{t("internalAudits")}</BreadcrumbItem>
       <BreadcrumbItem
         href={listHref}
         onClick={(event) => {
@@ -245,7 +244,7 @@ export default function NonconformityRecord({
   );
 
   if (detailQuery.error instanceof ApiError && detailQuery.error.status === 404) {
-    return withRegisterLocale(
+    return (
       <Page type="record" title={t("correctiveAction")} breadcrumbs={crumbs} overlays={overlays}>
         <RecordNotFound title={t("correctiveActionNotFound")} back={{ href: listHref, label: t("backToCorrectiveActions") }} />
       </Page>
@@ -253,7 +252,7 @@ export default function NonconformityRecord({
   }
 
   if (!detail || !nc) {
-    return withRegisterLocale(
+    return (
       <Page type="record" hideHeader overlays={overlays}>
         <ContentStack>
           {crumbs}
@@ -330,7 +329,7 @@ export default function NonconformityRecord({
         />
       </MetadataListItem>
       <MetadataListItem label={t("severity")}>
-        <Text>{SEVERITY_LABELS[nc.severity]}</Text>
+        <SeverityFact severity={nc.severity} isLabelled />
       </MetadataListItem>
       <MetadataListItem label={t("dueDate")}>
         {nc.status === "closed"
@@ -346,7 +345,7 @@ export default function NonconformityRecord({
     </Facts>
   );
 
-  return withRegisterLocale(
+  return (
     <Page
       type="record"
       arrivalBack={engagementBackLink(pinnedEngagementId)}
@@ -508,7 +507,7 @@ export default function NonconformityRecord({
                   {detail.checkSource && (
                     <MetadataListItem label={t("failedCheck")}>
                       <Link href={evidenceHref(detail.checkSource.checkId)}>
-                        {detail.checkSource.title ?? detail.checkSource.checkId}
+                        {detail.checkSource.title ? testTitle(detail.checkSource.title) : detail.checkSource.checkId}
                       </Link>
                     </MetadataListItem>
                   )}

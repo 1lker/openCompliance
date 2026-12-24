@@ -310,6 +310,8 @@ pub struct SignInProviderSettings {
     /// Whether this server signs members in through providers connected here at all: not with
     /// shared sign-in, and not on a server that hosts several companies.
     offered: bool,
+    /// Whether the server has an encryption secret, so it keeps sign-in secrets encrypted.
+    seals_secrets: bool,
     /// The address to register with the provider as the redirect address of its client.
     redirect_url: String,
     providers: Vec<SignInProviderView>,
@@ -318,6 +320,7 @@ pub struct SignInProviderSettings {
 async fn settings(
     connection: &mut PgConnection,
     state: &AppState,
+    seals_secrets: bool,
     actor: Member,
 ) -> Result<Json<SignInProviderSettings>, AppError> {
     let providers = sqlx::query_as(
@@ -331,6 +334,7 @@ async fn settings(
     Ok(Json(SignInProviderSettings {
         access: actor,
         offered: !state.access.public_demo && offered(state),
+        seals_secrets,
         redirect_url: redirect_url(state),
         providers,
     }))
@@ -346,10 +350,11 @@ async fn settings(
 )]
 pub async fn read(
     State(state): State<AppState>,
+    encryption: Option<Extension<Arc<EncryptionSecret>>>,
     headers: HeaderMap,
 ) -> Result<Json<SignInProviderSettings>, AppError> {
     let (mut tx, actor) = access::guard(&state, &headers).await?;
-    settings(&mut tx, &state, actor).await
+    settings(&mut tx, &state, encryption.is_some(), actor).await
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -549,7 +554,7 @@ pub async fn save(
     )
     .await
     .map_err(errors::database_unavailable)?;
-    let result = settings(&mut tx, &state, expected).await?;
+    let result = settings(&mut tx, &state, encryption.is_some(), expected).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     keep_discovered(&revision, Arc::new(provider));
     Ok(result)
@@ -584,6 +589,7 @@ async fn end_provider_sessions(
 )]
 pub async fn remove(
     State(state): State<AppState>,
+    encryption: Option<Extension<Arc<EncryptionSecret>>>,
     headers: HeaderMap,
     Path(kind): Path<String>,
 ) -> Result<Json<SignInProviderSettings>, AppError> {
@@ -610,7 +616,7 @@ pub async fn remove(
     )
     .await
     .map_err(errors::database_unavailable)?;
-    let result = settings(&mut tx, &state, actor).await?;
+    let result = settings(&mut tx, &state, encryption.is_some(), actor).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(result)
 }

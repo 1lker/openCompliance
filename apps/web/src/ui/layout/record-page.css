@@ -230,27 +230,6 @@
 .oc-record-main > [role="tabpanel"] {
   gap: var(--spacing-8);
 }
-.oc-record-main .oc-record-tile {
-  padding-inline: calc(var(--spacing-3) - var(--oc-frame-width));
-}
-/* Align the result content with the text inside the summary and framed runs. */
-.oc-record-main .oc-result-card {
-  padding-inline: var(--spacing-3);
-  gap: var(--spacing-2);
-}
-.oc-record-main .oc-result-title {
-  margin: 0;
-  font-size: var(--text-label-size);
-  line-height: var(--spacing-5);
-  font-weight: var(--font-weight-semibold);
-  color: var(--result-ink);
-}
-.oc-record-tile .oc-written-text {
-  line-height: calc(var(--spacing-5) + var(--spacing-0-5));
-}
-.oc-record-main > [role="tabpanel"]:has(> .oc-record-tile) {
-  gap: var(--spacing-5);
-}
 /* Properties stand on one soft surface with no edge and no hairlines (product owner, 22 Dec 2026), at every width. */
 .oc-record-properties {
   display: flex;
@@ -379,6 +358,10 @@
   line-height: var(--spacing-5);
 }
 .oc-lead-facts dd { margin: 0; min-inline-size: 0; }
+/* A value over its quiet second line keeps its label beside the first line, not between the two. */
+.oc-lead-facts > div:has(> dd > .oc-tight-stack) {
+  align-items: baseline;
+}
 @container (width >= 50rem) {
   .oc-record-columns[data-properties="plain"] {
     grid-template-columns: minmax(0, 1fr) 13rem;

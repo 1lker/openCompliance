@@ -28,6 +28,9 @@
   "done": "Listo",
   "requests": {
     "titles": "Solicitó {{titles}}",
+    "unstamped": "Las descargas no identifican al solicitante porque el PDF está cifrado: {{titles}}",
+    "unstampedOne": "Las descargas no identifican al solicitante porque el PDF está cifrado.",
+    "unstampedAll": "Las descargas no identifican al solicitante porque los PDF están cifrados.",
     "automatic": "Aprobación automática para <value/>",
     "exempt": "Acuerdo omitido para <value/>",
     "accepted": "Acuerdo aceptado",
@@ -132,10 +135,10 @@
     "invalid": "Introduzca un nombre de host, como trust.example.com.",
     "edit": "Editar dominio personalizado",
     "add": "Añadir dominio personalizado",
-    "hint": "Después de guardar, publique los registros DNS indicados y compruébelos.",
+    "hint": "Después de guardar, publique los registros DNS indicados y compruébelos. A continuación, el servidor obtiene el certificado HTTPS y publica la página allí por sí solo.",
     "save": "Guardar dominio",
     "name": "Dominio",
-    "example": "Un subdominio que controle, como trust.example.com. Déjelo en blanco para quitarlo.",
+    "example": "Cualquier dirección de un dominio que controle, como trust.example.com o security.example.com. Déjelo en blanco para quitarla.",
     "title": "Dominio personalizado",
     "create": "Añadir dominio",
     "served": "se publica aquí",
@@ -170,7 +173,8 @@
     "actions": "Acciones para {{question}}",
     "up": "Subir",
     "down": "Bajar",
-    "empty": "Aún no hay preguntas. Responda a las más frecuentes para que los compradores encuentren la información antes de escribirle."
+    "empty": "Aún no hay preguntas",
+    "emptyHint": "Responda a las más frecuentes para que los compradores encuentren la información antes de escribirle."
   },
   "framework": {
     "unset": "Sin declarar",
@@ -193,6 +197,11 @@
     "in_progress": "En curso"
   },
   "document": {
+    "column": {
+      "access": "Acceso",
+      "published": "Publicado",
+      "downloads": "Descargas"
+    },
     "edit": "Editar documento publicado",
     "subtitle": "{{title}} · Versión {{version}}",
     "title": "Título público",
@@ -213,6 +222,8 @@
     "withdraw": "Retirar documento",
     "missing": "No se encontró esta publicación del Centro de confianza en el espacio de trabajo.",
     "file": "Archivo",
+    "requester": "Nombre del solicitante",
+    "unstamped": "No aparece en las descargas. El PDF está cifrado y se entrega sin cambios.",
     "publisher": "Publicado por",
     "editor": "Actualizado por",
     "remover": "Retirado por",
@@ -266,11 +277,9 @@
     "reload": "Vuelva a cargar los documentos de evidencia para seleccionar uno.",
     "upload": "Suba un documento de evidencia antes de publicar en el Centro de confianza.",
     "searchAgain": "Vuelva a buscar en Documentos de evidencia para seleccionar uno.",
-    "choose": "Seleccione un documento de evidencia antes de publicar.",
     "waitVersions": "Espere a que se carguen las versiones del documento.",
     "reloadVersions": "Vuelva a cargar las versiones del documento antes de publicar.",
     "noVersions": "Este documento no tiene versiones subidas que se puedan publicar.",
-    "selectVersion": "Seleccione una versión antes de publicar.",
     "select": "Seleccione un documento de evidencia.",
     "versionRequired": "Elija una versión.",
     "action": "Publicar documento",
@@ -316,6 +325,11 @@
       "action": "Publicar previa solicitud",
       "renamed": "«{{documentTitle}}» (versión {{version}}, {{fileName}}) tiene la clasificación {{classificationLabel}} y se publicará como «{{publicTitle}}». Aparecerá en el Centro de confianza y solo podrán descargarlo las personas cuya solicitud se apruebe. Podrá retirarlo más adelante.",
       "disclosure": "«{{documentTitle}}» (versión {{version}}, {{fileName}}) tiene la clasificación {{classificationLabel}}. Aparecerá en el Centro de confianza y solo podrán descargarlo las personas cuya solicitud se apruebe. Podrá retirarlo más adelante."
+    },
+    "unstamped": {
+      "confirm": "¿Compartir este PDF sin el nombre del solicitante?",
+      "description": "Este PDF está cifrado, por lo que las descargas no pueden incluir la línea que identifica a cada solicitante. Las personas con acceso aprobado reciben el archivo tal como usted lo subió. Sus descargas siguen apareciendo en la solicitud de acceso.",
+      "action": "Compartir sin cambios"
     }
   },
   "filter": {
@@ -423,7 +437,7 @@
     "removeHint": "«{{question}}» dejará de aparecer en la página pública.",
     "removeAction": "Quitar pregunta",
     "withdraw": "¿Retirar {{title}}?",
-    "withdrawHint": "Los visitantes anónimos perderán de inmediato el acceso al documento. El documento de evidencia se conservará en Evidencia.",
+    "withdrawHint": "Todos los visitantes perderán de inmediato el acceso al documento. El documento de evidencia se conservará en Evidencia.",
     "proofQuestion": "¿Qué deben leer los visitantes en su lugar?",
     "proofHint": "{{names}}: «Cumplimiento declarado» se apoya en este documento.",
     "proof_in_progress": "En curso",
@@ -476,7 +490,7 @@
     "gone": "Esta solicitud ya no existe.",
     "days": "Revise el número de días e inténtelo de nuevo.",
     "decision": "No se pudo guardar la decisión. Inténtelo de nuevo.",
-    "encrypted": "Este PDF está cifrado y no admite la línea que identifica a cada solicitante. Suba una copia sin cifrar para compartirla previa solicitud.",
+    "encrypted": "Este PDF está cifrado y no admite la línea que identifica a cada solicitante. Inténtelo de nuevo y elija «Compartir sin cambios», o suba una copia sin cifrar.",
     "unreadable": "No se pudo leer este PDF para añadir la línea que identifica a cada solicitante. Vuelva a guardarlo como PDF, súbalo como nueva versión e inténtelo de nuevo.",
     "large": "Este PDF es demasiado grande para añadir la línea que identifica a cada solicitante. Suba una copia más pequeña para compartirla previa solicitud.",
     "disclosure": "Confirme que desea divulgar este documento de evidencia de carácter no público antes de publicarlo.",
@@ -528,7 +542,7 @@
     "after": "Tras la aceptación",
     "error": "No se pudo registrar su aceptación. Inténtelo de nuevo.",
     "pageTitle": "{{title}}: documentos compartidos",
-    "nameCharacters": "El registro en PDF no puede mostrar estos caracteres de tu nombre: {{characters}}. Escribe tu nombre en letras latinas."
+    "nameCharacters": "El registro en PDF no puede mostrar estos caracteres de su nombre: {{characters}}. Escriba su nombre en letras latinas."
   },
   "fullName": "Nombre completo",
   "downloadTitle": "Descargar {{title}}",
@@ -600,7 +614,8 @@
     "missingDescription": "Introduzca una descripción.",
     "editItem": "Editar {{title}}",
     "actions": "Acciones para {{title}}",
-    "empty": "Aún no hay compromisos. Explique en unas pocas tarjetas breves cómo protege los datos, para que los visitantes lo lean antes de abrir un documento.",
+    "empty": "Aún no hay compromisos",
+    "emptyHint": "Explique en unas pocas tarjetas breves cómo protege los datos, para que los visitantes lo lean antes de abrir un documento.",
     "remove": "¿Quitar este compromiso?",
     "removeHint": "«{{title}}» dejará de mostrarse en la página pública.",
     "removeAction": "Quitar compromiso",

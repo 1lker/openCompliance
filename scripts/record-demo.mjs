@@ -219,7 +219,7 @@ const SCENES = [
     await hold(seconds(1.5));
     await glideTo(page.getByText("Next audit").first());
     await hold(seconds(1));
-    await glideTo(page.getByText("Failed tests", { exact: true }).first());
+    await glideTo(page.getByRole("heading", { name: "Tests", exact: true }));
     await hold(seconds(1));
     await glideTo(page.getByText("Needs attention").first());
     await hold(seconds(1.5));
@@ -257,9 +257,11 @@ const SCENES = [
   },
 
   async function connectors() {
-    const connected = page.getByRole("button", { name: /^Connected\b/, expanded: false });
-    await open("/connectors", () => connected);
-    await connected.click();
+    const working = page.getByRole("button", { name: /^Working\b/, expanded: false });
+    await open("/connectors", () => working);
+    await working.click();
+    // The page's total also counts file imports, so it differs from the README's count; the tour leaves it out.
+    await page.getByRole("status").filter({ hasText: /^\d+ connectors$/ }).evaluate((total) => { total.style.visibility = "hidden"; });
     await caption("Connectors collect evidence on a schedule");
     await hold(seconds(2));
     await glideTo(page.getByRole("link", { name: "AWS", exact: true }), seconds(1.5));
@@ -271,7 +273,7 @@ const SCENES = [
     await page.getByText("Example data").first().waitFor({ state: "visible", timeout: 30_000 });
     await page.getByText(/\d+ tests/).first().waitFor({ state: "visible" });
     await page.waitForLoadState("networkidle").catch(() => {});
-    await caption("Each connector runs read-only tests (AWS: 78)");
+    await caption("Each connector runs read-only tests");
     await hold(seconds(2));
     await glideTo(page.getByText(/\d+ tests/).first(), seconds(1.5));
     await hold(seconds(1));

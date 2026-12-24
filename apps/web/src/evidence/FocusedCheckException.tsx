@@ -16,6 +16,7 @@ import { Page, PageFailure } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { views } from "../workspace-nav";
 import type { ExceptionTarget } from "./exceptionRoute";
+import { testTitle } from "../i18n/testTitles";
 
 type State = { kind: "loading" | "error" | "unavailable" }
   | { kind: "ready"; receipt: ReviewedEvidenceReceipt; exception: ExceptionResponse };
@@ -74,7 +75,7 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
     if (state.kind === "ready") headingRef.current?.focus();
   }, [state.kind]);
 
-  useRecordTitle(state.kind === "ready" ? state.receipt.evidence.title : undefined);
+  useRecordTitle(state.kind === "ready" ? testTitle(state.receipt.evidence.title) : undefined);
 
   const retry = () => setAttempt((current) => current + 1);
 
@@ -96,7 +97,7 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
     );
   }
 
-  const pageTitle = state.kind === "ready" ? state.receipt.evidence.title : t("evidence.exceptionEvidence");
+  const pageTitle = state.kind === "ready" ? testTitle(state.receipt.evidence.title) : t("evidence.exceptionEvidence");
 
   return (
     <Page
@@ -124,7 +125,7 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
           <ExceptionGovernance
             access={access}
             checkId={target.checkId}
-            checkTitle={state.receipt.evidence.title}
+            checkTitle={testTitle(state.receipt.evidence.title)}
             digest={target.digest}
             expectedExceptionId={target.exceptionId}
             initial={state.exception}

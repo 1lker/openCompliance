@@ -1,6 +1,7 @@
 import { createReadStream, readdirSync, readFileSync, statSync } from "node:fs";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
+import { pickEnglishSource } from "./src/i18n/englishSource";
 import { PUBLIC_NAMESPACES, ROOT_NAMESPACE } from "./src/i18n/publicNamespaces";
 import en from "./src/i18n/en.json";
 import tr from "./src/i18n/tr.json";
@@ -37,6 +38,25 @@ function wordsChunk(id: string): string | null {
   const [, locale, namespace = ROOT_NAMESPACE] = /\/src\/i18n\/([^/]+?)(?:\/([^/]+))?\.json$/.exec(id) ?? [];
   if (!locale) return null;
   return PUBLIC_NAMESPACES.has(namespace) ? `words-public-${locale}` : `words-${locale}`;
+}
+
+const ENGLISH_SOURCE_ID = "virtual:english-source";
+
+/** Serves the few English messages every language needs (`ENGLISH_SOURCE`) as a module of their own. */
+function englishSource(): Plugin {
+  return {
+    name: "english-source",
+    resolveId: (id) => (id === ENGLISH_SOURCE_ID ? `\0${id}` : null),
+    load(id) {
+      if (id !== `\0${ENGLISH_SOURCE_ID}`) return null;
+      const messages = pickEnglishSource((namespace) => {
+        const file = fileURLToPath(new URL(`./src/i18n/en/${namespace}.json`, import.meta.url));
+        this.addWatchFile(file);
+        return JSON.parse(readFileSync(file, "utf8"));
+      });
+      return `export default ${JSON.stringify(messages)};`;
+    },
+  };
 }
 
 /** The one stylesheet of `src/ui/styles.ts`, whose order decides which rule wins, so the build must not split it. */
@@ -118,7 +138,7 @@ const SHARED_ROOTS = /\/src\/(?:routes\/(?:PublicPageRoot|publicTrustCenterRoute
 const COMMON_ROOTS = [
   /\/src\/(?:data\/queryClient|example-roles\/readOnlyRefusals|shared\/(?:newVersion|unsavedChanges))\.ts$/,
   /\/src\/routes\/screens\/PublicTrustCenter(?:Access)?Screen\.tsx$/,
-  /\/src\/trust-center\/public\/PublicTrustCenter(?:Shell|Skeleton)\.tsx$/,
+  /\/src\/trust-center\/public\/PublicTrustCenterSkeleton\.tsx$/,
   /\/node_modules\/@tanstack\/react-router\//,
 ];
 /** The files a visitor of a public Trust Center starts from. */
@@ -144,6 +164,7 @@ const SCREENS = 1;
 export default defineConfig({
   plugins: [
     react(),
+    englishSource(),
     checkFirstStyles(),
     workspaceFiles(),
     {

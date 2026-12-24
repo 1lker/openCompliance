@@ -1,9 +1,11 @@
+import { personOption } from "../ui/people/personOption";
 import { CodeTags, PersonCell } from "../ui/layout/RowFacts";
 import { SortMenu } from "../ui/SortMenu";
 import { visibleProperties } from "../ui/listDisplay";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { GroupMark, type GroupTone } from "../ui/layout/GroupMark";
 import { formatInlineCount, translate } from "../i18n/securityOperations";
+import { testTitle } from "../i18n/testTitles";
 import { translate as customText } from "../i18n/policiesRisksChecks";
 import { searchText } from "../connectors/connectorText";
 import { Trans, useTranslation } from "react-i18next";
@@ -159,6 +161,11 @@ type CatalogSection = TestStatusFilter | typeof LAPSED | typeof NOT_NEEDED;
 const SECTIONS: readonly CatalogSection[] = [
   ...TEST_STATUS_VALUES.filter((status) => status !== "disabled"), LAPSED, "disabled", NOT_NEEDED,
 ];
+
+/** Whether the row fills the reason column. An exception that covers a failure stands under the title instead: few rows have one. */
+function hasReasonColumn(entry: TestCatalogEntry) {
+  return testEntryResult(entry) !== "failed" && resultReason(entry) !== undefined;
+}
 
 /** The rows a group lists: a result group its first page (its own filter shows the rest), a group no filter names every row. */
 function sectionRows({ section, rows }: { section: CatalogSection; rows: TestCatalogEntry[] }): TestCatalogEntry[] {
@@ -343,7 +350,7 @@ function CatalogList({
       if (entry.owner) byId.set(entry.owner.person.id, personName(entry.owner.person));
     }
     const list = [...byId.entries()]
-      .map(([value, label]) => ({ value, label }))
+      .map(([value, label]) => personOption(value, label))
       .sort((left, right) => left.label.localeCompare(right.label));
     if (filters.owner && !byId.has(filters.owner)) {
       list.unshift({ value: filters.owner, label: filters.owner === access.memberId ? t("tests.yourTests") : t("tests.selectedOwner") });
@@ -382,7 +389,7 @@ function CatalogList({
       if (filters.owner && entry.owner?.person.id !== filters.owner) return false;
       if (!needle) return true;
       const requirements = entry.requirements.map((req) => `${req.frameworkName} ${req.identifier}`).join(" ");
-      return searchText(`${entry.title} ${entry.ruleId} ${providerDisplay[entry.provider].label} ${requirements}`, i18n.language).includes(needle);
+      return searchText(`${testTitle(entry.title)} ${entry.title} ${entry.ruleId} ${providerDisplay[entry.provider].label} ${requirements}`, i18n.language).includes(needle);
     });
   }, [entries, filters.framework, filters.owner, filters.provider, filters.q, i18n.language]);
   // A test that waits for its source to be connected cannot run and has nothing to show, so the list leaves it out
@@ -405,7 +412,7 @@ function CatalogList({
         const byProvider = collator.compare(providerDisplay[a.provider].label, providerDisplay[b.provider].label);
         if (byProvider) return filters.sort === "provider_desc" ? -byProvider : byProvider;
       }
-      return filters.sort === "title_desc" ? collator.compare(b.title, a.title) : collator.compare(a.title, b.title);
+      return filters.sort === "title_desc" ? collator.compare(testTitle(b.title), testTitle(a.title)) : collator.compare(testTitle(a.title), testTitle(b.title));
     });
   }, [filters.sort, filters.status, i18n.language, listed, reviewer]);
   const resultCounts = useMemo(() => countResults(scoped, reviewer), [reviewer, scoped]);
@@ -532,7 +539,7 @@ function CatalogList({
       ...(!reviewer && rows.some((entry) => entry.state === "disabled") ? [{ key: "source", label: t("tests.source") }] : []),
       ...(shown("owner") && rows.some((entry) => entry.owner) ? [{ key: "owner", label: t("common.owner") }] : []),
       ...(shown("supports") ? [{ key: "supports", label: t("tests.requirements") }] : []),
-      ...(rows.some((entry) => resultReason(entry) !== undefined) ? [{ key: "cadence", label: t("tests.reason") }] : []),
+      ...(rows.some(hasReasonColumn) ? [{ key: "cadence", label: t("tests.reason") }] : []),
       ...(shown("run") ? [{ key: "run", label: t("tests.lastCompleteRun") }] : []),
       ...(inResultGroup ? [] : [{ key: "status", label: t("tests.result") }]),
     ];
@@ -548,7 +555,7 @@ function CatalogList({
     const columnsFor = (inResultGroup: boolean, rows: readonly TestCatalogEntry[]): TableColumn<TestCatalogEntry>[] => {
       const hasDisabledRows = !reviewer && rows.some((entry) => entry.state === "disabled");
       const hasOwners = shown("owner") && rows.some((entry) => entry.owner);
-      const hasReasons = rows.some((entry) => resultReason(entry) !== undefined);
+      const hasReasons = rows.some(hasReasonColumn);
       return [{
       key: "title",
       header: t("tests.test"),
@@ -557,6 +564,7 @@ function CatalogList({
         const isCurrent = peekRuleId === entry.ruleId;
         const disabled = entry.state === "disabled" && !reviewer;
         const reason = resultReason(entry);
+        const covered = testEntryResult(entry) === "failed";
         const source = disabled ? disabledReason(entry) : undefined;
         const supports = shown("supports") ? supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework) : undefined;
         const owner = shown("owner") ? ownerText(entry) : undefined;
@@ -567,13 +575,13 @@ function CatalogList({
               <Mark kind="connector" id={entry.provider} label={providerDisplay[entry.provider].label}>
                 {narrow ? (
                   <Link href={testRecordHref(entry.ruleId, "runs", filters)} color="inherit">
-                    {entry.title}
+                    {testTitle(entry.title)}
                   </Link>
                 ) : (
                   <Link
                     href={catalogHref(filters, entry.ruleId)}
                     color="inherit"
-                    tooltip={entry.title}
+                    tooltip={testTitle(entry.title)}
                     aria-current={isCurrent ? "true" : undefined}
                     onClick={(event) => {
                       if (!isPlainLinkClick(event)) return;
@@ -582,7 +590,7 @@ function CatalogList({
                       openPeek(entry.ruleId, peekRuleId !== null);
                     }}
                   >
-                    {entry.title}
+                    {testTitle(entry.title)}
                   </Link>
                 )}
               </Mark>
@@ -595,11 +603,12 @@ function CatalogList({
               ...(hasOwners ? [{ key: "owner", size: "person" as const, content: entry.owner && owner ? <PersonCell person={entry.owner.person} label={owner} /> : owner }] : []),
               ...(shown("supports") ? [{ key: "supports", size: "reference" as const, content: <CodeTags codes={supportsCodes(entry, activeFrameworks, filters.allFrameworks, filters.framework)} /> }] : []),
               // Why a test waits gets a place only in a table where some test waits, so no table keeps an empty column.
-              ...(hasReasons ? [{ key: "cadence", size: "reason" as const, content: reason }] : []),
+              ...(hasReasons ? [{ key: "cadence", size: "reason" as const, content: covered ? undefined : reason }] : []),
               ...(shown("run") ? [{ key: "run", size: "detail" as const, content: run }] : []),
             ]}
             factsUnderTitle
             stackedDetail={reason}
+            columnsDetail={covered ? reason : undefined}
             meta={source || owner || supports ? <InlineFacts items={[source, owner, supports]} /> : undefined}
             date={run}
           />
@@ -717,6 +726,7 @@ function CatalogList({
               <RegisterTable
                 kind="records"
                 factHeaders={groupHeaders(section, listed, inResultGroup)}
+                factNames={headersFor(listed, inResultGroup)}
                 aria-label={sectionLabel(section)}
                 data={listed}
                 idKey="ruleId"

@@ -14,7 +14,9 @@ use reqwest::{
     header::{HeaderMap, HeaderValue},
     redirect::Policy,
 };
+use serde::{Deserialize, Deserializer, de};
 use tokio::time::Instant;
+use url::{Host, Url};
 
 use crate::http::retry_after_header;
 use crate::secret_file;
@@ -26,6 +28,56 @@ pub const MAX_RESPONSE_BODY_BYTES: usize = open_compliance_core::evidence_store:
 /// Most pages one connector listing follows before it stops and reports a pagination gap. A
 /// connector whose API pages differently names its own cap next to its client and says why.
 pub const MAX_PAGES: usize = 500;
+
+/// Validates a server address that an administrator types: a strict `https://` origin with a DNS
+/// hostname and an optional port. User information, a path, a query, a fragment, localhost and IP
+/// literals are refused (SSRF).
+pub fn https_host_origin(value: &str) -> Option<Url> {
+    let url = Url::parse(value.trim()).ok()?;
+    if url.scheme() != "https"
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || !matches!(url.path(), "" | "/")
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return None;
+    }
+    let Host::Domain(domain) = url.host()? else {
+        return None;
+    };
+    let lower = domain.trim_end_matches('.').to_ascii_lowercase();
+    if lower.is_empty()
+        || lower == "localhost"
+        || lower.ends_with(".localhost")
+        || lower.ends_with(".local")
+        || !lower.contains('.')
+    {
+        return None;
+    }
+    Some(url)
+}
+
+/// Deserializes an optional RFC 3339 timestamp, treating absent, `null`, and blank strings as
+/// `None` and rejecting invalid strings or unexpected JSON types cleanly.
+pub fn deserialize_optional_timestamp<'de, D>(
+    deserializer: D,
+) -> Result<Option<DateTime<Utc>>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let raw = Option::<String>::deserialize(deserializer)?;
+    let Some(text) = raw else {
+        return Ok(None);
+    };
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    DateTime::parse_from_rfc3339(trimmed)
+        .map(|dt| Some(dt.with_timezone(&Utc)))
+        .map_err(de::Error::custom)
+}
 
 /// Minimum integer treated as a Unix epoch timestamp rather than relative delta seconds
 /// (September 2001). Prevents past/current-second epoch timestamps under clock skew from being

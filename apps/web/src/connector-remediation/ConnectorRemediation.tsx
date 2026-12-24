@@ -30,6 +30,7 @@ import type { RemediationTask } from "./transport";
 import { useConnectorRemediation, type ConnectorRemediationController } from "./useConnectorRemediation";
 import { TextLink } from "../ui/layout/TextLink";
 import { TASK_OWNER } from "../shared/ownerEligibility";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 /** How the task closed: the later complete passing run (linked), or the member who verified the recorded fix. */
 function Closure({ task }: { task: RemediationTask }) {
@@ -409,8 +410,8 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
             currentCheckId={check.id}
             onClose={() => setFixDrawerOpen(false)}
             onAccessError={(failure) => {
-              setFixDrawerOpen(false);
               onAccessChange(failure as ApiError | undefined);
+              stopUnlessDeferred(() => setFixDrawerOpen(false));
             }}
             onFixed={(message) => {
               setFixDrawerOpen(false);

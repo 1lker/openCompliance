@@ -44,8 +44,8 @@ import {
   DECISION_CATEGORY_LABELS,
   MANAGEMENT_REVIEW_INPUT_BY_KEY,
   MANAGEMENT_REVIEW_INPUTS,
-  SEVERITY_LABELS,
 } from "./constants";
+import { SeverityFact } from "./rowFacts";
 import {
   governanceKeys,
   managementReviewDetailQuery,
@@ -56,7 +56,6 @@ import { reachesSection } from "../workspace-session/capabilities";
 import { engagementBackLink } from "./EngagementBackLink";
 import { ManagementReviewRevisionItem } from "./RevisionHistoryEntries";
 import {
-  governanceHref,
   internalAuditHref,
   managementReviewHref,
   nonconformityHref,
@@ -328,7 +327,6 @@ export default function ManagementReviewRecord({
 
   const crumbs = (
     <Breadcrumbs label={t("managementReviewNavigation")}>
-      <BreadcrumbItem href={governanceHref({ section: "audits" })}>{t("internalAudits")}</BreadcrumbItem>
       <BreadcrumbItem
         href={listHref}
         onClick={(event) => {
@@ -749,7 +747,7 @@ export default function ManagementReviewRecord({
                     description={(
                       <InlineFacts>
                         <InlineFact>{t("actionId", { id: nc.id })}</InlineFact>
-                        <InlineFact>{SEVERITY_LABELS[nc.severity]}</InlineFact>
+                        <InlineFact><SeverityFact severity={nc.severity} isLabelled /></InlineFact>
                         <InlineFact><Trans ns="audit-review" i18nKey="dueOn" components={{ date: <DateText value={nc.dueOn} /> }} /></InlineFact>
                       </InlineFacts>
                     )}

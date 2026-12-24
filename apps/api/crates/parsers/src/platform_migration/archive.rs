@@ -24,7 +24,8 @@ use sha2::{Digest, Sha256};
 use crate::{ErrorCode, evidence_documents::unsafe_file_name_char, evidence_store};
 
 use super::constants::{
-    DEFAULT_SOURCE_WORKSPACE_ID, MAX_ARCHIVE_TAR_BYTES, MAX_BACKUP_JSON_BYTES, MAX_MANIFEST_BYTES,
+    DEFAULT_SOURCE_WORKSPACE_ID, HELD_BYTES_FLOOR, HELD_BYTES_PER_COMPRESSED,
+    MAX_ARCHIVE_TAR_BYTES, MAX_BACKUP_JSON_BYTES, MAX_MANIFEST_BYTES,
 };
 
 pub(crate) const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
@@ -250,8 +251,11 @@ fn parse_ciso_backup_reader_with_limit<R: Read>(
         ));
     }
 
-    let raw_members =
-        read_gzipped_tar_members(Cursor::new(magic).chain(&mut hashing), max_total_tar_bytes)?;
+    let raw_members = read_gzipped_tar_members(
+        Cursor::new(magic).chain(&mut hashing),
+        max_total_tar_bytes,
+        compressed_bytes,
+    )?;
     let archive_digest = hashing
         .finish_digest()
         .map_err(|_| ArchiveError::Invalid("archive stream could not be read"))?;
@@ -404,17 +408,28 @@ pub(crate) fn decompress_gzip_bounded(
     Ok(output)
 }
 
+/// Most bytes the files of one archive may hold in memory together: what `HELD_BYTES_FLOOR` allows
+/// any archive, and more for one whose files take that much space packed too.
+fn held_bytes_max(compressed_bytes: u64) -> u64 {
+    compressed_bytes
+        .saturating_mul(HELD_BYTES_PER_COMPRESSED)
+        .max(HELD_BYTES_FLOOR)
+}
+
 /// Streams regular file entries directly out of a gzipped tar stream.
 ///
 /// When `max_total_tar_bytes` is `Some(limit)` (single-request uploads), the total decompressed
 /// tar stream (including trailing padding after tar EOF) is capped at `limit`. When `None`
 /// (staged multi-part uploads), there is no total stream decompression cap; each individual tar
 /// entry and trailing EOF section is bounded by `MAX_ARCHIVE_TAR_BYTES`, and entries above
-/// `evidence_store::MAX_OBJECT_BYTES` are drained without buffering them in RAM.
+/// `evidence_store::MAX_OBJECT_BYTES` are drained without buffering them in RAM. The entries that
+/// are buffered may hold `held_bytes_max(compressed_bytes)` together.
 pub(crate) fn read_gzipped_tar_members<R: Read>(
     reader: R,
     max_total_tar_bytes: Option<u64>,
+    compressed_bytes: u64,
 ) -> Result<Vec<RawTarMember>, ArchiveError> {
+    let mut room = held_bytes_max(compressed_bytes);
     let per_entry_limit = MAX_ARCHIVE_TAR_BYTES as u64;
     let initial_limit = max_total_tar_bytes.unwrap_or(per_entry_limit);
     let remaining = Cell::new(initial_limit);
@@ -464,6 +479,9 @@ pub(crate) fn read_gzipped_tar_members<R: Read>(
                     .map_err(|_| ArchiveError::Invalid("failed reading tar entry"))?;
                 AttachmentPayload::Oversized { declared_size }
             } else {
+                room = room
+                    .checked_sub(declared_size)
+                    .ok_or(ArchiveError::TooLarge)?;
                 let capacity =
                     usize::try_from(declared_size).map_err(|_| ArchiveError::TooLarge)?;
                 let mut bytes = Vec::with_capacity(capacity);

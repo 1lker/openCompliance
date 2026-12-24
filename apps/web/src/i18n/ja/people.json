@@ -88,7 +88,6 @@
     "leavers": "退職者",
     "leaverPages": "退職者のページ",
     "completed": "{{done}} / {{total}}件完了",
-    "noSystem": "確認対象のシステムなし",
     "removed_one": "{{done}} / {{total}}システムで解除済み",
     "removed_other": "{{done}} / {{total}}システムで解除済み"
   },
@@ -123,6 +122,8 @@
     "responsible": "責任者: {{person}}",
     "handOverOrRevoke": "引き継ぎまたは失効",
     "invalidDate": "2000年から本日までの日付を入力してください。",
+    "beforeStart": "アクセス権の解除日を入社日より前にすることはできません。日付を確認してください。",
+    "beforeLastDay": "最終日（{{date}}）より前の日付です。",
     "ownDeparture": "退職者本人は自分の退職手続きを確認できません。他の人に依頼してください。",
     "ownRemoval": "退職者本人は自分のアクセス権の解除を確認できません。他の人に依頼してください。",
     "confirmedItem": "この項目は他の人が確認済みです。更新して確認してください。",
@@ -179,10 +180,8 @@
     "withdrawItem": "{{name}}の確認記録は残りますが集計から外れます。項目は未完了に戻ります。",
     "withdrawRemoval": "{{name}}の確認記録は残りますが集計から外れます。解除は未完了に戻ります。",
     "auditSample": "監査サンプル",
-    "chooseASmallerFile": "サイズ制限内のファイルを選択するか、添付を外してください。",
     "proof": "証拠",
     "proofHint": "システムの管理コンソールのスクリーンショットまたはエクスポートファイル（上限{{size}}）。機密の証拠文書として保存されます。",
-    "proofOptional": "証拠（任意）",
     "proofRefused": "このファイルの種類またはサイズは許可されていません。別のファイルを選択してください。",
     "proofTitle": "退職手続きの証拠：{{person}}、{{item}}",
     "proofTooLarge": "ファイルが{{size}}を超えています。"
@@ -328,6 +327,7 @@
     "ownChecklist": "自分のチェックリストは外せません。別の人に依頼してください。",
     "dismissReason": "理由",
     "dismissReasonExample": "数年前に入社、誤って追加",
+    "reasonNeeded": "理由を入力してください。",
     "trackOffHint": "未完了の項目は終了します。該当するチェックリストには、あなたが外したことが表示されます。"
   },
   "managerDialog": {
@@ -485,7 +485,8 @@
     "couldNotLoadTheOrganisationChart": "組織図を読み込めませんでした。",
     "firstPage": "最初のページ",
     "noPeopleOnThisPage": "このページに人員はいません。",
-    "emptyDirectory": "在籍者はまだいません。人事システムを同期するかディレクトリに追加してください。",
+    "emptyDirectory": "在籍者はまだいません",
+    "emptyDirectoryHint": "人事システムを同期するかディレクトリに追加してください。",
     "clearSearch": "検索をクリア",
     "noPeopleMatchYourSearch": "検索に一致する人員はいません。",
     "reports_one": "直属の部下{{value}}人",
@@ -711,7 +712,7 @@
     "couldNotLoadTrainings": "研修を読み込めませんでした。",
     "newTraining": "新規研修",
     "emptyTitle": "研修はまだありません",
-    "emptyTrainings": "研修をリンク、動画、ファイルとして追加し、全員またはグループに割り当てます。各人が「自分の作業」から受講して修了します。",
+    "emptyTrainings": "組み込みの研修を選ぶか、テキスト、リンク、動画、ファイルを追加し、個人、グループ、または全員に割り当てます。対象者は「自分の作業」で修了します。",
     "couldNotRefreshTrainings": "研修を更新できませんでした。",
     "trainings": "研修"
   },
@@ -763,10 +764,8 @@
     "archiveHint": "受講の依頼をすべて取り下げ、「自分の作業」から削除します。修了記録は残ります。",
     "archiveTraining": "研修をアーカイブ",
     "proof": "証明書類",
-    "proofOptional": "証明書類（任意）",
     "proofHint": "修了証または研修ツールからエクスポートしたファイル（最大{{size}}）。機密の証拠文書として保存されます。",
     "proofTooLarge": "ファイルが{{size}}を超えています。",
-    "chooseASmallerFile": "より小さいファイルを選択してください。",
     "proofRefused": "このファイルの種類またはサイズは許可されていません。別のファイルを選択してください。",
     "proofTitle": "研修修了：{{person}}、{{title}}",
     "activity": "アクティビティ",
@@ -870,7 +869,7 @@
     "trainingRecords": "研修記録",
     "importTrainingFile": "研修ファイルをインポート",
     "noTrainingFileImportedYet": "研修ファイルは未インポートです。",
-    "setup": "ベンダーが読み取り専用の認証情報を確認するまで、採用前審査の直接接続用コネクタはありません。人員名簿用に人事コネクタを1つ以上接続し、構造化された審査CSVまたはHRISの審査項目をアップロードしてください。研修修了CSVのアップロードまたはKnowBe4への接続も必要です。"
+    "setup": "人事システムを接続すると、在籍者を読み取れます。身元調査の結果はファイルでインポートし、トレーニングの修了記録はインポートするかKnowBe4から読み取ってください。"
   },
   "imports": {
     "fileLimit": "{{value}} MiB",
@@ -978,7 +977,7 @@
     "pciSuggestion": "決済カードデータを保存、処理、伝送しています。",
     "hipaaSuggestion": "米国で健康情報を取り扱っています。",
     "cyberEssentialsSuggestion": "英国の公共部門の調達ではCyber Essentialsが求められます。",
-    "nis2Suggestion": "EUの対象業種で従業員が50人を超える企業はNIS2の対象です。",
+    "nis2Suggestion": "EUの対象業種で従業員が50人以上の企業はNIS2の対象です。",
     "upTo10": "1–10",
     "upTo50": "11–50",
     "upTo200": "51–200",
@@ -1095,13 +1094,15 @@
       "on_time": "期限内に解除",
       "late": "期限後に解除",
       "open": "未完了",
-      "overdue": "期限超過"
+      "overdue": "期限超過",
+      "nothing_to_check": "確認対象なし"
     },
     "offboarding_checklist": {
       "on_time": "期限内",
       "late": "期限超過",
       "open": "未完了",
-      "overdue": "期限超過"
+      "overdue": "期限超過",
+      "nothing_to_check": "確認対象なし"
     },
     "new_hire": {
       "in_progress": "進行中",
@@ -1199,6 +1200,7 @@
     "clearSearch": "検索をクリア",
     "noMatch": "検索に一致するアカウントはありません。",
     "whereFrom": "ユーザー情報の取得元",
+    "chooseAnother": "変更するには別の取得元を選択してください。",
     "useThis": "この取得元を使う",
     "noHrSystem": "接続済みの人事システムはありません",
     "permission": "読み取り権限 {{permission}} を使います。接続にはすでにこの権限があります。",
@@ -1218,6 +1220,7 @@
     "worksHereHint": "休職中の人などです。アカウントが変わったらもう一度確認します。",
     "notAPerson": "この会社の人ではない",
     "notAPersonHint": "共有メールボックス、サービスアカウント、ゲストなどです。一覧には含めません。",
+    "chooseAnswer": "回答を選択してください。",
     "lastDay": "最終日",
     "lastDayEach": "それぞれの最終日は、すでに記録されている日、またはアカウントが停止または削除された日になります。",
     "reviewAccounts": "アカウントを確認",
@@ -1258,7 +1261,7 @@
     "question": "{{name}}の退職を取り消しますか？",
     "consequence": "{{name}}を誤って退職済みにした場合に使います。在籍中に戻り、確認待ちだったポリシーが再び開きます。",
     "consequenceWithMembership": "{{name}}を誤って退職済みにした場合に使います。在籍中に戻り、確認待ちだったポリシーが再び開きます。アプリのメンバーシップは次のロールで再開されます（{{role}}）。ほかの人が引き継いだものを除き、同じリスクと是正タスクの担当に戻ります。有効期限内のAPIトークンとアシスタント接続は再び使えるようになります。監査への参加、割り当てられたレビュー、通知の設定は戻りません。サインインできるように、「メンバー」から新しいサインインリンクを送信してください。",
-    "consequenceMembershipStays": "{{name}}を誤って退職済みにした場合に使います。在籍中に戻り、確認待ちだったポリシーが再び開きます。アプリのメンバーシップはその後別途終了されたため、終了したままです。アクセスが必要な場合は「メンバー」から追加してください。",
+    "consequenceMembershipStays": "{{name}}を誤って退職済みにした場合に使います。在籍中に戻り、確認待ちだったポリシーが再び開きます。アプリのメンバーシップは終了したままです。アクセスが必要な場合は「メンバー」から追加してください。",
     "emailTaken": "「従業員」で別の人がこのメールアドレスを使用しています。先にどちらかを修正してください。",
     "memberExists": "このメールアドレスは現在、別のメンバーが使用しています。先に「メンバー」で変更してください。",
     "administratorOnly": "この退職と同時にアプリのメンバーシップが終了しています。管理者が取り消せます。",
@@ -1267,7 +1270,7 @@
     "failed": "退職を取り消せませんでした。もう一度お試しください。",
     "done": "{{name}}を在籍中に戻しました。",
     "membershipOpened": "{{name}}を在籍中に戻しました。サインインできるように、「メンバー」から新しいサインインリンクを送信してください。",
-    "membershipLost": "{{name}}を在籍中に戻しました。アプリのメンバーシップは再開できませんでした。「メンバー」から追加してください。",
+    "membershipLost": "{{name}}を在籍中に戻しました。アプリのメンバーシップは終了したままです。アクセスが必要な場合は「メンバー」から追加してください。",
     "appMembership": "アプリのメンバーシップ",
     "closed": "退職と同時に終了",
     "closedSince": "終了",

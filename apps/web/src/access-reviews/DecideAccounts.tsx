@@ -20,7 +20,7 @@ import { SegmentedBar } from "../ui/SegmentedBar";
 import { AboutReview } from "./AboutReview";
 import { AccountRow } from "./AccountRow";
 import { accountRisk, gapNote, systemGaps, type Attention } from "./accountRisk";
-import { accountLabel } from "./accountText";
+import { accountLabel, ownDecider } from "./accountText";
 import { mayReachFar } from "./roleReach";
 import { systemLabel } from "./systems";
 import { keepAccessAccounts, type AccessDecision, type AccessReviewAccount, type AccessReviewDetail } from "./transport";
@@ -67,7 +67,11 @@ export function DecideAccounts({ access, detail, emptyState, tabHref, decidedHer
 }) {
   const { t } = useTranslation("access-reviews");
   const toast = useActionToast();
-  const { review, accounts } = detail;
+  const { review } = detail;
+  // An account that needs a second person waits for a decision again, for everybody but who decided it.
+  const accounts = detail.accounts.map((account) => (account.decideAgain && detail.canDecide && !account.own && account.decidedBy?.id !== access.memberId
+    ? { ...account, state: "to_decide" as const } : account));
+  const waitingAgain = accounts.filter((account) => account.state === "to_decide" && account.decision).length;
   const inTabs: Record<Tab, AccessReviewAccount[]> = { to_decide: [], to_carry_out: [], done: [] };
   for (const account of accounts) inTabs[accountTab(account)].push(account);
   const [tab, setTab] = useState<Tab>("to_decide");
@@ -208,7 +212,8 @@ export function DecideAccounts({ access, detail, emptyState, tabHref, decidedHer
   }
 
   const row = (account: AccessReviewAccount, attention: Attention) => (
-    <AccountRow key={account.id} account={account} detail={detail} likelyKept={tab === "to_decide" && attention === "plain"} isBusy={saving.has(account.id)} rowId={rowId(account.id)}
+    <AccountRow key={account.id} account={account} detail={detail} likelyKept={tab === "to_decide" && attention === "plain"} isBusy={saving.has(account.id)}
+      ownDecider={account.own ? ownDecider(review, account, access.memberId) : undefined} rowId={rowId(account.id)}
       end={rowEnd(account, attention)} openHref={tabHref}
       selection={tab === "to_decide" && joins(account) ? {
         label: t("selectAccount", { name: accountLabel(review, account) }),
@@ -232,7 +237,7 @@ export function DecideAccounts({ access, detail, emptyState, tabHref, decidedHer
     <ContentStack containerRef={area} tabIndex={-1}>
       <TightStack>
         <Text hasTabularNumbers>
-          {t("progress", { decided: formatCount(review.decidedCount), total: formatCount(review.accountCount) })}
+          {t("progress", { decided: formatCount(review.decidedCount - waitingAgain), total: formatCount(review.accountCount) })}
         </Text>
         <SegmentedBar
           isLead

@@ -24,7 +24,7 @@
   --oc-page-column: var(--oc-page-wide);
 }
 
-/* Settings fields share the centred header's limit, including under area tabs. */
+/* Under area tabs the frame is wide on every tab; settings fields keep the standard frame's width from its start edge. */
 .oc-page-layout-area.oc-page-type-settings .oc-page-regions {
   max-inline-size: calc(var(--oc-page-standard) - 2 * var(--spacing-6));
 }
@@ -112,11 +112,12 @@
  * region, a card, a side pane, a dialog or a floating panel), its filter row keeps only its tabs and its view
  * switches (`isViewSwitch`, such as Active / Retired, which still lead to other records). A filter that
  * matched nothing shows "no results" instead and keeps them. Inside the Settings dialog only dialogs opened from the
- * pane count as "elsewhere", so the second rule repeats the first with that narrower list.
+ * pane count as "elsewhere", so the second rule repeats the first with that narrower list. A state with `keepsFilters`
+ * leaves the row as it is.
  */
-.oc-page-layout:not(.oc-detail-page):has(.oc-empty-state[data-oc-empty-state="first-use"]:not(:is(.oc-region:not([data-title-hidden="true"]), dialog, [role="dialog"], [role="complementary"], [popover], .oc-panel, .oc-panel-card, .oc-home-card, .oc-home-panel, .oc-record-properties, .astryx-card, .oc-form-section) *))
+.oc-page-layout:not(.oc-detail-page):has(.oc-empty-state[data-oc-empty-state="first-use"]:not([data-oc-keeps-filters="true"], :is(.oc-region:not([data-title-hidden="true"]), dialog, [role="dialog"], [role="complementary"], [popover], .oc-panel, .oc-panel-card, .oc-home-card, .oc-home-panel, .oc-record-properties, .astryx-card, .oc-form-section) *))
   .oc-filter-bar:not(:is(dialog, [role="dialog"], [role="complementary"], [popover]) *) :is([data-oc-filter-slot="filter"]:not([data-oc-view-switch="true"]), .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)), [data-oc-filter-slot="overflow"]:not([data-oc-view-switch="true"]), .oc-filter-overflow-trigger:not([data-oc-view-switch="true"], [data-oc-view-switch="true"] *), .oc-filter-bar-end),
-.oc-settings-dialog-pane .oc-page-layout:not(.oc-detail-page):has(.oc-empty-state[data-oc-empty-state="first-use"]:not(:is(.oc-region:not([data-title-hidden="true"]), .oc-settings-dialog-pane :is(dialog, [role="dialog"]), [role="complementary"], [popover], .oc-panel, .oc-panel-card, .oc-home-card, .oc-home-panel, .oc-record-properties, .astryx-card, .oc-form-section) *))
+.oc-settings-dialog-pane .oc-page-layout:not(.oc-detail-page):has(.oc-empty-state[data-oc-empty-state="first-use"]:not([data-oc-keeps-filters="true"], :is(.oc-region:not([data-title-hidden="true"]), .oc-settings-dialog-pane :is(dialog, [role="dialog"]), [role="complementary"], [popover], .oc-panel, .oc-panel-card, .oc-home-card, .oc-home-panel, .oc-record-properties, .astryx-card, .oc-form-section) *))
   .oc-filter-bar:not(:is(.oc-settings-dialog-pane :is(dialog, [role="dialog"]), [role="complementary"], [popover]) *) :is([data-oc-filter-slot="filter"]:not([data-oc-view-switch="true"]), .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)), [data-oc-filter-slot="overflow"]:not([data-oc-view-switch="true"]), .oc-filter-overflow-trigger:not([data-oc-view-switch="true"], [data-oc-view-switch="true"] *), .oc-filter-bar-end) {
   display: none;
 }
@@ -139,6 +140,12 @@
 
   .oc-filter-bar-controls {
     gap: var(--spacing-1);
+  }
+
+  /* The small gap suits quiet filters, whose labels carry their own padding; two filled tracks need room between them. */
+  .oc-filter-bar-item:has(> .astryx-segmented-control) + .oc-filter-bar-item,
+  .oc-filter-bar-item + .oc-filter-bar-item:has(> .astryx-segmented-control) {
+    margin-inline-start: var(--spacing-1);
   }
 
   .oc-filter-bar-end {
@@ -791,8 +798,8 @@
     column-gap: var(--spacing-2);
   }
 
-  .oc-page-type-connection .oc-region-tools > .oc-region-actions > .oc-actions > .oc-action-link:first-child {
-    margin-inline: calc(-1 * var(--spacing-3));
+  .oc-page-type-connection .oc-region-tools:has(> .oc-region-actions > .oc-actions > .oc-action-link:first-child) {
+    margin-inline-end: calc(-1 * var(--spacing-3));
   }
 }
 
@@ -1657,8 +1664,8 @@ ol.oc-rows {
 }
 
 /*
- * A list with bulk selection: the checkbox slot sits before the row text, one control wide, centred on the title
- * line. A row that cannot be selected keeps the slot empty, so every title in the list starts at one x.
+ * A list with bulk selection: the checkbox slot sits before the row text, one control wide, at the content edge and
+ * centred on the title's first line. A row that cannot be selected keeps the slot empty, so every title in the list starts at one x.
  */
 .oc-list-row-item[data-has-selection="true"] {
   display: flex;
@@ -1671,9 +1678,23 @@ ol.oc-rows {
   display: inline-flex;
   flex: none;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   inline-size: var(--size-element-sm);
-  block-size: var(--text-body-leading);
+  block-size: var(--oc-text-row-leading);
+}
+
+/* The narrow row's text starts below its top edge, and the checkbox with it. */
+.oc-list-row-item:has(.oc-list-row-summary[data-wrap-facts] .oc-list-row-meta-line) > .oc-list-row-select {
+  margin-block-start: var(--spacing-1);
+}
+
+.oc-list-row-item:has(.oc-list-row-summary[data-wrap-facts]):not(:has(.oc-list-row-column, .oc-list-row-meta-line)) > .oc-list-row-select {
+  margin-block-start: var(--spacing-2);
+}
+
+/* In a peek the rows' checkboxes start on the panel's edge, under the block's own "Select all". */
+.oc-peek-block .oc-list-row-select {
+  justify-content: flex-start;
 }
 
 .oc-list-row {
@@ -1714,7 +1735,7 @@ ol.oc-rows {
   --text-body-leading: var(--oc-text-row-leading);
   flex: 1 1 auto;
   min-inline-size: 0;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
   font-weight: var(--font-weight-medium);
 }
 
@@ -2216,6 +2237,11 @@ button.oc-list-row-trigger {
   overflow-clip-margin: 3px;
 }
 
+/* A link among a row's facts is a 24 px target (WCAG 2.5.8); the padding of an inline link moves nothing. */
+.oc-list-row-meta .oc-fact > a[href] {
+  padding-block: var(--spacing-0-5);
+}
+
 /* In two-line rows the trigger needs its full height between the status and deadline.
  * Extend the clipping box over its leading padding without moving the avatar. */
 .oc-list-row-meta:has(.oc-owner-field) {
@@ -2273,7 +2299,7 @@ button.oc-list-row-trigger {
  */
 .oc-list-row-meta .oc-facts-line .oc-fact > .oc-status-text {
   display: inline-flex;
-  vertical-align: bottom;
+  vertical-align: baseline;
 }
 
 /*
@@ -2283,7 +2309,24 @@ button.oc-list-row-trigger {
 .oc-list-row-meta .oc-facts-line .oc-fact > .oc-person {
   display: inline-flex;
   flex: none;
-  vertical-align: bottom;
+  vertical-align: baseline;
+}
+
+/* A chip's and a person's words stand on the line's own baseline; the icon or the avatar stays centred on them. */
+.oc-list-row-meta .oc-facts-line .oc-fact > .oc-status-text:not(:has(> .oc-status-mark)) {
+  align-items: baseline;
+}
+
+.oc-list-row-meta .oc-facts-line .oc-fact > .oc-person > .oc-person-text,
+.oc-list-row-meta .oc-facts-line .oc-status-badge > :last-child {
+  align-self: baseline;
+}
+
+/* As a grid the chip keeps its icon and words in its middle while the words still give it its baseline. */
+.oc-list-row-meta .oc-facts-line .oc-status-badge {
+  display: inline-grid;
+  grid-auto-flow: column;
+  align-content: center;
 }
 
 .oc-list-row-meta .oc-facts-line .oc-fact:not(:has(> .oc-fact-mark))::before {
@@ -2939,6 +2982,13 @@ button.oc-list-row-trigger {
 .oc-list-row-summary[data-inline-status] .oc-mark-name > :is(a, span) {
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* On the narrowest phones the "⋯" reaches into the page's edge, so a one-word name beside its state is never split. */
+@media (width < 22rem) {
+  .oc-list-row-summary[data-inline-status] > .oc-list-row-head > .oc-list-row-menu {
+    margin-inline-end: calc(-1 * var(--spacing-3));
+  }
 }
 
 .oc-list-row-summary[data-inline-status] .oc-list-row-meta-line {

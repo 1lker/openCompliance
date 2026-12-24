@@ -16,6 +16,7 @@ import { useActionToast } from "../ui/feedback";
 import { SettingRow, SettingRows, SettingsGroup } from "../ui/layout";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
 import { EmptyState } from "../ui/states";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 /** The longest name the server keeps for a passkey. */
 const NAME_MAX_CHARS = 80;
@@ -65,8 +66,8 @@ function AddPasskeyDialog({ access, isOpen, onClose }: { access: WorkspaceAccess
     reset();
   }, [isOpen, reset]);
   const length = [...name.trim()].length;
-  const blocked = length === 0 ? t("account.passkeyNameNeeded")
-    : length > NAME_MAX_CHARS ? t("account.passkeyNameTooLong", { count: NAME_MAX_CHARS }) : undefined;
+  const { showMissing, missingStatus } = useMissingInput(length === 0 ? ["name", t("account.passkeyNameNeeded")]
+    : length > NAME_MAX_CHARS ? ["name", t("account.passkeyNameTooLong", { count: NAME_MAX_CHARS })] : null, isOpen);
   return (
     <FormDialog
       isOpen={isOpen}
@@ -74,8 +75,7 @@ function AddPasskeyDialog({ access, isOpen, onClose }: { access: WorkspaceAccess
       cancelLabel={t("account.cancel")}
       submitLabel={t("account.continue")}
       isSubmitting={add.isPending}
-      isSubmitDisabled={Boolean(blocked)}
-      disabledReason={blocked}
+      onMissing={showMissing}
       error={error || undefined}
       onClose={onClose}
       onSubmit={() => {
@@ -84,7 +84,7 @@ function AddPasskeyDialog({ access, isOpen, onClose }: { access: WorkspaceAccess
         add.mutate();
       }}
     >
-      <TextInput label={t("account.passkeyName")} labelTooltip={t("account.passkeyNameHelp")} type="text" hasAutoFocus
+      <TextInput label={t("account.passkeyName")} status={missingStatus("name")} labelTooltip={t("account.passkeyNameHelp")} type="text" hasAutoFocus
         isRequired isDisabled={add.isPending} value={name} onChange={setName} />
     </FormDialog>
   );

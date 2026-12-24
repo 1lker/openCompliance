@@ -19,15 +19,16 @@ pub mod trust_center;
 pub mod vendors;
 pub mod workspace_export_jobs;
 
-use open_compliance_connectors::{checks, connector_contract, test_settings};
+use open_compliance_connectors::{checks, connector_contract, test_settings, test_title_search};
 use open_compliance_controls::{
     check_review, check_review_store, control_register, evidence_documents, external_findings,
     framework_packs, new_hires, offboarding,
 };
 use open_compliance_core::{
-    ApiError, AppError, AppState, ErrorCode, access, canonical_json, capabilities, config,
-    connection_wait, errors, evidence_store, limits, notices, notification_events, outbound_mail,
-    page_cursor, people, route_guard, server_secret, valid_id, validation,
+    ApiError, AppError, AppState, ErrorCode, access, attachment, canonical_json, capabilities,
+    config, connection_wait, csv_export, errors, evidence_store, file_turns, limits, notices,
+    notification_events, outbound_mail, page_cursor, people, route_guard, server_secret, valid_id,
+    validation,
 };
 use open_compliance_github::{github_repositories, github_routes, github_store};
 use open_compliance_github_client::{github_approval, github_source, github_transport};

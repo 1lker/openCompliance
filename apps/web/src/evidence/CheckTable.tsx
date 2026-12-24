@@ -1,4 +1,5 @@
 import { evidenceCount } from "./messages";
+import { testTitle } from "../i18n/testTitles";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -27,11 +28,12 @@ import { isSharedByAll } from "../ui/listDisplay";
 import { identifierEnding } from "../ui/truncate";
 import { Mark } from "../ui/marks/Mark";
 import { Actions, ContentStack, FilterBar, InlineFacts, InlineRow, NarrowFilters, RegisterTable, RowSection, RowSections, RowSummary } from "../ui/layout";
-import { GroupMark, type GroupTone } from "../ui/layout/GroupMark";
+import { GroupMark } from "../ui/layout/GroupMark";
 import type { PageGroups } from "../ui/layout/GroupedRegister";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { useIsNarrow } from "../ui/breakpoints";
 import { CHECK_RESULT_FORMS } from "../ui/status/CheckResultBadge";
+import { RESULT_TONES } from "../ui/status/resultTones";
 import { clearReturnFocus, pendingReturnFocus } from "./returnFocus";
 import {
   EMPTY_EVIDENCE_FILTERS,
@@ -79,14 +81,6 @@ function CheckTitle({ check, children }: { check: CheckSummary; children: ReactN
     ? <Mark kind="connector" id={check.provider} label={providerDisplay[check.provider].label}>{children}</Mark>
     : children;
 }
-
-/** The mark each result group's heading carries. */
-const RESULT_TONES: Record<CheckStatus, GroupTone> = {
-  failed: "danger",
-  insufficient_evidence: "gap",
-  passed: "good",
-  not_applicable: "idle",
-};
 
 export type CheckSearch = ReturnType<typeof useCheckSearch>;
 
@@ -297,7 +291,7 @@ export function CheckTable({
     const subject = accountId ? identifierEnding(accountId) : check.repository;
     const label = check.selfReported
       ? t("evidence.rowTitle", { title: check.title, subject, source: t("evidence.selfReported") })
-      : showSubject ? t("evidence.rowTitleSimple", { title: check.title, subject }) : check.title;
+      : showSubject ? t("evidence.rowTitleSimple", { title: testTitle(check.title), subject }) : testTitle(check.title);
     // The source's own name stands where one account makes the subject the same on every row; a wide list says it in words.
     const subjectFact = accountId
       ? <Identifier key="subject" value={accountId} label={t("evidence.subject")} isShort />
@@ -323,7 +317,7 @@ export function CheckTable({
                 onSelect(check);
               }}
             >
-              {check.title}
+              {testTitle(check.title)}
             </Link>
           </CheckTitle>
         )}
@@ -409,6 +403,7 @@ export function CheckTable({
                     isOneColumnList
                     // The column names stand once, over the first open group.
                     factHeaders={key === firstOpen?.key ? factHeaders : undefined}
+                    factNames={factHeaders}
                   />
                 </RowSection>
               );

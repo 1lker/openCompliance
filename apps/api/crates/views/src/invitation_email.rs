@@ -16,6 +16,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use open_compliance_core::{account_mail, mail_language_sql};
+
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access, errors,
     notifications::{config::Config, transport},
@@ -69,6 +71,7 @@ struct Recipient {
     signed_in_before: bool,
     workspace_name: Option<String>,
     sender_name: Option<String>,
+    language: String,
 }
 
 #[utoipa::path(
@@ -97,7 +100,7 @@ pub async fn send(
     let Some(Extension(config)) = config.filter(|config| email_configured(Some(config))) else {
         return Err(errors::conflict(ErrorCode::NotificationsNotConfigured));
     };
-    let recipient: Option<Recipient> = sqlx::query_as(
+    let recipient: Option<Recipient> = sqlx::query_as(concat!(
         "WITH code AS (
              SELECT member_id, expires_at FROM access_codes
               WHERE digest = $1 AND workspace_id = $2 AND expires_at > statement_timestamp()
@@ -109,14 +112,17 @@ pub async fn send(
                 m.first_signed_in_at IS NOT NULL AS signed_in_before,
                 w.display_name AS workspace_name,
                 (SELECT s.display_name FROM workspace_member_profiles s
-                  WHERE s.workspace_id = $2 AND s.member_id = $3) AS sender_name
+                  WHERE s.workspace_id = $2 AND s.member_id = $3) AS sender_name,
+                ",
+        mail_language_sql!(),
+        " AS language
            FROM code
            JOIN workspace_members m ON m.workspace_id = $2 AND m.member_id = code.member_id
            LEFT JOIN workspace_member_profiles p
                   ON p.workspace_id = $2 AND p.member_id = code.member_id
            JOIN workspaces w ON w.id = $2
-          WHERE p.deactivated_at IS NULL",
-    )
+          WHERE p.deactivated_at IS NULL"
+    ))
     .bind(digest.as_slice())
     .bind(&member.workspace_id)
     .bind(&member.member_id)
@@ -144,9 +150,17 @@ pub async fn send(
     );
     let (subject, body) = message(&recipient, &link);
     let smtp = config.smtp.as_ref().expect("email is configured");
-    match transport::send_email(smtp, &to, subject, body, None, logo.as_ref())
-        .await
-        .result
+    match transport::send_email(
+        smtp,
+        &to,
+        account_mail::language(&recipient.language),
+        subject,
+        body,
+        None,
+        logo.as_ref(),
+    )
+    .await
+    .result
     {
         Ok(()) => Ok(StatusCode::NO_CONTENT),
         Err(transport::Failure::NoContactAddress) => {
@@ -164,32 +178,62 @@ pub async fn send(
 
 /// The subject and plain-text body of the email; the link is its only way in.
 fn message(recipient: &Recipient, link: &str) -> (String, String) {
-    let sender = recipient
-        .sender_name
-        .as_deref()
-        .unwrap_or("An administrator");
-    let place = recipient.workspace_name.as_deref().map_or_else(
-        || "Open Compliance".to_owned(),
-        |name| format!("{name} on Open Compliance"),
-    );
-    let greeting = recipient
-        .display_name
-        .as_deref()
-        .map_or_else(|| "Hello,".to_owned(), |name| format!("Hello {name},"));
-    let expires = recipient.expires_at.format("%-d %B %Y at %H:%M UTC");
-    if recipient.signed_in_before {
-        (
-            format!("Your sign-in link for {place}"),
-            format!(
-                "{greeting}\n\n{sender} sent you a new sign-in link for {place}. It works once and expires on {expires}.\n\n{link}\n\nIf you did not ask for it, you can ignore this email.\n"
-            ),
-        )
+    let words = account_mail::words(&recipient.language);
+    let sender = recipient.sender_name.as_deref().unwrap_or(&words.someone);
+    let place = words.place(recipient.workspace_name.as_deref());
+    let expires = words.moment(recipient.expires_at);
+    let (subject, body) = if recipient.signed_in_before {
+        (&words.sign_in_subject, &words.sign_in_body)
     } else {
-        (
-            format!("{sender} invited you to {place}"),
-            format!(
-                "{greeting}\n\n{sender} invited you to {place}. Open this link to sign in. It works once and expires on {expires}.\n\n{link}\n\nIf you were not expecting this invitation, you can ignore this email.\n"
-            ),
-        )
+        (&words.invitation_subject, &words.invitation_body)
+    };
+    let values = [
+        ("sender", sender),
+        ("place", &place),
+        ("expires", &expires),
+        ("link", link),
+    ];
+    (
+        account_mail::fill(subject, &values),
+        words.greeting(recipient.display_name.as_deref()) + &account_mail::fill(body, &values),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::TimeZone;
+
+    use super::*;
+
+    fn recipient(signed_in_before: bool) -> Recipient {
+        Recipient {
+            contact_email: Some("ana@example.com".into()),
+            display_name: Some("Ana".into()),
+            expires_at: Utc.with_ymd_and_hms(2026, 12, 21, 9, 30, 0).unwrap(),
+            signed_in_before,
+            workspace_name: Some("Acme".into()),
+            sender_name: Some("Ada Admin".into()),
+            language: "en".into(),
+        }
+    }
+
+    #[test]
+    fn a_member_who_signed_in_before_gets_a_sign_in_link() {
+        let (subject, _) = message(&recipient(true), "https://oc.example/#code=abc");
+        assert_eq!(subject, "Your sign-in link for Acme on Open Compliance");
+        // The link is the member's only way in, so no language may lose it.
+        for language in [
+            "en", "tr", "de", "fr", "es", "it", "pt-BR", "nl", "ja", "xx",
+        ] {
+            for signed_in_before in [true, false] {
+                let mut recipient = recipient(signed_in_before);
+                recipient.language = language.into();
+                let (_, body) = message(&recipient, "https://oc.example/#code=abc");
+                assert!(
+                    body.contains("\n\nhttps://oc.example/#code=abc\n"),
+                    "{language}"
+                );
+            }
+        }
     }
 }

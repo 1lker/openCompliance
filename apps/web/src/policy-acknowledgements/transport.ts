@@ -1,4 +1,3 @@
-import english from "../i18n/en/policies-risks-checks.json";
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
@@ -100,7 +99,8 @@ export type CreateAudiencePersonInput = Omit<Schemas["CreatePolicyDirectoryPerso
 export type MarkPersonLeftInput = Omit<Schemas["MarkPolicyPersonLeft"], "workspaceId" | "memberId" | "requestId">;
 export type CreateDirectoryExclusionInput = Omit<Schemas["CreatePolicyDirectoryExclusion"], "workspaceId" | "memberId" | "requestId">;
 
-export const DEFAULT_AGREEMENT_STATEMENT = english.ack.agreementStatement;
+/** What the server asks people to confirm when a workspace sets no words of its own; shown in the reader's language. */
+export const DEFAULT_AGREEMENT_STATEMENT = "I have read and understood this policy.";
 const SHA256_PATTERN = /^sha256:[0-9a-f]{64}$/;
 
 const PARTICIPANT_STATES: ReadonlySet<string> = new Set<ParticipantAcknowledgementState>([
@@ -516,7 +516,7 @@ function decodeExclusionSummary(value: unknown): PolicyDirectoryExclusionSummary
   return { id: raw.id, reason: raw.reason, excludedAt: raw.excludedAt };
 }
 
-function decodeDirectoryPerson(value: unknown): PolicyDirectoryPerson {
+export function decodeDirectoryPerson(value: unknown): PolicyDirectoryPerson {
   const raw = record(value);
   const {
     id,
@@ -528,6 +528,7 @@ function decodeDirectoryPerson(value: unknown): PolicyDirectoryPerson {
     department,
     active,
     joinedOn,
+    firstDay,
     leftOn,
     leftAt,
     appMembership,
@@ -548,6 +549,7 @@ function decodeDirectoryPerson(value: unknown): PolicyDirectoryPerson {
     !isNullableString(department) ||
     typeof active !== "boolean" ||
     !isControlDate(joinedOn) ||
+    !isNullableDate(firstDay) ||
     !isNullableDate(leftOn) ||
     (leftAt !== null && !isTimestamp(leftAt)) ||
     (appMembership !== null && !isOneOf(APP_MEMBERSHIPS, appMembership)) ||
@@ -568,6 +570,7 @@ function decodeDirectoryPerson(value: unknown): PolicyDirectoryPerson {
     department,
     active,
     joinedOn,
+    firstDay,
     leftOn,
     leftAt,
     appMembership,

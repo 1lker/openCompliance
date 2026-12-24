@@ -224,13 +224,9 @@ function GitlabProjectDecisionDrawerInner({
   const trimmedReason = reason.trim();
   const reasonLength = codePointLength(trimmedReason);
 
-  const disabledReason = decision === ""
-    ? t("providers.gitlab.chooseWhetherThisProjectIsSelectedOrOut")
-    : decision === "out_of_scope" && reasonLength === 0
-      ? t("providers.gitlab.enterAReasonForMarkingThisProjectOut")
-      : decision === "out_of_scope" && reasonLength > TEXT_MAX
-        ? t("providers.gitlab.useCharactersOrFewer", { v0: formatNumber(TEXT_MAX) })
-        : undefined;
+  const reasonError = decision !== "out_of_scope" ? undefined
+    : reasonLength === 0 ? t("providers.gitlab.enterAReasonForMarkingThisProjectOut")
+      : reasonLength > TEXT_MAX ? t("providers.gitlab.useCharactersOrFewer", { v0: formatNumber(TEXT_MAX) }) : undefined;
 
   const isDirty = decision !== initialChoice
     || (decision === "selected" && trimmedBranch !== initialBranch.trim())
@@ -244,7 +240,7 @@ function GitlabProjectDecisionDrawerInner({
 
   function handleSubmit() {
     setSubmitted(true);
-    if (busy || disabledReason || decision === "") return;
+    if (busy || reasonError || decision === "") return;
     const request: GitlabDecideProjectRequest = decision === "selected"
       ? {
         decision: "selected",
@@ -266,7 +262,6 @@ function GitlabProjectDecisionDrawerInner({
       submitLabel={submitLabel}
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={disabledReason}
       error={error || undefined}
       onSubmit={handleSubmit}
       onClose={onClose}
@@ -290,7 +285,7 @@ function GitlabProjectDecisionDrawerInner({
       </FormSection>
       <FormSection title={t("providers.common.decision")} description={t("providers.gitlab.verifiesLiveTokenReachabilityAndSavesYourDecision", { v0: project.pathWithNamespace })}>
       <RadioList
-        label={t("providers.common.decision")}
+        label={t("providers.common.decision")} status={submitted && decision === "" ? { type: "error", message: t("providers.gitlab.chooseWhetherThisProjectIsSelectedOrOut") } : undefined}
         value={decision}
         isDisabled={busy}
         onChange={(value) => setDecision(value as DecisionChoice)}
@@ -328,7 +323,7 @@ function GitlabProjectDecisionDrawerInner({
           rows={3}
           maxLength={TEXT_MAX}
           isDisabled={busy}
-          status={submitted && disabledReason ? { type: "error", message: disabledReason } : undefined}
+          status={submitted && reasonError ? { type: "error", message: reasonError } : undefined}
         />
       )}
       </FormSection>

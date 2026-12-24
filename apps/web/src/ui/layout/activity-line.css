@@ -21,6 +21,12 @@
   min-inline-size: 0;
 }
 
+.oc-activity-event .oc-person-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-inline-size: 0;
+}
+
 .oc-activity-event a {
   min-inline-size: 0;
 }
@@ -35,4 +41,23 @@
 
 .oc-activity-line :focus-visible {
   outline-color: var(--color-accent);
+}
+
+/* On phones a long action wraps and whom it was done to takes a line of its own, so neither is cut. */
+@media (width < 40rem) {
+  .oc-activity-line {
+    align-items: flex-start;
+  }
+
+  .oc-activity-line .oc-activity-event {
+    flex-wrap: wrap;
+    row-gap: 0;
+    white-space: normal;
+  }
+
+  .oc-activity-line .oc-activity-event a,
+  .oc-activity-line .oc-activity-event a > .astryx-text {
+    overflow: visible;
+    white-space: normal;
+  }
 }

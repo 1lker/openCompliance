@@ -1,4 +1,3 @@
-import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { Icon } from "@astryxdesign/core/Icon";
 import { overflowLabels, formatCount, translate } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
@@ -135,7 +134,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
   const filtered = hasAssetFilters(route);
 
   const navigate = (next: AssetsRoute, replace = true) =>
-    onNavigateSearch(buildAssetsSearch(next), replace ? { replace: true, settled: true } : undefined);
+    onNavigateSearch(buildAssetsSearch(next), replace ? { replace: true, settled: true } : { settled: true });
 
   const searchBox = useDebouncedSearch(route.q, (q) => navigate({ ...route, q, ...FIRST_PAGE }), {
     discardOn: String(route.page),
@@ -331,7 +330,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
   const closeDrawer = () => navigate({ ...route, openRecord: false });
   const tools = showFilters ? filterBar : list.isLoading ? <SearchFacetsSkeleton /> : undefined;
 
-  return withRegisterLocale(
+  return (
     <PageHostProvider areaTabs={connectorsViewTabs(access, "assets", tools)}>
       <Page
         type="register"

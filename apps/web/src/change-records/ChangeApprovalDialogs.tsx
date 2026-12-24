@@ -967,7 +967,6 @@ function EmergencyWindowSettingDialogContent({
   }
 
   const parsedHours = parseHours(hoursInput);
-  const valid = parsedHours !== null;
 
   async function submit() {
     if (busy) return;
@@ -1025,7 +1024,6 @@ function EmergencyWindowSettingDialogContent({
       onSubmit={() => void submit()}
       submitLabel={t("changes.saveWindow")}
       isSubmitting={busy}
-      isSubmitDisabled={!valid}
       error={error ? t(error) : undefined}
       formRef={formRef}
       useFormLayout={false}

@@ -1358,7 +1358,10 @@ fn fail_open_edge_cases_in_member_status_pitr_environments_and_credentials() {
             .iter()
             .map(|r| (r.id.as_str(), r.name.as_str()))
             .collect::<Vec<_>>(),
-        [("member/usr-ana", "usr-ana"), ("member/usr-ben", "usr-ben")]
+        [
+            ("member/usr-ana", "ana@northwind.example"),
+            ("member/usr-ben", "ben@northwind.example")
+        ]
     );
     unknown_status.members[0].mfa_enabled = Some(false);
     let partial = check_of(&unknown_status, rule);

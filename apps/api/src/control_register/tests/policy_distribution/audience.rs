@@ -350,10 +350,80 @@ async fn idempotency_backdated_leaver_sync_draft_roster_dedup_csv_and_cross_work
         .unwrap();
     assert_eq!(p2_hist["state"], "not_required");
 
-    // 8. CSV neutralization of leading whitespace/newline and hyphen-prefixed member_id.
-    use open_compliance_controls::control_register::policies::roster::csv_safe_cell;
-    assert_eq!(csv_safe_cell(" =SUM(A1:A2)"), "' =SUM(A1:A2)");
-    assert_eq!(csv_safe_cell("\n=cmd"), "'\n=cmd");
+    // Somebody marked by mistake never left, so undoing it gives their entry no new due date.
+    let (status, undone) = call(
+        &f.app,
+        &format!("/api/program/people/{p2_person_id}/departure/undo"),
+        Some(&f.operator),
+        Some(json!({ "workspaceId": f.workspace, "memberId": "operator" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{undone}");
+    let (due_on, closed): (chrono::NaiveDate, Option<String>) = sqlx::query_as(
+        "SELECT due_on, closed_state FROM policy_distribution_recipients
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(p2_rec_id.parse::<i64>().unwrap())
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!((due_on, closed), (today - Days::new(15), None));
+
+    // Somebody who really left and came back gets a new one, also when a later mistake is undone.
+    let entry = async |statement: &'static str| {
+        sqlx::query(statement)
+            .bind(&f.workspace)
+            .bind(p2_person_id.parse::<i64>().unwrap())
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    };
+    let leave = async |request: &str| {
+        let (status, body) = call(
+            &f.app,
+            &format!("{AUDIENCE}/people/{p2_person_id}/leave"),
+            Some(&f.operator),
+            Some(
+                json!({ "workspaceId": f.workspace, "memberId": "operator", "requestId": request }),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    };
+    leave("leave-real").await;
+    entry(
+        "UPDATE policy_directory_person_departures
+         SET rejoined_on = (statement_timestamp() AT TIME ZONE 'UTC')::date,
+             rejoined_at = statement_timestamp()
+         WHERE workspace_id = $1 AND person_id = $2 AND rejoined_at IS NULL",
+    )
+    .await;
+    entry(
+        "UPDATE policy_directory_people SET active = true, left_on = NULL, left_at = NULL
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .await;
+    leave("leave-mistake").await;
+    let (status, undone) = call(
+        &f.app,
+        &format!("/api/program/people/{p2_person_id}/departure/undo"),
+        Some(&f.operator),
+        Some(json!({ "workspaceId": f.workspace, "memberId": "operator" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{undone}");
+    let due_on: chrono::NaiveDate = sqlx::query_scalar(
+        "SELECT due_on FROM policy_distribution_recipients WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(p2_rec_id.parse::<i64>().unwrap())
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert!(due_on >= today, "{due_on}");
+
+    // 8. The CSV keeps a hyphen-prefixed member_id as text.
     let (status, _, csv_bytes) = call_raw(
         &f.app,
         &format!("{POLICIES}/{policy_id}/distribution/rounds/{round_id}/export?format=csv"),

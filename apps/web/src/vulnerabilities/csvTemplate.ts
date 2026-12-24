@@ -1,5 +1,6 @@
 import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { i18n } from "../i18n";
+import { saveCsvTemplate } from "../shared/download";
 import { LINKED_ITEMS_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 
 /**
@@ -18,6 +19,11 @@ export interface VulnerabilityCsvColumn {
   example: string;
 }
 
+/** The score with the reader's decimal mark: a spreadsheet set to 7,5 turns 7.5 into a date. */
+function exampleScore(): string {
+  return new Intl.NumberFormat(navigator.language, { numberingSystem: "latn" }).format(7.5);
+}
+
 export const VULNERABILITY_CSV_COLUMNS: readonly VulnerabilityCsvColumn[] = [
   { header: "Title", required: true, get example() { return translate("vulnerabilities.exampleTitle"); } },
   { header: "Severity", required: true, example: "high" },
@@ -25,7 +31,7 @@ export const VULNERABILITY_CSV_COLUMNS: readonly VulnerabilityCsvColumn[] = [
   { header: "External key", required: false, example: "SCAN-001" },
   { header: "Description", required: false, get example() { return translate("vulnerabilities.exampleDescription"); } },
   { header: "Severity scale", required: false, example: "cvss_v3" },
-  { header: "CVSS score", required: false, example: "7.5" },
+  { header: "CVSS score", required: false, get example() { return exampleScore(); } },
   { header: "CVSS vector", required: false, example: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N" },
   { header: "Affected scope", required: false, example: "" },
   { header: "Owner", required: false, example: "" },
@@ -72,29 +78,10 @@ export function importRowError(message: string): string {
   });
 }
 
-function escapeCsvCell(value: string): string {
-  if (/[",\r\n]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
-  }
-  return value;
-}
-
-/** Builds a valid RFC 4180 CSV template with all 11 importer columns and one valid example row. */
-export function buildVulnerabilityTemplateCsv(): string {
-  const headerRow = VULNERABILITY_CSV_COLUMNS.map((column) => escapeCsvCell(column.header)).join(",");
-  const exampleRow = VULNERABILITY_CSV_COLUMNS.map((column) => escapeCsvCell(column.example)).join(",");
-  return `${headerRow}\n${exampleRow}\n`;
-}
-
-/** Triggers a browser download of `vulnerabilities-template.csv`. */
+/** Downloads the template: every column the importer reads and one valid example row. */
 export function downloadVulnerabilityTemplateCsv() {
-  const blob = new Blob([buildVulnerabilityTemplateCsv()], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "vulnerabilities-template.csv";
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  saveCsvTemplate(
+    [VULNERABILITY_CSV_COLUMNS.map((column) => column.header), VULNERABILITY_CSV_COLUMNS.map((column) => column.example)],
+    "vulnerabilities-template.csv",
+  );
 }

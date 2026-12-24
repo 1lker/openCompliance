@@ -231,6 +231,13 @@ impl Member {
             .then_some(self.member_id.as_str())
     }
 
+    /// The member's own ID when they do not manage the program: of its follow-ups and treatment plan
+    /// items they read and finish only the ones they own. `None` when they manage all of them.
+    pub fn program_work_scope(&self) -> Option<&str> {
+        (self.reach(Capability::ProgramManagement) != Some(Reach::Workspace))
+            .then_some(self.member_id.as_str())
+    }
+
     /// Reads only what an audit engagement or a grant shares with them.
     pub fn is_reviewer(&self) -> bool {
         self.role == Role::Reviewer

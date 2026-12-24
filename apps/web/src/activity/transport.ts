@@ -1,8 +1,10 @@
 import type { UnprovenStatus } from "../trust-center/types";
+import { i18n } from "../i18n";
 import { translate } from "../i18n/activity-tokens";
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { assuranceTypes } from "../audit-engagements/assurance";
 import { isPhaseKind } from "../audit-engagements/phasesTransport";
+import { reviewOutcomes, type ControlReviewOutcome } from "../control-reviews/transport";
 import { isControlDate } from "../controls/transport";
 import { classificationLabels, type Classification } from "../evidence-documents/transport";
 import {
@@ -10,6 +12,7 @@ import {
   type EvidenceRetentionClass,
 } from "../evidence-retention/types";
 import type { components, paths } from "../generated/schema";
+import { isPresetList, isRole } from "../members/transport";
 import { personOf } from "../people/personRecord";
 import { riskAcceptanceReasons, type RiskAcceptanceReason } from "../risk-register/acceptance";
 import { sameAccess } from "../shared/access";
@@ -26,7 +29,7 @@ import {
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { EXPORT_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { decodeState, type SettingState } from "../test-catalog/settings";
-import { controlEventLabels, dueDateChanged } from "./controlEventLabels";
+import { controlEventLabels, controlItemEvents } from "./controlEventLabels";
 import {
   activityApiQueryParams,
   DEFAULT_ACTIVITY_FILTERS,
@@ -139,6 +142,7 @@ export type ActivityEvent = Omit<
   | "disclosureAcknowledgement"
   | "trustCenterDocumentUpdate"
   | "trustCenterUnprovenStatus"
+  | "trustCenterUnstamped"
   | "incidentId"
   | "incidentTitle"
   | "changeRecordId"
@@ -151,6 +155,10 @@ export type ActivityEvent = Omit<
   | "nonconformityTitle"
   | "customRuleId"
   | "recordComment"
+  | "customRoleName"
+  | "nameChange"
+  | "taskTitle"
+  | "controlReviewOutcome"
   | RecordTitle
   | TestSettingDetail
   | DueDateChange
@@ -166,6 +174,14 @@ export type ActivityEvent = Omit<
   documentVersion: number | null;
   previousMemberId: string | null;
   actorMemberId: string | null;
+  /** The custom role a change of roles is about, by the name it had then. */
+  customRoleName: string | null;
+  /** A member's or the workspace's name before and after it was changed. */
+  nameChange: components["schemas"]["ActivityNameChange"] | null;
+  /** The title now of the task `syncRecord` names. */
+  taskTitle: string | null;
+  /** What the review of a control found. */
+  controlReviewOutcome: ControlReviewOutcome | null;
   /** The people of the event by display name; null when the server sent only member IDs. */
   member: PersonRef | null;
   actor: PersonRef | null;
@@ -264,6 +280,8 @@ export type ActivityEvent = Omit<
   trustCenterDocumentUpdate: TrustCenterDocumentUpdateDetail | null;
   /** What visitors read about the frameworks a withdrawn Trust Center document proved. */
   trustCenterUnprovenStatus: UnprovenStatus | null;
+  /** The member accepted that an encrypted PDF is downloaded as uploaded, without its requester's name. */
+  trustCenterUnstamped: boolean;
   /** Incident, vulnerability, DSR, and governance targets resolved by the server. */
   incidentId: string | null;
   incidentTitle: string | null;
@@ -349,6 +367,8 @@ export const riskAcceptanceEventLabels = new Map([
 /** Risk events that name the risk but no acceptance. */
 export const riskRevisionEventLabels = new Map([
   ["risk_revised", () => translate("events.risk_revised")],
+  ["risk_reviewed", () => translate("events.risk_reviewed")],
+  ["risk_review_date_changed", () => translate("events.risk_review_date_changed")],
 ]);
 /** Risk close and reopen events carrying the risk and the recorded reason. */
 export const riskLifecycleEventLabels = new Map([
@@ -820,6 +840,21 @@ function decodeRecordComment(kind: string, { recordComment }: Record<string, unk
   };
 }
 
+/** The role and presets before and after a membership change; a value this version does not know is left out. */
+function decodeMembership(value: Record<string, unknown>): Pick<ActivityEvent, "previousRole" | "role" | "previousPresets" | "presets"> {
+  return {
+    previousRole: isRole(value.previousRole) ? value.previousRole : undefined,
+    role: isRole(value.role) ? value.role : undefined,
+    previousPresets: isPresetList(value.previousPresets) ? value.previousPresets : undefined,
+    presets: isPresetList(value.presets) ? value.presets : undefined,
+  };
+}
+
+function decodeNameChange(value: unknown): ActivityEvent["nameChange"] {
+  if (!isRecord(value) || !isNonBlankString(value.currentName)) return null;
+  return { previousName: optionalText(value.previousName), currentName: value.currentName };
+}
+
 function decodeEvent(value: unknown): ActivityEvent {
   if (!isRecord(value)) throw new Error("Invalid activity event");
   if (value.detailsUnreadable === true) throw new Error("Activity details the server could not read");
@@ -836,12 +871,12 @@ function decodeEvent(value: unknown): ActivityEvent {
   const actorMemberId = decodeActor(value);
   const reportFileId = decodeReportFile(kind, value);
   const otherTargets = [checkId, externalFindingId, auditEngagementId, auditItemId];
-  // A due date change also names the recorded change, as its audit item.
-  const controlTargets = kind === dueDateChanged ? [checkId, externalFindingId, auditEngagementId] : otherTargets;
+  // A due date change and a review also name what was recorded, as their audit item.
+  const controlTargets = controlItemEvents.has(kind) ? [checkId, externalFindingId, auditEngagementId] : otherTargets;
   if (control.controlId !== null && controlTargets.some((target) => target !== null)) {
     throw new Error("Invalid activity control target");
   }
-  if (kind === dueDateChanged && !isPositiveId(auditItemId)) throw new Error("Invalid activity due date change");
+  if (controlItemEvents.has(kind) && !isPositiveId(auditItemId)) throw new Error("Invalid activity control item");
   if (auditPolicyEventLabels.has(kind)) {
     const itemValid = kind === "audit_policy_roster_read"
       ? auditItemId === null || isPositiveId(auditItemId)
@@ -912,6 +947,11 @@ function decodeEvent(value: unknown): ActivityEvent {
     applicabilityStatementId: typeof applicabilityStatementId === "string" ? applicabilityStatementId : null,
     previousMemberId,
     actorMemberId,
+    ...decodeMembership(value),
+    customRoleName: optionalText(value.customRoleName),
+    nameChange: decodeNameChange(value.nameChange),
+    taskTitle: optionalText(value.taskTitle),
+    controlReviewOutcome: reviewOutcomes.find((outcome) => outcome === value.controlReviewOutcome) ?? null,
     member: decodePerson(value.member, memberId),
     actor: decodePerson(value.actor, actorMemberId),
     previousMember: decodePerson(value.previousMember, previousMemberId),
@@ -947,6 +987,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     disclosureAcknowledgement: decodeDisclosureAcknowledgement(kind, value),
     trustCenterDocumentUpdate: decodeTrustCenterDocumentUpdate(kind, value),
     trustCenterUnprovenStatus: decodeUnprovenStatus(value.trustCenterUnprovenStatus),
+    trustCenterUnstamped: value.trustCenterUnstamped === true,
     ...decodeExtendedTargets(value),
     recordComment: decodeRecordComment(kind, value),
   };
@@ -1296,6 +1337,23 @@ export async function listActivity(
   return { access: responseAccess, events, nextBefore };
 }
 
+/** One event by its ID, whatever the list shows; null when the log no longer holds it. */
+export async function readActivityEvent(
+  access: WorkspaceAccess,
+  id: string,
+  signal: AbortSignal,
+): Promise<ActivityEvent | null> {
+  const { payload } = await readActivityPayload(
+    `/api/workspace/activity?${new URLSearchParams({ id, reads: "include" })}`,
+    access,
+    signal,
+  );
+  if (!Array.isArray(payload.events) || payload.events.length > 1) throw new Error("Invalid activity event");
+  const event = payload.events.length === 0 ? null : readEvent(payload.events[0]);
+  if (event !== null && event.id !== id) throw new Error("Invalid activity event");
+  return event;
+}
+
 const recordStates: ReadonlySet<unknown> = new Set<ActivityRecordState>([
   "retired",
   "exercise",
@@ -1328,7 +1386,10 @@ export async function listActivityRecords(
 ): Promise<{ records: ActivityRecord[]; hasMore: boolean }> {
   const params = new URLSearchParams({ recordType });
   if ("recordId" in wanted) params.set("recordId", wanted.recordId);
-  else if (wanted.search !== "") params.set("search", wanted.search);
+  else if (wanted.search !== "") {
+    params.set("search", wanted.search);
+    params.set("language", i18n.language);
+  }
   const { payload } = await readActivityPayload(`/api/workspace/activity/records?${params}`, access, signal);
   const { records, hasMore } = payload;
   if (!Array.isArray(records) || typeof hasMore !== "boolean") throw new Error("Invalid activity record list");

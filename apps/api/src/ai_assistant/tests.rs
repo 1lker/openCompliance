@@ -226,7 +226,7 @@ async fn the_mcp_server_refuses_every_call_while_it_is_off() {
     // Turning it on and off is recorded once per change.
     turn(&app, &admin, false).await;
     let changes: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND kind = 'ai_assistant_access_changed'",
+        "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND kind IN ('ai_assistant_access_on', 'ai_assistant_access_off')",
     )
     .bind(&workspace)
     .fetch_one(&pool)

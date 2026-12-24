@@ -133,6 +133,9 @@ pub async fn collect_and_record(
             .collect(),
         inventory_fence: Some(inventory_fence),
     };
+    if let (Scope::Organization(_), Some(run)) = (&config.scope, run) {
+        note_walk(pool, &config.workspace, run, &summary).await?;
+    }
     let mut ancestors = AncestorPolicies::default();
     ancestors.walked(&listed);
     for project in listed.projects {
@@ -186,8 +189,9 @@ pub async fn collect_and_record(
 }
 
 /// Records every test as insufficient evidence for each project of the workspace that has a
-/// Google Cloud record and was not read in this run, except one that is gone: nothing is expected of
-/// it, so its missing answer is no news. Returns how many projects it recorded.
+/// Google Cloud record, or that an earlier walk found, and was not read in this run, except one that
+/// is gone: nothing is expected of it, so its missing answer is no news. Returns how many projects it
+/// recorded.
 #[allow(clippy::too_many_arguments)]
 async fn record_unread(
     pool: &PgPool,
@@ -200,15 +204,22 @@ async fn record_unread(
     summary: &mut Summary,
 ) -> Result<usize, RunError> {
     let recorded = sqlx::query_as::<_, (String, String)>(
-        "SELECT DISTINCT ON (target_id) target_id, target_name
-         FROM connector_check_records
-         WHERE workspace_id = $1 AND provider = $2 AND NOT (target_id = ANY($3))
+        "SELECT DISTINCT ON (target_id) target_id, COALESCE(target_name, target_id)
+         FROM (
+             SELECT record.target_id, record.target_name, checks.checked_at
+             FROM connector_check_records record
+             JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+             WHERE record.workspace_id = $1 AND record.provider = $2
+             UNION ALL
+             SELECT target_id, NULL, NULL FROM connector_known_targets($1, $2)
+         ) project
+         WHERE NOT (target_id = ANY($3))
            AND NOT EXISTS (
                SELECT 1 FROM connector_repositories_left known
                WHERE (known.workspace_id, known.provider, known.repository_id)
-                     = ($1, $2, connector_check_records.target_id)
+                     = ($1, $2, project.target_id)
                  AND known.returned_at IS NULL)
-         ORDER BY target_id",
+         ORDER BY target_id, checked_at DESC NULLS LAST",
     )
     .bind(workspace)
     .bind(Provider::GoogleCloud.as_str())
@@ -294,6 +305,38 @@ async fn require_connected(
     if !connected {
         return Err(RunError::Disconnected);
     }
+    Ok(())
+}
+
+/// Records which projects the walk found before the first of them is read, so that a run cut short
+/// leaves no test passing on the projects it came to.
+async fn note_walk(
+    pool: &PgPool,
+    workspace: &str,
+    run: i64,
+    summary: &Summary,
+) -> Result<(), RunError> {
+    let mut tx = pool.begin().await?;
+    require_connected(&mut tx, workspace, summary.inventory_fence).await?;
+    if !schedule::renew_lease(&mut tx, workspace, run).await? {
+        return Err(RunError::Closed);
+    }
+    let started_at = sqlx::query_scalar::<_, DateTime<Utc>>(
+        "SELECT started_at FROM google_cloud_runs WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace)
+    .bind(run)
+    .fetch_one(&mut *tx)
+    .await?;
+    checks::note_targets_read(
+        &mut tx,
+        workspace,
+        Provider::GoogleCloud,
+        &summary.read,
+        started_at,
+    )
+    .await?;
+    tx.commit().await?;
     Ok(())
 }
 

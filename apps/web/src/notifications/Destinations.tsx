@@ -214,6 +214,7 @@ function DestinationDrawer({ target, busy, error, onClose, onAdd, onSave }: {
         />
         <TextInput
           label={text.address}
+          data-oc-secret
           value={url}
           isDisabled={busy}
           isOptional={editing !== null}
@@ -250,7 +251,8 @@ function DestinationDrawer({ target, busy, error, onClose, onAdd, onSave }: {
           onChange={(next) => setEvents(destinationEvents.filter((event) => next.includes(event)))}
         >
           {destinationEvents.map((event) => (
-            <CheckboxListItem key={event} value={event} label={eventText[event].label} description={eventText[event].description} />
+            // A node wraps; a plain string would be cut to one line.
+            <CheckboxListItem key={event} value={event} label={eventText[event].label} description={<>{eventText[event].description}</>} />
           ))}
         </CheckboxList>
       </FormSection>
@@ -276,6 +278,7 @@ function SigningSecretDialog({ destination, secret, rotated, onClose }: {
       hasHeaderClose={false}
       onClose={() => undefined}
       footer={<Button label={t("home.done")} variant={stored ? "primary" : "secondary"} isDisabled={!stored} onClick={onClose} />}
+      confirmation={<CheckboxInput label={t("destinations.stored")} value={stored} onChange={setStored} />}
     >
       <Banner
         status="warning"
@@ -300,7 +303,6 @@ function SigningSecretDialog({ destination, secret, rotated, onClose }: {
           components={{ signatureHeader: <MachineText>{null}</MachineText> }}
         />
       </Text>
-      <CheckboxInput label={t("destinations.stored")} value={stored} onChange={setStored} />
     </InfoDialog>
   );
 }

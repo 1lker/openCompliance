@@ -562,6 +562,8 @@ struct ActiveRejoinerRecipientRow {
     prior_closed_reason: String,
     prior_closed_at: DateTime<Utc>,
     existing_assignment_id: Option<i64>,
+    /// Every departure since the entry was closed was undone.
+    never_left: bool,
 }
 
 pub(crate) struct ReopenRecipientSpec<'a> {
@@ -2194,18 +2196,6 @@ async fn run_pass(
     Ok((activated, renewed))
 }
 
-/// Runs policy distribution scheduling periodically regardless of SMTP or webhook configuration.
-pub async fn run_schedule(pool: sqlx::PgPool) {
-    let mut tick = tokio::time::interval(crate::connector_contract::schedule::POLL_INTERVAL);
-    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    loop {
-        tick.tick().await;
-        if let Err(error) = run_once(&pool, None).await {
-            tracing::warn!(%error, "Could not complete a policy distribution schedule tick");
-        }
-    }
-}
-
 /// Reopens a locked `not_required` unacknowledged recipient row on an open active round, recording
 /// its pre-reopen due date and closure metadata in `policy_distribution_recipient_reopenings` so
 /// historical rosters and digests stay immutable, keeping `person_display_name` and `person_email`
@@ -2329,7 +2319,8 @@ pub(crate) async fn reopen_leaver_recipient_in_tx(
 /// Re-enrolls every currently active directory person whose recipient row on an open active round
 /// was previously closed as a leaver (`closed_cause = 'leaver'`), leaving inactive leavers,
 /// acknowledged rows, excluded rows, reassigned-away rows, and group-sourced rows whose person was
-/// removed from `source_group_id` or whose source group was archived untouched.
+/// removed from `source_group_id` or whose source group was archived untouched. Someone who came back
+/// gets a new due date; someone whose departure was undone never left and keeps the one they had.
 pub(crate) async fn reopen_active_rejoiners_in_open_rounds_in_tx(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -2351,7 +2342,13 @@ pub(crate) async fn reopen_active_rejoiners_in_open_rounds_in_tx(
                 r.closed_state AS prior_closed_state,
                 r.closed_reason AS prior_closed_reason,
                 r.closed_at AS prior_closed_at,
-                r.assignment_id AS existing_assignment_id
+                r.assignment_id AS existing_assignment_id,
+                COALESCE((SELECT bool_and(departure.undone_at IS NOT NULL)
+                          FROM policy_directory_person_departures departure
+                          WHERE (departure.workspace_id, departure.person_id)
+                                = (p.workspace_id, p.id)
+                            AND COALESCE(departure.rejoined_at, 'infinity') >= r.closed_at),
+                         false) AS never_left
          FROM policy_distribution_recipients r
          JOIN policy_distribution_rounds rd
            ON (rd.workspace_id, rd.id) = (r.workspace_id, r.round_id)
@@ -2394,13 +2391,20 @@ pub(crate) async fn reopen_active_rejoiners_in_open_rounds_in_tx(
 
     let mut reopened = 0usize;
     for row in rows {
-        let new_due_on = if let Some(days) = row.effective_due_days {
+        let new_due_on = if row.never_left {
+            row.prior_due_on
+        } else if let Some(days) = row.effective_due_days {
             add_due_days(row.today, days)?
         } else {
             row.round_due_on.max(row.today)
         };
         let detail = format!(
-            "Re-enrolled after returning to workspace (due {})",
+            "{} (due {})",
+            if row.never_left {
+                "Asked again after the departure was undone"
+            } else {
+                "Re-enrolled after returning to workspace"
+            },
             new_due_on.format("%Y-%m-%d")
         );
         reopen_leaver_recipient_in_tx(

@@ -2,7 +2,6 @@ import { PersonCell } from "../ui/layout/RowFacts";
 import { sortHeader } from "../ui/layout/RegisterSort";
 import { visibleProperties } from "../ui/listDisplay";
 import { GroupedRegister, usePageGroups } from "../ui/layout/GroupedRegister";
-import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { Icon } from "@astryxdesign/core/Icon";
 import { overflowLabels, formatCount, translate } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
@@ -58,7 +57,7 @@ import {
   BreachClockFact,
   INCIDENT_KIND_LABELS,
   INCIDENT_STATE_LABELS,
-  IncidentSeverityFact,
+  IncidentSeverityMark,
   IncidentStateText,
   severityLabel,
 } from "./display";
@@ -361,7 +360,7 @@ function IncidentsList({
         { type: "divider" },
         {
           id: "close",
-          label: t("closeIncident"),
+          label: incident.isExercise ? t("closeExercise") : t("closeIncident"),
           onClick: () => setDrawer({
             kind: "close",
             incidentId: incident.id,
@@ -427,7 +426,7 @@ function IncidentsList({
               shown("reference") && <MachineText key="reference" as="span" type="supporting">{incident.reference}</MachineText>,
               shown("type") && incident.exerciseType ? EXERCISE_TYPE_LABELS[incident.exerciseType] : false,
               shown("owner") && personFact(incident.owner, [], incident.ownerActive ? undefined : false),
-              shown("severity") && <IncidentSeverityFact key="severity" severity={incident.severity} settings={page?.settings} />,
+              shown("severity") && <IncidentSeverityMark key="severity" severity={incident.severity} settings={page?.settings} />,
             ]}
           />
         )}
@@ -437,7 +436,7 @@ function IncidentsList({
           ...(isExercises
             ? [{ key: "type", size: "text" as const, content: incident.exerciseType ? EXERCISE_TYPE_LABELS[incident.exerciseType] : undefined }]
             : []),
-          { key: "severity", size: "short", content: <IncidentSeverityFact severity={incident.severity} settings={page?.settings} /> },
+          { key: "severity", size: "rating", content: <IncidentSeverityMark severity={incident.severity} settings={page?.settings} /> },
           { key: "owner", size: "person", content: <PersonCell person={incident.owner} label={personFact(incident.owner, [], incident.ownerActive ? undefined : false)} /> },
           // A place for the end fact only while a row of the list has one, so the title keeps the room.
           ...(hasEndFact ? [{ key: "end", size: "date" as const, content: endFact(incident) }] : []),
@@ -615,7 +614,7 @@ function IncidentsList({
       </OverlayPresence>
 
       <OverlayPresence value={canManage && drawer?.kind === "close" && !closeIncidentTarget}>
-        <InfoDrawer title={t("closeIncident")} isOpen onClose={() => setDrawer(null)}>
+        <InfoDrawer title={isExercises ? t("closeExercise") : t("closeIncident")} isOpen onClose={() => setDrawer(null)}>
           {detailQuery.notFound ? (
             <PeekNotFound title={t("incidentNotFound")} description={t("itMayNotExistOrItMay")} />
           ) : detailQuery.isError ? (
@@ -646,7 +645,7 @@ function IncidentsList({
 
   // The overlays stay when the register withdraws: a drawer that holds a refused save keeps what was entered.
   if (list.unavailable) {
-    return withRegisterLocale(
+    return (
       <Page type="register" title={t("incidents")} overlays={drawer !== null ? overlays : undefined}>
         <PageUnavailable />
       </Page>
@@ -774,7 +773,7 @@ function IncidentsList({
     <SelectionToolbarSlot filterBar={listTabs} selectionToolbar={!isAutoHeight ? ownerBatch.selectionToolbar : undefined} />
   ) : undefined;
 
-  return withRegisterLocale(
+  return (
     <Page
       type="register"
       title={t("incidents")}
@@ -914,6 +913,7 @@ function IncidentsList({
                 : t("incidentsSharedThroughYourAuditEngagementsAppear"))}
             action={canManage ? (
               <Button
+                data-create-action="true" data-command-id="create-incident"
                 label={isExercises ? t("recordExercise") : t("recordIncident")}
                 variant="secondary"
                 onClick={() => setDrawer({ kind: "create", defaultExercise: isExercises })}

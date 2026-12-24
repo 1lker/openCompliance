@@ -697,7 +697,7 @@ fn admin_mfa_flag_off_fails_for_single_org_and_provider_tenants() {
     );
     assert_offline_replay_matches(&admin_off);
 
-    // Only provider IDs identify failing accounts and systems, including HR matches.
+    // Accounts and systems are matched by provider ID, including HR matches, and shown by name.
     let mut failed = admin_off.clone();
     failed.users[0].mfa = mfa_off();
     failed.users[1].enable_user_portal_multifactor = Some(false);
@@ -708,7 +708,7 @@ fn admin_mfa_flag_off_fails_for_single_org_and_provider_tenants() {
     let users = results[1].failing_resources();
     assert_eq!(users.len(), 2);
     assert_eq!(users[0].id, "user/usr-marcus");
-    assert_eq!(users[0].name, "usr-marcus");
+    assert_eq!(users[0].name, "marcus@northwind.example");
     assert_eq!(users[1].id, "user/usr-priya");
     assert_eq!(
         results[2].failing_resources()[0].id,

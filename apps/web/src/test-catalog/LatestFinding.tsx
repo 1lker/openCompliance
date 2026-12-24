@@ -26,17 +26,37 @@ function FindingLink({ href, label, primary = false }: Destination & { primary?:
   );
 }
 
+/** The target whose check explains the test's result: a failure no exception covers first, and one that still counts before one that lapsed. */
+export function decidingScope(entry: TestCatalogEntry) {
+  const worst = (scopes: TestCatalogEntry["scopes"]) => scopes.find((item) => item.result === "failed" && item.checkId && !item.exceptionUntil)
+    ?? scopes.find((item) => item.result === "failed" && item.checkId)
+    ?? scopes.find((item) => item.result === "insufficient_evidence" && item.checkId);
+  return worst(entry.scopes.filter((item) => !item.lapsed)) ?? worst(entry.scopes);
+}
+
+/** The target whose failure still counts and can be read, for a sentence that names what it found. */
+export function failedScope(entry: TestCatalogEntry) {
+  const scope = decidingScope(entry);
+  return scope?.result === "failed" && !scope.lapsed ? scope : undefined;
+}
+
 /**
  * Keep the result and its explanation together, then group the available actions.
  * Only a member who can read checks sees the finding and its links.
  */
 export function LatestFinding({
-  access, entry, reviewer, singleResultInHeading, guidance, settingsHref, fix, primary = false,
+  access, entry, reviewer, singleResultInHeading, state, isLeadSaid, hidesFinding, guidance, settingsHref, fix, primary = false,
 }: {
   access: WorkspaceAccess;
   entry: TestCatalogEntry;
   reviewer: boolean;
   singleResultInHeading?: boolean;
+  /** Takes the place of the results by target. */
+  state?: ReactNode;
+  /** The page's opening sentence already says what the check found. */
+  isLeadSaid?: boolean;
+  /** The list of targets holds the finding. */
+  hidesFinding?: boolean;
   guidance?: ReactNode;
   settingsHref?: string;
   fix?: Destination;
@@ -45,11 +65,10 @@ export function LatestFinding({
   const { t } = useTranslation("security-operations");
   // A result that no longer counts can still be read, but nothing can be proposed or sent about it.
   const counted = entry.scopes.filter((item) => !item.lapsed);
-  const worst = (scopes: TestCatalogEntry["scopes"]) => scopes.find((item) => item.result === "failed" && item.checkId)
-    ?? scopes.find((item) => item.result === "insufficient_evidence" && item.checkId);
-  const scope = worst(counted) ?? worst(entry.scopes);
+  const scope = decidingScope(entry);
   const checkId = readsChecks(access) ? scope?.checkId : undefined;
-  const mayPropose = scope?.result === "failed" && !scope.lapsed && access.workspaceId !== "demo" && reachesSection(access, "proposeException");
+  // The check page opens no proposal while an exception covers the failure.
+  const mayPropose = scope?.result === "failed" && !scope.lapsed && !scope.exceptionUntil && access.workspaceId !== "demo" && reachesSection(access, "proposeException");
   const roster = entry.state !== "never_run" && counted.some((item) =>
     item.result !== "passed" && item.coverageReasons.includes("no_people_roster"))
     ? rosterAction(access) : undefined;
@@ -73,9 +92,9 @@ export function LatestFinding({
   return (
     <ContentStack>
       <TightStack>
-        <EntryState entry={entry} reviewer={reviewer} singleResultInHeading={singleResultInHeading} />
+        {state ?? <EntryState entry={entry} reviewer={reviewer} singleResultInHeading={singleResultInHeading} />}
         {guidance}
-        {checkId && <FailingFinding access={access} checkId={checkId} />}
+        {checkId && !hidesFinding && <FailingFinding access={access} checkId={checkId} isLeadSaid={isLeadSaid} />}
       </TightStack>
       <TestTicketLine access={access} ruleId={entry.ruleId} failing={failing} />
       <ResultActions>

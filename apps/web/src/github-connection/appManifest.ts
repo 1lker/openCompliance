@@ -1,5 +1,6 @@
 import { workspaceHref } from "../routes/paths";
 import { isNonEmptyString, isRecord } from "../shared/decoders";
+import { leaveSite } from "../ui/overlay/useHoldBack";
 import { connectorRequest } from "./request";
 import type { RepositoryScope } from "./repositories";
 
@@ -67,7 +68,7 @@ export async function startAppCreation(owner: string, name: string, signal: Abor
   field.value = JSON.stringify(manifest);
   form.append(field);
   document.body.append(form);
-  form.submit();
+  leaveSite(() => form.submit());
 }
 
 /**

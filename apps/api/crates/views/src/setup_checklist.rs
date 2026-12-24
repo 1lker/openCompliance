@@ -13,20 +13,22 @@
 //! - **Evidence:** the required evidence documents each active framework's readiness counts are
 //!   collected.
 //! - **People:** every acknowledgement assigned for a policy revision in force is recorded.
-//!   Training has no source yet.
+//!   Every person assigned a training holds a completion that stands today.
 //! - **Systems:** every connector that is set up has completed a run and is not failing or
 //!   degraded.
 //! - **Vendors:** every vendor in the register that has not ended has a tier.
-//! - **Risks:** every risk has a likelihood, an impact and a treatment. Approving a risk has no
-//!   source yet.
+//! - **Risks:** every risk has a likelihood, an impact and a treatment. Every risk the workspace
+//!   chose to accept has an approved acceptance that is not past its review date.
 //! - **Audit:** an engagement that was not revoked has an auditor on its team. The auditor's
-//!   request list has no source yet.
+//!   request list is the auditor's own work and many auditors keep it elsewhere, so it is not
+//!   counted.
 //!
 //! The policies and evidence counts are the readiness parts of the framework page, read through
 //! [`readiness::policies_and_documents`], so the two never disagree. A step is done only when it counts at least
-//! one record and every record it counts is done: nothing to count is never done. A step whose
-//! source has not shipped is `not_available`: it is never counted as done and never holds the
-//! checklist open.
+//! one record and every record it counts is done: nothing to count is never done. A step that asks
+//! nothing of the workspace is `not_available`: trainings while nobody is assigned one, risk
+//! approvals while no risk is accepted, and the auditor's request list. It is never counted as done
+//! and never holds the checklist open.
 //!
 //! Each done count is read in the same statement as the total it is out of, so a write that lands
 //! during the read never makes a count read more done than total.
@@ -47,7 +49,7 @@ use crate::{
         routes::{Configs, connector_states},
     },
     control_register::{
-        CONTROL_OWNERS, current_control_definitions,
+        CONTROL_OWNERS, current_control_definitions, date_overdue,
         responsibilities::{self, ResponsibilityKey},
         reviews::review_due_on,
     },
@@ -115,7 +117,8 @@ pub enum StepKey {
     EvidenceCollected,
     /// Acknowledgements recorded, out of those assigned for a policy revision in force.
     PoliciesAcknowledged,
-    /// Training records; no source yet.
+    /// People assigned a training whose completion stands today, out of those assigned one and not
+    /// excluded, each training counted on its own; not available while nobody is assigned one.
     TrainingCompleted,
     /// Connectors set up that completed a run and are neither failing nor degraded, out of the
     /// connectors set up.
@@ -124,12 +127,13 @@ pub enum StepKey {
     VendorsTiered,
     /// Open risks with a likelihood, an impact and a treatment, out of every open risk.
     RisksAssessed,
-    /// Approval of a risk or its treatment; no source yet.
+    /// Open risks treated by acceptance whose current revision has an approved acceptance not past
+    /// its review date, out of the open risks treated by acceptance; not available without one.
     RisksApproved,
     /// Engagements not revoked with an auditor on the team, out of engagements not revoked;
     /// done with one.
     AuditorInvited,
-    /// The auditor's request list for an engagement; no source yet.
+    /// The auditor's request list for an engagement; not counted.
     AuditorRequestListReady,
 }
 
@@ -164,8 +168,8 @@ impl StepKey {
 pub enum StepState {
     Done,
     ToDo,
-    /// The product does not record what the step needs yet. Never counted as done, and never
-    /// holds the checklist open.
+    /// The step asks nothing of this workspace. Never counted as done, and never holds the
+    /// checklist open.
     NotAvailable,
 }
 
@@ -279,12 +283,16 @@ pub(crate) struct Counted {
     pub(crate) scheduled: i64,
     pub(crate) assigned: i64,
     pub(crate) acknowledged: i64,
+    pub(crate) trainings_assigned: i64,
+    pub(crate) trainings_completed: i64,
     pub(crate) connectors: i64,
     pub(crate) connectors_working: i64,
     pub(crate) vendors: i64,
     pub(crate) tiered: i64,
     pub(crate) risks: i64,
     pub(crate) assessed: i64,
+    pub(crate) accepted_risks: i64,
+    pub(crate) approved_risks: i64,
     pub(crate) engagements: i64,
     pub(crate) with_auditor: i64,
 }
@@ -340,6 +348,14 @@ fn every(key: StepKey, done: i64, total: i64) -> Step {
         },
         counts: vec![count(done, total)],
     }
+}
+
+/// [`every`], for a step a workspace may not need: not available while there is nothing to count.
+fn every_if_any(key: StepKey, done: i64, total: i64) -> Step {
+    if total == 0 {
+        return not_available(key);
+    }
+    every(key, done, total)
 }
 
 /// A step over the workspace that is done once one record it counts is done.
@@ -475,7 +491,11 @@ fn stages(counted: &Counted) -> Vec<Stage> {
                     counted.acknowledged,
                     counted.assigned,
                 ),
-                not_available(StepKey::TrainingCompleted),
+                every_if_any(
+                    StepKey::TrainingCompleted,
+                    counted.trainings_completed,
+                    counted.trainings_assigned,
+                ),
             ],
         },
         Stage {
@@ -498,7 +518,11 @@ fn stages(counted: &Counted) -> Vec<Stage> {
             key: StageKey::Risks,
             steps: vec![
                 every(StepKey::RisksAssessed, counted.assessed, counted.risks),
-                not_available(StepKey::RisksApproved),
+                every_if_any(
+                    StepKey::RisksApproved,
+                    counted.approved_risks,
+                    counted.accepted_risks,
+                ),
             ],
         },
         Stage {
@@ -698,6 +722,14 @@ pub(crate) async fn count_records(
         workspace,
     )
     .await?;
+    let (trainings_completed, trainings_assigned) = pair(
+        connection,
+        "SELECT count(*) FILTER (WHERE status.state = 'complete'), count(*)
+         FROM training_person_status status
+         WHERE status.workspace_id = $1 AND status.state <> 'excluded'",
+        workspace,
+    )
+    .await?;
     let (tiered, vendors) = pair(
         connection,
         "SELECT count(*) FILTER (WHERE vendor.tier IS NOT NULL), count(*)
@@ -719,6 +751,35 @@ pub(crate) async fn count_records(
              ORDER BY snapshot.revision DESC LIMIT 1
          ) latest
          WHERE risk.workspace_id = $1 AND risk.closed_at IS NULL",
+        workspace,
+    )
+    .await?;
+    let (approved_risks, accepted_risks) = pair(
+        connection,
+        &format!(
+            "SELECT count(*) FILTER (WHERE EXISTS (
+                        SELECT 1 FROM program_risk_acceptances acceptance
+                        JOIN program_risk_acceptance_decisions decision
+                          ON (decision.workspace_id, decision.risk_id, decision.acceptance_id)
+                             = (acceptance.workspace_id, acceptance.risk_id, acceptance.id)
+                        WHERE (acceptance.workspace_id, acceptance.risk_id, acceptance.risk_revision)
+                              = (risk.workspace_id, risk.id, latest.revision)
+                          AND acceptance.withdrawn_at IS NULL
+                          AND decision.decision = 'approved'
+                          AND NOT {past_review}
+                    )),
+                    count(*)
+             FROM program_risks risk
+             CROSS JOIN LATERAL (
+                 SELECT snapshot.revision, snapshot.treatment_strategy
+                 FROM program_risk_snapshots snapshot
+                 WHERE (snapshot.workspace_id, snapshot.risk_id) = (risk.workspace_id, risk.id)
+                 ORDER BY snapshot.revision DESC LIMIT 1
+             ) latest
+             WHERE risk.workspace_id = $1 AND risk.closed_at IS NULL
+               AND latest.treatment_strategy = 'accept'",
+            past_review = date_overdue("acceptance.review_on"),
+        ),
         workspace,
     )
     .await?;
@@ -756,10 +817,14 @@ pub(crate) async fn count_records(
         scheduled,
         assigned,
         acknowledged,
+        trainings_assigned,
+        trainings_completed,
         vendors,
         tiered,
         risks,
         assessed,
+        accepted_risks,
+        approved_risks,
         engagements,
         with_auditor,
         ..Counted::default()
@@ -792,7 +857,7 @@ async fn leads_home(connection: &mut PgConnection, workspace: &str) -> Result<bo
     path = "/api/workspace/setup-checklist",
     operation_id = "readSetupChecklist",
     responses(
-        (status = 200, description = "Each stage of a first audit with its steps, every step counted from the workspace's records: done out of total, for the workspace or for each active framework, and whether it is done, to do or not available yet", body = SetupChecklist),
+        (status = 200, description = "Each stage of a first audit with its steps, every step counted from the workspace's records: done out of total, for the workspace or for each active framework, and whether it is done, to do or asks nothing of the workspace (not available)", body = SetupChecklist),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Program management is required", body = ApiError),
         (status = 404, description = "Unavailable in public demo mode", body = ApiError),
@@ -816,6 +881,7 @@ pub async fn read(
 ) -> Result<Json<SetupChecklist>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     crate::skip_query_compilation(&mut tx).await?;
+    crate::reuse_query_plans(&mut tx).await?;
     let as_of: DateTime<Utc> = sqlx::query_scalar("SELECT statement_timestamp()")
         .fetch_one(&mut *tx)
         .await

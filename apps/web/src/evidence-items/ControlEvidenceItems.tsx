@@ -4,6 +4,7 @@ import { ProofRow } from "../ui/layout/ProofRows";
 import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
+import { testTitle } from "../i18n/testTitles";
 import { Button } from "@astryxdesign/core/Button";
 import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
@@ -205,12 +206,12 @@ function proofFacts(item: EvidenceItem, linkedPolicies: readonly PolicyControlLi
     ];
   }
   // Today's connector test result is named when no check is linked; a count says the rest.
-  const testTitle = !item.latestCheck && item.testResult ? item.testResult.checkTitle : null;
+  const resultTitle = !item.latestCheck && item.testResult ? item.testResult.checkTitle : null;
   return [
     failedChecks > 0 && item.checkCount > 1
       ? translate("failedChecks", { value: formatCount(failedChecks), second: formatCount(item.checkCount) })
-      : item.checkCount > (testTitle ? 1 : 0) && translate("checkCount", { count: item.checkCount, value: formatCount(item.checkCount) }),
-    testTitle && <Text as="span" type="inherit" color="inherit" dir="auto">{testTitle}</Text>,
+      : item.checkCount > (resultTitle ? 1 : 0) && translate("checkCount", { count: item.checkCount, value: formatCount(item.checkCount) }),
+    resultTitle && <Text as="span" type="inherit" color="inherit" dir="auto">{testTitle(resultTitle)}</Text>,
     // A document named like its item is said once: the row's title names it, the meta line gives its version.
     item.latestDocument && (
       sameName(item.latestDocument.title, item.name)

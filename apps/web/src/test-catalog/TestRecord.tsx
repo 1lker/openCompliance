@@ -1,4 +1,5 @@
 import { formatInlineCount, translate } from "../i18n/securityOperations";
+import { testTitle } from "../i18n/testTitles";
 import { Trans, useTranslation } from "react-i18next";
 import { TabCount } from "../ui/layout/TabCount";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
@@ -7,10 +8,10 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
-import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { useRunHref, type RunHrefResolver } from "../audit-engagements/reviewerRunLinks";
 import { setupGuide } from "../connector-coverage/display";
@@ -29,7 +30,6 @@ import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
-import { ResultSection } from "../ui/overlay/ResultCard";
 import { WrittenText } from "../ui/WrittenText";
 import { Identifier } from "../ui/Identifier";
 import {
@@ -37,7 +37,6 @@ import {
   Facts,
   InlineFact,
   InlineFacts,
-  InlineRow,
   ItemLines,
   MachineText,
   Page,
@@ -47,13 +46,15 @@ import {
   RequirementCode,
   TechnicalDetails,
   TightStack,
-  Tile,
+  ContentStack,
   useTabPanelIds,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { Pager, RecordNotFound } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { ProofList, ProofRow } from "../ui/layout/ProofRows";
+import { CHECK_RESULT_FORMS } from "../ui/status/CheckResultBadge";
+import { RESULT_TONES } from "../ui/status/resultTones";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { views } from "../workspace-nav";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
@@ -67,14 +68,11 @@ import {
   restOfChecks,
   runReason,
   setupActionLabel,
-  testEntryResult,
   versionLabel,
   whyItMatters,
-  heldBackByUnsharedAccounts,
 } from "./display";
 import { ConnectionFact } from "./ConnectionFact";
-import { GapGuidance } from "./PeekGuidance";
-import { LatestFinding } from "./LatestFinding";
+import { TestOutcome, TestTargets } from "./TestOutcome";
 import { formatPermission } from "./permissions";
 import {
   buildTestRecordSearch,
@@ -108,27 +106,6 @@ function conditionItems(version: TestRuleVersion) {
     <MetadataListItem key="fails" label={translate("tests.failsWhen")}>{version.failsWhen}</MetadataListItem>,
     <MetadataListItem key="insufficient" label={translate("tests.insufficientWhen")}>{version.insufficientWhen}</MetadataListItem>,
   ];
-}
-
-function RunResult({ run, ruleId }: { run: TestRun; ruleId?: string }) {
-  const detail = runReason(run, ruleId);
-  return (
-    <TightStack>
-      <CheckResultBadge result={run.result} />
-      {detail && <Text color="secondary">{detail}</Text>}
-    </TightStack>
-  );
-}
-
-/** The run's receipt link: a GitHub run names its pull request, as GitHub does; any other run names its time. */
-function RunLink({ run, href }: { run: TestRun; href?: string }) {
-  const { t } = useTranslation("security-operations");
-  if (run.pullRequest == null) {
-    const time = <DateText value={run.checkedAt} withTime />;
-    return href ? <Link href={href}>{time}</Link> : <Text>{time}</Text>;
-  }
-  const pullRequest = t("tests.pullRequest", { number: run.pullRequest });
-  return href ? <Link href={href}>{pullRequest}</Link> : <Text>{pullRequest}</Text>;
 }
 
 /** Whether the member may open the screen where the test's provider is connected. */
@@ -226,43 +203,36 @@ function Runs({
   onPage: (target: number) => void;
 }) {
   const { t } = useTranslation("security-operations");
-  // A pull-request run's check title ("Change approval #712") only repeats the test and the pull request, so the
-  // meta line leaves it out.
-  const runCell = (run: TestRun, result?: ReactNode) => (
-    <ItemLines
-      lead={<RunLink run={run} href={runHref(run.checkId)} />}
-      supporting={(
-        <InlineRow justify="between">
-          <InlineFacts>
-            <InlineFact><MachineText as="span" type="supporting">{run.targetName}</MachineText></InlineFact>
-            {run.pullRequest != null && <InlineFact><DateText value={run.checkedAt} withTime /></InlineFact>}
-          </InlineFacts>
-          {result}
-        </InlineRow>
-      )}
-    />
-  );
-  const narrowColumns: TableColumn<TestRun>[] = [{
-    key: "checkedAt",
-    header: t("tests.run"),
-    renderCell: (run) => runCell(run, <RunResult run={run} ruleId={entry.ruleId} />),
-  }];
-  const columns: TableColumn<TestRun>[] = [
-    { key: "checkedAt", header: t("tests.run"), width: proportional(3, { minWidth: 0 }), renderCell: (run) => runCell(run) },
-    { key: "result", header: t("common.result"), width: proportional(1, { minWidth: 0 }), renderCell: (run) => <RunResult run={run} ruleId={entry.ruleId} /> },
-  ];
-
+  if (runs.length === 0) {
+    return <NoRuns entry={entry} connects={connects} screenHref={screenHref} reviewer={reviewer} setupNote={setupNote} />;
+  }
   return (
-    <RegisterTable
-      kind="log"
-      frameRows
-      aria-label={t("tests.runs")}
-      data={runs}
-      idKey="checkId"
-      emptyState={<NoRuns entry={entry} connects={connects} screenHref={screenHref} reviewer={reviewer} setupNote={setupNote} />}
-      columns={columns}
-      narrowColumns={narrowColumns}
-      pagination={(page > 1 || hasMore) ? (
+    <>
+      <ProofList label={t("tests.runs")}>
+        {runs.map((run) => {
+          const reason = runReason(run, entry.ruleId);
+          // A GitHub run names its pull request, as GitHub does; any other run names its time.
+          const isPullRequest = run.pullRequest != null;
+          return (
+            <ProofRow
+              key={run.checkId}
+              tone={RESULT_TONES[run.result]}
+              title={isPullRequest ? t("tests.pullRequest", { number: run.pullRequest }) : <DateText value={run.checkedAt} withTime />}
+              href={runHref(run.checkId)}
+              detail={(
+                <>
+                  <InlineFacts items={[<MachineText key="target" as="span" type="supporting">{run.targetName}</MachineText>]} />
+                  {reason && <InlineFacts items={[reason]} />}
+                </>
+              )}
+              state={CHECK_RESULT_FORMS[run.result].label}
+              date={isPullRequest ? run.checkedAt : null}
+              withTime
+            />
+          );
+        })}
+      </ProofList>
+      {(page > 1 || hasMore) && (
         <Pager
           label={t("tests.runPages")}
           page={page}
@@ -272,8 +242,8 @@ function Runs({
           isDisabled={loadingPage}
           onChange={onPage}
         />
-      ) : undefined}
-    />
+      )}
+    </>
   );
 }
 
@@ -587,7 +557,7 @@ export default function TestRecord({
       && access.workspaceId !== "demo"
       && !lacksViewCapability(access, "connectors"),
   });
-  useRecordTitle(detail.notFound ? t("tests.notFound") : loaded?.entry.title);
+  useRecordTitle(detail.notFound ? t("tests.notFound") : loaded && testTitle(loaded.entry.title));
 
   useLayoutEffect(() => {
     if (loaded) heading.current?.focus();
@@ -628,7 +598,7 @@ export default function TestRecord({
         </Page>
       );
     }
-    return <PageSkeleton kind="record" label={t("tests.loadingTest")} hideHeader />;
+    return <PageSkeleton kind="record" label={t("tests.loadingTest")} hasOutcome hasTabs breadcrumbs={crumbs(t("tests.test"))} />;
   }
 
   const loadedAt = detail.data!.loadedAt;
@@ -742,8 +712,6 @@ export default function TestRecord({
     : undefined;
 
   const showConnection = entry.state === "disabled" && (!reviewer || entry.scopes.length > 0);
-  const result = testEntryResult(entry);
-  const showGap = !reviewer && result === "insufficient_evidence";
   const facts = (
     <Facts placement="page">
       {showConnection && (
@@ -773,8 +741,8 @@ export default function TestRecord({
   return (
     <Page
       type="record"
-      breadcrumbs={crumbs(entry.title)}
-      title={entry.title}
+      breadcrumbs={crumbs(testTitle(entry.title))}
+      title={testTitle(entry.title)}
       mark={{ kind: "connector", id: entry.provider }}
       status={reviewer && !showConnection ? undefined : <LifecycleText kind="test" state={entry.state === "disabled" ? "disabled" : "enabled"} />}
       primaryAction={connectorAction}
@@ -791,26 +759,26 @@ export default function TestRecord({
       tabs={tabs}
       tabPanel={{ id: panelId(activeTab), labelledBy: tabId(activeTab) }}
       facts={facts}
+      plainFacts
+      leadFacts={[t("tests.lastCompleteRun")]}
       compactOnPhone
     >
-      {(!showConnection || reviewer) && (
-        <ResultSection result={entry.scopes.length > 1 ? null : result} showHeading>
-          <LatestFinding
-            access={access}
-            entry={entry}
-            reviewer={reviewer}
-            guidance={showGap && !heldBackByUnsharedAccounts(entry) && <GapGuidance entry={entry} />}
-            primary={!connectorAction}
-            settingsHref={settingsHref}
-            fix={connects && setup.href && !connectorAction ? {
-              href: setup.href,
-              label: entry.provider === "people_joins" ? setup.label : t("tests.openConnector"),
-            } : undefined}
-          />
-        </ResultSection>
-      )}
+      <TestOutcome
+        access={access}
+        entry={entry}
+        reviewer={reviewer}
+        hasResult={!showConnection || reviewer}
+        hasRuns={loaded.runs.length > 0}
+        primary={!connectorAction}
+        settingsHref={settingsHref}
+        fix={connects && setup.href && !connectorAction ? {
+          href: setup.href,
+          label: entry.provider === "people_joins" ? setup.label : t("tests.openConnector"),
+        } : undefined}
+      />
+      {(!showConnection || reviewer) && <TestTargets access={access} entry={entry} />}
       {(summary || why) && (
-        <Tile variant="record">
+        <ContentStack>
           {summary && (
             <TightStack>
               <Text type="supporting" color="secondary">{t("tests.whatItChecks")}</Text>
@@ -823,7 +791,7 @@ export default function TestRecord({
               <WrittenText as="p">{why}</WrittenText>
             </TightStack>
           )}
-        </Tile>
+        </ContentStack>
       )}
       {activeTab === "runs" && (
         <Region

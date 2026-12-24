@@ -16,8 +16,8 @@ use sqlx::PgConnection;
 
 use super::ScopeKind;
 use crate::{
-    anthropic, clerk, confluence, doppler, kubernetes, notion, oci, openai, posthog, sentry,
-    zendesk,
+    anthropic, azure_devops::rules::project_list_target, clerk, confluence, doppler, kubernetes,
+    notion, oci, openai, posthog, sentry, zendesk,
 };
 use crate::{
     auth0, aws_connector, azure, azure_devops, bamboohr, bitbucket, cloudflare,
@@ -98,8 +98,8 @@ enum AdoProjectListing {
     /// Latest run listed projects (or no org-level listing failure is recorded).
     #[default]
     Listed,
-    /// Latest run recorded an org-level non-complete check for `ado-public-projects-approved`
-    /// on `target_id = org` (for example `MissingPermission`, `SourceUnavailable`, or
+    /// Latest run recorded a non-complete check for `ado-public-projects-approved` on `org`, the
+    /// organisation's project list ([`project_list_target`]; for example `MissingPermission`, `SourceUnavailable`, or
     /// `PaginationGap`).
     OrgCheckFailed { org: String },
     /// Latest `azure_devops_runs` row for `(workspace, org)` short-circuited (`failure IS NOT
@@ -1652,13 +1652,23 @@ async fn azure_devops_scopes(
         );
         repo_ids.insert(repo_id);
     }
+    let project_list = project_list_target(&org);
+    names.insert(
+        (
+            Provider::AzureDevops.as_str(),
+            ScopeKind::Organization,
+            project_list.clone(),
+        ),
+        org.clone(),
+    );
     let latest_run: Option<(Option<String>, bool)> = sqlx::query_as(
         "SELECT failure,
                 EXISTS (
                     SELECT 1
                     FROM jsonb_array_elements(checks) AS item
                     WHERE item->>'ruleId' = 'ado-public-projects-approved'
-                      AND item->>'targetId' = organization
+                      -- A run from before migration 0623 names the organization itself.
+                      AND item->>'targetId' IN (organization, $3)
                       AND item->>'coverage' <> 'complete'
                 ) AS org_gap
          FROM azure_devops_runs
@@ -1668,6 +1678,7 @@ async fn azure_devops_scopes(
     )
     .bind(workspace)
     .bind(&org)
+    .bind(&project_list)
     .fetch_optional(&mut *connection)
     .await?;
     let project_listing = match latest_run {
@@ -1683,7 +1694,7 @@ async fn azure_devops_scopes(
                 reason,
             }
         }
-        Some((None, true)) => AdoProjectListing::OrgCheckFailed { org: org.clone() },
+        Some((None, true)) => AdoProjectListing::OrgCheckFailed { org: project_list },
         Some((None, false)) => AdoProjectListing::Listed,
         None => {
             let org_gap: Option<bool> = sqlx::query_scalar(
@@ -1698,11 +1709,11 @@ async fn azure_devops_scopes(
                  LIMIT 1",
             )
             .bind(workspace)
-            .bind(&org)
+            .bind(&project_list)
             .fetch_optional(connection)
             .await?;
             if org_gap == Some(true) {
-                AdoProjectListing::OrgCheckFailed { org: org.clone() }
+                AdoProjectListing::OrgCheckFailed { org: project_list }
             } else {
                 AdoProjectListing::Listed
             }

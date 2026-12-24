@@ -88,7 +88,6 @@
     "leavers": "Leavers",
     "leaverPages": "Leaver pages",
     "completed": "{{done}} of {{total}} completed",
-    "noSystem": "No system to check",
     "removed_one": "{{done}} of {{total}} system removed",
     "removed_other": "{{done}} of {{total}} systems removed"
   },
@@ -123,6 +122,8 @@
     "responsible": "Responsible: {{person}}",
     "handOverOrRevoke": "Hand over or revoke",
     "invalidDate": "Enter a day from 2000 up to today.",
+    "beforeStart": "Access cannot end before the person's first day. Check the day.",
+    "beforeLastDay": "This is before their last day, {{date}}.",
     "ownDeparture": "The person who left cannot confirm their own offboarding. Ask someone else.",
     "ownRemoval": "The person who left cannot confirm their own removal. Ask someone else.",
     "confirmedItem": "Someone already confirmed this item. Refresh to see it.",
@@ -180,10 +181,8 @@
     "withdrawRemoval": "The confirmation for {{name}} stays on record but no longer counts. The removal is open again.",
     "proof": "Proof",
     "auditSample": "Audit sample",
-    "proofOptional": "Proof (optional)",
     "proofHint": "A screenshot or an export from the system's admin console, up to {{size}}. It is stored as a confidential evidence document.",
     "proofTooLarge": "The file is larger than {{size}}.",
-    "chooseASmallerFile": "Choose a file within the size limit, or remove it.",
     "proofRefused": "This file type or size is not accepted. Choose another file.",
     "proofTitle": "Offboarding proof: {{person}}, {{item}}"
   },
@@ -328,6 +327,7 @@
     "ownChecklist": "You cannot remove your own checklist. Ask someone else.",
     "dismissReason": "Reason",
     "dismissReasonExample": "Joined years ago, added by mistake",
+    "reasonNeeded": "Enter a reason.",
     "trackOffHint": "The step closes where it is still open. Those checklists show that you removed it."
   },
   "managerDialog": {
@@ -485,7 +485,8 @@
     "couldNotLoadTheOrganisationChart": "Could not load the organisation chart.",
     "firstPage": "First page",
     "noPeopleOnThisPage": "No people on this page.",
-    "emptyDirectory": "No active people yet. Sync an HR system or add people to the directory.",
+    "emptyDirectory": "No active people yet",
+    "emptyDirectoryHint": "Sync an HR system or add people to the directory.",
     "clearSearch": "Clear search",
     "noPeopleMatchYourSearch": "No people match your search.",
     "reports_one": "{{value}} direct report",
@@ -763,10 +764,8 @@
     "archiveHint": "Nobody is asked to take it any more and it leaves My work. Completions already recorded are kept.",
     "archiveTraining": "Archive training",
     "proof": "Proof",
-    "proofOptional": "Proof (optional)",
     "proofHint": "A certificate or an export from the training tool, up to {{size}}. It is stored as a confidential evidence document.",
     "proofTooLarge": "This file is larger than {{size}}.",
-    "chooseASmallerFile": "Choose a smaller file.",
     "proofRefused": "This file type or size is not accepted. Choose another file.",
     "proofTitle": "Training completion: {{person}}, {{title}}",
     "activity": "Activity",
@@ -870,7 +869,7 @@
     "trainingRecords": "Training records",
     "importTrainingFile": "Import training file",
     "noTrainingFileImportedYet": "No training file imported yet.",
-    "setup": "No direct pre-employment screening connector exists until a vendor confirms a read-only credential. Connect one or more HR connectors for the people roster, upload a structured screening CSV export or HRIS screening fields, and upload a training completion CSV export or connect KnowBe4."
+    "setup": "Connect an HR system to read who works here. Import background screening results as a file, and import training completions or read them from KnowBe4."
   },
   "imports": {
     "fileLimit": "{{value}} MiB",
@@ -978,7 +977,7 @@
     "pciSuggestion": "You store, process or transmit payment card data.",
     "hipaaSuggestion": "You handle health information in the US.",
     "cyberEssentialsSuggestion": "UK public sector buyers ask for Cyber Essentials.",
-    "nis2Suggestion": "Companies of more than 50 people in covered EU sectors fall under NIS2.",
+    "nis2Suggestion": "Companies of 50 or more people in covered EU sectors fall under NIS2.",
     "upTo10": "1–10",
     "upTo50": "11–50",
     "upTo200": "51–200",
@@ -1095,13 +1094,15 @@
       "on_time": "Removed on time",
       "late": "Removed late",
       "open": "Open",
-      "overdue": "Overdue"
+      "overdue": "Overdue",
+      "nothing_to_check": "Nothing to check"
     },
     "offboarding_checklist": {
       "on_time": "On time",
       "late": "Late",
       "open": "Open",
-      "overdue": "Overdue"
+      "overdue": "Overdue",
+      "nothing_to_check": "Nothing to check"
     },
     "new_hire": {
       "in_progress": "In progress",
@@ -1199,6 +1200,7 @@
     "clearSearch": "Clear search",
     "noMatch": "No account matches the search.",
     "whereFrom": "Where people come from",
+    "chooseAnother": "Choose a different source to change it.",
     "useThis": "Use this source",
     "noHrSystem": "No HR system is connected",
     "permission": "Uses the read permission {{permission}}, which the connection already has.",
@@ -1218,6 +1220,7 @@
     "worksHereHint": "For example, someone on leave. We ask again if the account changes.",
     "notAPerson": "Not a person of this company",
     "notAPersonHint": "A shared mailbox, a service account or a guest. It is left out of the list.",
+    "chooseAnswer": "Choose an answer.",
     "lastDay": "Last day",
     "lastDayEach": "Each person's last day is the one already recorded, or the day their account was suspended or deleted.",
     "reviewAccounts": "Review accounts",
@@ -1258,7 +1261,7 @@
     "question": "Undo the departure of {{name}}?",
     "consequence": "Use this when {{name}} was marked as left by mistake. They count as working here again, and the policies that waited for them open again.",
     "consequenceWithMembership": "Use this when {{name}} was marked as left by mistake. They count as working here again, and the policies that waited for them open again. Their app membership opens again as {{role}}, and they own the same risks and remediation tasks, except those somebody else took over. API tokens and assistant connections that have not expired work again. Places on audits, assigned reviews and notification choices do not come back. Send them a new sign-in link under Members to sign in.",
-    "consequenceMembershipStays": "Use this when {{name}} was marked as left by mistake. They count as working here again, and the policies that waited for them open again. Their app membership has been ended separately since, so it stays closed. Add them under Members if they need access.",
+    "consequenceMembershipStays": "Use this when {{name}} was marked as left by mistake. They count as working here again, and the policies that waited for them open again. Their app membership stays closed. Add them under Members if they need access.",
     "emailTaken": "Somebody else in People has this email now. Correct one of the two first.",
     "memberExists": "Another member has this email now. Change it under Members first.",
     "administratorOnly": "Their app membership was closed with this departure. An administrator can undo it.",
@@ -1267,7 +1270,7 @@
     "failed": "Could not undo the departure. Try again.",
     "done": "{{name}} works here again.",
     "membershipOpened": "{{name}} works here again. Send them a new sign-in link under Members to sign in.",
-    "membershipLost": "{{name}} works here again. Their app membership could not be opened again, so add them under Members.",
+    "membershipLost": "{{name}} works here again. Their app membership stays closed. Add them under Members if they need access.",
     "appMembership": "App membership",
     "closed": "Closed with the departure",
     "closedSince": "Closed",

@@ -1,7 +1,9 @@
 import { phaseName } from "../audit-engagements/EngagementPlan";
 import { formatCount } from "../ui/format";
 import { translate } from "../i18n/activity-tokens";
+import { testTitle } from "../i18n/testTitles";
 import { i18n } from "../i18n";
+import { translate as controlText } from "../i18n/controlsFrameworks";
 import { isRestrictedExportClass, restrictedExportClassLabel } from "../audit-engagements/helpers";
 import {
   evidenceClassLabel,
@@ -10,12 +12,14 @@ import {
 } from "../evidence-retention/types";
 import type { components } from "../generated/schema";
 import { accessReviewsHref } from "../access-reviews/route";
+import type { ControlReviewOutcome } from "../control-reviews/transport";
+import { memberRoleLabel } from "../members/transport";
 import { peopleHref } from "../people-register/route";
 import { workspaceHref } from "../routes/paths";
 import { isNonNegativeSafeInteger, isPositiveSafeInteger } from "../shared/decoders";
 import { stateValueText, type SettingState } from "../test-catalog/settings";
 import { TRUST_CENTER_ACTOR, trustCenterActor } from "../trust-center/privacyActor";
-import { controlEventLabels } from "./controlEventLabels";
+import { controlEventLabels, controlReviewed } from "./controlEventLabels";
 import {
   isDsrEventKind,
   isInternalAuditEventKind,
@@ -26,6 +30,7 @@ import {
   recordCommentLink,
   recordCommentNoun,
   recordLinkFor,
+  taskLink,
   type ActivityPageLink,
   type ActivityRecordLink,
 } from "./recordLinks";
@@ -124,6 +129,8 @@ const labels = new Map<string, () => string>([
   ["ai_answer_requested", () => translate("events.ai_answer_requested")],
   ["ai_assistant_read", () => translate("events.ai_assistant_read")],
   ["ai_assistant_access_changed", () => translate("events.ai_assistant_access_changed")],
+  ["ai_assistant_access_on", () => translate("events.ai_assistant_access_on")],
+  ["ai_assistant_access_off", () => translate("events.ai_assistant_access_off")],
   ["ai_assistant_write", () => translate("events.ai_assistant_write")],
   ["ai_assistant_write_refused", () => translate("events.ai_assistant_write_refused")],
   ["api_token_result_pushed", () => translate("events.api_token_result_pushed")],
@@ -147,6 +154,7 @@ const labels = new Map<string, () => string>([
   ["member_role_changed", () => translate("events.member_role_changed")],
   ["member_language_changed", () => i18n.t("account.changed")],
   ["member_name_changed", () => translate("events.member_name_changed")],
+  ["member_notifications_changed", () => translate("events.member_notifications_changed")],
   ["workspace_language_changed", () => i18n.t("workspaceLanguage.changed")],
   ["workspace_name_changed", () => translate("events.workspace_name_changed")],
   ["workspace_website_changed", () => translate("events.workspace_website_changed")],
@@ -171,9 +179,11 @@ const labels = new Map<string, () => string>([
   ["people_person_added", () => translate("events.people_person_added")],
   ["people_person_left", () => translate("events.people_person_left")],
   ["people_departure_undone", () => translate("events.people_departure_undone")],
+  ["people_membership_kept", () => translate("events.people_membership_kept")],
   ["people_manager_changed", () => translate("events.people_manager_changed")],
   ["access_review_started", () => translate("events.access_review_started")],
   ["access_review_signed_off", () => translate("events.access_review_signed_off")],
+  ["access_review_signed_off_by_participant", () => translate("events.access_review_signed_off_by_participant")],
   ["access_review_repeat_started", () => translate("events.access_review_repeat_started")],
   ["access_review_repeat_stopped", () => translate("events.access_review_repeat_stopped")],
   ["scope_entry_added", () => translate("events.scope_entry_added")],
@@ -363,6 +373,9 @@ const labels = new Map<string, () => string>([
   ["asset_updated", () => translate("events.asset_updated")],
   ["asset_retired", () => translate("events.asset_retired")],
   ["ad_hoc_task_recorded", () => translate("events.ad_hoc_task_recorded")],
+  ["ad_hoc_task_created", () => translate("events.ad_hoc_task_created")],
+  ["ad_hoc_task_updated", () => translate("events.ad_hoc_task_updated")],
+  ["ad_hoc_task_completed", () => translate("events.ad_hoc_task_completed")],
   ["work_marked_not_relevant", () => translate("events.work_marked_not_relevant")],
   ["snowflake_collected", () => translate("events.snowflake_collected")],
   ["snowflake_schedule_configured", () => translate("events.snowflake_schedule_configured")],
@@ -712,6 +725,13 @@ export function namesAffectedMember(event: ActivityEvent): boolean {
   return event.actorMemberId !== null || isServerAccessCommand(event);
 }
 
+/** Whom the event was done to, for a list row that already names who did it: a member who acted on themselves is not named twice. */
+export function affectedPerson(event: ActivityEvent) {
+  if (reviewerEventKinds.has(event.kind) && event.auditItemId !== null) return eventPerson(event.reviewer, event.auditItemId);
+  if (!namesAffectedMember(event) || event.memberId === event.actorMemberId) return undefined;
+  return eventPerson(event.member, event.memberId);
+}
+
 /** Who performed the event: the operator who changed a membership, otherwise the recorded member. */
 export function eventActor(event: ActivityEvent) {
   if (event.typedName) return { id: event.memberId, displayName: event.typedName };
@@ -801,6 +821,40 @@ export function responsibilitySummary(event: ActivityEvent): string | null {
     : translate("responsibilityNoHolder", { responsibility: change.name });
 }
 
+const reviewOutcomeLabels: Record<ControlReviewOutcome, string> = {
+  get confirmed_unchanged() { return controlText("confirmedUnchanged"); },
+  get changed() { return controlText("changed"); },
+  get not_applicable() { return controlText("notApplicableAnyMore"); },
+  get needs_work() { return controlText("needsWork"); },
+};
+
+/** What a review of a control found, in words. */
+export function controlReviewOutcomeText(event: ActivityEvent): string | null {
+  return event.controlReviewOutcome === null ? null : reviewOutcomeLabels[event.controlReviewOutcome];
+}
+
+/** What the event set, and what it replaced where the server kept it (`old → new`): a role, a name or a review's outcome. */
+export function changedValue(event: ActivityEvent): { label: string; value: string } | null {
+  const outcome = controlReviewOutcomeText(event);
+  if (outcome !== null) return { label: controlText("outcome"), value: outcome };
+  if (event.nameChange) {
+    const { previousName, currentName } = event.nameChange;
+    return {
+      label: translate("name"),
+      value: translate("settingChange", { before: previousName ?? translate("personNoValue"), after: currentName }),
+    };
+  }
+  if (event.customRoleName !== null) return { label: i18n.t("workspace-admin:settings.customRole"), value: event.customRoleName };
+  if (!event.role) return null;
+  const current = memberRoleLabel({ role: event.role, presets: event.presets ?? undefined });
+  return {
+    label: i18n.t("workspace-admin:members.role"),
+    value: event.previousRole
+      ? translate("settingChange", { before: memberRoleLabel({ role: event.previousRole, presets: event.previousPresets ?? undefined }), after: current })
+      : current,
+  };
+}
+
 const personDetailLabels: Record<components["schemas"]["PersonDetail"], string> = {
   get displayName() { return translate("name"); },
   get email() { return translate("personEmail"); },
@@ -878,7 +932,7 @@ const trustCenterChangedFieldLabels = {
  * ("risk_treatment_item_created", "incident_timeline_recorded"), a setting, an import and a kind whose own record is not
  * among the named targets (an asset, a processing activity) stay out, since their one named record may be another.
  */
-const RECORD_OWN_EVENT = /^(?:change_record|incident|vulnerability|policy_revision|risk|control|nonconformity)_(?:created|recorded|updated|closed|reopened|revised|retired|approved|rejected|implemented|submitted|published|reviewed|signed|fixed|returned_to_draft|state_changed)$/;
+const RECORD_OWN_EVENT = /^(?:change_record|incident|vulnerability|policy_revision|risk|control|nonconformity|ad_hoc_task)_(?:created|recorded|updated|completed|closed|reopened|revised|retired|approved|rejected|implemented|submitted|published|reviewed|signed|fixed|returned_to_draft|state_changed)$/;
 
 /**
  * The event's records with the label of its one record marked as said when the event is that record's own change, so
@@ -930,7 +984,7 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
   if (event.checkTitle !== null && event.customRuleTitle === null) {
     named.push({
       label: translate("check"),
-      value: event.checkTitle,
+      value: testTitle(event.checkTitle),
       link: recordLinkFor("check", event.checkId, event),
     });
   }
@@ -997,6 +1051,7 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
       link: recordLinkFor("nonconformity", event.auditItemId, event),
     });
   }
+  if (event.taskTitle !== null) named.push({ label: i18n.t("taskSync.task"), value: event.taskTitle, link: taskLink(event) });
   if (event.evidenceRequestPrompt !== null) named.push({ label: translate("evidenceRequest"), value: event.evidenceRequestPrompt });
   if (event.controlTitle !== null) {
     named.push({
@@ -1043,6 +1098,9 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
       supporting: true,
     });
   }
+  if (event.trustCenterUnstamped) {
+    named.push({ label: translate("requesterName"), value: translate("requesterNotNamed"), supporting: true });
+  }
   if (event.statementTitle !== null) {
     named.push({
       label: translate("statement"),
@@ -1084,7 +1142,7 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
   }
   // A setting change names its test beside the setting and its values.
   if (event.testTitle !== null && event.testSettingBefore === null) {
-    named.push({ label: translate("test"), value: event.testTitle, link: recordLinkFor("test", event.testRuleId, event) });
+    named.push({ label: translate("test"), value: testTitle(event.testTitle), link: recordLinkFor("test", event.testRuleId, event) });
   }
   if (event.iso27001SoaTitle !== null) named.push({ label: translate("iso27001SoA"), value: event.iso27001SoaTitle });
   if (event.riskSnapshotTitle !== null) named.push({ label: translate("riskSnapshot"), value: event.riskSnapshotTitle });
@@ -1147,7 +1205,7 @@ function lifecycleHumanTitle(
     ?? nonEmptyMetadataText(metadata, "checkTitle")
     ?? nonEmptyMetadataText(metadata, "reportTitle");
   if (fromMetadata) return fromMetadata;
-  if (targetKind === "check_receipt" && event.checkTitle) return event.checkTitle;
+  if (targetKind === "check_receipt" && event.checkTitle) return testTitle(event.checkTitle);
   if (targetKind === "document_version" && event.documentTitle) {
     return withNumber(event.documentTitle, translate("versionLower"), event.documentVersion);
   }
@@ -1185,10 +1243,12 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
   } else if (event.kind === "retention_run_completed") {
     const deleted = isNonNegativeSafeInteger(metadata.deletedCount) ? metadata.deletedCount : null;
     const held = isNonNegativeSafeInteger(metadata.heldCount) ? metadata.heldCount : null;
-    if (deleted !== null && held !== null) {
+    if (deleted !== null) {
       supporting.push({
         label: translate("result"),
-        value: translate("retentionResult", { deleted: formatCount(deleted), held: formatCount(held) }),
+        value: held === null
+          ? translate("retentionDeleted", { value: formatCount(deleted) })
+          : translate("retentionResult", { deleted: formatCount(deleted), held: formatCount(held) }),
         supporting: true,
       });
     }
@@ -1312,6 +1372,7 @@ export function idTargets(event: ActivityEvent): IdTarget[] {
       if (event.kind === "audit_incident_read" && event.incidentId !== null) return [];
       if (changeRecordEvents.has(event.kind)) return [];
       if (reviewerEventKinds.has(event.kind)) return [];
+      if (event.kind === controlReviewed) return [];
       if (event.kind === rosterDecisionKind) return [];
       if (event.kind === oktaRosterDecisionKind) return [];
       if (event.kind === entraRosterDecisionKind) return [];

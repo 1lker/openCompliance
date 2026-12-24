@@ -4,6 +4,13 @@ import { listShortcuts, pageTabKeys } from "../shortcuts";
 
 const createKey = listShortcuts.find(({ action }) => action === "create")?.keys[0].toUpperCase();
 
+/** A control's own words: a tab also holds a hidden copy of its name, which keeps its width, and its count. */
+function shownName(control: HTMLElement): string {
+  const copy = control.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll('[aria-hidden="true"], .oc-tab-count').forEach((part) => part.remove());
+  return copy.textContent.trim();
+}
+
 type Hint = { anchor: HTMLElement; label: string; keys: string };
 
 // Keep the tab strip's direct children and the header's portalled actions intact.
@@ -15,7 +22,7 @@ export function HeaderShortcuts({ header, actions }: { header: RefObject<HTMLEle
     const refresh = () => {
       const next: Hint[] = [];
       const add = (anchor: HTMLElement, keys: string) => {
-        const label = anchor.getAttribute("aria-label") || anchor.textContent.trim();
+        const label = anchor.getAttribute("aria-label") || shownName(anchor);
         next.push({ anchor, label, keys });
       };
       root.querySelectorAll<HTMLElement>(pageTabSelector).forEach((tab, index) => {

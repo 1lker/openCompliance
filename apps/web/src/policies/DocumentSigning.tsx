@@ -21,6 +21,7 @@ import { InlineRow, ListRow, Region, Rows, TightStack } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { saveBlob } from "../shared/download";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 type Document = components["schemas"]["SignatureDocument"];
 type Task = components["schemas"]["SignatureTask"];
@@ -71,6 +72,9 @@ export function SignatureActions({ access, id, signed, onRefresh }: {
     },
     onError: () => toast.failed(t("policies.couldNotDownloadThePDFTryAgain")),
   });
+  const { showMissing, missingStatus } = useMissingInput(!/\p{L}/u.test(name) ? ["name", t("policies.enterYourFullName")]
+    : Array.from(name.trim()).length > SIGNATURE_NAME_LIMIT ? ["name", t("policies.signatureLimit", { limit: formatInlineCount(SIGNATURE_NAME_LIMIT) })]
+      : !consent ? ["consent", t("policies.confirmYourConsentToSign")] : null, view.data);
   if (signed) return (
     <InlineRow>
       <Button variant="ghost" icon={<Icon icon="oc:download" />} label={t("policies.signedPDF")} onClick={() => download.mutate("signed")} />
@@ -87,14 +91,13 @@ export function SignatureActions({ access, id, signed, onRefresh }: {
           submitLabel={t("policies.signRevision")} isSubmitting={sign.isPending} onSubmit={() => sign.mutate()}
           isDirty={Boolean(name || consent)} onClose={() => view.reset()}
           error={sign.isError ? missingCharactersRefusal(sign.error, name) ?? t("policies.signatureNotConfirmed") : undefined}
-          disabledReason={!/\p{L}/u.test(name) ? t("policies.enterYourFullName") : Array.from(name.trim()).length > SIGNATURE_NAME_LIMIT
-            ? t("policies.signatureLimit", { limit: formatInlineCount(SIGNATURE_NAME_LIMIT) }) : !consent ? t("policies.confirmYourConsentToSign") : undefined}>
+          onMissing={showMissing}>
           <FormSection title={t("document")}>
             <MarkdownText text={doc.content} />
           </FormSection>
           <FormSection title={t("signature")}>
-          <TextInput label={t("policies.fullName")} value={name} onChange={setName} isDisabled={sign.isPending} />
-          <CheckboxInput label={t("policies.iAgreeToSignThisRevisionElectronically")} value={consent} onChange={setConsent}
+          <TextInput label={t("policies.fullName")} status={missingStatus("name")} value={name} onChange={setName} isDisabled={sign.isPending} />
+          <CheckboxInput label={t("policies.iAgreeToSignThisRevisionElectronically")} status={missingStatus("consent")} value={consent} onChange={setConsent}
             description={t("policies.certificateHint")}
             isDisabled={sign.isPending} />
           </FormSection>

@@ -300,8 +300,7 @@ function ApproveDialog({ access, kind, state: current, onClose, onAccessChange }
   return (
     <FormDialog cancelLabel={t("cancel")} title={t("approveRegister")} subtitle={registers[kind].label} isOpen onClose={onClose}
       onSubmit={() => { if (!mutation.isPending && !stale && !tooLong) mutation.mutate(); }}
-      submitLabel={t("approveRegister")} isSubmitting={mutation.isPending} isSubmitDisabled={stale} error={error || undefined}
-      disabledReason={tooLong ? t("keepTheApprovalNoteWithinCharacters", { limit: formatCount(TEXT_MAX) }) : undefined}>
+      submitLabel={t("approveRegister")} isSubmitting={mutation.isPending} isSubmitDisabled={stale} error={error || undefined}>
       <Text>{t("approvalRecordsYourNameAndTheDate", { records })}</Text>
       {state.approval && (
         <Facts placement="stack">

@@ -23,6 +23,7 @@ use axum::{
 };
 use chrono::{Datelike, NaiveDate, Utc};
 use serde::Deserialize;
+use tokio::sync::OwnedSemaphorePermit;
 
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -30,7 +31,7 @@ use crate::{
     connection_wait,
     errors::{self, conflict, invalid, not_found},
     evidence_documents::{self, Classification, settings::DocumentLimits},
-    evidence_store, valid_id,
+    evidence_store, file_turns, valid_id,
     validation::positive_id,
 };
 
@@ -422,18 +423,23 @@ pub async fn preview(
     };
     drop(tx);
 
-    let source = match staged_input {
+    // The evidence files stay in memory, and the turn with them, until the request is answered.
+    let (source, _turn) = match staged_input {
         Some((upload_id, total_bytes)) => {
             require_empty_body(body).await?;
-            parse_staged_source(
+            let (source, turn) = parse_staged_source(
                 &upload_config,
                 &upload_id,
                 total_bytes,
                 options.source_platform,
             )
-            .await?
+            .await?;
+            (source, Some(turn))
         }
-        None => receive_and_parse_source(body, options.source_platform).await?,
+        None => (
+            receive_and_parse_source(body, options.source_platform).await?,
+            None,
+        ),
     };
 
     let doc_limits = evidence_documents::configured(limits);
@@ -541,18 +547,23 @@ pub async fn run(
     };
     tx.commit().await.map_err(errors::database_unavailable)?;
 
-    let source = match staged_input {
+    // The evidence files stay in memory, and the turn with them, until the request is answered.
+    let (source, _turn) = match staged_input {
         Some((upload_id, total_bytes)) => {
             require_empty_body(body).await?;
-            parse_staged_source(
+            let (source, turn) = parse_staged_source(
                 &upload_config,
                 &upload_id,
                 total_bytes,
                 options.source_platform,
             )
-            .await?
+            .await?;
+            (source, Some(turn))
         }
-        None => receive_and_parse_source(body, options.source_platform).await?,
+        None => (
+            receive_and_parse_source(body, options.source_platform).await?,
+            None,
+        ),
     };
     if let Some(expected) = expected_digest
         && expected != source.archive_digest()
@@ -770,9 +781,10 @@ async fn parse_staged_source(
     upload_id: &str,
     expected_bytes: u64,
     platform: MigrationSourcePlatform,
-) -> Result<ParsedMigrationSource, AppError> {
+) -> Result<(ParsedMigrationSource, OwnedSemaphorePermit), AppError> {
     let config = upload_config.clone();
     let id = upload_id.to_owned();
+    let turn = file_turns::migration_archive().await?;
     tokio::task::spawn_blocking(move || {
         let file =
             uploads::open_staged_file_for_read(&config, &id, expected_bytes).map_err(|error| {
@@ -782,7 +794,9 @@ async fn parse_staged_source(
                     AppError::internal(ErrorCode::MigrationFailed)
                 }
             })?;
-        parse_staged_file(file, expected_bytes, platform).map_err(map_archive_error)
+        let source =
+            parse_staged_file(file, expected_bytes, platform).map_err(map_archive_error)?;
+        Ok((source, turn))
     })
     .await
     .map_err(|_| AppError::internal(ErrorCode::MigrationFailed))?

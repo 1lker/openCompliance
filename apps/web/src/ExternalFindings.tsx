@@ -299,7 +299,7 @@ export default function ExternalFindings({
               headingLevel={2}
               variant="first-use"
               hint={t("assignAScopedFindingToAnExternalTester")}
-              action={<Button label={t("newFinding")} variant="secondary" onClick={vm.createForm.open} />}
+              action={<Button data-create-action="true" label={t("newFinding")} variant="secondary" onClick={vm.createForm.open} />}
             >
               {t("noExternalFindingsYet")}
             </EmptyState>

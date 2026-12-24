@@ -189,7 +189,7 @@ export default function NewHireList({ access, route, onNavigate, onAdd, onScopeE
             {t("newHires.noMatch")}
           </EmptyState>
         ) : (
-          <EmptyState variant="first-use" hint={t("newHires.empty")} action={<Button label={t("newHires.add")} variant="secondary" onClick={onAdd} />}>
+          <EmptyState variant="first-use" hint={t("newHires.empty")} action={<Button data-create-action="true" label={t("newHires.add")} variant="secondary" onClick={onAdd} />}>
             {t("newHires.emptyTitle")}
           </EmptyState>
         )

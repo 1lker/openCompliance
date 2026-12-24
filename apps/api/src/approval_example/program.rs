@@ -11,7 +11,7 @@
 use std::{collections::HashMap, error::Error, io};
 
 use axum::{Router, http::Method};
-use chrono::{Days, NaiveDate};
+use chrono::{Days, NaiveDate, Utc};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use url::Url;
@@ -592,6 +592,7 @@ async fn risk(
     let mut body = write(operator, risk.request_id, text::risk_body(risk));
     body["ownerMemberId"] = json!(roster::OPERATOR);
     body["scopeEntryIds"] = json!(scope);
+    body["nextReviewOn"] = json!(Utc::now().date_naive() + Days::new(risk.review_in_days));
     let created = send(app, operator, "/api/program/risks", body).await?;
     let id = string(&created["risk"], "id")?;
     send(

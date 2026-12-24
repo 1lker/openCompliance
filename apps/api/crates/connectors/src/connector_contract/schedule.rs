@@ -2,6 +2,8 @@
 
 use std::time::Duration;
 
+use chrono::{DateTime, Utc};
+
 use super::Provider;
 
 pub const POLL_INTERVAL: Duration = Duration::from_secs(30);
@@ -19,7 +21,7 @@ pub const FIRST_INTERVAL_HOURS: i32 = 24;
 /// connector read its provider over and over.
 pub const UNRECORDED_RETRY_HOURS: i32 = 1;
 
-/// How often [`resume_interrupted`] looks for leases that ran out.
+/// How often [`run_resume`] looks for leases that ran out.
 const RESUME_INTERVAL: Duration = Duration::from_secs(60);
 
 /// How a connector's schedule table is shaped, for [`read_after_save`].
@@ -151,7 +153,7 @@ pub async fn read_after_save(
 
 /// Ends the lease of a run that recorded nothing, unless a later claim holds it, and makes the next
 /// read due within [`UNRECORDED_RETRY_HOURS`]: the claim had moved it a whole interval ahead. When
-/// the database cannot be reached the lease stays, and [`run_resume`] finds it once it has run out.
+/// the database refuses this too the lease stays, and [`run_resume`] finds it once it has run out.
 pub async fn release_unrecorded(
     pool: &sqlx::PgPool,
     provider: Provider,
@@ -203,13 +205,32 @@ pub fn hours_after_run() -> String {
     )
 }
 
+/// SQL for whether a schedule that is still due may be claimed again, for the connectors in
+/// [`DUE_UNTIL_RECORDED`]: at once when its last run ended, and [`UNRECORDED_RETRY_HOURS`] after the
+/// lease of a run that ran out without recording anything. `lease` names the column.
+pub fn may_claim(lease: &str) -> String {
+    format!(
+        "({lease} IS NULL
+          OR {lease} <= statement_timestamp() - make_interval(hours => {UNRECORDED_RETRY_HOURS}))"
+    )
+}
+
+/// The schedules that stay due until a run is recorded, and their lease columns.
+const DUE_UNTIL_RECORDED: [(&str, &str); 4] = [
+    ("github_check_schedules", "lease_expires_at"),
+    ("google_workspace_schedules", "lease_expires_at"),
+    ("email_domain_schedules", "lease_expires_at"),
+    ("gitlab_connections", "lease_until"),
+];
+
 /// Calls [`resume_interrupted`] for as long as the server runs.
 pub async fn run_resume(pool: sqlx::PgPool) {
+    let started_at = Utc::now();
     let mut tick = tokio::time::interval(RESUME_INTERVAL);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         tick.tick().await;
-        match resume_interrupted(&pool).await {
+        match resume_interrupted(&pool, started_at).await {
             Ok(0) => {}
             Ok(resumed) => tracing::info!(resumed, "Connector reads cut off are due again"),
             Err(error) => tracing::warn!(%error, "Could not find connector reads cut off"),
@@ -221,10 +242,17 @@ pub async fn run_resume(pool: sqlx::PgPool) {
 /// whole interval ahead before it starts, and a run that ends clears its lease, so a lease that ran
 /// out is of a run that a restart, an upgrade or a saved setting cut off, or that could not reach
 /// the database when it ended. A run that still holds its lease is left alone.
-async fn resume_interrupted(pool: &sqlx::PgPool) -> Result<u64, sqlx::Error> {
+///
+/// A read claimed before this server started is due at once. One claimed later was most likely
+/// refused by the database, so it waits [`UNRECORDED_RETRY_HOURS`] from the end of its lease: due at
+/// once, it would read the provider again every few minutes for as long as the database refuses it.
+pub async fn resume_interrupted(
+    pool: &sqlx::PgPool,
+    started_at: DateTime<Utc>,
+) -> Result<u64, sqlx::Error> {
     // Most connectors' schedules hold both columns, in a schedule table or beside the connection.
     // Google Cloud, Azure and Entra keep the lease with each run and resume it in their own task;
-    // GitHub, Google Workspace and the email domains move the due time only when a run ends.
+    // [`DUE_UNTIL_RECORDED`] follows below.
     let scheduled: Vec<String> = sqlx::query_scalar(
         "SELECT quote_ident(table_name) FROM information_schema.columns
          WHERE table_schema = current_schema() AND column_name IN ('lease_until', 'next_due_at')
@@ -232,12 +260,30 @@ async fn resume_interrupted(pool: &sqlx::PgPool) -> Result<u64, sqlx::Error> {
     )
     .fetch_all(pool)
     .await?;
+    let due_at = "lease_until + CASE
+        WHEN lease_until <= $1 + make_interval(secs => $2) THEN interval '0'
+        ELSE make_interval(hours => $3) END";
     let mut resumed = 0;
     for table in scheduled {
         resumed += sqlx::query(sqlx::AssertSqlSafe(format!(
-            "UPDATE {table} SET next_due_at = lease_until
-             WHERE lease_until <= statement_timestamp() AND next_due_at > lease_until"
+            "UPDATE {table} SET next_due_at = {due_at}
+             WHERE lease_until <= statement_timestamp() AND next_due_at > {due_at}"
         )))
+        .bind(started_at)
+        .bind(f64::from(LEASE_SECONDS))
+        .bind(UNRECORDED_RETRY_HOURS)
+        .execute(pool)
+        .await?
+        .rows_affected();
+    }
+    // A run that was cut off by the last stop recorded nothing either, but need not wait an hour.
+    for (table, lease) in DUE_UNTIL_RECORDED {
+        resumed += sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE {table} SET {lease} = NULL
+             WHERE {lease} <= LEAST(statement_timestamp(), $1 + make_interval(secs => $2))"
+        )))
+        .bind(started_at)
+        .bind(f64::from(LEASE_SECONDS))
         .execute(pool)
         .await?
         .rows_affected();

@@ -17,13 +17,13 @@ export function isPeopleTab(value: string | null): value is PeopleTab {
 /** Which leavers the Leavers tab lists, by end date, or which new hires the New hires tab lists, by start date. */
 export type LeaverPeriod = "all" | "90d" | "12m" | "year" | "last_year";
 /** Which leavers the Leavers tab lists, by where their access removal stands. */
-export type LeaverStateFilter = "all" | "unresolved" | "overdue" | "late" | "open" | "on_time";
+export type LeaverStateFilter = "all" | "unresolved" | "overdue" | "late" | "open" | "on_time" | "nothing_to_check";
 
 /** Which new hires the New hires tab lists, by where their checklist stands. */
 export type NewHireStateFilter = "all" | "unfinished" | "overdue" | "completed" | "left";
 
 const PERIODS: readonly LeaverPeriod[] = ["all", "90d", "12m", "year", "last_year"];
-const LEAVER_STATES: readonly LeaverStateFilter[] = ["all", "unresolved", "overdue", "late", "open", "on_time"];
+const LEAVER_STATES: readonly LeaverStateFilter[] = ["all", "unresolved", "overdue", "late", "open", "on_time", "nothing_to_check"];
 
 const NEW_HIRE_STATES: readonly NewHireStateFilter[] = ["all", "unfinished", "overdue", "completed", "left"];
 

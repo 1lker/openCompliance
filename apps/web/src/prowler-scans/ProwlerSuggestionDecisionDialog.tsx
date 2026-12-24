@@ -19,6 +19,7 @@ import {
   type ProwlerFrameworkSuggestion,
 } from "./prowlerSuggestionsTransport";
 import { useConfirmControlChoices } from "./useProwlerFrameworkSuggestions";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 export type SuggestionDialogTarget =
   | { mode: "confirm"; suggestion: ProwlerFrameworkSuggestion }
@@ -81,13 +82,6 @@ function ConfirmSuggestionDialog({
 
   const errorMessage = error ? describeSuggestionDecisionError(error, "confirm") : undefined;
 
-  const disabledReason = controls.state.kind === "empty"
-    ? t("prowler.decision.createControl")
-    : controls.state.kind === "ready" && !selectedControl
-      ? t("prowler.decision.chooseMapping")
-      : undefined;
-
-  const isSubmitDisabled = controls.state.kind !== "ready" || !selectedControl;
 
   const controlOptions = controls.state.kind === "ready"
     ? controls.state.controls.map((control) => ({
@@ -105,6 +99,7 @@ function ConfirmSuggestionDialog({
     onConfirm(suggestion, selectedControl);
   }
 
+  const { showMissing, missingStatus } = useMissingInput(selectedControl ? null : ["control", t("prowler.decision.chooseMapping")]);
   return (
     <FormDialog
       isOpen
@@ -115,8 +110,8 @@ function ConfirmSuggestionDialog({
       submitLabel={t("prowler.decision.confirm")}
       submitVariant="primary"
       isSubmitting={isSubmitting}
-      isSubmitDisabled={isSubmitDisabled}
-      disabledReason={disabledReason}
+      isSubmitDisabled={controls.state.kind !== "ready"}
+      onMissing={showMissing} disabledReason={controls.state.kind === "empty" ? t("prowler.decision.createControl") : undefined}
       error={errorMessage}
       secondaryActions={isRevisionConflict ? (
         <Button
@@ -169,7 +164,7 @@ function ConfirmSuggestionDialog({
       )}
       {controls.state.kind === "ready" && (
         <Selector
-          label={t("prowler.control")}
+          label={t("prowler.control")} status={missingStatus("control")}
           placeholder={t("prowler.decision.choose")}
           hasSearch
           presentation="adaptive"

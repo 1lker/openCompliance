@@ -9,7 +9,8 @@ use axum::{
 };
 use open_compliance_core::route_guard::ADMINISTER;
 use open_compliance_core::{
-    outbound_mail::Mailer,
+    account_mail,
+    outbound_mail::{Mailer, UNTRANSLATED},
     signin_throttle::{PeerAddr, SignInThrottle},
 };
 use serde::{Deserialize, Serialize};
@@ -85,6 +86,10 @@ pub struct CompanySignup {
     company: String,
     name: String,
     email: String,
+    /// The language the page is read in, such as `pt-BR`. English when it is missing or has no emails.
+    #[serde(default)]
+    #[schema(max_length = 16)]
+    language: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -131,6 +136,7 @@ pub async fn submit(
     let email = mailbox(&input.email)?;
     let company = name(&input.company)?;
     let administrator = name(&input.name)?;
+    let language = account_mail::language(input.language.as_deref().unwrap_or(UNTRANSLATED));
     throttle.admit_signup_email(source, &email, false)?;
     let mailer = mailer.ok_or_else(unavailable)?.0;
     let id = access::random_token().map_err(|_| unavailable())?;
@@ -141,8 +147,8 @@ pub async fn submit(
     // Neither the response nor the email discloses whether the company or person is known.
     sqlx::query(
         "INSERT INTO company_signup_requests
-        (id,company,administrator,email,confirmation_digest,expires_at,requires_approval)
-        VALUES ($1,$2,$3,$4,$5,statement_timestamp()+make_interval(mins=>$7),$6)",
+        (id,company,administrator,email,confirmation_digest,expires_at,requires_approval,language)
+        VALUES ($1,$2,$3,$4,$5,statement_timestamp()+make_interval(mins=>$7),$6,$8)",
     )
     .bind(&id)
     .bind(company)
@@ -151,16 +157,24 @@ pub async fn submit(
     .bind(digest.as_slice())
     .bind(state.access.signup_approval)
     .bind(CONFIRMATION_MINUTES)
+    .bind(language)
     .execute(&mut *tx)
     .await
     .map_err(db)?;
     tx.commit().await.map_err(db)?;
-    let body = format!(
-        "Confirm your work email to continue setting up a workspace. This link expires in {CONFIRMATION_MINUTES} minutes.\n\n{}/signup#confirm={token}\n\nIf you did not request a workspace, ignore this email.",
-        state.access.origin()
+    let words = account_mail::words(language);
+    let body = account_mail::fill(
+        &words.confirm_body,
+        &[
+            ("minutes", &CONFIRMATION_MINUTES.to_string()),
+            (
+                "link",
+                &format!("{}/signup#confirm={token}", state.access.origin()),
+            ),
+        ],
     );
     if mailer
-        .send(&email, "Confirm your work email".into(), body, None)
+        .send(&email, language, words.confirm_subject.clone(), body, None)
         .await
         .is_err()
     {
@@ -269,12 +283,13 @@ async fn notify_duplicate(
     mailer: &Mailer,
     request: &CompanyRequest,
 ) -> Result<(), AppError> {
-    let body = "We received your verified registration. This address already has a pending request or registered an existing workspace. No new workspace was created. Check your earlier email or contact the hosting operator for help.";
+    let words = account_mail::words(&request.language);
     if mailer
         .send(
             &request.email,
-            "Your Open Compliance registration".into(),
-            body.into(),
+            account_mail::language(&request.language),
+            words.registered_subject.clone(),
+            words.registered_body.clone(),
             None,
         )
         .await
@@ -302,7 +317,7 @@ async fn process(state: &AppState, mailer: &Mailer) -> Result<bool, AppError> {
         return Ok(false);
     }
     let Some(request) = sqlx::query_as::<_, CompanyRequest>(
-        "SELECT id,company,administrator,email,expires_at,confirmed_at,possible_duplicate FROM company_signup_requests
+        "SELECT id,company,administrator,email,expires_at,confirmed_at,possible_duplicate,language FROM company_signup_requests
          WHERE verified_at IS NOT NULL AND confirmed_at IS NULL AND requires_approval=$1
          AND expires_at>statement_timestamp() AND retry_at<=statement_timestamp()
          ORDER BY retry_at,id LIMIT 1 FOR UPDATE SKIP LOCKED",

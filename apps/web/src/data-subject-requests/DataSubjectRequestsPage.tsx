@@ -749,7 +749,7 @@ export function DataSubjectRequestsPage({
                 }
                 action={
                   canManage ? (
-                    <Button label={t("dsr.log")} variant="secondary" onClick={() => setCreateOpen(true)} />
+                    <Button data-create-action="true" data-command-id="create-data-subject-request" label={t("dsr.log")} variant="secondary" onClick={() => setCreateOpen(true)} />
                   ) : undefined
                 }>
                 {t("dsr.empty")}

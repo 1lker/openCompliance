@@ -338,13 +338,6 @@ function DraftEntryFormDrawer({
       formRef={formRef}
       returnFocusFallbackRef={returnFocusFallbackRef}
       error={revisionConflict ? undefined : error || undefined}
-      disabledReason={
-        justificationTooLong
-          ? t("keepTheJustificationWithinCharacters", { limit: formatCount(SHORT_REASON_MAX) })
-          : tooManyControls
-            ? t("linkAtMostWorkspaceControls", { limit: formatCount(LINKED_ITEMS_MAX) })
-            : undefined
-      }
     >
       {revisionConflict && (
         <Notice

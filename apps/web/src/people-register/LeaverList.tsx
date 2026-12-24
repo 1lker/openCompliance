@@ -54,6 +54,7 @@ const stateOptions = (checklist: boolean) => [
   { value: "overdue", get label() { return translate("leaverList.overdue"); } },
   { value: "late", label: checklist ? translate("leaverList.late") : translate("leaverList.removedLate") },
   { value: "on_time", label: checklist ? translate("leaverList.onTime") : translate("leaverList.removedOnTime") },
+  { value: "nothing_to_check", get label() { return translate("status.offboarding.nothing_to_check"); } },
 ];
 
 function leaverDue(record: OffboardingRecord) {
@@ -166,6 +167,9 @@ export default function LeaverList({
             { id: "open", label: <Text color="secondary">{t("leaverList.notDueYet")}</Text>, count: data.summary.open, ...showState("open") },
             { id: "late", label: <Text color="secondary">{hasChecklist ? t("leaverList.late") : t("leaverList.removedLate")}</Text>, count: data.summary.late, ...showState("late") },
             { id: "on_time", label: <Text color="secondary">{hasChecklist ? t("leaverList.onTime") : t("leaverList.removedOnTime")}</Text>, count: data.summary.onTime, ...showState("on_time") },
+            ...(data.summary.nothingToCheck > 0
+              ? [{ id: "nothing_to_check", label: <Text color="secondary">{t("status.offboarding.nothing_to_check")}</Text>, count: data.summary.nothingToCheck, ...showState("nothing_to_check") }]
+              : []),
           ]}
         />
       )}

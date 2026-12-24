@@ -56,6 +56,7 @@ import { invalidateControlData } from "./useControlRegister";
 import { useActionToast } from "../ui/feedback";
 import { changesControl, MANAGE_CONTROL_REQUIRES, meets, reachesSection } from "../workspace-session/capabilities";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 
 type Action = { kind: "create" } | { kind: "submit" | "reassign" | "due"; id: string } | { kind: "review"; id: string; source: EvidenceRequest };
 type LinkTarget = { source: EvidenceRequest; relation: RequestRelation };
@@ -116,14 +117,16 @@ export default function ControlEvidenceRequests({
   }
 
   const rejectScope = useCallback((failure: unknown) => {
-    mutation.current?.abort();
-    mutation.current = null;
-    setBusy(false);
-    setAction(undefined);
-    setReviewSubject(undefined);
-    setLinked(undefined);
-    returnToLink.current = undefined;
     onAccessError(failure);
+    closeAfterRefusal(failure, () => {
+      mutation.current?.abort();
+      mutation.current = null;
+      setBusy(false);
+      setAction(undefined);
+      setReviewSubject(undefined);
+      setLinked(undefined);
+      returnToLink.current = undefined;
+    });
   }, [onAccessError]);
   const read = useCallback((before: string | null, signal: AbortSignal) =>
     listEvidenceRequests(access, control.id, before, signal), [access, control.id]);

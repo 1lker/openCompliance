@@ -105,6 +105,7 @@
     "administrator": "Administrator",
     "emailed": "Nach Abschluss erhält jede Person einen Anmeldelink per E-Mail.",
     "links": "Nach Abschluss erhalten Sie für jede Person einen Anmeldelink zum Weitergeben.",
+    "localLinks": "Nach dem Abschluss erhalten Sie für jede Person einen Anmeldelink. Die Links lassen sich nur auf diesem Computer öffnen, bis der Server eine für andere erreichbare Adresse hat.",
     "skipped_one": "{{count}} Zeile enthält keine gültige E-Mail-Adresse und wird ausgelassen.",
     "skipped_other": "{{count}} Zeilen enthalten keine gültige E-Mail-Adresse und werden ausgelassen.",
     "skip": "Vorerst überspringen",

@@ -31,7 +31,7 @@ mod website;
 pub use breaches::BreachNotice;
 pub use security_txt::HIDDEN_CONTACT;
 pub use tls::EXPIRED as TLS_EXPIRED;
-pub use website::{WebsiteFinding, WebsiteKind};
+pub use website::{WebsiteFinding, WebsiteKind, covers as covers_page};
 
 /// How long the email-domain lookups of one domain may take.
 const EMAIL_BUDGET: Duration = Duration::from_secs(10);

@@ -142,10 +142,13 @@ async fn pro_passing_workspace_passes_all_ten_rules_replays_offline_and_leaks_no
     for rule in [rules::OWNER_ROSTER_APPROVED, rules::LEAVERS_REMOVED] {
         assert_eq!(
             map[rule.id].failing_resources(),
-            &[FailingResource::new("member/mem-ben", "mem-ben")]
+            &[FailingResource::new(
+                "member/mem-ben",
+                "cleo@northwind.example"
+            )]
         );
     }
-    let app = FailingResource::new(format!("site/{SITE_APP_ID}"), SITE_APP_ID);
+    let app = FailingResource::new(format!("site/{SITE_APP_ID}"), "northwind-app");
     for rule in [
         rules::SITE_TLS_CERTIFICATE_VALID,
         rules::DATABASE_BACKUPS_CURRENT,
@@ -157,7 +160,7 @@ async fn pro_passing_workspace_passes_all_ten_rules_replays_offline_and_leaks_no
         map[https].failing_resources(),
         &[
             app,
-            FailingResource::new("site/site-docs-02", "site-docs-02")
+            FailingResource::new("site/site-docs-02", "northwind-docs")
         ]
     );
 
@@ -222,7 +225,7 @@ async fn env_secret_marking_isolation_and_scanning_catch_violations_without_leak
         Outcome::Failed
     );
 
-    let site = FailingResource::new(format!("site/{SITE_APP_ID}"), SITE_APP_ID);
+    let site = FailingResource::new(format!("site/{SITE_APP_ID}"), "northwind-app");
     for rule in [
         ENV_SENSITIVE_VARS_MARKED_SECRET,
         SECRETS_SCANNING_NOT_DISABLED,

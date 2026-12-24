@@ -7,6 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../shared/apiError";
+import { focusFirstInvalidNextFrame } from "../shared/formFocus";
 import { Actions, ContentStack } from "../ui/layout";
 import { createFirstAdministrator, type FirstAdministrator } from "./transport";
 
@@ -43,6 +44,8 @@ export default function FirstSetup({ setupCode, hostInstall, onCreated }: {
   const [failure, setFailure] = useState<SetupFailure | null>(null);
   const [busy, setBusy] = useState(false);
   const [nameMissing, setNameMissing] = useState(false);
+  // The email is what the password belongs to, and nobody can add it to a member later.
+  const [emailMissing, setEmailMissing] = useState(false);
   const submitting = useRef(false);
 
   if (!setupCode) {
@@ -66,6 +69,12 @@ export default function FirstSetup({ setupCode, hostInstall, onCreated }: {
     if (submitting.current || !setupCode) return;
     if (!displayName.trim()) {
       setNameMissing(true);
+      focusFirstInvalidNextFrame(event.currentTarget);
+      return;
+    }
+    if (!contactEmail.trim()) {
+      setEmailMissing(true);
+      focusFirstInvalidNextFrame(event.currentTarget);
       return;
     }
     submitting.current = true;
@@ -76,7 +85,7 @@ export default function FirstSetup({ setupCode, hostInstall, onCreated }: {
         setupCode,
         workspaceName: workspaceName.trim() || undefined,
         displayName: displayName.trim(),
-        contactEmail: contactEmail.trim() || undefined,
+        contactEmail: contactEmail.trim(),
       }));
     } catch (error) {
       setFailure(setupFailure(error));
@@ -98,7 +107,9 @@ export default function FirstSetup({ setupCode, hostInstall, onCreated }: {
           <TextInput label={t("setup.name")} value={displayName} isRequired hasAutoFocus isDisabled={busy} autoComplete="name"
             onChange={(value) => { setDisplayName(value); setNameMissing(false); }}
             status={nameMissing ? { type: "error", message: t("setup.required") } : undefined} />
-          <TextInput label={t("setup.email")} type="email" value={contactEmail} onChange={setContactEmail} isOptional
+          <TextInput label={t("setup.email")} description={t("setup.emailHelp")} type="email" value={contactEmail} isRequired
+            onChange={(value) => { setContactEmail(value); setEmailMissing(false); }}
+            status={emailMissing ? { type: "error", message: t("setup.emailRequired") } : undefined}
             isDisabled={busy} autoComplete="email" inputMode="email" />
         </FormLayout>
         {failure && <Banner status="error" role="alert" title={t(failure.title)} description={failure.description ? t(failure.description) : undefined} />}

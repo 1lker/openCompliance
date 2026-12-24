@@ -28,8 +28,8 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     control_register::PAGE_SIZE,
-    control_register::policies::pdf::{MissingCharacters, isolated},
-    document_files::{self, Block, Document},
+    control_register::policies::pdf::MissingCharacters,
+    document_files::{self, Block, DOCX, Document, day, instant},
     errors::{conflict, database_input, database_unavailable, forbidden, invalid, not_found},
     limits,
     people::{self, NamesPeople, PersonRef, person_sql},
@@ -38,7 +38,6 @@ use crate::{
 };
 
 const CONTENT_DIGEST_HEADER: HeaderName = HeaderName::from_static("x-content-digest");
-const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const OPINION: &str = "An approval records the organisation's own sign-off of this register. The \
     audit opinion or certification decision belongs to the independent auditor or certification \
     body.";
@@ -831,7 +830,9 @@ pub async fn export(
             None,
         ),
     };
-    let mut tx = state.pool.begin().await.map_err(database_unavailable)?;
+    let mut tx = open_compliance_core::connection_wait::begin(&state.pool)
+        .await
+        .map_err(database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     record_event(&mut tx, &member, "isms_register_exported", &item).await?;
     tx.commit().await.map_err(database_unavailable)?;
@@ -860,6 +861,9 @@ async fn overtaken_by(
     approval: &IsmsRegisterApproval,
     approved: &[FrozenRecord],
 ) -> Result<Option<Overtaken>, AppError> {
+    // The records are read first: an approval saved between the two reads is then found as the later
+    // one, never mistaken for changes nobody approved.
+    let current = current_records(db, &member.workspace_id, kind).await?;
     if let Some((latest, _)) = read_approval(db, member, kind, None).await?
         && latest.sequence > approval.sequence
     {
@@ -868,7 +872,6 @@ async fn overtaken_by(
             at: latest.approved_at,
         }));
     }
-    let current = current_records(db, &member.workspace_id, kind).await?;
     let changes = changes_since(approved, &current);
     Ok((!changes.is_empty()).then_some(Overtaken::Changed))
 }
@@ -892,16 +895,7 @@ async fn names(
     Ok(people
         .into_iter()
         .map(|DbJson(person)| {
-            let name = if person.display_name.trim().is_empty() {
-                "Name not set".to_owned()
-            } else {
-                person.display_name.clone()
-            };
-            let name = if person.active == Some(false) {
-                format!("{} (left the workspace)", isolated(&name))
-            } else {
-                name
-            };
+            let name = document_files::person_name(&person);
             (person.id, name)
         })
         .collect())
@@ -952,14 +946,6 @@ fn labels(kind: IsmsRegisterKind) -> Labels {
         details,
         response,
     }
-}
-
-fn day(date: NaiveDate) -> String {
-    date.format("%-d %b %Y").to_string()
-}
-
-fn instant(at: DateTime<Utc>) -> String {
-    at.format("%-d %b %Y, %H:%M UTC").to_string()
 }
 
 fn register_document(

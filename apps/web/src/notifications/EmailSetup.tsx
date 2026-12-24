@@ -19,6 +19,7 @@ import {
   emailProviderOf, emailProviders, emailSettingsKey, readEmailSettings, removeEmailSettings, saveEmailSettings,
   testEmailSettings, type EmailProvider, type EmailRelayInput, type EmailSettings, type EmailTestResult,
 } from "./emailSettings";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 const t = i18n.getFixedT(null, "shell-home");
 
@@ -251,6 +252,9 @@ function EmailForm({ access, settings, close, onSaved }: {
       : t("notifications.emailSetup.invalid");
   const formError = save.isError ? error(save.error) : test.isError ? error(test.error) : undefined;
 
+  const { showMissing, missingStatus } = useMissingInput(!host.trim() ? ["host", t("notifications.emailSetup.hostNeeded")]
+    : !from.trim() ? ["from", t("notifications.emailSetup.fromNeeded")]
+      : needsPassword ? ["password", t("notifications.emailSetup.passwordNeeded")] : null);
   return (
     <FormDrawer
       title={t("notifications.emailSetup.title")}
@@ -260,7 +264,8 @@ function EmailForm({ access, settings, close, onSaved }: {
       isDirty={dirty || !!password}
       isSubmitting={save.isPending}
       isSecondarySubmitting={test.isPending}
-      isSubmitDisabled={!complete || !dirty}
+      disabledReason={!dirty ? t("common:field.changeToSave") : undefined}
+      onMissing={showMissing}
       error={formError}
       onClose={close}
       onSubmit={() => save.mutate()}
@@ -293,7 +298,7 @@ function EmailForm({ access, settings, close, onSaved }: {
       />
       {!fixedHost && (
         <TextInput
-          label={t("notifications.emailSetup.host")}
+          label={t("notifications.emailSetup.host")} status={missingStatus("host")}
           value={host}
           onChange={setHost}
           placeholder={preset?.hostHint ?? "smtp.example.com"}
@@ -313,7 +318,7 @@ function EmailForm({ access, settings, close, onSaved }: {
         isDisabled={busy}
       />
       <TextInput
-        label={t("notifications.emailSetup.from")}
+        label={t("notifications.emailSetup.from")} status={missingStatus("from")}
         value={from}
         onChange={setFrom}
         placeholder={t("notifications.emailSetup.fromExample")}
@@ -332,7 +337,7 @@ function EmailForm({ access, settings, close, onSaved }: {
       )}
       {(fixedUser !== undefined || !!username.trim()) && (
         <TextInput
-          label={secretLabel(preset)}
+          label={secretLabel(preset)} status={missingStatus("password")}
           type="password"
           autoComplete="new-password"
           value={password}

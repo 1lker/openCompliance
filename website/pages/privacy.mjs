@@ -52,7 +52,7 @@ export default {
     <p class="lead">Short version: no tracking without your consent, and the software never sends your data to us.</p>
   </div>
 </section>
-<section class="wrap narrow prose os-body">
+<section class="wrap prose os-body">
 ${body()}
 <p class="source-note">Last updated 14 December 2026.</p>
 </section>

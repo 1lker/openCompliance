@@ -63,9 +63,9 @@ import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { Region } from "../ui/Region";
 import { useEngagementProcessingExportsQuery } from "../processing-activities/queries";
 import { DispositionText } from "../ui/status/DispositionText";
-import { lacksViewCapability, meets, reachesSection } from "../workspace-session/capabilities";
+import { canChangeMembers, lacksViewCapability, meets, reachesSection } from "../workspace-session/capabilities";
 import OneTimeCodeDialog from "../members/OneTimeCodeDialog";
-import type { OneTimeCode } from "../members/transport";
+import type { MemberRow, OneTimeCode } from "../members/transport";
 import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
 import { opinionFact } from "./opinionNotice";
 import { loadHandoffExports } from "../handoff-package/transport";
@@ -115,6 +115,7 @@ import {
   selectionTitles,
   withdrawnByPerson,
   type EngagementSectionId,
+  wasInvited,
 } from "./helpers";
 import InviteReviewerDrawer from "./InviteReviewerDrawer";
 import PinnedControls from "./PinnedControls";
@@ -143,6 +144,7 @@ import type {
   AuditFeedbackEvent,
   AuditSelection,
   DispositionSelection,
+  EngagementReviewer,
   FeedbackSelection,
   ManualFeedbackTarget,
   PinnedSelection,
@@ -451,7 +453,9 @@ export function EngagementDetailSheet({
     if (exporting) clearToasts();
   }, [exporting]);
   const [issuedCode, setIssuedCode] = useState<{
-    name: string; memberId: string; contactEmail: string | null; code: OneTimeCode;
+    member: MemberRow; code: OneTimeCode;
+    /** Where focus goes once the link is copied. */
+    opener?: HTMLElement | null;
   }>();
   const issuedCodeRef = useRef(issuedCode);
   issuedCodeRef.current = issuedCode;
@@ -1089,6 +1093,17 @@ export function EngagementDetailSheet({
       scheduleDrawerFocus(() => headingRef.current);
     }
   }
+  async function issueSignInLink(reviewer: EngagementReviewer) {
+    const change = await team.newSignInLink(reviewer.memberId);
+    if (!change) return;
+    if ("refused" in change) {
+      toast.failed(change.refused);
+      return;
+    }
+    // The menu has given focus back to its button by now.
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (change.accessCode) setIssuedCode({ member: change.member, code: change.accessCode, opener });
+  }
   const selectedEvidenceCount = countSelectedEvidence(detail, canReadPinned);
   const hasGovernancePinned = Boolean(
     pinnedStatement
@@ -1339,7 +1354,6 @@ export function EngagementDetailSheet({
         submitVariant="destructive"
         autoFocusCancel
         isSubmitting={withdrawBusy}
-        disabledReason={withdrawReasonError}
         error={withdrawError || undefined}
         onSubmit={() => void confirmWithdrawSelection()}
       >
@@ -1440,15 +1454,17 @@ export function EngagementDetailSheet({
               setInviting(false);
               if (invited.accessCode) {
                 setIssuedCode({
-                  name,
-                  memberId: invited.reviewer.memberId,
-                  contactEmail: input.person.kind === "new" ? input.person.contactEmail ?? null : null,
+                  member: {
+                    memberId: invited.reviewer.memberId, displayName: name,
+                    contactEmail: input.person.kind === "new" ? input.person.contactEmail ?? null : null, role: "reviewer",
+                    deactivatedAt: null, identityLinked: false, codeExpiresAt: invited.accessCode.expiresAt, invitationIssued: true, lastSignedInAt: null,
+                    exampleRoster: false, standing: "needsAction",
+                  },
                   code: invited.accessCode,
                 });
               } else {
-                toast.done(invited.reviewer.signedIn
-                  ? auditT("nameIsOnTheAuditTeam", { name })
-                  : auditT("nameIsInvitedTheInvitationCompletesAtTheirFirst", { name }));
+                // Without a link nobody was invited: an existing member, or a person linked to their provider account.
+                toast.done(auditT("nameIsOnTheAuditTeam", { name }));
                 scheduleDrawerFocus(() => (invitingRef.current || issuedCodeRef.current ? null : inviteButton.current));
               }
             });
@@ -1614,15 +1630,12 @@ export function EngagementDetailSheet({
         {(activeCode) => (
           <OneTimeCodeDialog
             access={access}
-            member={{
-              memberId: activeCode.memberId, displayName: activeCode.name, contactEmail: activeCode.contactEmail, role: "reviewer",
-              deactivatedAt: null, identityLinked: false, codeExpiresAt: activeCode.code.expiresAt, invitationIssued: true, lastSignedInAt: null,
-              exampleRoster: false, standing: "needsAction",
-            }}
+            member={activeCode.member}
             code={activeCode.code}
             onClose={() => {
               setIssuedCode(undefined);
-              scheduleDrawerFocus(() => (issuedCodeRef.current || invitingRef.current ? null : inviteButton.current));
+              scheduleDrawerFocus(() => (issuedCodeRef.current || invitingRef.current ? null
+                : activeCode.opener?.isConnected ? activeCode.opener : inviteButton.current));
             }}
           />
         )}
@@ -1732,7 +1745,9 @@ export function EngagementDetailSheet({
   const showDetails = activeSection === "details";
 
   const activeReviewerCount = detail.reviewers.filter((reviewer) => reviewer.removedAt === null).length;
-  const pendingSignInCount = detail.reviewers.filter((reviewer) => reviewer.removedAt === null && !reviewer.signedIn).length;
+  const pendingSignIns = detail.reviewers.filter((reviewer) => reviewer.removedAt === null && !reviewer.signedIn);
+  const pendingSignInCount = pendingSignIns.length;
+  const allPendingInvited = pendingSignIns.every(wasInvited);
   const reviewSummaryTotal = detail.reviewSummary
     ? detail.reviewSummary.accepted
       + detail.reviewSummary.waitingForReview
@@ -1878,8 +1893,8 @@ export function EngagementDetailSheet({
       ? [{
         id: "pending-sign-ins",
         form: "progress" as const,
-        label: auditT("quantityNotYetSignedIn", { quantity: translate("counts.invitedReviewer", { count: pendingSignInCount, value: inlineCount(pendingSignInCount) }) }),
-        detail: auditT("invitationCompletesAtFirstSignIn"),
+        label: auditT("quantityNotYetSignedIn", { quantity: translate(allPendingInvited ? "counts.invitedReviewer" : "counts.reviewer", { count: pendingSignInCount, value: inlineCount(pendingSignInCount) }) }),
+        detail: allPendingInvited ? auditT("invitationCompletesAtFirstSignIn") : undefined,
         section: hasTeamSection ? ("team" as const) : undefined,
       }]
       : []),
@@ -2014,6 +2029,7 @@ export function EngagementDetailSheet({
               team.clearError();
               setInviting(true);
             }}
+            onNewLink={canChangeMembers(access) ? (reviewer) => void issueSignInLink(reviewer) : undefined}
             onRemove={async (reviewer) => {
               const done = await team.remove(reviewer.memberId);
               if (done) toast.done(auditT("reviewerNoLongerHasAccessToThisEngagement", { reviewer: memberInSentence(reviewer) }));

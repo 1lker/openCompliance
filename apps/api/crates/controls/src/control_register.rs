@@ -101,6 +101,7 @@ fn control_fields(due_soon: &str) -> String {
 /// check, mapped active frameworks and live section counts for `c` and `snapshot`. Older revisions
 /// skip current-state evaluation and return null/empty.
 fn control_derived_joins() -> String {
+    let counted = evidence_links::counted_link_join("link", None);
     let freshness = evidence_schedule::freshness_join(
         "c.workspace_id",
         "c.id",
@@ -117,8 +118,9 @@ fn control_derived_joins() -> String {
         "current_freshness.freshness_on",
     );
     // OFFSET 0 keeps PostgreSQL from inlining the revision lookup and due-date
-    // function into every field and lateral join that uses them.
+    // rule into every field and lateral join that uses them.
     let awaiting = &evidence_requests::REQUEST_AWAITING_SUBMISSION;
+    let review_due_on = reviews::review_due_on("c.workspace_id", "c.id", "snapshot.definition");
     format!(
         "CROSS JOIN LATERAL (
              SELECT snapshot.revision = (
@@ -130,7 +132,7 @@ fn control_derived_joins() -> String {
          ) rev_head
          CROSS JOIN LATERAL (
              SELECT CASE WHEN rev_head.is_current
-                         THEN program_control_review_due_on(c.workspace_id, c.id, (snapshot.definition->>'nextReviewOn')::date)
+                         THEN {review_due_on}
                          ELSE (snapshot.definition->>'nextReviewOn')::date
                     END AS due_on
              OFFSET 0
@@ -151,10 +153,11 @@ fn control_derived_joins() -> String {
              SELECT jsonb_build_object(
                  'checkId', link.check_id,
                  'checkTitle', link.check_title,
-                 'result', link.result,
-                 'checkedAt', link.checked_at
+                 'result', counted.result,
+                 'checkedAt', counted.checked_at
              ) AS latest_check
              FROM control_evidence_links link
+             {counted}
              WHERE rev_head.is_current
                AND (link.workspace_id, link.control_id, link.control_revision)
                    = (c.workspace_id, c.id, snapshot.revision)
@@ -169,7 +172,7 @@ fn control_derived_joins() -> String {
                        = (link.workspace_id, link.check_id, link.evidence_revision_digest)
                      AND r_t.tombstoned_at IS NOT NULL
                )
-             ORDER BY link.checked_at DESC, link.id DESC
+             ORDER BY counted.checked_at DESC, link.id DESC
              LIMIT 1
          ) current_latest_check ON TRUE
          CROSS JOIN LATERAL (
@@ -655,7 +658,8 @@ pub struct ControlFramework {
     pub origin: Origin,
 }
 
-/// The newest non-tombstoned check receipt pinned to a control's current revision.
+/// The newest non-tombstoned check receipt pinned to a control's current revision, with the result
+/// it counts with: a pass that a later failure replaced reads failed, at that failure's time.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ControlLatestCheck {
@@ -889,8 +893,9 @@ pub async fn list(
              SELECT COALESCE(head.definition, {ORIGINAL_DEFINITION}) AS definition
          ) current_def
          CROSS JOIN LATERAL (
-             SELECT program_control_review_due_on(c.workspace_id, c.id, (current_def.definition->>'nextReviewOn')::date) AS due_on
-         ) current_review"
+             SELECT {review_due_on} AS due_on
+         ) current_review",
+        review_due_on = reviews::review_due_on("c.workspace_id", "c.id", "current_def.definition"),
     );
     let evidence_state_sql = |param: &str| {
         if query.freshness.is_some() {
@@ -1211,6 +1216,8 @@ pub(crate) enum ControlActivity {
     EvidenceRequestReassigned,
     /// A request's due date changed; the change by its ID.
     EvidenceRequestDueDateChanged(i64),
+    /// A review was recorded; the review by its ID.
+    Reviewed(i64),
 }
 
 pub(crate) async fn record_activity(
@@ -1246,9 +1253,12 @@ async fn record_activity_through(
         ControlActivity::EvidenceRequestDueDateChanged(_) => {
             "control_evidence_request_due_date_changed"
         }
+        ControlActivity::Reviewed(_) => "control_reviewed",
     };
     let item = match activity {
-        ControlActivity::EvidenceRequestDueDateChanged(change) => Some(change.to_string()),
+        ControlActivity::EvidenceRequestDueDateChanged(item) | ControlActivity::Reviewed(item) => {
+            Some(item.to_string())
+        }
         _ => None,
     };
     sqlx::query(

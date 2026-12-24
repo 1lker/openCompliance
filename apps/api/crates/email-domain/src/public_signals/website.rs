@@ -36,15 +36,26 @@ pub struct WebsiteFinding {
     pub url: String,
 }
 
+/// Whether the address lies on the domain or below it.
+fn is_on(domain: &str, url: &Url) -> bool {
+    let root = domain.strip_prefix("www.").unwrap_or(domain);
+    url.domain().is_some_and(|host| {
+        host == root || host.strip_suffix(root).is_some_and(|s| s.ends_with('.'))
+    })
+}
+
+/// Whether `page` lies on the domain or below it, so a read of the domain should cover it.
+pub fn covers(domain: &str, page: &str) -> bool {
+    Url::parse(page).is_ok_and(|url| is_on(domain, &url))
+}
+
 fn link(domain: &str, base: &Url, raw: &str) -> Option<Url> {
     if raw.len() > 1024 || raw.trim().starts_with('#') || raw.trim().is_empty() {
         return None;
     }
     let mut url = base.join(raw).ok()?;
     url.set_fragment(None);
-    let host = url.domain()?;
-    let root = domain.strip_prefix("www.").unwrap_or(domain);
-    if !(host == root || host.strip_suffix(root).is_some_and(|s| s.ends_with('.')))
+    if !is_on(domain, &url)
         || url.port().is_some()
         || url.query().is_some()
         || url.as_str().len() > 1024

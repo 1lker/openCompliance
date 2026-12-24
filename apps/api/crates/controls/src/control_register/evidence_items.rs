@@ -17,7 +17,8 @@ use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, document_pins, evidence_links,
+    PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, document_pins,
+    evidence_links::{self, counted_link_join},
     evidence_schedule::{
         EvidenceInterval, OnDay, already_said, control_test_results, recorded_test_results,
     },
@@ -295,6 +296,8 @@ pub struct EvidenceItem {
     latest_document: Option<LinkedEvidenceDocument>,
     /// Document versions linked to the item.
     document_count: i64,
+    /// The newest linked check, with the result and time it counts with: a pass that a later failure
+    /// replaced reads failed, at that failure's time.
     #[schema(required = true)]
     latest_check: Option<LinkedEvidenceCheck>,
     /// For an automated item, the worst of today's results of the control's own connector tests
@@ -533,8 +536,11 @@ pub fn latest_covering_evidence_on_sql(
         definition_expr,
         control_revision_expr,
         before,
-        &today,
-        &item_test_results_sql(item_alias, definition_expr),
+        &tests_on_sql(
+            definition_expr,
+            &today,
+            &item_test_results_sql(item_alias, definition_expr),
+        ),
     )
 }
 
@@ -562,20 +568,39 @@ pub(crate) fn covering_evidence_recorded_sql(
         definition_expr,
         control_revision_expr,
         Some(before),
-        "TRUE",
-        &item_results_of(&own, definition_expr),
+        &tests_on_sql(
+            definition_expr,
+            "TRUE",
+            &item_results_of(&own, definition_expr),
+        ),
     )
 }
 
-/// The expression both readers above share: `results` are the test results an automated item reads
-/// while the condition `reads_tests` holds.
+/// SQL condition: a test's `result` is complete, so it covers the item that reads the test.
+const COVERING_RESULT: &str = "own.result IN ('passed', 'failed')";
+/// SQL: the day of the test result `own`.
+const RESULT_ON: &str = "(own.checked_at AT TIME ZONE 'UTC')::date";
+
+/// SQL scalar expression (`date`): the newest day of `results`, the test results an automated item
+/// reads while the condition `reads_tests` holds.
+fn tests_on_sql(definition_expr: &str, reads_tests: &str, results: &str) -> String {
+    format!(
+        "CASE WHEN {reads_tests} AND {definition_expr}->>'type' = 'automated' THEN (
+                SELECT max({RESULT_ON})
+                FROM ({results}) own
+                WHERE {COVERING_RESULT}
+            ) END"
+    )
+}
+
+/// The expression every reader above shares: `tests_on` is the newest day of the test results the
+/// item reads ([`tests_on_sql`]).
 fn covering_evidence_sql(
     item_alias: &str,
     definition_expr: &str,
     control_revision_expr: &str,
     before: Option<&str>,
-    reads_tests: &str,
-    results: &str,
+    tests_on: &str,
 ) -> String {
     let applicable_pin = super::APPLICABLE_PIN;
     let doc_before = before.map_or_else(String::new, |cutoff| {
@@ -590,14 +615,6 @@ fn covering_evidence_sql(
         "l",
         before,
     );
-    let own_tests = format!(
-        ",
-            CASE WHEN {reads_tests} AND {definition_expr}->>'type' = 'automated' THEN (
-                SELECT max((own.checked_at AT TIME ZONE 'UTC')::date)
-                FROM ({results}) own
-                WHERE own.result IN ('passed', 'failed')
-            ) END"
-    );
     format!(
         "GREATEST(
             (SELECT max(pin.evidence_on)
@@ -607,7 +624,8 @@ fn covering_evidence_sql(
                AND {applicable_pin}),
             (SELECT max((l.checked_at AT TIME ZONE 'UTC')::date)
              FROM control_evidence_links l
-             WHERE {covering_check}){own_tests}
+             WHERE {covering_check}),
+            {tests_on}
         )"
     )
 }
@@ -662,11 +680,17 @@ fn item_select(columns: &str, filter: &str) -> String {
     let current_rev = current_control_revision_join_sql("i", None);
     let covering_check =
         covering_check_sql("i", "latest.definition", "current_rev.revision", "l", None);
-    let latest_evidence_on =
-        latest_covering_evidence_on_sql("i", "latest.definition", "current_rev.revision", None);
+    // The tests are read once, for their counts and for the newest day they cover.
+    let latest_evidence_on = covering_evidence_sql(
+        "i",
+        "latest.definition",
+        "current_rev.revision",
+        None,
+        "own_tests.latest_on",
+    );
     let not_reported = crate::custom_rules::check_not_reported(
         "l.workspace_id",
-        "l.check_id",
+        "counted.check_id",
         "statement_timestamp()",
         None,
     );
@@ -717,14 +741,15 @@ fn item_select(columns: &str, filter: &str) -> String {
          ) newest ON TRUE
          CROSS JOIN LATERAL (
              SELECT count(*) AS count,
-                    count(DISTINCT l.check_id) FILTER (WHERE l.result = 'failed') AS failed_count,
-                    max(l.checked_at) FILTER (WHERE l.result = 'failed') AS latest_failed_check_at,
-                    count(DISTINCT l.check_id) FILTER (
-                        WHERE l.result = 'insufficient_evidence'
-                           OR (l.result = 'passed' AND ({not_reported}))
+                    count(DISTINCT counted.check_id) FILTER (WHERE counted.result = 'failed') AS failed_count,
+                    max(counted.checked_at) FILTER (WHERE counted.result = 'failed') AS latest_failed_check_at,
+                    count(DISTINCT counted.check_id) FILTER (
+                        WHERE counted.result = 'insufficient_evidence'
+                           OR (counted.result = 'passed' AND ({not_reported}))
                     ) AS insufficient_count,
                     COALESCE(array_agg(DISTINCT l.check_id ORDER BY l.check_id), ARRAY[]::text[]) AS check_ids
              FROM control_evidence_links l
+             {counted}
              WHERE {covering_check}
          ) linked_checks
          LEFT JOIN LATERAL (
@@ -732,8 +757,8 @@ fn item_select(columns: &str, filter: &str) -> String {
                         'linkId', l.id::text,
                         'checkId', l.check_id,
                         'checkTitle', l.check_title,
-                        'result', l.result,
-                        'checkedAt', l.checked_at,
+                        'result', counted.result,
+                        'checkedAt', counted.checked_at,
                         'evidenceRevisionDigest', l.evidence_revision_digest,
                         'selfReported', (
                             SELECT receipt.evidence->'selfReported'
@@ -743,31 +768,36 @@ fn item_select(columns: &str, filter: &str) -> String {
                         )
                     )) AS linked_check
              FROM control_evidence_links l
+             {counted}
              WHERE {covering_check}
-             ORDER BY l.checked_at DESC, l.id DESC LIMIT 1
+             ORDER BY counted.checked_at DESC, l.id DESC LIMIT 1
          ) newest_check ON TRUE
          CROSS JOIN LATERAL (
-             SELECT count(*) AS count,
-                    count(*) FILTER (WHERE own.result = 'failed') AS failed_count,
-                    max(own.checked_at) FILTER (WHERE own.result = 'failed') AS latest_failed_at,
-                    count(*) FILTER (WHERE own.result = 'insufficient_evidence') AS insufficient_count,
+             SELECT count(*) FILTER (WHERE own.counted) AS count,
+                    count(*) FILTER (WHERE own.counted AND own.result = 'failed') AS failed_count,
+                    max(own.checked_at) FILTER (WHERE own.counted AND own.result = 'failed')
+                        AS latest_failed_at,
+                    count(*) FILTER (WHERE own.counted AND own.result = 'insufficient_evidence')
+                        AS insufficient_count,
                     (array_agg(jsonb_build_object(
                         'checkId', own.check_id, 'checkTitle', own.title,
                         'result', own.result, 'checkedAt', own.checked_at
                      ) ORDER BY CASE own.result WHEN 'failed' THEN 0
                                                 WHEN 'insufficient_evidence' THEN 1 ELSE 2 END,
-                                own.checked_at DESC, own.check_id))[1] AS worst
-             FROM ({own_tests}) own
-             WHERE latest.status = 'active'
-               AND NOT EXISTS (
-                   SELECT 1 FROM control_evidence_links l
-                   WHERE {covering_check} AND l.check_id = own.check_id AND {already_said}
-               )
+                                own.checked_at DESC, own.check_id) FILTER (WHERE own.counted))[1] AS worst,
+                    max({RESULT_ON}) FILTER (WHERE {COVERING_RESULT}) AS latest_on
+             FROM (SELECT own.*, latest.status = 'active' AND NOT EXISTS (
+                              SELECT 1 FROM control_evidence_links l
+                              {counted}
+                              WHERE {covering_check} AND counted.check_id = own.check_id AND {already_said}
+                          ) AS counted
+                   FROM ({own_tests}) own) own
          ) own_tests
          WHERE i.workspace_id = $1 AND {filter}",
+        counted = counted_link_join("l", None),
         revised_by = person_sql!("i.workspace_id", "latest.revised_by_member_id"),
         own_tests = item_test_results_sql("i", "latest.definition"),
-        already_said = already_said("own", "l"),
+        already_said = already_said("own", "counted"),
     )
 }
 

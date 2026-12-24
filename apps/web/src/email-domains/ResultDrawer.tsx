@@ -7,6 +7,7 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { CountedResult, useCountedRow } from "../connectors/countedRows";
 import { domainResultRow } from "./domainResultRow";
 import type { EmailDomainResult } from "./transport";
+import { testTitle } from "../i18n/testTitles";
 
 /** True when an observation detail is a raw DNS record value rather than plain-English prose. */
 function isDnsRecordValue(detail: string): boolean {
@@ -25,7 +26,7 @@ export default function ResultDrawer({ domain, result, exampleNoteShownInList, o
   const judge = useCountedRow();
   const needsFix = result?.outcome === "failed" || result?.outcome === "insufficient_evidence";
   return (
-    <InfoDrawer isOpen={result !== undefined} title={result?.title ?? ""} subtitle={domain} onClose={onClose}>
+    <InfoDrawer isOpen={result !== undefined} title={result ? testTitle(result.title) : ""} subtitle={domain} onClose={onClose}>
       {result && (
         <>
           <PeekBlock title={t("providers.common.result")}>

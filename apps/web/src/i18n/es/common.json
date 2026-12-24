@@ -6,6 +6,13 @@
     "formerMember": "Antiguo miembro",
     "inProgress": "En curso"
   },
+  "field": {
+    "changeToSave": "Realice un cambio para guardar.",
+    "fillIn": "Complete el campo «{{name}}»."
+  },
+  "change": {
+    "notConfirmed": "Sin confirmar. Inténtelo de nuevo."
+  },
   "person": {
     "noOwner": "Sin responsable",
     "left": "Dejó el espacio de trabajo",
@@ -449,7 +456,8 @@
       "on_time": "A tiempo",
       "late": "Con retraso",
       "open": "Abierto",
-      "overdue": "Fuera de plazo"
+      "overdue": "Fuera de plazo",
+      "nothing_to_check": "Nada que comprobar"
     },
     "new_hire": {
       "in_progress": "En curso",
@@ -471,7 +479,8 @@
       "on_time": "Retirado a tiempo",
       "late": "Retirado tarde",
       "open": "Abierto",
-      "overdue": "Fuera de plazo"
+      "overdue": "Fuera de plazo",
+      "nothing_to_check": "Nada que comprobar"
     },
     "training": {
       "complete": "Completado",
@@ -497,7 +506,7 @@
   },
   "preview": {
     "loading": "Cargando el archivo",
-    "downloadToOpen": "Descarga el archivo para abrirlo en tu dispositivo.",
+    "downloadToOpen": "Descargue el archivo para abrirlo en su dispositivo.",
     "unsupported": "Este tipo de archivo no se puede mostrar aquí",
     "couldNotRead": "No se pudo leer este archivo para la vista previa",
     "passwordProtected": "Este PDF está protegido con contraseña",
@@ -505,7 +514,7 @@
     "pageOf": "Página {{page}} de {{total}}",
     "linesOf": "Se muestran {{shown}} de {{total}} líneas",
     "shownOf": "Se muestran {{rows}} de {{totalRows}} filas y {{columns}} de {{totalColumns}} columnas",
-    "sheetCut": "El archivo tiene más de {{rows}} filas o {{columns}} columnas. Descárgalo para ver el resto.",
+    "sheetCut": "El archivo tiene más de {{rows}} filas o {{columns}} columnas. Descárguelo para ver el resto.",
     "emptySheet": "Esta hoja está vacía",
     "sheet": "Hoja {{name}}",
     "sheetPicker": "Hoja",
@@ -513,10 +522,10 @@
     "noText": "Sin texto",
     "textOnlyWord": "Solo texto. Encabezados, pies de página, notas al pie, comentarios, diseño e imágenes están en el archivo descargado.",
     "textOnlySlides": "Solo texto. Notas del orador, diseño e imágenes están en el archivo descargado.",
-    "startOnly": "Solo se muestra el principio de este archivo. Descárgalo para leer el resto.",
-    "tooLarge": "Este archivo es demasiado grande para la vista previa. Descárgalo para abrirlo.",
+    "startOnly": "Solo se muestra el principio de este archivo. Descárguelo para leer el resto.",
+    "tooLarge": "Este archivo es demasiado grande para la vista previa. Descárguelo para abrirlo.",
     "slideOf": "Diapositiva {{slide}} de {{total}}",
-    "slidesCut": "Se muestran las primeras {{shown}} de {{total}} diapositivas. Descarga el archivo para ver el resto.",
+    "slidesCut": "Se muestran las primeras {{shown}} de {{total}} diapositivas. Descargue el archivo para ver el resto.",
     "zoom": "Zoom",
     "zoomIn": "Acercar",
     "zoomOut": "Alejar",
@@ -535,7 +544,7 @@
     "title": "Faltan algunos caracteres en este PDF",
     "description": "El PDF imprime una marca en lugar de cada carácter que no puede mostrar: {{characters}}",
     "download": "Descargar de todos modos",
-    "refused": "El PDF no puede mostrar algunos caracteres. Sustitúyelos e inténtalo de nuevo: {{characters}}",
-    "nameRefused": "El PDF firmado no puede mostrar estos caracteres de tu nombre: {{characters}}. Escribe tu nombre en letras latinas."
+    "refused": "El PDF no puede mostrar algunos caracteres. Sustitúyalos e inténtelo de nuevo: {{characters}}",
+    "nameRefused": "El PDF firmado no puede mostrar estos caracteres de su nombre: {{characters}}. Escriba su nombre en letras latinas."
   }
 }

@@ -182,7 +182,6 @@ function NewDraftDialog({
       submitLabel={t("createDraft")}
       isSubmitting={busy}
       error={error || undefined}
-      disabledReason={titleTooLong ? t("keepTheTitleWithinCharacters", { limit: formatCount(TITLE_MAX) }) : undefined}
     >
       <TextInput
         label={t("draftTitle")}

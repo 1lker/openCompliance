@@ -15,6 +15,7 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { SignatureActions } from "./DocumentSigning";
 import type { PolicyRevision } from "./transport";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 type Duty = "approver" | "signatory";
 const memberRoles = ["operator", "participant", "reviewer", "tester"] as const;
@@ -60,6 +61,7 @@ export function ParticipantField({ duty, access, revision, editable, onRefresh, 
           )}
         </TightStack>
       ));
+  const { showMissing, missingStatus } = useMissingInput(target ? null : ["member", t("policies.chooseMember")], open);
   return (
     <TightStack>
       {editable && participants.length > 0 ? (
@@ -75,7 +77,7 @@ export function ParticipantField({ duty, access, revision, editable, onRefresh, 
             <FactAction variant="ghost" icon={<Icon icon="oc:add" />} label={t(approval ? "policies.addApprover" : "policies.addSignatory")} onClick={edit} />
           )}
           <FormDialog isOpen={open} title={manage} onClose={() => setOpen(false)}
-            submitLabel={t(approval ? "policies.addApprover" : "policies.addSignatory")} isSubmitting={change.isPending} isSubmitDisabled={!target}
+            submitLabel={t(approval ? "policies.addApprover" : "policies.addSignatory")} isSubmitting={change.isPending} onMissing={showMissing}
             error={change.isError ? t("policies.updateDraftFailed") : undefined}
             onSubmit={() => change.mutate({ member: target, add: true })}>
             {participants.map(({ person }) => (
@@ -85,7 +87,7 @@ export function ParticipantField({ duty, access, revision, editable, onRefresh, 
                   onClick={() => change.mutate({ member: person.id, add: false })} />
               </InlineRow>
             ))}
-            <PersonPicker access={access} label={t("policies.workspaceMember")} value={target} onChange={setTarget}
+            <PersonPicker access={access} label={t("policies.workspaceMember")} status={missingStatus("member")} value={target} onChange={setTarget}
               onAuthFailure={onAuthFailure} isDisabled={change.isPending}
               {...(approval ? { role: "operator" as const, capability: "approval" as const } : { roles: memberRoles })}
               disabledMemberReason={(id) => participants.some((p) => p.person.id === id) ? t("policies.alreadyAssigned") : undefined}

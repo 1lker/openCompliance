@@ -12,6 +12,10 @@ use axum::{
     response::Response,
 };
 
+/// UTF-8 byte order mark. Every CSV a person downloads starts with it, because Excel on Windows
+/// otherwise reads the file in the system code page and garbles names outside ASCII.
+pub const CSV_BOM: &str = "\u{feff}";
+
 /// Strict Content-Security-Policy applied to downloadable attachments and exports.
 pub(crate) const ATTACHMENT_CSP: &str = "sandbox; default-src 'none'";
 

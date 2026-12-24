@@ -107,6 +107,7 @@
     "administrator": "Administrador",
     "emailed": "Al terminar, cada persona recibirá por correo un enlace para iniciar sesión.",
     "links": "Al terminar, recibirá un enlace de inicio de sesión para enviárselo a cada persona.",
+    "localLinks": "Al terminar, obtendrá un enlace de inicio de sesión para cada persona. Los enlaces solo se abren en este equipo hasta que el servidor tenga una dirección accesible para los demás.",
     "skipped_one": "Se omite {{count}} línea sin dirección de correo válida.",
     "skipped_many": "Se omiten {{count}} líneas sin dirección de correo válida.",
     "skipped_other": "Se omiten {{count}} líneas sin dirección de correo válida.",

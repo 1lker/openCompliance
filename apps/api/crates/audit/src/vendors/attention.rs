@@ -20,7 +20,7 @@ pub const LATEST_CERTIFICATE: &str = "LEFT JOIN LATERAL (
 
 /// SQL predicate: vendor revision `vendor` is approved or in use, the states whose dates govern
 /// work.
-fn scheduled(vendor: &str) -> String {
+pub fn scheduled(vendor: &str) -> String {
     format!("{vendor}.status IN ('approved','in_use')")
 }
 

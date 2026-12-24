@@ -1,5 +1,4 @@
 import { translate as auditLabel } from "../i18n/auditEngagements";
-import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -184,7 +183,7 @@ export function HandoffExportPanel({
     }
   }, [history, onSigningConfiguredChange]);
 
-  return withRegisterLocale(
+  return (
     <InfoDrawer
       title={t("exportHandoffPackage")}
       isOpen={isOpen}
@@ -237,6 +236,7 @@ export function HandoffExportPanel({
             role="alert"
             collapsible={false}
             title={t("thisHandoffExceedsTheMaximumExportSize")}
+            description={t("handoffTooLargeNext")}
           />
         )}
         {previewStatus === "error" && !preview && (

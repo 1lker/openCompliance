@@ -414,7 +414,8 @@ async fn gitlab_router_isolates_workspaces_trusts_private_ca_hides_tokens_and_ch
     assert_eq!(gl_row["disconnected"], Value::Null);
 
     // A token changed while connected belongs to this address too.
-    std::fs::write(token_file.path(), token).unwrap();
+    let changed = format!("glpat-{}", access::random_token().unwrap());
+    std::fs::write(token_file.path(), &changed).unwrap();
     let (status, disconnected_bytes) = send_raw(
         &app,
         Method::POST,
@@ -471,15 +472,48 @@ async fn gitlab_router_isolates_workspaces_trusts_private_ca_hides_tokens_and_ch
     let run_refused: Value = serde_json::from_slice(&run_refused_bytes).unwrap();
     assert_eq!(run_refused["error"], "connector_disconnected");
 
-    // The kept token goes to no other address; a token written again does.
-    let other = setup_full_fake_gitlab(token).await;
+    // The kept token goes to no other address, also when its file is written again.
+    let new_token = format!("glpat-{}", access::random_token().unwrap());
+    let other = setup_full_fake_gitlab(&new_token).await;
     let elsewhere = json!({"baseUrl": other.origin, "scheduleEnabled": false});
     let connect = "/api/connectors/gitlab/connect";
-    let (status, refused) = post_json(&app, connect, &op_a, elsewhere.clone()).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
-    assert_eq!(refused["error"], "connector_secret_required");
+    for kept in [changed.as_str(), token, changed.as_str()] {
+        let (status, refused) = post_json(&app, connect, &op_a, elsewhere.clone()).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+        assert_eq!(refused["error"], "connector_secret_required");
+        std::fs::write(token_file.path(), kept).unwrap();
+    }
     assert!(other.seen_tokens().is_empty());
+    // The same address written another way keeps its token.
+    let respelled = format!("{}/", fake_tls.origin.replacen("https", "HTTPS", 1));
     std::fs::write(token_file.path(), token).unwrap();
+    let same = json!({
+        "baseUrl": respelled,
+        "caCertPem": fake_tls.ca_cert_pem,
+        "scheduleEnabled": false
+    });
+    let (status, back) = post_json(&app, connect, &op_a, same).await;
+    assert_eq!(status, StatusCode::OK, "{back}");
+    let leave = "/api/connectors/gitlab/disconnect";
+    let (status, _) = send_raw(&app, Method::POST, leave, Some(&op_a), None).await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Without recorded tokens, as after an update, the one in the file belongs to the old address.
+    sqlx::query(
+        "UPDATE gitlab_connections SET disconnected_token_digests = NULL WHERE workspace_id = $1",
+    )
+    .bind(&ws_a)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for _ in 0..2 {
+        std::fs::write(token_file.path(), token).unwrap();
+        let (status, refused) = post_json(&app, connect, &op_a, elsewhere.clone()).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+        assert_eq!(refused["error"], "connector_secret_required");
+    }
+    assert!(other.seen_tokens().is_empty());
+    std::fs::write(token_file.path(), &new_token).unwrap();
     let (status, moved) = post_json(&app, connect, &op_a, elsewhere).await;
     assert_eq!(status, StatusCode::OK, "{moved}");
 }

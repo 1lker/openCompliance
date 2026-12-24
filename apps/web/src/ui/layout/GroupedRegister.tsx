@@ -114,6 +114,7 @@ export function GroupedRegister<T extends Record<string, unknown>>({
                 // The column header is said once, above the first open group, as Linear does.
                 sortHeaders={section === first ? table.sortHeaders : undefined}
                 factHeaders={section === first ? table.factHeaders : undefined}
+                factNames={table.factHeaders}
                 hasSelectAll={false}
                 pagination={undefined}
               />

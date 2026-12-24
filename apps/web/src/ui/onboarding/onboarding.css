@@ -52,8 +52,9 @@
 }
 .oc-ob-found::before { content: ""; inline-size: 5px; block-size: 5px; border-radius: var(--radius-full); background: currentColor; }
 
-.oc-ob-question { display: flex; flex-direction: column; gap: var(--spacing-2); border: 0; padding: 0; margin: 0; min-inline-size: 0; }
-.oc-ob-question > legend { display: flex; align-items: center; flex-wrap: wrap; gap: var(--spacing-2); padding: 0; font-size: var(--text-label-size); font-weight: var(--font-weight-medium); }
+/* A legend is no flex item, so a gap on the fieldset does not reach it. */
+.oc-ob-question { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+.oc-ob-question > legend { display: flex; align-items: center; flex-wrap: wrap; gap: var(--spacing-2); padding: 0; margin-block-end: var(--spacing-2); font-size: var(--text-label-size); font-weight: var(--font-weight-medium); }
 .oc-ob-pills { display: flex; flex-wrap: wrap; gap: var(--spacing-2); }
 
 .oc-ob-pill, .oc-ob-option {
@@ -156,9 +157,12 @@
 
 @media (width < 40rem) {
   .oc-ob-form { padding: var(--spacing-3) var(--spacing-4) 0; align-items: stretch; }
-  .oc-ob-top { grid-template-columns: auto 1fr auto; padding-block-end: var(--spacing-5); }
+  .oc-ob-top { grid-template-columns: auto minmax(0, 1fr) auto; padding-block-end: var(--spacing-5); }
   .oc-ob-brand > span:last-child { display: none; }
-  .oc-ob-progress { justify-self: center; }
+  /* The step bars give way to a long "Set up later". */
+  .oc-ob-progress { display: flex; justify-content: center; }
+  .oc-ob-bars { flex: 0 1 auto; min-inline-size: 0; }
+  .oc-ob-bars i { flex: 0 1 28px; min-inline-size: 0; }
   .oc-ob-progress > .oc-ob-sub { display: none; }
   .oc-ob-title { font-size: 1.375rem; line-height: 1.75rem; }
   .oc-ob-options { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-2); }
@@ -169,6 +173,7 @@
     margin: var(--spacing-6) calc(-1 * var(--spacing-4)) 0; padding: var(--spacing-3) var(--spacing-4);
     background: var(--color-background-surface); border-block-start: var(--border-width) solid var(--color-border);
   }
+  .oc-ob-footer-end { flex-wrap: wrap; justify-content: flex-end; }
   .oc-ob-next > li { flex-wrap: wrap; }
   .oc-ob-next > li > .oc-ob-option-text { flex-basis: calc(100% - 40px); }
   .oc-ob-next > li > :last-child { margin-inline-start: 36px; }

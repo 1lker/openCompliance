@@ -1,6 +1,6 @@
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
-import { failingFinding } from "../evidence/checkFinding";
+import { emailDomainFinding } from "../evidence/checkFinding";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorText } from "../connectors/connectorText";
 import { CountedResult, useCountedRow, worstResult } from "../connectors/countedRows";
@@ -49,6 +49,7 @@ import { isFailure, useEmailDomains } from "./useEmailDomains";
 import { setupGuide } from "../connector-coverage/display";
 import { SetupGuideLinks } from "../ui/GuideLinks";
 import type { ConnectorTestRow } from "../connectors/connectorTestRow";
+import { testTitle } from "../i18n/testTitles";
 
 export const ADD_DOMAIN_BUTTON_ID = "add-email-domain";
 
@@ -169,11 +170,11 @@ function domainTestRows(
     checkId: null,
     openRecords: () => onOpen(domain, result),
     finding: result.outcome === "failed" && !result.description.endsWith(result.statement)
-      ? failingFinding({ ...result, rule: result.statement })?.text
+      ? emailDomainFinding({ ...result, rule: result.statement })?.text
       : undefined,
     menu: (
       <MoreMenu
-        label={connectorText("providers.emailDomains.actionsForOn", { v0: result.title, v1: domain })}
+        label={connectorText("providers.emailDomains.actionsForOn", { v0: testTitle(result.title), v1: domain })}
         alignment="end"
         items={[
           { label: connectorText("providers.emailDomains.viewRecords"), onClick: () => onOpen(domain, result) },

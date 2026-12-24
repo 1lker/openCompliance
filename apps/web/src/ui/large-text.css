@@ -1,0 +1,596 @@
+/*
+ * A phone whose text is enlarged to about 200%. `rem` in a media query follows the reader's text size, so a 360 px
+ * phone is 22.5rem wide at the usual size and 11.25rem at twice that. No phone at the usual text size is this narrow
+ * (320 px is 20rem), so nothing here changes the layout for anybody else.
+ *
+ * What grows with the text is the text. The space around it stays at its usual size, and what stood side by side
+ * goes under each other, so no word is split, cut or covered. The sheet loads after the shared ones it adjusts; a
+ * screen's own sheet arrives with the screen, so a rule for one repeats a class to win over it.
+ */
+@media (width < 17rem) {
+  /* German joins words into ones longer than the line, so they break at a syllable. */
+  :root:lang(de) {
+    hyphens: auto;
+    hyphenate-limit-chars: 10 4 4;
+  }
+
+  /* The page's edges at half their grown size: 24 px, as at the usual text size. */
+  .oc-page-layout .astryx-layout-content,
+  .oc-page-layout .oc-layout-header > div {
+    padding-inline: var(--spacing-3);
+  }
+
+  /* The longest page name fits one line at 360 px; a longer word is hyphenated, not broken at any letter. */
+  .oc-page-header h1.oc-header-heading:not(.oc-header-heading-section) {
+    font-size: min(var(--oc-page-title-size), 11.5vw);
+    line-height: 1.25;
+    hyphens: auto;
+  }
+
+  /* The bar over the page grows with the workspace's name and the page's area instead of running off the screen. */
+  .signed-workspace {
+    --oc-inset-header-size: 80px;
+  }
+
+  .oc-inset-header,
+  .oc-inset-crumbs {
+    gap: 0 var(--spacing-1);
+  }
+
+  .oc-inset-sep {
+    margin-inline-end: var(--spacing-1);
+  }
+
+  .oc-inset-crumbs {
+    flex-wrap: wrap;
+    line-height: 1.2;
+  }
+
+  .oc-inset-crumbs > *,
+  .oc-inset-back .oc-back-link {
+    min-block-size: 40px;
+    font-size: var(--font-size-sm);
+  }
+
+  .oc-inset-crumbs > * {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .oc-inset-back .oc-back-link {
+    padding-inline: 0;
+    overflow-wrap: normal;
+  }
+
+  /* The page's own action shows its whole name, on two lines where one is too short. */
+  .oc-page-header .oc-header-actions > .oc-actions > a.astryx-button {
+    block-size: auto;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .oc-page-header .oc-header-actions > .oc-actions > a.astryx-button span {
+    white-space: normal;
+  }
+
+  .oc-page-tabs .oc-area-nav ~ button,
+  .oc-page-tabs .oc-area-nav ~ * > button[aria-haspopup] {
+    inline-size: 44px;
+    min-inline-size: 44px;
+    padding-inline: 0;
+  }
+
+  /*
+   * The actions at the foot of a register: each on a line of its own, and a long name takes two lines instead of
+   * leaving the screen. The shared rule that keeps a stretched button on one line is more specific than any rule here.
+   */
+  .oc-register-actions .oc-actions > button:not([aria-haspopup="menu"]) {
+    flex: 1 1 100% !important;
+    min-inline-size: 0 !important;
+    block-size: auto;
+    padding-inline: var(--spacing-2);
+    max-inline-size: 100%;
+    white-space: normal;
+  }
+
+  .oc-register-actions .oc-actions > button > span:first-child span {
+    white-space: normal;
+  }
+
+  /* The two buttons of a confirmation or side panel: the width goes to the words, and the corners clear several lines. */
+  .oc-actions[data-oc-pair] > .astryx-button {
+    padding-inline: var(--spacing-2);
+    border-radius: 1.25rem;
+  }
+
+  /* The current tab gives its width to its name. */
+  .oc-area-nav-link[aria-current="page"] {
+    padding-inline: var(--spacing-1);
+    gap: var(--spacing-1);
+    border-radius: 1.25rem;
+    font-size: var(--font-size-sm);
+  }
+
+
+  /* Two sort buttons share the line: only their words need room. */
+  .oc-register-sort {
+    flex-wrap: nowrap;
+    gap: 0;
+  }
+
+  .oc-register-table thead th:has(> .oc-register-sort) {
+    padding-inline-end: 0;
+  }
+
+  .oc-register-sort > button {
+    margin-inline-start: 0;
+    padding-inline: 0;
+    gap: var(--spacing-0-5);
+  }
+
+  .oc-register-sort > button span {
+    text-align: start;
+  }
+
+  /* The group's name can take two lines, so the column names stand under it, over the rows. */
+  .oc-row-section:has(.oc-marked-title):has(thead .oc-register-sort) {
+    padding-block-start: 0;
+  }
+
+  .oc-row-section:has(.oc-marked-title):has(thead .oc-register-sort) > button + * {
+    margin-block-start: 0;
+  }
+
+  .oc-row-section:has(.oc-marked-title) thead:has(.oc-register-sort) {
+    transform: none;
+  }
+
+  /* A row's title keeps the line; the "⋯" keeps its 44 px and no more. */
+  .oc-list-row-head > .oc-list-row-menu button[aria-haspopup] {
+    inline-size: 44px;
+    min-inline-size: 44px;
+    padding-inline: 0;
+  }
+
+  .oc-list-row-head,
+  .oc-list-row-summary[data-inline-status] > .oc-list-row-head {
+    flex-wrap: wrap;
+  }
+
+  .oc-list-row-head > .oc-list-row-title {
+    flex: 1 1 0;
+  }
+
+  .oc-list-row-summary > .oc-list-row-head > .oc-list-row-status:not(:has(> .oc-row-go-end)) {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  /* An owner that can be changed has a line of its own, so the name is never split beside the other facts. */
+  .oc-list-row-meta > .oc-inline-row-nowrap {
+    flex-wrap: wrap;
+  }
+
+  .oc-list-row-meta .astryx-field:has(> .oc-owner-field) {
+    flex: 1 0 100%;
+  }
+
+  .oc-register-overview-head > button {
+    block-size: auto;
+    padding-inline: var(--spacing-1);
+  }
+
+  .oc-register-overview-head > button > span {
+    gap: var(--spacing-1);
+  }
+
+  .oc-register-overview-head > button span {
+    white-space: normal;
+    text-align: start;
+  }
+
+  /* The facts and the date each take the whole line. */
+  .oc-list-row-meta-line {
+    flex-wrap: wrap;
+  }
+
+  .oc-list-row-meta-line > :is(.oc-list-row-meta, .oc-list-row-date) {
+    flex-basis: 100%;
+  }
+
+  /* My work: the kind, then the date with the owner. */
+  .work-list.work-list.work-list .oc-list-row-head.oc-list-row-head {
+    grid-template-columns: minmax(0, 1fr) 44px;
+    grid-template-areas: "title menu" "kind kind" "date owner";
+  }
+
+  /* The "No owner" chip is wider than an avatar, so it takes a line of its own. */
+  .work-list.work-list.work-list .oc-list-row-head.oc-list-row-head:has(.work-unassigned) {
+    grid-template-areas: "title menu" "kind kind" "date date" "owner owner";
+  }
+
+  .work-list .oc-list-row-head > .oc-list-row-status > .work-unassigned {
+    justify-self: start;
+    padding-inline: 0;
+  }
+
+  .work-list .oc-list-row-head .oc-row-hover-actions button {
+    inline-size: 44px;
+    min-inline-size: 44px;
+    padding-inline: 0;
+  }
+
+  .work-group-band.work-group-band {
+    gap: var(--spacing-0-5);
+  }
+
+  .work-group-band.work-group-band > button {
+    margin-inline: calc((1rem - 88px) / 2);
+  }
+
+  .work-group-band > .work-group-title {
+    flex: 0 1 auto;
+    white-space: normal;
+  }
+
+  .work-group-band.work-group-band > .work-group-count {
+    flex: none;
+  }
+
+  .work-title {
+    gap: var(--spacing-1-5);
+  }
+
+  .work-list :is(.work-glyph > .oc-kind-tile, .work-mark > .oc-mark-emblem) {
+    inline-size: 1rem;
+    block-size: 1rem;
+  }
+
+  .work-text {
+    padding-block-start: 0;
+  }
+
+  .work-list .oc-list-row-head .work-kind,
+  .work-list .oc-list-row-head .work-date {
+    justify-self: start;
+    padding-inline-start: 0;
+    margin-inline-start: 0;
+    white-space: normal;
+  }
+
+  /* A record's title takes the line; its status and its actions follow under it. */
+  .oc-page-header .oc-page-header-row {
+    flex-wrap: wrap;
+  }
+
+  .oc-page-header .oc-page-header-row > .oc-header-title-slot {
+    flex: 1 0 100%;
+  }
+
+  .oc-page-header .oc-page-header-row > .oc-header-actions {
+    max-inline-size: 100%;
+    margin-inline-start: auto;
+  }
+
+  .oc-status-badge {
+    overflow-wrap: normal;
+  }
+
+  .oc-lead-facts > div {
+    flex-wrap: wrap;
+    column-gap: var(--spacing-2);
+    row-gap: 0;
+  }
+
+  /* A property's value stands under its label, over the card's whole width. */
+  .oc-facts.oc-facts.oc-facts > dl:has(> dt) {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0;
+  }
+
+  .oc-facts.oc-facts.oc-facts > dl > dt {
+    inline-size: auto;
+    min-inline-size: 0;
+  }
+
+  .oc-facts.oc-facts.oc-facts > dl > dd:not(:last-child) {
+    margin-block-end: var(--spacing-1-5);
+  }
+
+  /* A step's date goes under its name. */
+  .oc-outcome-panel,
+  .oc-outcome-panel[data-slim] {
+    padding-inline: var(--spacing-3);
+  }
+
+  .oc-outcome-steps > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .oc-outcome-step-date {
+    justify-self: start;
+    margin-block-start: calc(-1 * var(--spacing-2));
+  }
+
+  .oc-outcome-steps > li > .oc-outcome-step-date + .oc-outcome-step-note {
+    margin-block-start: 0;
+  }
+
+  /* A row's state and date go under its name, in line with it. */
+  .oc-proof-row {
+    grid-template-columns: 1.125rem minmax(0, 1fr);
+  }
+
+  .oc-proof-row > :not(.oc-proof-mark, .oc-proof-name, .oc-proof-end:has(> .oc-proof-go:only-child)) {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  /* The arrow stands at the end of the state's line, so the name keeps the width. */
+  .oc-proof-row > .oc-proof-end:has(> .oc-proof-go:only-child) {
+    grid-area: 2 / 2;
+    align-self: end;
+    justify-self: end;
+  }
+
+  .oc-proof-row:has(> .oc-proof-end > .oc-proof-go:only-child) > .oc-proof-state {
+    grid-row: 2;
+    padding-inline-end: var(--spacing-3);
+  }
+
+  /* A framework's mark stands over its name. */
+  .oc-readiness-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "name menu" "caption caption" "figure figure" "bar bar" "evidence evidence" "action action";
+  }
+
+  .oc-readiness-row-name {
+    flex-wrap: wrap;
+  }
+
+  .oc-readiness-row-title {
+    flex-basis: 100%;
+  }
+
+  .oc-readiness-row[data-nested] {
+    grid-template-areas: "name name" "figure figure" "bar bar" "evidence evidence";
+  }
+
+  .oc-readiness-row-figure {
+    text-align: start;
+  }
+
+  .oc-readiness-group {
+    padding: var(--spacing-3);
+  }
+
+  .oc-readiness-row-action .oc-action-link > a {
+    padding-inline: var(--spacing-2);
+  }
+
+  .oc-readiness-row-evidence {
+    flex-wrap: wrap;
+  }
+
+  .oc-readiness-add button {
+    block-size: auto;
+    padding-inline: var(--spacing-2);
+    white-space: normal;
+  }
+
+  .oc-readiness-add button > span {
+    gap: var(--spacing-1);
+  }
+
+  .oc-readiness-add button span {
+    white-space: normal;
+    text-align: start;
+  }
+
+  .oc-setting-row,
+  .oc-setting-row:not([data-described]) {
+    padding-inline: var(--spacing-1-5);
+  }
+
+  .oc-setting-row-text,
+  .oc-setting-row-value {
+    max-inline-size: 100%;
+  }
+
+  .oc-setting-row-value .oc-inline-row {
+    justify-content: flex-start;
+  }
+
+  .oc-setting-row-value,
+  .oc-setting-row-value .oc-inline-row {
+    flex-wrap: wrap;
+    overflow-wrap: break-word;
+  }
+
+  /* A chosen value and a button's label are read whole on two lines. */
+  .oc-setting-row-value :is(.astryx-selector, button) {
+    block-size: auto;
+  }
+
+  .oc-setting-row-value button span {
+    white-space: normal;
+    text-align: start;
+  }
+
+  .oc-setting-row .astryx-switch-field > div,
+  .oc-setting-row .astryx-switch-field span:has(> .astryx-switch-label) {
+    gap: 0;
+  }
+
+  /* The help button keeps its 44 px, and the name beside the switch gets the rest. */
+  .oc-setting-row .astryx-switch-label + button,
+  .oc-setting-row-title > button {
+    inline-size: 44px;
+    min-inline-size: 44px;
+    padding-inline: 0;
+  }
+
+  /* Tabs folded into "N more" are measured off the page, so their full names never make it scroll sideways. */
+  .oc-phone-tabs .astryx-tab.oc-folded-tab,
+  .oc-area-nav .oc-folded-tab,
+  .oc-area-nav[data-folded="true"] .oc-folded-tab {
+    position: fixed;
+  }
+
+  .oc-drawer-content .oc-action-link > a {
+    block-size: auto;
+    max-inline-size: 100%;
+  }
+
+  .oc-drawer-content .oc-action-link > a * {
+    white-space: normal;
+  }
+
+  /* An event is a sentence: it wraps, and its time follows on the next line. */
+  div.oc-activity-line,
+  .oc-activity-line > span.oc-activity-event {
+    flex-wrap: wrap;
+    row-gap: 0;
+    white-space: normal;
+  }
+
+  .oc-activity-line > .oc-activity-actor,
+  .oc-activity-line > span.oc-activity-event {
+    max-inline-size: 100%;
+    flex-basis: 100%;
+  }
+
+  .oc-activity-line .oc-activity-event > *,
+  .oc-activity-line .oc-activity-event .astryx-text {
+    max-inline-size: 100%;
+    white-space: normal;
+  }
+
+  /* Dates in a row's facts wrap between their parts. */
+  .oc-list-row-date,
+  .oc-list-row-date * {
+    white-space: normal;
+  }
+
+  /* Home's first row gives its card's edges to its words and its button. */
+  .oc-home-group .oc-list-row-item:has(.oc-home-lead-end) {
+    padding: var(--spacing-2);
+  }
+
+  .oc-home-group .oc-home-lead-end {
+    margin-inline-start: calc(-1 * (1.75rem + var(--spacing-3)));
+  }
+
+  .oc-home-group .oc-home-lead-end > a {
+    border-radius: var(--radius-container);
+    block-size: auto;
+    max-inline-size: 100%;
+    padding-inline: var(--spacing-2);
+    white-space: normal;
+  }
+
+  .oc-home-group .oc-home-lead-end > a span {
+    white-space: normal;
+  }
+
+  /* A row's name wraps, and a step's state goes under its text. */
+  .oc-rows > .astryx-list-item > span > span {
+    white-space: normal;
+  }
+
+  .oc-rows > .astryx-list-item:has(> span > .oc-status-text) {
+    flex-wrap: wrap;
+    row-gap: var(--spacing-1);
+  }
+
+  .oc-rows > .astryx-list-item:has(> span > .oc-status-text) > span:first-child {
+    flex-basis: 100%;
+  }
+
+  .oc-filter-bar-item .astryx-segmented-control-item {
+    flex: 1 1 auto;
+    padding-inline: var(--spacing-1);
+  }
+
+  .inbox-list .oc-list-row-meta-line > .oc-list-row-date {
+    flex: 1 1 100%;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+
+  .inbox-list .inbox-more {
+    max-inline-size: 100%;
+    block-size: auto;
+    margin-inline: 0;
+  }
+
+  .inbox-list .inbox-more button {
+    block-size: auto;
+    max-inline-size: 100%;
+    margin-inline: 0;
+    padding-inline: 0;
+    white-space: normal;
+  }
+
+  .inbox-list .inbox-more button span {
+    white-space: normal;
+    text-align: start;
+  }
+
+  /* The Inbox: the unread dot stays on the screen, and the text gets the room the larger mark took. */
+  .inbox-list .inbox-lead > .oc-unread-dot {
+    inset-inline-start: calc(-1 * var(--spacing-1-5) - 2px);
+  }
+
+  .inbox-list .inbox-lead .inbox-tile {
+    --inbox-tile: 1.25rem;
+  }
+
+  /* The organisation chart: its tools wrap, and a card gives its width to the name. */
+  .org-chart .org-zoom {
+    margin-inline-start: 0;
+    padding: 0;
+  }
+
+  .org-chart .org-zoom button {
+    inline-size: 44px;
+    min-inline-size: 44px;
+    padding-inline: 0;
+  }
+
+  .org-chart {
+    --org-indent: var(--spacing-2);
+  }
+
+  .org-chart .org-children .org-children > .org-branch {
+    padding-inline-start: var(--spacing-1);
+  }
+
+  .org-chart .org-children .org-children > .org-branch::before,
+  .org-chart .org-children .org-children > .org-branch:not(:last-child)::after {
+    inset-inline-start: 0;
+  }
+
+  .org-chart .org-children .org-children > .org-branch::before {
+    inline-size: var(--spacing-1);
+  }
+
+  .org-chart .org-branch[data-level="1"] {
+    padding: var(--spacing-1-5);
+  }
+
+  .org-chart .org-branch > .org-card.org-card {
+    padding: 64px var(--spacing-2) 72px;
+    overflow-wrap: break-word;
+  }
+
+  .org-chart .org-role {
+    white-space: normal;
+  }
+
+  .oc-full-page-state .astryx-empty-state .astryx-stack,
+  .oc-full-page-state .astryx-empty-state > div {
+    flex-wrap: wrap;
+    max-inline-size: 100%;
+  }
+}

@@ -28,6 +28,9 @@
   "done": "Fertig",
   "requests": {
     "titles": "Angefordert: {{titles}}",
+    "unstamped": "Downloads nennen die anfragende Person nicht, weil die PDF-Datei verschlüsselt ist: {{titles}}",
+    "unstampedOne": "Downloads nennen die anfragende Person nicht, weil die PDF-Datei verschlüsselt ist.",
+    "unstampedAll": "Downloads nennen die anfragende Person nicht, weil die PDF-Dateien verschlüsselt sind.",
     "automatic": "Bei Eingang automatisch genehmigt für <value/>",
     "exempt": "Vereinbarung für <value/> übersprungen",
     "accepted": "Vereinbarung akzeptiert",
@@ -129,10 +132,10 @@
     "invalid": "Geben Sie einen Hostnamen wie trust.example.com ein.",
     "edit": "Eigene Domain bearbeiten",
     "add": "Eigene Domain hinzufügen",
-    "hint": "Veröffentlichen Sie nach dem Speichern die angezeigten DNS-Einträge und prüfen Sie sie anschließend.",
+    "hint": "Veröffentlichen Sie nach dem Speichern die angezeigten DNS-Einträge und prüfen Sie sie anschließend. Der Server holt sich dann selbst das HTTPS-Zertifikat und stellt die Seite dort bereit.",
     "save": "Domain speichern",
     "name": "Domain",
-    "example": "Eine von Ihnen verwaltete Subdomain wie trust.example.com. Zum Entfernen leer lassen.",
+    "example": "Eine beliebige Adresse unter einer Domain, die Sie verwalten, etwa trust.example.com oder security.example.com. Zum Entfernen leer lassen.",
     "title": "Eigene Domain",
     "create": "Domain hinzufügen",
     "served": "hier bereitgestellt",
@@ -167,7 +170,8 @@
     "actions": "Aktionen für {{question}}",
     "up": "Nach oben",
     "down": "Nach unten",
-    "empty": "Noch keine Fragen. Beantworten Sie häufige Kundenfragen, damit Interessenten die Antworten finden, bevor sie Ihnen schreiben."
+    "empty": "Noch keine Fragen",
+    "emptyHint": "Beantworten Sie häufige Kundenfragen, damit Interessenten die Antworten finden, bevor sie Ihnen schreiben."
   },
   "framework": {
     "unset": "Keine Angabe",
@@ -190,6 +194,11 @@
     "in_progress": "In Bearbeitung"
   },
   "document": {
+    "column": {
+      "access": "Zugriff",
+      "published": "Veröffentlicht",
+      "downloads": "Downloads"
+    },
     "edit": "Veröffentlichtes Dokument bearbeiten",
     "subtitle": "{{title}} · Version {{version}}",
     "title": "Öffentlicher Titel",
@@ -210,6 +219,8 @@
     "withdraw": "Dokument zurückziehen",
     "missing": "Diese Veröffentlichung im Trust Center wurde in diesem Arbeitsbereich nicht gefunden.",
     "file": "Datei",
+    "requester": "Name der anfragenden Person",
+    "unstamped": "Nicht in Downloads enthalten. Die PDF-Datei ist verschlüsselt und wird unverändert weitergegeben.",
     "publisher": "Veröffentlicht von",
     "editor": "Aktualisiert von",
     "remover": "Zurückgezogen von",
@@ -263,11 +274,9 @@
     "reload": "Laden Sie die Nachweisdokumente erneut, um eines auszuwählen.",
     "upload": "Laden Sie vor der Veröffentlichung im Trust Center ein Nachweisdokument hoch.",
     "searchAgain": "Suchen Sie erneut nach Nachweisdokumenten, um eines auszuwählen.",
-    "choose": "Wählen Sie vor der Veröffentlichung ein Nachweisdokument aus.",
     "waitVersions": "Warten Sie, bis die Dokumentversionen geladen sind.",
     "reloadVersions": "Laden Sie die Dokumentversionen vor der Veröffentlichung erneut.",
     "noVersions": "Für dieses Dokument wurde noch keine Version zur Veröffentlichung hochgeladen.",
-    "selectVersion": "Wählen Sie vor der Veröffentlichung eine Version aus.",
     "select": "Wählen Sie ein Nachweisdokument aus.",
     "versionRequired": "Wählen Sie eine Version aus.",
     "action": "Dokument veröffentlichen",
@@ -313,6 +322,11 @@
       "action": "Auf Anfrage veröffentlichen",
       "renamed": "„{{documentTitle}}“ (Version {{version}}, {{fileName}}) ist als „{{classificationLabel}}“ eingestuft und wird als „{{publicTitle}}“ veröffentlicht. Das Trust Center führt es auf, und nur Personen mit genehmigter Anfrage können es herunterladen. Sie können es später zurückziehen.",
       "disclosure": "„{{documentTitle}}“ (Version {{version}}, {{fileName}}) ist als „{{classificationLabel}}“ eingestuft. Das Trust Center führt es auf, und nur Personen mit genehmigter Anfrage können es herunterladen. Sie können es später zurückziehen."
+    },
+    "unstamped": {
+      "confirm": "Diese PDF-Datei ohne Namen der anfragenden Person freigeben?",
+      "description": "Diese PDF-Datei ist verschlüsselt. Downloads können daher die Zeile mit dem Namen der anfragenden Person nicht enthalten. Personen mit genehmigtem Zugriff erhalten die Datei genau so, wie Sie sie hochgeladen haben. Ihre Downloads werden weiterhin in der Zugriffsanfrage angezeigt.",
+      "action": "Unverändert freigeben"
     }
   },
   "filter": {
@@ -416,7 +430,7 @@
     "removeHint": "„{{question}}“ wird von der öffentlichen Seite entfernt.",
     "removeAction": "Frage entfernen",
     "withdraw": "{{title}} zurückziehen?",
-    "withdrawHint": "Anonyme Besucher verlieren sofort den Zugriff auf dieses Dokument. Das Nachweisdokument bleibt unter „Nachweise“ erhalten.",
+    "withdrawHint": "Alle Besucher verlieren sofort den Zugriff auf dieses Dokument. Das Nachweisdokument bleibt unter „Nachweise“ erhalten.",
     "proofQuestion": "Was sollen Besucher stattdessen lesen?",
     "proofHint": "{{names}}: „Konform“ stützt sich auf dieses Dokument.",
     "proof_in_progress": "In Bearbeitung",
@@ -469,7 +483,7 @@
     "gone": "Diese Anfrage existiert nicht mehr.",
     "days": "Prüfen Sie die Anzahl der Tage und versuchen Sie es erneut.",
     "decision": "Entscheidung konnte nicht gespeichert werden. Versuchen Sie es erneut.",
-    "encrypted": "Diese PDF-Datei ist verschlüsselt. Die Zeile mit dem Namen der anfragenden Person kann daher nicht eingefügt werden. Laden Sie zur Freigabe auf Anfrage eine unverschlüsselte Kopie hoch.",
+    "encrypted": "Diese PDF-Datei ist verschlüsselt. Die Zeile mit dem Namen der anfragenden Person kann daher nicht eingefügt werden. Versuchen Sie es erneut und wählen Sie „Unverändert freigeben“, oder laden Sie eine unverschlüsselte Kopie hoch.",
     "unreadable": "Die PDF-Datei konnte zum Einfügen der Zeile mit dem Namen der anfragenden Person nicht gelesen werden. Speichern Sie sie erneut als PDF, laden Sie sie als neue Version hoch und versuchen Sie es erneut.",
     "large": "Die PDF-Datei ist zu groß, um die Zeile mit dem Namen der anfragenden Person einzufügen. Laden Sie zur Freigabe auf Anfrage eine kleinere Kopie hoch.",
     "disclosure": "Bestätigen Sie vor der Veröffentlichung die öffentliche Freigabe dieses nicht öffentlichen Nachweisdokuments.",
@@ -593,7 +607,8 @@
     "missingDescription": "Geben Sie eine Beschreibung ein.",
     "editItem": "{{title}} bearbeiten",
     "actions": "Aktionen für {{title}}",
-    "empty": "Noch keine Zusagen. Beschreiben Sie in wenigen kurzen Karten, wie Sie Daten schützen, damit Besucher dies lesen, bevor sie ein Dokument öffnen.",
+    "empty": "Noch keine Zusagen",
+    "emptyHint": "Beschreiben Sie in wenigen kurzen Karten, wie Sie Daten schützen, damit Besucher dies lesen, bevor sie ein Dokument öffnen.",
     "remove": "Diese Zusage entfernen?",
     "removeHint": "„{{title}}“ wird von der öffentlichen Seite entfernt.",
     "removeAction": "Zusage entfernen",

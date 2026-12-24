@@ -536,7 +536,16 @@ pub async fn read(
     let risk_snapshots =
         risk_snapshots::selected_headers(&mut tx, &engagement, member.role).await?;
     let responsibilities_shared = responsibilities::shared(&mut tx, &engagement).await?;
-    let reviewers = team::reviewers(&mut tx, &member, &engagement.id).await?;
+    let mut reviewers = team::reviewers(&mut tx, &member, &engagement.id).await?;
+    if member.is_operator() {
+        team::mark_sign_in_links(
+            &mut tx,
+            &member.workspace_id,
+            state.access.oidc.is_some(),
+            &mut reviewers,
+        )
+        .await?;
+    }
     let review_summary =
         review_summary(&mut tx, &engagement, &selections, &document_versions).await?;
     let record_feedback = feedback::record_feedback(&mut tx, &member, &engagement).await?;

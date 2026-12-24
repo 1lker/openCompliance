@@ -2048,11 +2048,11 @@ fn unmatched_account_observation(
 }
 
 pub(super) fn failing_users<'a>(
-    ids: impl Iterator<Item = Option<&'a str>>,
+    accounts: impl Iterator<Item = Option<(&'a str, Option<&'a str>)>>,
 ) -> Option<Vec<FailingResource>> {
     let mut users = Vec::new();
-    for id in ids {
-        let id = id?;
+    for account in accounts {
+        let (id, email) = account?;
         if users.len() == FAILING_RESOURCES_MAX
             || id.is_empty()
             || !id
@@ -2061,7 +2061,11 @@ pub(super) fn failing_users<'a>(
         {
             return None;
         }
-        users.push(FailingResource::new(format!("user/{id}"), id));
+        users.push(FailingResource::named_or_id(
+            format!("user/{id}"),
+            email,
+            id,
+        ));
     }
     Some(users)
 }
@@ -2080,12 +2084,12 @@ impl Assessment {
             .people
             .iter()
             .filter(|p| p.standing.is_failure())
-            .map(|p| p.matched_user_id.as_deref());
+            .map(|p| Some((p.matched_user_id.as_deref()?, p.vault_email.as_deref())));
         let unmatched = self
             .unmatched_accounts
             .iter()
             .filter(|a| a.standing == UnmatchedStanding::UnapprovedActive)
-            .map(|a| Some(a.user_id.as_str()));
+            .map(|a| Some((a.user_id.as_str(), Some(a.email.as_str()))));
         failing_users(matched.chain(unmatched))
     }
 }

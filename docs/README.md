@@ -1,5 +1,7 @@
 # Documentation
 
+How to install, run and use Open Compliance: frameworks, controls, evidence, connectors, audits and the upkeep of your own server.
+
 ## Get started
 
 1. [Install Open Compliance](install.md)
@@ -27,6 +29,7 @@
 ## Run it
 
 - [Self-hosting](self-hosting.md): local and demo installs, deployment checks, external PostgreSQL, HTTPS, the Trust Center on its own address, resource limits and workspace settings
+- [Hardening checklist](hardening.md): what the defaults protect and what to do yourself before you invite people
 - [Install and upgrade on Kubernetes with Helm](helm.md)
 - [Install on Google Cloud, AWS or Oracle Cloud](../deploy/cloud/README.md): one-step installs with HTTPS and nightly backups
 - [Where to keep the server encryption secret](server-encryption.md): a mounted file or envelope encryption with a cloud key service, and [how to rotate it](encryption-rotation.md)
@@ -40,7 +43,7 @@
 
 ## Sign-in and people
 
-- [Sign-in, members and access](sign-in-and-access.md): invitations, sign-in codes, auditor access and single sign-on with OIDC
+- [Sign-in, members and access](sign-in-and-access.md): invitations, sign-in codes, auditor access, what happens when somebody leaves, and single sign-on with OIDC
 - [SAML single sign-on](saml.md): one identity provider per workspace, with a recovery administrator
 - [SCIM 2.0 provisioning](api.md#scim-20-provisioning): create and deactivate members and map groups to access from your identity provider
 - [Permissions](permissions.md): what each role can see and do

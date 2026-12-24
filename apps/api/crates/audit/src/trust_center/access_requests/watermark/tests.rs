@@ -1,6 +1,7 @@
 use std::io::Write as _;
 
 use flate2::{Compression, write::ZlibEncoder};
+use lopdf::dictionary;
 
 use super::*;
 

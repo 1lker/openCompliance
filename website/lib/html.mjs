@@ -83,31 +83,33 @@ export function icon(name, { size = 20, label } = {}) {
 export const logo = raw(`<svg class="logo-mark" width="28" height="28" viewBox="0 0 64 64" fill="none" aria-hidden="true"><path d="M51.41 27.16A20 20 0 1 1 36.84 12.59" stroke="currentColor" stroke-width="9.5"/><circle cx="46.14" cy="17.86" r="6" fill="var(--accent)"/></svg>`);
 
 // Crops of the screenshots without the sidebar (see scripts/images.py), as [width, height].
-const details = { home: [940, 605], evidence: [940, 600], controls: [940, 530], frameworks: [940, 585] };
+const details = { controls: [940, 530], frameworks: [940, 585] };
 
-// A screenshot of the app inside a light browser frame. `name` is a file stem in assets/images.
-export function screenshot(name, alt, { eager = false, caption, sizes = "(min-width: 1200px) 1120px, 94vw" } = {}) {
-  const load = raw(eager ? 'fetchpriority="high"' : 'loading="lazy"');
-  let img = markup`<img src="/assets/images/${name}-1440.webp" srcset="/assets/images/${name}-1440.webp 1440w, /assets/images/${name}-2880.webp 2880w" sizes="${sizes}" width="1440" height="900" alt="${alt}" ${load} decoding="async">`;
-  if (details[name]) {
-    // On a phone the full screen is too small to read, so show the crop without the sidebar.
-    const [w, h] = details[name];
-    img = markup`<picture><source media="(max-width: 760px)" srcset="/assets/images/${name}-detail-${w}.webp ${w}w, /assets/images/${name}-detail-${w * 2}.webp ${w * 2}w" sizes="94vw" width="${w}" height="${h}">${img}</picture>`;
-  }
-  return frame(img, caption);
+// The app's home screen, in the visitor's appearance: the whole screen on a computer and the
+// phone layout on a phone, where the wide one would be too small to read.
+export function homeScreen(alt) {
+  const dark = "(prefers-color-scheme: dark)";
+  const phone = "(max-width: 760px)";
+  const wide = (name) => `/assets/images/${name}-1440.webp 1440w, /assets/images/${name}-2880.webp 2880w`;
+  const sizes = "(min-width: 1320px) 1240px, 94vw";
+  return markup`<picture>
+      <source media="${phone} and ${dark}" srcset="/assets/images/phone-home-dark-720.webp" width="720" height="1560">
+      <source media="${phone}" srcset="/assets/images/phone-home-720.webp" width="720" height="1560">
+      <source media="${dark}" srcset="${wide("home-dark")}" sizes="${sizes}">
+      <img src="/assets/images/home-1440.webp" srcset="${wide("home")}" sizes="${sizes}" width="1440" height="766" alt="${alt}" loading="lazy" decoding="async">
+    </picture>`;
 }
 
-// A crop of a screenshot without the sidebar (see scripts/images.py), for half-width sections.
+// A crop of a screenshot without the sidebar (see scripts/images.py), for the guides.
 export function detail(name, alt) {
   const [w, h] = details[name];
   const img = markup`<img src="/assets/images/${name}-detail-${w}.webp" srcset="/assets/images/${name}-detail-${w}.webp ${w}w, /assets/images/${name}-detail-${w * 2}.webp ${w * 2}w" sizes="(min-width: 960px) 660px, 94vw" width="${w}" height="${h}" alt="${alt}" loading="lazy" decoding="async">`;
   return frame(img);
 }
 
-function frame(img, caption) {
+function frame(img) {
   return markup`<figure class="shot">
     <div class="shot-frame">${img}</div>
-    ${caption ? markup`<figcaption>${caption}</figcaption>` : ""}
   </figure>`;
 }
 
@@ -116,4 +118,15 @@ export function faq(items) {
   return markup`<div class="faq">${items.map(
     ([q, a]) => markup`<details><summary><h3>${q}</h3><span class="faq-sign" aria-hidden="true"></span></summary><div class="faq-body">${raw(a)}</div></details>`,
   )}</div>`;
+}
+
+/** Plain text of an answer for structured data: removes tags until none is left, so a tag split
+ * around another (`<<b>i>`) cannot survive one pass. */
+export function stripTags(text) {
+  let previous;
+  do {
+    previous = text;
+    text = text.replace(/<[^>]*>/g, "");
+  } while (text !== previous);
+  return text;
 }

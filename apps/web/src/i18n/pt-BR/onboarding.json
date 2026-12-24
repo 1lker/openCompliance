@@ -107,6 +107,7 @@
     "administrator": "Administrador",
     "emailed": "Quando você terminar, cada pessoa receberá um link de acesso por e-mail.",
     "links": "Quando terminar, você receberá um link de acesso para repassar a cada pessoa.",
+    "localLinks": "Ao concluir, você recebe um link de acesso para cada pessoa. Os links só abrem neste computador até que o servidor tenha um endereço acessível aos outros.",
     "skipped_one": "{{count}} linha sem e-mail válido será ignorada.",
     "skipped_other": "{{count}} linhas sem e-mail válido serão ignoradas.",
     "skipped_many": "{{count}} linhas sem e-mail válido serão ignoradas.",

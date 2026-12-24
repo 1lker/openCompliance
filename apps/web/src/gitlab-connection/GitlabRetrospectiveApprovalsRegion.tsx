@@ -191,19 +191,6 @@ function GitlabRetrospectiveApprovalDrawerInner({
       ? t("providers.gitlab.useCharactersOrFewer", { v0: formatNumber(TEXT_MAX) })
       : undefined;
 
-  const disabledReason = !selectedProject
-    ? t("providers.gitlab.chooseAGitLabProject")
-    : parsedMrIid === null
-      ? t("providers.gitlab.enterTheMergeRequestIID")
-      : trimmedApprover.length === 0
-        ? t("providers.gitlab.enterTheApproverSGitLabUsername")
-        : !approverValid
-          ? t("providers.gitlab.enterAWellFormedGitLabUsername")
-          : reasonLength === 0
-            ? t("providers.gitlab.enterAReasonForTheRetrospectiveApproval")
-            : reasonLength > TEXT_MAX
-              ? t("providers.gitlab.useCharactersOrFewer", { v0: formatNumber(TEXT_MAX) })
-              : undefined;
 
   const isDirty = projectIdText !== defaultProjectId
     || mrIidText.trim() !== ""
@@ -234,14 +221,13 @@ function GitlabRetrospectiveApprovalDrawerInner({
       submitLabel={t("providers.common.recordApproval")}
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={disabledReason}
       error={error || undefined}
       onSubmit={handleSubmit}
       onClose={onClose}
     >
       <FormSection title={t("providers.common.mergeRequest")}>
       <Selector
-        label={t("providers.gitlab.gitlabProject")}
+        label={t("providers.gitlab.gitlabProject")} status={submitted && !selectedProject ? { type: "error", message: t("providers.gitlab.chooseAGitLabProject") } : undefined}
         value={projectIdText}
         isRequired
         isDisabled={busy}

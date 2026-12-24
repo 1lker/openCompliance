@@ -165,11 +165,15 @@
   opacity: 0.7;
 }
 
-/* On one line with the section links, the organisation's name keeps its width and the links give way. */
+/* On one line with the section links, a long organisation name is cut first, down to a quarter of the line. */
 @media (width >= 64rem) {
+  .oc-portal-bar-inner {
+    flex-wrap: nowrap;
+  }
+
   .oc-portal-bar .oc-portal-brand {
-    flex: 1 0 auto;
-    max-inline-size: 45%;
+    flex: 1 1000 auto;
+    min-inline-size: 25%;
   }
 
   .oc-portal-bar .oc-portal-nav {

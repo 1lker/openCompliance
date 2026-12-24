@@ -1,4 +1,3 @@
-import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { formatCount, formatDate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
@@ -72,7 +71,7 @@ export function RecordReportDrawer({
 }: RecordReportDrawerProps) {
   const { t } = useTranslation("incidents-actions-registers");
   const heading = isRetest ? t("recordRetest") : t("recordOriginalReport");
-  return withRegisterLocale(
+  return (
     <FormDrawer
       cancelLabel={t("cancel")}
       isOpen={isOpen}
@@ -85,7 +84,6 @@ export function RecordReportDrawer({
       onSubmit={() => void onSubmit()}
       submitLabel={heading}
       isSubmitting={busy}
-      disabledReason={validation.missing}
       isDirty={(isRetest && retestOutcome !== null) || assessedOn !== "" || file !== null
         || documentReference !== "" || documentDigest !== "" || summary !== ""}
       error={error || undefined}
@@ -93,7 +91,7 @@ export function RecordReportDrawer({
       <FormSection title={t("assessment")}>
         {isRetest && (
           <RadioList
-            label={t("retestOutcome")}
+            label={t("retestOutcome")} status={submitted && validation.retestOutcomeError ? { type: "error", message: validation.retestOutcomeError } : undefined}
             value={retestOutcome ?? ""}
             onChange={(value) => onRetestOutcomeChange(value as RetestOutcome)}
             isDisabled={busy}

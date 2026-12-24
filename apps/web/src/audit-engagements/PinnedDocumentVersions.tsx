@@ -254,7 +254,6 @@ export default function PinnedDocumentVersions({
           submitVariant="destructive"
           autoFocusCancel
           isSubmitting={busy}
-          disabledReason={reasonError || undefined}
           error={dialogError || undefined}
           onSubmit={() => { if (confirming) void withdraw(confirming); }}
         >

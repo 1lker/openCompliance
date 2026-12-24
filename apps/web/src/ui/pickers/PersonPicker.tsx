@@ -467,7 +467,7 @@ export function PersonPicker(props: PersonPickerProps) {
         isDisabled={isDisabled}
         width={width === undefined ? undefined : "100%"}
         startIcon={selected ? <PersonAvatar name={selectedName ?? undefined} /> : "search"}
-        emptySearchText={loadError ? failure : t("assignment.noMatch", { role: roleNoun })}
+        emptySearchText={loadError ? failure : props.capability ? t("assignment.noEligibleMatch") : t("assignment.noMatch", { role: roleNoun })}
         status={fieldStatus}
         menu={{
           role: "listbox",

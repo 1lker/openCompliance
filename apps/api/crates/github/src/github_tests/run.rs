@@ -26,7 +26,7 @@ use crate::{
         Observation, RuleIdentity, Target, portable,
         store::{self, StoreError},
     },
-    github_repositories::SelectedRepository,
+    github_repositories::{SelectedRepository, note_read},
     github_routes::Connection,
     github_schedule::PREPARE_TIMEOUT,
     github_transport::{Installation, SourceError},
@@ -592,6 +592,15 @@ pub(crate) async fn record_with_batch_key(
     results: &[CheckResult],
     batch_key: Option<&str>,
 ) -> Result<usize, StoreError> {
+    if let Some(started_at) = results.iter().map(|r| r.collection().run.started_at).min() {
+        let targets: Vec<String> = results
+            .iter()
+            .map(|result| result.collection().target.id.clone())
+            .collect();
+        let mut write = transaction.begin().await?;
+        note_read(&mut write, workspace, &targets, started_at).await?;
+        write.commit().await?;
+    }
     let mut recorded = 0;
     let mut failure = None;
     for result in results {

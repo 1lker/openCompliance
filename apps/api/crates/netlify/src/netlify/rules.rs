@@ -9,6 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Days, Duration, NaiveDate, Utc};
+use open_compliance_connectors::connector_contract::latest_by_id;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -1410,14 +1411,6 @@ pub(crate) fn domain_covered(domain: &str, cert_domains: &[String]) -> bool {
     false
 }
 
-fn latest_by_id<T>(items: &[T], id: impl Fn(&T) -> &str) -> Vec<&T> {
-    let mut map = BTreeMap::new();
-    for item in items {
-        map.insert(id(item), item);
-    }
-    map.into_values().collect()
-}
-
 fn collection(
     rule: RuleIdentity,
     inputs: &Inputs,
@@ -1552,7 +1545,7 @@ fn name_failures<'a>(
     result: CheckResult,
     judged_all: bool,
     kind: &str,
-    ids: impl Iterator<Item = Option<&'a str>>,
+    failures: impl Iterator<Item = Option<(&'a str, Option<&'a str>)>>,
 ) -> CheckResult {
     if !judged_all
         || result.collection().coverage.state() != CoverageState::Complete
@@ -1560,9 +1553,9 @@ fn name_failures<'a>(
     {
         return result;
     }
-    let resources = ids
-        .map(|id| {
-            let id = id?;
+    let resources = failures
+        .map(|failure| {
+            let (id, name) = failure?;
             if id.is_empty()
                 || id.len() + kind.len() + 1 > 256
                 || !id
@@ -1571,7 +1564,11 @@ fn name_failures<'a>(
             {
                 return None;
             }
-            Some(FailingResource::new(format!("{kind}/{id}"), id))
+            Some(FailingResource::named_or_id(
+                format!("{kind}/{id}"),
+                name,
+                id,
+            ))
         })
         .collect();
     portable::without_unfit_resources(workspace, result.with_failing_resources(resources))
@@ -1983,14 +1980,14 @@ fn evaluate_owner_roster(
     } else {
         ContractOutcome::Passed
     };
-    let mut unapproved_ids = Vec::new();
+    let mut unapproved = Vec::new();
     if approved.is_some() {
         for owner in &owner_members {
             let ok = given(&owner.email)
                 .map(normalize_email)
                 .is_some_and(|e| approved_set.contains(e.as_str()));
             if !ok {
-                unapproved_ids.push(owner.id.as_str());
+                unapproved.push((owner.id.as_str(), given(&owner.email)));
             }
         }
     }
@@ -2002,7 +1999,7 @@ fn evaluate_owner_roster(
             owner_members.len(),
             members.len(),
             inputs.account_slug,
-            unapproved_ids.len(),
+            unapproved.len(),
             if members_complete {
                 unlisted_owner_ids.len()
             } else {
@@ -2099,9 +2096,9 @@ fn evaluate_owner_roster(
         result,
         members_complete,
         "member",
-        unapproved_ids
+        unapproved
             .into_iter()
-            .chain(unlisted_owner_ids.iter().map(String::as_str))
+            .chain(unlisted_owner_ids.iter().map(|id| (id.as_str(), None)))
             .map(Some),
     )
 }
@@ -2787,7 +2784,7 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
             .iter()
             .filter(|l| l.standing == LeaverStanding::ActiveAfterGrace)
             .flat_map(|l| &l.members)
-            .map(|m| Some(m.id.as_str())),
+            .map(|m| Some((m.id.as_str(), given(&m.email)))),
     )
 }
 
@@ -3230,7 +3227,7 @@ fn evaluate_site_https(workspace: &str, inputs: &Inputs, started_at: DateTime<Ut
         evaluated_sites
             .iter()
             .filter(|(_, status, _)| *status == SiteHttpsStatus::Failed)
-            .map(|(site, _, _)| Some(site.id.as_str())),
+            .map(|(site, _, _)| Some((site.id.as_str(), given(&site.name)))),
     )
 }
 
@@ -3614,7 +3611,7 @@ fn evaluate_tls_certs(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc
         "site",
         rows.iter()
             .filter(|row| row.rank == 0)
-            .map(|row| Some(row.site.id.as_str())),
+            .map(|row| Some((row.site.id.as_str(), given(&row.site.name)))),
     )
 }
 
@@ -3768,6 +3765,15 @@ fn collect_env_coverage(inputs: &Inputs, facts: &mut Vec<Observation>) -> Covera
 }
 
 // Observation key, label, detail and the affected site ID (None for team settings).
+/// The name Netlify gives the site, when it gives one.
+fn site_name<'a>(inputs: &'a Inputs, id: &str) -> Option<&'a str> {
+    inputs
+        .sites
+        .iter()
+        .find(|site| site.id == id)
+        .and_then(|site| given(&site.name))
+}
+
 type EnvFinding<'a> = (String, String, String, Option<&'a str>);
 
 fn evaluate_env_marked_secret(
@@ -3935,7 +3941,9 @@ fn evaluate_env_marked_secret(
         result,
         coverage_complete,
         "site",
-        findings.iter().map(|finding| finding.3),
+        findings
+            .iter()
+            .map(|finding| finding.3.map(|id| (id, site_name(inputs, id)))),
     )
 }
 
@@ -4178,7 +4186,9 @@ fn evaluate_env_production_isolated(
         result,
         coverage_complete,
         "site",
-        findings.iter().map(|finding| finding.3),
+        findings
+            .iter()
+            .map(|finding| finding.3.map(|id| (id, site_name(inputs, id)))),
     )
 }
 
@@ -4405,7 +4415,9 @@ fn evaluate_secrets_scanning(
         result,
         !smart_unknown_plan,
         "site",
-        findings.iter().map(|finding| finding.3),
+        findings
+            .iter()
+            .map(|finding| finding.3.map(|id| (id, site_name(inputs, id)))),
     )
 }
 
@@ -4862,6 +4874,6 @@ fn evaluate_database_backups(
         "site",
         rows.iter()
             .filter(|row| row.rank == 0)
-            .map(|row| Some(row.site.id.as_str())),
+            .map(|row| Some((row.site.id.as_str(), given(&row.site.name)))),
     )
 }

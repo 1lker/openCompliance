@@ -90,7 +90,6 @@
     "leavers": "Desligamentos",
     "leaverPages": "Páginas de desligamentos",
     "completed": "{{done}} de {{total}} concluídos",
-    "noSystem": "Nenhum sistema para verificar",
     "removed_one": "Acesso removido em {{done}} de {{total}} sistema",
     "removed_other": "Acesso removido em {{done}} de {{total}} sistemas",
     "removed_many": "Acesso removido em {{done}} de {{total}} sistemas"
@@ -127,6 +126,8 @@
     "responsible": "Responsável: {{person}}",
     "handOverOrRevoke": "Transferir ou revogar",
     "invalidDate": "Informe uma data de 2000 até hoje.",
+    "beforeStart": "O acesso não pode terminar antes do primeiro dia da pessoa. Verifique a data.",
+    "beforeLastDay": "É anterior ao último dia, {{date}}.",
     "ownDeparture": "A pessoa desligada não pode confirmar o próprio desligamento. Peça a outra pessoa.",
     "ownRemoval": "A pessoa desligada não pode confirmar a própria remoção. Peça a outra pessoa.",
     "confirmedItem": "Alguém já confirmou este item. Atualize para ver.",
@@ -184,10 +185,8 @@
     "withdrawItem": "A confirmação para {{name}} permanece no registro, mas não conta mais. O item está aberto novamente.",
     "withdrawRemoval": "A confirmação para {{name}} permanece no registro, mas não conta mais. A remoção está aberta novamente.",
     "auditSample": "Amostra de auditoria",
-    "chooseASmallerFile": "Escolha um arquivo dentro do limite de tamanho ou remova o arquivo.",
     "proof": "Comprovante",
     "proofHint": "Captura de tela ou exportação do console de administração do sistema, de até {{size}}. O arquivo é armazenado como documento de evidência confidencial.",
-    "proofOptional": "Comprovante (opcional)",
     "proofRefused": "O tipo ou o tamanho deste arquivo não é aceito. Escolha outro arquivo.",
     "proofTitle": "Comprovante de desligamento: {{person}}, {{item}}",
     "proofTooLarge": "O arquivo excede {{size}}."
@@ -335,6 +334,7 @@
     "ownChecklist": "Você não pode remover sua própria lista. Peça a outra pessoa.",
     "dismissReason": "Motivo",
     "dismissReasonExample": "Está aqui há anos, adicionado por engano",
+    "reasonNeeded": "Informe um motivo.",
     "trackOffHint": "A etapa é encerrada onde ainda está aberta. Essas listas mostram que você a removeu."
   },
   "managerDialog": {
@@ -495,7 +495,8 @@
     "couldNotLoadTheOrganisationChart": "Não foi possível carregar o organograma.",
     "firstPage": "Primeira página",
     "noPeopleOnThisPage": "Não há pessoas nesta página.",
-    "emptyDirectory": "Nenhuma pessoa ativa ainda. Sincronize um sistema de RH ou adicione pessoas ao diretório.",
+    "emptyDirectory": "Nenhuma pessoa ativa ainda",
+    "emptyDirectoryHint": "Sincronize um sistema de RH ou adicione pessoas ao diretório.",
     "clearSearch": "Limpar busca",
     "noPeopleMatchYourSearch": "Nenhuma pessoa corresponde à sua busca.",
     "reports_one": "{{value}} subordinado direto",
@@ -728,7 +729,7 @@
     "couldNotLoadTrainings": "Não foi possível carregar treinamentos.",
     "newTraining": "Novo treinamento",
     "emptyTitle": "Nenhum treinamento ainda",
-    "emptyTrainings": "Adicione um treinamento como link, vídeo ou arquivo e atribua a todos ou a grupos. Cada pessoa o conclui em Meu trabalho.",
+    "emptyTrainings": "Escolha um treinamento integrado ou adicione um texto, um link, um vídeo ou um arquivo e atribua-o a pessoas, a grupos ou a todos. A conclusão é feita em “Meu trabalho”.",
     "couldNotRefreshTrainings": "Não foi possível atualizar os treinamentos.",
     "trainings": "Treinamentos"
   },
@@ -781,10 +782,8 @@
     "archiveHint": "O treinamento deixa de ser exigido e sai de Meu trabalho. As conclusões registradas são mantidas.",
     "archiveTraining": "Arquivar treinamento",
     "proof": "Comprovante",
-    "proofOptional": "Comprovante (opcional)",
     "proofHint": "Um certificado ou arquivo exportado da ferramenta de treinamento, de até {{size}}. O arquivo é armazenado como documento de evidência confidencial.",
     "proofTooLarge": "Este arquivo tem mais de {{size}}.",
-    "chooseASmallerFile": "Escolha um arquivo menor.",
     "proofRefused": "O tipo ou o tamanho deste arquivo não é aceito. Escolha outro arquivo.",
     "proofTitle": "Conclusão de treinamento: {{person}}, {{title}}",
     "activity": "Atividade",
@@ -888,7 +887,7 @@
     "trainingRecords": "Registros de treinamento",
     "importTrainingFile": "Importar arquivo de treinamento",
     "noTrainingFileImportedYet": "Nenhum arquivo de treinamento importado ainda.",
-    "setup": "Ainda não há conector direto para verificação de antecedentes pré-admissional. É preciso que um fornecedor confirme uma credencial somente leitura. Conecte uma ou mais fontes de RH para obter a lista de pessoas, envie um CSV estruturado de antecedentes ou campos do HRIS e envie um CSV de conclusões de treinamento ou conecte o KnowBe4."
+    "setup": "Conecte um sistema de RH para ler quem trabalha aqui. Importe os resultados de verificação de antecedentes como arquivo e importe os treinamentos concluídos ou leia-os do KnowBe4."
   },
   "imports": {
     "fileLimit": "{{value}} MiB",
@@ -999,7 +998,7 @@
     "pciSuggestion": "Você armazena, processa ou transmite dados de cartões de pagamento.",
     "hipaaSuggestion": "Você trata informações de saúde nos EUA.",
     "cyberEssentialsSuggestion": "Os compradores do setor público do Reino Unido pedem Cyber Essentials.",
-    "nis2Suggestion": "A NIS2 se aplica às empresas com mais de 50 pessoas nos setores abrangidos na UE.",
+    "nis2Suggestion": "A NIS2 se aplica às empresas com 50 pessoas ou mais nos setores abrangidos na UE.",
     "upTo10": "1–10",
     "upTo50": "11–50",
     "upTo200": "51–200",
@@ -1121,13 +1120,15 @@
       "on_time": "Removido no prazo",
       "late": "Removido com atraso",
       "open": "Em aberto",
-      "overdue": "Em atraso"
+      "overdue": "Em atraso",
+      "nothing_to_check": "Nada para verificar"
     },
     "offboarding_checklist": {
       "on_time": "No prazo",
       "late": "Em atraso",
       "open": "Em aberto",
-      "overdue": "Em atraso"
+      "overdue": "Em atraso",
+      "nothing_to_check": "Nada para verificar"
     },
     "new_hire": {
       "in_progress": "Em andamento",
@@ -1225,6 +1226,7 @@
     "clearSearch": "Limpar busca",
     "noMatch": "Nenhuma conta corresponde à busca.",
     "whereFrom": "De onde vêm as pessoas",
+    "chooseAnother": "Escolha outra origem para alterá-la.",
     "useThis": "Usar esta origem",
     "noHrSystem": "Nenhum sistema de RH está conectado",
     "permission": "Usa a permissão de leitura {{permission}}, que a conexão já tem.",
@@ -1244,6 +1246,7 @@
     "worksHereHint": "Por exemplo, alguém de licença. Perguntamos de novo se a conta mudar.",
     "notAPerson": "Não é uma pessoa desta empresa",
     "notAPersonHint": "Uma caixa compartilhada, uma conta de serviço ou um convidado. Fica fora da lista.",
+    "chooseAnswer": "Escolha uma resposta.",
     "lastDay": "Último dia",
     "lastDayEach": "O último dia de cada pessoa é o já registrado, ou o dia em que a conta foi suspensa ou excluída.",
     "reviewAccounts": "Revisar contas",
@@ -1286,7 +1289,7 @@
     "question": "Desfazer a saída de {{name}}?",
     "consequence": "Use se a saída de {{name}} foi registrada por engano. A pessoa volta a constar como ativa e as políticas que a aguardavam são reabertas.",
     "consequenceWithMembership": "Use se a saída de {{name}} foi registrada por engano. A pessoa volta a constar como ativa e as políticas que a aguardavam são reabertas. O acesso ao aplicativo é reaberto com esta função: {{role}}, e a pessoa volta a ser responsável pelos mesmos riscos e tarefas de correção, exceto os que outra pessoa assumiu. Tokens de API e conexões de assistentes que não expiraram voltam a funcionar. Lugares em auditorias, revisões atribuídas e preferências de notificação não voltam. Envie um novo link de login em Membros para que ela possa entrar.",
-    "consequenceMembershipStays": "Use se a saída de {{name}} foi registrada por engano. A pessoa volta a constar como ativa e as políticas que a aguardavam são reabertas. O acesso ao aplicativo foi encerrado separadamente desde então e continua encerrado. Adicione a pessoa em Membros se ela precisar.",
+    "consequenceMembershipStays": "Use se a saída de {{name}} foi registrada por engano. A pessoa volta a constar como ativa e as políticas que a aguardavam são reabertas. O acesso ao aplicativo continua encerrado. Adicione a pessoa em Membros se ela precisar.",
     "emailTaken": "Outra pessoa usa este e-mail agora em Pessoas. Corrija um dos dois primeiro.",
     "memberExists": "Outro membro usa este e-mail agora. Altere-o primeiro em Membros.",
     "administratorOnly": "O acesso ao aplicativo foi encerrado com esta saída. Um administrador pode desfazê-la.",
@@ -1295,7 +1298,7 @@
     "failed": "Não foi possível desfazer a saída. Tente novamente.",
     "done": "{{name}} volta a constar como pessoa ativa.",
     "membershipOpened": "{{name}} volta a constar como pessoa ativa. Envie um novo link de login em Membros para que possa entrar.",
-    "membershipLost": "{{name}} volta a constar como pessoa ativa. Não foi possível reabrir o acesso ao aplicativo: adicione a pessoa em Membros.",
+    "membershipLost": "{{name}} volta a constar como pessoa ativa. O acesso ao aplicativo continua encerrado. Adicione a pessoa em Membros se ela precisar.",
     "appMembership": "Acesso ao aplicativo",
     "closed": "Encerrado com a saída",
     "closedSince": "Encerrado",

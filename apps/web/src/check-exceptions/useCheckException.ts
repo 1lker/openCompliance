@@ -171,7 +171,7 @@ export function useCheckException(
     : scope.access.memberId === proposal.ownerMemberId ? "owner"
     : refusedApprover?.exceptionId === proposal.id ? refusedApprover.reason : undefined;
   const canLinkRetest = status === "ready" && !!proposal && proposal.state !== "withdrawn"
-    && !proposal.verifiedRetest && scope.followsUp === true && !conflict;
+    && !proposal.verifiedRetest && data?.retestAvailable === true && scope.followsUp === true && !conflict;
 
   async function save(input: ExceptionDraft) {
     if (!formOpen) return;

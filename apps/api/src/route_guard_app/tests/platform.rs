@@ -12,6 +12,7 @@ impl open_compliance_core::outbound_mail::OutboundMail for Mailbox {
     fn send<'a>(
         &'a self,
         to: &'a str,
+        _language: &'a str,
         subject: String,
         body: String,
         _logo: Option<open_compliance_core::workspace_logo::PrintLogo>,
@@ -441,6 +442,29 @@ pub(super) async fn exercise(pool: &PgPool) {
         INSERT INTO soc2_document_signed_copies(workspace_id,document_id,revision,evidence_document_id,
             evidence_document_version,added_by_member_id) SELECT $1,d.id,1,e.id,1,'member' FROM d,e")
         .bind(&id).execute(pool).await.unwrap();
+    // Nor a signed-off access review, or the role a manager lost while one was open.
+    let mut review = pool.begin().await.unwrap();
+    for statement in [
+        "INSERT INTO access_reviews(workspace_id,request_id,system_name,source,due_on,reviewer_member_id,
+             started_by_member_id) VALUES($1,'open','Members','workspace_members',current_date,'member','member')",
+        "INSERT INTO access_review_former_roles(workspace_id,review_id,member_id,role,presets)
+             SELECT workspace_id,id,'member','operator','{compliance_manager}' FROM access_reviews WHERE workspace_id=$1",
+        "INSERT INTO access_reviews(workspace_id,request_id,system_name,source,due_on,reviewer_member_id,
+             started_by_member_id,signed_off_by_member_id,signed_off_at)
+             VALUES($1,'signed','Members','workspace_members',current_date,'member','member','signer',now())",
+    ] {
+        sqlx::query(statement).bind(&id).execute(&mut *review).await.unwrap();
+    }
+    review.commit().await.unwrap();
+    assert!(
+        sqlx::query(
+            "DELETE FROM access_reviews WHERE workspace_id=$1 AND signed_off_at IS NOT NULL"
+        )
+        .bind(&id)
+        .execute(pool)
+        .await
+        .is_err()
+    );
     assert!(
         sqlx::query("DELETE FROM soc2_document_revisions WHERE workspace_id=$1")
             .bind(&id)
@@ -459,6 +483,8 @@ pub(super) async fn exercise(pool: &PgPool) {
         AND NOT EXISTS(SELECT 1 FROM signing_outcomes WHERE workspace_id=$1)
         AND NOT EXISTS(SELECT 1 FROM document_seal_keys WHERE workspace_id=$1)
         AND NOT EXISTS(SELECT 1 FROM soc2_documents WHERE workspace_id=$1)
+        AND NOT EXISTS(SELECT 1 FROM access_reviews WHERE workspace_id=$1)
+        AND NOT EXISTS(SELECT 1 FROM access_review_former_roles WHERE workspace_id=$1)
         AND EXISTS(SELECT 1 FROM signing_requests WHERE workspace_id=$2)
         AND EXISTS(SELECT 1 FROM document_signatures WHERE workspace_id=$2)
         AND EXISTS(SELECT 1 FROM platform_calls WHERE target=$1 AND operation='delete' AND status=204)")

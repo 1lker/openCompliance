@@ -22,7 +22,7 @@ function failureMessage(action: AccessRequestAction, error: unknown): AccessDeci
     if (error.code === "trust_center_access_expired") {
       return { message: translate("failure.ended"), changed: true };
     }
-    if (error.code === "invalid_state_transition") {
+    if (error.code === "invalid_state_transition" || error.code === "revision_changed") {
       return { message: translate("failure.changed"), changed: true };
     }
     if (error.code === "conflict" && action === "approve") {
@@ -48,8 +48,10 @@ export function useAccessRequests(access: WorkspaceAccess, enabled: boolean) {
   });
 
   const mutation = useMutation({
-    mutationFn: (input: { id: string; action: AccessRequestAction; days?: number; reason?: string }) =>
-      decideAccessRequest(access, input.id, input.action, { days: input.days, reason: input.reason }, new AbortController().signal),
+    mutationFn: (input: { id: string; action: AccessRequestAction; days?: number; reason?: string; expectedRequestedAt?: string }) =>
+      decideAccessRequest(access, input.id, input.action, {
+        days: input.days, reason: input.reason, expectedRequestedAt: input.expectedRequestedAt,
+      }, new AbortController().signal),
     onSuccess: ({ request }) => {
       queryClient.setQueryData<TrustCenterAccessRequest[]>(listKey, (current) =>
         current?.map((item) => (item.id === request.id ? request : item)),
@@ -64,6 +66,8 @@ export function useAccessRequests(access: WorkspaceAccess, enabled: boolean) {
     action: AccessRequestAction;
     days?: number;
     reason?: string;
+    /** The request as the member saw it; an approval of one that changed since is refused. */
+    expectedRequestedAt?: string;
   }): Promise<AccessRequestDecisionResult | AccessDecisionFailure> => {
     try {
       return await mutation.mutateAsync(input);

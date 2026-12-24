@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
+pub(crate) use open_compliance_connectors::connector_contract::latest_by_id;
 use open_compliance_connectors::device_roster;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -518,16 +519,6 @@ fn known_sync(device: &Device, observed_at: DateTime<Utc>) -> Option<DateTime<Ut
     device
         .last_mdm_sync_at
         .filter(|synced| !device_roster::is_future_contact(*synced, observed_at))
-}
-
-/// One record per ID, the one read last winning: a record a cursor listing served twice, once
-/// before and once after it changed, counts once. Ordered by ID.
-pub(crate) fn latest_by_id<T>(items: &[T], id: impl Fn(&T) -> &str) -> Vec<&T> {
-    let mut latest = BTreeMap::new();
-    for item in items {
-        latest.insert(id(item), item);
-    }
-    latest.into_values().collect()
 }
 
 /// The coverage of the check: the device and worker listings it reads.
@@ -1060,11 +1051,11 @@ pub fn result(
         if assessment.coverage != CoverageState::Complete || assessment.undecided != 0 {
             return result;
         }
-        let ids = listed
+        let failures = listed
             .iter()
             .filter(|device| device.standing == Standing::NotEncrypted)
-            .map(|device| device.device_id.as_str());
-        crate::with_failures(workspace, result, "device", ids)
+            .map(|device| (device.device_id.as_str(), device.serial_number.as_deref()));
+        crate::with_failures(workspace, result, "device", failures)
     };
     let whole = keeping(listed.len());
     if listed.is_empty() || portable::fits(workspace, &whole) {

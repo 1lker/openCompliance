@@ -712,9 +712,10 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     // Their name was corrected in People before they became a member.
     sqlx::query(
         "WITH person AS (
-             INSERT INTO policy_directory_people (workspace_id, member_id, display_name, email, active, left_on, left_at)
-             VALUES ($1, 'erased-person', 'Secret Person Name', 'secret.person@example.test', false, now(), now())
-             ON CONFLICT (workspace_id, member_id) WHERE member_id IS NOT NULL DO UPDATE SET email = EXCLUDED.email
+             INSERT INTO policy_directory_people (workspace_id, member_id, display_name, email, department, external_ref, active, left_on, left_at)
+             VALUES ($1, 'erased-person', 'Secret Person Name', 'secret.person@example.test', 'Secret Team', 'bamboohr:erased-1', false, now(), now())
+             ON CONFLICT (workspace_id, member_id) WHERE member_id IS NOT NULL DO UPDATE
+                 SET email = EXCLUDED.email, department = EXCLUDED.department, external_ref = EXCLUDED.external_ref
              RETURNING id)
          INSERT INTO access_events (workspace_id, member_id, kind, person_change)
          SELECT $1, 'operator', 'people_person_corrected', jsonb_build_object(
@@ -804,6 +805,47 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     let change = &activity["events"][0]["personChange"];
     assert_eq!(change["changedFields"], json!(["displayName"]));
     assert!(!change.to_string().contains("ecret"), "{change}");
+
+    // Their entry in People stays for the records that point at it, without their details, and an HR
+    // system that still lists them does not fill it again.
+    sqlx::query(
+        "INSERT INTO hr_rosters (workspace_id, provider, as_of, complete, roster)
+         VALUES ($1, 'bamboohr', statement_timestamp(), true, $2)",
+    )
+    .bind(&workspace)
+    .bind(json!({
+        "asOf": Utc::now().to_rfc3339(),
+        "complete": true,
+        "people": [{
+            "id": "erased-1", "status": "active", "sourceStatus": "Active",
+            "startDate": null, "endDate": null, "managerId": null, "title": null,
+            "workEmail": "secret.person@example.test", "department": "Secret Team",
+        }],
+    }))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, synced) = send_json(
+        &app,
+        Method::POST,
+        "/api/program/policy-audience/people/sync",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "sync-after-erasure",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{synced}");
+    assert_eq!(synced["hrProvider"], "bamboohr", "{synced}");
+    let entries: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT display_name, email, department FROM policy_directory_people
+         WHERE workspace_id = $1 AND member_id IS DISTINCT FROM 'operator'",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(entries, [("erased-person".to_owned(), None, None)]);
 
     // Exact replay succeeds; modified replay with same requestId returns 409 request_id_reused.
     let (status, replay_ok) = send_json(
