@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "version": 1,
-  "note": "Each shipped test supports only the framework requirements listed for it here. Every list was reviewed from the requirements its connector research names (the research file and test are given): a requirement is kept only where a pass or fail of the test is itself evidence of what the requirement asks, and the review note says what the check evidences. A test never supports a requirement through a control that maps to it. Because connector research inherited GDPR ART-32 unevenly from starter controls, ART-32 is assigned directly by one rule across all checks of the same kind: a test carries ART-32 when its check directly evidences encryption of data at rest or in transit (including protection, backups, or deletion recovery of data or encryption keys), multi-factor authentication on accounts accessing systems or workspaces, blocking public, anonymous, or unauthenticated access to data stores, data copies, images, keys, message channels, private documents, private repositories, or service endpoints, blocking or remediating credential leakage in repositories, security audit logging of account or management activity, active threat or unintended external-access detection, or continuous evaluation of deployed security measures against a standard. Tests of generic network-perimeter firewall rules or default VPCs, IAM role hygiene, admin counts, password or key-rotation rules, configuration-state inventories, software change management, development-time code or dependency scanning and alert SLAs, email sender-authentication DNS records without transport encryption, or alert-contact metadata alone do not carry ART-32. The research names no requirement of KVKK, the Bilgi ve İletişim Güvenliği Rehberi or the Essential Eight: the guide and Essential Eight codes were read from each requirement's own text by the same direct-evidence rule, and KVKK MADDE-12-1 follows ART-32 except where a test evidences only regular evaluation of security measures against a standard under GDPR Article 32(1)(d) (aws-securityhub-enabled, microsoft-entra-id-m365-secure-score-controls and supabase-security-advisor-no-critical-findings), which KVKK Article 12(1) does not include (KVKK places internal compliance audits in Article 12(3), MADDE-12-3). The six EU and UK packs (NIS2, DORA, EU AI Act, Cyber Resilience Act, UK GDPR and UK Cyber Essentials) follow one explicit direct-evidence rule each, read from each requirement's official text: (1) UK GDPR ART-32 mirrors EU GDPR ART-32 across every shipped test (including aws-securityhub-enabled, microsoft-entra-id-m365-secure-score-controls and supabase-security-advisor-no-critical-findings under UK GDPR Article 32(1)(d)); no other UK GDPR article is mapped. (2) NIS2 (Directive (EU) 2022/2555 and Implementing Regulation (EU) 2024/2690) maps only where a check directly evidences an operational clause: workforce security awareness training completion carries ART-21(2)(g); multi-factor authentication checks carry ART-21(2)(j) and CIR-11.7.1; independent production-change approval checks carry CIR-1.2.5; cloud audit logging, application-control event logging and continuous threat monitoring carry CIR-3.2.1 (and automated threat monitoring carries CIR-3.2.2); backup plans, vault access controls, immutability locks and separated or resilient backup storage carry CIR-4.2.2, and periodic restore testing carries CIR-4.2.6; development-time code scanning carries CIR-6.2.2; configuration monitoring/evaluation and legacy-component and browser hardening carry CIR-6.3.1; production-branch change controls carry CIR-6.4.1; network-boundary/database exposure restrictions and SPF/DKIM/DMARC email-authentication standards carry CIR-6.7.2; application allow-listing policies carry CIR-6.9.2; vulnerability scanning and SLA remediation carry CIR-6.10.1; data-at-rest/in-transit encryption and key protection/recovery carry CIR-9.2; access-rights restriction, least-privilege, backup vault and backup-role access controls, external-access review and leaver revocation carry CIR-11.2.2; privileged and admin account controls carry CIR-11.3.2; leaver account deactivation carries CIR-11.5.4 (not CIR-12.5 custodial asset return); credential strength, key rotation and secret-leakage controls carry CIR-11.6.2; and resource inventory with change recording carries CIR-12.4.1. (3) DORA (Regulation (EU) 2022/2554 and Delegated Regulation (EU) 2024/1774) maps directly to Level 1 ICT asset/configuration inventories (DORA-ART-8(4)-(6)), anomalous-activity detection (DORA-ART-10), and backup plans, access/immutability/resilience protection and restore testing (DORA-ART-12(1)-(3), excluding encryption-only recovery-point checks); Title II standard technical articles (RTS-1774-ART-6 data encryption at rest/in transit; ART-7 cryptographic key protection/recovery; ART-10 automated vulnerability scanning and remediation SLA monitoring; ART-11 configuration-baseline verification, Windows legacy-component and managed browser hardening, authorised-software allow-listing, endpoint encryption and system/repository data-leakage prevention; ART-12 cloud, Windows security and application-control event logging; ART-13 network-boundary and database-endpoint security; ART-14 TLS and email transmission authenticity; ART-16 source-code static testing only, not repository read visibility; ART-17 production-branch change management; ART-20 leaver identity lifecycle deactivation; ART-21 access control, least privilege, backup vault IAM, password policy, leaver revocation and strong/MFA authentication, excluding periodic key rotation; ART-23 anomalous-activity detection); and their Title III simplified counterparts (RTS-1774-ART-33 mirroring ART-21; ART-34 mirroring ART-10, ART-12 and ART-23 plus supported vendor OS, browser/extension and cloud-runtime lifecycle checks under Article 34(e); ART-35 mirroring Title II's data, system, key and network articles ART-6, ART-7, ART-11, ART-13 and ART-14; ART-38 mirroring ART-17), excluding umbrella DORA-ART-9, resilience-testing programmes (DORA-ART-24, ART-25) and HR policy (RTS-1774-ART-19). (4) UK Cyber Essentials v3.3 maps strictly to its six directly tested technical requirements: removing unnecessary legacy Windows components carries CE-2.3; blocking anonymous or unauthenticated public access to cloud stores, message channels, repositories and service endpoints carries CE-2.5 (excluding cross-account AWS sharing on snapshots, AMIs and SSM documents); verifying supported vendor OS, browser, extension and cloud runtime versions carries CE-3.2 (not CE-3.1 licensing, and not CE-3.4 14-day patching because internal-server vulnerability checks allow 30 days for non-critical high-severity flaws); disabling leavers' user accounts carries CE-4.3; cloud/SaaS/IdP MFA checks carry CE-4.4; and server application allow-listing carries CE-5.3; boundary-firewall default-deny/device rules (CE-1), password quality (CE-4.8, because aws-iam-password-policy passes at length 8 without a common-password deny list), endpoint anti-malware (CE-5.1, CE-5.2) and Cyber Essentials Plus assessor verification procedures (CEP-PRE, CEP-TC1 to CEP-TC5) carry no shipped test. (5) EU AI Act (Regulation (EU) 2024/1689) carries zero shipped tests: every obligation governs an AI system, a general-purpose AI model, its datasets, an AI quality management system or an AI regulatory sandbox, none of which the shipped operational cloud, identity, collaboration, endpoint, DNS or repository checks identify or verify. (6) Cyber Resilience Act (Regulation (EU) 2024/2847) carries zero shipped tests: every obligation governs manufactured products with digital elements placed on the Union market, their built-in Annex I Part I properties, SBOMs and post-market security updates, which general operational IT/cloud and repository checks do not verify. (7) The HIPAA Security Rule (45 CFR Part 164, Subpart C) was reviewed test by test against the regulation's own text: leaver removal carries 164.308(a)(3)(ii)(C); background checks before the start date carry (a)(3)(ii)(B); approved access requests carry (a)(4)(ii)(B); completed awareness training carries (a)(5)(i); endpoint anti-malware carries (a)(5)(ii)(B); password policies of workforce directories and cloud accounts carry (a)(5)(ii)(D); handling of security incidents carries (a)(6)(ii); backup coverage, retention locks and resilience carry (a)(7)(ii)(A); restore testing carries (a)(7)(ii)(B) and (D); blocking public access to data, data copies, databases and service endpoints, and restricting unrestricted or administrator rights, carry 164.312(a)(1); idle session limits carry (a)(2)(iii); encryption at rest carries (a)(2)(iv); activity logging and threat detection carry (b); protection of stored data or backups against change and deletion carries (c)(1); multi-factor authentication, enforced single sign-on and authenticated service endpoints carry (d); and enforced TLS carries (e)(1), (e)(2)(i) and (e)(2)(ii). A test cannot tell which systems hold electronic protected health information, so a mapping supports the requirement only for the systems the operator connected. Tests of source-code hosts and of stores of credentials carry none, because they read code and secrets rather than health information; neither do generic firewall rules, administrator counts, key rotation, email sender authentication, vulnerability scanning and remediation (the rule names no such measure; 164.308(a)(1)(ii)(A) and (B) ask for an organisation-wide risk analysis and risk management), alert triage (the Entra ID risk detection test also passes on a tenant without the licence that detects risky sign-ins, so it does not show log-in monitoring under (a)(5)(ii)(C)), configuration baselines (164.308(a)(8) evaluates against this rule itself), high availability, PagerDuty incidents (which are not limited to security incidents) and the Kubernetes Secrets test (which cannot pass). For the other nine US packs, direct mappings are added only after test-by-test review against each requirement's text (currently knowbe4-training-completion across NIST CSF PR.AT-01, NIST SP 800-53 AT-2, NIST SP 800-171 03.02.01 and CMMC AT.L2-3.2.1). For SOC 2 CC7.3 (evaluating security events to determine whether they are security incidents and taking action to prevent or address failures), alert-triage timeliness, open-alert age, and acknowledgement-SLA checks do not map CC7.3 directly because moving, closing, or acknowledging an alert within SLA does not verify evaluation depth, incident determination, or corrective remediation action.",
+  "note": "Each shipped test supports only the framework requirements listed for it here. Every list was reviewed from the requirements its connector research names (the research file and test are given): a requirement is kept only where a pass or fail of the test is itself evidence of what the requirement asks, and the review note says what the check evidences. A test never supports a requirement through a control that maps to it. Because connector research inherited GDPR ART-32 unevenly from starter controls, ART-32 is assigned directly by one rule across all checks of the same kind: a test carries ART-32 when its check directly evidences encryption of data at rest or in transit (including protection, backups, or deletion recovery of data or encryption keys), multi-factor authentication on accounts accessing systems or workspaces, blocking public, anonymous, or unauthenticated access to data stores, data copies, images, keys, message channels, private documents, private repositories, or service endpoints, blocking or remediating credential leakage in repositories, security audit logging of account or management activity, active threat or unintended external-access detection, or continuous evaluation of deployed security measures against a standard. Tests of generic network-perimeter firewall rules or default VPCs, IAM role hygiene, admin counts, password or key-rotation rules, configuration-state inventories, software change management, development-time code or dependency scanning and alert SLAs, email sender-authentication DNS records without transport encryption, or alert-contact metadata alone do not carry ART-32. The research names no requirement of KVKK, the Bilgi ve İletişim Güvenliği Rehberi or the Essential Eight: the guide and Essential Eight codes were read from each requirement's own text by the same direct-evidence rule, and KVKK MADDE-12-1 follows ART-32 except where a test evidences only regular evaluation of security measures against a standard under GDPR Article 32(1)(d) (aws-securityhub-enabled, microsoft-entra-id-m365-secure-score-controls and supabase-security-advisor-no-critical-findings), which KVKK Article 12(1) does not include (KVKK places internal compliance audits in Article 12(3), MADDE-12-3). The six EU and UK packs (NIS2, DORA, EU AI Act, Cyber Resilience Act, UK GDPR and UK Cyber Essentials) follow one explicit direct-evidence rule each, read from each requirement's official text: (1) UK GDPR ART-32 mirrors EU GDPR ART-32 across every shipped test (including aws-securityhub-enabled, microsoft-entra-id-m365-secure-score-controls and supabase-security-advisor-no-critical-findings under UK GDPR Article 32(1)(d)); no other UK GDPR article is mapped. (2) NIS2 (Directive (EU) 2022/2555 and Implementing Regulation (EU) 2024/2690) maps only where a check directly evidences an operational clause: workforce security awareness training completion carries ART-21(2)(g); multi-factor authentication checks carry ART-21(2)(j) and CIR-11.7.1; independent production-change approval checks carry CIR-1.2.5; cloud audit logging, application-control event logging and continuous threat monitoring carry CIR-3.2.1 (and automated threat monitoring carries CIR-3.2.2); backup plans, vault access controls, immutability locks and separated or resilient backup storage carry CIR-4.2.2, and periodic restore testing carries CIR-4.2.6; development-time code scanning carries CIR-6.2.2; configuration monitoring/evaluation and legacy-component and browser hardening carry CIR-6.3.1; production-branch change controls carry CIR-6.4.1; network-boundary/database exposure restrictions and SPF/DKIM/DMARC email-authentication standards carry CIR-6.7.2; application allow-listing policies carry CIR-6.9.2; vulnerability scanning and SLA remediation carry CIR-6.10.1; data-at-rest/in-transit encryption and key protection/recovery carry CIR-9.2; access-rights restriction, least-privilege, backup vault and backup-role access controls, external-access review and leaver revocation carry CIR-11.2.2; privileged and admin account controls carry CIR-11.3.2; leaver account deactivation carries CIR-11.5.4 (not CIR-12.5 custodial asset return); credential strength, key rotation and secret-leakage controls carry CIR-11.6.2; and resource inventory with change recording carries CIR-12.4.1. (3) DORA (Regulation (EU) 2022/2554 and Delegated Regulation (EU) 2024/1774) maps directly to Level 1 ICT asset/configuration inventories (DORA-ART-8(4)-(6)), anomalous-activity detection (DORA-ART-10), and backup plans, access/immutability/resilience protection and restore testing (DORA-ART-12(1)-(3), excluding encryption-only recovery-point checks); Title II standard technical articles (RTS-1774-ART-6 data encryption at rest/in transit; ART-7 cryptographic key protection/recovery; ART-10 automated vulnerability scanning and remediation SLA monitoring; ART-11 configuration-baseline verification, Windows legacy-component and managed browser hardening, authorised-software allow-listing, endpoint encryption and system/repository data-leakage prevention; ART-12 cloud, Windows security and application-control event logging; ART-13 network-boundary and database-endpoint security; ART-14 TLS and email transmission authenticity; ART-16 source-code static testing only, not repository read visibility; ART-17 production-branch change management; ART-20 leaver identity lifecycle deactivation; ART-21 access control, least privilege, backup vault IAM, password policy, leaver revocation and strong/MFA authentication, excluding periodic key rotation; ART-23 anomalous-activity detection); and their Title III simplified counterparts (RTS-1774-ART-33 mirroring ART-21; ART-34 mirroring ART-10, ART-12 and ART-23 plus supported vendor OS, browser/extension and cloud-runtime lifecycle checks under Article 34(e); ART-35 mirroring Title II's data, system, key and network articles ART-6, ART-7, ART-11, ART-13 and ART-14; ART-38 mirroring ART-17), excluding umbrella DORA-ART-9, resilience-testing programmes (DORA-ART-24, ART-25) and HR policy (RTS-1774-ART-19). (4) UK Cyber Essentials v3.3 maps strictly to its six directly tested technical requirements: removing unnecessary legacy Windows components carries CE-2.3; blocking anonymous or unauthenticated public access to cloud stores, message channels, repositories and service endpoints carries CE-2.5 (excluding cross-account AWS sharing on snapshots, AMIs and SSM documents); verifying supported vendor OS, browser, extension and cloud runtime versions carries CE-3.2 (not CE-3.1 licensing, and not CE-3.4 14-day patching because internal-server vulnerability checks allow 30 days for non-critical high-severity flaws); disabling leavers' user accounts carries CE-4.3; cloud/SaaS/IdP MFA checks carry CE-4.4; and server application allow-listing carries CE-5.3; boundary-firewall default-deny/device rules (CE-1), password quality (CE-4.8, because aws-iam-password-policy passes at length 8 without a common-password deny list), endpoint anti-malware (CE-5.1, CE-5.2) and Cyber Essentials Plus assessor verification procedures (CEP-PRE, CEP-TC1 to CEP-TC5) carry no shipped test. (5) EU AI Act (Regulation (EU) 2024/1689) carries zero shipped tests: every obligation governs an AI system, a general-purpose AI model, its datasets, an AI quality management system or an AI regulatory sandbox, none of which the shipped operational cloud, identity, collaboration, endpoint, DNS or repository checks identify or verify. (6) Cyber Resilience Act (Regulation (EU) 2024/2847) carries zero shipped tests: every obligation governs manufactured products with digital elements placed on the Union market, their built-in Annex I Part I properties, SBOMs and post-market security updates, which general operational IT/cloud and repository checks do not verify. (7) The HIPAA Security Rule (45 CFR Part 164, Subpart C) was reviewed test by test against the regulation's own text: leaver removal carries 164.308(a)(3)(ii)(C); background checks before the start date carry (a)(3)(ii)(B); approved access requests carry (a)(4)(ii)(B); completed awareness training carries (a)(5)(i); endpoint anti-malware carries (a)(5)(ii)(B); password policies of workforce directories and cloud accounts carry (a)(5)(ii)(D); handling of security incidents carries (a)(6)(ii); backups that ran or are switched on carry (a)(7)(ii)(A); restore testing carries (a)(7)(ii)(D) (a restore that ran does not show the disaster recovery plan of (B)); blocking public access to data, data copies, databases and service endpoints, and restricting unrestricted or administrator rights, carry 164.312(a)(1); idle session limits carry (a)(2)(iii); encryption at rest carries (a)(2)(iv); activity logging and threat detection that reads recorded activity carry (b); protection of stored data or backups against change and deletion, retention locks included, carries (c)(1); multi-factor authentication, enforced single sign-on and service endpoints that check the caller's identity carry (d); enforced TLS carries (e)(1), (e)(2)(i) and (e)(2)(ii); and valid certificates carry only (e)(2)(ii). A test cannot tell which systems hold electronic protected health information, so a mapping supports the requirement only for the systems the operator connected. Tests of source-code hosts and of stores of credentials carry none, because they read code and secrets rather than health information; neither do generic firewall rules, administrator counts, key rotation, email sender authentication, vulnerability scanning and remediation (the rule names no such measure; 164.308(a)(1)(ii)(A) and (B) ask for an organisation-wide risk analysis and risk management), alert triage (the Entra ID risk detection test also passes on a tenant without the licence that detects risky sign-ins, so it does not show log-in monitoring under (a)(5)(ii)(C)), configuration baselines (164.308(a)(8) evaluates against this rule itself), high availability, PagerDuty incidents (which are not limited to security incidents) and the Kubernetes Secrets test (which cannot pass). For the other nine US packs, direct mappings are added only after test-by-test review against each requirement's text (currently knowbe4-training-completion across NIST CSF PR.AT-01, NIST SP 800-53 AT-2, NIST SP 800-171 03.02.01 and CMMC AT.L2-3.2.1). For SOC 2 CC7.3 (evaluating security events to determine whether they are security incidents and taking action to prevent or address failures), alert-triage timeliness, open-alert age, and acknowledgement-SLA checks do not map CC7.3 directly because moving, closing, or acknowledging an alert within SLA does not verify evaluation depth, incident determination, or corrective remediation action.",
   "rules": [
     {
       "rule": "ado-advsec-critical-high-within-sla",
@@ -911,7 +911,7 @@
         "file": "tests-aws.json",
         "test": "aws-backup-restore-testing"
       },
-      "review": "Evidences that AWS Backup completed and validated restore jobs for every protected resource type within the operator's disaster recovery restore-testing interval. Periodic validated restore testing directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.3, by the same rule as NIS2 CIR-4.2.6: restore testing directly evidences the recovery plan testing A1.3 asks for. It carries ISO/IEC 27001 A.8.13 and the Turkish guide’s restore testing measure 3.1.13.4, as the MongoDB Atlas restore test does. For the HIPAA Security Rule, a completed restore evidences that lost data can be restored (164.308(a)(7)(ii)(B)); a restore within the set interval evidences testing the recovery part of the contingency plan periodically (164.308(a)(7)(ii)(D)).",
+      "review": "Evidences that AWS Backup completed and validated restore jobs for every protected resource type within the operator's disaster recovery restore-testing interval. Periodic validated restore testing directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.3, by the same rule as NIS2 CIR-4.2.6: restore testing directly evidences the recovery plan testing A1.3 asks for. It carries ISO/IEC 27001 A.8.13 and the Turkish guide’s restore testing measure 3.1.13.4, as the MongoDB Atlas restore test does. For the HIPAA Security Rule, a restore within the set interval evidences testing the recovery part of the contingency plan periodically (164.308(a)(7)(ii)(D)).",
       "mappings": [
         {
           "framework": "aicpa-soc2-availability",
@@ -980,7 +980,6 @@
           "framework": "hipaa-security-rule",
           "edition": "45cfr164c-2020",
           "requirements": [
-            "164.308(a)(7)(ii)(B)",
             "164.308(a)(7)(ii)(D)"
           ]
         }
@@ -1067,7 +1066,7 @@
         "file": "tests-aws.json",
         "test": "aws-backup-vault-lock-immutability"
       },
-      "review": "Evidences that every AWS Backup vault is either a logically air-gapped vault or locked in irreversible Compliance mode past its cooling-off grace period so backup administrators cannot modify or delete backups during retention. Irreversible retention locks preventing modification or deletion of backups directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup immutability and deletion protection), NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for. For the HIPAA Security Rule, the backups it reads evidence creating or keeping retrievable copies of data (164.308(a)(7)(ii)(A)); keeping stored data or its backups from being changed or deleted evidences protection against improper alteration or destruction (164.312(c)(1)).",
+      "review": "Evidences that every AWS Backup vault is either a logically air-gapped vault or locked in irreversible Compliance mode past its cooling-off grace period so backup administrators cannot modify or delete backups during retention. Irreversible retention locks preventing modification or deletion of backups directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup immutability and deletion protection), NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for. For the HIPAA Security Rule, keeping stored data or its backups from being changed or deleted evidences protection against improper alteration or destruction (164.312(c)(1)).",
       "mappings": [
         {
           "framework": "aicpa-soc2-availability",
@@ -1122,7 +1121,6 @@
           "framework": "hipaa-security-rule",
           "edition": "45cfr164c-2020",
           "requirements": [
-            "164.308(a)(7)(ii)(A)",
             "164.312(c)(1)"
           ]
         }
@@ -4828,7 +4826,7 @@
         "file": "tests-aws.json",
         "test": "aws-s3-object-lock-compliance"
       },
-      "review": "Evidences that operator-designated backup S3 buckets enforce S3 Object Lock with default retention in COMPLIANCE mode so backup administrators cannot modify or delete backups during retention. Irreversible retention locks preventing modification or deletion of backups directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup immutability and deletion protection), NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for. For the HIPAA Security Rule, the backups it reads evidence creating or keeping retrievable copies of data (164.308(a)(7)(ii)(A)); keeping stored data or its backups from being changed or deleted evidences protection against improper alteration or destruction (164.312(c)(1)).",
+      "review": "Evidences that operator-designated backup S3 buckets enforce S3 Object Lock with default retention in COMPLIANCE mode so backup administrators cannot modify or delete backups during retention. Irreversible retention locks preventing modification or deletion of backups directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup immutability and deletion protection), NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for. For the HIPAA Security Rule, keeping stored data or its backups from being changed or deleted evidences protection against improper alteration or destruction (164.312(c)(1)).",
       "mappings": [
         {
           "framework": "aicpa-soc2-availability",
@@ -4883,7 +4881,6 @@
           "framework": "hipaa-security-rule",
           "edition": "45cfr164c-2020",
           "requirements": [
-            "164.308(a)(7)(ii)(A)",
             "164.312(c)(1)"
           ]
         }
@@ -5529,7 +5526,7 @@
         "file": "tests-essential-eight.json",
         "test": "azure_backup_restore_jobs"
       },
-      "review": "Evidences that every active Recovery Services and Data Protection backup vault has at least one completed Restore job within the operator's restore-testing interval. Periodic completed restore testing directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.3, by the same rule as NIS2 CIR-4.2.6: restore testing directly evidences the recovery plan testing A1.3 asks for. It carries ISO/IEC 27001 A.8.13 and the Turkish guide’s restore testing measure 3.1.13.4, as the MongoDB Atlas restore test does. For the HIPAA Security Rule, a completed restore evidences that lost data can be restored (164.308(a)(7)(ii)(B)); a restore within the set interval evidences testing the recovery part of the contingency plan periodically (164.308(a)(7)(ii)(D)).",
+      "review": "Evidences that every active Recovery Services and Data Protection backup vault has at least one completed Restore job within the operator's restore-testing interval. Periodic completed restore testing directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.3, by the same rule as NIS2 CIR-4.2.6: restore testing directly evidences the recovery plan testing A1.3 asks for. It carries ISO/IEC 27001 A.8.13 and the Turkish guide’s restore testing measure 3.1.13.4, as the MongoDB Atlas restore test does. For the HIPAA Security Rule, a restore within the set interval evidences testing the recovery part of the contingency plan periodically (164.308(a)(7)(ii)(D)).",
       "mappings": [
         {
           "framework": "aicpa-soc2-availability",
@@ -5598,7 +5595,6 @@
           "framework": "hipaa-security-rule",
           "edition": "45cfr164c-2020",
           "requirements": [
-            "164.308(a)(7)(ii)(B)",
             "164.308(a)(7)(ii)(D)"
           ]
         }
@@ -5610,7 +5606,7 @@
         "file": "tests-essential-eight.json",
         "test": "azure_backup_vault_immutability_lock"
       },
-      "review": "Evidences that every Recovery Services and Data Protection backup vault enforces irreversible Locked immutability and permanent Always-On soft delete so backup administrators cannot modify or delete backups during retention. Irreversible retention locks and permanent soft delete preventing modification or deletion of backups directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup immutability and deletion protection), NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for. For the HIPAA Security Rule, the backups it reads evidence creating or keeping retrievable copies of data (164.308(a)(7)(ii)(A)); keeping stored data or its backups from being changed or deleted evidences protection against improper alteration or destruction (164.312(c)(1)).",
+      "review": "Evidences that every Recovery Services and Data Protection backup vault enforces irreversible Locked immutability and permanent Always-On soft delete so backup administrators cannot modify or delete backups during retention. Irreversible retention locks and permanent soft delete preventing modification or deletion of backups directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup immutability and deletion protection), NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for. For the HIPAA Security Rule, keeping stored data or its backups from being changed or deleted evidences protection against improper alteration or destruction (164.312(c)(1)).",
       "mappings": [
         {
           "framework": "aicpa-soc2-availability",
@@ -5665,7 +5661,6 @@
           "framework": "hipaa-security-rule",
           "edition": "45cfr164c-2020",
           "requirements": [
-            "164.308(a)(7)(ii)(A)",
             "164.312(c)(1)"
           ]
         }
@@ -5752,7 +5747,7 @@
         "file": "tests-essential-eight.json",
         "test": "azure_backup_vault_security_and_resilience"
       },
-      "review": "Evidences that every Recovery Services and Data Protection backup vault retains backups with the required storage redundancy, Cross-Region Restore where geo-redundant, soft delete meeting the minimum retention days, and enabled immutability. Backup vault storage redundancy, Cross-Region Restore, soft delete retention and enabled immutability directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup resilience, protection and deletion recovery), NIS2 backup copy separation and resilience (CIR-4.2.2) and DORA segregated secure backups (DORA-ART-12(1)-(3)); unlike the AWS and Google Cloud siblings, this check does not inspect vault encryption, so it does not carry NIS2 CIR-9.2 or DORA RTS-1774-ART-6 or RTS-1774-ART-35. Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for. For the HIPAA Security Rule, the backups it reads evidence creating or keeping retrievable copies of data (164.308(a)(7)(ii)(A)).",
+      "review": "Evidences that every Recovery Services and Data Protection backup vault retains backups with the required storage redundancy, Cross-Region Restore where geo-redundant, soft delete meeting the minimum retention days, and enabled immutability. Backup vault storage redundancy, Cross-Region Restore, soft delete retention and enabled immutability directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup resilience, protection and deletion recovery), NIS2 backup copy separation and resilience (CIR-4.2.2) and DORA segregated secure backups (DORA-ART-12(1)-(3)); unlike the AWS and Google Cloud siblings, this check does not inspect vault encryption, so it does not carry NIS2 CIR-9.2 or DORA RTS-1774-ART-6 or RTS-1774-ART-35. Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for. For the HIPAA Security Rule, keeping stored data or its backups from being changed or deleted evidences protection against improper alteration or destruction (164.312(c)(1)).",
       "mappings": [
         {
           "framework": "aicpa-soc2-availability",
@@ -5807,7 +5802,7 @@
           "framework": "hipaa-security-rule",
           "edition": "45cfr164c-2020",
           "requirements": [
-            "164.308(a)(7)(ii)(A)"
+            "164.312(c)(1)"
           ]
         }
       ]
@@ -6745,7 +6740,7 @@
         "file": "tests-azure.json",
         "test": "azure-storage-min-tls"
       },
-      "review": "Evidences that storage accounts refuse connections below the minimum TLS version, which protects data in transit. For the EU and UK packs, enforcing encrypted TLS transport directly evidences NIS2 cryptography (CIR-9.2), DORA encryption and information-in-transit safeguards (RTS-1774-ART-6, RTS-1774-ART-14, RTS-1774-ART-35) and UK GDPR Article 32. For the HIPAA Security Rule, encrypted connections evidence transmission security, its integrity controls and its encryption (164.312(e)(1), (e)(2)(i) and (e)(2)(ii)).",
+      "review": "Evidences that storage accounts refuse connections below the minimum TLS version, which protects data in transit. For the EU and UK packs, enforcing encrypted TLS transport directly evidences NIS2 cryptography (CIR-9.2), DORA encryption and information-in-transit safeguards (RTS-1774-ART-6, RTS-1774-ART-14, RTS-1774-ART-35) and UK GDPR Article 32. For the HIPAA Security Rule, encrypted connections evidence transmission security, its integrity controls and its encryption (164.312(e)(1), (e)(2)(i) and (e)(2)(ii)). The minimum TLS version says nothing about plain HTTP connections.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -8179,7 +8174,7 @@
         "file": "tests-cloudflare.json",
         "test": "cloudflare-min-tls-version"
       },
-      "review": "Evidences that every active, unpaused non-exempt Cloudflare zone requires Minimum TLS Version 1.2 or 1.3 and rejects legacy TLS 1.0 and 1.1 connections. For the EU and UK packs, enforcing modern TLS transport cryptography directly evidences NIS2 cryptography (CIR-9.2), DORA encryption and transmission security (RTS-1774-ART-6, RTS-1774-ART-14, RTS-1774-ART-35) and EU/UK GDPR Article 32 and KVKK MADDE-12-1. For the HIPAA Security Rule, encrypted connections evidence transmission security, its integrity controls and its encryption (164.312(e)(1), (e)(2)(i) and (e)(2)(ii)).",
+      "review": "Evidences that every active, unpaused non-exempt Cloudflare zone requires Minimum TLS Version 1.2 or 1.3 and rejects legacy TLS 1.0 and 1.1 connections. For the EU and UK packs, enforcing modern TLS transport cryptography directly evidences NIS2 cryptography (CIR-9.2), DORA encryption and transmission security (RTS-1774-ART-6, RTS-1774-ART-14, RTS-1774-ART-35) and EU/UK GDPR Article 32 and KVKK MADDE-12-1. For the HIPAA Security Rule, encrypted connections evidence transmission security, its integrity controls and its encryption (164.312(e)(1), (e)(2)(i) and (e)(2)(ii)). The minimum TLS version says nothing about plain HTTP connections.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -12442,7 +12437,7 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-backupdr-restore-operations"
       },
-      "review": "Evidences that Backup and DR completed at least one successful restore operation without error within the operator's disaster recovery restore-testing interval. Periodic validated restore testing directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.3, by the same rule as NIS2 CIR-4.2.6: restore testing directly evidences the recovery plan testing A1.3 asks for. It carries ISO/IEC 27001 A.8.13 and the Turkish guide’s restore testing measure 3.1.13.4, as the MongoDB Atlas restore test does. For the HIPAA Security Rule, a completed restore evidences that lost data can be restored (164.308(a)(7)(ii)(B)); a restore within the set interval evidences testing the recovery part of the contingency plan periodically (164.308(a)(7)(ii)(D)).",
+      "review": "Evidences that Backup and DR completed at least one successful restore operation without error within the operator's disaster recovery restore-testing interval. Periodic validated restore testing directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.3, by the same rule as NIS2 CIR-4.2.6: restore testing directly evidences the recovery plan testing A1.3 asks for. It carries ISO/IEC 27001 A.8.13 and the Turkish guide’s restore testing measure 3.1.13.4, as the MongoDB Atlas restore test does. For the HIPAA Security Rule, a restore within the set interval evidences testing the recovery part of the contingency plan periodically (164.308(a)(7)(ii)(D)).",
       "mappings": [
         {
           "framework": "aicpa-soc2-availability",
@@ -12511,7 +12506,6 @@
           "framework": "hipaa-security-rule",
           "edition": "45cfr164c-2020",
           "requirements": [
-            "164.308(a)(7)(ii)(B)",
             "164.308(a)(7)(ii)(D)"
           ]
         }
@@ -12598,7 +12592,7 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-backupdr-vault-immutability-lock"
       },
-      "review": "Evidences that active Backup and DR vaults enforce an active irreversible effectiveTime lock with non-zero enforced retention so backup administrators cannot modify or delete backups during retention. Irreversible retention locks preventing modification or deletion of backups directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup immutability and deletion protection), NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for. For the HIPAA Security Rule, the backups it reads evidence creating or keeping retrievable copies of data (164.308(a)(7)(ii)(A)); keeping stored data or its backups from being changed or deleted evidences protection against improper alteration or destruction (164.312(c)(1)).",
+      "review": "Evidences that active Backup and DR vaults enforce an active irreversible effectiveTime lock with non-zero enforced retention so backup administrators cannot modify or delete backups during retention. Irreversible retention locks preventing modification or deletion of backups directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup immutability and deletion protection), NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for. For the HIPAA Security Rule, keeping stored data or its backups from being changed or deleted evidences protection against improper alteration or destruction (164.312(c)(1)).",
       "mappings": [
         {
           "framework": "aicpa-soc2-availability",
@@ -12653,7 +12647,6 @@
           "framework": "hipaa-security-rule",
           "edition": "45cfr164c-2020",
           "requirements": [
-            "164.308(a)(7)(ii)(A)",
             "164.312(c)(1)"
           ]
         }
@@ -12665,7 +12658,7 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-backupdr-vault-security-and-resilience"
       },
-      "review": "Evidences that active Backup and DR vaults restrict access, enforce non-zero retention, and satisfy operator encryption (CMEK) and approved location resilience requirements. Encrypted backup vaults with access restriction, retention and approved location resilience directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup data-at-rest encryption and access protection), NIS2 backup separation and encryption (CIR-4.2.2, CIR-9.2) and DORA segregated secure backups and data-at-rest encryption (DORA-ART-12(1)-(3), RTS-1774-ART-6, RTS-1774-ART-35). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for. For the HIPAA Security Rule, the backups it reads evidence creating or keeping retrievable copies of data (164.308(a)(7)(ii)(A)).",
+      "review": "Evidences that active Backup and DR vaults restrict access, enforce non-zero retention, and satisfy operator encryption (CMEK) and approved location resilience requirements. Encrypted backup vaults with access restriction, retention and approved location resilience directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup data-at-rest encryption and access protection), NIS2 backup separation and encryption (CIR-4.2.2, CIR-9.2) and DORA segregated secure backups and data-at-rest encryption (DORA-ART-12(1)-(3), RTS-1774-ART-6, RTS-1774-ART-35). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for. For the HIPAA Security Rule, keeping stored data or its backups from being changed or deleted evidences protection against improper alteration or destruction (164.312(c)(1)).",
       "mappings": [
         {
           "framework": "aicpa-soc2-availability",
@@ -12723,7 +12716,7 @@
           "framework": "hipaa-security-rule",
           "edition": "45cfr164c-2020",
           "requirements": [
-            "164.308(a)(7)(ii)(A)"
+            "164.312(c)(1)"
           ]
         }
       ]
@@ -12989,7 +12982,7 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-functions-no-public-invoker"
       },
-      "review": "Evidences that no HTTP Cloud Function (1st or 2nd gen) outside the intentionally public list is publicly invokable while exposed to the internet, blocking unauthenticated public access to processing endpoints. Directly evidences SOC 2 logical access and boundary protection (CC6.1, CC6.6 — matching aws-lambda-function-url-auth because both inspect internet-facing HTTP ingress boundaries, unlike resource-policy-only aws-lambda-not-public), ISO/IEC 27001 access restriction (A.8.3), EU and UK GDPR Article 32, KVKK MADDE-12-1, NIS2 access-rights restriction (CIR-11.2.2), DORA access control (RTS-1774-ART-21, RTS-1774-ART-33), and Cyber Essentials authenticated access (CE-2.5). For the HIPAA Security Rule, what it reads evidences that only those granted access reach the system or its data (164.312(a)(1)); the sign-in proof it reads evidences verifying who seeks access (164.312(d)).",
+      "review": "Evidences that no HTTP Cloud Function (1st or 2nd gen) outside the intentionally public list is publicly invokable while exposed to the internet, blocking unauthenticated public access to processing endpoints. Directly evidences SOC 2 logical access and boundary protection (CC6.1, CC6.6 — matching aws-lambda-function-url-auth because both inspect internet-facing HTTP ingress boundaries, unlike resource-policy-only aws-lambda-not-public), ISO/IEC 27001 access restriction (A.8.3), EU and UK GDPR Article 32, KVKK MADDE-12-1, NIS2 access-rights restriction (CIR-11.2.2), DORA access control (RTS-1774-ART-21, RTS-1774-ART-33), and Cyber Essentials authenticated access (CE-2.5). For the HIPAA Security Rule, what it reads evidences that only those granted access reach the system or its data (164.312(a)(1)).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -13053,8 +13046,7 @@
           "framework": "hipaa-security-rule",
           "edition": "45cfr164c-2020",
           "requirements": [
-            "164.312(a)(1)",
-            "164.312(d)"
+            "164.312(a)(1)"
           ]
         }
       ]
@@ -13581,7 +13573,7 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-run-no-public-invoker"
       },
-      "review": "Evidences that no Cloud Run service outside the intentionally public list is publicly invokable while exposed to the internet, blocking unauthenticated public access to processing endpoints. Directly evidences SOC 2 logical access and boundary protection (CC6.1, CC6.6 — matching aws-lambda-function-url-auth because both inspect internet-facing HTTP ingress boundaries, unlike resource-policy-only aws-lambda-not-public), ISO/IEC 27001 access restriction (A.8.3), EU and UK GDPR Article 32, KVKK MADDE-12-1, NIS2 access-rights restriction (CIR-11.2.2), DORA access control (RTS-1774-ART-21, RTS-1774-ART-33), and Cyber Essentials authenticated access (CE-2.5). For the HIPAA Security Rule, what it reads evidences that only those granted access reach the system or its data (164.312(a)(1)); the sign-in proof it reads evidences verifying who seeks access (164.312(d)).",
+      "review": "Evidences that no Cloud Run service outside the intentionally public list is publicly invokable while exposed to the internet, blocking unauthenticated public access to processing endpoints. Directly evidences SOC 2 logical access and boundary protection (CC6.1, CC6.6 — matching aws-lambda-function-url-auth because both inspect internet-facing HTTP ingress boundaries, unlike resource-policy-only aws-lambda-not-public), ISO/IEC 27001 access restriction (A.8.3), EU and UK GDPR Article 32, KVKK MADDE-12-1, NIS2 access-rights restriction (CIR-11.2.2), DORA access control (RTS-1774-ART-21, RTS-1774-ART-33), and Cyber Essentials authenticated access (CE-2.5). For the HIPAA Security Rule, what it reads evidences that only those granted access reach the system or its data (164.312(a)(1)).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -13645,8 +13637,7 @@
           "framework": "hipaa-security-rule",
           "edition": "45cfr164c-2020",
           "requirements": [
-            "164.312(a)(1)",
-            "164.312(d)"
+            "164.312(a)(1)"
           ]
         }
       ]
@@ -13997,7 +13988,7 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-storage-bucket-lock-immutability"
       },
-      "review": "Evidences that operator-designated backup Cloud Storage buckets enforce an irreversible locked retention policy so backup administrators cannot modify or delete backups during retention. Irreversible retention locks preventing modification or deletion of backups directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup immutability and deletion protection), NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for. For the HIPAA Security Rule, the backups it reads evidence creating or keeping retrievable copies of data (164.308(a)(7)(ii)(A)); keeping stored data or its backups from being changed or deleted evidences protection against improper alteration or destruction (164.312(c)(1)).",
+      "review": "Evidences that operator-designated backup Cloud Storage buckets enforce an irreversible locked retention policy so backup administrators cannot modify or delete backups during retention. Irreversible retention locks preventing modification or deletion of backups directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup immutability and deletion protection), NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for. For the HIPAA Security Rule, keeping stored data or its backups from being changed or deleted evidences protection against improper alteration or destruction (164.312(c)(1)).",
       "mappings": [
         {
           "framework": "aicpa-soc2-availability",
@@ -14052,7 +14043,6 @@
           "framework": "hipaa-security-rule",
           "edition": "45cfr164c-2020",
           "requirements": [
-            "164.308(a)(7)(ii)(A)",
             "164.312(c)(1)"
           ]
         }
@@ -16247,7 +16237,7 @@
         "file": "tests-essential-eight.json",
         "test": "entra_m365_backup_restore_sessions"
       },
-      "review": "Evidences that each required Microsoft 365 Backup workload has at least one completed restore session with zero failed artifacts within the operator's restore-testing interval. Periodic validated restore sessions across required Microsoft 365 workloads directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.3, by the same rule as NIS2 CIR-4.2.6: restore testing directly evidences the recovery plan testing A1.3 asks for. It carries ISO/IEC 27001 A.8.13 and the Turkish guide’s restore testing measure 3.1.13.4, as the MongoDB Atlas restore test does. For the HIPAA Security Rule, a completed restore evidences that lost data can be restored (164.308(a)(7)(ii)(B)); a restore within the set interval evidences testing the recovery part of the contingency plan periodically (164.308(a)(7)(ii)(D)).",
+      "review": "Evidences that each required Microsoft 365 Backup workload has at least one completed restore session with zero failed artifacts within the operator's restore-testing interval. Periodic validated restore sessions across required Microsoft 365 workloads directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.3, by the same rule as NIS2 CIR-4.2.6: restore testing directly evidences the recovery plan testing A1.3 asks for. It carries ISO/IEC 27001 A.8.13 and the Turkish guide’s restore testing measure 3.1.13.4, as the MongoDB Atlas restore test does. For the HIPAA Security Rule, a restore within the set interval evidences testing the recovery part of the contingency plan periodically (164.308(a)(7)(ii)(D)).",
       "mappings": [
         {
           "framework": "aicpa-soc2-availability",
@@ -16316,7 +16306,6 @@
           "framework": "hipaa-security-rule",
           "edition": "45cfr164c-2020",
           "requirements": [
-            "164.308(a)(7)(ii)(B)",
             "164.308(a)(7)(ii)(D)"
           ]
         }
@@ -16732,7 +16721,7 @@
         "file": "tests-mongodb-atlas.json",
         "test": "mongodb-atlas-backup-restore-tested"
       },
-      "review": "Evidences directly: Reads restore job history for Flex clusters (GET /api/atlas/v2/groups/{groupId}/flexClusters/{name}/backup/restoreJobs, requires Project Read Only) and—when the connector is granted Project Backup Manager—for M10+ dedicated clusters (GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/restoreJobs). Checks whether at least one non-cancelled, non-failed restore job (deliveryType in ['automated', 'pointInTime'] for dedicated or deliveryType == 'RESTORE' with status == 'COMPLETED' for Flex) finished within {maxRestoreTestAgeDays}. Under SOC 2 Availability it carries A1.3, by the same rule as NIS2 CIR-4.2.6: restore testing directly evidences the recovery plan testing A1.3 asks for. For the HIPAA Security Rule, a completed restore evidences that lost data can be restored (164.308(a)(7)(ii)(B)); a restore within the set interval evidences testing the recovery part of the contingency plan periodically (164.308(a)(7)(ii)(D)).",
+      "review": "Evidences directly: Reads restore job history for Flex clusters (GET /api/atlas/v2/groups/{groupId}/flexClusters/{name}/backup/restoreJobs, requires Project Read Only) and—when the connector is granted Project Backup Manager—for M10+ dedicated clusters (GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/restoreJobs). Checks whether at least one non-cancelled, non-failed restore job (deliveryType in ['automated', 'pointInTime'] for dedicated or deliveryType == 'RESTORE' with status == 'COMPLETED' for Flex) finished within {maxRestoreTestAgeDays}. Under SOC 2 Availability it carries A1.3, by the same rule as NIS2 CIR-4.2.6: restore testing directly evidences the recovery plan testing A1.3 asks for. For the HIPAA Security Rule, a restore within the set interval evidences testing the recovery part of the contingency plan periodically (164.308(a)(7)(ii)(D)).",
       "mappings": [
         {
           "framework": "aicpa-soc2-availability",
@@ -16801,7 +16790,6 @@
           "framework": "hipaa-security-rule",
           "edition": "45cfr164c-2020",
           "requirements": [
-            "164.308(a)(7)(ii)(B)",
             "164.308(a)(7)(ii)(D)"
           ]
         }
@@ -17076,7 +17064,7 @@
         "file": "tests-mongodb-atlas.json",
         "test": "mongodb-atlas-control-plane-events-no-unremediated-weakening"
       },
-      "review": "Evidences directly: Reads Organization Activity Feed events via GET /api/atlas/v2/orgs/{orgId}/events (v2023-01-01) over {lookbackDays} days. Verifies that control-plane security audit events are readable and checks for security-weakening events — specifically ORG_TWO_FACTOR_AUTH_OPTIONAL, ORG_PUBLIC_API_ACCESS_LIST_NOT_REQUIRED, ORG_EMPLOYEE_ACCESS_UNRESTRICTED, ORG_UI_IP_ACCESS_LIST_DISABLED, and ORG_SERVICE_ACCOUNT_SECRETS_EXPIRED — that have not been superseded by their corresponding restoration event (ORG_TWO_FACTOR_AUTH_REQUIRED, ORG_PUBLIC_API_ACCESS_LIST_REQUIRED, ORG_EMPLOYEE_ACCESS_RESTRICTED, ORG_UI_IP_ACCESS_LIST_ENABLED, ORG_SERVICE_ACCOUNT_SECRETS_NO_LONGER_EXPIRED). For the HIPAA Security Rule, recording or examining activity in the system evidences audit controls (164.312(b)).",
+      "review": "Evidences directly: Reads Organization Activity Feed events via GET /api/atlas/v2/orgs/{orgId}/events (v2023-01-01) over {lookbackDays} days. Verifies that control-plane security audit events are readable and checks for security-weakening events — specifically ORG_TWO_FACTOR_AUTH_OPTIONAL, ORG_PUBLIC_API_ACCESS_LIST_NOT_REQUIRED, ORG_EMPLOYEE_ACCESS_UNRESTRICTED, ORG_UI_IP_ACCESS_LIST_DISABLED, and ORG_SERVICE_ACCOUNT_SECRETS_EXPIRED — that have not been superseded by their corresponding restoration event (ORG_TWO_FACTOR_AUTH_REQUIRED, ORG_PUBLIC_API_ACCESS_LIST_REQUIRED, ORG_EMPLOYEE_ACCESS_RESTRICTED, ORG_UI_IP_ACCESS_LIST_ENABLED, ORG_SERVICE_ACCOUNT_SECRETS_NO_LONGER_EXPIRED).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -17114,13 +17102,6 @@
           "requirements": [
             "RTS-1774-ART-12",
             "RTS-1774-ART-34"
-          ]
-        },
-        {
-          "framework": "hipaa-security-rule",
-          "edition": "45cfr164c-2020",
-          "requirements": [
-            "164.312(b)"
           ]
         }
       ]
@@ -18655,7 +18636,7 @@
         "file": "tests-netlify.json",
         "test": "netlify-site-tls-certificate-valid"
       },
-      "review": "Evidences that every active Netlify site with custom domains holds a provisioned, unexpired TLS certificate covering all configured custom domains and aliases. For the EU and UK packs, valid unexpired TLS certificates protecting hosted endpoints directly evidence NIS2 cryptography (CIR-9.2), DORA encryption and information-in-transit safeguards (RTS-1774-ART-6, RTS-1774-ART-14, RTS-1774-ART-35) and UK GDPR Article 32. For the HIPAA Security Rule, encrypted connections evidence transmission security, its integrity controls and its encryption (164.312(e)(1), (e)(2)(i) and (e)(2)(ii)).",
+      "review": "Evidences that every active Netlify site with custom domains holds a provisioned, unexpired TLS certificate covering all configured custom domains and aliases. For the EU and UK packs, valid unexpired TLS certificates protecting hosted endpoints directly evidence NIS2 cryptography (CIR-9.2), DORA encryption and information-in-transit safeguards (RTS-1774-ART-6, RTS-1774-ART-14, RTS-1774-ART-35) and UK GDPR Article 32. For the HIPAA Security Rule, a valid certificate evidences the means to encrypt connections, not that plain connections are refused (164.312(e)(2)(ii)).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -18721,8 +18702,6 @@
           "framework": "hipaa-security-rule",
           "edition": "45cfr164c-2020",
           "requirements": [
-            "164.312(e)(1)",
-            "164.312(e)(2)(i)",
             "164.312(e)(2)(ii)"
           ]
         }
@@ -18872,7 +18851,7 @@
         "file": "tests-oci.json",
         "test": "oci-cloud-guard"
       },
-      "review": "Tenancy Cloud Guard configuration: Cloud Guard reports ENABLED. For the HIPAA Security Rule, recording or examining activity in the system evidences audit controls (164.312(b)).",
+      "review": "Tenancy Cloud Guard configuration: Cloud Guard reports ENABLED.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -18924,13 +18903,6 @@
           "edition": "2016-679-uk-2026-09-30",
           "requirements": [
             "ART-32"
-          ]
-        },
-        {
-          "framework": "hipaa-security-rule",
-          "edition": "45cfr164c-2020",
-          "requirements": [
-            "164.312(b)"
           ]
         }
       ]
@@ -24056,7 +24028,7 @@
         "file": "tests-vercel.json",
         "test": "vercel-tls-certificates-valid"
       },
-      "review": "Evidences that every verified custom Vercel project domain is covered by an unexpired active TLS certificate meeting any operator minimum remaining validity window. For the EU and UK packs, valid TLS certificates protecting traffic in transit directly evidence NIS2 cryptography (CIR-9.2), DORA encryption and information-in-transit safeguards (RTS-1774-ART-6, RTS-1774-ART-14, RTS-1774-ART-35) and EU/UK GDPR Article 32 and KVKK MADDE-12-1. For the HIPAA Security Rule, encrypted connections evidence transmission security, its integrity controls and its encryption (164.312(e)(1), (e)(2)(i) and (e)(2)(ii)).",
+      "review": "Evidences that every verified custom Vercel project domain is covered by an unexpired active TLS certificate meeting any operator minimum remaining validity window. For the EU and UK packs, valid TLS certificates protecting traffic in transit directly evidence NIS2 cryptography (CIR-9.2), DORA encryption and information-in-transit safeguards (RTS-1774-ART-6, RTS-1774-ART-14, RTS-1774-ART-35) and EU/UK GDPR Article 32 and KVKK MADDE-12-1. For the HIPAA Security Rule, a valid certificate evidences the means to encrypt connections, not that plain connections are refused (164.312(e)(2)(ii)).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -24122,8 +24094,6 @@
           "framework": "hipaa-security-rule",
           "edition": "45cfr164c-2020",
           "requirements": [
-            "164.312(e)(1)",
-            "164.312(e)(2)(i)",
             "164.312(e)(2)(ii)"
           ]
         }

@@ -231,10 +231,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   task sync, the sites that may embed the app, the areas in the menu, the repositories a connector reads, and a test's
   list settings. API clients can send what they read (`expectedUpdatedAt`, `expectedOrigins`, `expectedHidden`,
   `expectedResources`, `expectedNames`) and then get `409 revision_changed`.
-- The HIPAA Security Rule shows the automated tests that support it: 208 tests for 19 of its 74 requirements, instead of
+- The HIPAA Security Rule shows the automated tests that support it: 206 tests for 18 of its 74 requirements, instead of
   one test for one. They cover leavers, background checks, access requests, training, anti-malware, password rules,
   incidents, backups and restores, access control, idle sessions, encryption, activity logs, sign-in and TLS. The other
-  55 requirements stay manual, among them the risk analysis, business associate contracts and physical safeguards. A
+  56 requirements stay manual, among them the risk analysis, business associate contracts and physical safeguards. A
   test supports a requirement only for the systems you connected; it cannot tell which of them hold health information.
   In a workspace that uses HIPAA and counts only the tests its frameworks need, these tests now count, so failures that
   already exist can appear on Home, in My work and as tasks of the tests' owners, and the readiness of every framework
