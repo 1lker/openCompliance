@@ -221,7 +221,7 @@ pub const CATALOG: [CatalogRule; 10] = [
     CatalogRule {
         rule: LEAVERS_REMOVED,
         resource_scope: "Every person the latest shared HR people roster records as having left, matched by work email against the Netlify team member list.",
-        how_to_fix: "Remove departed personnel at Team settings > Members (or deprovision them in your IdP when SCIM Directory Sync is enabled), and also revoke their access in connected Git repositories. When evidence is insufficient, connect and run an HR connector until its roster is complete, set Leaver grace days in Settings, and run again.",
+        how_to_fix: "Remove departed personnel at Team settings > Members (or deprovision them in your IdP when SCIM Directory Sync is enabled), and also revoke their access in connected Git repositories. When evidence is insufficient, choose a source of people (People, Source) and wait until it is read in full, set Leaver grace days in Settings, and run again.",
         versions: &[RuleVersion {
             version: LEAVERS_REMOVED.version,
             checks: "Matches every person recorded as a leaver in the workspace's latest HR roster to the Netlify team member list by work email without regard to case. A leaver still present after their end date plus Leaver grace days fails; if no leaver is due yet, the result is not applicable.",
@@ -2344,7 +2344,7 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
 
     let Some(hr) = inputs.hr_roster.as_ref().filter(|hr| hr.roster.complete) else {
         let detail = match &inputs.hr_roster {
-            None => "No HR connector has recorded a people roster for this workspace yet. Connect an HR system such as Rippling, run it, and run this check again.".to_owned(),
+            None => "This workspace has no people list. Choose a source of people under People, Source, and run this check again.".to_owned(),
             Some(recorded) if !recorded.roster.sources.is_empty() => {
                 hr_roster::incomplete_roster_detail(&hr_roster::Recorded {
                     provider: recorded.provider,

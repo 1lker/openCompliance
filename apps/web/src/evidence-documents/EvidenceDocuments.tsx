@@ -1,8 +1,6 @@
-import { BackLink } from "../ui/layout/BackLink";
 import { evidenceText, evidenceCount } from "../evidence/messages";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -33,6 +31,7 @@ import {
 import { PersonCell } from "../ui/layout/RowFacts";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ServerCapabilityNotSetUp } from "../server-setup/ServerCapabilityNotSetUp";
+import { RecordNotFound } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
@@ -197,16 +196,13 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   let body;
   if (documentUnavailable) {
     body = (
-      <AstryxEmptyState
+      <RecordNotFound
         title={t("evidence.documentUnavailable")}
         description={t("evidence.thisDocumentCouldNotBeFoundIn")}
-        headingLevel={2}
-        actions={(
-          <BackLink
-            href={hrefForViewSearch(documentsListSearch(vm.filters.search, null, 1, vm.filters.classification))}
-            label={t("evidence.backToDocuments")}
-          />
-        )}
+        back={{
+          href: hrefForViewSearch(documentsListSearch(vm.filters.search, null, 1, vm.filters.classification)),
+          label: t("evidence.backToDocuments"),
+        }}
       />
     );
   } else if (list.kind === "loading") {
@@ -291,7 +287,8 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   const separateSwitch = narrow || peekOpen || reserved;
   const filterBar = !documentUnavailable && list.kind === "ready" ? (
     <FilterBar foldOnNarrow label={t("evidence.filterDocuments")}
-      count={!showRequired && (list.value.total > 0 || filtered) ? evidenceCount("documents", list.value.total) : undefined}
+      // The Files switch already shows the whole list's count, so this one appears only when it counts a narrowed list.
+      count={!showRequired && filtered ? evidenceCount("documents", list.value.total) : undefined}
     >
       {!separateSwitch && viewSwitch}
       <TextInput

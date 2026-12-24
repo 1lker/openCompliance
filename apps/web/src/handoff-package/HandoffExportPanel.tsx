@@ -3,7 +3,6 @@ import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect } from "react";
@@ -268,7 +267,6 @@ export function HandoffExportPanel({
             ) : (
               <Text color="secondary">{t("noRecordsSelected")}</Text>
             )}
-            {sectionItems.length > 0 && <Divider />}
             <Rows kind="log" aria-label={t("redactedAndLeftOutRecords")}>
               <ListItem
                 label={t("redacted")}

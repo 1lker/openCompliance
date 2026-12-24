@@ -1563,21 +1563,56 @@ pub(crate) fn password_policy(
         );
     };
     let number = |value: Option<i32>| value.map_or_else(|| "not set".to_owned(), |v| v.to_string());
-    let meets = policy.require_uppercase
-        && policy.require_lowercase
-        && policy.require_symbols
-        && policy.require_numbers
-        && policy
-            .minimum_length
-            .is_some_and(|length| length >= standard.minimum_length)
-        && policy
-            .reuse_prevention
-            .is_some_and(|count| count >= standard.reuse_prevention)
-        && policy
-            .max_age_days
-            .is_some_and(|days| days <= standard.max_age_days);
+    // The parts below the standard, each with the value it has and the one it needs. None left: it meets it.
+    let mut below = Vec::new();
+    for (required, characters) in [
+        (policy.require_uppercase, "uppercase letters"),
+        (policy.require_lowercase, "lowercase letters"),
+        (policy.require_symbols, "symbols"),
+        (policy.require_numbers, "numbers"),
+    ] {
+        if !required {
+            below.push(format!("{characters} not required"));
+        }
+    }
+    if policy
+        .minimum_length
+        .is_none_or(|length| length < standard.minimum_length)
+    {
+        below.push(format!(
+            "minimum length {} (at least {})",
+            number(policy.minimum_length),
+            standard.minimum_length
+        ));
+    }
+    if policy
+        .reuse_prevention
+        .is_none_or(|count| count < standard.reuse_prevention)
+    {
+        below.push(format!(
+            "passwords remembered {} (at least {})",
+            number(policy.reuse_prevention),
+            standard.reuse_prevention
+        ));
+    }
+    if policy
+        .max_age_days
+        .is_none_or(|days| days > standard.max_age_days)
+    {
+        below.push(format!(
+            "maximum age in days {} (at most {})",
+            number(policy.max_age_days),
+            standard.max_age_days
+        ));
+    }
+    let meets = below.is_empty();
+    let opening = if meets {
+        String::new()
+    } else {
+        format!("Below the standard: {}. ", below.join(", "))
+    };
     let detail = format!(
-        "Uppercase: {}. Lowercase: {}. Symbols: {}. Numbers: {}. Minimum length: {}. Passwords remembered: {}. Maximum age in days: {}. {compared}",
+        "{opening}Uppercase: {}. Lowercase: {}. Symbols: {}. Numbers: {}. Minimum length: {}. Passwords remembered: {}. Maximum age in days: {}. {compared}",
         yes_no(policy.require_uppercase),
         yes_no(policy.require_lowercase),
         yes_no(policy.require_symbols),

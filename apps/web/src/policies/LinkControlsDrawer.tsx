@@ -113,7 +113,7 @@ export default function LinkControlsDrawer({ access, start, isOpen, onClose, onL
           hasSearch isDisabled={busy || !policies.data} isLoading={!policies.data && policies.status !== "error"}
           placeholder={policies.data ? t("policies.chooseAPolicy") : t("policies.loadingPolicies")} emptyText={t("policies.noPoliciesMessage")} />
       )}
-      <ControlPicker access={access} label={t("policies.controls")} status={missingStatus("controls")} isMultiple value={chosen} onChange={setChosen} isDisabled={busy}
+      <ControlPicker access={access} label={t("policies.controls")} isLabelHidden={fixedPolicy} status={missingStatus("controls")} isMultiple value={chosen} onChange={setChosen} isDisabled={busy}
         unavailableReason={(id) => (linked.has(id) ? t("policies.alreadyLinkedToThisPolicy") : undefined)}
         onAccessError={onScopeFailure} />
       </FormSection>

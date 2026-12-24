@@ -38,6 +38,7 @@ import { ItemCheckLinkDrawer } from "./ItemCheckLinkDrawer";
 import { ItemHistoryDrawer } from "./ItemHistoryDrawer";
 import { LibraryItemsDrawer } from "./LibraryItemsDrawer";
 import { evidenceItemKeys } from "./queryKeys";
+import { needsRequiredEvidence, useWaitingItem } from "./useWaitingItem";
 import {
   addEvidenceItem, applyLibraryChanges, cadenceText, definitionOf, readLibraryChanges, ITEM_NEED_LABELS, ITEM_TYPE_LABELS,
   linkEvidenceItemCheck, linkEvidenceItemDocument, listEvidenceItems, reviseEvidenceItem,
@@ -173,9 +174,9 @@ function saysResultOf(item: EvidenceItem, test: ControlTest): boolean {
     && itemReading(item).tone === checkReading(test.result).tone;
 }
 
-/** A required item with nothing behind it: the one that keeps the control from being evidenced, so it leads the list. */
-function needsRequiredEvidence(item: EvidenceItem): boolean {
-  return item.status === "active" && item.need === "required" && item.state === "missing";
+/** The form that adds evidence to an item: a check for an automated item, a document for the others. */
+function addEvidenceTask(item: EvidenceItem): Task {
+  return { kind: item.type === "automated" ? "link_check" : "link", item };
 }
 
 const POLICY_ITEM_PATTERN = /\bpolic(?:y|ies)\b/i;
@@ -261,7 +262,7 @@ function ItemRow({ item, controlInterval, busy, canChange, isRetired, isSettled,
   ];
 
   const primaryTask: Task = canChange && applicable
-    ? { kind: isAutomated ? "link_check" : "link", item }
+    ? addEvidenceTask(item)
     : { kind: "history", item };
   const primaryHint = canChange && applicable
     ? (isAutomated ? t("linkCheck") : t("linkDocument"))
@@ -327,6 +328,7 @@ export default function ControlEvidenceItems({
   others,
   hideAddMenu = false,
   openAddItemSignal = 0,
+  openAddMissingSignal = 0,
   extraAddActions,
   onAccessError,
   onEvidenceChange,
@@ -343,6 +345,8 @@ export default function ControlEvidenceItems({
   others: ControlProof;
   hideAddMenu?: boolean;
   openAddItemSignal?: number;
+  /** Opens the form of the first item that waits for evidence, or the form for a new item when none does. */
+  openAddMissingSignal?: number;
   extraAddActions?: readonly { label: string; onClick: () => void }[];
   onAccessError: (failure: unknown) => boolean;
   onEvidenceChange?: (source: "document" | "check") => void;
@@ -408,6 +412,18 @@ export default function ControlEvidenceItems({
       setTask({ kind: "add" });
     }
   }, [openAddItemSignal, canChange, toast]);
+
+  const { isRead: isListRead, item: waitingItem } = useWaitingItem(access, controlId, canChange && list.status !== "unavailable");
+  const handledAddMissingSignal = useRef(openAddMissingSignal);
+  useEffect(() => {
+    // Pressed before the items are read, the button waits here for them.
+    if (openAddMissingSignal > handledAddMissingSignal.current && canChange && isListRead) {
+      handledAddMissingSignal.current = openAddMissingSignal;
+      setError("");
+      toast.clearFailures();
+      setTask(waitingItem ? addEvidenceTask(waitingItem) : { kind: "add" });
+    }
+  }, [openAddMissingSignal, canChange, isListRead, toast, waitingItem]);
 
   const mutation = useMutation({
     mutationFn: ({ send, requestId }: { send: Submission["send"]; requestId: string } & Pick<Submission, "revises" | "changesOffer" | "evidenceSource">) => send(requestId),

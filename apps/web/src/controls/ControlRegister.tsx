@@ -684,7 +684,7 @@ export default function ControlRegister({
             isAlert
             headingLevel={2}
             title={t("couldNotLoadControls")}
-            description={t("theServerDidNotAnswerInTimeNothing")}
+            description={t("nothingWasChangedTryAgain")}
             onRetry={retry}
             reference={state.reference}
             home={{ href: views[roleStartView(access)].href, label: t("goTo1", { value: viewLabel(roleStartView(access), access) }) }}

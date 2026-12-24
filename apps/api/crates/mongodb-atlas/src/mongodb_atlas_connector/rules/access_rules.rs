@@ -723,7 +723,7 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
         facts.push_gap(
             "gap-hr-roster",
             "No HR roster recorded",
-            "No HR connector has recorded a people roster in hr_rosters for this workspace.",
+            "This workspace has no people list. Choose a source of people under People, Source, and run this check again.",
             "Open Compliance HR roster",
         );
         return ctx.finish(

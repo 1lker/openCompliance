@@ -90,7 +90,7 @@ export default function ExceptionDecisionForm({ proposal, checkTitle, notIndepen
       </TightStack>
       </FormSection>
       <FormSection title={t("exceptions.decision")}>
-      <RadioList label={t("exceptions.decision")} value={decision ?? ""} isRequired isDisabled={busy}
+      <RadioList label={t("exceptions.decision")} isLabelHidden value={decision ?? ""} isRequired isDisabled={busy}
         status={fieldStatus(problem, "decision") ?? (decision === "rejected" ? refusalStatus : undefined)}
         onChange={(value) => {
           if (value !== "approved" && value !== "rejected") return;

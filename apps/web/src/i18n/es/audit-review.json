@@ -585,7 +585,6 @@
   "noFindingsWereRecordedOnTheRevisionsShared": "No se registraron hallazgos en las revisiones compartidas con usted.",
   "auditFindings": "Hallazgos de auditoría",
   "raiseCorrectiveAction": "Crear acción correctiva",
-  "itMayNotExistOrMayNotBe": "Puede que no exista o que no se haya compartido con usted.",
   "independenceWarningAcknowledged": "Advertencia de independencia reconocida",
   "loadingInternalAudits": "Cargando auditorías internas",
   "searchingInternalAudits": "Buscando auditorías internas",

@@ -107,7 +107,7 @@ pub const CATALOG: [CatalogRule; 2] = [
     CatalogRule {
         rule: LEAVERS_RULE,
         resource_scope: "Every person recorded as having left on the workspace's HR people roster, matched by email to Snowflake ACCOUNT_USAGE.USERS.",
-        how_to_fix: "Disable or drop the Snowflake user account of each listed leaver (`ALTER USER <name> SET DISABLED = TRUE;`). When evidence is insufficient, verify that SNOWFLAKE.SECURITY_VIEWER and warehouse USAGE are granted, run an HR connector until its people roster is complete, set Leaver grace days and Maximum people roster age on this test's Settings section, and run again.",
+        how_to_fix: "Disable or drop the Snowflake user account of each listed leaver (`ALTER USER <name> SET DISABLED = TRUE;`). When evidence is insufficient, verify that SNOWFLAKE.SECURITY_VIEWER and warehouse USAGE are granted, choose a source of people (People, Source) that is read in full, set Leaver grace days and Maximum people roster age on this test's Settings section, and run again.",
         versions: &[RuleVersion {
             version: LEAVERS_RULE_VERSION,
             checks: "Verifies the SNOWFLAKE.SECURITY_VIEWER database role, reads SNOWFLAKE.ACCOUNT_USAGE.USERS, and matches every leaver on the latest HR people roster by email (case-insensitive) against active and disabled/deleted Snowflake accounts.",

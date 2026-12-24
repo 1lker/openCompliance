@@ -51,7 +51,7 @@ pub const LEAVERS_SUSPENDED_V1: RuleIdentity = RuleIdentity {
 pub const LEAVERS_SUSPENDED_CATALOG: CatalogRule = CatalogRule {
     rule: LEAVERS_SUSPENDED,
     resource_scope: "Every person the latest people roster of the connected HR connector(s) records as having left, and the Google Workspace account whose primary email or alias is their work email.",
-    how_to_fix: "Suspend or delete the Google Workspace account of each listed person as part of offboarding. When evidence is insufficient, connect an HR system such as Rippling, BambooHR, or Deel and run it until its roster is read in full and within Maximum people roster age, resolve any conflicting HR records across connected HR systems, record a work email and an end date for every person who left, set Leaver grace days and Maximum people roster age in this test's Settings section, and run the check again.",
+    how_to_fix: "Suspend or delete the Google Workspace account of each listed person as part of offboarding. When evidence is insufficient, choose a source of people (People, Source) and wait until it is read in full and within Maximum people roster age, resolve any conflicting HR records across connected HR systems, record a work email and an end date for every person who left, set Leaver grace days and Maximum people roster age in this test's Settings section, and run the check again.",
     versions: &[
         RuleVersion {
             version: LEAVERS_SUSPENDED.version,

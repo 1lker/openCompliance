@@ -168,8 +168,10 @@
     gap: var(--spacing-2);
   }
 
+  /* A long chosen value is cut inside its own control instead of running past the page. */
   .oc-filter-bar-item {
     flex: none;
+    max-inline-size: 100%;
   }
 
   /* Applied filters: one more line under it. The controls give way instead of the end slot
@@ -1049,6 +1051,12 @@ ol.oc-rows {
   .oc-rows > .astryx-list-item > span > span {
     white-space: normal;
   }
+}
+
+/* A plain item's name wraps. Astryx keeps a text label on one line and cuts it, so a phone hid the end of a long name. */
+.oc-rows > .astryx-list-item > span > span:first-child:not(.oc-status-text) {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /*
