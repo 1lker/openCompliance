@@ -45,7 +45,6 @@ Some records name people and have no erasure of their own, because changing them
 - the name, email and typed name on a policy acknowledgement, and the accounts listed in an access review;
 - signed documents and their signatures;
 - what an audit engagement froze when its scope was released, and exported packages;
-- the stored copy of a daily or weekly summary email that listed them under overdue or due work;
 - text that people typed themselves, such as comments, notes, incident timelines and meeting attendees. Edit or delete these where the screen allows it.
 
 Record why you keep them in the request's closure note.
@@ -54,7 +53,7 @@ An account that is gone from the source of people and belongs to nobody in **Peo
 
 A legal hold on every people record also stops the erasure of a Trust Center requester. Files they downloaded before keep their email at the foot of each page. An address you typed in the list that skips the agreement stays until you remove it there.
 
-A subscriber to Trust Center updates leaves with the link in every email, which deletes the address. An address that was never confirmed is deleted after 24 hours. Inbox items and the updates mailed in summaries stay until you choose a period for **Notices** on **Settings > Evidence retention**. The delivery log stays either way, because it shows which reminders were sent. A notice that an offboarding or a new hire step is overdue stays after an erasure too, with the entry's number or member ID instead of the name.
+A subscriber to Trust Center updates leaves with the link in every email, which deletes the address. An address that was never confirmed is deleted after 24 hours. Inbox items and the updates mailed in summaries stay until you choose a period for **Notices** on **Settings > Evidence retention**. The delivery log stays either way, because it shows which reminders were sent. A notice that an offboarding or a new hire step is overdue stays after an erasure too, with the entry's number or member ID instead of the name. The stored copies of summary emails list overdue leavers and new hires by name only, so an erasure replaces all of those lines in the workspace with a general one, such as "Offboarding is overdue".
 
 A [backup](workspace-recovery.md) still holds what was erased after it was taken. Keep backups only as long as you need them, and repeat the erasure if you restore one.
 
@@ -62,4 +61,4 @@ A [backup](workspace-recovery.md) still holds what was erased after it was taken
 
 On **Cookie consent**, enter your website's HTTPS origin, choose the optional cookie categories and write the banner text in one or more languages. Visitors see their browser's language when it is one of them, and the first language otherwise. Place the script the page gives you in your site's header, and keep optional services off until the visitor accepts their category.
 
-The script also reports the names of the cookies it sees on each page, never their values, so you can check the list against your categories. Each visitor's choice is kept as a consent record with the banner version it answered. The latest 10,000 choices of each website are kept. A choice the server cannot take at once, for example because one address reported very many, is kept in the visitor's browser and sent again later.
+The script also reports the names of the cookies it sees on each page, never their values, so you can check the list against your categories. Each visitor's choice is kept as a consent record with the banner version it answered. These records stay until you choose a period for **Cookie consent records** on **Settings > Evidence retention**; older ones are then deleted, and a legal hold does not cover them. A choice the server cannot take at once, for example because very many arrived in one minute, is kept in the visitor's browser and sent again while they stay on your website or when they return. If they do neither, that choice has no record.

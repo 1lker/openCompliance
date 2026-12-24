@@ -26,8 +26,8 @@ async fn due(tx: &mut Tx<'_>, m: &Member, origin: &str) -> Result<String> {
             lines.push(format!("{date} · {kind} · {}{command}", short(&title)));
         }
     }
-    let assignments=sqlx::query_as::<_,(String,String,i32,String,String,Option<chrono::NaiveDate>)>(sqlx::AssertSqlSafe(format!(
-        "SELECT id,policy_id,revision,title,effective_content,due_on FROM ({} AND grant_row.recipient_member_id=$2
+    let assignments=sqlx::query_as::<_,(String,String,i32,String,String,Option<chrono::NaiveDate>,bool)>(sqlx::AssertSqlSafe(format!(
+        "SELECT id,policy_id,revision,title,effective_content,due_on,second_text IS NOT NULL FROM ({} AND grant_row.recipient_member_id=$2
         AND ack.acknowledged_at IS NULL AND (round.id IS NULL OR round.closed_at IS NULL)
         AND NOT EXISTS (SELECT 1 FROM policy_distribution_recipients rec WHERE (rec.workspace_id,rec.assignment_id)=(assignment.workspace_id,assignment.id) AND rec.closed_state IS NOT NULL)
         AND {}) pending ORDER BY due_on,id LIMIT 6",policy::ASSIGNMENT_SELECT,policy::IN_FORCE)))
@@ -38,13 +38,27 @@ async fn due(tx: &mut Tx<'_>, m: &Member, origin: &str) -> Result<String> {
             policy::AGREEMENT_STATEMENT
         ));
     }
-    for (id, pid, revision, title, content, date) in assignments {
-        let digest =
-            policy::revision_digest(&m.workspace_id, pid.parse()?, revision, &title, &content)
-                .map_err(|_| "invalid policy")?;
+    for (id, pid, revision, title, content, date, two_texts) in assignments {
         let due = date
             .map(|v| v.to_string())
             .unwrap_or_else(|| "No deadline".into());
+        // Slack cannot tell which of a policy's two texts was read, and the record has to say it.
+        if two_texts {
+            lines.push(format!(
+                "{due} · {} (v{revision}) · read and accept it at {origin}/assigned-policies?assignment={id}",
+                short(&title)
+            ));
+            continue;
+        }
+        let digest = policy::revision_digest(
+            &m.workspace_id,
+            pid.parse()?,
+            revision,
+            &title,
+            &content,
+            None,
+        )
+        .map_err(|_| "invalid policy")?;
         lines.push(format!(
             "{due} · {} (v{revision}) · /compliance ack {id} {digest}",
             short(&title)
@@ -143,6 +157,7 @@ pub(super) async fn command(
                         assignment,
                         &open_compliance_core::canonical_json::hex_lower(Sha256::digest(sig)),
                         digest,
+                        None,
                     )
                     .await
                     .is_ok(),

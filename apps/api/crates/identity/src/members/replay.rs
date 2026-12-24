@@ -44,6 +44,10 @@ pub enum Request<'a> {
         #[serde(skip_serializing_if = "<[_]>::is_empty")]
         presets: &'a [Preset],
     },
+    ChangeEmail {
+        member_id: &'a str,
+        contact_email: &'a str,
+    },
     Deactivate {
         member_id: &'a str,
     },

@@ -481,6 +481,7 @@ async fn every_evidence_item_route_answers_another_workspace_like_a_missing_cont
                 "cadence": "when_it_happens", "interval": null, "providingRole": "HR",
                 "need": "suggested", "requiredWhen": null, "rule": null,
                 "documentId": other_document, "version": 1, "evidenceOn": today(),
+                "kind": "statement",
                 "libraryItemIds": ["background-checks/screening-results"],
             })
         };
@@ -498,6 +499,15 @@ async fn every_evidence_item_route_answers_another_workspace_like_a_missing_cont
                 format!("{base}/{item}/documents"),
                 Some(write("other-link")),
             ),
+            (format!("{base}/record-choices"), None),
+            (
+                format!("{base}/{item}/records"),
+                Some(write("other-record")),
+            ),
+            (
+                format!("{base}/{item}/records/1/unlink"),
+                Some(write("other-unlink")),
+            ),
             (format!("{base}/library-changes"), None),
             (
                 format!("{base}/library-changes"),
@@ -507,7 +517,7 @@ async fn every_evidence_item_route_answers_another_workspace_like_a_missing_cont
     };
     let missing = requests("999999999", "999999999");
     let real = requests(&control, &item_id);
-    assert_eq!(missing.len(), 9);
+    assert_eq!(missing.len(), 12);
     for ((missing_path, missing_body), (path, body)) in missing.into_iter().zip(real) {
         let (missing_status, missing_answer) = call(
             &other.app,
@@ -555,13 +565,35 @@ async fn every_evidence_item_route_answers_another_workspace_like_a_missing_cont
         0
     );
 
+    // A file already on the control is linked to its item, never attached a second time.
+    let document = f.upload("screening").await;
+    let pin = |request: &str| {
+        json!({
+            "workspaceId": f.workspace, "memberId": "operator", "requestId": request,
+            "documentId": document, "version": 1, "evidenceOn": today(), "expectedRevision": 1,
+        })
+    };
+    let pins_path = format!("/api/controls/{control}/document-pins");
+    let (status, answer) = call(&f.app, &pins_path, Some(&f.operator), Some(pin("pin"))).await;
+    assert_eq!(status, StatusCode::CREATED, "{answer}");
+    let mut linked = Value::Null;
+    for (request, expected) in [
+        ("link-attached", StatusCode::CREATED),
+        ("link-attached", StatusCode::OK),
+        ("link-attached-again", StatusCode::OK),
+    ] {
+        let (status, answer) = f
+            .link(&control, &item_id, request, &document, today())
+            .await;
+        assert_eq!(status, expected, "{answer}");
+        assert_eq!(answer["item"]["documentCount"], 1, "{answer}");
+        linked = answer;
+    }
+    let (_, pins) = call(&f.app, &pins_path, Some(&f.operator), None).await;
+    assert_eq!(pins["pins"].as_array().unwrap().len(), 1, "{pins}");
+
     // A document linked by mistake comes off the item and the control, only for its own workspace,
     // and once; the activity keeps what it was and who had linked it, and it can be linked again.
-    let document = f.upload("screening").await;
-    let (status, linked) = f
-        .link(&control, &item_id, "link-wrong", &document, today())
-        .await;
-    assert_eq!(status, StatusCode::CREATED, "{linked}");
     let pin = linked["item"]["latestDocument"]["pinId"].as_str().unwrap();
     let path = format!("/api/controls/{control}/document-pins/{pin}");
     let (missing_status, missing_answer) = remove(

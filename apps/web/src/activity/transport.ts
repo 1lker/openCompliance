@@ -93,10 +93,11 @@ export type ResponsibilityChangeDetail = {
 /** Evidence a member unlinked from a control, and who had linked it. */
 export type RemovedEvidenceDetail = {
   title: string;
-  /** A document's version; null for a check. */
+  /** A document's version; null for any other evidence. */
   version: number | null;
   linkedBy: PersonRef | null;
-  linkedAt: string;
+  /** Null when no member linked it: the starter library matched it. */
+  linkedAt: string | null;
 };
 
 export type RestoreDrillDetail = {
@@ -711,14 +712,15 @@ function decodeRemovedEvidence({ removedEvidence }: Record<string, unknown>): Re
   if (removedEvidence === undefined || removedEvidence === null) return null;
   if (!isRecord(removedEvidence) || typeof removedEvidence.title !== "string" || !isTimestamp(removedEvidence.linkedAt)
     || (removedEvidence.version !== undefined && !isPositiveSafeInteger(removedEvidence.version))
-    || !isRecord(removedEvidence.linkedBy) || !isValidId(removedEvidence.linkedBy.id)) {
+    || (removedEvidence.linkedBy !== undefined && (!isRecord(removedEvidence.linkedBy) || !isValidId(removedEvidence.linkedBy.id)))) {
     throw new Error("Invalid activity removed evidence");
   }
+  const linkedBy = isRecord(removedEvidence.linkedBy) ? removedEvidence.linkedBy : undefined;
   return {
     title: removedEvidence.title,
     version: removedEvidence.version ?? null,
-    linkedBy: decodePerson(removedEvidence.linkedBy, removedEvidence.linkedBy.id),
-    linkedAt: removedEvidence.linkedAt,
+    linkedBy: linkedBy ? decodePerson(linkedBy, linkedBy.id as string) : null,
+    linkedAt: linkedBy ? removedEvidence.linkedAt : null,
   };
 }
 

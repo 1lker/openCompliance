@@ -25,6 +25,7 @@ use crate::{
     access::{self, Member},
     control_register::policies::{
         acknowledgements::revision_digest,
+        second_text::{SecondText, second_text_sql},
         timeline::{PolicyApprovalRecord, published_version_detail},
     },
     errors::{self, invalid, not_found},
@@ -111,6 +112,9 @@ pub struct SelectedPolicy {
     pub frozen: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
+    /// The same policy in a second language; absent for a policy with one text and wherever `content` is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub second_text: Option<SecondText>,
 }
 
 impl NamesPeople for SelectedPolicy {
@@ -127,6 +131,9 @@ pub struct SelectedPolicyDetail {
     pub revision: i32,
     pub title: String,
     pub content: String,
+    /// The same policy in a second language; absent for a policy with one text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub second_text: Option<SecondText>,
     pub effective_from: NaiveDate,
     #[schema(required = true)]
     pub superseded_on: Option<NaiveDate>,
@@ -155,6 +162,8 @@ struct FrozenPolicyRow {
     revision_digest: String,
     title: String,
     content: Option<String>,
+    #[sqlx(json(nullable))]
+    second_text: Option<SecondText>,
     effective_from: NaiveDate,
     superseded_on: Option<NaiveDate>,
     #[sqlx(json)]
@@ -167,6 +176,8 @@ struct PinnedPolicyRow {
     revision: i32,
     title: String,
     content: String,
+    #[sqlx(json(nullable))]
+    second_text: Option<SecondText>,
     effective_from: NaiveDate,
     superseded_on: Option<NaiveDate>,
     #[sqlx(json)]
@@ -355,11 +366,13 @@ pub(super) async fn attach_version(
     {
         return Err(selection_unavailable());
     }
+    let second = detail.second_text.as_ref();
     sqlx::query(
         "INSERT INTO audit_engagement_policy_versions
              (workspace_id, engagement_id, policy_id, revision, revision_digest, title, content,
-              effective_from, superseded_on, approval, selected_by_member_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+              effective_from, superseded_on, approval, selected_by_member_id,
+              text_language, second_language, second_title, second_content, prevailing_language)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
     )
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
@@ -372,6 +385,11 @@ pub(super) async fn attach_version(
     .bind(detail.superseded_on)
     .bind(SqlJson(&detail.approval))
     .bind(&actor.member_id)
+    .bind(second.map(|text| text.first_language.as_str()))
+    .bind(second.map(|text| text.language.as_str()))
+    .bind(second.map(|text| text.title.as_str()))
+    .bind(second.map(|text| text.content.as_str()))
+    .bind(second.map(|text| text.prevailing_language.as_str()))
     .execute(&mut *connection)
     .await
     .map_err(errors::database_input)?;
@@ -504,7 +522,8 @@ async fn load_pinned_rows(
     }
     let (policies, revisions): (Vec<i64>, Vec<i32>) = pairs.iter().copied().unzip();
     let query = format!(
-        "SELECT pin.policy_id, pin.revision, r.title, r.content, p.effective_from,
+        "SELECT pin.policy_id, pin.revision, r.title, r.content, {second_text} AS second_text,
+                p.effective_from,
                 least(
                     (SELECT min(q.effective_from)
                      FROM program_policy_publications q
@@ -526,7 +545,8 @@ async fn load_pinned_rows(
          JOIN program_policy_reviews review
            ON (review.workspace_id, review.policy_id, review.revision)
             = ($1, pin.policy_id, pin.revision)
-         ORDER BY pin.policy_id, pin.revision"
+         ORDER BY pin.policy_id, pin.revision",
+        second_text = second_text_sql!("r"),
     );
     let rows = sqlx::query_as::<_, PinnedPolicyRow>(sqlx::AssertSqlSafe(&query[..]))
         .bind(&engagement.workspace_id)
@@ -545,6 +565,7 @@ async fn load_pinned_rows(
             row.revision,
             &row.title,
             &row.content,
+            row.second_text.as_ref(),
         )?;
         out.push((
             row.policy_id,
@@ -559,6 +580,7 @@ async fn load_pinned_rows(
                 approval: row.approval,
                 frozen: false,
                 content: with_content.then_some(row.content),
+                second_text: row.second_text.filter(|_| with_content),
             },
         ));
     }
@@ -573,14 +595,17 @@ pub(super) async fn selected(
     engagement: &AuditEngagement,
     with_content: bool,
 ) -> Result<Vec<SelectedPolicy>, AppError> {
-    let frozen_rows = sqlx::query_as::<_, FrozenPolicyRow>(
+    let frozen_rows = sqlx::query_as::<_, FrozenPolicyRow>(concat!(
         "SELECT policy_id, revision, revision_digest, title,
                 CASE WHEN $3 THEN content END AS content,
+                CASE WHEN $3 THEN ",
+        second_text_sql!("held"),
+        " END AS second_text,
                 effective_from, superseded_on, approval
-         FROM audit_engagement_policy_versions
+         FROM audit_engagement_policy_versions held
          WHERE workspace_id = $1 AND engagement_id = $2
-         ORDER BY policy_id, revision",
-    )
+         ORDER BY policy_id, revision"
+    ))
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
     .bind(with_content)
@@ -602,6 +627,7 @@ pub(super) async fn selected(
                 approval: row.approval,
                 frozen: true,
                 content: row.content,
+                second_text: row.second_text,
             },
         );
     }
@@ -629,12 +655,14 @@ pub(super) async fn find_selected(
     policy_id: i64,
     revision: i32,
 ) -> Result<Option<SelectedPolicyDetail>, AppError> {
-    let frozen = sqlx::query_as::<_, FrozenPolicyRow>(
-        "SELECT policy_id, revision, revision_digest, title, content,
+    let frozen = sqlx::query_as::<_, FrozenPolicyRow>(concat!(
+        "SELECT policy_id, revision, revision_digest, title, content, ",
+        second_text_sql!("held"),
+        " AS second_text,
                 effective_from, superseded_on, approval
-         FROM audit_engagement_policy_versions
-         WHERE workspace_id = $1 AND engagement_id = $2 AND policy_id = $3 AND revision = $4",
-    )
+         FROM audit_engagement_policy_versions held
+         WHERE workspace_id = $1 AND engagement_id = $2 AND policy_id = $3 AND revision = $4"
+    ))
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
     .bind(policy_id)
@@ -649,6 +677,7 @@ pub(super) async fn find_selected(
             revision: row.revision,
             title: row.title,
             content: row.content.unwrap_or_default(),
+            second_text: row.second_text,
             effective_from: row.effective_from,
             superseded_on: row.superseded_on,
             revision_digest: row.revision_digest,
@@ -706,6 +735,7 @@ pub(super) async fn find_selected(
         revision: entry.revision,
         title: entry.title,
         content: entry.content.unwrap_or_default(),
+        second_text: entry.second_text,
         effective_from: entry.effective_from,
         superseded_on: entry.superseded_on,
         revision_digest: entry.revision_digest,

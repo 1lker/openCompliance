@@ -1550,6 +1550,8 @@ async fn single_fact_updates_immutable_exercise_flag_and_reopen_flow() {
     .await;
     assert_eq!(st, StatusCode::OK, "{owner_ok}");
     assert_eq!(owner_ok["incident"]["owner"]["displayName"], "Sam Patel");
+    // Anyone on the team may own it; the record says that a control owner cannot open it.
+    assert_eq!(owner_ok["incident"]["owner"]["canOpen"], false);
 
     let (st, sev_ok) = send_json(
         &f.app,
