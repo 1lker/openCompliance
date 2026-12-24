@@ -487,6 +487,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A Prowler import no longer files the hardware MFA check of the AWS root user under the root MFA test, which accepts any
   MFA device. It is kept as a finding of its own; an exception approved for it under the root MFA test has to be
   approved again.
+- A web address given as evidence is a link that opens in a new tab, with the whole address readable: on a control's
+  evidence, in audits, on external findings and on privacy requests. Only http and https addresses without a user name
+  or password become links, and Open Compliance fetches nothing from them.
 
 ## 0.3.1 (2026-12-24)
 
