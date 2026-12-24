@@ -201,6 +201,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   full; press a repository for its tests. Repositories that wait for a decision come first. **Verify connection**,
   **Record pull request**, **Date-window collection** and the schedule's actions are in the page's menu. The sections
   **Not covered**, **Repository settings tests** and **Recorded GitHub coverage** are gone from this page.
+- **Change for AI assistants.** Two people working on one audit no longer replace each other's changes without a word.
+  This covers its type, framework, scope and auditor firm, the owner and internal due date of a request, and the dates
+  of its plan. The app shows what changed and keeps what you typed, so you can save again. API clients can send the
+  values they read in `expected` (`expectedPhases` for the plan) and then get `409 revision_changed` if one changed.
+  For an AI assistant this argument is required in `update_audit`, `assign_audit_request` and `update_audit_phases`.
 
 ## 0.3.0 (2026-12-24)
 
