@@ -58,7 +58,7 @@
     "schedule": "Una fecha de renovación añade una tarea a «Mi trabajo» del responsable del proveedor.",
     "future": "La fecha de firma no puede ser futura.",
     "reversed": "La renovación no puede ser anterior a la firma.",
-    "required": "Complete los campos obligatorios.",
+    "required": "Complete este campo.",
     "save": "Guardar cambios",
     "revision": "{{name}} · Revisión de la sección {{number}}",
     "confirm": "¿Quitar «{{name}}»?",

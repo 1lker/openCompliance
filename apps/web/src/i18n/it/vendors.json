@@ -58,7 +58,7 @@
     "schedule": "Una data di rinnovo aggiunge un’attività a «Il mio lavoro» del responsabile del fornitore.",
     "future": "La data di firma non può essere futura.",
     "reversed": "Il rinnovo non può precedere la firma.",
-    "required": "Compilare i campi obbligatori.",
+    "required": "Compilare il campo.",
     "save": "Salva modifiche",
     "revision": "{{name}} · Revisione della sezione {{number}}",
     "confirm": "Rimuovere «{{name}}»?",

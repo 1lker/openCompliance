@@ -58,7 +58,7 @@
     "schedule": "Uma data de renovação adiciona uma tarefa ao Meu trabalho do responsável pelo fornecedor.",
     "future": "A data de assinatura não pode estar no futuro.",
     "reversed": "A renovação não pode ser anterior à assinatura.",
-    "required": "Preencha os campos obrigatórios.",
+    "required": "Preencha este campo.",
     "save": "Salvar alterações",
     "revision": "{{name}} · Revisão da seção {{number}}",
     "confirm": "Remover “{{name}}”?",

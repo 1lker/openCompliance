@@ -58,7 +58,7 @@
     "schedule": "Ein Verlängerungsdatum fügt eine Aufgabe zu „Meine Aufgaben“ der für den Anbieter verantwortlichen Person hinzu.",
     "future": "Das Unterzeichnungsdatum darf nicht in der Zukunft liegen.",
     "reversed": "Die Verlängerung darf nicht vor der Unterzeichnung liegen.",
-    "required": "Füllen Sie die Pflichtfelder aus.",
+    "required": "Füllen Sie dieses Feld aus.",
     "save": "Änderungen speichern",
     "revision": "{{name}} · Abschnittsversion {{number}}",
     "confirm": "„{{name}}“ entfernen?",

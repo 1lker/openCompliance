@@ -58,7 +58,7 @@
     "schedule": "Een verlengingsdatum voegt een taak toe aan Mijn werk van de eigenaar van de leverancier.",
     "future": "De ondertekeningsdatum mag niet in de toekomst liggen.",
     "reversed": "De verlenging mag niet vóór de ondertekening liggen.",
-    "required": "Vul de verplichte velden in.",
+    "required": "Vul dit veld in.",
     "save": "Wijzigingen opslaan",
     "revision": "{{name}} · Sectieversie {{number}}",
     "confirm": "‘{{name}}’ verwijderen?",

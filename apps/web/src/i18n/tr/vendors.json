@@ -58,7 +58,7 @@
     "schedule": "Yenileme tarihi girildiğinde tedarikçi sorumlusunun İşlerim listesine bir görev eklenir.",
     "future": "İmza tarihi bugünden sonra olamaz.",
     "reversed": "Yenileme tarihi imza tarihinden önce olamaz.",
-    "required": "Zorunlu alanları doldurun.",
+    "required": "Bu alanı doldurun.",
     "save": "Değişiklikleri kaydet",
     "revision": "{{name}} · Bölüm revizyonu {{number}}",
     "confirm": "“{{name}}” kaldırılsın mı?",

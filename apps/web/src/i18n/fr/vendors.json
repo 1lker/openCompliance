@@ -58,7 +58,7 @@
     "schedule": "Une date de renouvellement ajoute une tâche dans « Mon travail » du responsable du fournisseur.",
     "future": "La date de signature ne peut pas être dans le futur.",
     "reversed": "Le renouvellement ne peut pas précéder la signature.",
-    "required": "Renseignez les champs obligatoires.",
+    "required": "Remplissez ce champ.",
     "save": "Enregistrer les modifications",
     "revision": "{{name}} · Révision de section {{number}}",
     "confirm": "Retirer « {{name}} » ?",
