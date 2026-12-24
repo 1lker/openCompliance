@@ -437,7 +437,7 @@
     "removeHint": "«{{question}}» verrà rimossa dalla pagina pubblica.",
     "removeAction": "Rimuovi domanda",
     "withdraw": "Ritirare {{title}}?",
-    "withdrawHint": "I visitatori anonimi perderanno subito l’accesso al documento. Il documento di evidenza resterà in Evidenze.",
+    "withdrawHint": "Tutti i visitatori perderanno subito l’accesso al documento. Il documento di evidenza resterà in Evidenze.",
     "proofQuestion": "Che cosa devono leggere i visitatori?",
     "proofHint": "{{names}}: «Conforme» si basa su questo documento.",
     "proof_in_progress": "In corso",

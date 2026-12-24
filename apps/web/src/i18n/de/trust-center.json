@@ -430,7 +430,7 @@
     "removeHint": "„{{question}}“ wird von der öffentlichen Seite entfernt.",
     "removeAction": "Frage entfernen",
     "withdraw": "{{title}} zurückziehen?",
-    "withdrawHint": "Anonyme Besucher verlieren sofort den Zugriff auf dieses Dokument. Das Nachweisdokument bleibt unter „Nachweise“ erhalten.",
+    "withdrawHint": "Alle Besucher verlieren sofort den Zugriff auf dieses Dokument. Das Nachweisdokument bleibt unter „Nachweise“ erhalten.",
     "proofQuestion": "Was sollen Besucher stattdessen lesen?",
     "proofHint": "{{names}}: „Konform“ stützt sich auf dieses Dokument.",
     "proof_in_progress": "In Bearbeitung",

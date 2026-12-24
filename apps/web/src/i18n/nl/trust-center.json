@@ -430,7 +430,7 @@
     "removeHint": "‘{{question}}’ verdwijnt van de openbare pagina.",
     "removeAction": "Vraag verwijderen",
     "withdraw": "{{title}} terugtrekken?",
-    "withdrawHint": "Anonieme bezoekers verliezen direct toegang tot dit document. Het bewijsdocument blijft onder Bewijs staan.",
+    "withdrawHint": "Alle bezoekers verliezen direct toegang tot dit document. Het bewijsdocument blijft onder Bewijs staan.",
     "proofQuestion": "Wat moeten bezoekers in plaats daarvan lezen?",
     "proofHint": "{{names}}: ‘Voldoet’ steunt op dit document.",
     "proof_in_progress": "In uitvoering",

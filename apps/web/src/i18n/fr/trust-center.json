@@ -437,7 +437,7 @@
     "removeHint": "« {{question}} » sera retirée de la page publique.",
     "removeAction": "Retirer la question",
     "withdraw": "Retirer {{title}} ?",
-    "withdrawHint": "Les visiteurs anonymes perdent immédiatement l’accès à ce document. Le document de preuve reste dans Preuves.",
+    "withdrawHint": "Tous les visiteurs perdent immédiatement l’accès à ce document. Le document de preuve reste dans Preuves.",
     "proofQuestion": "Que doivent lire les visiteurs à la place ?",
     "proofHint": "{{names}} : « Conformité déclarée » s’appuie sur ce document.",
     "proof_in_progress": "En cours",

@@ -430,7 +430,7 @@
     "removeHint": "\"{{question}}\" leaves the public page.",
     "removeAction": "Remove question",
     "withdraw": "Withdraw {{title}}?",
-    "withdrawHint": "Anonymous visitors lose access to this document immediately. The evidence document stays in Evidence.",
+    "withdrawHint": "All visitors lose access to this document immediately. The evidence document stays in Evidence.",
     "proofQuestion": "What should visitors read instead?",
     "proofHint": "{{names}}: “Compliant” rests on this document.",
     "proof_in_progress": "In progress",

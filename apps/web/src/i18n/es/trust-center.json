@@ -437,7 +437,7 @@
     "removeHint": "«{{question}}» dejará de aparecer en la página pública.",
     "removeAction": "Quitar pregunta",
     "withdraw": "¿Retirar {{title}}?",
-    "withdrawHint": "Los visitantes anónimos perderán de inmediato el acceso al documento. El documento de evidencia se conservará en Evidencia.",
+    "withdrawHint": "Todos los visitantes perderán de inmediato el acceso al documento. El documento de evidencia se conservará en Evidencia.",
     "proofQuestion": "¿Qué deben leer los visitantes en su lugar?",
     "proofHint": "{{names}}: «Cumplimiento declarado» se apoya en este documento.",
     "proof_in_progress": "En curso",
