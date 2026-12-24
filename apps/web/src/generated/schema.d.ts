@@ -46425,6 +46425,11 @@ export interface components {
             effectiveFrom: string;
             /** @description True when frozen immediately at selection in `audit_engagement_policy_versions`. */
             frozen: boolean;
+            /**
+             * @description The language of the text that was marked as possibly out of date when the revision was
+             *     approved; absent when neither was, and wherever `secondText` is.
+             */
+            outdatedLanguage?: string | null;
             policyId: string;
             /** Format: int32 */
             revision: number;

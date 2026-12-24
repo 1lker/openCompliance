@@ -1724,6 +1724,13 @@ fn render_policy_markdown(policy: &policies::SelectedPolicy) -> Vec<u8> {
         policy.approval.reviewed_by_member_id,
         policy.approval.reviewed_at.to_rfc3339()
     );
+    if let Some(language) = &policy.outdated_language {
+        let _ = writeln!(
+            out,
+            "- Note at approval: the {} text was marked as possibly out of date",
+            second_text::language_name(language)
+        );
+    }
     let _ = writeln!(out, "- Approval rationale: {}", policy.approval.reason);
     let _ = writeln!(
         out,
