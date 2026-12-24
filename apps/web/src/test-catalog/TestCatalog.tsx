@@ -162,9 +162,17 @@ const SECTIONS: readonly CatalogSection[] = [
   ...TEST_STATUS_VALUES.filter((status) => status !== "disabled"), LAPSED, "disabled", NOT_NEEDED,
 ];
 
+/**
+ * Why a row has its result. Under the Not run heading, a test that only has past runs says that none is current; where
+ * the row names its own result, that result says it already.
+ */
+function rowReason(entry: TestCatalogEntry, inResultGroup: boolean) {
+  return resultReason(entry) ?? (inResultGroup && entry.hasPastRuns ? translate("tests.noCurrentResult") : undefined);
+}
+
 /** Whether the row fills the reason column. An exception that covers a failure stands under the title instead: few rows have one. */
-function hasReasonColumn(entry: TestCatalogEntry) {
-  return testEntryResult(entry) !== "failed" && resultReason(entry) !== undefined;
+function hasReasonColumn(entry: TestCatalogEntry, inResultGroup: boolean) {
+  return testEntryResult(entry) !== "failed" && rowReason(entry, inResultGroup) !== undefined;
 }
 
 /** The rows a group lists: a result group its first page (its own filter shows the rest), a group no filter names every row. */
@@ -543,7 +551,7 @@ function CatalogList({
       ...(!reviewer && rows.some((entry) => entry.state === "disabled") ? [{ key: "source", label: t("tests.source") }] : []),
       ...(shown("owner") && rows.some((entry) => entry.owner) ? [{ key: "owner", label: t("common.owner") }] : []),
       ...(shown("supports") ? [{ key: "supports", label: t("tests.requirements") }] : []),
-      ...(rows.some(hasReasonColumn) ? [{ key: "cadence", label: t("tests.reason") }] : []),
+      ...(rows.some((entry) => hasReasonColumn(entry, inResultGroup)) ? [{ key: "cadence", label: t("tests.reason") }] : []),
       ...(shown("run") ? [{ key: "run", label: t("tests.lastCompleteRun") }] : []),
       ...(inResultGroup ? [] : [{ key: "status", label: t("tests.result") }]),
     ];
@@ -559,7 +567,7 @@ function CatalogList({
     const columnsFor = (inResultGroup: boolean, rows: readonly TestCatalogEntry[]): TableColumn<TestCatalogEntry>[] => {
       const hasDisabledRows = !reviewer && rows.some((entry) => entry.state === "disabled");
       const hasOwners = shown("owner") && rows.some((entry) => entry.owner);
-      const hasReasons = rows.some(hasReasonColumn);
+      const hasReasons = rows.some((entry) => hasReasonColumn(entry, inResultGroup));
       return [{
       key: "title",
       header: t("tests.test"),
@@ -567,7 +575,7 @@ function CatalogList({
       renderCell: (entry) => {
         const isCurrent = peekRuleId === entry.ruleId;
         const disabled = entry.state === "disabled" && !reviewer;
-        const reason = resultReason(entry);
+        const reason = rowReason(entry, inResultGroup);
         const covered = testEntryResult(entry) === "failed";
         const source = disabled ? disabledReason(entry) : undefined;
         const supports = shown("supports") ? supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework) : undefined;

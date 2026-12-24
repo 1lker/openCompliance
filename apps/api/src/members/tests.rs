@@ -663,6 +663,9 @@ async fn repeated_reissue_role_change_and_deactivation_return_the_member() {
 
     // A first email ends nothing. Another one in its place ends the member's sessions and every
     // link the old mailbox may hold, once, and Activity says who changed it.
+    // The new address belongs to this run alone: Ana has a password, so the check asks the whole
+    // server, where an earlier run on the same database would hold a fixed one.
+    let new_email = format!("Ana.New-{workspace}@example.test");
     let path = "/api/members/ana/email";
     let ana = redeem(
         &app,
@@ -784,13 +787,13 @@ async fn repeated_reissue_role_change_and_deactivation_return_the_member() {
     .execute(&pool)
     .await
     .unwrap();
-    let mut replacing = email_body(&workspace, "owner", " Ana.New@example.test ");
+    let mut replacing = email_body(&workspace, "owner", &format!(" {new_email} "));
     replacing["requestId"] = json!("email-ana");
     for _ in 0..2 {
         let (status, changed) =
             call(&mailing, "POST", path, &operator, Some(replacing.clone())).await;
         assert_eq!(status, StatusCode::OK, "{changed}");
-        assert_eq!(changed["member"]["contactEmail"], "Ana.New@example.test");
+        assert_eq!(changed["member"]["contactEmail"], new_email);
         assert!(changed["accessCode"].is_null());
         assert!(changed["member"]["codeExpiresAt"].is_null());
     }
@@ -803,7 +806,7 @@ async fn repeated_reissue_role_change_and_deactivation_return_the_member() {
     .expect("both addresses were told");
     let told = outbox.0.lock().unwrap().clone();
     let to: Vec<_> = told.iter().map(|(to, _)| to.as_str()).collect();
-    assert_eq!(to, ["ana@example.test", "Ana.New@example.test"]);
+    assert_eq!(to, ["ana@example.test", new_email.as_str()]);
     for (_, body) in &told {
         assert!(
             body.contains("E-Mail-Adresse Ihres Kontos") && !body.contains("@example.test"),
@@ -844,7 +847,7 @@ async fn repeated_reissue_role_change_and_deactivation_return_the_member() {
             "POST",
             "/api/members/rex/email",
             &operator,
-            Some(email_body(&workspace, "owner", "ana.new@EXAMPLE.test"))
+            Some(email_body(&workspace, "owner", &new_email.to_uppercase()))
         )
         .await,
         (StatusCode::CONFLICT, json!({"error": "member_exists"}))
@@ -877,7 +880,7 @@ async fn repeated_reissue_role_change_and_deactivation_return_the_member() {
         &workspace,
         "rex",
         None,
-        Some("ana.new@example.test"),
+        Some(&new_email.to_lowercase()),
     )
     .await
     .unwrap();

@@ -149,18 +149,27 @@ fn lines(text: &str) -> String {
 }
 
 /// The web address `word` starts with, without the punctuation after it. `None` when a letter outside
-/// ASCII follows at once: it may belong to the address or to the sentence, and a link must not guess.
+/// ASCII follows at once, or an apostrophe and more text follow a path: they may belong to the address or
+/// to the sentence, and a link must not guess.
 fn address(word: &str) -> Option<&str> {
     let end = word
-        .find(|character: char| !character.is_ascii_graphic() || "\"<>".contains(character))
+        .find(|character: char| !character.is_ascii_graphic() || "\"'<>".contains(character))
         .unwrap_or(word.len());
-    if word[end..].starts_with(char::is_alphanumeric) {
+    let mut address = &word[..end];
+    let rest = &word[end..];
+    // An apostrophe never stands in a host's name, so there it starts a suffix ("https://acme.com'da").
+    let in_path = address.split_once("//")?.1.contains(['/', '?', '#']);
+    let unclear = if in_path && rest.starts_with(['\'', '’']) {
+        rest.contains(char::is_alphanumeric)
+    } else {
+        rest.starts_with(char::is_alphanumeric)
+    };
+    if unclear {
         return None;
     }
-    let mut address = &word[..end];
     while let Some(last) = address.chars().next_back() {
         let closes = last == ')' && address.matches('(').count() >= address.matches(')').count();
-        if closes || !".,;:!?)]'*".contains(last) {
+        if closes || !".,;:!?)]*".contains(last) {
             break;
         }
         address = &address[..address.len() - last.len_utf8()];
@@ -198,6 +207,14 @@ fn linked(text: &str) -> String {
         .map(line)
         .collect::<Vec<_>>()
         .join("<br>")
+}
+
+/// Whether white words stand out more than the page's dark ones on `ground`, close to WCAG 2's contrast.
+fn is_dark(ground: [u8; 3]) -> bool {
+    /// The brightness on which white and #141413 words stand out equally.
+    const EVEN: f32 = 0.194;
+    let [red, green, blue] = ground.map(|channel| (f32::from(channel) / 255.0).powf(2.2));
+    0.2126 * red + 0.7152 * green + 0.0722 * blue < EVEN
 }
 
 /// The size the logo is shown at: inside the box, never larger than the picture itself.
@@ -278,12 +295,18 @@ impl Writer {
         if let Some(logo) = logo {
             let (width, height) = logo_size(logo.width(), logo.height());
             let [red, green, blue] = logo.ground();
+            let words = if is_dark(logo.ground()) {
+                "#ffffff"
+            } else {
+                "#141413"
+            };
             // A logo keeps the ground it was drawn for, so a dark one still shows on a dark page.
             self.push(&format!(
                 "<table role=\"presentation\" align=\"center\" cellpadding=\"0\" cellspacing=\"0\"><tr>\
                  <td bgcolor=\"#{red:02x}{green:02x}{blue:02x}\" style=\"background:#{red:02x}{green:02x}{blue:02x};\
                  border-radius:8px;padding:8px 12px\"><img src=\"cid:{LOGO}\" alt=\"{alt}\" width=\"{width}\" \
-                 height=\"{height}\" style=\"display:block;border:0;width:{width}px;height:{height}px\"></td></tr></table>",
+                 height=\"{height}\" style=\"{FONT};color:{words};font-size:13px;display:block;border:0;width:{width}px;\
+                 height:{height}px\"></td></tr></table>",
                 alt = escape(logo.workspace_name().unwrap_or("Logo")),
             ));
         } else {
@@ -331,7 +354,8 @@ impl Writer {
         ));
         let title = format!("{INK};font-size:15px;line-height:21px;text-decoration:none");
         self.push(&match &row.url {
-            Some(url) => anchor(&row.title, url, "oc-ink", &title),
+            // The mark sets it apart from a row that leads nowhere; the space keeps it on the title's line.
+            Some(url) => anchor(&format!("{}\u{a0}›", row.title), url, "oc-ink", &title),
             None => format!(
                 "<span class=\"oc-ink\" style=\"{title}\">{}</span>",
                 escape(&row.title)

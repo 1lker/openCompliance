@@ -146,9 +146,9 @@ function sentence(reads: ConnectorReads, rows: readonly ConnectorTestRow[], list
       ),
     };
   }
-  // Some targets answered and others did not, so "no results yet" would be untrue.
+  // Some targets answered and others did not, or earlier results no longer count, so "no results yet" would be untrue.
   const isPartlyRead = rows.some((row) => row.result === "not_run" && row.checkedAt !== null);
-  if (!results && without && isPartlyRead) return { lead: without, rest: join(next) };
+  if (!results && without && (isPartlyRead || hasLapsed)) return { lead: without, rest: join(next) };
   if (!results) {
     const lead = rows.length === 0 ? (listed.length > 0 ? "noneNeeded" : "noTests") : applicable === 0 ? "noneApplies" : applicable < rows.length ? "noApplicableResults" : "noResults";
     return { lead: say(lead), rest: join(next) };
