@@ -12,6 +12,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import type { WorkspaceAccess } from "../api";
+import { isNotFoundError } from "../shared/apiError";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import {
@@ -42,7 +43,7 @@ import { reviewDateFact } from "./rowFacts";
 import { ReviewStatusText } from "./StatusBadges";
 import { listManagementReviews } from "./transport";
 import type { ManagementReview, ManagementReviewStatus } from "./types";
-import { EmptyState as OcEmptyState, Pager } from "../ui/states";
+import { EmptyState as OcEmptyState, Pager, PeekNotFound } from "../ui/states";
 
 const STATUS_OPTIONS = (Object.keys(REVIEW_STATUS_LABELS) as ManagementReviewStatus[]).map((value) => ({
   value,
@@ -115,11 +116,12 @@ function ReviewPeek({
     >
       {detailQuery.isLoading && !detail ? (
         <PeekSkeleton label={t("loadingManagementReview")} />
+      ) : isNotFoundError(detailQuery.error) && !detail ? (
+        <PeekNotFound title={t("managementReviewNotFound")} />
       ) : detailQuery.isError && !detail ? (
         <PageFailure
           kind="load"
           title={t("couldNotLoadManagementReview")}
-          description={t("itMayNotExistOrMayNotBe")}
           onRetry={() => void detailQuery.refetch()}
         />
       ) : detail && review ? (
@@ -301,8 +303,9 @@ export default function ManagementReviewsSection({
   ];
 
   const hasFilters = route.status.length > 0 || Boolean(route.q.trim());
+  // A list that could not be read says so in its banner; its count does not go on saying that it loads.
   const statusSummary = !list.loaded
-    ? t("loadingManagementReviews")
+    ? list.status === "error" ? undefined : t("loadingManagementReviews")
     : list.isDraining
       ? (list.isSearching ? t("searchingManagementReviews") : t("loadingManagementReviewPage"))
       : list.totalCount > list.items.length && list.rangeStart > 0

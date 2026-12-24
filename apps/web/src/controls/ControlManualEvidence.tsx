@@ -119,7 +119,7 @@ export default function ControlManualEvidence({
                   <DateText value={item.validUntil} />
                 </MetadataListItem>
               )}
-              <MetadataListItem label={t("uploaded")}>
+              <MetadataListItem label={item.document ? t("uploaded") : t("recorded")}>
                 <DateText value={item.recordedAt} withTime />
               </MetadataListItem>
               <MetadataListItem label={t("controlRevision")}>{t("revisionNumber", { value: item.controlRevision })}</MetadataListItem>

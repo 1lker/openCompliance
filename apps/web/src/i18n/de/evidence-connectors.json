@@ -475,7 +475,7 @@
     "cancel": "Abbrechen",
     "close": "Schließen",
     "chooseAtLeastOneItem": "Wählen Sie mindestens einen Eintrag aus.",
-    "updatedInTheLibraryApplyingItRecords": "In der Bibliothek aktualisiert. Beim Übernehmen wird der neue Text als neue Version gespeichert.",
+    "applyingAnUpdatedItemRecordsItsNewText": "Beim Übernehmen eines aktualisierten Elements wird sein neuer Text als neue Version gespeichert.",
     "updated": "Aktualisiert",
     "allOfferedItemsHaveAlreadyBeenApplied": "Alle angebotenen Einträge wurden bereits übernommen oder zurückgezogen. Schließen Sie den Seitenbereich, um die aktuellen Einträge der Maßnahme anzuzeigen.",
     "noLibraryItemsLeftToReview": "Keine weiteren Bibliothekseinträge zu prüfen",

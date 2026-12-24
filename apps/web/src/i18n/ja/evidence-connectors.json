@@ -475,7 +475,7 @@
     "cancel": "キャンセル",
     "close": "閉じる",
     "chooseAtLeastOneItem": "項目を1つ以上選択してください。",
-    "updatedInTheLibraryApplyingItRecords": "ライブラリで更新されました。適用すると新しいテキストを新版として記録します。",
+    "applyingAnUpdatedItemRecordsItsNewText": "更新された項目を適用すると、新しいテキストを新版として記録します。",
     "updated": "更新済み",
     "allOfferedItemsHaveAlreadyBeenApplied": "すべての候補が適用済みまたは取り下げ済みです。このパネルを閉じると管理策の現在の項目を確認できます。",
     "noLibraryItemsLeftToReview": "レビューが必要なライブラリ項目はありません",

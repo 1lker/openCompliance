@@ -485,7 +485,7 @@
     "cancel": "Annuler",
     "close": "Fermer",
     "chooseAtLeastOneItem": "Choisissez au moins un élément.",
-    "updatedInTheLibraryApplyingItRecords": "Mise à jour disponible dans la bibliothèque. Si vous l’appliquez, le nouveau texte sera enregistré dans une nouvelle révision.",
+    "applyingAnUpdatedItemRecordsItsNewText": "Si vous appliquez un élément mis à jour, son nouveau texte est enregistré dans une nouvelle révision.",
     "updated": "Mis à jour",
     "allOfferedItemsHaveAlreadyBeenApplied": "Tous les éléments proposés ont déjà été appliqués ou retirés. Fermez ce volet pour voir les éléments actuels de la mesure.",
     "noLibraryItemsLeftToReview": "Aucun autre élément de la bibliothèque à examiner",

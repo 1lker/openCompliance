@@ -37,8 +37,8 @@ export function accessEndFacts(engagement: AuditEngagement): ReactNode[] {
       ? [translate("accessClosed"), <>{translate("ended")} <DateText value={engagement.accessEndsOn} /></>]
       : [translate("accessClosed")];
   }
-  if (!engagement.accessEndsOn) return [translate("noAccessEndDate")];
-  if (isOpenEnded(engagement.accessEndsOn)) return [translate("noEndDate")];
+  // The line also states the audit's own dates, so the fact names whose end is open.
+  if (!engagement.accessEndsOn || isOpenEnded(engagement.accessEndsOn)) return [translate("noAccessEndDate")];
   return [<>{translate("accessEnds")} <DateText value={engagement.accessEndsOn} /></>];
 }
 

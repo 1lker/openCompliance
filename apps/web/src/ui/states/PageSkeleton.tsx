@@ -462,45 +462,6 @@ function DashboardSkeletonBody({ setupPhases }: { setupPhases?: SetupPhases }) {
   );
 }
 
-/** Companion skeleton for a check detail pane inside Evidence split view. */
-export function CheckDetailSkeletonBody() {
-  return (
-    <VStack gap={6}>
-      <VStack gap={2}>
-        <Line size="title" width="min(82%, 17rem)" />
-        <HStack gap={2}>
-          <Control width="6.5rem" height="var(--spacing-5)" isPill />
-          <Control width="8rem" height="var(--spacing-5)" />
-        </HStack>
-        <VStack gap={0}>
-          <Line width="94%" />
-          <Line width="68%" />
-        </VStack>
-      </VStack>
-      <HStack gap={6} wrap="wrap">
-        <VStack gap={0}>
-          <Line size="meta" width="5rem" />
-          <Line width="11rem" />
-        </VStack>
-        <VStack gap={0}>
-          <Line size="meta" width="4.5rem" />
-          <Line width="12rem" />
-        </VStack>
-      </HStack>
-      <Divider />
-      <VStack gap={2}>
-        <Line width="var(--spacing-12)" />
-        <Line width="92%" />
-      </VStack>
-      <Divider />
-      <VStack gap={3}>
-        <Line width="min(70%, 8.5rem)" />
-        <SkeletonRows count={2} />
-      </VStack>
-    </VStack>
-  );
-}
-
 /** The setup band and the first instruction blocks, before the workspace identity resolves. */
 export function SetupSkeletonBody() {
   return (
@@ -836,7 +797,7 @@ export type HeaderActionSkeleton = "icon" | "secondary" | "primary";
 
 export type SettingsSkeletonLayout = "rows" | "steps";
 
-export type PageSkeletonKind = "register" | "record" | "connection" | "overview" | "dashboard" | "split" | "settings" | "form";
+export type PageSkeletonKind = "register" | "record" | "connection" | "overview" | "dashboard" | "settings" | "form";
 
 /** Which overview: count tiles over a list (an ISMS, coverage), or a catalogue of cards (Frameworks). */
 export type OverviewSkeletonLayout = "tiles" | "catalogue";
@@ -933,7 +894,7 @@ export function PageSkeleton({
       ))}
     </span>
   ) : undefined;
-  const pageType: PageType = kind === "split" ? "register" : kind;
+  const pageType: PageType = kind;
   const body = (
     <PendingBox label={label}>
       {kind === "overview" ? (
@@ -948,11 +909,6 @@ export function PageSkeleton({
         <FormSkeletonBody />
       ) : kind === "settings" ? (
         settings === "steps" ? <StepsSkeletonBody /> : <SettingsSkeletonBody rows={rows ?? 4} />
-      ) : kind === "split" ? (
-        <div className="oc-skeleton-split">
-          <SkeletonRows count={6} />
-          <CheckDetailSkeletonBody />
-        </div>
       ) : toolbar === "body-search" ? (
         <VStack gap={4}>
           <div className="oc-skeleton-body-search">

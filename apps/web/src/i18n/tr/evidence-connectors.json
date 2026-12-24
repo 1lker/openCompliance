@@ -475,7 +475,7 @@
     "cancel": "İptal",
     "close": "Kapat",
     "chooseAtLeastOneItem": "En az bir öğe seçin.",
-    "updatedInTheLibraryApplyingItRecords": "Kitaplıkta güncellendi. Uyguladığınızda yeni metin yeni bir revizyon olarak kaydedilir.",
+    "applyingAnUpdatedItemRecordsItsNewText": "Güncellenen bir öğeyi uyguladığınızda yeni metni yeni bir revizyon olarak kaydedilir.",
     "updated": "Güncellendi",
     "allOfferedItemsHaveAlreadyBeenApplied": "Önerilen tüm öğeler uygulandı veya geri çekildi. Kontrolün mevcut öğelerini görmek için bu paneli kapatın.",
     "noLibraryItemsLeftToReview": "İncelenecek kitaplık öğesi kalmadı",

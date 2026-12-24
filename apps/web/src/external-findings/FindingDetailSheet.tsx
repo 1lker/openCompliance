@@ -1,4 +1,3 @@
-import { BackLink } from "../ui/layout/BackLink";
 import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
 import { TabCount } from "../ui/layout/TabCount";
@@ -39,7 +38,7 @@ import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { personName, personStatus, type PersonRecord } from "../ui/Person";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import { WrittenText } from "../ui/WrittenText";
-import { Pager, EmptyState as OcEmptyState } from "../ui/states";
+import { Pager, EmptyState as OcEmptyState, RecordNotFound } from "../ui/states";
 import { FindingRecordSkeleton } from "./FindingsFeedback";
 import { FindingRemediationSection } from "./FindingRemediationSection";
 import { RecordRegression } from "./RecordRegression";
@@ -247,11 +246,10 @@ export function FindingDetailSheet({
   if (detailState.kind === "unavailable") {
     return (
       <Page id="finding-detail" type="record" title={t("finding")} breadcrumbs={crumbs} overlays={overlays}>
-        <EmptyState
+        <RecordNotFound
           title={t("findingUnavailable")}
           description={t("thisFindingCouldNotBeFoundOr")}
-          headingLevel={2}
-          actions={<BackLink label={t("backToFindings")} variant="secondary" href={listHref} />}
+          back={{ href: listHref, label: t("backToFindings") }}
         />
       </Page>
     );

@@ -485,7 +485,7 @@
     "cancel": "Cancelar",
     "close": "Cerrar",
     "chooseAtLeastOneItem": "Seleccione al menos un elemento.",
-    "updatedInTheLibraryApplyingItRecords": "Actualizado en la biblioteca. Al aplicarlo, el nuevo texto se registra como una nueva revisión.",
+    "applyingAnUpdatedItemRecordsItsNewText": "Al aplicar un elemento actualizado, su nuevo texto se registra como una nueva revisión.",
     "updated": "Actualizado",
     "allOfferedItemsHaveAlreadyBeenApplied": "Todos los elementos ofrecidos ya se aplicaron o se retiraron. Cierre este panel para ver los elementos actuales del control.",
     "noLibraryItemsLeftToReview": "No quedan elementos de la biblioteca por revisar",

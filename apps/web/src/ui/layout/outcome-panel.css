@@ -1,5 +1,6 @@
 /* A record's answer first (OutcomePanel): sentence, bar and steps on one soft surface. */
 .oc-outcome-panel {
+  container: outcome-panel / inline-size;
   padding: 1.75rem 1.875rem;
   border-radius: 1.25rem;
   background-color: var(--oc-surface-soft);
@@ -85,6 +86,29 @@
   inset-inline: var(--spacing-5) calc(-1 * var(--spacing-3));
   block-size: 1.5px;
   background-color: var(--oc-gray-6);
+}
+
+/* Five or six steps that do not fit on one line go three to a line, so no step is left alone on the second. */
+@media (width >= 40rem) {
+  @container outcome-panel (24.25rem <= width < 49.75rem) {
+    .oc-outcome-steps:has(> :nth-child(6):last-child) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .oc-outcome-steps:has(> :nth-child(6):last-child) > li:nth-child(3)::after {
+      inset-inline-end: 0;
+    }
+  }
+
+  @container outcome-panel (24.25rem <= width < 41.25rem) {
+    .oc-outcome-steps:has(> :nth-child(5):last-child) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .oc-outcome-steps:has(> :nth-child(5):last-child) > li:nth-child(3)::after {
+      inset-inline-end: 0;
+    }
+  }
 }
 
 .oc-outcome-steps > li[data-state="now"]::before {

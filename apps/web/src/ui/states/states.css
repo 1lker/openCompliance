@@ -317,6 +317,12 @@
   text-align: center;
 }
 
+/* Two ways out that do not fit on one line take a line each, before either label breaks in two. */
+.oc-full-page-state .astryx-empty-state > :has(> :is(a, button)) {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
 .oc-full-page-state .astryx-empty-state-title {
   font-weight: var(--font-weight-semibold);
 }

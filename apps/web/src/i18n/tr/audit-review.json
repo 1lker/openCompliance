@@ -569,7 +569,6 @@
   "noFindingsWereRecordedOnTheRevisionsShared": "Sizinle paylaşılan revizyonlarda bulgu kaydedilmemiş.",
   "auditFindings": "Denetim bulguları",
   "raiseCorrectiveAction": "Düzeltici faaliyet başlat",
-  "itMayNotExistOrMayNotBe": "Mevcut olmayabilir veya sizinle paylaşılmamış olabilir.",
   "independenceWarningAcknowledged": "Bağımsızlık uyarısı kabul edildi",
   "loadingInternalAudits": "İç denetimler yükleniyor",
   "searchingInternalAudits": "İç denetimler aranıyor",
