@@ -34,6 +34,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A second pass over Home, My work, Controls, Policies, Frameworks and Audits: names of checks, evidence and people are
   no longer cut in panels, a list that failed to load says so and offers **Retry** instead of saying that it is
   loading, and a page no longer reloads again and again when it cannot read an answer from the server.
+- Panels and forms of the program pages are tidier: a form's message comes into view together with its field, long menus
+  scroll, and a record's name, dates and owner are no longer said twice in the same panel.
 
 ## 0.3.0 (2026-12-24)
 
