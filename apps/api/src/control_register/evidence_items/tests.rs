@@ -576,19 +576,92 @@ async fn every_evidence_item_route_answers_another_workspace_like_a_missing_cont
     let pins_path = format!("/api/controls/{control}/document-pins");
     let (status, answer) = call(&f.app, &pins_path, Some(&f.operator), Some(pin("pin"))).await;
     assert_eq!(status, StatusCode::CREATED, "{answer}");
+    let mut linked = Value::Null;
     for (request, expected) in [
         ("link-attached", StatusCode::CREATED),
         ("link-attached", StatusCode::OK),
-        ("link-again", StatusCode::OK),
+        ("link-attached-again", StatusCode::OK),
     ] {
         let (status, answer) = f
             .link(&control, &item_id, request, &document, today())
             .await;
         assert_eq!(status, expected, "{answer}");
         assert_eq!(answer["item"]["documentCount"], 1, "{answer}");
+        linked = answer;
     }
     let (_, pins) = call(&f.app, &pins_path, Some(&f.operator), None).await;
     assert_eq!(pins["pins"].as_array().unwrap().len(), 1, "{pins}");
+
+    // A document linked by mistake comes off the item and the control, only for its own workspace,
+    // and once; the activity keeps what it was and who had linked it, and it can be linked again.
+    let pin = linked["item"]["latestDocument"]["pinId"].as_str().unwrap();
+    let path = format!("/api/controls/{control}/document-pins/{pin}");
+    let (missing_status, missing_answer) = remove(
+        &other.app,
+        "/api/controls/999999999/document-pins/999999999",
+        &other.operator,
+    )
+    .await;
+    assert_eq!(missing_status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        remove(&other.app, &path, &other.operator).await,
+        (missing_status, missing_answer)
+    );
+    let (status, removed) = remove(&f.app, &path, &f.operator).await;
+    assert_eq!(status, StatusCode::OK, "{removed}");
+    assert_eq!(removed["access"]["memberId"], "operator");
+    let (status, again) = remove(&f.app, &path, &f.operator).await;
+    assert_eq!(
+        (status, &again["error"]),
+        (StatusCode::CONFLICT, &json!("link_already_ended"))
+    );
+    let unlinked = f
+        .item(&control, "background-checks/screening-results")
+        .await;
+    assert_eq!(unlinked["state"], "missing");
+    assert_eq!(unlinked["documentCount"], 0);
+    let (_, pins) = call(
+        &f.app,
+        &format!("/api/controls/{control}/document-pins"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert!(pins["pins"].as_array().unwrap().is_empty());
+    let (_, activity) = call(
+        &f.app,
+        "/api/workspace/activity?kind=control_evidence_removed",
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    let event = &activity["events"][0];
+    assert_eq!(event["memberId"], "operator", "{activity}");
+    assert_eq!(event["removedEvidence"]["title"], "screening");
+    assert_eq!(event["removedEvidence"]["version"], 1);
+    assert_eq!(event["removedEvidence"]["linkedBy"]["id"], "operator");
+    let (status, linked) = f
+        .link(&control, &item_id, "link-again", &document, today())
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(linked["item"]["state"], "current");
+}
+
+async fn remove(app: &Router, path: &str, cookie: &str) -> (StatusCode, Value) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::delete(path)
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap())
 }
 
 impl Fixture {}
@@ -933,17 +1006,30 @@ async fn explicitly_linked_check_is_scoped_to_current_control_revision_and_exclu
     let branch_digest = digest_of("rev-branch").await;
 
     // Link rule-matched check to control rev 1 and explicit check to branch item on rev 1.
-    let (status, _) = call(
-        &f.app,
-        &format!("/api/controls/{control}/evidence-links"),
-        Some(&f.operator),
-        Some(json!({
-            "workspaceId": f.workspace, "memberId": "operator", "expectedRevision": 1,
-            "checkId": "rev-approval", "evidenceRevisionDigest": approval_digest,
-        })),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED);
+    // The check is unlinked in between: the rule-matched item loses it, and it can be linked again.
+    for is_unlinked in [true, false] {
+        let links = format!("/api/controls/{control}/evidence-links");
+        let (status, attached) = call(
+            &f.app,
+            &links,
+            Some(&f.operator),
+            Some(json!({
+                "workspaceId": f.workspace, "memberId": "operator", "expectedRevision": 1,
+                "checkId": "rev-approval", "evidenceRevisionDigest": approval_digest,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        if is_unlinked {
+            let link = attached["link"]["id"].as_str().unwrap();
+            let (status, _) = remove(&f.app, &format!("{links}/{link}"), &f.operator).await;
+            assert_eq!(status, StatusCode::OK);
+            let item = f
+                .item(&control, "change-approval/change-approval-check")
+                .await;
+            assert_eq!(item["state"], "missing");
+        }
+    }
     let (status, linked) = call(
         &f.app,
         &format!("/api/controls/{control}/evidence-items/{branch_item_id}/checks"),

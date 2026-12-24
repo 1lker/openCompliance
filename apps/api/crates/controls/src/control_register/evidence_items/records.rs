@@ -541,7 +541,7 @@ pub async fn unlink(
             &member,
             path.id,
             revision,
-            ControlActivity::EvidenceUnlinked,
+            ControlActivity::RecordUnlinked(link),
         )
         .await?;
     }

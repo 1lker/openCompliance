@@ -1605,6 +1605,16 @@
   "controlReviewed": "Maatregel beoordeeld",
   "controlRetiredText": "Maatregel uitgefaseerd",
   "evidenceLinkedToControl": "Bewijs aan maatregel gekoppeld",
+  "unlinkEvidence": "Ontkoppelen",
+  "unlinkDocument": "Document ontkoppelen",
+  "unlinkCheck": "Controle ontkoppelen",
+  "confirmUnlinkEvidence": "{{value}} ontkoppelen?",
+  "unlinkEvidenceConsequence": "Het telt niet meer als bewijs voor deze maatregel. In de activiteit blijft staan wie het koppelde en wie het ontkoppelde, en een audit die het al bevat, houdt zijn kopie.",
+  "unlinkedEvidence1": "{{value}} ontkoppeld.",
+  "couldNotUnlinkEvidence": "Kan het bewijs niet ontkoppelen. Probeer het opnieuw.",
+  "evidenceUnlinked": "Bewijs ontkoppeld",
+  "evidenceUnlinkedFromControl": "Bewijs van maatregel ontkoppeld",
+  "evidenceLinkedOnBy": "Gekoppeld op <date/> door <person/>",
   "manualEvidenceRecordedForControl": "Bewijs handmatig vastgelegd voor maatregel",
   "evidenceRequestedForControl": "Bewijs aangevraagd voor maatregel",
   "evidenceSubmittedForControl": "Bewijs ingediend voor maatregel",
@@ -2023,7 +2033,5 @@
   "theItemNoLongerCountsItAsEvidence": "Het item telt het niet meer als bewijs. Het record zelf verandert niet en de koppeling blijft in de geschiedenis.",
   "alreadyOnThisControl": "Al bij deze maatregel",
   "chooseAnAttachedDocument": "Kies een document",
-  "documentOnThisControl": "Document bij deze maatregel",
-  "evidenceUnlinked": "Bewijs ontkoppeld",
-  "evidenceUnlinkedFromControl": "Bewijs van maatregel ontkoppeld"
+  "documentOnThisControl": "Document bij deze maatregel"
 }

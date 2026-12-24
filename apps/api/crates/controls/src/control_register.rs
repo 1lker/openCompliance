@@ -158,7 +158,7 @@ fn control_derived_joins() -> String {
              ) AS latest_check
              FROM control_evidence_links link
              {counted}
-             WHERE rev_head.is_current
+             WHERE rev_head.is_current AND link.removed_at IS NULL
                AND (link.workspace_id, link.control_id, link.control_revision)
                    = (c.workspace_id, c.id, snapshot.revision)
                AND NOT EXISTS (
@@ -405,7 +405,7 @@ fn check_evidence_on(workspace: &str, control: &str, revision: &str) -> String {
         "EXISTS (
             SELECT 1 FROM control_evidence_links check_link
             WHERE (check_link.workspace_id,check_link.control_id,check_link.control_revision)=({workspace},{control},{revision})
-              AND check_link.result<>'not_applicable'
+              AND check_link.removed_at IS NULL AND check_link.result<>'not_applicable'
          )"
     )
 }
@@ -438,6 +438,16 @@ const APPLICABLE_PIN: &str = "NOT EXISTS (
       AND deleted.tombstoned_at IS NOT NULL
 )";
 
+/// SQL predicate: the document pin or linked check `link` still stood at `before` (a `timestamptz`
+/// expression; a null value is now). Evidence taken off a control stops counting from then on, and
+/// what an earlier day reads keeps it.
+pub(crate) fn standing_link(link: &str, before: Option<&str>) -> String {
+    before.map_or_else(
+        || format!("{link}.removed_at IS NULL"),
+        |before| format!("({link}.removed_at IS NULL OR {link}.removed_at>={before})"),
+    )
+}
+
 /// SQL predicate: an applicable document version is pinned to the given control revision, or an
 /// approved record in force stands behind one of the control's items.
 fn document_pin_evidence_on(workspace: &str, control: &str, revision: &str) -> String {
@@ -445,7 +455,7 @@ fn document_pin_evidence_on(workspace: &str, control: &str, revision: &str) -> S
         "(EXISTS (
             SELECT 1 FROM control_document_pins pin
             WHERE (pin.workspace_id,pin.control_id,pin.control_revision)=({workspace},{control},{revision})
-              AND {APPLICABLE_PIN}
+              AND pin.removed_at IS NULL AND {APPLICABLE_PIN}
          ) OR EXISTS ({records}))",
         records = evidence_items::records::control_records_sql(workspace, control, None),
     )
@@ -1204,6 +1214,13 @@ async fn insert_control(
     Ok(created)
 }
 
+/// Evidence taken off a control, by the ID its pin or link keeps.
+#[derive(Clone, Copy)]
+pub(crate) enum RemovedEvidence {
+    Document(i64),
+    Check(i64),
+}
+
 pub(crate) enum ControlActivity {
     Created,
     Revised,
@@ -1211,7 +1228,10 @@ pub(crate) enum ControlActivity {
     ScopeUnlinked,
     FrameworkRequirementUnmapped,
     EvidenceAttached,
-    EvidenceUnlinked,
+    /// Evidence was taken off the control; what it was.
+    EvidenceRemoved(RemovedEvidence),
+    /// An approved policy or statement was unlinked from an evidence item; the link by its ID.
+    RecordUnlinked(i64),
     ManualEvidenceRecorded,
     EvidenceRequested,
     EvidenceSubmitted,
@@ -1248,7 +1268,9 @@ async fn record_activity_through(
         ControlActivity::ScopeUnlinked => "control_scope_unlinked",
         ControlActivity::FrameworkRequirementUnmapped => "framework_requirement_unmapped",
         ControlActivity::EvidenceAttached => "control_evidence_attached",
-        ControlActivity::EvidenceUnlinked => "control_evidence_unlinked",
+        ControlActivity::EvidenceRemoved(_) | ControlActivity::RecordUnlinked(_) => {
+            "control_evidence_removed"
+        }
         ControlActivity::ManualEvidenceRecorded => "control_manual_evidence_recorded",
         ControlActivity::EvidenceRequested => "control_evidence_requested",
         ControlActivity::EvidenceSubmitted => "control_evidence_submitted",
@@ -1263,6 +1285,13 @@ async fn record_activity_through(
         ControlActivity::EvidenceRequestDueDateChanged(item) | ControlActivity::Reviewed(item) => {
             Some(item.to_string())
         }
+        ControlActivity::EvidenceRemoved(RemovedEvidence::Document(pin)) => {
+            Some(format!("document:{pin}"))
+        }
+        ControlActivity::EvidenceRemoved(RemovedEvidence::Check(link)) => {
+            Some(format!("check:{link}"))
+        }
+        ControlActivity::RecordUnlinked(link) => Some(format!("record:{link}")),
         _ => None,
     };
     sqlx::query(

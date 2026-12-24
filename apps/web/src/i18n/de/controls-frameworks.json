@@ -1605,6 +1605,16 @@
   "controlReviewed": "Maßnahme überprüft",
   "controlRetiredText": "Maßnahme stillgelegt",
   "evidenceLinkedToControl": "Nachweis mit Maßnahme verknüpft",
+  "unlinkEvidence": "Verknüpfung aufheben",
+  "unlinkDocument": "Dokumentverknüpfung aufheben",
+  "unlinkCheck": "Prüfungsverknüpfung aufheben",
+  "confirmUnlinkEvidence": "Verknüpfung mit „{{value}}“ aufheben?",
+  "unlinkEvidenceConsequence": "Der Nachweis zählt nicht mehr für diese Maßnahme. Unter Aktivität bleibt sichtbar, wer ihn verknüpft und wer die Verknüpfung aufgehoben hat. Ein Audit, das ihn bereits enthält, behält seine Kopie.",
+  "unlinkedEvidence1": "Verknüpfung mit „{{value}}“ aufgehoben.",
+  "couldNotUnlinkEvidence": "Die Verknüpfung konnte nicht aufgehoben werden. Versuchen Sie es erneut.",
+  "evidenceUnlinked": "Verknüpfung mit Nachweis aufgehoben",
+  "evidenceUnlinkedFromControl": "Verknüpfung von Nachweis und Maßnahme aufgehoben",
+  "evidenceLinkedOnBy": "Verknüpft am <date/> von <person/>",
   "manualEvidenceRecordedForControl": "Manueller Nachweis für Maßnahme erfasst",
   "evidenceRequestedForControl": "Nachweis für Maßnahme angefordert",
   "evidenceSubmittedForControl": "Nachweis für Maßnahme eingereicht",
@@ -2023,7 +2033,5 @@
   "theItemNoLongerCountsItAsEvidence": "Der Eintrag zählt sie nicht mehr als Nachweis. Der Datensatz selbst ändert sich nicht, und die Verknüpfung bleibt im Verlauf.",
   "alreadyOnThisControl": "Bereits an dieser Maßnahme",
   "chooseAnAttachedDocument": "Dokument auswählen",
-  "documentOnThisControl": "Dokument an dieser Maßnahme",
-  "evidenceUnlinked": "Nachweisverknüpfung aufgehoben",
-  "evidenceUnlinkedFromControl": "Verknüpfung des Nachweises mit der Maßnahme aufgehoben"
+  "documentOnThisControl": "Dokument an dieser Maßnahme"
 }

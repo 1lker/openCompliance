@@ -125,29 +125,19 @@ WHERE item.library_item_id = 'risk-assessment/statement-of-applicability'
   AND EXISTS (SELECT 1 FROM iso27001_soa_versions statement
               WHERE statement.workspace_id = item.workspace_id AND statement.status = 'approved');
 
--- control_evidence_unlinked: a member ended the link between an evidence item and its record.
+-- control_evidence_removed also names a record a member unlinked, as 'record:<link>'.
 DO $$
 DECLARE
     installed text;
 BEGIN
     SELECT pg_get_expr(conbin, conrelid) INTO STRICT installed FROM pg_constraint
-    WHERE conrelid = 'access_events'::regclass AND conname = 'access_events_kind_check';
-    ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
-    EXECUTE format(
-        'ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check CHECK ((%s) OR kind = %L)',
-        installed, 'control_evidence_unlinked'
-    );
-    SELECT pg_get_expr(conbin, conrelid) INTO STRICT installed FROM pg_constraint
     WHERE conrelid = 'access_events'::regclass AND conname = 'access_events_control_target_check';
+    IF strpos(installed, '(document|check)') = 0 THEN
+        RAISE EXCEPTION 'control_evidence_removed is not installed';
+    END IF;
     ALTER TABLE access_events DROP CONSTRAINT access_events_control_target_check;
     EXECUTE format(
-        'ALTER TABLE access_events ADD CONSTRAINT access_events_control_target_check CHECK (
-             CASE WHEN kind = %L
-                 THEN control_id IS NOT NULL AND control_revision IS NOT NULL AND control_revision > 0
-                      AND check_id IS NULL AND external_finding_id IS NULL AND audit_engagement_id IS NULL
-                      AND audit_item_id IS NULL AND applicability_statement_id IS NULL
-                 ELSE (%s)
-             END)',
-        'control_evidence_unlinked', installed
+        'ALTER TABLE access_events ADD CONSTRAINT access_events_control_target_check CHECK (%s)',
+        replace(installed, '(document|check)', '(document|check|record)')
     );
 END $$;

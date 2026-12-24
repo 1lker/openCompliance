@@ -12,7 +12,8 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    ControlActivity, ControlQuery, PAGE_SIZE,
+    ControlActivity, ControlQuery, PAGE_SIZE, RemovedEvidence,
+    evidence_links::{EvidenceRemovedResponse, remove_evidence},
     manual_evidence::require_dated_by_upload,
     record_activity_through,
     retirement::require_not_retired,
@@ -156,7 +157,7 @@ pub async fn list(
     require_control(&mut tx, &member, id, false).await?;
     let mut pins = sqlx::query_as::<_, DocumentPin>(sqlx::AssertSqlSafe(format!(
         "SELECT {PIN_FIELDS}, {} FROM control_document_pins p {PIN_JOINS}
-         WHERE p.workspace_id = $1 AND p.control_id = $2 AND ($3::bigint IS NULL OR p.id < $3)
+         WHERE p.workspace_id = $1 AND p.control_id = $2 AND p.removed_at IS NULL AND ($3::bigint IS NULL OR p.id < $3)
          ORDER BY p.id DESC LIMIT $4",
         file_facts(&member)
     )))
@@ -266,6 +267,37 @@ pub async fn pin(
     ))
 }
 
+#[utoipa::path(
+    delete, path = "/api/controls/{id}/document-pins/{pin}", operation_id = "removeControlDocumentPin",
+    params(("id" = String, Path, description = "Control ID"), ("pin" = String, Path, description = "Document pin ID")),
+    responses(
+        (status = 200, description = "The document no longer counts for the control or its evidence item; the pin stays as history", body = EvidenceRemovedResponse),
+        (status = 400, description = "Invalid control or pin ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin or role refused", body = ApiError),
+        (status = 404, description = "Control or pin unavailable in this scope", body = ApiError),
+        (status = 409, description = "Control is retired, or the pin was already removed (link_already_ended)", body = ApiError),
+        (status = 500, description = "The pin could not be removed", body = ApiError)
+    )
+)]
+pub async fn remove(
+    State(state): State<AppState>,
+    Path((id, pin)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Result<Json<EvidenceRemovedResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let id = positive_id(&id)?;
+    remove_evidence(
+        &mut tx,
+        &member,
+        id,
+        RemovedEvidence::Document(positive_id(&pin)?),
+    )
+    .await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(EvidenceRemovedResponse { access: member }))
+}
+
 /// Pins one exact document version to the control at `revision` and records the attachment,
 /// naming the API token when `member`'s token pinned it. The caller holds the control's row lock.
 /// Returns the pin ID; a document version that is not in the workspace, or that `member` may not
@@ -349,7 +381,7 @@ pub async fn attached(
         "SELECT pin.id FROM control_document_pins pin
          WHERE (pin.workspace_id, pin.control_id, pin.control_revision) = ($1, $2, $3)
            AND (pin.document_id, pin.document_version, pin.evidence_on) = ($4, $5, $6)
-           AND {}
+           AND pin.removed_at IS NULL AND {}
          ORDER BY pin.id DESC LIMIT 1",
         super::APPLICABLE_PIN
     )))

@@ -5,6 +5,9 @@ export const dueDateChanged = "control_evidence_request_due_date_changed";
 /** A recorded review of a control; its `auditItemId` is the review. */
 export const controlReviewed = "control_reviewed";
 
+/** Evidence unlinked from a control; `removedEvidence` says what it was. */
+export const controlEvidenceRemoved = "control_evidence_removed";
+
 /** Control events that also name a part of the control, as their `auditItemId`. */
 export const controlItemEvents: ReadonlySet<string> = new Set([dueDateChanged, controlReviewed]);
 
@@ -14,7 +17,7 @@ export const controlEventLabels = new Map([
   ["control_retired", () => translate("controlRetiredText")],
   [controlReviewed, () => translate("controlReviewed")],
   ["control_evidence_attached", () => translate("evidenceLinkedToControl")],
-  ["control_evidence_unlinked", () => translate("evidenceUnlinkedFromControl")],
+  [controlEvidenceRemoved, () => translate("evidenceUnlinkedFromControl")],
   ["control_manual_evidence_recorded", () => translate("manualEvidenceRecordedForControl")],
   ["control_evidence_requested", () => translate("evidenceRequestedForControl")],
   ["control_evidence_submitted", () => translate("evidenceSubmittedForControl")],

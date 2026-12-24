@@ -238,7 +238,11 @@ impl Setup {
         };
         let ended = post(unlink(&matched), "end-match", json!({})).await;
         assert_eq!(ended["item"]["state"], "missing", "{ended}");
-        assert_eq!(self.events("control_evidence_unlinked").await, 1);
+        let removed = "/api/workspace/activity?kind=control_evidence_removed";
+        let (_, activity) = call(&self.app, removed, Some(&self.operator), None).await;
+        let evidence = &activity["events"][0]["removedEvidence"];
+        assert_eq!(evidence["title"], "Access control policy", "{activity}");
+        assert!(evidence["linkedBy"].is_null(), "{activity}");
         let choice = json!({"kind": "policy", "policyId": policy});
         let linked = post(base.clone(), "confirm", choice).await;
         assert_eq!(linked["item"]["state"], "current", "{linked}");

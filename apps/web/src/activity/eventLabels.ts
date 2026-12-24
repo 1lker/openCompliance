@@ -834,6 +834,15 @@ export function controlReviewOutcomeText(event: ActivityEvent): string | null {
   return event.controlReviewOutcome === null ? null : reviewOutcomeLabels[event.controlReviewOutcome];
 }
 
+/** The evidence a member unlinked from a control: its title, and a document's version. */
+export function removedEvidenceText(event: ActivityEvent): string | null {
+  const removed = event.removedEvidence;
+  if (!removed) return null;
+  return removed.version === null
+    ? testTitle(removed.title)
+    : `${removed.title}${controlText("versionText")} ${removed.version}`;
+}
+
 /** What the event set, and what it replaced where the server kept it (`old → new`): a role, a name or a review's outcome. */
 export function changedValue(event: ActivityEvent): { label: string; value: string } | null {
   const outcome = controlReviewOutcomeText(event);

@@ -236,6 +236,8 @@ pub fn parse_interval(value: &str) -> Option<EvidenceInterval> {
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkedEvidenceDocument {
+    /// The document's pin on the control, which `DELETE /api/controls/{id}/document-pins/{pin}` removes.
+    pin_id: String,
     document_id: String,
     title: String,
     version: i32,
@@ -451,12 +453,13 @@ fn covering_check_sql(
     let link_before = before.map_or_else(String::new, |cutoff| {
         format!("\n        AND ({cutoff} IS NULL OR {link_alias}.linked_at < {cutoff})")
     });
+    let standing = super::standing_link(link_alias, before);
     let item_link_before = before.map_or_else(String::new, |cutoff| {
         format!("\n                  AND ({cutoff} IS NULL OR ic.linked_at < {cutoff})")
     });
     format!(
         "({link_alias}.workspace_id, {link_alias}.control_id) = ({item_alias}.workspace_id, {item_alias}.control_id)
-        AND {link_alias}.control_revision = {control_revision_expr}
+        AND {link_alias}.control_revision = {control_revision_expr} AND {standing}
         AND {link_alias}.result <> 'not_applicable'{link_before}
         AND NOT EXISTS (
             SELECT 1 FROM checks ch_t
@@ -613,6 +616,7 @@ fn covering_evidence_sql(
     tests_on: &str,
 ) -> String {
     let applicable_pin = super::APPLICABLE_PIN;
+    let standing_pin = super::standing_link("pin", before);
     let doc_before = before.map_or_else(String::new, |cutoff| {
         format!(
             "\n             AND ({cutoff} IS NULL OR (l.linked_at < {cutoff} AND pin.pinned_at < {cutoff}))"
@@ -631,7 +635,7 @@ fn covering_evidence_sql(
              FROM control_evidence_item_documents l
              JOIN control_document_pins pin ON (pin.workspace_id, pin.id) = (l.workspace_id, l.pin_id)
              WHERE (l.workspace_id, l.item_id) = ({item_alias}.workspace_id, {item_alias}.id){doc_before}
-               AND {applicable_pin}),
+               AND {standing_pin} AND {applicable_pin}),
             (SELECT max((l.checked_at AT TIME ZONE 'UTC')::date)
              FROM control_evidence_links l
              WHERE {covering_check}),
@@ -735,11 +739,12 @@ fn item_select(columns: &str, filter: &str) -> String {
          ) latest
          CROSS JOIN LATERAL (
              SELECT count(*) AS count FROM control_evidence_item_documents l
-             WHERE (l.workspace_id, l.item_id) = (i.workspace_id, i.id)
+             JOIN control_document_pins p ON (p.workspace_id, p.id) = (l.workspace_id, l.pin_id)
+             WHERE (l.workspace_id, l.item_id) = (i.workspace_id, i.id) AND p.removed_at IS NULL
          ) linked
          LEFT JOIN LATERAL (
              SELECT jsonb_strip_nulls(jsonb_build_object(
-                        'documentId', p.document_id::text, 'title', d.title,
+                        'pinId', p.id::text, 'documentId', p.document_id::text, 'title', d.title,
                         'version', p.document_version, 'evidenceOn', p.evidence_on,
                         'uploadedThrough', (SELECT token.name FROM api_tokens token
                                             WHERE (token.workspace_id, token.id) = (v.workspace_id, v.api_token_id))
@@ -749,7 +754,7 @@ fn item_select(columns: &str, filter: &str) -> String {
              JOIN evidence_documents d ON (d.workspace_id, d.id) = (p.workspace_id, p.document_id)
              JOIN evidence_document_versions v
                ON (v.workspace_id, v.document_id, v.version) = (p.workspace_id, p.document_id, p.document_version)
-             WHERE (l.workspace_id, l.item_id) = (i.workspace_id, i.id)
+             WHERE (l.workspace_id, l.item_id) = (i.workspace_id, i.id) AND p.removed_at IS NULL
              ORDER BY p.evidence_on DESC, p.id DESC LIMIT 1
          ) newest ON TRUE
          CROSS JOIN LATERAL (

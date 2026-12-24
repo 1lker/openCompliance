@@ -276,7 +276,7 @@ async fn item_uses(
              FROM control_document_pins pin
              JOIN control_evidence_item_documents link
                ON (link.workspace_id, link.pin_id) = (pin.workspace_id, pin.id)
-             WHERE (pin.workspace_id, pin.document_id) = ($1, $2) AND ({APPLICABLE_PIN} OR {pin_lost})
+             WHERE (pin.workspace_id, pin.document_id) = ($1, $2) AND pin.removed_at IS NULL AND ({APPLICABLE_PIN} OR {pin_lost})
              ORDER BY link.item_id, is_file_deleted, pin.evidence_on DESC, pin.id DESC
          ) used
          JOIN ({controls}) c ON c.id = used.control_id
@@ -331,7 +331,7 @@ async fn control_uses(
                         NULL::date AS valid_until, FALSE AS is_waiting,
                         {pin_lost} AS is_lost, pin.pinned_at AS recorded_at
                  FROM control_document_pins pin
-                 WHERE (pin.workspace_id, pin.document_id) = ($1, $2) AND ({APPLICABLE_PIN} OR {pin_lost})
+                 WHERE (pin.workspace_id, pin.document_id) = ($1, $2) AND pin.removed_at IS NULL AND ({APPLICABLE_PIN} OR {pin_lost})
                    AND NOT EXISTS (
                        SELECT 1 FROM control_evidence_item_documents link
                        CROSS JOIN LATERAL (

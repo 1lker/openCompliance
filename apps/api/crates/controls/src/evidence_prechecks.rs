@@ -49,7 +49,7 @@ const ASKS: &str = "
         SELECT p.workspace_id, p.control_id, p.document_id, p.document_version, p.id AS pin_id,
                NULL::bigint AS evidence_request_id, NULL::integer AS attempt, p.pinned_at AS asked_at,
                NULL::date AS covers_from, NULL::date AS covers_to
-        FROM control_document_pins p WHERE p.request_id NOT LIKE 'migration:%'
+        FROM control_document_pins p WHERE p.removed_at IS NULL AND p.request_id NOT LIKE 'migration:%'
         UNION ALL
         SELECT s.workspace_id, s.control_id, s.document_id, s.document_version, NULL::bigint,
                s.evidence_request_id, s.attempt, s.submitted_at,

@@ -88,6 +88,16 @@ export type ResponsibilityChangeDetail = {
   previousHolder: PersonRef | null;
 };
 
+/** Evidence a member unlinked from a control, and who had linked it. */
+export type RemovedEvidenceDetail = {
+  title: string;
+  /** A document's version; null for any other evidence. */
+  version: number | null;
+  linkedBy: PersonRef | null;
+  /** Null when no member linked it: the starter library matched it. */
+  linkedAt: string | null;
+};
+
 export type RestoreDrillDetail = {
   id: string;
   performedAt: string;
@@ -159,6 +169,7 @@ export type ActivityEvent = Omit<
   | "nameChange"
   | "taskTitle"
   | "controlReviewOutcome"
+  | "removedEvidence"
   | RecordTitle
   | TestSettingDetail
   | DueDateChange
@@ -182,6 +193,8 @@ export type ActivityEvent = Omit<
   taskTitle: string | null;
   /** What the review of a control found. */
   controlReviewOutcome: ControlReviewOutcome | null;
+  /** What `control_evidence_removed` unlinked. */
+  removedEvidence: RemovedEvidenceDetail | null;
   /** The people of the event by display name; null when the server sent only member IDs. */
   member: PersonRef | null;
   actor: PersonRef | null;
@@ -687,6 +700,22 @@ function decodeResponsibility({ responsibility }: Record<string, unknown>): Resp
   return { name: responsibility.name, holder: person(responsibility.holder), previousHolder: person(responsibility.previousHolder) };
 }
 
+function decodeRemovedEvidence({ removedEvidence }: Record<string, unknown>): RemovedEvidenceDetail | null {
+  if (removedEvidence === undefined || removedEvidence === null) return null;
+  if (!isRecord(removedEvidence) || typeof removedEvidence.title !== "string" || !isTimestamp(removedEvidence.linkedAt)
+    || (removedEvidence.version !== undefined && !isPositiveSafeInteger(removedEvidence.version))
+    || (removedEvidence.linkedBy !== undefined && (!isRecord(removedEvidence.linkedBy) || !isValidId(removedEvidence.linkedBy.id)))) {
+    throw new Error("Invalid activity removed evidence");
+  }
+  const linkedBy = isRecord(removedEvidence.linkedBy) ? removedEvidence.linkedBy : undefined;
+  return {
+    title: removedEvidence.title,
+    version: removedEvidence.version ?? null,
+    linkedBy: linkedBy ? decodePerson(linkedBy, linkedBy.id as string) : null,
+    linkedAt: linkedBy ? removedEvidence.linkedAt : null,
+  };
+}
+
 function isPersonDetails(value: unknown): value is components["schemas"]["PersonDetails"] {
   return isRecord(value) && isNonBlankString(value.displayName)
     && (value.email === null || isNonBlankString(value.email))
@@ -984,6 +1013,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     programRecord: decodeProgramRecord(value.programRecord),
     accessReviewId: optionalPositiveId(value.accessReviewId),
     responsibility: decodeResponsibility(value),
+    removedEvidence: decodeRemovedEvidence(value),
     disclosureAcknowledgement: decodeDisclosureAcknowledgement(kind, value),
     trustCenterDocumentUpdate: decodeTrustCenterDocumentUpdate(kind, value),
     trustCenterUnprovenStatus: decodeUnprovenStatus(value.trustCenterUnprovenStatus),

@@ -1611,6 +1611,16 @@
   "controlReviewed": "Controllo riesaminato",
   "controlRetiredText": "Controllo ritirato",
   "evidenceLinkedToControl": "Evidenze collegate al controllo",
+  "unlinkEvidence": "Scollega",
+  "unlinkDocument": "Scollega documento",
+  "unlinkCheck": "Scollega verifica",
+  "confirmUnlinkEvidence": "Scollegare {{value}}?",
+  "unlinkEvidenceConsequence": "Non vale più come evidenza per questo controllo. L’attività conserva chi l’ha collegata e chi l’ha scollegata, e un audit che la include già mantiene la propria copia.",
+  "unlinkedEvidence1": "{{value}} scollegato.",
+  "couldNotUnlinkEvidence": "Impossibile scollegare l’evidenza. Riprovare.",
+  "evidenceUnlinked": "Evidenza scollegata",
+  "evidenceUnlinkedFromControl": "Evidenza scollegata dal controllo",
+  "evidenceLinkedOnBy": "Collegato il <date/> da <person/>",
   "manualEvidenceRecordedForControl": "Evidenze manuali registrate per il controllo",
   "evidenceRequestedForControl": "Evidenze richieste per il controllo",
   "evidenceSubmittedForControl": "Evidenze inviate per il controllo",
@@ -2073,7 +2083,5 @@
   "theItemNoLongerCountsItAsEvidence": "L’elemento non la conta più come evidenza. Il record non cambia e il collegamento resta nella cronologia.",
   "alreadyOnThisControl": "Già su questo controllo",
   "chooseAnAttachedDocument": "Scegli un documento",
-  "documentOnThisControl": "Documento su questo controllo",
-  "evidenceUnlinked": "Evidenze scollegate",
-  "evidenceUnlinkedFromControl": "Evidenze scollegate dal controllo"
+  "documentOnThisControl": "Documento su questo controllo"
 }
