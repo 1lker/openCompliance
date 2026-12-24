@@ -995,6 +995,7 @@
     "membershipRecoveryAccount": "La connexion reste possible avec le compte qui ouvre l’espace de travail lorsque la connexion SAML échoue. Choisissez d’abord un autre compte de secours, puis fermez cet accès dans Membres.",
     "membershipOwn": "Votre propre accès à l’application reste ouvert. Un autre administrateur peut le fermer.",
     "membershipSeveralAccounts": "Cette personne peut encore se connecter : plusieurs comptes ouverts utilisent cette adresse e-mail. Fermez le bon dans Membres.",
+    "accountHasMoreRights": "Ce compte a des autorisations que vous n’avez pas. Laissez son accès à l’application ouvert ou adressez-vous à un administrateur qui les possède.",
     "membershipStays": "Cet accès ne peut pas être fermé pour le moment. Fermez ce formulaire et rouvrez-le pour en voir la raison.",
     "accountChanged": "Cette personne a maintenant un autre compte. Fermez ce formulaire et rouvrez-le pour le voir.",
     "entriesClosed_one": "{{value}} entrée en attente a été close avec le statut « Non requis ».",

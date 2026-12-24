@@ -115,6 +115,13 @@ pub const SCOPES: [Scope; 20] = [
 ];
 
 impl Scope {
+    /// Whether `member` may make a token with this scope. A provisioning token manages members, so
+    /// making one asks for more than [`Self::grantable_by`], which every use of a token checks.
+    pub fn creatable_by(self, member: &Member) -> bool {
+        self.grantable_by(member)
+            && (self != Self::Scim || route_guard::MANAGE_SIGN_IN.admits(member))
+    }
+
     /// Additional grants required of an administrator. Each delegated route also
     /// checks its own capability and object visibility in the handler transaction.
     pub fn grantable_by(self, member: &Member) -> bool {

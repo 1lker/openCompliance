@@ -168,7 +168,7 @@ fn upload_key(evidence_request_id: i64, request_id: &str) -> String {
 }
 
 /// The stored digest of a document version the member may submit for the request
-/// (`control`, `request`): any version of the workspace for an operator; for any other role only
+/// (`control`, `request`): any version of the workspace for a member who reads uploaded documents; for any other only
 /// a version they uploaded themselves for this request. Every other version, and any version of a
 /// document the member may not read, reads as not found.
 pub(super) async fn submittable_version(
@@ -191,7 +191,7 @@ pub(super) async fn submittable_version(
     .bind(&member.workspace_id)
     .bind(document)
     .bind(version)
-    .bind(member.is_operator())
+    .bind(member.reads_uploaded_documents())
     .bind(&member.member_id)
     .bind(control)
     .bind(request)

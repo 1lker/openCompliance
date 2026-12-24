@@ -706,6 +706,7 @@
     "dueDays": "Bald fällig (Tage)",
     "dueHelp": "Aufgaben, die innerhalb dieser Frist fällig sind, gelten auf allen Seiten und in Zusammenfassungen als bald fällig. Bei leerem Feld enthalten Zusammenfassungen nur überfällige Aufgaben.",
     "emailSetup": {
+      "administratorsOnly": "Nur Mitglieder mit den Berechtigungen „Administrator“ können die E-Mail-Einstellungen ändern.",
       "title": "E-Mail-Versand",
       "setUp": "Einrichten",
       "edit": "Bearbeiten",

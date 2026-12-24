@@ -719,6 +719,7 @@
     "dueDays": "Échéance proche (jours)",
     "dueHelp": "Les échéances à venir dans ce délai sont considérées comme proches sur toutes les pages et dans les récapitulatifs. Si le champ est vide, les récapitulatifs se limitent aux retards.",
     "emailSetup": {
+      "administratorsOnly": "Seuls les membres qui ont les autorisations Administrateur peuvent modifier les paramètres d’e-mail.",
       "title": "Envoi d’e-mails",
       "setUp": "Configurer",
       "edit": "Modifier",

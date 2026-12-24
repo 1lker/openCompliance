@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { clearFieldProblem, fieldStatus, hasFieldProblems, type FieldProblem, type FieldProblems } from "../../ui/feedback";
+import { documentName } from "../../shared/documentName";
 import { hasSavedChanges, mergeSavedChanges, RecordChangedError, type SavedChange, type SavedField } from "../../shared/savedChanges";
 import { SavedChangesNotice } from "../../ui/forms/SavedChangesNotice";
 import { FormSection } from "../../ui/forms/FormSection";
@@ -64,7 +65,7 @@ function snapshotFromIncident(incident: IncidentDetail): LinksSnapshot {
     })),
     linkedDocuments: incident.linkedDocuments.map((item) => ({
       id: item.id,
-      label: item.title,
+      label: documentName(item.title),
       detail: item.classification,
     })),
   };

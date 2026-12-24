@@ -24,6 +24,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     errors::{self, conflict, invalid, not_found},
+    evidence_documents::{NamesDocuments, names_as_seen_by},
     limits::TEXT_MAX,
     people::{self, NamesPeople, PersonRef, person_json},
     validation::{positive_id, text},
@@ -66,6 +67,15 @@ pub struct VendorQuestionnaireDraft {
     updated_at: DateTime<Utc>,
     #[sqlx(json)]
     updated_by: PersonRef,
+}
+
+impl NamesDocuments for VendorQuestionnaireDraft {
+    fn document_names(&mut self) -> Vec<&mut Option<String>> {
+        self.questionnaire
+            .iter_mut()
+            .flat_map(ExaminedDocument::names)
+            .collect()
+    }
 }
 
 impl NamesPeople for VendorQuestionnaireDraft {
@@ -475,6 +485,7 @@ pub async fn read(
             saved.answers = answers;
             saved.excluded_rule_ids = excluded_rule_ids;
             people::as_seen_by(member.role, [&mut saved]);
+            names_as_seen_by(&member, [&mut saved]);
             draft = Some(saved);
         }
     }
@@ -599,7 +610,8 @@ pub async fn save(
     let mut draft = load_draft(&mut tx, &member.workspace_id, vendor_id, &member.member_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     if let Some(saved) = draft.as_mut() {
-        people::as_seen_by(member.role, [saved]);
+        people::as_seen_by(member.role, [&mut *saved]);
+        names_as_seen_by(&member, [saved]);
     }
     Ok(Json(VendorQuestionnaireDraftResponse {
         access: member,

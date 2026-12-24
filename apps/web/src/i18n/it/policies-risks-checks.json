@@ -995,6 +995,7 @@
     "membershipRecoveryAccount": "L’accesso resta possibile con l’account che apre l’area di lavoro quando l’accesso SAML non funziona. Scegliere prima un altro account di recupero, poi chiudere questo accesso in Membri.",
     "membershipOwn": "Il proprio accesso all’app resta aperto. Un altro amministratore può chiuderlo.",
     "membershipSeveralAccounts": "La persona può ancora accedere: più account aperti usano questa e-mail. Chiudere quello giusto in Membri.",
+    "accountHasMoreRights": "Questo account ha autorizzazioni di cui non si dispone. Lasciare aperto l’accesso all’app o rivolgersi a un amministratore che le possiede.",
     "membershipStays": "Al momento questo accesso non può essere chiuso. Chiudere il modulo e riaprirlo per vedere il motivo.",
     "accountChanged": "Questa persona ha ora un altro account. Chiudere il modulo e riaprirlo per vederlo.",
     "entriesClosed_one": "{{value}} voce in sospeso chiusa come non richiesta.",

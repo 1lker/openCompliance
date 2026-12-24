@@ -726,6 +726,7 @@
     "dueDays": "In scadenza (giorni)",
     "dueHelp": "Il lavoro che scade entro questo numero di giorni è considerato in scadenza in tutte le pagine e nei riepiloghi. Se il campo è vuoto, i riepiloghi includono solo il lavoro in ritardo.",
     "emailSetup": {
+      "administratorsOnly": "Solo i membri con le autorizzazioni Amministratore possono modificare le impostazioni e-mail.",
       "title": "Invio email",
       "setUp": "Configura",
       "edit": "Modifica",

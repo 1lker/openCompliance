@@ -711,6 +711,7 @@
     "dueDays": "Yaklaşan işler (gün)",
     "dueHelp": "Bu süre içinde son tarihi gelecek işler tüm sayfalarda ve özetlerde yaklaşan iş sayılır. Boş bırakırsanız özetlerde yalnızca geciken işler gösterilir.",
     "emailSetup": {
+      "administratorsOnly": "E-posta ayarlarını yalnızca Yönetici yetkileri olan üyeler değiştirebilir.",
       "title": "E-posta gönderimi",
       "setUp": "Kur",
       "edit": "Düzenle",
