@@ -811,7 +811,7 @@ pub async fn is_configured<'e>(
 /// written with (an empty one for a whole address). An edit that changes one reads another account,
 /// so what was read before counts no more. AWS, Azure and Google Cloud are not here: they record
 /// each account, subscription or project on its own and leave those they no longer read. Neither is
-/// Hetzner: one run covers all of its projects, and the run after an edit replaces the results.
+/// Hetzner: only its tokens tell its projects apart, so an edit of one ends what was read before.
 const ACCOUNT_SETTINGS: &[(Provider, &str, Option<&str>)] = &[
     (
         Provider::Anthropic,

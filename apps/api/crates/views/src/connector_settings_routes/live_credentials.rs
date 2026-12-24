@@ -278,7 +278,14 @@ pub(super) async fn verify(
         let config = crate::hetzner::routes::configured_for(&configs.hetzner, workspace)
             .ok_or_else(changed)?;
         return match Box::pin(config.accepts_edit(&fields, changes)).await {
-            Ok(()) => Ok(Some(fence)),
+            // Hetzner never says which project a token opens, so results read with other tokens
+            // count no more. Another name for a project changes nothing that was read.
+            Ok(()) => {
+                fence.unknown_account = changes
+                    .iter()
+                    .any(|(key, _)| connection.field(key).is_some_and(|field| field.secret));
+                Ok(Some(fence))
+            }
             Err(EditRefusal::Incomplete) => Err(errors::invalid()),
             Err(EditRefusal::TokenRefused) => {
                 Err(errors::conflict(ErrorCode::SecretReferenceUnverified))
