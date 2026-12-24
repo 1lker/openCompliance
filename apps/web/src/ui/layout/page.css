@@ -903,6 +903,7 @@
 .oc-home-card,
 .oc-home-panel,
 .oc-panel .oc-peek-block,
+.oc-peek-band .oc-row-section,
 .oc-panel-card,
 .oc-form-section,
 .oc-panel .oc-form-drawer-content > .astryx-form-layout:not(:has(.oc-form-section)) {
