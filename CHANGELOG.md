@@ -151,6 +151,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Three tests no longer fail for something that is in order: a PagerDuty incident merged into another judged one needs no
   acknowledgement or review of its own, DMARC reports may go to another subdomain of the same organisation without an
   authorisation record, and SPF terms after `all` no longer count toward the lookup limit.
+- The Rippling and Qualys setup guides say when a saved token or password can be changed in place and when the connection
+  has to be removed and set up again.
 
 ## 0.3.0 (2026-12-24)
 
