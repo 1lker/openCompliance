@@ -434,8 +434,9 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
     assert_eq!(decided["asset"]["scopeEntry"]["id"], scope_id);
     let events = decided["history"].as_array().unwrap();
     assert_eq!(events.len(), 5);
-    assert_eq!(events[0]["event"], "scope_assigned");
-    assert_eq!(events[1]["event"], "owner_assigned");
+    // The runs above are dated days ahead, so their two events stand before today's decisions.
+    assert_eq!(events[2]["event"], "scope_assigned");
+    assert_eq!(events[3]["event"], "owner_assigned");
 
     // An imported file adds the systems that are missing, names what is wrong with a row by its
     // line, and leaves what is recorded, retired or listed by a connector as it is.
