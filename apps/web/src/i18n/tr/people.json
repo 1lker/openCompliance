@@ -485,7 +485,8 @@
     "couldNotLoadTheOrganisationChart": "Organizasyon şeması yüklenemedi.",
     "firstPage": "İlk sayfa",
     "noPeopleOnThisPage": "Bu sayfada kimse yok.",
-    "emptyDirectory": "Henüz etkin kişi yok. Bir İK sistemini eşitleyin veya dizine kişi ekleyin.",
+    "emptyDirectory": "Henüz etkin kişi yok",
+    "emptyDirectoryHint": "Bir İK sistemini eşitleyin veya dizine kişi ekleyin.",
     "clearSearch": "Aramayı temizle",
     "noPeopleMatchYourSearch": "Aramanızla eşleşen kişi yok.",
     "reports_one": "Doğrudan bağlı {{value}} kişi",
@@ -868,7 +869,7 @@
     "trainingRecords": "Eğitim kayıtları",
     "importTrainingFile": "Eğitim dosyasını içe aktar",
     "noTrainingFileImportedYet": "Henüz eğitim dosyası içe aktarılmadı.",
-    "setup": "Bir tedarikçi salt okunur erişim bilgilerini doğrulayana kadar işe alım öncesi tarama için doğrudan bir entegrasyon kullanılamaz. Kişi listesi için bir veya daha fazla İK entegrasyonu kurun. Tarama verilerini yapılandırılmış bir CSV dosyası veya İK bilgi sistemi alanları olarak yükleyin. Tamamlanan eğitimler için bir CSV dosyası yükleyin veya KnowBe4 bağlantısını kurun."
+    "setup": "Burada kimlerin çalıştığını okumak için bir İK sistemi bağlayın. Tarama sonuçlarını dosya olarak içe aktarın; tamamlanan eğitimleri de içe aktarın veya KnowBe4’ten okuyun."
   },
   "imports": {
     "fileLimit": "{{value}} MiB",
@@ -1199,6 +1200,7 @@
     "clearSearch": "Aramayı temizle",
     "noMatch": "Aramayla eşleşen hesap yok.",
     "whereFrom": "Kişiler nereden gelsin?",
+    "chooseAnother": "Değiştirmek için başka bir kaynak seçin.",
     "useThis": "Bu kaynağı kullan",
     "noHrSystem": "Bağlı bir İK sistemi yok",
     "permission": "{{permission}} okuma iznini kullanır; bağlantıda bu izin zaten var.",

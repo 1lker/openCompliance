@@ -6,9 +6,8 @@ export const connectorText = i18n.getFixedT(null, "evidence-connectors");
 /** Ends a text that stands beside another sentence. */
 export const asSentence = (text: string) => (/[.!?\u3002]$/.test(text) ? text : connectorText("connectors.say.sentence", { text }));
 
-/** These counters historically render ungrouped in English. */
 export function connectorCount(value: number) {
-  return formatNumber(value, { useGrouping: i18n.language !== "en" });
+  return formatNumber(value);
 }
 
 /** Match dotted İ in translated labels and ASCII I in provider names and identifiers. */

@@ -173,7 +173,8 @@
     "actions": "Ações para {{question}}",
     "up": "Mover para cima",
     "down": "Mover para baixo",
-    "empty": "Ainda não há perguntas. Responda às dúvidas mais comuns dos compradores para que encontrem as respostas antes de entrar em contato."
+    "empty": "Ainda não há perguntas",
+    "emptyHint": "Responda às dúvidas mais comuns dos compradores para que encontrem as respostas antes de entrar em contato."
   },
   "framework": {
     "unset": "Não informado",
@@ -436,7 +437,7 @@
     "removeHint": "“{{question}}” sairá da página pública.",
     "removeAction": "Remover pergunta",
     "withdraw": "Retirar {{title}}?",
-    "withdrawHint": "Os visitantes anônimos perdem o acesso ao documento imediatamente. O documento de evidência permanece em Evidências.",
+    "withdrawHint": "Todos os visitantes perdem o acesso ao documento imediatamente. O documento de evidência permanece em Evidências.",
     "proofQuestion": "O que os visitantes devem ler em vez disso?",
     "proofHint": "{{names}}: “Conformidade declarada” se apoia neste documento.",
     "proof_in_progress": "Em andamento",
@@ -613,7 +614,8 @@
     "missingDescription": "Informe uma descrição.",
     "editItem": "Editar {{title}}",
     "actions": "Ações para {{title}}",
-    "empty": "Ainda não há compromissos. Explique em alguns cartões curtos como você protege os dados, para que os visitantes leiam antes de abrir um documento.",
+    "empty": "Ainda não há compromissos",
+    "emptyHint": "Explique em alguns cartões curtos como você protege os dados, para que os visitantes leiam antes de abrir um documento.",
     "remove": "Remover este compromisso?",
     "removeHint": "“{{title}}” sai da página pública.",
     "removeAction": "Remover compromisso",
