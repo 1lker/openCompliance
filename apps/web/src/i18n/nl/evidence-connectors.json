@@ -160,6 +160,7 @@
     "internal": "Intern",
     "confidential": "Vertrouwelijk",
     "restricted": "Beperkt toegankelijk",
+    "restrictedHelp": "Wordt nooit naar een AI-model gestuurd. Iedereen die Documenten kan openen, kan het nog steeds openen.",
     "document": "Document",
     "recordKeptAsWorkHappens": "Werkregistratie",
     "recurringEvidence": "Terugkerend bewijs",

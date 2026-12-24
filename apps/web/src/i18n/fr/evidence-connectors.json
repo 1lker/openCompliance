@@ -170,6 +170,7 @@
     "internal": "Interne",
     "confidential": "Confidentiel",
     "restricted": "Diffusion restreinte",
+    "restrictedHelp": "N’est jamais envoyé à un modèle d’IA. Toute personne ayant accès à Documents peut toujours l’ouvrir.",
     "document": "Document",
     "recordKeptAsWorkHappens": "Enregistrement au fil de l’activité",
     "recurringEvidence": "Preuve récurrente",

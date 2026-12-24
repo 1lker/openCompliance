@@ -15,7 +15,7 @@ import { Step, Stepper } from "@astryxdesign/core/Stepper";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { isControlDate } from "../controls/transport";
-import { classificationLabels, type Classification } from "../evidence-documents/transport";
+import { classificationHelp, classificationLabels, type Classification } from "../evidence-documents/transport";
 import { useIsCompact } from "../ui/breakpoints";
 import { DateField } from "../ui/DateField";
 import { useRecordTitle } from "../ui/documentTitle";
@@ -455,6 +455,7 @@ export default function MigrationRehearsal({
                 <Selector
                   label={t("migrations.classification")}
                   value={defaultClassification}
+                  description={classificationHelp(defaultClassification)}
                   options={classificationOptions}
                   isDisabled={previewMutation.isPending}
                   onChange={(value) => {
