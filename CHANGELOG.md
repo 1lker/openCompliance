@@ -139,6 +139,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   framework, a starter control whose requirements your own controls already cover no longer starts selected and says so.
 - With the keyboard, Tab stays inside a side panel that lies over the page instead of moving to buttons hidden behind it,
   and clearing filters or a selection keeps your place in the list instead of losing the focus.
+- The image carries the licence notices of the Rust libraries, the Rust standard library and the PDF fonts inside the
+  server, in `/opt/open-compliance/licenses`. Those of the web libraries stay in `web/licenses`.
 
 ## 0.3.0 (2026-12-24)
 
