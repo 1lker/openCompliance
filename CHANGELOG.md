@@ -116,6 +116,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Audit requests (7 days), incident exercises, obligations and AI systems (30 days) are the exception: without a number
   they stay due soon that many days ahead. Where the server sets a number and the workspace saved nothing, they move
   to the server's number.
+- ISO/IEC 27001:2022 lists the 25 sub-clauses of clauses 4 to 10, such as 6.1.2 and 9.2, each with a summary written
+  for this project, so the framework has 118 requirements instead of 100. In a workspace that already uses it, controls
+  added from the starter library move to the sub-clauses they cover. A control your team mapped to a whole clause stays
+  on that clause and counts toward none of its sub-clauses until someone opens the clause and presses **Choose
+  sub-clauses**, so today's readiness can drop after the update. Evidence, tests and applicability choices stay on the
+  controls, and an audit whose period has ended keeps its 100 requirements and its figure, as do earlier days in Trends.
+  Upgrade applies migration `0641_iso_27001_sub_clauses`.
 
 ## 0.3.0 (2026-12-24)
 

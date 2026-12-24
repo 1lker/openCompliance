@@ -2007,5 +2007,10 @@
   "sayNotReported_one": "{{total}} doğrulamadan {{value}} tanesi sonuç bildirmedi.",
   "sayNotReported_other": "{{total}} doğrulamadan {{value}} tanesi sonuç bildirmedi.",
   "requestEvidenceFromAnOperatorOrParticipantWith": "Bir operatörden veya katılımcıdan son tarih belirterek kanıt isteyin.",
-  "sayTestsUnread": "Bu kontrolün testleri okunamadı."
+  "sayTestsUnread": "Bu kontrolün testleri okunamadı.",
+  "controlsToPlace_one": "{{value}} kontrol yerleştirilecek",
+  "controlsToPlace_other": "{{value}} kontrol yerleştirilecek",
+  "controlsLinkedToTheWholeSection": "Siz karşıladıkları alt maddeleri seçene kadar bu kontroller hiçbirine sayılmaz.",
+  "chooseSubClauses": "Alt madde seç",
+  "chooseAtLeastOneSubClause": "En az bir alt madde seçin."
 }

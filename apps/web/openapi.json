@@ -47080,7 +47080,7 @@
             }
           },
           "409": {
-            "description": "Pack inactive or requirement is a section",
+            "description": "Pack inactive",
             "content": {
               "application/json": {
                 "schema": {
@@ -198527,7 +198527,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MappedControl"
-            }
+            },
+            "description": "The controls mapped to it. On a section, the ones mapped before a release divided it, which\ncount for none of the requirements inside it until the team maps them there."
           },
           "description": {
             "type": [
@@ -198566,7 +198567,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/RequirementReadiness",
-                "description": "Where the requirement stands under the readiness rule; absent on a section."
+                "description": "Where the requirement stands under the readiness rule. A section has none, except an ISO/IEC\n27001 clause, which sums up the sub-clauses inside it."
               },
               {
                 "type": "null"

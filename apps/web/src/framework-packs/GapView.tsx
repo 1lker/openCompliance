@@ -23,6 +23,7 @@ import ControlPeekById from "../controls/ControlPeekById";
 import LinkPolicyDrawer from "../controls/LinkPolicyDrawer";
 import { controlRecordHref, type ControlTab } from "../controls/links";
 import { policyRecordHref } from "../policies/policyRoute";
+import PlaceControlsDrawer from "./PlaceControlsDrawer";
 import MapControlDrawer, { type MapStart } from "./MapControlDrawer";
 import { PackLicenceDrawer, PackLicenceTrigger } from "./PackLicence";
 import RequirementControlTests from "./RequirementControlTests";
@@ -207,8 +208,11 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
     const nested = children.get(requirement.identifier);
     const controlCount = requirement.controls.length;
     const controlCountLabel = translate("controlCount", { count: controlCount, value: formatInlineCount(controlCount) });
+    const toPlaceLabel = translate("controlsToPlace", { count: controlCount, value: formatInlineCount(controlCount) });
     const status = requirement.state === "no_control"
       ? <CoverageText coverage="no_control" />
+      : requirement.state === "section" && requirement.readiness
+        ? <ReadinessText state={requirement.readiness} detail={controlCount > 0 ? toPlaceLabel : undefined} />
       : requirement.state === "mapped" && requirement.readiness
         ? (
           <ReadinessText
@@ -222,7 +226,9 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
         )
         : requirement.state === "mapped"
           ? <Text type="supporting" hasTabularNumbers>{controlCountLabel}</Text>
-          : undefined;
+          : controlCount > 0
+            ? <StatusMark form="attention" label={toPlaceLabel} size="supporting" />
+            : undefined;
     return {
       id: requirement.identifier,
       code: requirement.identifier,
@@ -263,8 +269,9 @@ function ControlEvidenceText({ control, withOwner = false }: { control: MappedCo
   );
 }
 
-function MappedControls({ requirement, canOpenControls, narrow, peekedControlId, onMap, onOpenControl }: {
+function MappedControls({ requirement, canOpenControls, narrow, peekedControlId, onMap, onOpenControl, mapLabel }: {
   requirement: Requirement;
+  mapLabel?: string;
   canOpenControls: boolean;
   narrow: boolean;
   peekedControlId?: string;
@@ -274,7 +281,7 @@ function MappedControls({ requirement, canOpenControls, narrow, peekedControlId,
   const { t } = useTranslation("controls-frameworks");
   const rows = requirement.controls.map((control) => ({ ...control }));
   const mapAction = onMap && (
-    <Button label={t("mapControl")} variant="secondary" onClick={onMap} />
+    <Button label={mapLabel ?? t("mapControl")} variant="secondary" onClick={onMap} />
   );
   const controlLink = (control: MappedControl) => canOpenControls ? (
     <Link
@@ -430,6 +437,8 @@ export default function GapView({ access, pack, requirement, missing, period, se
   }, [searchParams]);
   const [mapOpen, setMapOpen] = useState(false);
   const [licenceOpen, setLicenceOpen] = useState(false);
+  /** The clause whose controls, mapped before it was divided, are being placed on its sub-clauses. */
+  const [placingSection, setPlacingSection] = useState<string>();
   const [mapStart, setMapStart] = useState<MapStart>({ requirement: null, controlId: null });
   const [peekTab, setPeekTab] = useState<ControlTab | undefined>();
   const [peekRevision, setPeekRevision] = useState<number | undefined>();
@@ -752,6 +761,15 @@ export default function GapView({ access, pack, requirement, missing, period, se
   );
 
   const hasMappableCitation = !view.superseded && view.unmappedCitations.some((citation) => Boolean(citation.requirementIdentifier));
+  /** A citation of a whole section names no single requirement, so the person chooses one inside it. */
+  const citationAction = ({ controlId, requirementIdentifier }: Gaps["unmappedCitations"][number]) => {
+    const cited = requirements.find((item) => item.identifier === requirementIdentifier);
+    const target = cited && cited.state !== "section" ? cited.identifier : null;
+    return {
+      label: target ? t("mapTo1", { value: target }) : t("mapControl"),
+      onClick: () => startMapping({ requirement: target, controlId }),
+    };
+  };
   const unmappedCitations = view.unmappedCitations.length > 0 ? (
     <Region title={t("unmappedCitations")} level={2} headingId="framework-citations-heading"
       description={t("freeTextCitationsOnControlsNotYetMapped")}>
@@ -783,10 +801,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
                 <MoreMenu
                   label={t("actionsFor1", { value: citation.controlTitle })}
                   alignment="end"
-                  items={[{
-                    label: t("mapTo1", { value: citation.requirementIdentifier }),
-                    onClick: () => startMapping({ requirement: citation.requirementIdentifier, controlId: citation.controlId }),
-                  }]}
+                  items={[citationAction(citation)]}
                 />
               </RowHoverActions>
             ) : null,
@@ -815,10 +830,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
                 <MoreMenu
                   label={t("actionsFor1", { value: citation.controlTitle })}
                   alignment="end"
-                  items={[{
-                    label: t("mapTo1", { value: citation.requirementIdentifier }),
-                    onClick: () => startMapping({ requirement: citation.requirementIdentifier, controlId: citation.controlId }),
-                  }]}
+                  items={[citationAction(citation)]}
                 />
               </RowHoverActions>
             ) : null,
@@ -833,7 +845,17 @@ export default function GapView({ access, pack, requirement, missing, period, se
       {judgedTodayText && <Text color="secondary">{judgedTodayText}</Text>}
       {selected.description && <RequirementSummary>{selected.description}</RequirementSummary>}
       <RequirementLevels requirement={selected} />
-      {selected.state === "section"
+      {selected.state === "section" && selected.controls.length > 0
+        ? (
+          <>
+            <Text color="secondary">{t("controlsLinkedToTheWholeSection")}</Text>
+            <MappedControls requirement={selected} canOpenControls={canOpenControls} narrow={narrow} peekedControlId={peekedControlId}
+              onMap={view.superseded ? undefined : () => setPlacingSection(selected.identifier)} mapLabel={t("chooseSubClauses")}
+              onOpenControl={(controlId) => openControlPeek(controlId)} />
+            <RequirementPolicies requirement={selected} />
+          </>
+        )
+        : selected.state === "section"
         ? <Text color="secondary">{t("aSectionGroupsRequirementsMapControlsToThe")}</Text>
         : (
           <>
@@ -852,7 +874,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
         <RequirementConnectors access={access} framework={pack.framework} edition={pack.edition}
           identifier={selected.identifier} onAccessChange={onAccessChange} />
       )}
-      {selected.state !== "section" && (
+      {(selected.state !== "section" || selected.controls.length > 0) && (
         <RequirementControlTests access={access} pack={pack} identifier={selected.identifier}
           controlIds={selected.controls.map((control) => control.controlId)}
           frameworkLoadedAt={gaps.data?.loadedAt.getTime() ?? 0} onAccessChange={onAccessChange}
@@ -861,7 +883,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
           peekedControlId={!narrow ? peekedControlId : undefined}
           onOpenControl={canOpenControls && !narrow ? (controlId, opts) => openControlPeek(controlId, opts) : undefined} />
       )}
-      {selected.state !== "section" && pack.origin === "shipped" && (
+      {pack.origin === "shipped" && (
         <RequirementCrosswalks access={access} pack={pack} identifier={selected.identifier}
           controlIds={selected.controls.map((control) => control.controlId)} onAccessChange={onAccessChange} />
       )}
@@ -877,7 +899,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
         status={selected?.readiness && (
           <ReadinessText
             state={selected.readiness}
-            detail={selected.readiness === "not_met" ? panelNotMetDetail(selected, policyGaps) : undefined}
+            detail={selected.readiness === "not_met" && selected.state !== "section" ? panelNotMetDetail(selected, policyGaps) : undefined}
           />
         )}
         focusKey={selectedId}
@@ -917,6 +939,26 @@ export default function GapView({ access, pack, requirement, missing, period, se
             onScopeFailure={(failure) => {
               setLinkingPolicyControlId(undefined);
               gaps.rejectScope(failure);
+            }}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={requirements.find((item) => item.identifier === placingSection) ?? null}>
+        {(clause) => (
+          <PlaceControlsDrawer key={clause.identifier} access={access} pack={pack} requirements={requirements} section={clause}
+            onClose={() => setPlacingSection(undefined)}
+            onPlaced={(controlSummary, identifiers) => {
+              setPlacingSection(undefined);
+              toast.done(t("mappedRequirement", { value: controlSummary, second: identifiers.join(", ") }));
+              void gaps.load();
+              readAgain();
+            }}
+            onChanged={() => { void gaps.load(); readAgain(); }}
+            onScopeFailure={(failure) => {
+              if (!isScopeFailure(failure)) return false;
+              setPlacingSection(undefined);
+              gaps.rejectScope(failure);
+              return true;
             }}
           />
         )}

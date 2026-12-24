@@ -1,10 +1,12 @@
+use std::collections::HashMap;
+
 use super::{
     ClauseMetric, ClauseRegisterLink, ISMS_CLAUSES, IsmsClauseStatus, Iso27001RiskSummary,
-    queries::ClauseRegisterCounts,
+    in_clause, queries::ClauseRegisterCounts,
 };
 use crate::{
     control_register::{isms_objectives::IsmsObjectivesSummary, iso27001_soa::Iso27001SoaSummary},
-    framework_packs::readiness::ComputedReadiness,
+    framework_packs::readiness::{ComputedReadiness, RequirementReadiness},
 };
 
 pub(super) struct ClauseInputs<'a> {
@@ -18,6 +20,19 @@ pub(super) struct ClauseInputs<'a> {
     pub(super) treatment_items_in_progress: i64,
     pub(super) overdue_treatment_item_count: i64,
     pub(super) mitigate_risk_count: usize,
+}
+
+/// Where a clause stands: its sub-clauses summed up.
+fn clause_state(
+    requirements: &HashMap<String, RequirementReadiness>,
+    clause: &str,
+) -> Option<RequirementReadiness> {
+    RequirementReadiness::of_group(
+        requirements
+            .iter()
+            .filter(|(identifier, _)| in_clause(identifier, clause))
+            .map(|(_, state)| *state),
+    )
 }
 
 pub(super) fn build_clauses(input: ClauseInputs<'_>) -> Vec<IsmsClauseStatus> {
@@ -38,7 +53,7 @@ pub(super) fn build_clauses(input: ClauseInputs<'_>) -> Vec<IsmsClauseStatus> {
         .iter()
         .map(|&(clause, title)| {
             let readiness_state =
-                computed.and_then(|comp| comp.requirements_by_identifier.get(clause).copied());
+                computed.and_then(|comp| clause_state(&comp.requirements_by_identifier, clause));
             let (metrics, mut links) = match clause {
                 "4" => (
                     vec![
