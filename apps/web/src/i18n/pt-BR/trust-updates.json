@@ -45,7 +45,7 @@
   "review": "Revisar atualização",
   "cancel": "Cancelar",
   "confirm": "Publicar “{{title}}”?",
-  "confirmEmail": "Esta atualização ficará pública em {{site}}. Não é possível cancelar o envio dos e-mails aos assinantes confirmados.",
+  "confirmEmail": "Esta atualização ficará pública em {{site}}. Após a publicação, você não poderá editá-la nem cancelar os e-mails enviados aos assinantes confirmados.",
   "confirmPublic": "Esta atualização ficará pública em {{site}}. Você não poderá editá-la após a publicação.",
   "keepEditing": "Continuar editando",
   "publish": "Publicar atualização",

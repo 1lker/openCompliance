@@ -35506,6 +35506,8 @@ export interface components {
             /** @description Cloud providers extracted for private networking lookups (`AWS`, `AZURE`, `GCP`). */
             cloudProviders?: string[];
             clusterType?: string;
+            /** Format: date-time */
+            createDate?: string | null;
             effectiveDatabaseEdition?: string | null;
             employeeAccessGrant?: components["schemas"]["MongodbAtlasSupportGrant"] | null;
             encryptionAtRestProvider?: string | null;
@@ -36952,7 +36954,7 @@ export interface components {
             workspaceId: string;
         };
         /** @enum {string} */
-        OciOutcome: "passed" | "failed" | "insufficient_evidence";
+        OciOutcome: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
         OciPermission: {
             /**
              * @description Whether the latest run was allowed under the permission; null before the first run, or when
@@ -46282,6 +46284,7 @@ export interface components {
             workspaceId: string;
         };
         SelectedCheck: components["schemas"]["Receipt"] & {
+            basis?: components["schemas"]["CheckBasis"] | null;
             checkId: string;
             coveredBy?: components["schemas"]["CoveringException"] | null;
             exception?: components["schemas"]["CheckException"] | null;
@@ -46498,6 +46501,11 @@ export interface components {
             effectiveFrom: string;
             /** @description True when frozen immediately at selection in `audit_engagement_policy_versions`. */
             frozen: boolean;
+            /**
+             * @description The language of the text that was marked as possibly out of date when the revision was
+             *     approved; absent when neither was, and wherever `secondText` is.
+             */
+            outdatedLanguage?: string | null;
             policyId: string;
             /** Format: int32 */
             revision: number;
@@ -99816,7 +99824,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Email saved. When it replaced another address, the member's unused sign-in links, invitation, password reset link and sessions ended, except the session that made the change, and so did the link to their account of a provider connected in the workspace; their password, second step and passkeys stay. Saving the email they already have changes nothing. Repeating a request ID with the same request returns the member. */
+            /** @description Email saved. When it replaced another address, the member's unused sign-in links, invitation, password reset link and sessions ended, except the session that made the change, and so did the link to their account of a provider connected in the workspace; their password, second step and passkeys stay. Both addresses are then told by email that it changed, without the other address, when the server can send email. Saving the email they already have changes nothing. Repeating a request ID with the same request returns the member. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -126908,7 +126916,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Every waiting access request, then the most recent decided ones, with the documents each names and their downloads */
+            /** @description Every waiting access request and every one whose link is open, with the most recent decided ones, the documents each names and their downloads */
             200: {
                 headers: {
                     [name: string]: unknown;

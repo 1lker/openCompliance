@@ -57768,7 +57768,7 @@
         },
         "responses": {
           "200": {
-            "description": "Email saved. When it replaced another address, the member's unused sign-in links, invitation, password reset link and sessions ended, except the session that made the change, and so did the link to their account of a provider connected in the workspace; their password, second step and passkeys stay. Saving the email they already have changes nothing. Repeating a request ID with the same request returns the member.",
+            "description": "Email saved. When it replaced another address, the member's unused sign-in links, invitation, password reset link and sessions ended, except the session that made the change, and so did the link to their account of a provider connected in the workspace; their password, second step and passkeys stay. Both addresses are then told by email that it changed, without the other address, when the server can send email. Saving the email they already have changes nothing. Repeating a request ID with the same request returns the member.",
             "content": {
               "application/json": {
                 "schema": {
@@ -92224,7 +92224,7 @@
         "operationId": "listTrustCenterAccessRequests",
         "responses": {
           "200": {
-            "description": "Every waiting access request, then the most recent decided ones, with the documents each names and their downloads",
+            "description": "Every waiting access request and every one whose link is open, with the most recent decided ones, the documents each names and their downloads",
             "content": {
               "application/json": {
                 "schema": {
@@ -173440,6 +173440,13 @@
           "clusterType": {
             "type": "string"
           },
+          "createDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
           "effectiveDatabaseEdition": {
             "type": [
               "string",
@@ -178711,7 +178718,8 @@
         "enum": [
           "passed",
           "failed",
-          "insufficient_evidence"
+          "insufficient_evidence",
+          "not_applicable"
         ]
       },
       "OciPermission": {
@@ -210245,6 +210253,17 @@
               "checkId"
             ],
             "properties": {
+              "basis": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CheckBasis",
+                    "description": "The members' decisions the check's result stands on, with their history: a confirmation of\na people list kept by hand, and whether the check's test applies. Left out when nothing\nwas decided."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "checkId": {
                 "type": "string"
               },
@@ -211024,6 +211043,13 @@
           "frozen": {
             "type": "boolean",
             "description": "True when frozen immediately at selection in `audit_engagement_policy_versions`."
+          },
+          "outdatedLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the text that was marked as possibly out of date when the revision was\napproved; absent when neither was, and wherever `secondText` is."
           },
           "policyId": {
             "type": "string"

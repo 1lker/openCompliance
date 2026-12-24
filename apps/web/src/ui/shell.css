@@ -54,6 +54,10 @@
   max-inline-size: min(200px, 60vw);
   object-fit: contain;
   object-position: left center;
+  /* Most logos are drawn for a white page; in the dark they keep one under them. */
+  border-radius: var(--radius-inner);
+  background: light-dark(transparent, white);
+  box-shadow: 0 0 0 var(--spacing-1) light-dark(transparent, white);
 }
 
 /*

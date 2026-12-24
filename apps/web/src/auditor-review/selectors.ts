@@ -155,20 +155,3 @@ export function buildObservationOptions(observations: Observation[]): SelectorOp
 export function countActiveFollowUps(followUps: ReviewFollowUp[]): number {
   return followUps.filter((item) => item.status === "open" || item.status === "responded").length;
 }
-
-export function safeExternalReferenceHref(reference: string): string | undefined {
-  try {
-    const parsed = new URL(reference);
-    if (
-      parsed.protocol === "https:"
-      && parsed.hostname.length > 0
-      && parsed.username === ""
-      && parsed.password === ""
-    ) {
-      return parsed.toString();
-    }
-    return undefined;
-  } catch {
-    return undefined;
-  }
-}

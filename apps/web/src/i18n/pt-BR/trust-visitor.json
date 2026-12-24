@@ -6,7 +6,7 @@
   "loadHint": "Não foi possível obter a Central de Confiança. Tente novamente.",
   "refreshError": "Não foi possível atualizar a Central de Confiança",
   "refreshHint": "Exibindo os últimos resultados carregados.",
-  "requestSent": "Solicitação enviada",
+  "requestSent": "Solicitação enviada. Se ela for aprovada, você receberá um link privado.",
   "updates": {
     "title": "Atualizações",
     "subscribe": "Assinar",
@@ -34,14 +34,14 @@
     "description": "Você receberá um e-mail sempre que esta Central de Confiança publicar uma atualização.",
     "submit": "Confirmar assinatura",
     "done": "Sua assinatura de atualizações está ativa.",
-    "invalid": "Assine novamente para receber outro link de confirmação."
+    "invalid": "Se você já confirmou, sua assinatura está ativa. Caso contrário, assine novamente para receber outro link de confirmação."
   },
   "unsubscribe": {
     "title": "Cancelar assinatura de atualizações",
     "description": "Você deixará de receber e-mails de atualização desta Central de Confiança.",
     "submit": "Cancelar assinatura",
     "done": "Você cancelou a assinatura de atualizações.",
-    "invalid": "Use o link de cancelamento no e-mail de atualização mais recente."
+    "invalid": "Se você já usou este link, sua assinatura foi cancelada. Caso contrário, use o link de cancelamento no e-mail de atualização mais recente."
   },
   "privacy": {
     "title": "Solicitação de privacidade",
@@ -72,7 +72,7 @@
     "emailHint": "A equipe guarda seu nome, seu e-mail e seu arquivo para responder até apagá-los ou recusar seu questionário.",
     "file": "Questionário de segurança",
     "format": "CSV, XLSX, DOCX ou formulário PDF, até {{size}} MB",
-    "hint": "Use uma coluna com o título “Question” ou liste uma pergunta por linha. Até {{limit}} perguntas. Em um PDF, cada campo de formulário deve informar o que pergunta.",
+    "hint": "Use uma coluna com o título “Pergunta” ou liste uma pergunta por linha. Até {{limit}} perguntas. Em um PDF, cada campo de formulário deve informar o que pergunta.",
     "submit": "Enviar questionário",
     "sent": "Questionário enviado à equipe.",
     "invalidName": "Digite seu nome com até 160 caracteres.",

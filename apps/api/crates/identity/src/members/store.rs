@@ -712,7 +712,7 @@ pub async fn change_role(
 }
 
 /// What a change of a member's email did.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Debug, Eq, PartialEq)]
 pub enum EmailChange {
     /// The member already had exactly this email.
     Unchanged,
@@ -720,7 +720,7 @@ pub enum EmailChange {
     Written,
     /// Another address took the place of the one they had, and everything sent to the old one or
     /// started with it has ended. The caller ends the member's sessions.
-    Replaced,
+    Replaced { previous: String },
 }
 
 /// Gives an open member another contact email, or their first. It is also what they sign in with
@@ -758,15 +758,15 @@ pub async fn change_email(
     if email_taken(connection, workspace, email, Some(member)).await? {
         return Err(MemberError::MemberExists);
     }
-    let replaced: bool = sqlx::query_scalar(
-        "SELECT COALESCE(NULLIF(lower(btrim($1)), '') <> lower(btrim($2)), false)",
+    let replaced: Option<String> = sqlx::query_scalar(
+        "SELECT CASE WHEN NULLIF(lower(btrim($1)), '') <> lower(btrim($2)) THEN btrim($1) END",
     )
     .bind(&previous)
     .bind(email)
     .fetch_one(&mut *connection)
     .await?;
     // A member who signs in with a password keeps to the rule under which it was set.
-    if (replaced || previous.is_none())
+    if (replaced.is_some() || previous.is_none())
         && has_password(connection, workspace, member).await?
         && is_sign_in_email_shared(connection, email, workspace, member).await?
     {
@@ -811,9 +811,9 @@ pub async fn change_email(
         },
     )
     .await?;
-    if !replaced {
+    let Some(previous) = replaced else {
         return Ok(EmailChange::Written);
-    }
+    };
     // Whoever reads the old mailbox may hold an unused link, and a sign-in may have been started
     // with the old address.
     for ended in [
@@ -839,7 +839,7 @@ pub async fn change_email(
             .execute(&mut *connection)
             .await?;
     }
-    Ok(EmailChange::Replaced)
+    Ok(EmailChange::Replaced { previous })
 }
 
 async fn has_password(

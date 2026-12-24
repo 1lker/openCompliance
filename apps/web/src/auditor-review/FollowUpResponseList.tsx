@@ -2,13 +2,11 @@ import { useTranslation } from "react-i18next";
 import { Fragment } from "react";
 import { Text } from "@astryxdesign/core/Text";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
-import { BreakAtSeparators } from "../ui/BreakAtSeparators";
-import { DividerRows, IndentedRow, MachineText, TightStack, TimelineEntry } from "../ui/layout";
+import { DividerRows, IndentedRow, TightStack, TimelineEntry } from "../ui/layout";
+import { ReferenceText } from "../ui/ReferenceText";
 import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { safeExternalReferenceHref } from "./selectors";
 import type { FollowUpResponse } from "./types";
-import { TextLink } from "../ui/layout/TextLink";
 
 export function FollowUpResponseList({ responses, viewer }: { responses: FollowUpResponse[]; viewer: MemberViewer }) {
   const { t } = useTranslation("audit-review");
@@ -18,9 +16,6 @@ export function FollowUpResponseList({ responses, viewer }: { responses: FollowU
     <IndentedRow>
       <DividerRows kind="log" aria-label={t("responsesToThisFollowUp")}>
         {responses.map((response) => {
-          const safeHref = response.sourceReference
-            ? safeExternalReferenceHref(response.sourceReference)
-            : undefined;
           return (
             <TimelineEntry
               key={response.id}
@@ -35,19 +30,7 @@ export function FollowUpResponseList({ responses, viewer }: { responses: FollowU
                 {response.sourceReference && (
                   <Text as="p" type="supporting" color="secondary">
                     {t("sourceReference")}{" "}
-                    {safeHref ? (
-                      <TextLink
-                        href={safeHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        <BreakAtSeparators value={response.sourceReference} />
-                      </TextLink>
-                    ) : (
-                      <MachineText type="supporting" color="secondary">
-                        <BreakAtSeparators value={response.sourceReference} />
-                      </MachineText>
-                    )}
+                    <ReferenceText value={response.sourceReference} type="supporting" color="secondary" />
                   </Text>
                 )}
               </TightStack>

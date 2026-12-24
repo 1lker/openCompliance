@@ -9,7 +9,9 @@ use super::{
     Evaluation, Inputs, PERMS_DATABASE, PERMS_DATABASE_HA, PERMS_DOKS, PERMS_DOKS_HA,
     PERMS_DOKS_NET, Parameters, checked_future_cutoff, checked_hours, obs, open_to_internet,
 };
-use crate::connector_contract::{Coverage, CoverageReason, CoverageState, Outcome, RuleIdentity};
+use crate::connector_contract::{
+    Coverage, CoverageReason, CoverageState, Outcome, RuleIdentity, passed_unless_empty,
+};
 
 /// DigitalOcean Managed Database engines with included daily automated backups.
 fn supports_managed_backups(engine: &str) -> bool {
@@ -150,7 +152,7 @@ pub(super) fn database_trusted_sources_restricted(
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else {
-        Outcome::Passed
+        passed_unless_empty(inputs.databases.len())
     };
     Evaluation {
         rule: DATABASE_TRUSTED_SOURCES_RESTRICTED,
@@ -256,7 +258,7 @@ pub(super) fn database_tls_enforced(inputs: &Inputs, observed_at: DateTime<Utc>)
     } else if undetermined {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(inputs.databases.len())
     };
     Evaluation {
         rule: DATABASE_TLS_ENFORCED,
@@ -461,7 +463,7 @@ pub(super) fn database_supported_version(
     } else if undetermined {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(inputs.databases.len())
     };
     Evaluation {
         rule,
@@ -1030,7 +1032,7 @@ pub(super) fn database_high_availability(
     } else if plan_gated || undetermined {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(evaluated_count)
     };
     Evaluation {
         rule,
@@ -1220,7 +1222,7 @@ pub(super) fn database_logsink_and_audit_logging(
     } else if undetermined {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(inputs.databases.len())
     };
     Evaluation {
         rule,
@@ -1361,7 +1363,7 @@ pub(super) fn doks_supported_version_and_auto_upgrade(
     } else if missing_options {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(inputs.doks_clusters.len())
     };
     Evaluation {
         rule,
@@ -1514,7 +1516,7 @@ pub(super) fn doks_ha_and_surge_upgrade(
     } else if ha_unsubscribed || scope_unmatched {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(evaluated_count)
     };
     Evaluation {
         rule: DOKS_HA_AND_SURGE_UPGRADE,
@@ -1653,7 +1655,7 @@ pub(super) fn doks_network_isolation_and_cpf(
     } else if gated {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(inputs.doks_clusters.len())
     };
     Evaluation {
         rule,
@@ -1763,7 +1765,7 @@ pub(super) fn doks_sso_enforced(
     } else if not_configured {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(inputs.doks_clusters.len())
     };
     Evaluation {
         rule,

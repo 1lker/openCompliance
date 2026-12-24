@@ -25,6 +25,7 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import { useActionToast } from "../ui/feedback";
 import { Actions, ContentStack, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Region } from "../ui/Region";
+import { ReferenceText } from "../ui/ReferenceText";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { AuditLifecycleText } from "./AuditStatus";
 import { WrittenText } from "../ui/WrittenText";
@@ -73,18 +74,11 @@ export function FeedbackAttachments({
   const attachment = entry.attachment;
   if (!reference && !attachment) return null;
 
-  const isHttpsLink = Boolean(reference && /^https:\/\//i.test(reference));
   return (
     <TightStack>
       {reference && (
         <Text type="supporting" color="secondary">{auditT("reference")}{" "}
-          {isHttpsLink ? (
-            <Link href={reference} target="_blank" rel="noopener noreferrer" color="inherit">
-              {reference}
-            </Link>
-          ) : (
-            <Code>{reference}</Code>
-          )}
+          <ReferenceText value={reference} type="supporting" plain={<Code>{reference}</Code>} />
         </Text>
       )}
       {attachment && (

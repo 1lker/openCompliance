@@ -99,9 +99,9 @@ pub const CATALOG: [CatalogRule; 5] = [
         versions: &[RuleVersion {
             version: RULES[2].version,
             checks: "Buckets in the root and all active compartments of the selected region.",
-            passes_when: "The read is complete and GetBucket reports NoPublicAccess for every bucket.",
+            passes_when: "The read is complete and GetBucket reports NoPublicAccess for every bucket. Not applicable when a complete read finds no bucket (earlier releases recorded this as insufficient evidence).",
             fails_when: "The read shows that a bucket allows ObjectRead or ObjectReadWithoutList.",
-            insufficient_when: "No bucket is observed, the compartment or bucket listing is incomplete or a visibility read fails.",
+            insufficient_when: "The compartment or bucket listing is incomplete or a visibility read fails.",
             ..RuleVersion::BASE
         }],
     },
@@ -166,6 +166,7 @@ pub enum Outcome {
     Passed,
     Failed,
     InsufficientEvidence,
+    NotApplicable,
 }
 
 impl Outcome {
@@ -174,6 +175,7 @@ impl Outcome {
             Self::Passed => ContractOutcome::Passed,
             Self::Failed => ContractOutcome::Failed,
             Self::InsufficientEvidence => ContractOutcome::InsufficientEvidence,
+            Self::NotApplicable => ContractOutcome::NotApplicable,
         }
     }
 
@@ -269,11 +271,17 @@ pub struct Assessment {
     pub coverage_reasons: Vec<CoverageReason>,
     pub missing_parameters: Vec<String>,
 }
+/// The position of the private buckets rule in [`RULES`].
+const BUCKETS: usize = 2;
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Summary {
     worst: Option<u64>,
     gap: Option<CoverageReason>,
+    /// A complete read found no bucket. Checks recorded before this field existed leave it out
+    /// and keep their insufficient evidence.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    no_buckets: bool,
 }
 fn limit(i: usize, settings: &Settings) -> Option<u16> {
     parameters(i)
@@ -295,6 +303,7 @@ impl Summary {
             Some(_) if self.gap.is_none() && (parameters(i).is_empty() || bound.is_some()) => {
                 Outcome::Passed
             }
+            None if self.no_buckets => Outcome::NotApplicable,
             _ => Outcome::InsufficientEvidence,
         }
     }
@@ -305,6 +314,9 @@ fn judge(i: usize, input: &Judged<'_>) -> Option<ContractOutcome> {
     }
     let summary: Summary = serde_json::from_value(input.judged.clone()).ok()?;
     if parameters(i).is_empty() && summary.worst.is_some_and(|v| v > 1) {
+        return None;
+    }
+    if summary.no_buckets && (i != BUCKETS || summary.worst.is_some() || summary.gap.is_some()) {
         return None;
     }
     Some(summary.outcome(i, limit(i, &input.settings)).contract())
@@ -324,6 +336,7 @@ impl Receipt {
         Summary {
             worst: if i == 1 { values.max() } else { values.min() },
             gap: source.gap,
+            no_buckets: i == BUCKETS && source.facts.is_empty() && source.gap.is_none(),
         }
     }
     fn coverage(&self, i: usize) -> Coverage {
@@ -361,7 +374,7 @@ impl Receipt {
             match self.summary(i).outcome(i, self.limits[i]) {
                 Outcome::Failed => return Outcome::Failed,
                 Outcome::InsufficientEvidence => overall = Outcome::InsufficientEvidence,
-                Outcome::Passed => (),
+                Outcome::Passed | Outcome::NotApplicable => (),
             }
         }
         overall
