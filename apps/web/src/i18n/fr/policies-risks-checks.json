@@ -1553,7 +1553,6 @@
     "bulkActions": "Actions groupées sur les risques",
     "selectedRisks": "Risques sélectionnés",
     "unselectAll": "Tout désélectionner",
-    "selectedCount": "Sélection : {{value}}",
     "reassignOwner": "Changer de responsable",
     "lists": "Listes des risques",
     "open": "Ouvert",
