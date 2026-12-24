@@ -628,7 +628,7 @@ function DpiaTab({
               <EmptyState
                 isCompact
                 headingLevel={3}
-                title={t("processing.assessmentStatus.required")}
+                title={t("processing.noDpiaYet")}
                 description={t("processing.assessmentHint")}
               />
             ) : null}

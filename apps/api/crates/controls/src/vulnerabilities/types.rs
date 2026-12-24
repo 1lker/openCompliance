@@ -12,6 +12,7 @@ use crate::{
     AppError, ErrorCode,
     access::Member,
     errors::{invalid, invalid_code},
+    evidence_documents::NamesDocuments,
     people::{NamesPeople, PersonRef},
     valid_id,
     validation::{optional_text, page_start, positive_id, text},
@@ -1115,4 +1116,12 @@ pub fn compute_due_date(found_at: NaiveDate, days: i32) -> Result<NaiveDate, App
 /// Formats a UTC calendar date as `16 Nov 2026` for human-readable history summaries.
 pub fn format_human_date(day: NaiveDate) -> String {
     day.format("%-d %b %Y").to_string()
+}
+
+impl NamesDocuments for Vulnerability {
+    const APPROVAL_OPENS: bool = true;
+
+    fn document_names(&mut self) -> Vec<&mut Option<String>> {
+        vec![&mut self.closure_evidence_document_title]
+    }
 }

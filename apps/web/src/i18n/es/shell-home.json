@@ -726,6 +726,7 @@
     "dueDays": "Próximo vencimiento (días)",
     "dueHelp": "El trabajo que vence en este plazo se considera próximo a vencer en todas las páginas y en los resúmenes. Si deja el campo vacío, los resúmenes solo incluyen el trabajo vencido.",
     "emailSetup": {
+      "administratorsOnly": "Solo los miembros con los permisos de Administrador pueden cambiar los ajustes de correo electrónico.",
       "title": "Envío de correo",
       "setUp": "Configurar",
       "edit": "Editar",
@@ -1052,6 +1053,7 @@
     "control_revised": "modificó un control",
     "control_reviewed": "revisó un control",
     "control_evidence_attached": "vinculó evidencia a un control",
+    "control_evidence_removed": "desvinculó evidencia de un control",
     "control_manual_evidence_recorded": "registró evidencia manual de un control",
     "control_evidence_requested": "solicitó evidencia de un control",
     "control_evidence_submitted": "presentó evidencia de un control",
@@ -1504,6 +1506,7 @@
     "control_revised": "modificó <target/>",
     "control_reviewed": "revisó <target/>",
     "control_evidence_attached": "vinculó evidencia a <target/>",
+    "control_evidence_removed": "desvinculó evidencia de <target/>",
     "control_manual_evidence_recorded": "registró evidencia manual de <target/>",
     "control_evidence_requested": "solicitó evidencia de <target/>",
     "control_evidence_submitted": "presentó evidencia de <target/>",
