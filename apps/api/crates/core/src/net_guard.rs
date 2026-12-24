@@ -215,7 +215,8 @@ pub const PRIVATE_MODEL_SETTING: &str = "OPEN_COMPLIANCE_AI_PRIVATE_ENDPOINTS";
 const METADATA_V4: Ipv4Addr = Ipv4Addr::new(100, 100, 100, 200);
 /// The older cloud metadata address in the IETF protocol range (`192.0.0.0/24`).
 const METADATA_V4_IETF: Ipv4Addr = Ipv4Addr::new(192, 0, 0, 192);
-const METADATA_V6: [Ipv6Addr; 2] = [
+const METADATA_V6: [Ipv6Addr; 3] = [
+    Ipv6Addr::new(0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x23),
     Ipv6Addr::new(0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x254),
     Ipv6Addr::new(0xfd20, 0xce, 0, 0, 0, 0, 0, 0x254),
 ];
@@ -556,8 +557,7 @@ fn is_forbidden_server_ipv6(ip: Ipv6Addr) -> bool {
     // 8215): on an IPv6-only network every server with an IPv4 address resolves to one, so the
     // address it carries decides.
     if segments[..6] == [0x0064, 0xff9b, 0, 0, 0, 0] || segments[..3] == [0x0064, 0xff9b, 1] {
-        let [.., a, b, c, d] = ip.octets();
-        return is_forbidden_server_ipv4(Ipv4Addr::new(a, b, c, d));
+        return is_forbidden_server_ipv4(nat64_ipv4(ip));
     }
     // 6to4 `2002::/16` carries its IPv4 address right after the prefix.
     if let [0x20, 0x02, a, b, c, d, ..] = ip.octets() {
@@ -575,6 +575,18 @@ fn is_forbidden_server_ipv6(ip: Ipv6Addr) -> bool {
         return is_forbidden_server_ipv4(compat);
     }
     false
+}
+
+/// The IPv4 address inside a NAT64 address. A local-use prefix has 48, 56, 64 or 96 bits; behind a
+/// shorter one the address starts earlier, skips byte 8 and is followed by zeros (RFC 6052, 2.2).
+fn nat64_ipv4(ip: Ipv6Addr) -> Ipv4Addr {
+    let [_, _, _, _, _, _, g, h, _, j, k, l, m, n, o, p] = ip.octets();
+    match [g, h, j, k, l, m, n, o, p] {
+        [a, b, c, d, 0, 0, 0, 0, 0] if a != 0 => Ipv4Addr::new(a, b, c, d),
+        [_, a, b, c, d, 0, 0, 0, 0] if a != 0 => Ipv4Addr::new(a, b, c, d),
+        [_, _, a, b, c, d, 0, 0, 0] if a != 0 => Ipv4Addr::new(a, b, c, d),
+        _ => Ipv4Addr::new(m, n, o, p),
+    }
 }
 
 /// Whether `url` names a [forbidden](is_forbidden_server_ip) address itself, without a host name to
@@ -615,6 +627,10 @@ impl Resolve for ServerResolver {
                     .iter()
                     .any(|address| is_forbidden_server_ip(address.ip()))
             {
+                tracing::warn!(
+                    host = name.as_str(),
+                    "The server's name leads to an address that is not allowed; use the network address of the machine it runs on"
+                );
                 return Err(NetGuardError::ResolvedToNonPublicIp.into());
             }
             Ok(Box::new(addresses.into_iter()) as Addrs)
@@ -1615,6 +1631,11 @@ mod tests {
             ("2002:5db8:d822::1", false),
             ("192.0.0.192", true),
             ("64:ff9b:1::169.254.169.254", true),
+            ("64:ff9b:1:a00:0:500::", false),
+            ("64:ff9b:1:a9fe:a9:fe00::", true),
+            ("64:ff9b:1:a9:fe:a9fe::", true),
+            ("64:ff9b:1:0:a9:fea9:fe00:0", true),
+            ("fd00:ec2::23", true),
             ("2002:7f00:1::1", true),
         ] {
             assert_eq!(
