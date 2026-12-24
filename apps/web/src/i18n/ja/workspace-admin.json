@@ -1249,7 +1249,7 @@
       "granted": "付与済み",
       "missing": "不足",
       "unchecked": "未チェック",
-      "unread": "未確認"
+      "unread": "確認できず"
     },
     "connector_run": {
       "running": "実行中"

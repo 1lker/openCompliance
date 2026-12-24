@@ -1249,7 +1249,7 @@
       "granted": "Gewährt",
       "missing": "Fehlt",
       "unchecked": "Noch nicht geprüft",
-      "unread": "Nicht geprüft"
+      "unread": "Nicht bestätigt"
     },
     "connector_run": {
       "running": "Lauf aktiv"

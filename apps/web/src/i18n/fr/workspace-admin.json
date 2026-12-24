@@ -1270,7 +1270,7 @@
       "granted": "Accordée",
       "missing": "Manquante",
       "unchecked": "Pas encore vérifiée",
-      "unread": "Non vérifié"
+      "unread": "Non confirmée"
     },
     "connector_run": {
       "running": "Exécution en cours"

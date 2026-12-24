@@ -1269,8 +1269,8 @@
     "connector_scope": {
       "granted": "Concedido",
       "missing": "Falta",
-      "unchecked": "Sin comprobar",
-      "unread": "No comprobado"
+      "unchecked": "Aún sin comprobar",
+      "unread": "Sin confirmar"
     },
     "connector_run": {
       "running": "Ejecución en curso"

@@ -1249,7 +1249,7 @@
       "granted": "Verleend",
       "missing": "Ontbreekt",
       "unchecked": "Nog niet gecontroleerd",
-      "unread": "Niet gecontroleerd"
+      "unread": "Niet bevestigd"
     },
     "connector_run": {
       "running": "Uitvoering bezig"
