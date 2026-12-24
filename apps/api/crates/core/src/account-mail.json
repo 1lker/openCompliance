@@ -1,5 +1,20 @@
 {
   "en": {
+    "moment": "{{day}} {{month}} {{year}} at {{time}} UTC",
+    "months": [
+      "January",
+      "February",
+      "March",
+      "April",
+      "May",
+      "June",
+      "July",
+      "August",
+      "September",
+      "October",
+      "November",
+      "December"
+    ],
     "someone": "An administrator",
     "place": "{{workspace}} on Open Compliance",
     "greeting": "Hello,",
@@ -18,6 +33,21 @@
     "workspaceBody": "Use this one-time link to sign in to your workspace.\n\n{{link}}\n\nWorkspace ID: {{id}}"
   },
   "tr": {
+    "moment": "{{day}} {{month}} {{year}}, {{time}} UTC",
+    "months": [
+      "Ocak",
+      "Şubat",
+      "Mart",
+      "Nisan",
+      "Mayıs",
+      "Haziran",
+      "Temmuz",
+      "Ağustos",
+      "Eylül",
+      "Ekim",
+      "Kasım",
+      "Aralık"
+    ],
     "someone": "Bir yönetici",
     "place": "{{workspace}} (Open Compliance)",
     "greeting": "Merhaba,",
@@ -36,6 +66,21 @@
     "workspaceBody": "Çalışma alanınızda oturum açmak için bu tek kullanımlık bağlantıyı kullanın.\n\n{{link}}\n\nÇalışma alanı kimliği: {{id}}"
   },
   "de": {
+    "moment": "{{day}}. {{month}} {{year}}, {{time}} UTC",
+    "months": [
+      "Januar",
+      "Februar",
+      "März",
+      "April",
+      "Mai",
+      "Juni",
+      "Juli",
+      "August",
+      "September",
+      "Oktober",
+      "November",
+      "Dezember"
+    ],
     "someone": "Ein Administrator",
     "place": "{{workspace}} (Open Compliance)",
     "greeting": "Guten Tag,",
@@ -54,6 +99,21 @@
     "workspaceBody": "Melden Sie sich mit diesem einmaligen Link in Ihrem Arbeitsbereich an.\n\n{{link}}\n\nID des Arbeitsbereichs: {{id}}"
   },
   "fr": {
+    "moment": "{{day}} {{month}} {{year}} à {{time}} UTC",
+    "months": [
+      "janvier",
+      "février",
+      "mars",
+      "avril",
+      "mai",
+      "juin",
+      "juillet",
+      "août",
+      "septembre",
+      "octobre",
+      "novembre",
+      "décembre"
+    ],
     "someone": "Un administrateur",
     "place": "{{workspace}} (Open Compliance)",
     "greeting": "Bonjour,",
@@ -72,6 +132,21 @@
     "workspaceBody": "Utilisez ce lien à usage unique pour vous connecter à votre espace de travail.\n\n{{link}}\n\nIdentifiant de l’espace de travail : {{id}}"
   },
   "es": {
+    "moment": "{{day}} de {{month}} de {{year}} a las {{time}} UTC",
+    "months": [
+      "enero",
+      "febrero",
+      "marzo",
+      "abril",
+      "mayo",
+      "junio",
+      "julio",
+      "agosto",
+      "septiembre",
+      "octubre",
+      "noviembre",
+      "diciembre"
+    ],
     "someone": "Un administrador",
     "place": "{{workspace}} (Open Compliance)",
     "greeting": "Hola:",
@@ -90,6 +165,21 @@
     "workspaceBody": "Use este enlace de un solo uso para iniciar sesión en su espacio de trabajo.\n\n{{link}}\n\nID del espacio de trabajo: {{id}}"
   },
   "it": {
+    "moment": "{{day}} {{month}} {{year}} alle {{time}} UTC",
+    "months": [
+      "gennaio",
+      "febbraio",
+      "marzo",
+      "aprile",
+      "maggio",
+      "giugno",
+      "luglio",
+      "agosto",
+      "settembre",
+      "ottobre",
+      "novembre",
+      "dicembre"
+    ],
     "someone": "Un amministratore",
     "place": "{{workspace}} (Open Compliance)",
     "greeting": "Buongiorno,",
@@ -108,6 +198,21 @@
     "workspaceBody": "Usare questo link monouso per accedere all’area di lavoro.\n\n{{link}}\n\nID dell’area di lavoro: {{id}}"
   },
   "pt-BR": {
+    "moment": "{{day}} de {{month}} de {{year}} às {{time}} UTC",
+    "months": [
+      "janeiro",
+      "fevereiro",
+      "março",
+      "abril",
+      "maio",
+      "junho",
+      "julho",
+      "agosto",
+      "setembro",
+      "outubro",
+      "novembro",
+      "dezembro"
+    ],
     "someone": "Um administrador",
     "place": "{{workspace}} (Open Compliance)",
     "greeting": "Olá,",
@@ -126,6 +231,21 @@
     "workspaceBody": "Use este link de uso único para entrar no seu espaço de trabalho.\n\n{{link}}\n\nID do espaço de trabalho: {{id}}"
   },
   "nl": {
+    "moment": "{{day}} {{month}} {{year}} om {{time}} UTC",
+    "months": [
+      "januari",
+      "februari",
+      "maart",
+      "april",
+      "mei",
+      "juni",
+      "juli",
+      "augustus",
+      "september",
+      "oktober",
+      "november",
+      "december"
+    ],
     "someone": "Een beheerder",
     "place": "{{workspace}} (Open Compliance)",
     "greeting": "Hallo,",
@@ -144,6 +264,21 @@
     "workspaceBody": "Gebruik deze eenmalige link om je aan te melden bij je werkruimte.\n\n{{link}}\n\nID van de werkruimte: {{id}}"
   },
   "ja": {
+    "moment": "{{year}}年{{month}}月{{day}}日 {{time}} UTC",
+    "months": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9",
+      "10",
+      "11",
+      "12"
+    ],
     "someone": "管理者",
     "place": "{{workspace}}（Open Compliance）",
     "greeting": "ご担当者様",

@@ -31,6 +31,20 @@ body {
   --radius-element: var(--oc-radius-control);
 }
 
+/* One look wherever it stands: the chosen segment on the surface, its label in the accent's ink, as in a secondary row of tabs. */
+@media (forced-colors: none) {
+  .astryx-segmented-control-item[aria-checked="true"]:not([aria-disabled="true"], :disabled) {
+    color: var(--oc-current-ink);
+  }
+}
+
+/* Forced colours: Astryx writes the chosen label in the system's highlight text, so it stands on the highlight. */
+@media (forced-colors: active) {
+  .astryx-segmented-control-item[aria-checked="true"]:not([aria-disabled="true"], :disabled) {
+    background-color: Highlight;
+  }
+}
+
 /*
  * Scrollbars, app-wide: thin, no track, in the control-edge colour (3:1 on the surface in both themes). Where a pointer
  * can hover, a bar stays out of sight until the pointer is over its scroller or the scroller moves (`data-oc-scrolling`,
@@ -482,7 +496,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
  * the label fits and the button keeps the one-line height Astryx gives each size (`max(size, 1lh)`). Lines of a wrapped
  * label keep a small inset from the button's edges, shorter than any one-line size leaves, so one line is unchanged.
  */
-:is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size]:not([aria-haspopup]) {
+:is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size]:not([aria-haspopup], .astryx-segmented-control-item) {
   white-space: normal;
   text-align: center;
   block-size: auto;
@@ -493,7 +507,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   min-block-size: max(var(--size-element-sm), 1lh);
 }
 
-:is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size="md"]:not([aria-haspopup]) {
+:is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size="md"]:not([aria-haspopup], .astryx-segmented-control-item) {
   min-block-size: max(var(--size-element-md), 1lh);
 }
 
@@ -502,7 +516,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 }
 
 @media (width < 40rem), (pointer: coarse) {
-  :is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size]:not([aria-haspopup]) {
+  :is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size]:not([aria-haspopup], .astryx-segmented-control-item) {
     min-block-size: max(var(--spacing-11), 1lh);
   }
 }
@@ -1103,6 +1117,11 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   min-block-size: var(--spacing-6);
 }
 
+/* Where cells start at the row's top, and on a phone, where the title's cell is the tallest, the checkbox stands beside the title's first line; elsewhere it stays in the middle with them. */
+.oc-register-table[data-oc-top-aligned="true"] tbody .oc-selection-cell {
+  vertical-align: top;
+}
+
 @media (width < 40rem), (pointer: coarse) {
   .oc-selection-cell:has(input[type="checkbox"]) {
     padding-block: 0;
@@ -1110,6 +1129,11 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
 
   .oc-selection-cell:has(input[type="checkbox"]) > div {
     min-block-size: var(--spacing-11);
+  }
+
+  /* The 44 px target centres on the title's first line, which starts at the cell's top edge. */
+  .oc-register-table[data-oc-top-aligned="true"] tbody .oc-selection-cell:has(input[type="checkbox"]) > div {
+    margin-block-start: calc((1lh - var(--spacing-11)) / 2);
   }
 
   .oc-selection-cell input[type="checkbox"] {
@@ -1361,7 +1385,14 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   justify-content: flex-start;
   text-align: start;
   white-space: normal;
+  --_astryx-text-overflow-wrap: anywhere;
+  overflow-wrap: anywhere;
   padding-block: var(--spacing-2);
+}
+
+/* A word wider than its column has to show as overflow, or `RegisterTable` never learns that it should stack. */
+.oc-register-table[data-oc-whole-words="true"] .oc-row-trigger > span > span {
+  overflow: visible;
 }
 
 .oc-row-trigger:is(:hover, :active, [data-astryx-press="on"]) {
@@ -2129,6 +2160,20 @@ a:has(.oc-break-at-separators) {
     gap: var(--spacing-2);
   }
 
+  /* On its own line an action without a fill starts with its words under the title, not with its padding. */
+  .oc-region-tools:has(> .oc-region-actions > .oc-actions > :is(button[data-variant="ghost"], .oc-action-link):first-child) {
+    margin-inline-start: calc(-1 * var(--spacing-3));
+  }
+
+  .oc-region-actions > .oc-actions > button[data-variant="ghost"]:first-child {
+    text-align: start;
+  }
+
+  /* A help button stays beside a title that wraps. */
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions > .oc-help-trigger:only-child) {
+    flex-wrap: nowrap;
+  }
+
   .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-heading > .oc-region-title {
     flex: 1 1 auto;
     max-inline-size: 100%;
@@ -2260,6 +2305,12 @@ a:has(.oc-break-at-separators) {
   ) {
     min-block-size: var(--spacing-11);
     min-inline-size: var(--spacing-11);
+  }
+
+  /* A date field's two parts are as high as the field: at 44 px they stood out of it and made a short dialog scroll. */
+  .astryx-date-input > :is(button:first-child, input) {
+    align-self: stretch;
+    min-block-size: 0;
   }
 
   :where(a[href]:not(:is(p, span, .astryx-banner-description) a)) {
@@ -2589,6 +2640,16 @@ a:has(.oc-break-at-separators) {
   overflow-wrap: anywhere;
 }
 
+/* A field scrolled into view by its focus keeps its label below the drawer's header. */
+.oc-form-drawer-content :is(input, textarea, button[aria-haspopup]) {
+  scroll-margin-block-start: var(--spacing-12);
+}
+
+/* A refused field scrolls up far enough for its message, up to three lines, to clear the footer. */
+.oc-form-drawer-content [aria-invalid="true"] {
+  scroll-margin-block-end: calc(var(--spacing-12) + var(--spacing-5));
+}
+
 /*
  * Overlay chrome (DESIGN.md 1.6, "Overlay chrome"): every dialog, form drawer, info drawer and peek is one surface.
  * The header and the footer draw no rule of their own; a hairline shows under the header only once the body has
@@ -2599,6 +2660,11 @@ a:has(.oc-break-at-separators) {
 .oc-overlay-body {
   border-block: 1px solid transparent;
   transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+/* A checkbox's touch target is taller than its box: without this room a dialog that fits would count as scrollable. */
+.oc-scroll-region.oc-overlay-body {
+  padding-block-end: var(--spacing-1);
 }
 
 .oc-overlay-body[data-oc-scrolled="true"] {
@@ -2621,13 +2687,18 @@ a:has(.oc-break-at-separators) {
 /*
  * A form overlay's footer row (`FormDrawer`, `FormDialog`): the reason the primary is disabled at the start, in its
  * own column that wraps, and the buttons at the end, as Linear's create dialog keeps its hint beside its button. Below
- * 640 px, where the buttons stack full width, the reason sits above them.
+ * 640 px, where the buttons stack full width, the reason sits above them. The checkbox that turns on a one-time
+ * secret's `Done` (`InfoDialog confirmation`) takes the same place.
  */
 .oc-overlay-footer-row {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-2);
   min-inline-size: 0;
+}
+
+.oc-overlay-footer-row:has(> .oc-overlay-footer-confirmation) {
+  gap: var(--spacing-4);
 }
 
 @media (width >= 40rem) {
@@ -2637,12 +2708,12 @@ a:has(.oc-break-at-separators) {
     column-gap: var(--spacing-4);
   }
 
-  .oc-overlay-footer-row > .oc-overlay-footer-reason {
+  .oc-overlay-footer-row > :is(.oc-overlay-footer-reason, .oc-overlay-footer-confirmation) {
     flex: 1 1 12rem;
     min-inline-size: 0;
   }
 
-  .oc-overlay-footer-row > :not(.oc-overlay-footer-reason) {
+  .oc-overlay-footer-row > :not(.oc-overlay-footer-reason, .oc-overlay-footer-confirmation) {
     flex: 0 0 auto;
     margin-inline-start: auto;
   }
@@ -2904,8 +2975,7 @@ a:has(.oc-break-at-separators) {
 }
 
 .oc-select-all-row[data-oc-gutter-selection="true"] {
-  padding-inline-start: var(--spacing-2);
-  gap: var(--spacing-3);
+  gap: var(--spacing-2);
 }
 
 /*
@@ -2991,6 +3061,13 @@ a:has(.oc-break-at-separators) {
   justify-content: space-between;
   gap: var(--spacing-2);
   min-inline-size: 0;
+}
+
+/* Two tiles share a phone's width: the label keeps every pixel it can beside the arrow. */
+@media (width < 40rem) {
+  .oc-stat-tile-head {
+    column-gap: var(--spacing-1);
+  }
 }
 
 /* The label is one quiet step: body size, medium, secondary ink, whatever Text a caller wrapped it in. */
@@ -3148,13 +3225,13 @@ a:has(.oc-break-at-separators) {
 /*
  * RegisterTable's slim checkbox column (wide screen, fine pointer; the attribute keeps its first name, "gutter
  * selection"). The checkbox sits inside the row, in its fill, before the title (owner's review, 16 Dec 2026: it used
- * to hang in the page margin, outside the fill). The column is the checkbox's 24 px hit box with --spacing-2 before it
- * and --spacing-1 after, and the title cell leads with --spacing-2, so the title starts 44 px into the row. A row's
+ * to hang in the page margin, outside the fill). The column is the checkbox's 24 px hit box with --spacing-3 before it,
+ * so the box stands at the page's content edge, and the title cell leads with --spacing-2, so the title starts 44 px into the row. A row's
  * checkbox shows on the row's hover and focus, and on every row once one is selected; the select-all checkbox always
  * shows.
  */
 .oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell) :is(td, th).oc-selection-cell:first-child {
-  padding-inline: var(--spacing-2) var(--spacing-1);
+  padding-inline: var(--spacing-3) 0;
 }
 
 .oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell) .oc-selection-cell + :is(td, th) {
@@ -3576,6 +3653,11 @@ a:has(.oc-break-at-separators) {
   gap: var(--spacing-3);
 }
 
+/* A pasted address or a file name breaks anywhere, so one long word never makes the history wider than the page. */
+.oc-timeline-entry .astryx-text {
+  overflow-wrap: anywhere;
+}
+
 /* The person in an entry's supporting line has that line's size. */
 .oc-timeline-entry .oc-facts-line .oc-person-text { font-size: inherit; }
 
@@ -3784,6 +3866,12 @@ th[aria-sort] .oc-register-sort > button {
   .oc-register-sort > button span {
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+
+  /* A long label keeps the room after its arrow, and one that still wraps starts where the column does. */
+  th[data-oc-sort-fact] .oc-register-sort > button {
+    padding-inline-end: 0;
+    text-align: start;
   }
 
   .oc-register-sort > button::after {
