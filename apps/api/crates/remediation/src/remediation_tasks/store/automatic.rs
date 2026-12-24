@@ -64,6 +64,7 @@ pub async fn open_for_failed_check(
             severity: Some(AUTOMATIC_SEVERITY),
             due_on,
             due_reason: late.then(|| LATE_REASON.to_owned()),
+            expected_owner_member_id: None,
             automatic: true,
         };
         match open(&mut tx, &member, opening, None).await {

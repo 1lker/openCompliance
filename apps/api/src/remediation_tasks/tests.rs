@@ -802,6 +802,37 @@ async fn migration_0217_moves_github_scheduled_tasks_to_connector_check_preservi
     assert_eq!(reassigned["dueOn"], "2026-12-31");
     assert_eq!(reassigned["history"].as_array().unwrap().len(), 2);
 
+    // A member who still sees the earlier owner, or no task, does not take it from the new one.
+    for (request, expected) in [("stale-owner", "owner1"), ("stale-none", "")] {
+        let (status, refused) = f
+            .call(
+                "/api/remediations",
+                &operator,
+                Some(json!({
+                    "workspaceId": w,
+                    "memberId": "operator",
+                    "requestId": request,
+                    "sourceKind": "connector_check",
+                    "sourceId": pr201.check_id,
+                    "ownerMemberId": "operator",
+                    "expectedOwnerMemberId": expected,
+                })),
+            )
+            .await;
+        assert_eq!(
+            (status, refused["error"].as_str()),
+            (StatusCode::CONFLICT, Some("revision_changed"))
+        );
+    }
+    let (_, kept) = f
+        .call(
+            &format!("/api/remediations?checkId={}", pr201.check_id),
+            &operator,
+            None,
+        )
+        .await;
+    assert_eq!(kept["tasks"][0]["owner"]["id"], "owner2");
+
     // Trying to invent a severity on a migrated task is refused with 409 severity_fixed.
     let (status, refused) = f
         .call(

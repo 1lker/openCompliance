@@ -332,6 +332,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - [Verify evidence offline](docs/offline-verification.md) uses the published image, so nobody has to build the
   verifier. The [HTTPS guide](docs/self-hosting.md#run-shared-deployments-over-https) says how to move a server you
   already have.
+- A Google Workspace connection survives a start with the wrong encryption secret, for example after a restore. The
+  stored access is kept and works again once the right secret is back; before, the next scheduled run deleted it and
+  Google had to be connected again.
+- The saved keys of Slack and Google Workspace can be removed only after disconnecting, so the access given on their
+  side is always withdrawn first. If the server can't open those keys, removing them also deletes the stored access.
+- Fleet, Sentry, Jamf Pro, SentinelOne, Okta and Auth0 check the server address the way GitLab does. A server in your
+  private network keeps working. A name that leads to a loopback or link-local address is refused, and the server log
+  says so; for a server on the same machine, use a name that leads to that machine's own network address.
 - An AI assistant now sees the release of the server it is connected to. The `oc` command says when a command or option
   is not valid, before it lists the commands.
 - A failed check says how to fix it, in its panel, on its page and first on its test's page. On the check, external
@@ -403,6 +411,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Trust Center settings: removing or changing a verified domain asks first, **Publish newer version** no longer
   suggests an older one, a damaged favicon is refused, and the embed code uses the Trust Center's own address. An
   email address needs a whole domain, such as `security@example.com`.
+- Assigning a task from a failed test, a finding or a control review: when a colleague gave it to someone else while your
+  form was open, their choice is no longer replaced without a word. The form names the owner they chose, keeps yours and
+  asks you to save again.
 
 ## 0.3.1 (2026-12-24)
 
