@@ -65,6 +65,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The templates for importing change records and vulnerabilities open as columns in a spreadsheet set to a language
   that writes 7,5, such as German or Turkish. Both imports now read the file as such a spreadsheet saves it: with
   semicolons or tabs between the cells, dates as 24.12.2026 and scores as 7,5.
+- `scripts/verify-image.sh` checks who built the published image, for Docker Compose and Helm, and prints or starts
+  exactly the image it checked ([Check who built the image](docs/updates.md#check-who-built-the-image)).
 
 ## 0.3.0 (2026-12-24)
 
