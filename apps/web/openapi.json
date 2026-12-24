@@ -647,7 +647,7 @@
             }
           },
           "409": {
-            "description": "The review is signed off (access_review_completed), or the account's removal is already recorded (access_review_removal_recorded)",
+            "description": "The review is signed off (access_review_completed), the account's removal is already recorded (access_review_removal_recorded), or somebody decided the account since expectedDecidedAt (revision_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4893,7 +4893,7 @@
             }
           },
           "409": {
-            "description": "The engagement is closed or revoked, the type does not take the engagement's dates (assurance_type_dates_mismatch), a scope entry is not in scope on the engagement's dates (scope_entry_not_in_scope, listed in scopeEntries), or the scope entries would take the engagement past 300 pinned records (audit_selection_limit)",
+            "description": "The engagement is closed or revoked, the type does not take the engagement's dates (assurance_type_dates_mismatch), a scope entry is not in scope on the engagement's dates (scope_entry_not_in_scope, listed in scopeEntries), or the scope entries would take the engagement past 300 pinned records (audit_selection_limit), or a value changed since it was read (revision_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6013,7 +6013,7 @@
             }
           },
           "409": {
-            "description": "Engagement is already completed or revoked",
+            "description": "Engagement is already completed or revoked, or its restrictions changed since expectedExportClasses (revision_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7455,7 +7455,7 @@
             }
           },
           "409": {
-            "description": "The engagement is completed or revoked",
+            "description": "The engagement is completed or revoked, or revision_changed when the dates are no longer the expected ones",
             "content": {
               "application/json": {
                 "schema": {
@@ -10006,7 +10006,7 @@
             }
           },
           "409": {
-            "description": "The engagement or the request is closed",
+            "description": "The engagement or the request is closed, or revision_changed when the assignment is no longer the expected one",
             "content": {
               "application/json": {
                 "schema": {
@@ -12778,7 +12778,7 @@
             }
           },
           "400": {
-            "description": "Invalid requestId",
+            "description": "Invalid requestId, or expected_updated_at_required",
             "content": {
               "application/json": {
                 "schema": {
@@ -12818,7 +12818,7 @@
             }
           },
           "409": {
-            "description": "invalid_state_transition or request_id_reused",
+            "description": "invalid_state_transition, request_id_reused, or revision_changed when the record changed since it was read",
             "content": {
               "application/json": {
                 "schema": {
@@ -25060,7 +25060,7 @@
             }
           },
           "409": {
-            "description": "The connector is disconnected or its scope is set by the deployment",
+            "description": "The connector is disconnected, its scope is set by the deployment, or the scope changed since expectedResources (revision_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -41401,7 +41401,7 @@
             }
           },
           "409": {
-            "description": "Request is already closed",
+            "description": "Request is already closed, or revision_changed when it changed since expectedUpdatedAt",
             "content": {
               "application/json": {
                 "schema": {
@@ -42094,7 +42094,7 @@
             }
           },
           "409": {
-            "description": "Request already closed, or executionStatus cannot be changed manually for an affected system controlled by a linked remediation task (dsr_task_controls_system_status)",
+            "description": "Request already closed, or executionStatus cannot be changed manually for an affected system controlled by a linked remediation task (dsr_task_controls_system_status), or revision_changed when the request changed since expectedUpdatedAt",
             "content": {
               "application/json": {
                 "schema": {
@@ -48097,6 +48097,16 @@
               }
             }
           },
+          "409": {
+            "description": "The cadences changed since expectedUpdatedAt (revision_changed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Governance cadence could not be updated",
             "content": {
@@ -51356,7 +51366,7 @@
             }
           },
           "400": {
-            "description": "Invalid state transition, closed asked via state route instead of close route, or missing reopen reason",
+            "description": "Invalid state transition, closed asked via state route instead of close route, missing reopen reason, or expected_state_required when reopening",
             "content": {
               "application/json": {
                 "schema": {
@@ -51396,7 +51406,7 @@
             }
           },
           "409": {
-            "description": "Request ID conflict",
+            "description": "Request ID conflict, or revision_changed when the incident is no longer in the expected state",
             "content": {
               "application/json": {
                 "schema": {
@@ -71806,7 +71816,7 @@
             }
           },
           "400": {
-            "description": "Invalid submission",
+            "description": "Invalid submission, or expected_draft_edits_required once the draft was saved in place",
             "content": {
               "application/json": {
                 "schema": {
@@ -71846,7 +71856,7 @@
             }
           },
           "409": {
-            "description": "Stale revision, revision past draft, retired policy or conflicting retry",
+            "description": "Stale revision, draft saved since it was read, revision past draft, retired policy or conflicting retry",
             "content": {
               "application/json": {
                 "schema": {
@@ -75920,7 +75930,7 @@
             }
           },
           "409": {
-            "description": "Expected revision is stale or request ID belongs to a different reassessment",
+            "description": "Expected revision or review date is stale, or request ID belongs to a different reassessment",
             "content": {
               "application/json": {
                 "schema": {
@@ -88393,7 +88403,7 @@
             }
           },
           "409": {
-            "description": "The server's file sets task sync, the server has no encryption secret, or this server cannot change it",
+            "description": "The server's file sets task sync, the server has no encryption secret, this server cannot change it, or somebody saved it since expectedUpdatedAt (revision_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -88994,6 +89004,16 @@
           },
           "404": {
             "description": "No such test, or the test has no such setting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The list changed since `expectedNames` (`revision_changed`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -103825,6 +103845,16 @@
               }
             }
           },
+          "409": {
+            "description": "The hidden areas changed since expectedHidden (revision_changed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "The areas could not be saved",
             "content": {
@@ -104471,6 +104501,16 @@
           },
           "403": {
             "description": "Administrator required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The origins changed since expectedOrigins (revision_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -106860,6 +106900,7 @@
           "reason",
           "decidedBy",
           "decidedAt",
+          "earlierDecisions",
           "removedOn",
           "removalReference",
           "removalRecordedBy",
@@ -106939,6 +106980,13 @@
               "string",
               "null"
             ]
+          },
+          "earlierDecisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EarlierAccessDecision"
+            },
+            "description": "The decisions this one replaced, oldest first."
           },
           "email": {
             "type": [
@@ -112644,6 +112692,17 @@
           "memberId"
         ],
         "properties": {
+          "expected": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReadAssignment",
+                "description": "The owner and internal due date as the member read them. If someone changed either since, the assignment is\nrefused with `revision_changed`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "internalDueOn": {
             "type": [
               "string",
@@ -120757,6 +120816,17 @@
               }
             ]
           },
+          "expectedState": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IncidentState",
+                "description": "The state the member read. An incident that moved to another state since is refused with `revision_changed`.\nRequired to reopen a closed incident.\nLeft out of the request's fingerprint when absent, so a request sent before this field existed can be repeated."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "memberId": {
             "type": "string"
           },
@@ -125419,6 +125489,16 @@
           "resources"
         ],
         "properties": {
+          "expectedResources": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The repositories as they were read. If someone changed the selection since, nothing is saved and the answer is\n`revision_changed`."
+          },
           "resources": {
             "type": "array",
             "items": {
@@ -140934,6 +141014,34 @@
           }
         }
       },
+      "EarlierAccessDecision": {
+        "type": "object",
+        "description": "A decision on an account that a later one replaced.",
+        "required": [
+          "decision",
+          "reason",
+          "decidedBy",
+          "decidedAt"
+        ],
+        "properties": {
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/AccessDecision"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "EarlierExceptionPage": {
         "type": "object",
         "required": [
@@ -143515,6 +143623,7 @@
           "expected_fixed_at_required",
           "expected_latest_decision_at_required",
           "expected_revision_required",
+          "expected_state_required",
           "expected_updated_at_required",
           "expected_version_required",
           "expiry_beyond_maximum",
@@ -149040,6 +149149,16 @@
           "origins"
         ],
         "properties": {
+          "expectedOrigins": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The origins as they were read. If someone changed them since, nothing is saved and the answer is\n`revision_changed`."
+          },
           "origins": {
             "type": "array",
             "items": {
@@ -192645,6 +192764,59 @@
           "reachable"
         ]
       },
+      "ReadAssignment": {
+        "type": "object",
+        "description": "An audit request's assignment as it was read, null where nothing was set.",
+        "properties": {
+          "internalDueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "ownerMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReadAssurance": {
+        "type": "object",
+        "description": "What an engagement assures as it was read; what was not set is null or left out.",
+        "properties": {
+          "assuranceType": {
+            "$ref": "#/components/schemas/AssuranceType",
+            "description": "Left out for an engagement whose type was not stated."
+          },
+          "auditorFirm": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "frameworkPack": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FrameworkPackKey"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scopeEntryIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "ReadPeopleSource": {
         "type": "object",
         "required": [
@@ -193123,6 +193295,14 @@
           },
           "decision": {
             "$ref": "#/components/schemas/AccessDecision"
+          },
+          "expectedDecidedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The account's `decidedAt` as the member read it, null when nobody had decided it. If someone decided it since,\nnothing is saved and the answer is `revision_changed`."
           },
           "memberId": {
             "type": "string"
@@ -201453,6 +201633,14 @@
             },
             "maxItems": 93
           },
+          "expectedNextReviewOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The risk's `review.nextReviewOn` as it was read, null for none. A review recorded since can move the date without\na new revision; a reassessment that would then replace it is refused with `revision_changed`."
+          },
           "expectedRevision": {
             "type": "integer",
             "format": "int32"
@@ -203947,6 +204135,16 @@
           "phases"
         ],
         "properties": {
+          "expectedPhases": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PhaseDates"
+            },
+            "description": "The dates of every phase as the member read them. If someone changed any since, the save is refused with\n`revision_changed`."
+          },
           "memberId": {
             "type": "string"
           },
@@ -207945,6 +208143,17 @@
                   "null"
                 ],
                 "description": "An omitted firm is cleared."
+              },
+              "expected": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ReadAssurance",
+                    "description": "The values as the member read them. If someone changed any since, the request is refused with\n`revision_changed`."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "frameworkPack": {
                 "oneOf": [
@@ -212926,9 +213135,15 @@
       "SubmitChangeRequest": {
         "type": "object",
         "required": [
-          "requestId"
+          "requestId",
+          "expectedUpdatedAt"
         ],
         "properties": {
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The record's `updatedAt` as it was read; a record that changed since is refused."
+          },
           "requestId": {
             "type": "string",
             "maxLength": 64,
@@ -212994,6 +213209,14 @@
           "requestId"
         ],
         "properties": {
+          "expectedDraftEdits": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The revision's `draftEdits` as the member read it. If someone saved the draft since, the submission is refused\nwith `revision_changed`. Required once the draft was saved in place."
+          },
           "memberId": {
             "type": "string"
           },
@@ -214153,6 +214376,14 @@
               "null"
             ]
           },
+          "expectedUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The provider's `updatedAt` as it was read, null when it was not set up. If someone saved it since, nothing is\nsaved and the answer is `revision_changed`."
+          },
           "links": {
             "type": "array",
             "items": {
@@ -214277,6 +214508,13 @@
           "team": {
             "type": "string"
           },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
           "users": {
             "type": "array",
             "items": {
@@ -214325,6 +214563,14 @@
           "readable": {
             "type": "boolean",
             "description": "False when the server could not open the saved secrets (another encryption secret)."
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was last saved in the app; absent when the server's file sets it."
           },
           "users": {
             "type": "array",
@@ -216463,6 +216709,16 @@
               "state"
             ],
             "properties": {
+              "expectedNames": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "For a list: its names as they were read, empty when none were set. If someone changed them since, nothing\nis saved and the answer is `revision_changed`."
+              },
               "state": {
                 "type": "string",
                 "enum": [
@@ -216480,6 +216736,16 @@
               "state"
             ],
             "properties": {
+              "expectedNames": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "The names as they were read, as for `operator`."
+              },
               "state": {
                 "type": "string",
                 "enum": [
@@ -216494,6 +216760,16 @@
               "state"
             ],
             "properties": {
+              "expectedNames": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "The names as they were read, as for `operator`."
+              },
               "state": {
                 "type": "string",
                 "enum": [
@@ -218133,6 +218409,14 @@
           "expectedVersion"
         ],
         "properties": {
+          "expectedDraftEdits": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The revision's `draftEdits` as you read it. Required once the draft was saved in place\n(`400 expected_draft_edits_required`). If the draft was saved since, the answer is `409 revision_changed`."
+          },
           "expectedVersion": {
             "type": "integer",
             "format": "int32"
@@ -221195,6 +221479,14 @@
           "status"
         ],
         "properties": {
+          "expectedUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The request's `updatedAt` as the member read it. If someone changed the request since, nothing is saved and the\nanswer is `revision_changed`."
+          },
           "memberId": {
             "type": "string"
           },
@@ -221291,6 +221583,14 @@
               "null"
             ]
           },
+          "expectedUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The request's `updatedAt` as the member read it. If someone changed the request since, nothing is saved and the\nanswer is `revision_changed`."
+          },
           "intakeDone": {
             "type": [
               "boolean",
@@ -221355,6 +221655,16 @@
           "reason"
         ],
         "properties": {
+          "expectedExportClasses": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RestrictedExportClass"
+            },
+            "description": "The restrictions as the member read them. If someone changed them since, nothing is saved and the answer is\n`revision_changed`."
+          },
           "memberId": {
             "type": "string"
           },
@@ -221461,6 +221771,14 @@
               "null"
             ],
             "format": "int32"
+          },
+          "expectedUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The cadences' `updatedAt` as the member read it, null when nobody had set any. If they changed since, nothing\nis saved and the answer is `revision_changed`."
           },
           "internalAuditIntervalMonths": {
             "type": [
@@ -227507,6 +227825,16 @@
           "hidden"
         ],
         "properties": {
+          "expectedHidden": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The hidden areas as they were read. If someone changed them since, nothing is saved and the answer is\n`revision_changed`."
+          },
           "hidden": {
             "type": "array",
             "items": {

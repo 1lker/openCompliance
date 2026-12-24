@@ -9,6 +9,7 @@
     "saved": "Toegestane sites opgeslagen",
     "failed": "De toegestane sites konden niet worden geladen.",
     "retry": "Opnieuw proberen",
+    "changed": "Iemand anders heeft deze lijst gewijzigd, dus er is niets opgeslagen. Deze sites zijn nu toegestaan. Maak de lijst leeg en sla opnieuw op om ze allemaal te blokkeren.",
     "saveFailed": "De sites konden niet worden opgeslagen. Probeer het opnieuw.",
     "origins": "Toegestane HTTPS-origins",
     "hint": "Voer maximaal 16 origins in, één per regel, zoals https://portal.example.org. Als je een site verwijdert, eindigen de ingesloten sessies ervan. Laat leeg om alle sites te blokkeren.",
@@ -1044,9 +1045,9 @@
     "serviceUser": "Servicegebruiker",
     "role": "Rol",
     "warehouse": "Warehouse",
-    "snowflakeSetup": "Maak een servicegebruiker met een alleen-lezen rol met de drie onderstaande SNOWFLAKE-databaserollen en USAGE op één warehouse. Verleen nooit ACCOUNTADMIN, MODIFY of OPERATE op een warehouse of SELECT op een tabel.",
+    "snowflakeSetup": "Maak een servicegebruiker met een alleen-lezen rol met de onderstaande SNOWFLAKE-databaserol en USAGE op één warehouse. Verleen nooit ACCOUNTADMIN, MODIFY of OPERATE op een warehouse of SELECT op een tabel.",
     "snowflakeAccess": "Wat de rol van de servicegebruiker moet omvatten en of alles bij de laatste uitvoering is gevonden. Alleen weergaven van accountgebruik worden gelezen, nooit je tabellen.",
-    "snowflakeRefused": "Beide tests melden onvoldoende bewijs totdat de rol van de servicegebruiker alle databaserollen onder Toegang omvat.",
+    "snowflakeRefused": "Beide tests melden onvoldoende bewijs totdat de rol van de servicegebruiker de databaserol onder Toegang omvat.",
     "snowflakeRequired": "Voor controles op aanmeldbeveiliging en uitdiensttreding in Snowflake moet een beheerder een Snowflake-account koppelen via een servicegebruiker met alleen leesrechten en een sleutelpaar.",
     "privateKey": "Kan het bestand met de privésleutel niet lezen",
     "privateKeyHint": "Er is niets uitgelezen. Controleer of het privésleutelbestand op de server een leesbaar PEM-bestand is en voer opnieuw uit.",
@@ -1457,14 +1458,6 @@
     "snowflakeSecurity": {
       "label": "SNOWFLAKE.SECURITY_VIEWER",
       "purpose": "SNOWFLAKE.ACCOUNT_USAGE.USERS, GRANTS_TO_USERS en LOGIN_HISTORY lezen om MFA, uitgeschakelde status, rollen en laatste aanmelding te controleren."
-    },
-    "snowflakeGovernance": {
-      "label": "SNOWFLAKE.GOVERNANCE_VIEWER",
-      "purpose": "Toekenning van de Snowflake-rol voor inzage in governance controleren naast de beveiligingsweergaven van ACCOUNT_USAGE, zonder klanttabellen te benaderen."
-    },
-    "snowflakeObjects": {
-      "label": "SNOWFLAKE.OBJECT_VIEWER",
-      "purpose": "Toekenning van de Snowflake-rol voor inzage in objectmetadata controleren zonder SELECT op klanttabellen te verlenen."
     },
     "snowflakeUsage": {
       "label": "USAGE op warehouse",

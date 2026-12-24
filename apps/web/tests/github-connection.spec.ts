@@ -41,9 +41,12 @@ test("records one scoped pull request and opens its exact evidence", { tag: "@na
   await routeChecks(page, (route) => route.fulfill({ json: { checks: [], access: null } }));
 
   await page.goto("/?view=github");
-  const number = page.getByLabel(/^Pull request number/i);
-  const submit = page.getByRole("button", { name: "Record pull request" });
   await expect(page.getByText("example/dispatch")).toBeVisible();
+  await page.getByRole("button", { name: "More GitHub connection actions" }).click();
+  await page.getByRole("menuitem", { name: "Record pull request" }).click();
+  const drawer = page.getByRole("dialog", { name: "Single pull request" });
+  const number = drawer.getByLabel(/^Pull request number/i);
+  const submit = drawer.getByRole("button", { name: "Record pull request" });
   for (const invalid of ["0", "1.5", "4294967296"]) {
     await number.fill(invalid);
     await expect(submit).toBeDisabled();
@@ -88,9 +91,8 @@ test("offers header run and menu actions, disconnects after confirmation, and re
   const connectionFact = page.getByRole("region", { name: "Connection", exact: true })
     .locator("dt", { hasText: /^Connection$/ }).locator("xpath=following-sibling::dd[1]");
   await expect(connectionFact).toContainText("Not checked yet");
-  await page.getByRole("region", { name: "Connection verification" })
-    .getByRole("button", { name: "Verify connection" })
-    .click();
+  await header.getByRole("button", { name: "More GitHub connection actions" }).click();
+  await page.getByRole("menuitem", { name: "Verify connection" }).click();
   await expect(connectionFact).toContainText("Verified");
 
   await header.getByRole("button", { name: "More GitHub connection actions" }).click();

@@ -190,7 +190,7 @@ async fn risk_reassessments_preserve_scoped_history_and_replay_original_revision
     let (_, list) = call(&app, RISKS, Some(&recorder), None).await;
     assert_eq!(list["risks"], json!([third]));
     assert_eq!(
-        call(&app, RISKS, Some(&recorder), Some(creation)).await,
+        call(&app, RISKS, Some(&recorder), Some(creation.clone())).await,
         (StatusCode::OK, created.clone())
     );
     assert_eq!(
@@ -313,6 +313,34 @@ async fn risk_reassessments_preserve_scoped_history_and_replay_original_revision
     assert_eq!(laptop["likelihoodScore"], 3);
     assert_eq!(laptop["impactScore"], 4);
     assert_eq!(laptop["treatment"]["strategy"], "mitigate");
+
+    // A review moves the date without a new revision; a reassessment that read the older date does not replace it.
+    let mut dated = creation.clone();
+    dated["requestId"] = json!("dated-risk");
+    dated["ownerMemberId"] = json!("recorder");
+    let (status, risk) = call(&app, RISKS, Some(&recorder), Some(dated.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{risk}");
+    let risk_path = format!("{RISKS}/{}", risk["risk"]["id"].as_str().unwrap());
+    let review = json!({"workspaceId":workspace,"memberId":"recorder","requestId":"dated-review",
+        "expectedRevision":1,"kind":"reviewed","nextReviewOn":"2098-03-01"});
+    let reviews = format!("{risk_path}/reviews");
+    let (status, reviewed) = call(&app, &reviews, Some(&recorder), Some(review)).await;
+    assert_eq!(status, StatusCode::OK, "{reviewed}");
+    dated["expectedRevision"] = json!(1);
+    dated["requestId"] = json!("dated-reassess");
+    dated["nextReviewOn"] = json!("2099-01-01");
+    dated["expectedNextReviewOn"] = Value::Null;
+    let revisions = format!("{risk_path}/revisions");
+    assert_eq!(
+        call(&app, &revisions, Some(&recorder), Some(dated.clone())).await,
+        (StatusCode::CONFLICT, json!({"error":"revision_changed"}))
+    );
+    dated["expectedNextReviewOn"] = json!("2098-03-01");
+    for expected in [StatusCode::CREATED, StatusCode::OK] {
+        let (status, saved) = call(&app, &revisions, Some(&recorder), Some(dated.clone())).await;
+        assert_eq!(status, expected, "{saved}");
+        assert_eq!(saved["risk"]["review"]["nextReviewOn"], "2099-01-01");
+    }
 }
 
 #[tokio::test]

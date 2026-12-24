@@ -1416,6 +1416,29 @@ async fn accept_opens_system_tasks_syncs_my_work_blocks_closure_until_all_tasks_
     );
     assert_no_requester_pii(&accepted["request"]["events"], "dsr events");
 
+    // Progress and an identity check made on the request as it was before it was accepted are refused.
+    let read = &created["request"]["updatedAt"];
+    let progress = json!({ "workspaceId": workspace, "memberId": "priya", "expectedUpdatedAt": read,
+        "assessmentDone": false, "thirdPartyRightsRedacted": true });
+    let check = json!({ "workspaceId": workspace, "memberId": "priya", "expectedUpdatedAt": read,
+        "status": "pending" });
+    for (action, body) in [("workflow", progress), ("identity", check)] {
+        let path = format!("{BASE}/{dsr_id}/{action}");
+        let (st, refused) = send_json(&app, Method::POST, &path, Some(&priya), Some(body)).await;
+        assert_eq!(
+            (st, refused["error"].as_str()),
+            (StatusCode::CONFLICT, Some("revision_changed")),
+            "{action}: {refused}"
+        );
+    }
+    let kept = format!("{BASE}/{dsr_id}");
+    let (_, kept) = send_json(&app, Method::GET, &kept, Some(&priya), None).await;
+    assert_eq!(
+        kept["request"]["steps"], accepted["request"]["steps"],
+        "{kept}"
+    );
+    assert_eq!(kept["request"]["identityVerificationStatus"], "verified");
+
     // 2. Idempotency: exact replay returns 200 with same task IDs; different payload returns 409
     // request_id_reused; new requestId returns 409 already_accepted.
     let (st, replay) = send_json(

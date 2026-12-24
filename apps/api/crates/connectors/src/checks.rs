@@ -154,6 +154,40 @@ pub fn check_scope() -> String {
     )
 }
 
+/// SQL: a `WITH` item `reader_checks`, the `check_id` of every check [`check_scope`] can let the member `$2`
+/// read and perhaps some more. It decides nothing: the list and the overview, which read their checks from here,
+/// still test the scope on each, but not on every check of the workspace.
+///
+/// Each part names one way into the scope: a grant, an open task on the check or on its test and target,
+/// and an exception proposal. A connector task names every run of its subject, a JSON array, also those
+/// of an account removed since, which has no row in `live_connector_heads`. A new way into
+/// [`check_scope`] needs its part here.
+const READER_CHECKS: &str = "reader_checks AS MATERIALIZED (
+     SELECT check_id FROM review_grants WHERE (workspace_id, member_id) = ($1, $2)
+     UNION
+     SELECT named.check_id
+     FROM remediation_tasks task
+     CROSS JOIN LATERAL (VALUES
+         (task.failure_check_id),
+         (CASE WHEN task.source_kind = 'review_disposition' THEN task.source_id END)
+     ) named(check_id)
+     WHERE (task.workspace_id, task.owner_member_id) = ($1, $2) AND task.verified_at IS NULL
+       AND named.check_id IS NOT NULL
+     UNION
+     SELECT record.check_id
+     FROM (
+         SELECT DISTINCT CASE WHEN task.source_id LIKE '[%]' THEN task.source_id::jsonb END AS parts
+         FROM remediation_tasks task
+         WHERE (task.workspace_id, task.owner_member_id) = ($1, $2) AND task.verified_at IS NULL
+           AND task.source_kind = 'connector_check'
+     ) subject
+     JOIN connector_check_records record
+       ON (record.workspace_id, record.provider, record.rule_id, record.target_id)
+        = ($1, subject.parts->>0, subject.parts->>1, subject.parts->>2)
+     UNION
+     SELECT check_id FROM check_exception_proposals WHERE workspace_id = $1
+ )";
+
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Check {
@@ -1134,6 +1168,9 @@ fn current_check() -> &'static str {
       OR checks.id IN (SELECT check_id FROM latest_run))"
 }
 
+/// PostgreSQL's `parallel_tuple_cost` for a text search in [`summaries`]; its default is 0.1.
+const SEARCH_PARALLEL_TUPLE_COST: &str = "0.005";
+
 /// Server-side filters applied to [`summaries`].
 #[derive(Default)]
 pub struct CheckSummaryFilters<'a> {
@@ -1145,7 +1182,7 @@ pub struct CheckSummaryFilters<'a> {
     pub results: Option<&'a [CheckStatus]>,
     pub providers: Option<&'a [Provider]>,
     pub repository: Option<&'a str>,
-    /// Keep only current checks ([`current_check`]): the latest run of each rule on each target.
+    /// Keep only current checks, as [`current_check`] does: the latest run of each rule on each target.
     pub current: bool,
     /// Name each check's [`NewerResult`]. Only for a member who reads every check of the workspace.
     pub newer_results: bool,
@@ -1245,7 +1282,6 @@ pub async fn summaries(
     };
     // A page with totals reads `filtered` twice. For a member who reads every check that is
     // faster than writing them all down once, but not when a filter reads their connector records too.
-    // PostgreSQL drops the unused join only when it plans with the values given, so never force a generic plan here.
     let costly = reviewer.is_some()
         || filters.current
         || filters.search.is_some()
@@ -1256,12 +1292,66 @@ pub async fn summaries(
     } else {
         "NOT MATERIALIZED"
     };
+    // PostgreSQL runs a statement on one processor as soon as it names a function not marked safe for
+    // more, also in a branch it never reads. So the scope of one member stands only in their statement,
+    // and the current results are read first, in a statement of their own.
+    let (reader_checks, check_scope) = if reviewer.is_some() {
+        (
+            format!("{READER_CHECKS}, "),
+            format!(
+                "checks.id IN (SELECT check_id FROM reader_checks) AND {}",
+                check_scope()
+            ),
+        )
+    } else {
+        (
+            String::new(),
+            "checks.workspace_id = $1 AND checks.tombstoned_at IS NULL AND $2::text IS NULL"
+                .to_owned(),
+        )
+    };
+    let current: Option<Vec<String>> = if filters.current {
+        let latest = format!("WITH {} SELECT check_id FROM latest_run", latest_runs());
+        Some(
+            sqlx::query_scalar(sqlx::AssertSqlSafe(&latest[..]))
+                .bind(workspace)
+                .fetch_all(&mut *connection)
+                .await?,
+        )
+    } else {
+        None
+    };
+    if filters.search.is_some() && reviewer.is_none() {
+        // PostgreSQL expects a search to match nearly every check, and then finds it too dear to hand the
+        // matches from one process to another. The setting ends with the caller's transaction.
+        sqlx::query("SELECT set_config('parallel_tuple_cost', $1, TRUE)")
+            .bind(SEARCH_PARALLEL_TUPLE_COST)
+            .execute(&mut *connection)
+            .await?;
+    }
+    // A search also reads the custom test that reported a check, at most one. It is joined, because a
+    // subquery for each check would keep the search on one processor.
+    let (custom_tests, named_by_custom_test) = if filters.search.is_some() {
+        (
+            "LEFT JOIN (
+                 custom_rule_results reported
+                 JOIN custom_rule_versions rule
+                   ON (rule.workspace_id, rule.rule_id, rule.version)
+                    = (reported.workspace_id, reported.rule_id, reported.rule_version)
+             ) ON (reported.workspace_id, reported.check_id) = (checks.workspace_id, checks.id)",
+            "OR strpos(lower(reported.rule_id), lower($4)) > 0
+                OR strpos(lower(rule.title), lower($4)) > 0",
+        )
+    } else {
+        ("", "")
+    };
     let sql = format!(
-        "WITH {latest_runs}, filtered AS {kept} (
+        "WITH {reader_checks}filtered AS {kept} (
          SELECT checks.workspace_id, checks.id, checks.checked_at, checks.status, {band} AS band
          FROM checks
          LEFT JOIN connector_check_records record
            ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id
+         {custom_tests}
          WHERE {check_scope}
            AND ($9::text[] IS NULL OR checks.id = ANY($9))
            AND ($4::text IS NULL
@@ -1271,23 +1361,14 @@ pub async fn summaries(
                 OR strpos(lower(checks.id), lower($4)) > 0
                 OR (record.rule_id IS NOT NULL AND strpos(lower(record.rule_id), lower($4)) > 0)
                 OR (record.target_name IS NOT NULL AND strpos(lower(record.target_name), lower($4)) > 0)
-                OR EXISTS (
-                    SELECT 1
-                    FROM custom_rule_results reported
-                    JOIN custom_rule_versions rule
-                      ON (rule.workspace_id, rule.rule_id, rule.version)
-                       = (reported.workspace_id, reported.rule_id, reported.rule_version)
-                    WHERE reported.workspace_id = checks.workspace_id
-                      AND reported.check_id = checks.id
-                      AND (strpos(lower(reported.rule_id), lower($4)) > 0
-                           OR strpos(lower(rule.title), lower($4)) > 0)
-                ))
+                {named_by_custom_test})
            AND ($5::check_status[] IS NULL OR checks.status = ANY($5))
            AND ($6::text[] IS NULL OR record.provider = ANY($6))
            AND ($7::text IS NULL
                 OR lower(checks.repository) = lower($7)
                 OR (record.target_name IS NOT NULL AND lower(record.target_name) = lower($7)))
-           AND (NOT $8 OR {current})
+           AND ($8::text[] IS NULL OR record.check_id IS NULL OR record.target_id LIKE 'prowler:%'
+                OR checks.id = ANY($8))
          ), page AS (
              SELECT * FROM filtered {after}
              ORDER BY band, checked_at DESC, id LIMIT $3
@@ -1304,9 +1385,6 @@ pub async fn summaries(
          LEFT JOIN connector_check_records record
            ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id",
         self_reported = self_reported_json("checks.workspace_id", "checks.id"),
-        check_scope = check_scope(),
-        current = current_check(),
-        latest_runs = latest_runs(),
         shown_title = test_title_search::starts_with_one_of("checks.title", "$10"),
     );
     let provider_names = filters.providers.map(|list| {
@@ -1314,7 +1392,10 @@ pub async fn summaries(
             .map(|provider| provider.as_str().to_owned())
             .collect::<Vec<_>>()
     });
+    // Planned with its own values every time. A kept statement gets one plan for all values after a few
+    // uses, which reads the connector records without need and searches the current results one by one.
     let mut query = sqlx::query_as(sqlx::AssertSqlSafe(&sql[..]))
+        .persistent(false)
         .bind(workspace)
         .bind(reviewer)
         .bind(i64::from(limit) + 1)
@@ -1322,7 +1403,7 @@ pub async fn summaries(
         .bind(filters.results.map(<[CheckStatus]>::to_vec))
         .bind(provider_names)
         .bind(filters.repository)
-        .bind(filters.current)
+        .bind(current)
         .bind(filters.finding_ids)
         .bind(test_title_search::english_titles(
             filters.search,
@@ -1531,42 +1612,17 @@ fn workspace_overview_sql() -> String {
     )
 }
 
-/// SQL: the overview of the checks `$2` reads ([`check_scope`]). `named` holds every check the
-/// scope can admit, so the scope is not asked for every check of the workspace: those shared with
-/// the member, those their tasks name and those with an exception proposal. A connector task names
-/// every run of its subject, a JSON array, also those of an account removed since, which has no row
-/// in `live_connector_heads`.
+/// SQL: the overview of the checks `$2` reads: of those in [`READER_CHECKS`], the ones [`check_scope`] admits.
 fn scoped_overview_sql() -> String {
     format!(
         r#"
-        WITH {latest_runs}, named AS MATERIALIZED (
-            SELECT check_id FROM review_grants WHERE workspace_id = $1 AND member_id = $2
-            UNION
-            SELECT failure_check_id FROM remediation_tasks
-            WHERE workspace_id = $1 AND owner_member_id = $2 AND failure_check_id IS NOT NULL
-            UNION
-            SELECT source_id FROM remediation_tasks
-            WHERE workspace_id = $1 AND owner_member_id = $2 AND source_kind = 'review_disposition'
-            UNION
-            SELECT record.check_id
-            FROM (
-                SELECT CASE WHEN source_id LIKE '[%]' THEN source_id::jsonb END AS subject
-                FROM remediation_tasks
-                WHERE workspace_id = $1 AND owner_member_id = $2 AND source_kind = 'connector_check'
-                OFFSET 0
-            ) task
-            JOIN connector_check_records record
-              ON (record.workspace_id, record.provider, record.rule_id, record.target_id)
-               = ($1, task.subject ->> 0, task.subject ->> 1, task.subject ->> 2)
-            UNION
-            SELECT check_id FROM check_exception_proposals WHERE workspace_id = $1
-        ), authorized AS MATERIALIZED (
+        WITH {latest_runs}, {READER_CHECKS}, authorized AS MATERIALIZED (
             SELECT checks.id, checks.title, checks.repository, checks.checked_at, checks.status,
                    checks.retention_due_at,
                    record.provider, {self_reported} AS self_reported, {current} AS current
-            FROM named
+            FROM reader_checks reader
             CROSS JOIN LATERAL (
-                SELECT * FROM checks WHERE (workspace_id, id) = ($1, named.check_id) OFFSET 0
+                SELECT * FROM checks WHERE (workspace_id, id) = ($1, reader.check_id) OFFSET 0
             ) checks
             LEFT JOIN connector_check_records record
               ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id

@@ -11,6 +11,8 @@ import { connectorText } from "../connectors/connectorText";
 import { workspaceHref } from "../routes/paths";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
+import { RecordChangedError, saveOverRead } from "../shared/savedChanges";
+import { withRequestTimeout } from "../shared/timeouts";
 import { ControlScopeError } from "../controls/transport";
 import { TicketsPage } from "../test-tickets/TicketsPage";
 import { useActionToast } from "../ui/feedback";
@@ -29,8 +31,9 @@ import { guide, SetupGuideLinks } from "../ui/GuideLinks";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { AddPersonDialog, ConnectionDrawer, LinkRecordDialog, type ConnectionValues } from "./TaskSyncOverlays";
 import {
-  removeTaskSync, savedOf, saveTaskSync, TASK_SYNC_PROVIDERS, taskSyncKeys, taskSyncSettingsQuery,
-  type TaskSyncMappedUser, type TaskSyncProvider, type TaskSyncSave, type TaskSyncSettings,
+  connectionConflict, connectionOver, readTaskSyncSettings, removeTaskSync, savedOf, saveTaskSync, TASK_SYNC_PROVIDERS,
+  taskSyncKeys, taskSyncSettingsQuery, withLink, withoutLink, withoutUser, withUser,
+  type ConnectionEdit, type TaskSyncMappedUser, type TaskSyncProvider, type TaskSyncSave, type TaskSyncUser, type TaskSyncSettings,
 } from "./transport";
 
 /** The task sync guide: the tracker apps and Slack commands, set up in the app. */
@@ -66,17 +69,21 @@ function failureMessage(failure: unknown): string {
 }
 
 type Overlay =
-  | { kind: "connection" }
+  // `opened` is the set-up the drawer opened on, with each newer value the person was told about.
+  | { kind: "connection"; opened: TaskSyncSave | undefined }
   | { kind: "person" }
   | { kind: "link" }
   | { kind: "disconnect" };
+
+/** A change as it applies to the provider's set-up that is saved now. */
+type ChangeOver = (saved: TaskSyncSave | undefined) => TaskSyncSave;
 
 function PeopleRows({ name, users, canChange, busy, onRemove }: {
   name: string;
   users: readonly TaskSyncMappedUser[];
   canChange: boolean;
   busy: boolean;
-  onRemove: (remote: string) => void;
+  onRemove: (user: TaskSyncUser) => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
   return (
@@ -92,7 +99,7 @@ function PeopleRows({ name, users, canChange, busy, onRemove }: {
                 label={t("providers.common.actionsFor", { v0: user.member.displayName || user.member.id })}
                 alignment="end"
                 isDisabled={busy}
-                items={[{ label: t("taskSync.removePerson"), variant: "destructive" as const, onClick: () => onRemove(user.remote) }]}
+                items={[{ label: t("taskSync.removePerson"), variant: "destructive" as const, onClick: () => onRemove({ remote: user.remote, memberId: user.member.id }) }]}
               />
             </RowHoverActions>
           ) : undefined}
@@ -161,7 +168,14 @@ function ProviderPage({ access, search, onNavigateSearch, onAccessChange }: Task
 
   const remember = (next: TaskSyncSettings) => queryClient.setQueryData(taskSyncKeys.settings(access), next);
   const save = useMutation({
-    mutationFn: (next: TaskSyncSave) => saveTaskSync(access, provider, next),
+    // Every save is made again on what is saved now when someone else changed it, so their people and links stay.
+    mutationFn: ({ opened, over, connection }: { opened: TaskSyncSettings; over: ChangeOver; connection?: ConnectionEdit }) => saveOverRead({
+      opened,
+      save: (read) => saveTaskSync(access, provider, over(savedOf(read, provider)), read),
+      reload: () => readTaskSyncSettings(access, withRequestTimeout()),
+      changesForm: (read) => Boolean(read[provider]) !== Boolean(opened[provider])
+        || (connection !== undefined && connectionConflict(connection, savedOf(read, provider)) !== undefined),
+    }),
     onSuccess: remember,
   });
   const disconnect = useMutation({
@@ -197,22 +211,40 @@ function ProviderPage({ access, search, onNavigateSearch, onAccessChange }: Task
   const base = savedOf(state, provider);
 
   /** Sends the provider's whole set-up with one part changed; the secrets stay as saved. */
-  async function change(next: TaskSyncSave, done: string, closes = true) {
+  async function change(over: ChangeOver, done: string, { closes = true, connection }: { closes?: boolean; connection?: ConnectionEdit } = {}) {
     setError("");
     try {
-      await save.mutateAsync(next);
+      await save.mutateAsync({ opened: state, over, connection });
       if (closes) setOverlay(undefined);
       toast.done(done);
     } catch (failure) {
+      if (failure instanceof RecordChangedError) {
+        const read = failure.saved as TaskSyncSettings;
+        remember(read);
+        const saved = savedOf(read, provider);
+        const field = connection && connectionConflict(connection, saved);
+        if (field && saved) {
+          // Said once: the form keeps what was typed, and saving again uses it.
+          setError(t("taskSync.settingChanged", { field: t(field === "team" ? "taskSync.teamId" : `taskSync.${field}`), value: saved[field] ?? "" }));
+          setOverlay({ kind: "connection", opened: { ...saved, ...connection.opened, [field]: saved[field] } });
+          return;
+        }
+        // Someone else set the connection up or disconnected it, so the open form has nothing left to change.
+        setOverlay(undefined);
+        toast.failed(failureMessage(failure));
+        return;
+      }
       if (overlay) setError(failureMessage(failure));
       else toast.failed(failureMessage(failure));
     }
   }
 
-  function saveConnection(values: ConnectionValues) {
+  function saveConnection(typed: ConnectionValues, opened: TaskSyncSave | undefined) {
+    const connection = { opened, typed };
     void change(
-      { ...base, ...values, users: base?.users ?? [] },
+      (saved) => ({ ...saved, ...connectionOver(connection, saved), users: saved?.users ?? [] }),
       current ? t("taskSync.connectionSaved", { name }) : t("taskSync.connected", { name }),
+      { connection },
     );
   }
 
@@ -228,7 +260,6 @@ function ProviderPage({ access, search, onNavigateSearch, onAccessChange }: Task
   }
 
   const users = current?.users ?? [];
-  const plainUsers = users.map((user) => ({ remote: user.remote, memberId: user.member.id }));
   const links = tracker?.links ?? [];
 
   const overlays = (
@@ -240,7 +271,7 @@ function ProviderPage({ access, search, onNavigateSearch, onAccessChange }: Task
           settings={state}
           busy={busy}
           error={error}
-          onSave={saveConnection}
+          onSave={(typed) => saveConnection(typed, overlay.opened)}
           onClose={() => setOverlay(undefined)}
         />
       )}
@@ -252,7 +283,7 @@ function ProviderPage({ access, search, onNavigateSearch, onAccessChange }: Task
             mapped={saved.users}
             busy={busy}
             error={error}
-            onAdd={(user) => void change({ ...saved, users: [...saved.users, user] }, t("taskSync.personAdded"))}
+            onAdd={(user) => void change((now) => ({ ...now, users: withUser(now?.users ?? [], user) }), t("taskSync.personAdded"))}
             onClose={() => setOverlay(undefined)}
             onAccessChange={onAccessChange}
           />
@@ -266,7 +297,7 @@ function ProviderPage({ access, search, onNavigateSearch, onAccessChange }: Task
             linked={saved.links ?? []}
             busy={busy}
             error={error}
-            onLink={(link) => void change({ ...saved, links: [...(saved.links ?? []), link] }, t("taskSync.recordLinked"))}
+            onLink={(link) => void change((now) => ({ ...now, users: now?.users ?? [], links: withLink(now?.links ?? [], link) }), t("taskSync.recordLinked"))}
             onClose={() => setOverlay(undefined)}
           />
         )}
@@ -322,7 +353,7 @@ function ProviderPage({ access, search, onNavigateSearch, onAccessChange }: Task
                 <Button
                   label={t("taskSync.connect", { name })}
                   variant="primary"
-                  onClick={() => open({ kind: "connection" })}
+                  onClick={() => open({ kind: "connection", opened: base })}
                 />
                 <SetupGuideLinks isFlush guide={TASK_SYNC_GUIDE} />
               </>
@@ -372,7 +403,7 @@ function ProviderPage({ access, search, onNavigateSearch, onAccessChange }: Task
       overlays={overlays}
       actions={canChange ? (
         <>
-          <Button label={t("taskSync.editConnectionAction")} variant="secondary" isDisabled={busy} onClick={() => open({ kind: "connection" })} />
+          <Button label={t("taskSync.editConnectionAction")} variant="secondary" isDisabled={busy} onClick={() => open({ kind: "connection", opened: base })} />
           <PageHeaderMenu
             label={t("taskSync.actions", { name })}
             items={[{ label: t("taskSync.disconnect", { name }), variant: "destructive" as const, isDisabled: busy, onClick: () => open({ kind: "disconnect" }) }]}
@@ -404,9 +435,8 @@ function ProviderPage({ access, search, onNavigateSearch, onAccessChange }: Task
             users={users}
             canChange={canChange}
             busy={busy}
-            onRemove={(remote) => {
-              if (!base) return;
-              void change({ ...base, users: plainUsers.filter((user) => user.remote !== remote) }, t("taskSync.personRemoved"), false);
+            onRemove={(user) => {
+              void change((now) => ({ ...now, users: withoutUser(now?.users ?? [], user) }), t("taskSync.personRemoved"), { closes: false });
             }}
           />
         )}
@@ -457,8 +487,9 @@ function ProviderPage({ access, search, onNavigateSearch, onAccessChange }: Task
                           label: t("taskSync.removeLink"),
                           variant: "destructive" as const,
                           onClick: () => {
-                            if (!base) return;
-                            void change({ ...base, links: (base.links ?? []).filter((item) => item.remote !== link.remote) }, t("taskSync.linkRemoved"), false);
+                            void change((now) => ({
+                              ...now, users: now?.users ?? [], links: withoutLink(now?.links ?? [], link),
+                            }), t("taskSync.linkRemoved"), { closes: false });
                           },
                         }]}
                       />

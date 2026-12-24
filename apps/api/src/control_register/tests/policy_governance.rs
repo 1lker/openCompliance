@@ -524,6 +524,20 @@ async fn in_place_draft_edits_preserve_author_enforce_independence_and_keep_appe
         ),
         (json!(1), StatusCode::CONFLICT, "revision_changed"),
     ] {
+        // Sending that text for review is refused the same way.
+        let (status, refused) = call(
+            &app,
+            &format!("{revisions_path}/1/submit"),
+            Some(&alice),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "alice",
+                "requestId": "alice-stale-submit",
+                "expectedDraftEdits": read
+            })),
+        )
+        .await;
+        assert_eq!((status, refused), (expected, json!({"error": code})));
         let (status, refused) = call(
             &app,
             &format!("{revisions_path}/1/review"),

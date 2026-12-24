@@ -29,7 +29,8 @@ use self::{
 };
 pub use self::{
     rules::{
-        ALL_PARAMETERS, CATALOG, JUDGES, LEAVERS_RULE, MFA_RULE, RULES, Receipt, RuleSettings,
+        ALL_PARAMETERS, CATALOG, JUDGES, LEAVERS_RULE, LEGACY_PERMISSION_RULES, MFA_RULE, RULES,
+        Receipt, RuleSettings,
     },
     schedule::{deadline, run, run_logged, schedule},
     store::{

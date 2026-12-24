@@ -111,6 +111,11 @@ function isServiceAccount(value: unknown): value is AccessReviewServiceAccount {
     && Array.isArray(value.grants) && value.grants.every(isServiceGrant);
 }
 
+function isEarlierDecision(value: unknown): boolean {
+  return isRecord(value) && isOneOf(DECISIONS, value.decision) && isOptional(value.reason, isNonBlankString)
+    && isPerson(value.decidedBy) && isTimestamp(value.decidedAt);
+}
+
 function isAccessReviewAccount(value: unknown): value is AccessReviewAccount {
   return isRecord(value) && isId(value.id) && isNonBlankString(value.account)
     && isOptional(value.displayName, isNonBlankString) && isOptional(value.role, isNonBlankString)
@@ -121,8 +126,9 @@ function isAccessReviewAccount(value: unknown): value is AccessReviewAccount {
     && typeof value.isMember === "boolean" && isOneOf(ACCOUNT_STATES, value.state)
     && (value.decision === undefined || value.decision === null || isOneOf(DECISIONS, value.decision))
     && isOptional(value.reason, isNonBlankString) && isOptionalPerson(value.decidedBy)
-    && isOptional(value.decidedAt, isTimestamp) && isOptional(value.removedOn, isControlDate)
-    && isOptional(value.changedOn, isControlDate) && isOptional(value.changeReference, isNonBlankString)
+    && isOptional(value.decidedAt, isTimestamp)
+    && Array.isArray(value.earlierDecisions) && value.earlierDecisions.every(isEarlierDecision)
+    && isOptional(value.removedOn, isControlDate) && isOptional(value.changedOn, isControlDate) && isOptional(value.changeReference, isNonBlankString)
     && isOptionalPerson(value.changeRecordedBy) && isOptional(value.changeRecordedAt, isTimestamp)
     && (value.changedOn == null || value.decision === "change")
     && isOptional(value.removalReference, isNonBlankString) && isOptionalPerson(value.removalRecordedBy)

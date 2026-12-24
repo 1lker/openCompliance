@@ -30,8 +30,10 @@ export function SavedChangesNotice({ changes, lastChange }: SavedChangesNoticePr
   const region = useRef<HTMLDivElement>(null);
   useEffect(() => {
     region.current?.scrollIntoView({ block: "nearest" });
+    // A notice taller than the form's view is read from its title.
+    region.current?.querySelector(`#${CSS.escape(titleId)}`)?.scrollIntoView({ block: "nearest" });
     region.current?.focus({ preventScroll: true });
-  }, [changes]);
+  }, [changes, titleId]);
 
   const alsoYours = changes.filter((change) => change.yours !== undefined);
   const updated = changes.filter((change) => change.yours === undefined);

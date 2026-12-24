@@ -320,6 +320,17 @@ pub(crate) const VISIBLE: &str = concat!(
 ))"
 );
 
+/// SQL: the `check_id` of every check selected in an engagement of the reviewer `$2`: all that [`VISIBLE`]
+/// can let them read and more. It decides nothing. A query that starts from it still tests
+/// [`VISIBLE`], but no longer on every record of the workspace. For a reviewer only: it is empty for
+/// the workspace's own members, whose `$2` is null.
+const SELECTED: &str = "SELECT selection.check_id
+     FROM audit_engagement_reviewers assigned
+     JOIN audit_engagement_checks selection
+       ON (selection.workspace_id, selection.engagement_id)
+        = (assigned.workspace_id, assigned.engagement_id)
+     WHERE (assigned.workspace_id, assigned.member_id) = ($1, $2)";
+
 /// Where a rule stands in the workspace. A rule that is disabled or has never run
 /// has no outcome and never counts as passed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
@@ -848,7 +859,13 @@ pub(crate) async fn failed_checks(
             .filter_map(|scope| scope.check_id)
             .collect());
     }
-    let rows = latest_results(connection, viewer, github_installation, Some(rule.rule.id)).await?;
+    let rows = latest_results(
+        connection,
+        viewer,
+        github_installation,
+        Some(&[rule.rule.id]),
+    )
+    .await?;
     Ok(rows
         .into_iter()
         .filter(|row| row.result == CheckStatus::Failed && !row.lapsed)
@@ -856,7 +873,7 @@ pub(crate) async fn failed_checks(
         .collect())
 }
 
-/// The rules of which the viewer may read any record, however old and whichever installation read
+/// The rules of which the reviewer may read any record, however old and whichever installation read
 /// it.
 async fn visible_rules(
     connection: &mut PgConnection,
@@ -864,7 +881,8 @@ async fn visible_rules(
 ) -> Result<BTreeSet<String>, sqlx::Error> {
     let rules: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT DISTINCT record.rule_id FROM connector_check_records record
-         WHERE {VISIBLE} AND record.target_id NOT LIKE 'prowler:%'"
+         WHERE {VISIBLE} AND record.check_id IN ({SELECTED})
+           AND record.target_id NOT LIKE 'prowler:%'"
     )))
     .bind(viewer.workspace)
     .bind(viewer.reviewer)
@@ -900,23 +918,28 @@ async fn latest_results(
     connection: &mut PgConnection,
     viewer: Viewer<'_>,
     github: Option<NonZeroU64>,
-    rule_id: Option<&str>,
+    rule_ids: Option<&[&str]>,
 ) -> Result<Vec<ResultRow>, sqlx::Error> {
     let organization_rules: Vec<&str> = ORGANIZATION_RULES.iter().map(|rule| rule.id).collect();
     // For the workspace's own members a target's current result is its head, so its history is not
     // read. An organization result read through another installation, or one not shared with a
-    // reviewer, can hide an older one that counts, so there every record is a candidate.
+    // reviewer, can hide an older one that counts, so there every record of theirs is a candidate.
     let candidates = if viewer.reviewer.is_none() {
         "SELECT head.check_id FROM live_connector_heads head
-         WHERE head.workspace_id = $1 AND ($3::text IS NULL OR head.rule_id = $3)
+         WHERE head.workspace_id = $1 AND ($3::text[] IS NULL OR head.rule_id = ANY($3))
            AND NOT (head.provider = 'github' AND head.rule_id = ANY($4))
          UNION ALL
          SELECT record.check_id FROM connector_check_records record
-         WHERE record.workspace_id = $1 AND ($3::text IS NULL OR record.rule_id = $3)
+         WHERE record.workspace_id = $1 AND ($3::text[] IS NULL OR record.rule_id = ANY($3))
            AND record.provider = 'github' AND record.rule_id = ANY($4)"
     } else {
-        "SELECT record.check_id FROM connector_check_records record
-         WHERE record.workspace_id = $1 AND ($3::text IS NULL OR record.rule_id = $3)"
+        &format!(
+            "SELECT DISTINCT record.check_id
+             FROM ({SELECTED}) selected
+             JOIN connector_check_records record
+               ON (record.workspace_id, record.check_id) = ($1, selected.check_id)
+             WHERE $3::text[] IS NULL OR record.rule_id = ANY($3)"
+        )
     };
     let current = format!(
         "{VISIBLE} AND record.target_id NOT LIKE 'prowler:%'
@@ -984,7 +1007,7 @@ async fn latest_results(
     )))
     .bind(viewer.workspace)
     .bind(viewer.reviewer)
-    .bind(rule_id)
+    .bind(rule_ids)
     .bind(&organization_rules)
     .bind(github.map(|installation| installation.to_string()))
     .fetch_all(connection)
@@ -997,13 +1020,19 @@ async fn workspace_results(
     connection: &mut PgConnection,
     viewer: Viewer<'_>,
     sources: &Sources,
-    rule_id: Option<&str>,
+    rule_ids: &[&str],
 ) -> Result<Vec<ResultRow>, sqlx::Error> {
     let workspace = Viewer {
         reviewer: None,
         ..viewer
     };
-    latest_results(connection, workspace, sources.github_installation, rule_id).await
+    latest_results(
+        connection,
+        workspace,
+        sources.github_installation,
+        Some(rule_ids),
+    )
+    .await
 }
 
 /// A target without a result, which holds its test back.
@@ -1418,7 +1447,13 @@ pub(crate) async fn results<'r>(
     };
     let mut every_account: BTreeMap<String, Vec<ScopeState>> = BTreeMap::new();
     if viewer.reviewer.is_some() {
-        for row in workspace_results(connection, viewer, sources, None).await? {
+        // Only a test with a result of theirs can be held back by an account they do not read.
+        let shared: Vec<&str> = rules
+            .iter()
+            .filter(|rule| rule.provider() == Provider::Aws && by_rule.contains_key(rule.rule.id))
+            .map(|rule| rule.rule.id)
+            .collect();
+        for row in workspace_results(connection, viewer, sources, &shared).await? {
             every_account
                 .entry(row.rule_id.clone())
                 .or_default()
@@ -1707,7 +1742,7 @@ pub async fn rule(
             connection,
             viewer,
             sources.github_installation,
-            Some(rule_id),
+            Some(&[rule_id]),
         )
         .await?
         .into_iter()
@@ -1716,7 +1751,7 @@ pub async fn rule(
         if viewer.reviewer.is_none() {
             add_unread_accounts(&mut scopes, sources, catalog_rule);
         } else {
-            let all = workspace_results(connection, viewer, sources, Some(rule_id))
+            let all = workspace_results(connection, viewer, sources, &[rule_id])
                 .await?
                 .into_iter()
                 .map(|row| row.scope(rules))

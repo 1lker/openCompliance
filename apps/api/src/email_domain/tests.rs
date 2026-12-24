@@ -255,7 +255,7 @@ async fn a_parked_domain_must_refuse_all_mail() {
             Ok(Answer {
                 // Receivers ignore what follows all, and a name may end in a dot.
                 texts: vec![
-                    "v=spf1 include:_spf.google.com. -all include:gone.example.com".to_owned(),
+                    "v=spf1 IP6:2001:db8::/32 A/24//64 exists:%{i}._spf.%{d2} include:_spf.google.com. -ALL include:gone.example.com".to_owned(),
                 ],
                 alias: None,
                 nonexistent: false,
@@ -271,6 +271,7 @@ async fn a_parked_domain_must_refuse_all_mail() {
             &[
                 (Rule::DmarcReportAuthorised, outcome),
                 (Rule::SpfLookupLimit, Outcome::Passed),
+                (Rule::SpfFailsUnapproved, Outcome::Passed),
             ],
         )
         .await;

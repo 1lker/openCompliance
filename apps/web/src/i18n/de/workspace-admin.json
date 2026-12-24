@@ -9,6 +9,7 @@
     "saved": "Zugelassene Websites gespeichert",
     "failed": "Die zugelassenen Websites konnten nicht geladen werden.",
     "retry": "Erneut versuchen",
+    "changed": "Jemand anderes hat diese Liste geändert, daher wurde nichts gespeichert. Diese Websites sind jetzt zugelassen. Um alle zu blockieren, leeren Sie die Liste und speichern Sie erneut.",
     "saveFailed": "Die Websites konnten nicht gespeichert werden. Versuchen Sie es erneut.",
     "origins": "Zugelassene HTTPS-Ursprünge",
     "hint": "Geben Sie bis zu 16 Ursprünge ein, einen pro Zeile, etwa https://portal.example.org. Das Entfernen einer Website beendet ihre eingebetteten Sitzungen. Lassen Sie das Feld leer, um alle Websites zu blockieren.",
@@ -1044,9 +1045,9 @@
     "serviceUser": "Dienstbenutzer",
     "role": "Rolle",
     "warehouse": "Warehouse",
-    "snowflakeSetup": "Erstellen Sie einen Dienstbenutzer mit einer reinen Leserolle, die die drei folgenden SNOWFLAKE-Datenbankrollen und USAGE für ein Warehouse besitzt. Vergeben Sie niemals ACCOUNTADMIN, MODIFY oder OPERATE für das Warehouse oder SELECT für Tabellen.",
+    "snowflakeSetup": "Erstellen Sie einen Dienstbenutzer mit einer reinen Leserolle, die die folgende SNOWFLAKE-Datenbankrolle und USAGE für ein Warehouse besitzt. Vergeben Sie niemals ACCOUNTADMIN, MODIFY oder OPERATE für das Warehouse oder SELECT für Tabellen.",
     "snowflakeAccess": "Erforderliche Berechtigungen der Dienstbenutzerrolle und deren Verfügbarkeit beim letzten Lauf. Sie liest nur Ansichten zur Kontonutzung, niemals Ihre Tabellen.",
-    "snowflakeRefused": "Beide Tests melden unzureichende Nachweise, bis die Dienstbenutzerrolle alle unter „Zugriff“ aufgeführten Datenbankrollen besitzt.",
+    "snowflakeRefused": "Beide Tests melden unzureichende Nachweise, bis die Dienstbenutzerrolle die unter „Zugriff“ aufgeführte Datenbankrolle besitzt.",
     "snowflakeRequired": "Prüfungen des Anmeldeschutzes und ausgeschiedener Personen in Snowflake sind erst möglich, wenn ein Administrator ein Snowflake-Konto mit einem schlüsselpaarbasierten Dienstbenutzer mit reinem Lesezugriff verbindet.",
     "privateKey": "Datei mit dem privaten Schlüssel konnte nicht gelesen werden",
     "privateKeyHint": "Keine Daten gelesen. Prüfen Sie, ob die Datei mit dem privaten Schlüssel auf dem Server eine lesbare PEM-Datei ist, und starten Sie den Lauf erneut.",
@@ -1457,14 +1458,6 @@
     "snowflakeSecurity": {
       "label": "SNOWFLAKE.SECURITY_VIEWER",
       "purpose": "SNOWFLAKE.ACCOUNT_USAGE.USERS, GRANTS_TO_USERS und LOGIN_HISTORY lesen, um MFA, Deaktivierungsstatus, Rollen und letzte Anmeldung zu prüfen."
-    },
-    "snowflakeGovernance": {
-      "label": "SNOWFLAKE.GOVERNANCE_VIEWER",
-      "purpose": "Mitgliedschaft in der Snowflake-Rolle für Governance-Lesezugriff zusammen mit den Sicherheitsansichten von ACCOUNT_USAGE prüfen, ohne auf Kundentabellen zuzugreifen."
-    },
-    "snowflakeObjects": {
-      "label": "SNOWFLAKE.OBJECT_VIEWER",
-      "purpose": "Mitgliedschaft in der Snowflake-Rolle für Lesezugriff auf Objektmetadaten prüfen, ohne SELECT für Kundentabellen zu gewähren."
     },
     "snowflakeUsage": {
       "label": "USAGE für Warehouse",
