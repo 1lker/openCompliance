@@ -1331,5 +1331,29 @@
     "checkAccounts_other": "Kontrol edilecek {{value}} hesap",
     "removalsOpen_one": "Kaldırılmayı bekleyen {{value}} hesap",
     "removalsOpen_other": "Kaldırılmayı bekleyen {{value}} hesap"
+  },
+  "handList": {
+    "title": "Elle tutulan kişi listesi",
+    "worksHere": "Burada çalışan: {{value}}",
+    "left": "Ayrılan: {{value}}",
+    "hint": "İK sistemi veya dizin yoksa, biri listenin tam olduğunu onayladığında kişilerle ilgili testler bu listeyi kullanabilir.",
+    "confirm": "Bu listeyi onayla",
+    "confirmAgain": "Yeniden onayla",
+    "withdraw": "Geri çek",
+    "consequence": "Listede burada çalışan ve ayrılan herkesin bulunduğunu onaylıyorsunuz. Kişilerle ilgili testler, sonraki çalıştırmalarından itibaren {{days}} gün boyunca bu listeyi kullanır.",
+    "reason": "Listeye neden güvenilebilir",
+    "placeholder": "Örneğin, beş kişiyiz ve biri katıldığında veya ayrıldığında listeyi aynı gün güncelliyoruz.",
+    "reasonMissing": "Listeye neden güvenilebileceğini yazın.",
+    "confirmed": "Onaylandı",
+    "earlier": "Önceki onaylar",
+    "until": "<date/> tarihine kadar geçerli",
+    "ended": "<date/> tarihinde sona erdi",
+    "withdrawnBy": "{{name}} tarafından <date/> tarihinde geri çekildi",
+    "withdrawTitle": "Onay geri çekilsin mi?",
+    "withdrawBody": "Kişilerle ilgili testlerin sonraki çalıştırmada listesi olmaz. Onay geçmişte kalır.",
+    "saved": "Kişi listesi onaylandı.",
+    "withdrawn": "Onay geri çekildi.",
+    "couldNotSave": "Kaydedilemedi. Yeniden deneyin.",
+    "inUse": "Bu arada bir kişi kaynağı bağlandı, testler onu kullanıyor."
   }
 }

@@ -31,6 +31,7 @@ use crate::{
         portable::{self, Judge, Judged},
     },
     hr_roster::{self, MatchKey, Status},
+    people_list,
     test_settings::{Kind, Parameter, RuleParameters, Settings},
 };
 
@@ -1711,7 +1712,11 @@ pub(crate) fn evaluate_accounts_linked<'a>(
             .or(hr_provider.as_deref())
             .unwrap_or("HR connector")
     } else {
-        hr_provider.as_deref().unwrap_or("HR connector")
+        match hr_provider.as_deref() {
+            Some(slug) if slug == people_list::PROVIDER.as_str() => people_list::SOURCE_NAME,
+            Some(slug) => slug,
+            None => "HR connector",
+        }
     };
     let hr_detail = match hr_roster_state {
         HrRosterState::Missing => "This workspace has no people list, so Bitbucket members cannot be matched to current people. Choose a source of people under People, Source.".to_owned(),

@@ -41,6 +41,7 @@ import { DispositionText } from "../ui/status/DispositionText";
 import { WrittenText } from "../ui/WrittenText";
 import { checkCrumbs } from "./CheckDetail";
 import { REDACTED_VALUE } from "./checkFinding";
+import { CheckBasisHistory } from "./CheckDecisions";
 import { CheckOutcome } from "./CheckOutcome";
 import { CheckSourceFacts, CheckSubject, sourceNoun } from "./CheckSourceFacts";
 import { ObservationDetailText } from "./ObservationDetailText";
@@ -232,7 +233,12 @@ export function SharedCheckRecord({
       leadFacts={[prowler ? auditT("resource") : subjectLabel, auditT("disposition")]}
       facts={facts}
     >
-      {check && <CheckOutcome check={check} opensWithSummary />}
+      {check && (
+        <>
+          <CheckOutcome check={check} opensWithSummary />
+          {evidence && <CheckBasisHistory basis={evidence.basis} />}
+        </>
+      )}
       {selection.withdrawnAt ? (
         <OutcomePanel isSlim lead={auditT("reviewerAccessToThisRecordHasEndedEarlierExported")}>
           <OutcomeDetails>
