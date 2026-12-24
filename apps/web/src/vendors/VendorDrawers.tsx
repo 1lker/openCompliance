@@ -1255,7 +1255,6 @@ export function ReopenVendorDialog({ access, vendor, onClose, onSaved, onAccessC
       actionLabel={t("reopenVendor")}
       actionVariant="primary"
       isSubmitting={write.busy}
-      isSubmitDisabled={Boolean(reasonError)}
       error={write.error ?? undefined}
       onSubmit={() => {
         setTouched(true);
