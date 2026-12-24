@@ -3,7 +3,7 @@
 
 use std::{collections::HashMap, sync::LazyLock};
 
-use chrono::{DateTime, Datelike, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::Deserialize;
 
 use crate::outbound_mail::UNTRANSLATED;
@@ -80,6 +80,18 @@ impl AccountMail {
                 ("month", &self.months[at.month0() as usize]),
                 ("year", &at.year().to_string()),
                 ("time", &at.format("%H:%M").to_string()),
+            ],
+        )
+    }
+
+    /// `date` in the places of `template`, with the month's name.
+    pub fn day(&self, template: &str, date: NaiveDate) -> String {
+        fill(
+            template,
+            &[
+                ("day", &date.day().to_string()),
+                ("month", &self.months[date.month0() as usize]),
+                ("year", &date.year().to_string()),
             ],
         )
     }

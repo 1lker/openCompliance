@@ -39,7 +39,7 @@ use crate::{
     validation::{optional_text, positive_id, text},
 };
 
-const DEFAULT_SOA_TITLE: &str = "ISO/IEC 27001:2022 Statement of Applicability";
+pub(super) const DEFAULT_SOA_TITLE: &str = "ISO/IEC 27001:2022 Statement of Applicability";
 
 fn validate_actor(member: &Member, workspace_id: &str, member_id: &str) -> Result<(), AppError> {
     if workspace_id != member.workspace_id {
