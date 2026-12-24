@@ -404,6 +404,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Assigning a task from a failed test, a finding or a control review: when a colleague gave it to someone else while your
   form was open, their choice is no longer replaced without a word. The form names the owner they chose, keeps yours and
   asks you to save again.
+- An approved Statement of Applicability downloads as PDF or Word as well as JSON, from **Export** on **ISO 27001**,
+  **Statement of Applicability**. It is in the language you read the app in, headings included. A table for each part of
+  Annex A lists every control with whether it applies, the reason, its status and the controls that cover it. Records
+  you wrote and the Annex A titles stay as they are. Tables in the Word files of the risk report keep a row on one page.
 
 ## 0.3.1 (2026-12-24)
 

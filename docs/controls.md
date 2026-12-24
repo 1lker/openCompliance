@@ -17,3 +17,9 @@ The **Business impact** tab holds a short business impact analysis: the processe
 Open the control and compare its current revision, owner, scope and requirement mappings with the process in use. When the process changes, record a revision. For historical reviews, compare the evidence with the commitment in effect at the time.
 
 A document or check linked by mistake can be taken off the control with **Unlink document** or **Unlink check** in the menu of its row. It stops counting from then on, and **Activity** keeps who linked it, who unlinked it and when. An audit that already includes it keeps its copy. The document or check itself is not deleted.
+
+## Download the Statement of Applicability
+
+In **ISO 27001**, **Statement of Applicability**, choose **Export** on an approved version. PDF and Word are for reading, printing or handing to an auditor. They open with the version, its approval and the totals, then list the 93 Annex A controls in four tables: whether each applies, the reason, its status and the controls that cover it. JSON is for other tools.
+
+Headings, dates and statuses are in the language you read the app in. The Annex A titles stay in English and the reasons and control names stay as they were written. A row without a reason or a linked control shows a dash. The document records the organization's own statement; it is not an audit opinion.

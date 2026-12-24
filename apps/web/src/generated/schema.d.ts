@@ -28680,6 +28680,18 @@ export interface components {
             workspaceId: string;
         };
         ExportIso27001SoaRequest: {
+            /**
+             * @description Take a PDF with a mark in the place of each character it cannot show. Without it such a file
+             *     is refused with those characters named.
+             */
+            allowMissingCharacters?: boolean;
+            /** @description Leave it out for the JSON file. */
+            format?: components["schemas"]["Iso27001SoaExportFormat"];
+            /**
+             * @description The language of the document's own words, such as `tr` or `pt-BR`: one of the app's languages.
+             *     Without it, or in any other language, they are in English. The JSON file has none.
+             */
+            language?: string;
             memberId: string;
             workspaceId: string;
         };
@@ -32346,6 +32358,11 @@ export interface components {
             formatVersion: number;
             version: components["schemas"]["Iso27001SoaHeader"];
         };
+        /**
+         * @description The file a Statement of Applicability is downloaded as.
+         * @enum {string}
+         */
+        Iso27001SoaExportFormat: "json" | "pdf" | "docx";
         Iso27001SoaHeader: {
             /** Format: int32 */
             applicableCount: number;
@@ -97237,7 +97254,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Canonical JSON attachment of the approved 93-control ISO 27001 SoA */
+            /** @description The approved 93-control ISO 27001 SoA as an attachment: canonical JSON, or a document as PDF or DOCX */
             200: {
                 headers: {
                     /** @description Version-based attachment filename */
@@ -97248,6 +97265,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Iso27001SoaExport"];
+                    "application/pdf": number[];
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": number[];
                 };
             };
             /** @description Invalid actor binding or SoA version ID */
@@ -97295,13 +97314,13 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Export exceeds 8 MiB limit */
+            /** @description The PDF cannot show some characters of the text (pdf_characters_missing), or the file exceeds the 8 MiB export limit (export_too_large) */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["MissingCharacters"];
                 };
             };
             /** @description SoA export or activity could not be recorded */

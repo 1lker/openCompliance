@@ -22,7 +22,7 @@ Submit the revision for review. Choose **Manage approvers** to name who must app
 
 ## Characters a PDF cannot show
 
-PDFs print text and names in Latin, Greek, Cyrillic, Chinese, Japanese, Korean, Arabic, Hebrew, Thai, Devanagari (Hindi, Marathi, Nepali), Armenian and Georgian letters. Other scripts, such as Tamil or Khmer, and emoji are missing. Before you download a policy, an ISMS register or a SOC 2 document that contains them, the app names the characters. **Download anyway** gives you the file with a mark in the place of each and a sentence that says so.
+PDFs print text and names in Latin, Greek, Cyrillic, Chinese, Japanese, Korean, Arabic, Hebrew, Thai, Devanagari (Hindi, Marathi, Nepali), Armenian and Georgian letters. Other scripts, such as Tamil or Khmer, and emoji are missing. Before you download a policy, an ISMS register, a Statement of Applicability or a SOC 2 document that contains them, the app names the characters. **Download anyway** gives you the file with a mark in the place of each and a sentence that says so.
 
 A policy that needs signatures cannot be approved with such characters in its title or text, because the signed PDF has to show all of it. Replace them and submit the revision again.
 
