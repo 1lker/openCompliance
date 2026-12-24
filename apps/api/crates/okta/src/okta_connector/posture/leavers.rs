@@ -44,7 +44,7 @@ pub const LEAVERS_CATALOG: CatalogRule = CatalogRule {
         checks: "Lists every account of the org that is not deactivated and matches each person who left by work email with an account's email or username, without regard to case. An account that is not suspended counts against the person once their end date plus the grace days is before the day of the run. An account that is locked, waits for a password or was never activated is still open, because it can be used again. When nobody who left is due yet, the result is not applicable.",
         passes_when: "The accounts and the people list were read in full, and every person who left has no account or a suspended one, or is not due yet, with at least one person judged.",
         fails_when: "A person who left still has an open account after their end date plus the grace days. The record names each one.",
-        insufficient_when: "The accounts or the people list could not be read in full or are missing, or an account has a status this check does not know or no address. Also when a person who left has no work email, has conflicting records, or has an open account and no end date, or one that is not theirs alone, or when Leaver grace days is not set and an account is still open after the end date.",
+        insufficient_when: "The accounts or the people list could not be read in full or are missing, or an account has a status this check does not know, no address or no email. Also when a person who left has no work email, has conflicting records, or has an open account and no end date, or one that is not theirs alone, or when Leaver grace days is not set and an account is still open after the end date.",
     }],
 };
 
@@ -69,6 +69,7 @@ fn account(user: &User) -> DirectoryAccount {
             .filter(|address| address.contains('@'))
             .map(str::to_owned)
             .collect(),
+        address_unstated: user.email().is_none(),
         closed: accounts::can_sign_in(&user.status)
             .map(|_| matches!(user.status.as_str(), "SUSPENDED" | "DEPROVISIONED")),
         state: user.status.clone(),

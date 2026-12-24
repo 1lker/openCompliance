@@ -269,7 +269,7 @@ async fn sound_org() -> FakeOkta {
         USERS,
         Page::ok(json!([
             {"id": PRIYA, "status": "ACTIVE", "lastLogin": chrono::Utc::now(),
-                "profile": {"login": "priya@northwind.example"}},
+                "profile": {"login": "priya@northwind.example", "email": "priya@northwind.example"}},
             {"id": MARCUS, "status": "SUSPENDED", "lastLogin": null,
                 "profile": {"login": "marcus.lee", "email": "Marcus@northwind.example"}},
         ]))
@@ -367,7 +367,8 @@ async fn org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(key: &st
                     Page::ok(
                         json!([{"id": MARCUS, "status": "LOCKED_OUT", "lastLogin": null,
                         "activated": "2020-01-01T00:00:00.000Z",
-                        "profile": {"login": "marcus@northwind.example"}}]),
+                        "profile": {"login": "marcus@northwind.example",
+                            "email": "marcus@northwind.example"}}]),
                     ),
                 );
             },
@@ -383,10 +384,11 @@ async fn org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(key: &st
                 fake.set(
                     USERS,
                     Page::ok(json!([{"id": MARCUS, "status": "ACTIVE",
-                        "lastLogin": "2020-01-01T00:00:00.000Z", "activated": chrono::Utc::now()}])),
+                        "lastLogin": "2020-01-01T00:00:00.000Z", "activated": chrono::Utc::now(),
+                        "profile": {"login": "m.lee@example.com"}}])),
                 );
             },
-            // An open account without an address could be the leaver's.
+            // An open account whose email Okta left out could be the leaver's.
             &[(leavers, Unread, "")],
         ),
         (

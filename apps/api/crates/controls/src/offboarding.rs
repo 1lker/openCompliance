@@ -1092,6 +1092,62 @@ async fn hits(
         .map_err(errors::database_unavailable)
 }
 
+/// The runs that found a leaver's account open or could not judge it, also those that did not read
+/// everything: enough to keep an item on the record, never to say when the account was closed.
+async fn unsettled(
+    connection: &mut PgConnection,
+    workspace: &str,
+    rules: &[String],
+    departures: &[DepartureRow],
+) -> Result<Vec<UnsettledRow>, AppError> {
+    let mut keys = Vec::new();
+    let mut since = Vec::new();
+    for departure in departures {
+        let start = day_start(departure.left_on);
+        for id in departure.roster_ids() {
+            for order in 0..=2 {
+                // Without a work email no account can be matched, so an undecided result says
+                // nothing about an open one.
+                if order == 1 && departure.email.is_none() {
+                    continue;
+                }
+                keys.push(leaver_key(order, &id));
+                since.push(start);
+            }
+        }
+    }
+    let Some(earliest) = since.iter().min().copied() else {
+        return Ok(Vec::new());
+    };
+    sqlx::query_as::<_, UnsettledRow>(
+        "SELECT DISTINCT record.rule_id, record.target_id, wanted.key, wanted.since
+         FROM connector_check_records record
+         JOIN checks run ON (run.workspace_id, run.id) = (record.workspace_id, record.check_id)
+         JOIN unnest($2::text[], $3::timestamptz[]) AS wanted(key, since)
+           ON run.checked_at >= wanted.since
+         JOIN observations fact
+           ON (fact.workspace_id, fact.id) = ($1, record.check_id || ':' || wanted.key)
+          AND fact.check_id = record.check_id
+         WHERE record.workspace_id = $1 AND record.rule_id = ANY($4) AND run.checked_at >= $5",
+    )
+    .bind(workspace)
+    .bind(&keys)
+    .bind(&since)
+    .bind(rules)
+    .bind(earliest)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+#[derive(FromRow)]
+struct UnsettledRow {
+    rule_id: String,
+    target_id: String,
+    key: String,
+    since: DateTime<Utc>,
+}
+
 #[derive(FromRow)]
 struct ConfirmationRow {
     id: i64,
@@ -1159,6 +1215,8 @@ struct Found {
     /// The first run without an active account, per person ID the leaver has.
     removed: Vec<(DateTime<Utc>, String)>,
     last_active: Option<DateTime<Utc>>,
+    /// Whether any run found the account open or could not judge it.
+    unsettled: bool,
 }
 
 /// Everything a set of records is built from.
@@ -1229,6 +1287,7 @@ async fn evidence(
     let rules = leaver_rules();
     let connectors = connectors(&mut *connection, workspace, &rules).await?;
     let hits = hits(&mut *connection, workspace, &rules, departures).await?;
+    let unsettled = unsettled(&mut *connection, workspace, &rules, departures).await?;
     let ids: Vec<i64> = departures.iter().map(|departure| departure.id).collect();
     let confirmations = confirmations(&mut *connection, workspace, &ids).await?;
     let samples = samples(&mut *connection, workspace, &ids).await?;
@@ -1278,6 +1337,25 @@ async fn evidence(
             }
         }
     }
+    for row in &unsettled {
+        let Some((_, person)) = parse_leaver_key(&row.key) else {
+            continue;
+        };
+        let target = (row.rule_id.as_str(), row.target_id.as_str());
+        let Some(connector) = connector_of.get(&target) else {
+            continue;
+        };
+        for departure in owners
+            .get(&(person.to_owned(), row.since))
+            .into_iter()
+            .flatten()
+        {
+            found
+                .entry((*departure, (*connector).to_owned()))
+                .or_default()
+                .unsettled = true;
+        }
+    }
     Ok(Evidence {
         settings,
         today,
@@ -1320,11 +1398,14 @@ fn system_applies(system: &SystemRow, departure: &DepartureRow) -> bool {
 struct Timing {
     since: Option<DateTime<Utc>>,
     settled_at: Option<DateTime<Utc>>,
+    /// Whether a run found the account open or could not judge it.
+    unsettled: bool,
 }
 
 /// Leaves out the leaver tests that first ran after everything the record held by then was
 /// settled: a test that arrives later, with an update or a new connection, does not turn a
-/// finished departure late. One that finds the account open, or that a member confirmed, stays.
+/// finished departure late. One that found the account open or could not judge it, or that a
+/// member confirmed, stays.
 fn without_later_tests(mut items: Vec<(OffboardingItem, Timing)>) -> Vec<OffboardingItem> {
     let mut tests: Vec<(DateTime<Utc>, String)> = items
         .iter()
@@ -1340,8 +1421,9 @@ fn without_later_tests(mut items: Vec<(OffboardingItem, Timing)>) -> Vec<Offboar
         let was_finished = earlier.peek().is_some()
             && earlier.all(|(_, timing)| timing.settled_at.is_some_and(|at| at < first_run_at));
         if was_finished {
-            items.retain(|(item, _)| {
+            items.retain(|(item, timing)| {
                 item.key != key
+                    || timing.unsettled
                     || item.last_active_at.is_some()
                     || item.confirmation.is_some()
                     || item.state == OffboardingState::OnTime
@@ -1399,6 +1481,7 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
                 OffboardingEvidence::Confirmed => confirmation.map(|row| row.confirmed_at),
                 _ => None,
             },
+            unsettled: found.is_some_and(|found| found.unsettled),
         };
         let item = OffboardingItem {
             key: format!("connector:{}", connector.key),
@@ -1439,6 +1522,7 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
         let timing = Timing {
             since: Some(system.created_at),
             settled_at: confirmation.map(|row| row.confirmed_at),
+            unsettled: false,
         };
         let item = OffboardingItem {
             key: format!("system:{}", system.id),
@@ -1483,6 +1567,7 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
         let timing = Timing {
             since: None,
             settled_at: ended.map(|(at, _)| at),
+            unsettled: false,
         };
         let item = OffboardingItem {
             key: format!("service-account:{}", account.id),

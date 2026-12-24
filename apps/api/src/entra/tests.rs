@@ -415,7 +415,7 @@ mod microsoft {
         let mut user = json!({
             "id": id, "displayName": name, "userType": "Member", "accountEnabled": true,
             "mail": null, "userPrincipalName": format!("{name}@northwind.example"),
-            "createdDateTime": "2025-03-01T08:00:00Z",
+            "createdDateTime": "2025-03-01T08:00:00Z", "proxyAddresses": [], "otherMails": [],
         });
         for (field, value) in more.as_object().unwrap() {
             user[field] = value.clone();
@@ -791,6 +791,7 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
             200,
             serde_json::json!({ "value": [{
                 "id": microsoft::MEI, "mail": null, "accountEnabled": true,
+                "proxyAddresses": [], "otherMails": [],
                 "userPrincipalName": "mei_northwind.example#EXT#@tenant.onmicrosoft.com",
             }] }),
         ),
