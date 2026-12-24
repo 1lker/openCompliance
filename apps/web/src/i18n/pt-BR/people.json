@@ -1133,7 +1133,7 @@
     },
     "offboarding_checklist": {
       "on_time": "No prazo",
-      "late": "Em atraso",
+      "late": "Concluído com atraso",
       "open": "Em aberto",
       "overdue": "Em atraso",
       "nothing_to_check": "Nada para verificar"

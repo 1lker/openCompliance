@@ -1106,7 +1106,7 @@
     },
     "offboarding_checklist": {
       "on_time": "期限内",
-      "late": "期限超過",
+      "late": "期限後に完了",
       "open": "未完了",
       "overdue": "期限超過",
       "nothing_to_check": "確認対象なし"

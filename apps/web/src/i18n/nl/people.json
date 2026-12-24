@@ -1106,7 +1106,7 @@
     },
     "offboarding_checklist": {
       "on_time": "Op tijd",
-      "late": "Te laat",
+      "late": "Te laat voltooid",
       "open": "Open",
       "overdue": "Te laat",
       "nothing_to_check": "Niets te controleren"
