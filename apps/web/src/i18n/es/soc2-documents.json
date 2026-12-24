@@ -119,6 +119,7 @@
     "number": "Revisión {{revision}}",
     "earlier": "Está leyendo la revisión {{revision}}, una versión anterior",
     "openCurrent": "Abrir la actual",
+    "approvedMeanwhile": "Alguien de su equipo aprobó este documento mientras tanto. Aún no se guardó nada y lo que escribió sigue aquí.",
     "newDraft": "Al guardar se crea un nuevo borrador",
     "newDraftHint": "La revisión {{revision}} aprobada queda en el historial. El nuevo borrador requiere su propia aprobación."
   },
@@ -153,7 +154,6 @@
     "sectionTooLong": "Use {{limit}} caracteres como máximo."
   },
   "refusal": {
-    "changed": "Alguien cambió este documento mientras tanto. Copie su texto, cierre el formulario y recargue la página.",
     "invalid": "No se aceptaron los datos. Revise las fechas y el texto e inténtelo de nuevo.",
     "incomplete": "El documento aún tiene datos por completar. Complételos antes de aprobarlo.",
     "recordsChanged": "Sus registros cambiaron después de escribir esto. Cierre esta ventana y recargue la página para compararlos.",

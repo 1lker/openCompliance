@@ -258,6 +258,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   evidence is out of date, and **Add evidence item**, which defines a new one, is in the "..." menu. Once the controls are
   in, Home's setup step asks for the first evidence. A policy in force that nobody is asked to acknowledge has **Assign
   policy** as its main button, and **New draft revision** is in the menu.
+- SOC 2 documents: a save goes through when a colleague changed another section or detail meanwhile, and both are kept.
+  When both changed the same one, the form shows the newer text and keeps yours. The approval dialog loads the newer
+  revision behind it.
+- A document's panel names its current file once, on its version row. On phones the filters of a Prowler scan fold
+  behind one button, and a vendor assessment opens with how much is answered.
 - The HIPAA Security Rule shows the automated tests that support it: 206 tests for 18 of its 74 requirements, instead of
   one test for one. They cover leavers, background checks, access requests, training, anti-malware, password rules,
   incidents, backups and restores, access control, idle sessions, encryption, activity logs, sign-in and TLS. The other

@@ -10,10 +10,8 @@ import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
 import { useNewerRecord } from "../ui/forms/useNewerRecord";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { WrittenText } from "../ui/WrittenText";
-import { changedLines } from "../shared/savedChanges";
-import { TextChanges } from "./PolicyComparison";
-import { normalizePolicyDraft, normalizePolicyReason, type PolicyChange, type PolicyComparison, type PolicyDraft, type PolicyRevision } from "./transport";
+import { SavedTextChanges } from "./SavedTextChanges";
+import { normalizePolicyDraft, normalizePolicyReason, type PolicyChange, type PolicyDraft, type PolicyRevision } from "./transport";
 import { LONG_CONTENT_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 
 const PolicyEditor = lazy(() => import("../ui/forms/PolicyEditor"));
@@ -21,16 +19,6 @@ const PolicyEditor = lazy(() => import("../ui/forms/PolicyEditor"));
 type Fields = { title: string; content: string; changeClass: PolicyChange["changeClass"] | undefined; reason: string };
 
 type Errors = { title?: string; content?: string; changeClass?: string; reason?: string };
-
-/** What someone else changed in the text; the whole text when only its formatting or the order of its lines differs. */
-function SavedTextChanges({ label, opened, saved }: { label: string; opened: string; saved: string }) {
-  const { added, removed } = changedLines(opened, saved);
-  if (!added && !removed) return <WrittenText as="p">{saved}</WrittenText>;
-  const changes: PolicyComparison["changes"] = [];
-  if (removed) changes.push({ kind: "removed", text: removed });
-  if (added) changes.push({ kind: "added", text: added });
-  return <TextChanges label={label} changes={changes} />;
-}
 
 export default function PolicyDraftForm({
   access,
