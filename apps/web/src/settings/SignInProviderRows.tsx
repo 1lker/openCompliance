@@ -21,6 +21,7 @@ import {
   readSignInProviders, removeSignInProvider, saveSignInProvider, signInProvidersKey,
   type SignInProvider, type SignInProviderKind, type SignInProviderSettings,
 } from "./signInProviders";
+import { canManageSignIn } from "../workspace-session/capabilities";
 import { useMissingInput } from "../ui/forms/useMissingInput";
 
 /** Gives a server that runs without an encryption secret one. */
@@ -119,7 +120,7 @@ export function SignInProviderRows({ access }: { access: WorkspaceAccess }) {
                   <Button variant="secondary" label={t("signInProviders.retry")} onClick={() => void query.refetch()} />
                 </InlineRow>
               )
-                : (
+                : canManageSignIn(access) && (
                   <InlineRow justify="end">
                     {(provider || settings?.offered) && (
                       <Button variant="secondary" label={t(provider ? "signInProviders.manage" : "signInProviders.connect")}

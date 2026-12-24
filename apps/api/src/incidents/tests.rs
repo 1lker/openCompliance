@@ -1987,6 +1987,40 @@ async fn reviewer_sees_only_pinned_non_withdrawn_documents_and_pinned_risks() {
     assert!(op_risk_ids.contains(&risk_unpinned_id.as_str()));
     assert!(op_risk_ids.contains(&risk_pinned_id.as_str()));
 
+    // Program management without the documents sees the same links without the titles.
+    let nora = f
+        .add_member("nora", "Nora Lind", Role::Operator, &[Preset::Contributor])
+        .await;
+    sqlx::query(
+        "WITH added AS (
+            INSERT INTO workspace_custom_roles (workspace_id, name, grants)
+            VALUES ($1, 'Narrow', $2) RETURNING id
+         )
+         UPDATE workspace_members SET custom_role_id = (SELECT id FROM added)
+         WHERE workspace_id = $1 AND member_id = 'nora'",
+    )
+    .bind(&f.workspace)
+    .bind(json!([{"capability":"program_management","reach":"workspace"}]))
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let (st, unnamed) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{INCIDENTS}/{inc_id}"),
+        Some(&nora),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{unnamed}");
+    let named = op_detail["incident"]["linkedDocuments"].as_array().unwrap();
+    let links = unnamed["incident"]["linkedDocuments"].as_array().unwrap();
+    assert_eq!(links.len(), named.len());
+    for (link, full) in links.iter().zip(named) {
+        assert_eq!(link["id"], full["id"]);
+        assert!(full["title"].is_string() && link.get("title").is_none());
+    }
+
     // Reviewer sees ONLY the 1 non-withdrawn pinned document and ONLY the 1 pinned risk.
     let (st, rev_detail) = send_json(
         &f.app,

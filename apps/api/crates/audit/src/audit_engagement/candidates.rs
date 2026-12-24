@@ -1035,7 +1035,7 @@ fn branch_sql(kind: EvidenceCandidateItemKind, layout: QueryBindLayout) -> Strin
                           LEFT JOIN program_control_revisions rev
                             ON (rev.workspace_id, rev.control_id, rev.revision)
                              = (p.workspace_id, p.control_id, p.control_revision)
-                          WHERE p.workspace_id = $1
+                          WHERE p.workspace_id = $1 AND p.removed_at IS NULL
                             AND v.tombstoned_at IS NULL
                             AND (strpos(lower(d.title), lower(${p_search})) > 0
                                  OR strpos(lower(v.file_name), lower(${p_search})) > 0
@@ -1078,7 +1078,7 @@ fn branch_sql(kind: EvidenceCandidateItemKind, layout: QueryBindLayout) -> Strin
                           SELECT p.control_id, p.control_revision, p.id,
                                  p.document_id, p.document_version, p.evidence_on, p.pinned_at
                           FROM control_document_pins p
-                          WHERE p.workspace_id = $1
+                          WHERE p.workspace_id = $1 AND p.removed_at IS NULL
                             AND EXISTS (
                                 SELECT 1 FROM evidence_document_versions live_v
                                 WHERE live_v.workspace_id = p.workspace_id

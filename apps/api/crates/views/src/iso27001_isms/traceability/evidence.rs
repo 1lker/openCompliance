@@ -271,7 +271,7 @@ pub(super) async fn load_control_evidence(
          {LATEST_CONTROL_REVISION}
          WHERE link.workspace_id = $1
            AND link.control_id = ANY($2)
-           AND link.control_revision = COALESCE(latest.revision, 1)
+           AND link.removed_at IS NULL AND link.control_revision = COALESCE(latest.revision, 1)
          ORDER BY link.control_id ASC, counted.check_id ASC,
                   CASE counted.result
                       WHEN 'failed' THEN 0
@@ -314,7 +314,7 @@ pub(super) async fn load_control_evidence(
          {LATEST_CONTROL_REVISION}
          WHERE p.workspace_id = $1
            AND p.control_id = ANY($2)
-           AND p.control_revision = COALESCE(latest.revision, 1)
+           AND p.removed_at IS NULL AND p.control_revision = COALESCE(latest.revision, 1)
          ORDER BY p.control_id ASC, p.evidence_on DESC, p.id DESC"
     )))
     .bind(workspace_id)
@@ -329,7 +329,7 @@ pub(super) async fn load_control_evidence(
             .push(TraceDocumentEvidence {
                 document_id: row.document_id.to_string(),
                 version: row.version,
-                title: row.title,
+                title: Some(row.title),
                 evidence_on: row.evidence_on,
             });
     }

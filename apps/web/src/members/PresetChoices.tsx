@@ -1,17 +1,16 @@
 import { useTranslation } from "react-i18next";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { Text } from "@astryxdesign/core/Text";
-import { memberPresets, type MemberPreset } from "./transport";
-
-const presetOrder = Object.keys(memberPresets) as MemberPreset[];
+import { memberPresets, presetOrder, type MemberPreset } from "./transport";
 
 function isPreset(value: string): value is MemberPreset {
   return value in memberPresets;
 }
 
-/** The presets an operator holds, chosen from the permission matrix. */
-export default function PresetChoices({ value, error, busy, onChange }: {
+/** The presets an operator holds, chosen from those the signed-in administrator may give. */
+export default function PresetChoices({ value, givable, error, busy, onChange }: {
   value: readonly MemberPreset[];
+  givable: readonly MemberPreset[];
   error: string | undefined;
   busy: boolean;
   onChange: (presets: MemberPreset[]) => void;
@@ -22,7 +21,7 @@ export default function PresetChoices({ value, error, busy, onChange }: {
       value={[...value]} isRequired isDisabled={busy}
       status={error ? { type: "error", message: error } : undefined}
       onChange={(values) => onChange(presetOrder.filter((preset) => values.filter(isPreset).includes(preset)))}>
-      {presetOrder.map((preset) => (
+      {presetOrder.filter((preset) => givable.includes(preset)).map((preset) => (
         <CheckboxListItem key={preset} value={preset} label={memberPresets[preset].label} align="first-line"
           // A node, not a string, so the whole description wraps on a narrow screen instead of truncating.
           description={<Text type="supporting">{memberPresets[preset].description}</Text>} />
