@@ -808,6 +808,7 @@
   "result": "Resultado",
   "retentionDue": "Fim da retenção",
   "retentionPeriod": "Prazo de retenção",
+  "retentionDeleted": "{{value}} excluídos",
   "retentionResult": "{{deleted}} exclusões com registro mínimo, {{held}} sob preservação",
   "retry": "Tentar novamente",
   "retryLoading": "Tentar carregar {{subject}} novamente",

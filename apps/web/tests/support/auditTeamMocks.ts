@@ -223,7 +223,7 @@ export async function mockReviewerWorld(page: Page, engagements: Array<Record<st
   await page.route("**/api/session", (route) => route.fulfill({ json: priya }));
   await routeContinuity(page, priya);
   await routeChecks(page, (route) => route.fulfill({ json: { checks: [check], access: priya } }));
-  await page.route("**/api/overview", (route) => route.fulfill({
+  await page.route("**/api/overview*", (route) => route.fulfill({
     json: {
       access: priya, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, repositoryCount: 0,
       latestCheckedAt: null, recentChecks: [],

@@ -15,8 +15,14 @@ use open_compliance_controls::{
     people_register::details::{PersonDetail, PersonDetails},
 };
 use open_compliance_core::{
-    AppError, ErrorCode, access::Role, attachment::CSV_BOM, canonical_json::sha256_prefixed,
-    capabilities::Preset, errors::unprocessable, people::PersonRef,
+    AppError, ErrorCode,
+    access::Role,
+    attachment::CSV_BOM,
+    canonical_json::sha256_prefixed,
+    capabilities::Preset,
+    csv_export::{LF, write_row},
+    errors::unprocessable,
+    people::PersonRef,
 };
 use serde::Serialize;
 
@@ -242,7 +248,7 @@ impl<'a> ActivityExportEncoder<'a> {
             ActivityExportFormat::Csv => {
                 let mut writer = CappedWriter::new(limit);
                 if writer.write_all(CSV_BOM.as_bytes()).is_err()
-                    || write_csv_row(&mut writer, CSV_HEADER).is_err()
+                    || write_row(&mut writer, CSV_HEADER, LF).is_err()
                 {
                     return Err(writer_error(&writer));
                 }
@@ -408,9 +414,9 @@ fn write_csv_event(out: &mut impl Write, event: &ActivityEvent) -> io::Result<()
     let engagement_id = event.audit_engagement_id.as_deref().unwrap_or("");
     let engagement_title = event.audit_engagement_title.as_deref().unwrap_or("");
     let summary = event_summary(event);
-    write_csv_row(
+    write_row(
         out,
-        &[
+        [
             &event.id,
             &recorded_at,
             &event.kind,
@@ -426,6 +432,7 @@ fn write_csv_event(out: &mut impl Write, event: &ActivityEvent) -> io::Result<()
             engagement_title,
             &summary,
         ],
+        LF,
     )
 }
 
@@ -1011,37 +1018,6 @@ fn format_window(seconds: i32) -> String {
     }
 }
 
-/// Writes one RFC 4180 CSV row terminated with `\n`, neutralizing leading spreadsheet formula
-/// prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`).
-fn write_csv_row(out: &mut impl Write, fields: &[&str]) -> io::Result<()> {
-    for (index, field) in fields.iter().enumerate() {
-        if index > 0 {
-            out.write_all(b",")?;
-        }
-        let neutralized = matches!(
-            field.as_bytes().first(),
-            Some(b'=' | b'+' | b'-' | b'@' | b'\t' | b'\r')
-        );
-        let needs_quotes = neutralized || field.contains([',', '"', '\n', '\r']);
-        if needs_quotes {
-            out.write_all(b"\"")?;
-            if neutralized {
-                out.write_all(b"'")?;
-            }
-            for (part_index, part) in field.split('"').enumerate() {
-                if part_index > 0 {
-                    out.write_all(b"\"\"")?;
-                }
-                out.write_all(part.as_bytes())?;
-            }
-            out.write_all(b"\"")?;
-        } else {
-            out.write_all(field.as_bytes())?;
-        }
-    }
-    out.write_all(b"\n")
-}
-
 #[cfg(test)]
 mod tests {
     use axum::http::StatusCode;
@@ -1067,20 +1043,6 @@ mod tests {
             control_id: None,
             control_title: None,
         })
-    }
-
-    #[test]
-    fn csv_neutralizes_spreadsheet_formulas_and_escapes_quotes() {
-        let mut out = Vec::new();
-        write_csv_row(
-            &mut out,
-            &["=CMD()", "+SUM(A1)", "safe, \"quoted\"", "plain"],
-        )
-        .unwrap();
-        assert_eq!(
-            String::from_utf8(out).unwrap(),
-            "\"'=CMD()\",\"'+SUM(A1)\",\"safe, \"\"quoted\"\"\",plain\n"
-        );
     }
 
     #[test]

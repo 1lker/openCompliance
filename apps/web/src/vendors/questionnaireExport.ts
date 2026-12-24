@@ -142,7 +142,7 @@ const PRINT_STYLES = [
   "h1 { font-size: 1.5rem; margin: 0 0 0.5rem; }",
   ".facts { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; font-size: 0.875rem; color: #374151; margin: 0; }",
   ".domain { margin: 1.5rem 0; }",
-  ".domain h2 { font-size: 1.125rem; border-bottom: 1px solid #e5e7eb; padding-bottom: 0.25rem; margin: 0 0 1rem; }",
+  ".domain h2 { font-size: 1.125rem; border-bottom: 1px solid #e5e7eb; padding-bottom: 0.25rem; margin: 0 0 1rem; break-after: avoid; }",
   ".question { margin: 0 0 1.25rem; break-inside: avoid; }",
   ".question h3 { font-size: 0.95rem; font-weight: 600; margin: 0 0 0.25rem; }",
   ".meta { font-size: 0.8125rem; color: #4b5563; margin: 0.15rem 0; }",
@@ -185,9 +185,12 @@ export function populatePrintableQuestionnaireDocument(
 
   const meta = doc.createElement("meta");
   meta.setAttribute("charset", "utf-8");
+  const viewport = doc.createElement("meta");
+  viewport.name = "viewport";
+  viewport.content = "width=device-width, initial-scale=1";
   const titleEl = createTextElement(doc, "title", title);
   const styleEl = createTextElement(doc, "style", PRINT_STYLES);
-  doc.head.append(meta, titleEl, styleEl);
+  doc.head.append(meta, viewport, titleEl, styleEl);
 
   const header = doc.createElement("header");
   if (
@@ -208,7 +211,7 @@ export function populatePrintableQuestionnaireDocument(
     createFactSpan(doc, translate("printTier"), tierLabels[questionSet.tier]),
     createFactSpan(doc, translate("printData"), dataSharedLabels[questionSet.dataShared]),
     createFactSpan(doc, translate("printQuestions"), formatInlineCount(questionSet.questions.length)),
-    createFactSpan(doc, translate("printDate"), i18n.language === "en" ? exportedOn : formatDate(exportedOn)),
+    createFactSpan(doc, translate("printDate"), formatDate(exportedOn)),
   );
   header.append(facts);
 

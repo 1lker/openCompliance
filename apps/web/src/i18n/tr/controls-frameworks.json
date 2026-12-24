@@ -1280,6 +1280,8 @@
   "entityScope": "Kuruluş kapsamı",
   "appliesFrom": "Uygulama başlangıcı",
   "annexIAppliesFrom": "Ek I uygulama başlangıcı",
+  "applies20xFrom": "20x uygulama başlangıcı",
+  "rev5AppliesFrom": "Rev5 uygulama başlangıcı",
   "mandatoryFrom": "Zorunluluk başlangıcı",
   "amendedBy": "Değişiklik yapan",
   "amendedFrom": "Değişiklik başlangıcı",

@@ -121,6 +121,7 @@ const REQUIREMENT_FIELDS: &[Field] = &[
     Field::optional("section", 2, Shape::Flag),
     Field::optional("appliesFrom", 2, Shape::Date),
     Field::optional("appliesFromAnnexI", 2, Shape::Date),
+    Field::optional("appliesFromRev5", 2, Shape::Date),
     Field::optional("effectiveMandatoryFrom", 2, Shape::Date),
     Field::optional("amendedBy", 2, Shape::Text),
     Field::optional("amendedFrom", 2, Shape::Date),
@@ -188,6 +189,10 @@ pub struct RequirementDetails {
     /// The date it starts to apply to the products the source's Annex I lists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     applies_from_annex_i: Option<NaiveDate>,
+    /// The date it starts to apply to holders of a FedRAMP Rev5 certification, where the source
+    /// gives them a later one than holders of a 20x certification.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    applies_from_rev5: Option<NaiveDate>,
     /// The date it becomes mandatory, where the source gives one apart from `appliesFrom`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     effective_mandatory_from: Option<NaiveDate>,

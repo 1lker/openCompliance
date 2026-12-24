@@ -1285,6 +1285,8 @@
   "entityScope": "Périmètre de l’entité",
   "appliesFrom": "Applicable à partir du",
   "annexIAppliesFrom": "Annexe I applicable à partir du",
+  "applies20xFrom": "20x applicable à partir du",
+  "rev5AppliesFrom": "Rev5 applicable à partir du",
   "mandatoryFrom": "Obligatoire à partir du",
   "amendedBy": "Modifié par",
   "amendedFrom": "Modifié à compter du",

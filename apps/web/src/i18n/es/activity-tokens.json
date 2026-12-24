@@ -808,6 +808,7 @@
   "result": "Resultado",
   "retentionDue": "Fin del plazo de conservación:",
   "retentionPeriod": "Plazo de conservación",
+  "retentionDeleted": "{{value}} eliminados",
   "retentionResult": "Registros eliminados con marca de supresión: {{deleted}}. Bloqueados: {{held}}",
   "retry": "Reintentar",
   "retryLoading": "Volver a cargar {{subject}}",

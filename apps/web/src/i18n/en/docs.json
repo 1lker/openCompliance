@@ -3,6 +3,7 @@
   "README": "Overview",
   "install": "Install",
   "self-hosting": "Self-hosting",
+  "hardening": "Hardening checklist",
   "helm": "Kubernetes with Helm",
   "updates": "Updates",
   "concepts": "Concepts",

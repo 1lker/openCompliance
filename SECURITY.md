@@ -24,7 +24,7 @@ Include what you can of:
 
 ## Supported versions
 
-Open Compliance is self-hosted. We fix security problems in the latest release and in `main`. Update to the latest release to receive fixes.
+Open Compliance is self-hosted. We fix security problems in the latest release and in `main`. Update to the latest release to receive fixes. To hear about one, choose **Watch > Custom** on the repository and tick **Releases** and **Security alerts**. The [hardening checklist](docs/hardening.md) lists what to set on your own server.
 
 ## Scope
 

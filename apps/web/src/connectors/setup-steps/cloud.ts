@@ -144,7 +144,7 @@ Allow group Default/OCReaders to read all-resources in tenancy where request.ope
     },
     {
       text: text("googleCloud.organization"),
-      link: { href: connectorSetupGuide("set-up-with-the-script").site, label: guideLabel() },
+      link: { guide: connectorSetupGuide("set-up-with-the-script"), label: guideLabel() },
     },
     { text: text("googleCloud.connect") },
   ],
@@ -158,7 +158,7 @@ Allow group Default/OCReaders to read all-resources in tenancy where request.ope
     { text: text("aws.connect") },
     {
       text: text("aws.role"),
-      link: { href: connectorSetupGuide("create-the-role").site, label: guideLabel() },
+      link: { guide: connectorSetupGuide("create-the-role"), label: guideLabel() },
     },
   ],
   azure: () => [
