@@ -529,6 +529,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   are closed to the internet, public servers have a firewall, servers have backups, public load balancers use HTTPS
   and certificates are valid. Hetzner does not show who can sign in or their two-factor authentication
   ([Hetzner setup](docs/connectors/hetzner-setup.md)). Migration `0661_hetzner_connector`.
+- A control added from the starter library now counts the tests that later versions add to it, for example those of a new
+  connector. Until now it kept the tests of the day it was added, so a failed test could show on a framework's requirement
+  while the control read as in order. Controls and framework readiness can drop after the update when such a test fails or
+  lacks evidence, and rise when it passes. Texts, mappings and revisions of controls do not change, nor do earlier days in
+  Trends and audits whose period has ended. Migration `0662_shipped_starter_control_tests`.
 
 ## 0.3.1 (2026-12-24)
 
