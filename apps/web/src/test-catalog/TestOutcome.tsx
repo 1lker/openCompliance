@@ -203,9 +203,10 @@ export function TestTargets({ access, entry, isUnderOutcome }: {
   const { t } = useTranslation("security-operations");
   if (entry.state === "never_run" || entry.scopes.length < 2) return null;
   const deciding = decidingScope(entry);
-  // The opening sentence holds the finding when exactly one target failed, unless it says that the source is not
-  // connected; the target's row then adds only what is left out.
-  const isLeadSaid = isUnderOutcome && entry.state !== "disabled" && entry.scopes.filter((scope) => scope.result === "failed" && !scope.lapsed).length === 1;
+  // The opening sentence holds the finding when exactly one target failed, unless it says that the test
+  // does not apply or that its source is not connected; the target's row then adds only what is left out.
+  const isLeadSaid = isUnderOutcome && !entry.notApplicable && entry.state !== "disabled"
+    && entry.scopes.filter((scope) => scope.result === "failed" && !scope.lapsed).length === 1;
   const order = (scope: TestScopeState) => (scope.lapsed ? BAR.length : BAR.findIndex(([result]) => result === scope.result));
   return (
     <DecisionGroup title={t("tests.testResults")} count={entry.scopes.length}>

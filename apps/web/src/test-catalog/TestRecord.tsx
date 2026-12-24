@@ -606,7 +606,7 @@ export default function TestRecord({
         </Page>
       );
     }
-    return <PageSkeleton kind="record" label={t("tests.loadingTest")} hasOutcome={tab === "runs"} hasTabs breadcrumbs={crumbs(t("tests.test"))} />;
+    return <PageSkeleton kind="record" label={t("tests.loadingTest")} hasOutcome={tab === "runs"} plainFacts hasTabs breadcrumbs={crumbs(t("tests.test"))} />;
   }
 
   const loadedAt = detail.data!.loadedAt;
