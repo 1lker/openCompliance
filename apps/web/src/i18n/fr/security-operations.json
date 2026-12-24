@@ -1284,6 +1284,7 @@
     "csvHint": "CSV encodé en UTF-8 avec ligne d’en-tête, {{limit}} Mio maximum.",
     "requiredColumns": "Colonnes obligatoires : {{columns}}.",
     "optionalColumns": "Colonnes optionnelles : {{columns}}.",
+    "timeToFix": "Délai de correction",
     "policyDays_one": "Délai fixé à l’enregistrement : {{number}} jour",
     "policyDays_other": "Délai fixé à l’enregistrement : {{number}} jours",
     "policyDays_many": "Délai fixé à l’enregistrement : {{number}} jours",

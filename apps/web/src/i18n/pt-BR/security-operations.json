@@ -1284,6 +1284,7 @@
     "csvHint": "CSV em UTF-8 com linha de cabeçalho, até {{limit}} MiB.",
     "requiredColumns": "Colunas obrigatórias: {{columns}}.",
     "optionalColumns": "Colunas opcionais: {{columns}}.",
+    "timeToFix": "Prazo para corrigir",
     "policyDays_one": "{{number}} dia definido no registro",
     "policyDays_other": "{{number}} dias definidos no registro",
     "policyDays_many": "{{number}} dias definidos no registro",

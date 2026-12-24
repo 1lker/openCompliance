@@ -1284,6 +1284,7 @@
     "csvHint": "CSV UTF-8 con intestazione, massimo {{limit}} MiB.",
     "requiredColumns": "Colonne obbligatorie: {{columns}}.",
     "optionalColumns": "Colonne facoltative: {{columns}}.",
+    "timeToFix": "Tempo per correggere",
     "policyDays_one": "{{number}} giorno impostato alla registrazione",
     "policyDays_many": "{{number}} giorni impostati alla registrazione",
     "policyDays_other": "{{number}} giorni impostati alla registrazione",

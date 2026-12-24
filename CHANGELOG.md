@@ -11,7 +11,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   A member who manages the program and may approve does it on the asset's record. From the next run the AWS tests no
   longer judge it, and it never counts as passed: every test and check lists what it left out, with the reason, the
   person and the day, and an auditor reads the same ([Tests](docs/tests.md#leave-one-resource-out)). Upgrade applies
-  migration `0661_resources_left_out_of_tests`.
+  migration `0662_resources_left_out_of_tests`.
 - Administrators can add or change a member's email under Members. Replacing an address signs the member out and ends the
   links sent to the old one. Both addresses are told by email, in the member's language, and neither email names the other.
 - The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,
@@ -530,6 +530,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   next step while it is open. The activity log shows "30+ events" while older ones follow.
 - On a phone, the activity log names the record each entry is about, and an asset from AWS shows a missing owner and
   whether it is in scope, as on a wider screen.
+- Hetzner Cloud is a new connector. With a read-only token for each of up to five projects it checks that SSH and RDP
+  are closed to the internet, public servers have a firewall, servers have backups, public load balancers use HTTPS
+  and certificates are valid. Hetzner does not show who can sign in or their two-factor authentication
+  ([Hetzner setup](docs/connectors/hetzner-setup.md)). Migration `0661_hetzner_connector`.
 
 ## 0.3.1 (2026-12-24)
 

@@ -862,7 +862,7 @@ export function PageSkeleton({
   filters?: number;
   /** Whether that filter row starts with a search field. */
   hasSearch?: boolean;
-  /** Whether the record opens with its summary line (a control's objective, a risk statement). */
+  /** Whether the record opens with its summary line (a processing purpose, a privacy request's description). */
   hasSummary?: boolean;
   overview?: OverviewSkeletonLayout;
   /** A settings page's content: framed setting rows, or a stepped form (Company profile). */

@@ -894,8 +894,12 @@
     "anthropicResources": "Membros, convites, workspaces e chaves de API",
     "openClerk": "Abrir Clerk",
     "openDoppler": "Abrir Doppler",
+    "openHetzner": "Abrir Hetzner",
     "clerkResources": "Administradores da organização e MFA",
     "dopplerResources": "Workplace",
+    "hetznerResources": "Servidores, firewalls e balanceadores de carga",
+    "addProject": "Adicionar outro projeto",
+    "removeProject": "Remover o projeto {{name}}",
     "openKubernetes": "Abrir Kubernetes",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Acesso ao cluster, namespaces e pods",
@@ -926,6 +930,7 @@
     "openOpenai": "Abrir OpenAI",
     "clerk": "Clerk",
     "doppler": "Doppler",
+    "hetzner": "Hetzner",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -2013,6 +2018,42 @@
         "label": "Token de conta de serviço",
         "hint": "Começa com dp.sa. Só para o teste de tokens; a função dele precisa apenas de View Service Accounts e View Service Account API Tokens."
       },
+      "HETZNER_PROJECT": {
+        "label": "Nome do projeto",
+        "hint": "O nome que aparece no Hetzner Console. A Hetzner não o envia, então os resultados usam o nome informado aqui."
+      },
+      "HETZNER_TOKEN_FILE": {
+        "label": "Token de API",
+        "hint": "Criado neste projeto em Security, API tokens, com a permissão Read."
+      },
+      "HETZNER_PROJECT_2": {
+        "label": "Nome do projeto 2"
+      },
+      "HETZNER_TOKEN_2_FILE": {
+        "label": "Token de API do projeto 2",
+        "hint": "Criado naquele projeto, com a permissão Read."
+      },
+      "HETZNER_PROJECT_3": {
+        "label": "Nome do projeto 3"
+      },
+      "HETZNER_TOKEN_3_FILE": {
+        "label": "Token de API do projeto 3",
+        "hint": "Criado naquele projeto, com a permissão Read."
+      },
+      "HETZNER_PROJECT_4": {
+        "label": "Nome do projeto 4"
+      },
+      "HETZNER_TOKEN_4_FILE": {
+        "label": "Token de API do projeto 4",
+        "hint": "Criado naquele projeto, com a permissão Read."
+      },
+      "HETZNER_PROJECT_5": {
+        "label": "Nome do projeto 5"
+      },
+      "HETZNER_TOKEN_5_FILE": {
+        "label": "Token de API do projeto 5",
+        "hint": "Criado naquele projeto, com a permissão Read."
+      },
       "KUBERNETES_URL": {
         "label": "Servidor da API",
         "hint": "Endereço HTTPS com nome DNS e porta opcional"
@@ -2299,7 +2340,8 @@
       "theTestsThatNeedRecordInsufficientEvidenceUntil": "Os testes que dependem de {{v0}} registram evidência insuficiente até que a função receba essas permissões.",
       "tryAgainWorkspaceSettingsNamesTheReason": "Tente novamente. Consulte o motivo nas configurações do espaço de trabalho.",
       "usersAllowedToHoldAdministratorPermissionSets": "Usuários autorizados a ter conjuntos de permissões de administrador.",
-      "verifiedRegions": "Regiões verificadas"
+      "verifiedRegions": "Regiões verificadas",
+      "policyText": "Texto da política"
     },
     "azure": {
       "aReadOnlyIdentityReadsEachConfiguredSubscription": "Uma identidade somente leitura lê os dados de cada assinatura configurada. O Open Compliance não armazena tokens do Azure.",
@@ -3727,7 +3769,9 @@
       "throughAGroup": "Via grupo",
       "throughAGroup2": "via grupo",
       "until": "Até",
-      "until2": "· Até"
+      "until2": "· Até",
+      "permissionsAndLicences": "Permissões e licenças",
+      "otherPermissionsAndLicences": "Outras permissões e licenças"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "Ainda há uma diferença na lista sem decisão.",

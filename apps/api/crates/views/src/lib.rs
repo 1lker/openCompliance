@@ -75,6 +75,7 @@ use open_compliance_github::{
 use open_compliance_gitlab::gitlab;
 use open_compliance_google::google_routes;
 use open_compliance_google_cloud::google_cloud;
+use open_compliance_hetzner::hetzner;
 use open_compliance_hr::{bamboohr, deel, rippling};
 use open_compliance_identity::members;
 use open_compliance_intune::intune;

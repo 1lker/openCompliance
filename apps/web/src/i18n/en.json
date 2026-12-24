@@ -296,6 +296,7 @@
     "openai": "Sign in to view OpenAI",
     "clerk": "Sign in to view Clerk",
     "doppler": "Sign in to view Doppler",
+    "hetzner": "Sign in to view Hetzner",
     "kubernetes": "Sign in to view Kubernetes",
     "sentry": "Sign in to view Sentry",
     "posthog": "Sign in to view PostHog",
