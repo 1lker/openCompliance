@@ -32,6 +32,10 @@ pub struct ReassignEvidenceRequest {
     request_id: String,
     /// An active operator or participant other than the current assignee.
     assignee_member_id: String,
+    /// The assignee when the request was read. When somebody else has it by now, nothing changes and
+    /// the answer is 409 `revision_changed`. Without it, the request moves whoever has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    expected_assignee_member_id: Option<String>,
     reason: String,
 }
 
@@ -46,7 +50,7 @@ pub struct ReassignEvidenceRequest {
         (status=401, description="Sign-in required", body=ApiError),
         (status=403, description="Origin or actor binding refused", body=ApiError),
         (status=404, description="Control, request or assignee unavailable in this scope", body=ApiError),
-        (status=409, description="Request ID reused, or the request does not wait for a submission", body=ApiError),
+        (status=409, description="Request ID reused, another assignee than the expected one, or the request does not wait for a submission", body=ApiError),
         (status=422, description="The assignee's role may not be asked for evidence (evidence_request_assignee_role_not_allowed)", body=ApiError),
         (status=500, description="Reassignment could not be recorded", body=ApiError)
     )
@@ -98,6 +102,12 @@ pub async fn record(
     }
     if request.assignee_member_id == input.assignee_member_id {
         return Err(invalid());
+    }
+    if input
+        .expected_assignee_member_id
+        .is_some_and(|expected| expected != request.assignee_member_id)
+    {
+        return Err(conflict(ErrorCode::RevisionChanged));
     }
     assignee_eligibility(&mut tx, &member.workspace_id, &input.assignee_member_id).await??;
     sqlx::query(

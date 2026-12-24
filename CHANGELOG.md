@@ -38,7 +38,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   which text was read. When only one text changes, the approver sees that the other may be out of date, and the audit
   package says so when the revision is approved anyway. A policy with one text, its fingerprint and its earlier
   acknowledgements do not change. Upgrade applies migration `0651_policy_second_language`.
-- All 32 starter policy templates are also in Turkish. The template drawer has a **Policy language** field that opens on
+- All 33 starter policy templates are also in Turkish. The template drawer has a **Policy language** field that opens on
   the language you read the app in when the templates have it.
 - Eight English templates have a new version with legal corrections: the three KVKK templates and those for incident
   response, personal data breaches, acceptable use, data protection and privacy notices. A policy started from an
@@ -403,7 +403,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   never sent to an address that a colleague changed meanwhile.
 - Access reviews can start from the accounts of Sentry, Notion, Zendesk, Anthropic and Doppler, with the list the
   connector already keeps. It must hold every member and be less than seven days old. A role or second factor the
-  system does not report shows as unknown. No connection needs a new permission
+  system does not report shows as unknown. A review names the accounts a list leaves out: Notion guests and Doppler
+  service accounts. No connection needs a new permission
   ([Access reviews](docs/access-reviews.md#choose-the-account-source)).
 - Vendor agreements, services, subprocessors and stakeholders: when a colleague changed the same section while your form
   was open, a change to another entry no longer stops you, and the form names what you both changed in yours. An entry
@@ -502,6 +503,17 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A web address given as evidence is a link that opens in a new tab, with the whole address readable: on a control's
   evidence, in audits, on external findings and on privacy requests. Only http and https addresses without a user name
   or password become links, and Open Compliance fetches nothing from them.
+- When you upload a document as Restricted, the form says what that does: the file is never sent to an AI model, and
+  everyone who can open Documents can still open it.
+- An audit handoff package holds `summary.pdf`, a readable list of what is in it: the checks with their results and the
+  audit team's dispositions, documents, policies, controls, samples and requests
+  ([Verify evidence offline](docs/offline-verification.md#verify-an-audit-handoff-package-offline)).
+- A new starter policy template, **Use of Artificial Intelligence Policy**, in English and Turkish: which AI tools may be
+  used, what may be entered into them, how output is checked, who decides about people, and rules for AI features in
+  your own product. It is mapped to ISO/IEC 42001, the EU AI Act, NIST AI RMF and four other frameworks.
+- AI assistants: `update_finding`, `assign_remediation`, `update_evidence_request`, `change_test_owner` and
+  `set_person_manager` now need the values the assistant read, and change nothing when someone changed them since. The
+  same check is optional in the web API.
 - A check's page and side panel name the connection it was read through only when that connection is not
   working. One that needs attention says why. A working connection is no longer listed beside the result.
 

@@ -2319,6 +2319,7 @@
   "tooManyAssetsToDownload": "Hay demasiados activos para un solo archivo. Filtre la lista y vuelva a descargarla.",
   "assetsNotDownloaded": "No se pudieron descargar los activos. Inténtelo de nuevo.",
   "chooseAScopeEntry": "Seleccione una entrada de alcance.",
+  "scopeEntryPlaceholder": "Seleccione una entrada de alcance",
   "assetsOrScopeUnavailable": "La entrada de alcance o uno de los activos ya no está disponible. Vuelva a cargar la página e inténtelo de nuevo.",
   "couldNotSetScope": "No se pudo definir el alcance. Inténtelo de nuevo.",
   "chooseTheirOwner_one": "Seleccione un nuevo responsable para {{number}} activo seleccionado. Si este miembro ya es su responsable o el activo está retirado, no habrá cambios.",

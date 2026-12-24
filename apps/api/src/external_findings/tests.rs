@@ -320,6 +320,23 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
     let id = finding["id"].as_str().unwrap().to_owned();
     let detail = format!("{FINDINGS}/{id}");
     let reports = format!("{detail}/reports");
+    // An edit made on an earlier title replaces no newer one; the title that is already there is no edit.
+    for (request, title, expected) in [
+        (
+            "stale-edit",
+            json!("Edited on an earlier title"),
+            StatusCode::CONFLICT,
+        ),
+        ("same-edit", finding["title"].clone(), StatusCode::OK),
+    ] {
+        let edited = json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": request, "title": title,
+            "expected": {"title": "Earlier title", "scope": finding["scope"], "testerMemberId": "tester",
+                "remediationOwnerMemberId": "owner"},
+        });
+        let (status, answer) = edit(&app, &detail, &operator, edited).await;
+        assert_eq!(status, expected, "{answer}");
+    }
     let mut regression = create.clone();
     regression["regressionOf"] = json!(id);
     regression["testerMemberId"] = json!("other-tester");

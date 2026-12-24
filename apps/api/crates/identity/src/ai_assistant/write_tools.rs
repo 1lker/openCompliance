@@ -301,7 +301,8 @@ pub(crate) fn may_change(member: &Member) -> bool {
 impl Kind {
     fn schema(self) -> Value {
         match self {
-            Self::Line(max) | Self::Text(max) => json!({"type": "string", "maxLength": max}),
+            Self::Line(max) => json!({"type": "string", "minLength": 1, "maxLength": max}),
+            Self::Text(max) => json!({"type": "string", "maxLength": max}),
             Self::Date => json!({"type": "string", "format": "date"}),
             Self::OneOf(values) => json!({"type": "string", "enum": values}),
             Self::Number => json!({"type":"number"}),
@@ -803,6 +804,16 @@ mod tests {
             assert_eq!(sent.body["materialKind"], "text");
             assert_eq!(sent.body["description"], args["description"]);
         }
+
+        // Empty text says that the read tool showed nobody; it is refused where someone must be named.
+        let manager = |expected: &str, manager: &str| {
+            let args =
+                json!({"person_id": "7", "expected_manager_id": expected, "manager_id": manager});
+            request(find("set_person_manager").unwrap(), Some(&args), &CALLER)
+        };
+        assert_eq!(manager("", "8").unwrap().body["expectedManagerId"], "");
+        assert_eq!(manager("9", "8").unwrap().body["expectedManagerId"], "9");
+        assert!(manager("", "").is_err());
 
         let add = find("add_comment").unwrap();
         let sent = request(
