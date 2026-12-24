@@ -243,12 +243,18 @@ function decodeOptionalPerson(value: unknown, field: string): PersonRef | null {
   if (!isRecord(value) || typeof value.id !== "string" || typeof value.displayName !== "string") {
     throw new Error(`Invalid incident ${field}`);
   }
-  if (value.active !== undefined && typeof value.active !== "boolean") {
+  if (
+    (value.active !== undefined && typeof value.active !== "boolean")
+    || (value.canOpen !== undefined && typeof value.canOpen !== "boolean")
+  ) {
     throw new Error(`Invalid incident ${field}`);
   }
-  return value.active === undefined
-    ? { id: value.id, displayName: value.displayName }
-    : { id: value.id, displayName: value.displayName, active: value.active };
+  return {
+    id: value.id,
+    displayName: value.displayName,
+    ...(value.active !== undefined ? { active: value.active } : {}),
+    ...(value.canOpen !== undefined ? { canOpen: value.canOpen } : {}),
+  };
 }
 
 function decodeRequiredPerson(value: unknown, field: string): PersonRef {
@@ -338,6 +344,9 @@ export function decodeExerciseRecord(value: unknown): ExerciseRecord | null {
   const approval = value.approval;
   return {
     exerciseType: asOneOf(value.exerciseType, EXERCISE_TYPES, "exerciseType"),
+    process: isRecord(value.process)
+      ? { id: asString(value.process.id, "process id"), title: asString(value.process.title, "process title") }
+      : null,
     scenario: asNonEmptyString(value.scenario, "scenario"),
     participants: asStringArray(value.participants, "participants"),
     startedAt: asTimestamp(value.startedAt, "startedAt"),

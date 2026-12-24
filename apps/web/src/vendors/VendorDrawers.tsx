@@ -89,6 +89,7 @@ import {
   type DocumentVersionChoice,
 } from "../controls/DocumentVersionPicker";
 import { TextLink } from "../ui/layout/TextLink";
+import { shutOutOwnerNote } from "../ui/Person";
 import { useMissingInput, type MissingStatus } from "../ui/forms/useMissingInput";
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
@@ -532,7 +533,8 @@ export function VendorFormDrawer({ access, vendor: current, suggestion = null, o
       <FormSection title={t("ownershipAndData")}>
       <PersonPicker access={access} role="operator" label={t("owner")} status={missingStatus("owner")} value={fields.ownerMemberId}
         onChange={set("ownerMemberId")} onAuthFailure={onAccessChange} isDisabled={locked}
-        isRequired knownPeople={vendor ? [vendor.owner] : undefined} />
+        isRequired knownPeople={vendor ? [vendor.owner] : undefined}
+        description={shutOutOwnerNote(vendor?.owner, fields.ownerMemberId)} />
       <FieldPair>
       <Selector label={t("dataShared")} status={missingStatus("dataShared")} value={fields.dataShared} options={options(dataSharedLabels)}
         onChange={(value) => { if (value) set("dataShared")(value as DataShared); }} isDisabled={locked} />

@@ -15,13 +15,13 @@ use sqlx::PgConnection;
 
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
-    access::{self, Member, Role},
+    access::{self, Member},
     config::DueSoonWindow,
     errors::{self, conflict, invalid, invalid_code},
     evidence_documents::names_as_seen_by,
     notices::{self, Change},
     people,
-    route_guard::MANAGE_PROGRAM,
+    route_guard::{ANY_INTERNAL_MEMBER, MANAGE_PROGRAM},
     valid_id,
     validation::positive_id,
 };
@@ -297,11 +297,11 @@ pub async fn create(
         return Err(invalid_code(ErrorCode::InvalidFoundDate));
     }
 
-    access::require_workspace_role(
+    access::require_owner(
         &mut tx,
         &member.workspace_id,
         &input.owner_member_id,
-        Role::Operator,
+        &ANY_INTERNAL_MEMBER,
     )
     .await?;
     if let Some(scope_id) = affected_scope_id {
@@ -557,11 +557,11 @@ pub async fn update(
     // owner through a status or details edit, as it does through the bulk status change, so someone
     // else can move the work along; naming another owner is the reassignment.
     if locked.owner_member_id != input.owner_member_id {
-        access::require_workspace_role(
+        access::require_owner(
             &mut tx,
             &member.workspace_id,
             &input.owner_member_id,
-            Role::Operator,
+            &ANY_INTERNAL_MEMBER,
         )
         .await?;
     }
@@ -695,11 +695,11 @@ pub async fn change_owner(
         return Err(conflict(ErrorCode::VulnerabilityNotOpen));
     }
 
-    access::require_workspace_role(
+    access::require_owner(
         &mut tx,
         &member.workspace_id,
         &input.owner_member_id,
-        Role::Operator,
+        &ANY_INTERNAL_MEMBER,
     )
     .await?;
 

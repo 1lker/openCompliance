@@ -615,6 +615,7 @@
     "workspace_brand_changed": "Workspace branding changed",
     "workspace_areas_changed": "Optional areas changed",
     "test_selection_changed": "Which tests count changed",
+    "workspace_periods_changed": "Workspace periods changed",
     "session_settings_changed": "Session length changed",
     "password_set": "Password and authenticator app set",
     "password_changed": "Password changed",

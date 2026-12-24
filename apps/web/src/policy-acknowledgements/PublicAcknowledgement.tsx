@@ -18,6 +18,8 @@ import { DateText } from "../ui/DateText";
 import { InlineFacts } from "../ui/layout";
 import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
 import { withoutTitleHeading } from "../ui/forms/markdownSource";
+import { PolicyLanguageSwitch, usePolicyTextLanguage } from "../policies/PolicyTextLanguage";
+import { policyLanguageName, textIn } from "../policies/secondText";
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
 
 type Proof = components["schemas"]["LinkProof"];
@@ -58,9 +60,11 @@ export default function PublicAcknowledgement({ proof }: { proof: Proof }) {
       return response.json();
     },
   });
+  const { language, setLanguage } = usePolicyTextLanguage(policy.data?.secondText);
+  const text = policy.data && textIn(policy.data, language);
   const accept = useMutation({
     mutationFn: async (): Promise<components["schemas"]["PolicyLinkReceipt"]> => {
-      const response = await submit("accept", { proof, typedName: name.trim() });
+      const response = await submit("accept", { proof, typedName: name.trim(), ...(language ? { readLanguage: language } : {}) });
       if (!response.ok) throw new Error(String(response.status));
       return response.json();
     },
@@ -82,7 +86,7 @@ export default function PublicAcknowledgement({ proof }: { proof: Proof }) {
             {accept.data && policy.data && (
               <Text role="status">
                 <Trans ns="policies-risks-checks" i18nKey="ack.linkReceipt"
-                  values={{ policy: policy.data.title, revision: formatInlineCount(policy.data.revision) }}
+                  values={{ policy: text!.title, revision: formatInlineCount(policy.data.revision) }}
                   components={{ date: <DateText value={accept.data.acknowledgedAt} withTime /> }} />
               </Text>
             )}
@@ -92,7 +96,7 @@ export default function PublicAcknowledgement({ proof }: { proof: Proof }) {
           <PageFailure kind="load" title={t("ack.linkReadFailed")} onRetry={() => void policy.refetch()} />
         ) : (
           <PublicDocument
-            title={<PageHeader title={policy.data.title} />}
+            title={<PageHeader title={text!.title} />}
             facts={(
               <InlineFacts>
                 {t("ack.revision", { number: formatInlineCount(policy.data.revision) })}
@@ -100,7 +104,13 @@ export default function PublicAcknowledgement({ proof }: { proof: Proof }) {
                 <Trans ns="policies-risks-checks" i18nKey="ack.dueOn" components={{ date: <DateText value={policy.data.dueOn} /> }} />
               </InlineFacts>
             )}
-            consent={t("ack.linkConsent", { revision: formatInlineCount(policy.data.revision) })}
+            textControl={policy.data.secondText && (
+              <PolicyLanguageSwitch second={policy.data.secondText} value={language} onChange={setLanguage} isDisabled={accept.isPending} />
+            )}
+            consent={t(language ? "ack.linkConsentInLanguage" : "ack.linkConsent", {
+              revision: formatInlineCount(policy.data.revision),
+              ...(language ? { language: policyLanguageName(language) } : {}),
+            })}
             error={accept.isError && !invalid && <Banner status="error" role="alert" title={t("ack.linkFailed")} />}
             onSubmit={(form) => {
               setSubmitted(true);
@@ -115,7 +125,7 @@ export default function PublicAcknowledgement({ proof }: { proof: Proof }) {
             )}
             action={<Button type="submit" variant="primary" label={t("ack.acceptLink")} isLoading={accept.isPending} isDisabled={accept.isPending} />}
           >
-            <MarkdownText text={withoutTitleHeading(policy.data.content, policy.data.title, { plainTemplateTitle: true })} />
+            <MarkdownText text={withoutTitleHeading(text!.content, text!.title, { plainTemplateTitle: true })} />
           </PublicDocument>
         )}
     </PublicTrustCenterFrame>

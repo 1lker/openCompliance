@@ -244,6 +244,38 @@
   }
 
   /*
+   * A number and its unit (`InputGroup`) read as one field: the corners where the two meet are square, the unit's text
+   * stands on the number's line on a phone too, and the message under them looks like any other field's.
+   */
+  .astryx-input-group {
+    height: var(--oc-field-height);
+  }
+
+  .astryx-input-group > [data-astryx-input-group-item]:has(~ [data-astryx-input-group-item]) {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+  }
+
+  .astryx-input-group > [data-astryx-input-group-item] ~ [data-astryx-input-group-item] {
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+  }
+
+  .astryx-input-group > .astryx-selector[data-variant="input"] > button {
+    align-self: center;
+  }
+
+  .astryx-input-group ~ .astryx-field-status {
+    margin-block-start: var(--spacing-1);
+    padding: 0;
+    background-color: transparent;
+  }
+
+  .astryx-input-group ~ .astryx-field-status span:has(> .astryx-field-status-icon) {
+    display: none;
+  }
+
+  /*
    * The one-time value (`OneTimeValueField`) is a field too: one filled box holding the value and its copy button at
    * the end, with no chip of its own inside it.
    */

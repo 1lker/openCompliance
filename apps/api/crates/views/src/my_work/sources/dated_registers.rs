@@ -26,6 +26,17 @@ pub(super) const OBLIGATIONS: Source = Source {
     no_owner_items: Some(|| governance("obligation", &stuck("latest.owner_member_id"))),
 };
 
+/// The next review of a process in the business impact analysis, until it is retired.
+pub(super) const PROCESSES: Source = Source {
+    kind: WorkKind::ProcessReview,
+    action: WorkAction::ReviewGovernanceRecord,
+    asks: MANAGE_PROGRAM,
+    grouped: false,
+    items: || governance("process", &owned_or_stuck("latest.owner_member_id")),
+    everyone_items: Some(|| governance("process", "")),
+    no_owner_items: Some(|| governance("process", &stuck("latest.owner_member_id"))),
+};
+
 /// The review date of the latest data protection impact assessment of an active processing activity.
 pub(super) const DPIAS: Source = Source {
     kind: WorkKind::DpiaReview,

@@ -40,7 +40,10 @@ use crate::{
     control_register::{
         applicability_statements::export::ApplicabilityStatementExport,
         iso27001_soa::Iso27001SoaExport,
-        policies::roster::{RosterCounts, render_csv, render_json},
+        policies::{
+            roster::{RosterCounts, render_csv, render_json},
+            second_text,
+        },
         program_risks::snapshots::RiskAssessmentSnapshot,
     },
     errors::{self, conflict, invalid},
@@ -1689,8 +1692,13 @@ pub async fn export(
 }
 
 fn render_policy_markdown(policy: &policies::SelectedPolicy) -> Vec<u8> {
+    let (title, content) = second_text::whole(
+        &policy.title,
+        policy.content.as_deref().unwrap_or(""),
+        policy.second_text.as_ref(),
+    );
     let mut out = String::new();
-    let _ = writeln!(out, "# {}", policy.title);
+    let _ = writeln!(out, "# {title}");
     let _ = writeln!(out);
     let _ = writeln!(out, "- Policy ID: {}", policy.policy_id);
     let _ = writeln!(out, "- Revision: {}", policy.revision);
@@ -1749,7 +1757,7 @@ fn render_policy_markdown(policy: &policies::SelectedPolicy) -> Vec<u8> {
     let _ = writeln!(out);
     let _ = writeln!(out, "---");
     let _ = writeln!(out);
-    out.push_str(policy.content.as_deref().unwrap_or(""));
+    out.push_str(&content);
     if !out.ends_with('\n') {
         out.push('\n');
     }

@@ -494,10 +494,14 @@
   background-color: var(--color-background-surface);
 }
 
-.oc-panel-page .oc-form-drawer-content > .astryx-form-layout:not(:has(.oc-form-section)) {
+/* The document column, the same with and without sections: adding a section never widens the sheet. */
+.oc-panel-page .oc-form-drawer-content > .astryx-form-layout {
   inline-size: 100%;
   max-inline-size: var(--oc-panel-page-column);
   margin-inline: auto;
+}
+
+.oc-panel-page .oc-form-drawer-content > .astryx-form-layout:not(:has(.oc-form-section)) {
   padding: 0;
   border: 0;
   border-radius: 0;
