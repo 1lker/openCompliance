@@ -2675,7 +2675,7 @@ pub(super) const EXTENDED: &[WriteTool] = &[
     WriteTool {
         name: "change_test_owner",
         title: "Change test owner",
-        description: "Change test owner. Send expected_owner_member_id: the ID of the owner get_test shows, or empty text if it shows none. If someone changed the owner since, nothing changes.",
+        description: "Change test owner. Send expected_owner_member_id: the ID of the owner get_test shows, or get_custom_rule for a custom test, or empty text if it shows none. If someone changed the owner since, nothing changes.",
         put: true,
         record_change: true,
         extended: true,

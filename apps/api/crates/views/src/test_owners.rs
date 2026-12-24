@@ -322,13 +322,14 @@ pub async fn change(
     }
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     let chosen = input.owner_member_id.ok_or_else(errors::invalid)?;
+    // A test without a chosen owner has no row to lock: every change of an owner, with or without an
+    // expected one, waits for the one before.
+    sqlx::query("SELECT id FROM workspaces WHERE id = $1 FOR NO KEY UPDATE")
+        .bind(&member.workspace_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
     if let Some(expected) = input.expected_owner_member_id {
-        // A test without a chosen owner has no row to lock: one change of an owner waits for the other.
-        sqlx::query("SELECT id FROM workspaces WHERE id = $1 FOR NO KEY UPDATE")
-            .bind(&member.workspace_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(errors::database_unavailable)?;
         let current = current_owner(&mut tx, &member.workspace_id, shipped, &rule_id).await?;
         let current = current.as_ref().map(TestOwner::member_id);
         if current.unwrap_or_default() != expected && current != chosen.as_deref() {
