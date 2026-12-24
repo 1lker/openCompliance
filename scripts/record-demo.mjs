@@ -260,6 +260,8 @@ const SCENES = [
     const working = page.getByRole("button", { name: /^Working\b/, expanded: false });
     await open("/connectors", () => working);
     await working.click();
+    // The page's total also counts file imports, so it differs from the README's count; the tour leaves it out.
+    await page.getByRole("status").filter({ hasText: /^\d+ connectors$/ }).evaluate((total) => { total.style.visibility = "hidden"; });
     await caption("Connectors collect evidence on a schedule");
     await hold(seconds(2));
     await glideTo(page.getByRole("link", { name: "AWS", exact: true }), seconds(1.5));

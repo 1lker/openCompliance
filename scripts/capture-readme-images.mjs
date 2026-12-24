@@ -128,6 +128,8 @@ function windowOnGround(screen, view, crop, dark) {
     </style></head><body><div class="window"><img src="${dataUrl(screen)}"></div></body></html>`;
   return [html, width + 2 * MARGIN, height + MARGIN];
 }
+/** The hero ends above the setup checklist's connector figure, which counts differently from the README's total. */
+const HERO = { width: DESKTOP.width, height: 828 };
 const WHOLE = { left: 0, top: 0, right: 0 };
 const PANEL = { left: PANEL_LEFT, top: PANEL_TOP, right: 9 };
 
@@ -141,7 +143,7 @@ for (const mode of ["light", "dark"]) {
   const desktop = await session(DESKTOP.width, DESKTOP.height, mode);
   const home = await desktop.shot("/", "Needs attention");
   save(`home${suffix}`, home);
-  await render(...windowOnGround(home, DESKTOP, WHOLE, dark), `hero${suffix}`);
+  await render(...windowOnGround(home, HERO, WHOLE, dark), `hero${suffix}`);
   if (!dark) {
     save("controls", await desktop.shot("/controls", CONTROL));
     save("frameworks", await desktop.shot("/frameworks", "Applicability statements"));

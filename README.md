@@ -26,7 +26,7 @@
   <a href="https://github.com/1lker/openCompliance/actions/workflows/checks.yml"><img alt="Checks" src="https://github.com/1lker/openCompliance/actions/workflows/checks.yml/badge.svg"></a>
   <a href="https://www.bestpractices.dev/projects/18247"><img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/18247/badge"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/1lker/openCompliance"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/1lker/openCompliance/badge"></a>
-  <a href="https://github.com/1lker/openCompliance/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/1lker/openCompliance?style=social"></a>
+  <a href="https://github.com/1lker/openCompliance"><img alt="GitHub stars" src="https://img.shields.io/github/stars/1lker/openCompliance?style=social"></a>
 </p>
 
 <p align="center">
@@ -209,7 +209,7 @@ Published at [secoa.ai/docs](https://secoa.ai/docs), with the sources in [`docs/
 - **Plans and questions:** the [roadmap](ROADMAP.md), and [Discussions](https://github.com/1lker/openCompliance/discussions) for questions and ideas.
 - **Security:** report a vulnerability privately, as described in [SECURITY.md](SECURITY.md).
 - **Accessibility:** we aim for WCAG 2.2 AA; [ACCESSIBILITY.md](ACCESSIBILITY.md) says what we check today, what is still missing, and how to report a barrier.
-- **Support the project:** through [GitHub Sponsors](https://github.com/sponsors/1lker). A star helps too.
+- **Support the project:** a star on GitHub helps other people find it.
 
 ## License
 
