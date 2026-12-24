@@ -302,6 +302,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Custom framework editor: when a colleague saves or publishes the same framework while you edit it, their entries and
   yours are put together, and the form names what changed and what you both changed. If they discarded the draft, your
   text stays and saving creates it again.
+- Message templates and the AI drafting settings: when a colleague changed them while your form was open, both changes are
+  kept, and the form names what you both changed. A deleted template can be saved again as a new one. A typed API key is
+  never sent to an address that a colleague changed meanwhile.
 
 ## 0.3.0 (2026-12-24)
 
