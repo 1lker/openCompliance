@@ -335,7 +335,7 @@ function DsrErasureDrawer({
         value={recordId}
         onChange={(next) => handleTargetChange(activeEvidenceClass, next)}
         onWaitingChange={setWaitingForTarget}
-        status={submitted && recordIdError ? { type: "error", message: recordIdError } : undefined}
+        status={submitted && !waitingForTarget && recordIdError ? { type: "error", message: recordIdError } : undefined}
         isDisabled={busy}
         onAccessChange={onAccessChange}
       />

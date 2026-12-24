@@ -8,6 +8,7 @@ import { ActivityScopeError } from "../activity/transport";
 import { sameAccess, sessionScopeKey } from "../shared/access";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { Actions, ContentStack, PageFailure } from "../ui/layout";
+import { MissingNote } from "../ui/forms/useMissingInput";
 import { FormDrawerFooterContent } from "../ui/overlay/FormDrawer";
 import {
   RecordPicker,
@@ -365,6 +366,7 @@ export function DsrSinglePagedTargetPicker<Item, Cursor>({
 
   return (
     <ContentStack>
+      <MissingNote status={status} />
       <RecordPicker
         label={label}
         columns={columns}
