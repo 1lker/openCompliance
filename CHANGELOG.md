@@ -105,6 +105,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - These results are no longer chosen in advance: the four checks of a restore drill, the grade of a new audit finding and the
   ratings of a DPIA risk start empty, and saving names the one still to choose.
 - A vendor that was approved without a recorded review says so, instead of "has not been reviewed yet" above "Approved".
+- The image carries the licence notices of the Rust libraries, the Rust standard library and the PDF fonts inside the
+  server, in `/opt/open-compliance/licenses`. Those of the web libraries stay in `web/licenses`.
 
 ## 0.3.0 (2026-12-24)
 
