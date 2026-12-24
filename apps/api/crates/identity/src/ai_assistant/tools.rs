@@ -1230,7 +1230,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     Tool {
         name: "get_incident",
         title: "Incident",
-        description: "One incident with its timeline and breach assessment.",
+        description: "One incident with its timeline, breach assessment and the reports NIS2 and DORA ask for, each with its deadline.",
         path: "/incidents/{id}",
         arguments: &[path("id", "The incident's ID from list_incidents.")],
     },

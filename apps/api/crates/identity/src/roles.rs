@@ -20,7 +20,7 @@ use crate::{
     AppError, AppState, ErrorCode,
     access::{self, Member},
     errors::{conflict, database_unavailable as db, invalid, not_found},
-    members::{replay, routes::changeable, types::OperatorRequest},
+    members::{replay, routes::changeable, store, types::OperatorRequest},
     route_guard, valid_id,
 };
 
@@ -122,13 +122,21 @@ async fn catalog(
     .bind(&access.workspace_id)
     .bind(after)
     .bind((PAGE_SIZE + 1) as i64)
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
     .await
     .map_err(db)?;
     let next_after = (members.len() > PAGE_SIZE).then(|| members[PAGE_SIZE - 1].person.id.clone());
     members.truncate(PAGE_SIZE);
+    let shown: Vec<&str> = members
+        .iter()
+        .map(|holder| holder.person.id.as_str())
+        .collect();
+    let beyond = store::beyond_rights(conn, &access.workspace_id, &shown, &access)
+        .await
+        .map_err(db)?;
     for holder in &mut members {
-        holder.read_only = changeable(&state.access, &access, &holder.person.id).is_err();
+        holder.read_only = beyond.contains(&holder.person.id)
+            || changeable(&state.access, &access, &holder.person.id).is_err();
     }
     let mut options = Vec::new();
     for &grant in MATRIX.iter().flat_map(|(_, grants)| grants.iter()) {
@@ -234,7 +242,7 @@ pub(crate) async fn record_assigned(
     responses((status=200,description="Updated roles and assignments",body=WorkspaceRoles),
     (status=400,description="Invalid role or request"),
     (status=403,description="Administration or requested permission missing"),
-    (status=409,description="Request ID reused, duplicate or excessive roles, or conflicting assignment"),
+    (status=409,description="Request ID reused, duplicate or excessive roles, conflicting assignment, or a member with permissions the administrator lacks"),
     (status=404,description="Unknown role or internal member")))]
 pub async fn change(
     State(state): State<AppState>,
@@ -305,6 +313,7 @@ async fn apply(
             .ok_or_else(not_found)?;
             if let Assign { member, .. } | Remove { member, .. } = input {
                 changeable(&state.access, actor, member)?;
+                store::keep_to_own_rights(tx, ws, member, actor).await?;
                 let assign = matches!(input, Assign { .. });
                 if assign {
                     check_grants(actor, &role.grants)?;

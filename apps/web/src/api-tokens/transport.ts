@@ -143,6 +143,7 @@ export function isApiTokenRow(value: unknown): value is ApiTokenRow {
     && (value.lastUsedAt === null || isTimestamp(value.lastUsedAt))
     && (value.revokedAt === null || isTimestamp(value.revokedAt))
     && (value.revokedBy === null || isPerson(value.revokedBy))
+    && (value.replaceAdvised === undefined || value.replaceAdvised === true)
     && (value.state === "revoked") === (value.revokedAt !== null);
 }
 

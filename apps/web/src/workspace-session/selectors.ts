@@ -375,9 +375,9 @@ export function selectWorkspaceChecks(
     return reviewed ? summarize(reviewed, entry) : entry;
   });
   const reviewedCheck = evidence?.selected && reviewedByCheckId[evidence.selected.id];
-  // A review answers with the check alone; the scope decision comes only with the check's own read.
+  // A review answers with the check alone; the scope decision and the test's instructions come only with the check's own read.
   const opened = evidence?.selected && reviewedCheck
-    ? { ...reviewedCheck, outOfScope: evidence.selected.outOfScope }
+    ? { ...reviewedCheck, outOfScope: evidence.selected.outOfScope, howToFix: evidence.selected.howToFix }
     : evidence?.selected;
   const detailRead = evidence !== undefined && (requestedId === null || evidence.openedId === requestedId);
   const detailFailed = detailRead && evidence.detailFailed === true;

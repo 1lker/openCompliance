@@ -33,6 +33,7 @@ use crate::{
     capabilities::Capability,
     control_register::policies::pdf::{MissingCharacters, isolated},
     errors::{conflict, database_unavailable, forbidden, invalid, not_found},
+    evidence_documents::{NamesDocuments, names_as_seen_by},
     limits::{PAGE_SIZE, TITLE_MAX},
     people::{PersonRef, person_sql},
     valid_id,
@@ -324,10 +325,24 @@ pub struct SignedCopy {
     revision: i32,
     document_id: String,
     document_version: i32,
-    title: String,
-    file_name: String,
+    /// Absent when the member may not open the document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    title: Option<String>,
+    /// Absent when the member may not open the document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    file_name: Option<String>,
     added_by: PersonRef,
     added_at: DateTime<Utc>,
+}
+
+impl NamesDocuments for SignedCopy {
+    const APPROVAL_OPENS: bool = true;
+
+    fn document_names(&mut self) -> Vec<&mut Option<String>> {
+        vec![&mut self.title, &mut self.file_name]
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, FromRow, Serialize, ToSchema)]
@@ -731,7 +746,7 @@ async fn detail(
             recorded: changes.remove(&section.key).filter(|_| reads_records),
         })
         .collect();
-    let signed_copies = sqlx::query_scalar::<_, DbJson<SignedCopy>>(concat!(
+    let mut signed_copies: Vec<SignedCopy> = sqlx::query_scalar::<_, DbJson<SignedCopy>>(concat!(
         "SELECT jsonb_build_object(
                     'id', signed.id::text, 'revision', signed.revision, 'documentId', signed.evidence_document_id::text,
                     'documentVersion', signed.evidence_document_version, 'title', evidence.title,
@@ -754,6 +769,7 @@ async fn detail(
     .into_iter()
     .map(|DbJson(copy)| copy)
     .collect();
+    names_as_seen_by(member, &mut signed_copies);
     let revisions = sqlx::query_as::<_, Revision>(sqlx::AssertSqlSafe(format!(
         "SELECT written.revision, {} AS revised_by, written.revised_at, {APPROVAL_SQL}
          FROM soc2_document_revisions written

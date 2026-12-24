@@ -68,7 +68,8 @@ function isSection(value: unknown): value is Soc2Section {
 
 function isSignedCopy(value: unknown) {
   return isRecord(value) && isId(value.id) && isPositiveSafeInteger(value.revision) && isNonBlankString(value.documentId)
-    && isPositiveSafeInteger(value.documentVersion) && isNonBlankString(value.title) && isNonBlankString(value.fileName)
+    && isPositiveSafeInteger(value.documentVersion)
+    && (value.title === undefined || isNonBlankString(value.title)) && (value.fileName === undefined || isNonBlankString(value.fileName))
     && isPerson(value.addedBy) && isTimestamp(value.addedAt);
 }
 

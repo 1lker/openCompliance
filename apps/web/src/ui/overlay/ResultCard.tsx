@@ -30,10 +30,12 @@ function ResultSection({ result, children }: {
   );
 }
 
-export function ResultCard({ result, word, ran, lastComplete, sentence, items, remaining, href, limitation, actions }: {
+export function ResultCard({ result, word, target, ran, lastComplete, sentence, items, remaining, href, limitation, actions }: {
   result: CheckResult;
   /** Said in place of the result's own word, for a result that no longer counts. */
   word?: string;
+  /** What the result is about, where nothing else on the panel names it. */
+  target?: ReactNode;
   ran?: string;
   lastComplete?: string;
   sentence?: string;
@@ -69,6 +71,7 @@ export function ResultCard({ result, word, ran, lastComplete, sentence, items, r
           </div>
         )}
       </div>
+      {target}
       {sentence && <p className="oc-result-sentence">{sentence}</p>}
       {limitation && <div className="oc-result-limit">{limitation}</div>}
       {items && items.length > 0 && (

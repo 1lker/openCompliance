@@ -98,12 +98,12 @@ tab aligned with the title, the current tab on the current marker. New page: als
 
 ### Result cards and actions
 
-**Can the reader tell what each button acts on before pressing it?** Put page actions in the header and row actions in the row. When a button acts on a result, the panel or card that states the result must visibly enclose the button. Alignment alone leaves the target ambiguous when the next section starts just below the buttons.
+**Can the reader tell what each button acts on before pressing it?** Put page actions in the header and row actions in the row. When a button acts on a result, the panel or card that states the result must visibly enclose the button. Alignment alone leaves the target ambiguous when the next section starts just below the buttons. A peek states a result and its actions once: a test with one target has no second `Latest result` under the card, which then names a GitHub repository itself. The second one stays where the card cannot say what a failure found.
 
 On the page of a test or a check the result opens the page as an `OutcomePanel` (product owner, 23 Dec 2026); in a peek it stays a `ResultCard`. Keep this reading order in the main column, including on phones.
 
 1. **The result.** One sentence says what the last run found, why it could not decide, or when it passed. A test that reads several targets counts them there and shows their shares as a bar. Under it stand the target with its chip and date, what the sentence leaves out, and the permitted [result actions](links-and-actions.md#44-links-and-buttons). Distinguish `Not run`, failed and incomplete checks. Keep connection health and coverage separate.
-2. **What happened and what to do.** Show only recorded, authorised counts and names. Explain a collection gap and how to resolve it. Label any saved description that could be mistaken for the finding. A target that no run has read shows no date.
+2. **What happened and what to do.** Show only recorded, authorised counts and names. Explain a collection gap and how to resolve it. A failure says `How to fix` in the same words on the test and on the check, in the peek and on the page; on the check, an external auditor does not get it. Label any saved description that could be mistaken for the finding. A target that no run has read shows no date.
 3. **Test results.** A test with several targets lists each as a `ProofRow`, the ones that need someone first.
 4. **Supporting information.** `What it checks` and `Why it matters` stand as plain paragraphs, each under its label, with no frame. Omit an empty rationale and its label. Translate at render time so cached records follow language changes. In the peek, the rationale has its own band after the result. Owner, schedule and dates are plain facts on the right.
 5. **Run history.** Keep the Runs heading visible. Each run is a `ProofRow` in a `ProofList`, with no frame and no line between rows. Its state is said in words beside the date.

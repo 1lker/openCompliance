@@ -7,7 +7,7 @@ use crate::{
     capabilities::Capability,
     control_register::PAGE_SIZE,
     errors::{conflict, database_input, database_unavailable, forbidden, not_found, unprocessable},
-    evidence_documents::readable_sql,
+    evidence_documents::{names_as_seen_by, readable_sql},
     people::{self, person_sql},
     route_guard::READ_CHANGES,
     validation::{parse_positive_id, positive_id},
@@ -618,6 +618,7 @@ pub(crate) async fn fetch_evidence_documents(
         }
     };
     people::as_seen_by(member.role, &mut docs);
+    names_as_seen_by(member, &mut docs);
     Ok(docs)
 }
 

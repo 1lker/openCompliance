@@ -3921,6 +3921,15 @@ th[aria-sort] .oc-register-sort > button {
   align-items: start;
 }
 
+/* On a phone an end fact that is longer than the row wraps inside it instead of running past its edge. */
+@media (max-width: 639px) {
+  .oc-list-row-meta-line > .oc-list-row-date,
+  .oc-list-row-meta-line > .oc-list-row-date > .astryx-text {
+    max-inline-size: 100%;
+    white-space: normal;
+  }
+}
+
 /* Restore the shared fact slots when a row permits wrapping. The dot before each new line stays outside the text. */
 :is(.oc-list-row-meta-line:has([data-oc-fact="review"]), .oc-list-row-item[data-wrap-meta]) .oc-list-row-meta > .oc-facts-line {
   display: flex;

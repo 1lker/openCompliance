@@ -708,6 +708,7 @@
     "dueDays": "Bald fällig (Tage)",
     "dueHelp": "Aufgaben, die innerhalb dieser Frist fällig sind, gelten auf allen Seiten und in Zusammenfassungen als bald fällig. Bei leerem Feld enthalten Zusammenfassungen nur überfällige Aufgaben.",
     "emailSetup": {
+      "administratorsOnly": "Nur Mitglieder mit den Berechtigungen „Administrator“ können die E-Mail-Einstellungen ändern.",
       "title": "E-Mail-Versand",
       "setUp": "Einrichten",
       "edit": "Bearbeiten",
@@ -1014,6 +1015,7 @@
     "control_revised": "hat eine Maßnahme überarbeitet",
     "control_reviewed": "hat eine Maßnahme überprüft",
     "control_evidence_attached": "hat Nachweise mit einer Maßnahme verknüpft",
+    "control_evidence_removed": "hat die Verknüpfung eines Nachweises mit einer Maßnahme aufgehoben",
     "control_manual_evidence_recorded": "hat manuelle Nachweise für eine Maßnahme erfasst",
     "control_evidence_requested": "hat Maßnahmennachweise angefordert",
     "control_evidence_submitted": "hat Maßnahmennachweise eingereicht",
@@ -1468,6 +1470,7 @@
     "control_revised": "hat <target/> überarbeitet",
     "control_reviewed": "hat <target/> überprüft",
     "control_evidence_attached": "hat Nachweise mit <target/> verknüpft",
+    "control_evidence_removed": "hat die Verknüpfung eines Nachweises mit <target/> aufgehoben",
     "control_manual_evidence_recorded": "hat manuelle Nachweise für <target/> erfasst",
     "control_evidence_requested": "hat Nachweise für <target/> angefordert",
     "control_evidence_submitted": "hat Nachweise für <target/> eingereicht",

@@ -16,7 +16,7 @@ import {
   sameDateTimeDraft,
   type UtcDateTimeDraft,
 } from "../../ui/DateTimeField";
-import { fieldStatus, type FieldProblem } from "../../ui/feedback";
+import { clearFieldProblem, fieldStatus, hasFieldProblems, type FieldProblem, type FieldProblems } from "../../ui/feedback";
 import { FormRow } from "../../ui/layout";
 import { FormSection } from "../../ui/forms/FormSection";
 import { SavedChangesNotice } from "../../ui/forms/SavedChangesNotice";
@@ -35,6 +35,7 @@ import {
   saveOverIncident,
   trimText,
   useIncidentWrite,
+  withProblems,
 } from "./formHelpers";
 import { dateValue } from "./savedValues";
 
@@ -121,12 +122,8 @@ export function ExerciseRecordDrawer({ access, isOpen, incident: current, onClos
   const [opened, setOpened] = useState<Draft>(() => initialDraft(incident));
   const [savedChanges, setSavedChanges] = useState<SavedChange[]>([]);
   const [draft, setDraft] = useState<Draft>(opened);
-  const [problem, setProblem] = useState<FieldProblem<ExerciseField> | null>(null);
-  const [dateProblem, setDateProblem] = useState<{
-    field: "startedAt" | "endedAt";
-    part: "date" | "time";
-    message: string;
-  } | null>(null);
+  const [problems, setProblems] = useState<FieldProblems<ExerciseField>>({});
+  const [dateProblems, setDateProblems] = useState<Partial<Record<"startedAt" | "endedAt", { part: "date" | "time"; message: string }>>>({});
   const [focusCount, setFocusCount] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
   const write = useIncidentWrite(onAccessChange);
@@ -149,7 +146,7 @@ export function ExerciseRecordDrawer({ access, isOpen, incident: current, onClos
 
   function patch(next: Partial<Draft>, field?: ExerciseField) {
     setDraft((current) => ({ ...current, ...next }));
-    if (field && problem?.field === field) setProblem(null);
+    if (field) setProblems((current) => clearFieldProblem(current, field));
     write.clearError();
   }
 
@@ -219,23 +216,25 @@ export function ExerciseRecordDrawer({ access, isOpen, incident: current, onClos
     setSavedChanges([]);
     const started = parseUtcDateTime(draft.startedAt, t("exerciseStart"), true);
     const ended = parseUtcDateTime(draft.endedAt, t("exerciseEnd"), false);
-    let nextDateProblem: typeof dateProblem = null;
-    if (started.kind === "invalid") {
-      nextDateProblem = { field: "startedAt", part: started.part, message: started.message };
-    } else if (ended.kind === "invalid") {
-      nextDateProblem = { field: "endedAt", part: ended.part, message: ended.message };
+    const nextDateProblems: typeof dateProblems = {};
+    if (started.kind === "invalid") nextDateProblems.startedAt = { part: started.part, message: started.message };
+    if (ended.kind === "invalid") {
+      nextDateProblems.endedAt = { part: ended.part, message: ended.message };
     } else if (started.kind === "valid" && ended.kind === "valid" && ended.iso < started.iso) {
-      nextDateProblem = { field: "endedAt", part: "date", message: t("theExerciseCannotEndBeforeItStarts") };
+      nextDateProblems.endedAt = { part: "date", message: t("theExerciseCannotEndBeforeItStarts") };
     }
-    const firstProblem = textProblem("scenario", draft.scenario, MAX_TEXT_CHARS, true)
-      ?? participantsProblem()
-      ?? resultProblem("rtoReason", draft.rto)
-      ?? resultProblem("rpoReason", draft.rpo)
-      ?? textProblem("restoredSummary", draft.restoredSummary, MAX_TEXT_CHARS, false)
-      ?? textProblem("restoreVerificationOutput", draft.restoreVerificationOutput, MAX_OUTPUT_CHARS, false);
-    setProblem(firstProblem);
-    setDateProblem(nextDateProblem);
-    if (firstProblem || nextDateProblem || started.kind !== "valid") {
+    const nextProblems = withProblems(
+      {},
+      textProblem("scenario", draft.scenario, MAX_TEXT_CHARS, true),
+      participantsProblem(),
+      resultProblem("rtoReason", draft.rto),
+      resultProblem("rpoReason", draft.rpo),
+      textProblem("restoredSummary", draft.restoredSummary, MAX_TEXT_CHARS, false),
+      textProblem("restoreVerificationOutput", draft.restoreVerificationOutput, MAX_OUTPUT_CHARS, false),
+    );
+    setProblems(nextProblems);
+    setDateProblems(nextDateProblems);
+    if (hasFieldProblems(nextProblems) || nextDateProblems.endedAt || started.kind !== "valid") {
       setFocusCount((count) => count + 1);
       return;
     }
@@ -315,7 +314,7 @@ export function ExerciseRecordDrawer({ access, isOpen, incident: current, onClos
           maxLength={MAX_TEXT_CHARS}
           isOptional
           isDisabled={write.busy}
-          status={fieldStatus(problem, reasonField)}
+          status={fieldStatus(problems, reasonField)}
         />
       </>
     );
@@ -356,7 +355,7 @@ export function ExerciseRecordDrawer({ access, isOpen, incident: current, onClos
           rows={3}
           maxLength={MAX_TEXT_CHARS}
           isDisabled={write.busy}
-          status={fieldStatus(problem, "scenario")}
+          status={fieldStatus(problems, "scenario")}
         />
         <TextArea
           label={t("participants")}
@@ -366,22 +365,22 @@ export function ExerciseRecordDrawer({ access, isOpen, incident: current, onClos
           rows={3}
           isOptional
           isDisabled={write.busy}
-          status={fieldStatus(problem, "participants")}
+          status={fieldStatus(problems, "participants")}
         />
         <DateTimeField
           label={t("exerciseStart")}
           value={draft.startedAt}
-          onChange={(value) => { patch({ startedAt: value }); setDateProblem(null); }}
+          onChange={(value) => { patch({ startedAt: value }); setDateProblems({}); }}
           isDisabled={write.busy}
-          error={dateProblem?.field === "startedAt" ? dateProblem : null}
+          error={dateProblems.startedAt ?? null}
         />
         <DateTimeField
           label={t("exerciseEnd")}
           value={draft.endedAt}
-          onChange={(value) => { patch({ endedAt: value }); setDateProblem(null); }}
+          onChange={(value) => { patch({ endedAt: value }); setDateProblems({}); }}
           isOptional
           isDisabled={write.busy}
-          error={dateProblem?.field === "endedAt" ? dateProblem : null}
+          error={dateProblems.endedAt ?? null}
         />
       </FormSection>
 
@@ -402,7 +401,7 @@ export function ExerciseRecordDrawer({ access, isOpen, incident: current, onClos
           maxLength={MAX_TEXT_CHARS}
           isOptional
           isDisabled={write.busy}
-          status={fieldStatus(problem, "restoredSummary")}
+          status={fieldStatus(problems, "restoredSummary")}
         />
         <TextArea
           label={t("restoreVerificationOutput")}
@@ -413,7 +412,7 @@ export function ExerciseRecordDrawer({ access, isOpen, incident: current, onClos
           maxLength={MAX_OUTPUT_CHARS}
           isOptional
           isDisabled={write.busy}
-          status={fieldStatus(problem, "restoreVerificationOutput")}
+          status={fieldStatus(problems, "restoreVerificationOutput")}
         />
       </FormSection>
     </FormDrawer>

@@ -13,3 +13,5 @@ Use **Controls** → **New control** for a team-specific commitment, or [add sta
 External duties that are not framework requirements, such as a clause in a customer contract, go in **Program → Governance** under **Obligations**, each with its source, owner and linked controls. The **AI systems** tab there lists the AI systems you build or use.
 
 Open the control and compare its current revision, owner, scope and requirement mappings with the process in use. When the process changes, record a revision. For historical reviews, compare the evidence with the commitment in effect at the time.
+
+A document or check linked by mistake can be taken off the control with **Unlink document** or **Unlink check** in the menu of its row. It stops counting from then on, and **Activity** keeps who linked it, who unlinked it and when. An audit that already includes it keeps its copy. The document or check itself is not deleted.

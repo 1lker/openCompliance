@@ -3,6 +3,7 @@
 //! authentication and is required to. One run records one check for the tenant through the
 //! connector contract, with the outcome per account in its observations and on the run.
 
+mod apps;
 pub mod auth;
 pub mod collect;
 pub mod constants;

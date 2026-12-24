@@ -225,6 +225,20 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
+            "/controls/{id}/document-pins/{pin}",
+            route_guard::delete(
+                Members(OWN_CONTROLS),
+                control_register::document_pins::remove,
+            ),
+        )
+        .route(
+            "/controls/{id}/evidence-links/{link}",
+            route_guard::delete(
+                Members(OWN_CONTROLS),
+                control_register::evidence_links::remove,
+            ),
+        )
+        .route(
             "/audit-request-lists",
             route_guard::get(
                 Members(MANAGE_PROGRAM),

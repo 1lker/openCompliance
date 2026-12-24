@@ -20,6 +20,7 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { isScopeKind, scopeKinds } from "../program-scope/transport";
 import { riskRecordHref } from "../risk-register/route";
 import { workspaceHref } from "../routes/paths";
+import { documentName } from "../shared/documentName";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useIsNarrow } from "../ui/breakpoints";
@@ -74,6 +75,10 @@ import {
   PROCESSING_ROLE_LABELS,
   TIMELINE_KIND_LABELS,
 } from "./display";
+import { AuthorityReportDrawer } from "./reporting/AuthorityReportDrawer";
+import { ReportingDutyDrawer } from "./reporting/ReportingDutyDrawer";
+import { ReportingTab } from "./reporting/ReportingTab";
+import { isDutyShown, lawName, type ReportingTarget } from "./reporting/words";
 import {
   ApproveExerciseDialog,
   BreachAssessmentDrawer,
@@ -606,12 +611,12 @@ function DetailsTab({
                 key={doc.id}
                 href={workspaceHref("evidence", { section: "documents", document: doc.id })}
                 color="inherit"
-                onClick={linkClickHandler({ kind: "document", id: doc.id, title: doc.title })}
+                onClick={linkClickHandler({ kind: "document", id: doc.id, title: documentName(doc.title) })}
               >
-                {doc.title}
+                {documentName(doc.title)}
               </Link>
             ) : (
-              <Text key={doc.id}>{doc.title}</Text>
+              <Text key={doc.id}>{documentName(doc.title)}</Text>
             )
           ))}
         </ItemLines>
@@ -937,6 +942,7 @@ export default function IncidentDetailPage({
   const [completingFollowUp, setCompletingFollowUp] = useState<IncidentFollowUp | null>(null);
   const [unpinningId, setUnpinningId] = useState<string | null>(null);
   const [approvingExercise, setApprovingExercise] = useState(false);
+  const [reporting, setReporting] = useState<ReportingTarget | null>(null);
 
   function openDrawer(next: DetailDrawer) {
     if (next !== null) setLinkedPeek(null);
@@ -947,6 +953,11 @@ export default function IncidentDetailPage({
     setNextState(target);
     setLinkedPeek(null);
     setSingleFact(next);
+  }
+
+  function openReporting(next: ReportingTarget) {
+    setLinkedPeek(null);
+    setReporting(next);
   }
 
   function openCompleteFollowUp(followUp: IncidentFollowUp) {
@@ -1018,7 +1029,8 @@ export default function IncidentDetailPage({
   }
 
   const hasBreach = isBreachKind(incident.kind);
-  const activeTab: IncidentTab = (route.tab === "breach" && !hasBreach) || (route.tab === "exercise" && !incident.isExercise)
+  const hasReporting = incident.reporting.some(isDutyShown);
+  const activeTab: IncidentTab = (route.tab === "breach" && !hasBreach) || (route.tab === "reporting" && !hasReporting) || (route.tab === "exercise" && !incident.isExercise)
     ? "timeline"
     : route.tab;
 
@@ -1030,6 +1042,7 @@ export default function IncidentDetailPage({
     setDrawer(null);
     setSingleFact(null);
     setApprovingExercise(false);
+    setReporting(null);
     syncSavedIncident(saved);
     toast.done(message);
   }
@@ -1074,6 +1087,12 @@ export default function IncidentDetailPage({
             : []),
         ]
         : []),
+      // Offered on a closed incident too: a final report is often due weeks after it. A law shown in the tab has its action there.
+      ...incident.reporting.filter((duty) => !isDutyShown(duty)).map((duty) => ({
+        id: `reporting-${duty.law}`,
+        label: t("reporting.countReports", { law: lawName(duty.law) }),
+        onClick: () => openReporting({ law: duty.law }),
+      })),
       { id: "engagement", label: t("pinToEngagement"), onClick: () => openSingleFact("engagement") },
     ]
     : [];
@@ -1125,6 +1144,7 @@ export default function IncidentDetailPage({
       />
       {incident.isExercise && <Tab value="exercise" label={t("exerciseResults")} panelId="incident-panel-exercise" />}
       {hasBreach && <Tab value="breach" label={t("breachAssessment")} panelId="incident-panel-breach" />}
+      {hasReporting && <Tab value="reporting" label={t("reporting.tab")} panelId="incident-panel-reporting" />}
       <Tab value="details" label={t("details")} panelId="incident-panel-details" />
       <Tab
         value="activity"
@@ -1161,7 +1181,7 @@ export default function IncidentDetailPage({
       {canManage && (
         <IncidentLinkedPeek
           access={access}
-          target={drawer === null && singleFact === null && completingFollowUp === null && !approvingExercise ? linkedPeek : null}
+          target={drawer === null && singleFact === null && completingFollowUp === null && !approvingExercise && reporting === null ? linkedPeek : null}
           onClose={() => setLinkedPeek(null)}
           onAccessChange={onAccessChange}
         />
@@ -1240,6 +1260,32 @@ export default function IncidentDetailPage({
           onSaved={handleSaved}
           onAccessChange={onAccessChange}
         />
+      </OverlayPresence>
+
+      <OverlayPresence value={canManage ? reporting : null}>
+        {({ law, report }) => (report ? (
+          <AuthorityReportDrawer
+            access={access}
+            incident={incident}
+            law={law}
+            report={report}
+            onClose={() => setReporting(null)}
+            onSaved={handleSaved}
+            onAccessChange={onAccessChange}
+          />
+        ) : (
+          <ReportingDutyDrawer
+            access={access}
+            incident={incident}
+            law={law}
+            onClose={() => setReporting(null)}
+            onSaved={(saved, message) => {
+              handleSaved(saved, message);
+              selectTab("reporting");
+            }}
+            onAccessChange={onAccessChange}
+          />
+        ))}
       </OverlayPresence>
 
       <OverlayPresence value={canManage && approvingExercise}>
@@ -1371,6 +1417,17 @@ export default function IncidentDetailPage({
             settings={settings}
             canManage={canManage && incident.state !== "closed"}
             onUpdate={() => openDrawer("breach")}
+          />
+        </TabPanel>
+      )}
+
+      {activeTab === "reporting" && (
+        <TabPanel id="incident-panel-reporting" aria-label={t("reporting.tab")}>
+          <ReportingTab
+            incident={incident}
+            canManage={canManage}
+            onDecide={(law) => openReporting({ law })}
+            onRecord={(law, report) => openReporting({ law, report })}
           />
         </TabPanel>
       )}

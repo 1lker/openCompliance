@@ -617,6 +617,7 @@
       "completed": "DPIA voltooid"
     },
     "assessmentHint": "Leg de effectbeoordeling, gekoppelde risico’s, risicobeperkende maatregelen, het advies van de FG en het goedkeuringsbesluit vast.",
+    "noDpiaYet": "Nog geen DPIA vastgelegd",
     "loadingEvents": "Activiteit laden",
     "eventsFailed": "Kan sommige gebeurtenissen niet laden.",
     "loadingOlderEvents": "Oudere activiteit laden",

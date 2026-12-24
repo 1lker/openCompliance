@@ -74,6 +74,7 @@ use crate::{
     control_register::policies::audience::ROSTER_REF_PATTERN,
     devices::{self, DeviceStanding},
     errors,
+    evidence_documents::{NamesDocuments, names_as_seen_by},
     limits::TITLE_MAX,
     notification_events::{
         self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
@@ -488,6 +489,17 @@ pub struct NewHireRecord {
     pub dismissals: Vec<NewHireDismissal>,
     /// The dates changed after they were given, oldest first.
     pub date_changes: Vec<NewHireDateChange>,
+}
+
+impl NamesDocuments for NewHireRecord {
+    fn document_names(&mut self) -> Vec<&mut Option<String>> {
+        self.steps
+            .iter_mut()
+            .filter_map(|step| step.confirmation.as_mut())
+            .flat_map(|confirmation| &mut confirmation.documents)
+            .map(|document| &mut document.title)
+            .collect()
+    }
 }
 
 impl NamesPeople for NewHireRecord {
@@ -2794,11 +2806,13 @@ pub async fn list(
     let start = usize::try_from(page - 1)
         .unwrap_or(usize::MAX)
         .saturating_mul(PAGE_SIZE);
+    let mut records: Vec<_> = matching.into_iter().skip(start).take(PAGE_SIZE).collect();
+    names_as_seen_by(&member, &mut records);
     Ok(Json(NewHirePage {
         access: member,
         team_steps: evidence.team.iter().map(TeamStepRow::view).collect(),
         recorded_steps: evidence.recorded,
-        records: matching.into_iter().skip(start).take(PAGE_SIZE).collect(),
+        records,
         total,
         page,
         page_size: PAGE_SIZE as i64,
@@ -2833,9 +2847,11 @@ pub async fn detail(
     let rows = [row];
     let evidence = evidence(&mut tx, &member.workspace_id, &rows).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    let mut record = build(&evidence, &rows[0]);
+    names_as_seen_by(&member, [&mut record]);
     Ok(Json(NewHireResponse {
         access: member,
-        record: build(&evidence, &rows[0]),
+        record,
     }))
 }
 
@@ -2915,7 +2931,8 @@ pub async fn add(
     let row = hire(&mut tx, &member.workspace_id, id)
         .await?
         .ok_or_else(errors::not_found)?;
-    let record = settle_one(&mut tx, &member.workspace_id, row).await?;
+    let mut record = settle_one(&mut tx, &member.workspace_id, row).await?;
+    names_as_seen_by(&member, [&mut record]);
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
@@ -3126,7 +3143,8 @@ pub async fn confirm(
         .map_err(errors::database_unavailable)?;
     }
     new_hire_event(&mut tx, &member, "new_hire_step_confirmed", id).await?;
-    let record = settle_one(&mut tx, &member.workspace_id, row).await?;
+    let mut record = settle_one(&mut tx, &member.workspace_id, row).await?;
+    names_as_seen_by(&member, [&mut record]);
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
@@ -3183,7 +3201,8 @@ pub async fn withdraw(
         return Err(errors::not_found());
     }
     new_hire_event(&mut tx, &member, "new_hire_step_withdrawn", id).await?;
-    let record = settle_one(&mut tx, &member.workspace_id, row).await?;
+    let mut record = settle_one(&mut tx, &member.workspace_id, row).await?;
+    names_as_seen_by(&member, [&mut record]);
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(NewHireResponse {
         access: member,

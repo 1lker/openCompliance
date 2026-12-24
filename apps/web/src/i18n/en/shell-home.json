@@ -713,6 +713,7 @@
     "dueDays": "Due soon (days)",
     "dueHelp": "Work due within this many days counts as due soon on every page and in digests. If empty, digests list overdue work only.",
     "emailSetup": {
+      "administratorsOnly": "Only members with the Administrator permissions can change the email settings.",
       "title": "Email sending",
       "setUp": "Set up",
       "edit": "Edit",
@@ -1014,6 +1015,7 @@
     "control_revised": "revised a control",
     "control_reviewed": "reviewed a control",
     "control_evidence_attached": "linked evidence to a control",
+    "control_evidence_removed": "unlinked evidence from a control",
     "control_manual_evidence_recorded": "recorded manual evidence for a control",
     "control_evidence_requested": "requested control evidence",
     "control_evidence_submitted": "submitted control evidence",
@@ -1468,6 +1470,7 @@
     "control_revised": "revised <target/>",
     "control_reviewed": "reviewed <target/>",
     "control_evidence_attached": "linked evidence to <target/>",
+    "control_evidence_removed": "unlinked evidence from <target/>",
     "control_manual_evidence_recorded": "recorded manual evidence for <target/>",
     "control_evidence_requested": "requested evidence for <target/>",
     "control_evidence_submitted": "submitted evidence for <target/>",
