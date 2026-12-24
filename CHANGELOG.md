@@ -337,6 +337,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A new MongoDB Atlas cluster that has no first snapshot yet is undecided for 24 hours instead of failing the backup
   test. Oracle Cloud names a missing permission where it said that the source was unavailable, and the OpenAI and
   Anthropic tests for people who left say when the workspace has no people list.
+- Access reviews and the account list name a delegated administrator of Google Workspace **Delegated admin** instead of
+  **User**. No permission is added. Accounts already recorded keep their role until the next read.
+- A Prowler import no longer files the hardware MFA check of the AWS root user under the root MFA test, which accepts any
+  MFA device. It is kept as a finding of its own; an exception approved for it under the root MFA test has to be
+  approved again.
 
 ## 0.3.1 (2026-12-24)
 
