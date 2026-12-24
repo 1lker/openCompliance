@@ -24,6 +24,7 @@ import {
   StatTile,
   TileGrid,
 } from "../ui/layout";
+import { TextLink } from "../ui/layout/TextLink";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -117,7 +118,7 @@ export function ExerciseTab({
     ...(process ? [{
       label: t("rehearsedProcess"),
       value: canManage
-        ? <Link href={workspaceHref("governance", { tab: "business-impact", record: process.id })} color="inherit">{process.title}</Link>
+        ? <TextLink href={workspaceHref("governance", { tab: "business-impact", record: process.id })}>{process.title}</TextLink>
         : <Text>{process.title}</Text>,
     }] : []),
     { label: t("exerciseTypeLabel"), value: <Text>{EXERCISE_TYPE_LABELS[exercise.exerciseType]}</Text> },
