@@ -2274,6 +2274,7 @@
   "tooManyAssetsToDownload": "Tek dosya için çok fazla varlık var. Listeyi filtreleyip yeniden indirin.",
   "assetsNotDownloaded": "Varlıklar indirilemedi. Yeniden deneyin.",
   "chooseAScopeEntry": "Bir kapsam kaydı seçin.",
+  "scopeEntryPlaceholder": "Bir kapsam kaydı seçin",
   "assetsOrScopeUnavailable": "Kapsam kaydına veya varlıklardan birine artık erişilemiyor. Yeniden yükleyip tekrar deneyin.",
   "couldNotSetScope": "Kapsam belirlenemedi. Yeniden deneyin.",
   "chooseTheirOwner_one": "Seçilen {{number}} varlık için yeni bir sorumlu seçin. Bu üyenin zaten sorumlu olduğu veya kullanımdan kaldırılan varlıklarda değişiklik yapılmaz.",

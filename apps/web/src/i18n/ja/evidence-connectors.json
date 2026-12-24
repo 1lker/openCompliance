@@ -160,6 +160,7 @@
     "internal": "社内限定",
     "confidential": "機密",
     "restricted": "取扱制限",
+    "restrictedHelp": "AIモデルに送信されることはありません。「文書」を開ける人は、この文書も開けます。",
     "document": "文書",
     "recordKeptAsWorkHappens": "都度記録",
     "recurringEvidence": "定期的な証拠",

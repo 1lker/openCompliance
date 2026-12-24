@@ -761,9 +761,9 @@
       "hostNeeded": "SMTP sunucusunu yazın.",
       "fromNeeded": "Göndereni yazın.",
       "passwordNeeded": "Parolayı ya da anahtarı yazın.",
-      "fromHelp": "Kişilerin e-postayı kimden gelmiş göreceği adres. Sağlayıcıda doğruladığınız bir alan adı kullanın.",
+      "fromHelp": "Kişilerin e-postayı kimden gelmiş göreceği ad ve adres. Sağlayıcıda doğruladığınız bir alan adı kullanın.",
       "username": "Kullanıcı adı",
-      "hintResend": "Resend'de API Keys altında bir API anahtarı oluşturun ve gönderen alan adınızı orada doğrulayın.",
+      "hintResend": "Resend'de önce kendi alan adınızı doğrulayın, ardından API Keys altında Sending access yetkili bir API anahtarı oluşturun.",
       "hintGoogle": "Kullanıcı adı olarak tam adresinizi, parola olarak bir uygulama parolası kullanın (2 Adımlı Doğrulama gerekir).",
       "hintMicrosoft": "Microsoft, Aralık 2026 sonundan itibaren SMTP için parolayla girişi varsayılan olarak kapatıyor; bir yöneticinin bu posta kutusu için SMTP AUTH'u açması gerekir.",
       "hintSes": "AWS erişim anahtarlarınızı değil, SES konsolundaki SMTP kimlik bilgilerini kullanın."

@@ -2319,6 +2319,7 @@
   "tooManyAssetsToDownload": "Há ativos demais para um só arquivo. Filtre a lista e baixe novamente.",
   "assetsNotDownloaded": "Não foi possível baixar os ativos. Tente novamente.",
   "chooseAScopeEntry": "Escolha um item de escopo.",
+  "scopeEntryPlaceholder": "Escolha um item de escopo",
   "assetsOrScopeUnavailable": "O item de escopo ou um dos ativos não está mais disponível. Recarregue e tente novamente.",
   "couldNotSetScope": "Não foi possível definir o escopo. Tente novamente.",
   "chooseTheirOwner_one": "Escolha um novo responsável para {{number}} ativo selecionado. Se o membro já for responsável ou se o ativo estiver desativado, nada mudará.",

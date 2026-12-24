@@ -18,6 +18,7 @@ import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { allowedTypesText, uploadFailureMessages } from "../evidence-documents/uploadText";
 import {
   acceptedFiles,
+  classificationHelp,
   classificationLabels,
   declaredContentType,
   formatBytes,
@@ -741,6 +742,7 @@ export function DocumentVersionPickerFields({ picker, containerRef, isDisabled =
             <Selector
               label={t("classification")}
               value={picker.classification}
+              description={classificationHelp(picker.classification)}
               onChange={(value) => { if (value) picker.setClassification(value as Classification); }}
               options={(Object.keys(classificationLabels) as Classification[]).map((value) => ({
                 value,

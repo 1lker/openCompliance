@@ -160,6 +160,7 @@
     "internal": "Intern",
     "confidential": "Vertraulich",
     "restricted": "Eingeschränkt",
+    "restrictedHelp": "Wird nie an ein KI-Modell gesendet. Wer „Dokumente“ öffnen kann, kann es weiterhin öffnen.",
     "document": "Dokument",
     "recordKeptAsWorkHappens": "Fortlaufende Dokumentation",
     "recurringEvidence": "Wiederkehrender Nachweis",

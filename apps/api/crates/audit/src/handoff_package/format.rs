@@ -16,6 +16,8 @@ pub const MANIFEST_FILE: &str = "manifest.json";
 pub(crate) const SIGNATURE_FILE: &str = "manifest.sig";
 /// The engagement record, selections with their frozen evidence, dispositions and follow-ups.
 pub const HANDOFF_FILE: &str = "handoff.json";
+/// What the package holds, for a person who opens it.
+pub(crate) const SUMMARY_FILE: &str = "summary.pdf";
 /// Folder holding the exact bytes of each selected document version.
 pub(crate) const DOCUMENTS_FOLDER: &str = "documents";
 /// Folder holding approved policy documents pinned to the engagement.

@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
@@ -11,7 +12,7 @@ import { i18n } from "../i18n";
 import { ApiError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import { guide, GuideLinks } from "../ui/GuideLinks";
-import { InlineRow, SettingRow, SettingRows } from "../ui/layout";
+import { Facts, InlineRow } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -27,7 +28,8 @@ const t = i18n.getFixedT(null, "shell-home");
 /** The guide section with the providers' settings and the DNS records receiving servers check. */
 const emailGuide = guide("notifications", "set-up-email-in-settings");
 
-const PORTS = [587, 465, 2525] as const;
+/** The ports offered for the administrator's own mail server. */
+const PORTS: readonly number[] = [587, 465, 2525];
 
 /**
  * The relay the server sends email through, when an administrator may set it up in Settings. Undefined while it
@@ -158,15 +160,13 @@ function TestOutcome({ result }: { result: EmailTestResult }) {
       {result.records.length > 0 && (
         <>
           <Text type="label">{t("notifications.emailSetup.records", { domain: result.domain })}</Text>
-          <SettingRows aria-label={t("notifications.emailSetup.records", { domain: result.domain })}>
+          <Facts placement="peek">
             {result.records.map((entry) => (
-              <SettingRow
-                key={entry.record}
-                label={recordLabels[entry.record]}
-                value={<CheckResultBadge result={entry.outcome} />}
-              />
+              <MetadataListItem key={entry.record} label={recordLabels[entry.record]}>
+                <CheckResultBadge result={entry.outcome} />
+              </MetadataListItem>
             ))}
-          </SettingRows>
+          </Facts>
         </>
       )}
       {result.records.some((entry) => entry.outcome !== "passed") && (
@@ -210,6 +210,9 @@ function EmailForm({ access, settings, close, onSaved }: {
     setUsername("");
   };
 
+  // A saved port stays on offer, also one the provider no longer lists.
+  const offered = preset?.ports ?? PORTS;
+  const ports = offered.includes(port) ? offered : [...offered, port];
   const fixedHost = preset?.host !== undefined;
   const fixedUser = preset?.username;
   const effectiveUser = fixedUser ?? username.trim();
@@ -308,17 +311,19 @@ function EmailForm({ access, settings, close, onSaved }: {
           isDisabled={busy}
         />
       )}
-      <Selector
-        label={t("notifications.emailSetup.port")}
-        value={String(port)}
-        options={PORTS.map((value) => ({
-          value: String(value),
-          label: t(value === 465 ? "notifications.emailSetup.portTls" : "notifications.emailSetup.portStarttls", { port: value }),
-        }))}
-        onChange={(value) => setPort(Number(value))}
-        isRequired
-        isDisabled={busy}
-      />
+      {ports.length > 1 && (
+        <Selector
+          label={t("notifications.emailSetup.port")}
+          value={String(port)}
+          options={ports.map((value) => ({
+            value: String(value),
+            label: t(value === 465 ? "notifications.emailSetup.portTls" : "notifications.emailSetup.portStarttls", { port: value }),
+          }))}
+          onChange={(value) => setPort(Number(value))}
+          isRequired
+          isDisabled={busy}
+        />
+      )}
       <TextInput
         label={t("notifications.emailSetup.from")} status={missingStatus("from")}
         value={from}

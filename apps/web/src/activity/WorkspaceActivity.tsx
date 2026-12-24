@@ -449,7 +449,8 @@ export default function WorkspaceActivity({
     <FilterBar
       committedSearch={parsed.q}
       extraFilters={[
-        ...(parsed.reads === "exclude" ? [] : [{
+        // From 640 px the switch on the row shows the choice itself; on a phone it waits behind Filters.
+        ...(parsed.reads === "exclude" || !narrow ? [] : [{
           key: "reads", facet: t("activityReads"), value: parsed.reads === "only" ? t("activityViewed") : t("all"),
           clear: () => updateFilters({ reads: "exclude", peekId: null }),
         }]),
