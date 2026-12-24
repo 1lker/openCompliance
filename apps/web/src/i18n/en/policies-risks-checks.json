@@ -2072,7 +2072,7 @@
     "listFailed": "Could not load exceptions",
     "listRetry": "Try loading exceptions again.",
     "openHint": "An exception proposed on a failed check appears here until it is decided and while it is in force.",
-    "closedHint": "Exceptions that expired, were rejected or withdrawn, or were never decided appear here.",
+    "closedHint": "Exceptions that expired, were rejected or withdrawn, were never decided, or whose test has passed since appear here.",
     "noOpen": "No open exceptions",
     "noClosed": "No closed exceptions",
     "openList": "Open exceptions",
@@ -2126,7 +2126,15 @@
     "chooseResources": "Choose at least one resource, or accept the whole test.",
     "accepts": "Accepts",
     "stillFailing": "Still failing",
-    "partlyAccepted": "Partly accepted by an exception"
+    "partlyAccepted": "Partly accepted by an exception",
+    "passedEnds": "The test passed on <date/>, so this exception covers no later failure.",
+    "passedSince": "The test has passed since, on <date/>.",
+    "openPass": "Open the passing check",
+    "testPassed": "Test passed",
+    "countPassed_one": "{{value}} with a passing test",
+    "countPassed_other": "{{value}} with a passing test",
+    "decideOnCheck": "Open the check to decide",
+    "openCheck": "Open the check"
   },
   "status": {
     "ended": "Ended",

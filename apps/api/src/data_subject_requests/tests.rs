@@ -1625,7 +1625,7 @@ async fn accept_opens_system_tasks_syncs_my_work_blocks_closure_until_all_tasks_
     assert!(cara_due.items[0].overdue);
     let digest =
         Message::digest(cara_due, Vec::new(), 0).expect("expected digest for overdue DSR task");
-    let (email_subject, email_body) = digest.email(ORIGIN);
+    let (email_subject, email_body) = digest.email(ORIGIN, "en");
     assert!(
         email_body.contains("DSR-2026-TASKS-1 · Customer CRM"),
         "expected pseudonymous DSR task title in email digest: {email_body}"

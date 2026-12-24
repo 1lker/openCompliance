@@ -976,6 +976,63 @@ async fn connector_control_owners_are_refused_across_runs_and_the_mark_follows_c
     assert_eq!(selected["coveredBy"]["singleOperator"], true);
     assert_eq!(selected["coveredBy"]["decidedAs"], "operator");
     assert!(!names_status(&selected["coveredBy"]), "{selected}");
+
+    // The test's page says that the failure is covered; an auditor reads no such thing there.
+    let scope = async |cookie: &str| {
+        let (status, test) = call(
+            &app,
+            "/api/test-catalog/google-workspace.selected-super-admin-2sv",
+            cookie,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{test}");
+        test["entry"]["scopes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|scope| scope["checkId"] == json!(covered))
+            .unwrap_or_else(|| panic!("no scope: {test}"))
+            .clone()
+    };
+    let shown = scope(&operator).await;
+    assert_eq!(shown["result"], "failed");
+    assert_eq!(shown["exceptionUntil"], row["expiresAt"]);
+    assert!(scope(&auditor).await.get("exceptionUntil").is_none());
+
+    // Once the test passes, the exception covers nothing more and leaves the open ones.
+    assert_eq!(row["passedAt"], Value::Null);
+    let passed = crate::remediation_tasks::tests::record_google_run(
+        &pool,
+        &workspace,
+        "C05tenant",
+        Utc::now(),
+        &[true, true],
+        None,
+    )
+    .await;
+    let (_, read) = call(
+        &app,
+        &format!("/api/checks/{second}/exceptions?evidenceRevisionDigest={second_digest}"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(read["laterPass"]["checkId"], json!(passed));
+    assert_eq!(read["retestAvailable"], false);
+    for (scope, listed) in [("open", 0), ("closed", 1)] {
+        let (status, page) = call(
+            &app,
+            &format!("/api/workspace/readiness/exceptions?scope={scope}"),
+            &operator,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        assert_eq!(page["counts"]["approved"], 0);
+        assert_eq!(page["counts"]["passed"], 1);
+        assert_eq!(page["exceptions"].as_array().unwrap().len(), listed);
+    }
 }
 
 #[tokio::test]

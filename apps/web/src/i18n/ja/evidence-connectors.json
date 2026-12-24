@@ -1986,7 +1986,7 @@
       },
       "KUBERNETES_AUTH_TOKEN_FILE": {
         "label": "ServiceAccountのトークン",
-        "hint": "view ClusterRoleと、バインディングを一覧する追加ルールに紐付いたもの"
+        "hint": "名前空間、Pod、NetworkPolicy、ClusterRoleBindingの一覧だけを許可するClusterRoleに紐付いたもの"
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "OAuthクライアントID",

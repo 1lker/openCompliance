@@ -2072,7 +2072,7 @@
     "listFailed": "İstisnalar yüklenemedi",
     "listRetry": "İstisnaları tekrar yüklemeyi deneyin.",
     "openHint": "Başarısız bir doğrulama için önerilen istisna, karar verilene kadar ve yürürlükte olduğu sürece burada görünür.",
-    "closedHint": "Süresi dolan, reddedilen, geri çekilen veya karara bağlanmayan istisnalar burada görünür.",
+    "closedHint": "Süresi dolan, reddedilen, geri çekilen, karara bağlanmayan veya testi sonradan geçen istisnalar burada görünür.",
     "noOpen": "Açık istisna yok",
     "noClosed": "Kapalı istisna yok",
     "openList": "Açık istisnalar",
@@ -2126,7 +2126,15 @@
     "chooseResources": "En az bir kaynak seçin ya da testin tamamını kabul edin.",
     "accepts": "Kabul ettikleri",
     "stillFailing": "Hâlâ başarısız",
-    "partlyAccepted": "Kısmen istisna kapsamında"
+    "partlyAccepted": "Kısmen istisna kapsamında",
+    "passedEnds": "Test <date/> tarihinde başarılı oldu. Bu istisna sonraki başarısızlıkları kapsamaz.",
+    "passedSince": "Test o zamandan beri başarılı oldu: <date/>.",
+    "openPass": "Başarılı doğrulamayı aç",
+    "testPassed": "Test başarılı oldu:",
+    "countPassed_one": "{{value}} istisnanın testi başarılı oldu",
+    "countPassed_other": "{{value}} istisnanın testi başarılı oldu",
+    "decideOnCheck": "Karar vermek için doğrulamayı aç",
+    "openCheck": "Doğrulamayı aç"
   },
   "status": {
     "ended": "Sona erdi",

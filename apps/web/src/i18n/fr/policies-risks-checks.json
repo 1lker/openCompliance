@@ -2153,7 +2153,7 @@
     "listFailed": "Impossible de charger les dérogations",
     "listRetry": "Relancez le chargement des dérogations.",
     "openHint": "Les dérogations proposées après l’échec d’une vérification figurent ici en attente de décision et pendant leur durée de validité.",
-    "closedHint": "Les dérogations expirées, rejetées, retirées ou restées sans décision figurent ici.",
+    "closedHint": "Les dérogations expirées, rejetées, retirées, restées sans décision ou dont le test a réussi depuis figurent ici.",
     "noOpen": "Aucune dérogation ouverte",
     "noClosed": "Aucune dérogation close",
     "openList": "Dérogations ouvertes",
@@ -2216,7 +2216,16 @@
     "countRejected_many": "{{value}} rejetées",
     "countLapsed_many": "{{value}} sans décision dans le délai",
     "countWithdrawn_many": "{{value}} retirées",
-    "countUndecidable_many": "Décision impossible pour {{value}} dérogations"
+    "countUndecidable_many": "Décision impossible pour {{value}} dérogations",
+    "passedEnds": "Le test a réussi le <date/> : cette dérogation ne couvre aucun échec ultérieur.",
+    "passedSince": "Le test a réussi depuis, le <date/>.",
+    "openPass": "Ouvrir la vérification réussie",
+    "testPassed": "Test réussi",
+    "countPassed_one": "{{value}} avec un test réussi",
+    "countPassed_other": "{{value}} avec un test réussi",
+    "decideOnCheck": "Ouvrir la vérification pour décider",
+    "openCheck": "Ouvrir la vérification",
+    "countPassed_many": "{{value}} avec un test réussi"
   },
   "status": {
     "ended": "Terminée",

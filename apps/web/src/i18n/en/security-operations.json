@@ -650,7 +650,8 @@
       "noneShared": "No result of this test is shared with you.",
       "noCurrent": "This test has no current result.",
       "sharedOnly": "Only results shared with you are counted."
-    }
+    },
+    "coveredUntil": "Covered by an exception until {{date}}"
   },
   "scope": {
     "noChecks": "No pinned checks",

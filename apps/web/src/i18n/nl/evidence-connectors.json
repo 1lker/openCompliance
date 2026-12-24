@@ -1986,7 +1986,7 @@
       },
       "KUBERNETES_AUTH_TOKEN_FILE": {
         "label": "ServiceAccount-token",
-        "hint": "Gekoppeld aan de ClusterRole view en de extra list-regel voor bindingen"
+        "hint": "Gekoppeld aan een ClusterRole die alleen namespaces, pods, NetworkPolicies en ClusterRoleBindings opvraagt"
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "OAuth-client-ID",

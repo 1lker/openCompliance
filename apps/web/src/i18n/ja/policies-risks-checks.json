@@ -2072,7 +2072,7 @@
     "listFailed": "例外を読み込めませんでした",
     "listRetry": "例外の読み込みを再試行してください。",
     "openHint": "不合格のチェックに対する例外の提案は判断待ちの間と有効期間中にここに表示されます。",
-    "closedHint": "期限切れ、却下済み、撤回済み、または判断されなかった例外がここに表示されます。",
+    "closedHint": "期限切れ、却下済み、撤回済み、判断されなかった例外、またはその後テストに合格した例外がここに表示されます。",
     "noOpen": "未完了の例外はありません",
     "noClosed": "終了した例外はありません",
     "openList": "未完了の例外",
@@ -2126,7 +2126,15 @@
     "chooseResources": "リソースを1つ以上選択するか、テスト全体を受け入れてください。",
     "accepts": "受け入れ対象",
     "stillFailing": "引き続き不合格",
-    "partlyAccepted": "例外により一部受け入れ済み"
+    "partlyAccepted": "例外により一部受け入れ済み",
+    "passedEnds": "テストは<date/>に合格しました。この例外は、それ以降の不合格には適用されません。",
+    "passedSince": "テストはその後、<date/>に合格しました。",
+    "openPass": "合格したチェックを開く",
+    "testPassed": "テスト合格",
+    "countPassed_one": "テスト合格済み{{value}}件",
+    "countPassed_other": "テスト合格済み{{value}}件",
+    "decideOnCheck": "チェックを開いて決定する",
+    "openCheck": "チェックを開く"
   },
   "status": {
     "ended": "終了済み",

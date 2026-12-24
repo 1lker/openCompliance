@@ -2020,7 +2020,7 @@
       },
       "KUBERNETES_AUTH_TOKEN_FILE": {
         "label": "Token da ServiceAccount",
-        "hint": "Vinculado à ClusterRole view e à regra list adicional de vinculações"
+        "hint": "Vinculado a uma ClusterRole que só lista namespaces, pods, NetworkPolicies e ClusterRoleBindings"
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "ID do cliente OAuth",

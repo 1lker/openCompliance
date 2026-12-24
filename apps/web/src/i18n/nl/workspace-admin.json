@@ -946,7 +946,7 @@
     "kubernetesPods": "Containers met verhoogde rechten",
     "kubernetesLabels": "Pod Security-afdwingingslabels",
     "kubernetesSecrets": "Versleuteling van Secrets in rust",
-    "kubernetesSetup": "Gebruik een apart ServiceAccount met view en het recht om ClusterRoleBindings op te vragen.",
+    "kubernetesSetup": "Gebruik een apart ServiceAccount dat alleen namespaces, pods, NetworkPolicies en ClusterRoleBindings mag opvragen.",
     "kubernetesRefused": "Controleer de list-rechten voor de betreffende resources.",
     "kubernetesRequired": "Koppel een cluster om Kubernetes-bewijs te verzamelen.",
     "kubernetesUnknown": "De API kan de opslagversleuteling niet verifiëren. Er worden geen Secrets gelezen.",

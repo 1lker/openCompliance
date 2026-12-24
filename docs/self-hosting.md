@@ -152,6 +152,8 @@ It takes seconds, and data, password and settings stay the same. If it is interr
 
 ## Run shared deployments over HTTPS
 
+Keep a proxy in front of the app: don't publish the app's own port to other machines. The limits for each visitor rely on the address the proxy passes on.
+
 Use the HTTPS Compose reference to publish a non-root TLS proxy (UID/GID `101`, `nginx`) on the `frontend` network while keeping the app off host ports and PostgreSQL isolated on the internal `backend` network. Supply the certificate chain and its matching unencrypted private key as PEM files. Keep the key outside the checkout, restrict host access to it, and give UID/GID `101` read access. Compose mounts both files read-only.
 
 Use a dedicated HTTPS hostname. The proxy sends a one-year HSTS policy for that hostname; the app sends `Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and `Permissions-Policy`.

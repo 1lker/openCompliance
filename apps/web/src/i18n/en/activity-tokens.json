@@ -801,6 +801,7 @@
   "result": "Result",
   "retentionDue": "Retention due",
   "retentionPeriod": "Retention period",
+  "retentionDeleted": "{{value}} deleted",
   "retentionResult": "{{deleted}} deleted to tombstones, {{held}} held",
   "retry": "Retry",
   "retryLoading": "Retry loading {{subject}}",

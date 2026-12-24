@@ -650,7 +650,8 @@
       "noneShared": "Bu testin hiçbir sonucu sizinle paylaşılmadı.",
       "noCurrent": "Bu testin güncel bir sonucu yok.",
       "sharedOnly": "Yalnızca sizinle paylaşılan sonuçlar sayılır."
-    }
+    },
+    "coveredUntil": "{{date}} tarihine kadar istisna kapsamında"
   },
   "scope": {
     "noChecks": "Sabitlenen doğrulama yok",
