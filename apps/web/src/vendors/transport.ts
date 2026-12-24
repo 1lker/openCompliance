@@ -929,8 +929,8 @@ function decodeExaminedDocument(value: unknown): ExaminedDocument {
     || typeof value.version !== "number"
     || !Number.isInteger(value.version)
     || value.version < 1
-    || !isNonEmptyString(value.title)
-    || !isNonEmptyString(value.fileName)
+    || (value.title !== undefined && !isNonEmptyString(value.title))
+    || (value.fileName !== undefined && !isNonEmptyString(value.fileName))
   ) {
     throw new ApiError(500);
   }

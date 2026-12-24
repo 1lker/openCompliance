@@ -20,6 +20,7 @@ import { Facts, InlineRow, Notice, SettingRow, SettingsGroup } from "../ui/layou
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import { deleteSaml, readSaml, samlKey, saveSaml, SAML_TEST_NOT_FINISHED, testSaml, type SamlSettings } from "./saml";
+import { canManageSignIn } from "../workspace-session/capabilities";
 import { useMissingInput } from "../ui/forms/useMissingInput";
 
 export function SamlRow({ access }: { access: WorkspaceAccess }) {
@@ -60,7 +61,7 @@ export function SamlRow({ access }: { access: WorkspaceAccess }) {
       <SettingRow label={t("saml.title")} description={description} value={
         query.isPending ? <InlineTextSkeleton label={t("saml.loading")} />
           : query.isError ? <Button variant="secondary" label={t("saml.retry")} onClick={() => void query.refetch()} />
-            : <InlineRow justify="end">
+            : canManageSignIn(access) && <InlineRow justify="end">
               <Button label={current ? t("saml.manage") : t("saml.setup")} variant="secondary" onClick={() => setEdit(query.data)} />
               {current && <MoreMenu label={t("saml.actions")} alignment="end" items={withDestructiveLast([
                 { id: "test", label: t("saml.test"), onClick: () => test.mutate() },

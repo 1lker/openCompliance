@@ -909,7 +909,7 @@ function decodeTraceabilityRow(value: unknown): TraceabilityRow {
             return {
               documentId: doc.documentId,
               version: doc.version,
-              title: asString(doc.title, "document.title"),
+              title: doc.title === undefined ? undefined : asString(doc.title, "document.title"),
               evidenceOn: doc.evidenceOn,
             };
           }),

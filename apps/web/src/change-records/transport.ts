@@ -318,7 +318,7 @@ function decodeEvidenceDocument(value: unknown): ChangeEvidenceDocument {
   if (
     !isRecord(value)
     || typeof value.documentId !== "string" || value.documentId.length === 0
-    || typeof value.title !== "string"
+    || (value.title !== undefined && typeof value.title !== "string")
     || typeof value.classification !== "string"
     || !isNonNegativeSafeInteger(value.version)
     || !isTimestamp(value.linkedAt)

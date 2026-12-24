@@ -53,7 +53,7 @@
 You need Docker Engine 28 or newer with Compose. This runs the published image of the latest release, with the Compose files of the same release, so nothing is built on your machine:
 
 ```sh
-git clone --depth 1 --branch v0.3.0 https://github.com/1lker/openCompliance.git
+git clone --depth 1 --branch v0.3.1 https://github.com/1lker/openCompliance.git
 cd openCompliance
 scripts/setup.sh
 docker compose up -d --wait

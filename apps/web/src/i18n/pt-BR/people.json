@@ -1291,6 +1291,7 @@
     "emailTaken": "Outra pessoa usa este e-mail agora em Pessoas. Corrija um dos dois primeiro.",
     "memberExists": "Outro membro usa este e-mail agora. Altere-o primeiro em Membros.",
     "administratorOnly": "O acesso ao aplicativo foi encerrado com esta saída. Um administrador pode desfazê-la.",
+    "permissionsBeyondYours": "O acesso da pessoa permite mais do que você pode conceder. Um administrador com essas permissões pode desfazer a saída.",
     "roleBeyondYours": "A função personalizada da pessoa permite mais do que você pode conceder. Um administrador com essas permissões pode desfazer a saída.",
     "directOnly": "O acesso ao aplicativo foi encerrado com esta saída. Entre no próprio aplicativo para desfazê-la.",
     "failed": "Não foi possível desfazer a saída. Tente novamente.",

@@ -7,6 +7,50 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+## 0.3.1 (2026-12-24)
+
+A small release with fixes only. If your workspace uses custom roles, or scripts that use the API, read the first part
+before you update. Everyone whose workspace uses custom roles should update.
+
+**What changes for custom roles**
+
+Members with the built-in roles, the Administrator permissions included, see no difference.
+
+- **Managing members.** An administrator by a custom role manages the members whose permissions they hold, and gives
+  only permissions they hold. For other members, **Members** offers no actions.
+- **Sign-in, email and SCIM.** Only members with the Administrator permissions change the sign-in providers, the SAML
+  connection and the email settings, and create SCIM tokens. A custom role still reads these settings. Existing
+  connections, tokens and group mappings keep working. If **SCIM provisioning** advises you to replace a token, create a
+  new one, use it at your identity provider, then revoke the old one.
+- **Linked documents.** A custom role without access to documents reads that a document is linked to a record, without
+  its title. The link itself stays.
+- **Deletion preview.** It lists due records only to members whose permissions cover them; everyone else sees
+  the counts.
+
+**Before you update**
+
+- Make sure at least one person who sets up sign-in, email or SCIM has the Administrator permissions, not only a custom
+  role.
+- Take a backup, as before every update ([Before an update](docs/updates.md#before-an-update)).
+- **Scripts that use the API.** `title` and `fileName` of a document linked to another record are now optional: they are
+  absent when the reader has no access to documents. Managing a member can answer `409` with `member_has_more_rights` or
+  `permissions_not_held`.
+
+**Migrations** the update applies: none.
+
+**Coming from 0.2.0 or older:** you can go straight to 0.3.1. Read the notes of 0.3.0 first, above all "Before you
+update".
+
+**Fixed**
+
+- *Task sync:* the tabs Asana, Slack commands and Tickets under **Connectors**, **Task sync** open again. In 0.3.0 a
+  click on them opened Home.
+
+**Releases**
+
+- Every file of a release is signed, and one lists the app's dependencies (`open-compliance-0.3.1-sbom.cdx.json`).
+- The image tags `latest` and `0.3` move only to a newer release, never back to an older one.
+
 ## 0.3.0 (2026-12-24)
 
 Open Compliance is still in **alpha**: keep backups, and read the first two parts before you update.

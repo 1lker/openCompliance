@@ -511,7 +511,7 @@ export function decodeIncidentDetail(value: unknown): IncidentDetail {
       if (!isRecord(item)) throw new Error("Invalid linked document");
       return {
         id: asNonEmptyString(item.id, "document id"),
-        title: asNonEmptyString(item.title, "document title"),
+        title: item.title === undefined ? undefined : asNonEmptyString(item.title, "document title"),
         classification: asOneOf(item.classification, CLASSIFICATIONS, "document classification"),
       };
     }),

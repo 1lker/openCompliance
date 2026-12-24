@@ -725,6 +725,7 @@
     "dueDays": "In scadenza (giorni)",
     "dueHelp": "I riepiloghi includono il lavoro in scadenza entro questo numero di giorni. Lasciare vuoto per includere solo il lavoro in ritardo.",
     "emailSetup": {
+      "administratorsOnly": "Solo i membri con le autorizzazioni Amministratore possono modificare le impostazioni e-mail.",
       "title": "Invio email",
       "setUp": "Configura",
       "edit": "Modifica",

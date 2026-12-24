@@ -20,6 +20,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode }
 import { ApiError, type WorkspaceAccess } from "../api";
 import { riskRecordHref } from "../risk-register/route";
 import { workspaceHref } from "../routes/paths";
+import { documentName } from "../shared/documentName";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
@@ -599,12 +600,12 @@ function DetailsTab({
                 key={doc.id}
                 href={workspaceHref("evidence", { section: "documents", document: doc.id })}
                 color="inherit"
-                onClick={linkClickHandler({ kind: "document", id: doc.id, title: doc.title })}
+                onClick={linkClickHandler({ kind: "document", id: doc.id, title: documentName(doc.title) })}
               >
-                {doc.title}
+                {documentName(doc.title)}
               </Link>
             ) : (
-              <Text key={doc.id}>{doc.title}</Text>
+              <Text key={doc.id}>{documentName(doc.title)}</Text>
             )
           ))}
         </ItemLines>

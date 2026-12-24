@@ -8,6 +8,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
+import { documentName } from "../../shared/documentName";
 import { hasSavedChanges, mergeSavedChanges, RecordChangedError, type SavedChange, type SavedField } from "../../shared/savedChanges";
 import { DateText } from "../../ui/DateText";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
@@ -179,7 +180,7 @@ function buildInitialState(
     })),
     linkedDocuments: incident.linkedDocuments.map((item) => ({
       id: item.id,
-      label: item.title,
+      label: documentName(item.title),
       detail: item.classification,
     })),
   };

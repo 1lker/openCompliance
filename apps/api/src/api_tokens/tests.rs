@@ -2274,6 +2274,28 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
         .execute(pool)
         .await
         .unwrap();
+    // A link signs nobody in who may do more than the administrator who made the key.
+    let limited = "WITH added AS (
+            INSERT INTO workspace_custom_roles (workspace_id, name, grants)
+            VALUES ($1, 'Help desk', '[{\"capability\":\"workspace_administration\",\"reach\":\"workspace\"}]')
+            RETURNING id
+         )
+         UPDATE workspace_members SET presets = '{contributor}', custom_role_id = (SELECT id FROM added)
+         WHERE workspace_id = $1 AND member_id = 'admin'";
+    let restored = "UPDATE workspace_members SET presets = '{administrator,compliance_manager}'
+         WHERE workspace_id = $1 AND member_id = 'admin'";
+    for (change, status) in [(limited, StatusCode::NOT_FOUND), (restored, StatusCode::OK)] {
+        sqlx::query(change).bind(w).execute(pool).await.unwrap();
+        let answer = send(
+            app,
+            Method::POST,
+            ISSUE,
+            Credentials::Token(token),
+            Some(json!({"memberId":manager,"challenge":access::random_token().unwrap(),"origin":origin})),
+        )
+        .await;
+        assert_eq!(answer.status, status, "{}", answer.text);
+    }
     for case in [
         "expired",
         "suspended",

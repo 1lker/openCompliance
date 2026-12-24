@@ -27,6 +27,7 @@ use crate::{
         },
     },
     errors::{database_unavailable, invalid, not_found},
+    evidence_documents::names_as_seen_by,
     framework_packs::{Origin, readiness as pack_readiness},
     people::person_sql,
     valid_id,
@@ -286,7 +287,7 @@ pub async fn read(
         mitigate_risk_count: mitigate_risks.len(),
     });
 
-    let traceability = build_traceability(
+    let mut traceability = build_traceability(
         &mut tx,
         &member.workspace_id,
         today,
@@ -295,6 +296,7 @@ pub async fn read(
         &items_by_risk,
     )
     .await?;
+    names_as_seen_by(&member, &mut traceability);
 
     // Unified gaps list across all required classes.
     let authoritative_soa_id = soa_summary

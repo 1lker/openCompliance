@@ -66,6 +66,8 @@ pub enum Internal {
     Nobody,
     /// Every internal member, whatever their presets: their own work list.
     Anyone,
+    /// An internal member with the Administrator preset itself, whatever a custom role adds up to.
+    Administrators,
     /// An internal member whose presets grant the capability at least this far.
     Holding(Capability, Reach),
     /// An internal member whose presets grant any of these capabilities at least this far.
@@ -112,6 +114,7 @@ impl Admits {
         match self.internal {
             Internal::Nobody => false,
             Internal::Anyone => true,
+            Internal::Administrators => member.has_administrator_preset(),
             Internal::Holding(capability, reach) => {
                 member.reach(capability).is_some_and(|held| held >= reach)
             }
@@ -178,6 +181,9 @@ impl Admits {
         let condition = match self.internal {
             Internal::Nobody | Internal::HoldingAny(&[]) | Internal::HoldingAll(&[]) => None,
             Internal::Anyone => Some("TRUE".to_owned()),
+            Internal::Administrators => Some(format!(
+                "'administrator'::member_preset = ANY({alias}.presets)"
+            )),
             Internal::Holding(capability, reach) => Some(holds(capability, reach)),
             Internal::HoldingAny(grants) | Internal::HoldingAll(grants) => {
                 let join = if matches!(self.internal, Internal::HoldingAll(_)) {
@@ -218,6 +224,12 @@ impl Admits {
 /// Workspace administration: members, connectors and deployment settings.
 pub const ADMINISTER: Admits =
     Admits::holding(Capability::WorkspaceAdministration, Reach::Workspace);
+/// Settings that decide how members sign in and how their accounts are kept: the Administrator
+/// preset itself, as [`Member::may_manage`] asks for its holders.
+pub const MANAGE_SIGN_IN: Admits = Admits {
+    internal: Internal::Administrators,
+    external: &[],
+};
 /// Program management: frameworks, scope, controls, risks, policies, vendors and engagements.
 pub const MANAGE_PROGRAM: Admits = Admits::holding(Capability::ProgramManagement, Reach::Workspace);
 /// Approval: publishing policies, approving vendors and deciding check exceptions.
@@ -437,6 +449,7 @@ impl Requirement {
         let internal = match admits.internal {
             Internal::Nobody => None,
             Internal::Anyone => Some("any_internal_member".to_owned()),
+            Internal::Administrators => Some("administrator_preset".to_owned()),
             Internal::Holding(capability, reach) => Some(grant_label(capability, reach)),
             Internal::HoldingAny(grants) => Some(
                 grants
@@ -736,10 +749,13 @@ where
 {
     // Apply the direct-session floor even to administrator writes registered by
     // other feature crates. Dispatch and the declared route matrix must agree.
-    let requirement = if writes(&method) && requirement == Requirement::Members(ADMINISTER) {
-        Requirement::DirectMembers(ADMINISTER)
-    } else {
-        requirement
+    let requirement = match requirement {
+        Requirement::Members(admits)
+            if writes(&method) && [ADMINISTER, MANAGE_SIGN_IN].contains(&admits) =>
+        {
+            Requirement::DirectMembers(admits)
+        }
+        requirement => requirement,
     };
     let filter = routing::MethodFilter::try_from(method.clone())
         .expect("Guarded routes use standard methods");

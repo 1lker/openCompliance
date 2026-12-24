@@ -461,7 +461,7 @@ pub async fn read(
         (status = 200, description = "Saved; the server sends email through this relay from now on", body = EmailSettings),
         (status = 400, description = "A value is missing or invalid, the relay is not TLS on 465, 587 or 2525 at a public address, or a password is needed", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
-        (status = 403, description = "Workspace administration access or request origin was refused", body = ApiError),
+        (status = 403, description = "The Administrator permissions are required, or the request origin was refused", body = ApiError),
         (status = 404, description = "Unavailable on a server that hosts several workspaces", body = ApiError),
         (status = 409, description = "The environment sets email, the server has no encryption secret, or this server cannot change it", body = ApiError)
     )
@@ -535,7 +535,7 @@ pub async fn save(
     responses(
         (status = 200, description = "Removed; the server sends no email until a relay is set up again", body = EmailSettings),
         (status = 401, description = "A session is required", body = ApiError),
-        (status = 403, description = "Workspace administration access or request origin was refused", body = ApiError),
+        (status = 403, description = "The Administrator permissions are required, or the request origin was refused", body = ApiError),
         (status = 404, description = "Unavailable on a server that hosts several workspaces", body = ApiError),
         (status = 409, description = "The environment sets email, or this server cannot change it", body = ApiError)
     )
@@ -623,7 +623,7 @@ fn sender_domain(from: &str) -> Option<String> {
         (status = 200, description = "Whether a test email reached the relay for the signed-in administrator's address, and the SPF, DMARC and DKIM records of the sender's domain. Nothing is saved", body = EmailTestResult),
         (status = 400, description = "A value is missing or invalid, or a password is needed", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
-        (status = 403, description = "Workspace administration access or request origin was refused", body = ApiError),
+        (status = 403, description = "The Administrator permissions are required, or the request origin was refused", body = ApiError),
         (status = 404, description = "Unavailable on a server that hosts several workspaces", body = ApiError),
         (status = 409, description = "The environment sets email, or this server cannot change it", body = ApiError),
         (status = 429, description = "Ten test emails were sent in the last hour", body = ApiError)

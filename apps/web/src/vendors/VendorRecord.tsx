@@ -83,6 +83,7 @@ import { VendorOutcome } from "./VendorOutcome";
 import { VendorSection } from "./VendorSection";
 import { VendorSignals } from "./VendorSignals";
 import { TextLink } from "../ui/layout/TextLink";
+import { documentName } from "../shared/documentName";
 
 export type VendorCapabilities = {
   canManage: boolean;
@@ -504,10 +505,10 @@ function ReviewItem({ review, linked, access, item, onSaved, onAccessChange }: {
     <Text dir="auto">
       {opensDocuments ? (
         <TextLink href={hrefForViewSearch(documentSearch(document.documentId))} type="inherit">
-          {tVendor("version", { title: document.title, number: formatInlineCount(document.version) })}
+          {tVendor("version", { title: documentName(document.title), number: formatInlineCount(document.version) })}
         </TextLink>
       ) : (
-        tVendor("version", { title: document.title, number: formatInlineCount(document.version) })
+        tVendor("version", { title: documentName(document.title), number: formatInlineCount(document.version) })
       )}
       {document.uploadedThrough && <> {tVendor("uploaded")}<ThroughApiToken name={document.uploadedThrough} /></>}
     </Text>

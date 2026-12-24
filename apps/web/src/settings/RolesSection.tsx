@@ -11,6 +11,7 @@ import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
 import { memberKeys } from "../members/queries";
+import { apiErrorCode } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { useWorkspaceRead } from "./workspaceReads";
 import { sessionScopeKey } from "../shared/access";
@@ -151,7 +152,9 @@ function RoleDialog({ dialog, after, access, options, available, onClose }: {
   return (
     <FormDialog
       cancelLabel={t("cancel")} title={title} submitLabel={title} onClose={onClose} onSubmit={submit} isSubmitting={save.isPending}
-      error={problem ? nameProblemText(problem) : (save.isError ? t("settings.roleFailed") : undefined)}>
+      error={problem ? nameProblemText(problem) : save.isError
+        ? t(apiErrorCode(save.error) === "member_has_more_rights" ? "members.refusal.member_has_more_rights" : "settings.roleFailed")
+        : undefined}>
       {dialog.action === "create" ? <>
         <TextInput label={t("settings.name")} value={name} isRequired hasAutoFocus isDisabled={save.isPending}
           onChange={(value) => { setName(value ?? ""); setProblem(""); }} />

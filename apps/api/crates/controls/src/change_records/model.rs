@@ -12,6 +12,7 @@ use crate::{
     AppError,
     access::Member,
     errors::invalid,
+    evidence_documents::NamesDocuments,
     limits::{TEXT_MAX, TITLE_MAX},
     people::{NamesPeople, PersonRef},
     valid_id,
@@ -258,9 +259,15 @@ pub struct ChangeSystemChoice {
 #[serde(rename_all = "camelCase")]
 pub struct ChangeEvidenceDocument {
     pub document_id: String,
-    pub title: String,
+    /// Absent when the member may not open the document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub title: Option<String>,
     pub classification: String,
-    pub file_name: String,
+    /// Absent when the member may not open the document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub file_name: Option<String>,
     pub version: i32,
     /// Absent when the member may not read the document.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -269,6 +276,14 @@ pub struct ChangeEvidenceDocument {
     pub linked_at: DateTime<Utc>,
     #[sqlx(json)]
     pub linked_by: PersonRef,
+}
+
+impl NamesDocuments for ChangeEvidenceDocument {
+    const APPROVAL_OPENS: bool = true;
+
+    fn document_names(&mut self) -> Vec<&mut Option<String>> {
+        vec![&mut self.title, &mut self.file_name]
+    }
 }
 
 impl NamesPeople for ChangeEvidenceDocument {

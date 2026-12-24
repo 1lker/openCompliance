@@ -111,7 +111,7 @@ export type ChangeSystemChoice = {
 
 export type ChangeEvidenceDocument = {
   documentId: string;
-  title: string;
+  title?: string;
   classification: string;
   fileName: string | null;
   version: number;

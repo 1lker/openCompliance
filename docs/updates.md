@@ -10,10 +10,10 @@ The image `ghcr.io/1lker/opencompliance` is published with these tags:
 | --- | --- |
 | `latest` | The newest release |
 | `0.3` | The newest release of 0.3, so only fixes within that line |
-| `0.3.0` | That release only. It never changes |
+| `0.3.1` | That release only. It never changes |
 | `main` | Every change to the main branch. Not for a workspace your company relies on |
 
-Pin a release such as `0.3.0` when you want to choose when to update, and `latest` or `0.3` when an automatic update may move you on its own.
+Pin a release such as `0.3.1` when you want to choose when to update, and `latest` or `0.3` when an automatic update may move you on its own.
 
 ## Before an update
 
@@ -26,23 +26,23 @@ Pin a release such as `0.3.0` when you want to choose when to update, and `lates
 
 | Install | Command |
 | --- | --- |
-| [Cloud install](../deploy/cloud/README.md#updates) | `sudo opencompliance update`. It takes a backup first. `sudo opencompliance update 0.3.1` moves to another release |
+| [Cloud install](../deploy/cloud/README.md#updates) | `sudo opencompliance update`. It takes a backup first. `sudo opencompliance update 0.3.2` moves to another release |
 | Docker Compose with the published image | [Three steps](#docker-compose-by-hand): the files of the new release, its number, and a new start |
 | Docker Compose built from source | `git pull` and then `docker compose up --build -d` |
 | [Kubernetes with Helm](helm.md#upgrade) | Download the new chart and run `helm upgrade` |
 
 ### Docker Compose by hand
 
-An install from the quick start stays on the release it was installed with until you name another one. For example, to move to 0.3.0:
+An install from the quick start stays on the release it was installed with until you name another one. For example, to move to 0.3.1:
 
 1. Get the Compose files of that release. New settings only work with the files that know them.
 
    ```sh
-   git fetch --depth 1 origin tag v0.3.0
-   git checkout v0.3.0
+   git fetch --depth 1 origin tag v0.3.1
+   git checkout v0.3.1
    ```
 
-2. Set the number in `.env`: `OPEN_COMPLIANCE_VERSION=0.3.0`.
+2. Set the number in `.env`: `OPEN_COMPLIANCE_VERSION=0.3.1`.
 3. Download the image and start it:
 
    ```sh
@@ -90,7 +90,7 @@ Add `:deploy/compose/auto-update.yaml` to the end of the `COMPOSE_FILE` line in 
 docker compose -f compose.yaml -f compose.image.yaml -f deploy/compose/auto-update.yaml up -d
 ```
 
-- Choose the tag with `OPEN_COMPLIANCE_VERSION`: `latest` for every release, or `0.3` for fixes only. A full release number such as `0.3.0` never changes, so Watchtower has nothing to update.
+- Choose the tag with `OPEN_COMPLIANCE_VERSION`: `latest` for every release, or `0.3` for fixes only. A full release number such as `0.3.1` never changes, so Watchtower has nothing to update.
 - Watchtower reads the Docker socket, which gives it full control of Docker on the host. Leave the file out if that is not acceptable, and use a notification instead.
 - To change the time, edit the `--schedule` line. It is a cron expression with seconds first.
 - The original `containrrr/watchtower` was archived in December 2025. The file uses its maintained fork, `nickfedor/watchtower`, pinned to one version.
@@ -105,7 +105,7 @@ To be told about a new release without changing anything, run [Diun](https://cra
 # deploy/open-compliance/values.yaml
 image:
   repository: ghcr.io/1lker/opencompliance
-  tag: "0.3.0"
+  tag: "0.3.1"
 ```
 
 Add `renovate.json` at the repository root:
