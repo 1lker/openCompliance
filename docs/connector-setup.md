@@ -137,6 +137,7 @@ Set `OPEN_COMPLIANCE_CONNECTOR_RESPONSE_MAX_BYTES` to a whole number of bytes gr
 - Every new system starts without an owner and out of scope. Filter the list, select rows and give them one owner or one scope entry at once.
 - A system missing from a complete listing reads **Not seen**. A listing that could not be read to its end changes nothing, and the page names the connection to check.
 - A product your credentials may not read is not listed.
+- When you turn off a Google Cloud API after its systems were listed, those systems stay in the list as they were, and the page keeps saying that the Google Cloud listing is incomplete.
 
 ## [GitHub App setup](connectors/github-app-setup.md)
 
