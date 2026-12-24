@@ -517,6 +517,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A check's page and side panel name the connection it was read through only when that connection is not
   working. One that needs attention says why. A working connection is no longer listed beside the result.
 - The search window opens with the work that waits for you and the records you opened last, above the commands.
+  Listing them records no view in Activity.
 - Email sent from an address without a name now shows **Open Compliance** as its sender instead of the part before the @.
   The email settings offer only the ports the chosen provider documents, and say which access a Resend key needs.
 - Several screens now say what is so. A control with a required document missing no longer shows a green bar of passed
@@ -534,6 +535,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   while the control read as in order. Controls and framework readiness can drop after the update when such a test fails or
   lacks evidence, and rise when it passes. Texts, mappings and revisions of controls do not change, nor do earlier days in
   Trends and audits whose period has ended. Migration `0662_shipped_starter_control_tests`.
+- Every email has a new look, on a computer and on a phone, light and dark: a drawing and a heading that say what it is
+  about, one button, and for failed checks and the digest a list with the source or the due date. The end says why it
+  came, from which workspace, and how to turn it off. An email about failed checks groups them by test. Pictures come with the
+  email, so nothing is loaded from a server, and the plain text for other mail programs stays
+  ([Notifications](docs/notifications.md#what-an-email-looks-like)).
 
 ## 0.3.1 (2026-12-24)
 

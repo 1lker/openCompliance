@@ -1605,16 +1605,14 @@ impl open_compliance_core::outbound_mail::OutboundMail for Outbox {
         &'a self,
         to: &'a str,
         language: &'a str,
-        _subject: String,
-        body: String,
-        _logo: Option<open_compliance_core::workspace_logo::PrintLogo>,
+        email: open_compliance_core::email_page::Email,
     ) -> open_compliance_core::outbound_mail::MailFuture<'a> {
         if self.down.load(std::sync::atomic::Ordering::Relaxed) {
             return Box::pin(async {
                 Err(open_compliance_core::outbound_mail::MailFailure::NotSent)
             });
         }
-        let message = (to.to_owned(), language.to_owned(), body);
+        let message = (to.to_owned(), language.to_owned(), email.text);
         self.sent.lock().unwrap().push(message);
         Box::pin(async { Ok(()) })
     }
