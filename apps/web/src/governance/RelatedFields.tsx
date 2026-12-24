@@ -27,7 +27,7 @@ export function initialLinks(record: Revision | null): Record<LinkGroup, Named[]
 async function search(kind: Exclude<LinkGroup, "controls">, access: WorkspaceAccess, q: string, signal: AbortSignal) {
   switch (kind) {
     case "assets": {
-      const page = await listAssets(access, { q, source: null, kind: null, state: "active", attention: null, page: 1 }, signal);
+      const page = await listAssets(access, { q, source: null, kind: null, type: null, account: null, region: null, state: "active", attention: null, page: 1 }, signal);
       return { items: page.assets.map(({ id, name }) => ({ id, title: name })), hasMore: page.matching > page.assets.length };
     }
     case "risks": return listRisks(access, null, signal, q);

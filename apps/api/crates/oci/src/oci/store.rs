@@ -6,11 +6,12 @@ use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgPool, types::Json};
 
 use super::{
-    COLLECTED, Collected, Config, Failure, Trigger,
+    COLLECTED, Collected, Config, Failure, Trigger, assets,
     rules::{self, Receipt},
 };
 use crate::{
     access,
+    asset_inventory::systems::{Account, keep_accounts, reconcile_systems},
     connector_contract::{Provider, health, schedule::LEASE_SECONDS, store},
     connector_inventory, test_settings,
 };
@@ -65,6 +66,27 @@ pub(crate) async fn write_run(
         config.workspace(),
         Provider::Oci,
         collected.health,
+    )
+    .await?;
+    // The target names a region of the tenancy. The tenancy is the account, and one region of it is
+    // read, so the buckets of a region the connector no longer reads leave the listing.
+    reconcile_systems(
+        connection,
+        config.workspace(),
+        Provider::Oci,
+        Account {
+            id: &config.tenancy,
+            name: "",
+        },
+        collected.started_at,
+        &assets::listings(receipt, &config.region),
+    )
+    .await?;
+    keep_accounts(
+        connection,
+        config.workspace(),
+        Provider::Oci,
+        std::slice::from_ref(&config.tenancy),
     )
     .await?;
 

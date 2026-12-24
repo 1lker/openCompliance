@@ -10,13 +10,11 @@
 
 pub mod docx;
 pub mod pdf;
+pub mod words;
 
 use chrono::{DateTime, NaiveDate, Utc};
 
-use crate::{
-    control_register::policies::pdf::{isolated, markdown},
-    people::PersonRef,
-};
+use crate::{control_register::policies::pdf::markdown, people::PersonRef};
 
 /// The content type of a DOCX file.
 pub const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -27,6 +25,23 @@ pub struct Document {
     pub blocks: Vec<Block>,
     /// What the PDF names at the foot of every page, before the page number.
     pub footer: Option<String>,
+    /// The language the document is written in: `words::ENGLISH`, or one `words::language` gave.
+    pub language: &'static str,
+}
+
+/// How wide a column of a [`Block::Table`] is.
+#[derive(Clone, Copy)]
+pub enum ColumnWidth {
+    /// As wide as its longest word.
+    Word,
+    /// This share of the width the other columns leave.
+    Share(u8),
+}
+
+/// One column of a [`Block::Table`].
+pub struct Column {
+    pub header: String,
+    pub width: ColumnWidth,
 }
 
 pub enum Block {
@@ -41,6 +56,12 @@ pub enum Block {
     /// Text a person wrote as Markdown, read as the screens show it: headings, lists, emphasis,
     /// tables and line breaks.
     Markdown(String),
+    /// A table of plain text whose column widths do not follow the length of its texts, so one long
+    /// text leaves room for the other columns. Line breaks in a cell are kept.
+    Table {
+        columns: Vec<Column>,
+        rows: Vec<Vec<String>>,
+    },
     /// Supporting text, smaller and lighter than body text.
     Note(String),
 }
@@ -76,14 +97,5 @@ pub fn instant(at: DateTime<Utc>) -> String {
 /// A person's display name, with a note when they left the workspace.
 #[must_use]
 pub fn person_name(person: &PersonRef) -> String {
-    let name = if person.display_name.trim().is_empty() {
-        "Name not set"
-    } else {
-        &person.display_name
-    };
-    if person.active == Some(false) {
-        format!("{} (left the workspace)", isolated(name))
-    } else {
-        name.to_owned()
-    }
+    words::words(words::ENGLISH).person(person)
 }

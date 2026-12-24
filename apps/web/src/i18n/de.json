@@ -590,7 +590,7 @@
     "cluster": "RDS-Cluster",
     "unreadable": "Owner-Tag nicht verfügbar",
     "untagged": "Kein Owner-Tag",
-    "partial": "Einige AWS-Listen sind unvollständig.",
+    "partial": "Einige Listen sind unvollständig: {{sources}}.",
     "retry": "Prüfen Sie die Leseberechtigungen des Konnektors und führen Sie ihn erneut aus. Für betroffene Ressourcen wird weiterhin die letzte vollständige Liste angezeigt.",
     "empty": "Verbinden Sie eine Quelle, um Assets zu ermitteln, oder fügen Sie ein System manuell hinzu."
   },

@@ -1331,5 +1331,29 @@
     "checkAccounts_other": "{{value}} accounts to check",
     "removalsOpen_one": "{{value}} account still to be removed",
     "removalsOpen_other": "{{value}} accounts still to be removed"
+  },
+  "handList": {
+    "title": "People list kept by hand",
+    "worksHere": "Work here: {{value}}",
+    "left": "Have left: {{value}}",
+    "hint": "Without an HR system or a directory, tests about people can use this list once someone confirms that it is complete.",
+    "confirm": "Confirm this list",
+    "confirmAgain": "Confirm again",
+    "withdraw": "Withdraw",
+    "consequence": "You confirm that the list holds everyone who works here and everyone who left. Tests about people use it from their next run, for {{days}} days.",
+    "reason": "Why the list can be relied on",
+    "placeholder": "For example, we are five people and update the list the day someone joins or leaves.",
+    "reasonMissing": "Say why the list can be relied on.",
+    "confirmed": "Confirmed",
+    "earlier": "Earlier confirmations",
+    "until": "Holds until <date/>",
+    "ended": "Ended on <date/>",
+    "withdrawnBy": "Withdrawn by {{name}} on <date/>",
+    "withdrawTitle": "Withdraw the confirmation?",
+    "withdrawBody": "Tests about people have no list from their next run. The confirmation stays in the history.",
+    "saved": "People list confirmed.",
+    "withdrawn": "Confirmation withdrawn.",
+    "couldNotSave": "Could not save this. Try again.",
+    "inUse": "A source of people was connected meanwhile, so the tests use that one."
   }
 }
