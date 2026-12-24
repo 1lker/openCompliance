@@ -205,6 +205,7 @@ fn roles(provider: Provider, row: &Value) -> Option<Vec<String>> {
 
 /// Whether the account has a second factor, `None` when the system does not say. A second factor
 /// that is off in the system says nothing about an account that signs in through another provider.
+/// Zendesk's list does not say who does, so its own value stands.
 fn mfa(provider: Provider, row: &Value) -> Option<bool> {
     let flag = |key: &str| row[key].as_bool();
     match provider {
