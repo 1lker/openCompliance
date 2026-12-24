@@ -27,6 +27,22 @@ export function saveCsv(csv: string, filename: string): void {
   saveBlob(new Blob([CSV_BOM, csv], { type: "text/csv;charset=utf-8" }), filename);
 }
 
+/** A spreadsheet expects a semicolon between cells where the comma is the decimal mark. The server's imports read both. */
+function spreadsheetDelimiter(): string {
+  const decimal = new Intl.NumberFormat(navigator.language).formatToParts(0.5).find((part) => part.type === "decimal");
+  return decimal?.value === "," ? ";" : ",";
+}
+
+function csvCell(value: string): string {
+  return /[",;\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+}
+
+/** Saves a CSV template to fill in, separated the way the reader's spreadsheet program opens as columns. */
+export function saveCsvTemplate(rows: readonly (readonly string[])[], filename: string): void {
+  const separator = spreadsheetDelimiter();
+  saveCsv(rows.map((row) => `${row.map(csvCell).join(separator)}\r\n`).join(""), filename);
+}
+
 /** The file name a download response states in its Content-Disposition header, or `fallback`. */
 export function parseFilename(contentDisposition: string | null, fallback: string): string {
   if (!contentDisposition) return fallback;

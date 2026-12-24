@@ -361,6 +361,29 @@ services:
           printf '%s\n' 'Set OPEN_COMPLIANCE_POSTGRES_PASSWORD (or mount POSTGRES_PASSWORD_FILE) before starting the bundled PostgreSQL service.' >&2
           exit 1
         fi
+        # A new, empty database gets an app role that owns the app's database and is no superuser. The
+        # superuser, postgres, has no password, so it signs in only inside this container. An existing
+        # database keeps its roles (scripts/restrict-database-role.sh changes them on request). Run as root by
+        # an override, the image's entrypoint starts itself again and would skip this, so nothing changes there.
+        if [ "$${POSTGRES_USER:-}" = portable ] && [ "$$(id -u)" != 0 ] && [ ! -s "$$PGDATA/PG_VERSION" ]; then
+          export POSTGRES_USER=postgres
+          # The image's own entrypoint, with the app role made before any other setup script.
+          cat >/tmp/first-start.sh <<'SCRIPT'
+        . docker-entrypoint.sh
+        eval "image_$$(declare -f docker_process_init_files)"
+        docker_process_init_files() {
+          docker_process_sql <<'SQL'
+        SELECT format('CREATE ROLE portable LOGIN CREATEDB PASSWORD %L', rolpassword)
+          FROM pg_authid WHERE rolname = 'postgres' \gexec
+        ALTER ROLE postgres PASSWORD NULL;
+        ALTER DATABASE portable OWNER TO portable;
+        SQL
+          image_docker_process_init_files "$$@"
+        }
+        _main "$$@"
+        SCRIPT
+          exec bash /tmp/first-start.sh "$$@"
+        fi
         exec docker-entrypoint.sh "$$@"
       - --
     command: ["postgres"]

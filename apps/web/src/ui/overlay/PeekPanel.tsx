@@ -782,6 +782,7 @@ export function PeekPanel({
     <ShortcutTooltip label={t("shell.peekClose")} keys={shortcuts.close.text}>
       <IconButton
         label={t("shell.peekClose")}
+        data-peek-close=""
         variant="ghost"
         icon={<Icon icon="close" size="sm" color="inherit" />}
         onClick={() => close(false)}

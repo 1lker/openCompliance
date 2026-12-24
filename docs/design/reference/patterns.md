@@ -176,7 +176,7 @@ Use for tokens, invite links and signing secrets shown once.
 
 - Components: `Dialog` (`purpose` required), `Banner` (warning), `InputGroup`, `TextInput` (read-only, monospace), `IconButton` (copy), `CheckboxInput`, `Button`.
 - The dialog says the value is shown once, shows the full value without truncation, a copy control named `Copy <secret name>`, and `I stored this <secret name>` that enables `Done`. The value never enters a URL, log, toast or later view; afterwards only its name, creator, creation time and a non-secret hint remain.
-- 1440 px: centered `Dialog` sized to the value. 360 px: the value wraps; the copy control stays beside it.
+- 1440 px: centered `Dialog` sized to the value. 360 px: the value wraps; the copy control stays beside it. The checkbox stands in the footer (`InfoDialog confirmation`): before `Done` on its row from 640 px, above it below, so it stays in view while a long value scrolls.
 - Loading: the dialog opens only once the value exists; the opener shows a busy label meanwhile.
 - States: a failed creation shows the error and no partial value; denied for roles that cannot create secrets.
 - Focus: focus starts on the copy control; the dialog cannot be dismissed by Escape or scrim; `Done` returns focus to the opener.

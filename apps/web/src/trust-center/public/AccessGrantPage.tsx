@@ -13,13 +13,13 @@ import { DateText } from "../../ui/DateText";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import {
   Actions, Facts, InlineFact, InlineFacts, ItemLines, PageFailure, PublicAgreement, PublicDocumentRow, PublicDownload, PublicRows, PublicSection,
+  PublicTrustCenterFrame,
 } from "../../ui/layout";
 import { PageHeader } from "../../ui/PageHeader";
 import { PageSkeleton } from "../../ui/states/PageSkeleton";
 import { WrittenText } from "../../ui/WrittenText";
 import { namesThePage } from "./pageName";
 import { PUBLIC_SECTIONS } from "./sections";
-import { PublicTrustCenterShell } from "./PublicTrustCenterShell";
 import { useVisitorLanguage, VisitorLanguageMenu } from "./VisitorLanguageMenu";
 import type { AccessGrantState } from "./useAccessGrant";
 import { ActionLink } from "../../ui/layout/ActionLink";
@@ -52,16 +52,16 @@ export function AccessGrantPage({
 
   if (state.kind === "loading") {
     return (
-      <PublicTrustCenterShell languageMenu={languageMenu} appearanceMenu={appearanceMenu}>
+      <PublicTrustCenterFrame languageMenu={languageMenu} appearanceMenu={appearanceMenu}>
         <PageSkeleton kind="record" label={t("grant.loading")} />
-      </PublicTrustCenterShell>
+      </PublicTrustCenterFrame>
     );
   }
 
   if (state.kind === "not_found" || state.kind === "ended") {
     const ended = state.kind === "ended";
     return (
-      <PublicTrustCenterShell languageMenu={languageMenu} appearanceMenu={appearanceMenu}>
+      <PublicTrustCenterFrame languageMenu={languageMenu} appearanceMenu={appearanceMenu}>
         <EmptyState
           headingLevel={1}
           title={ended ? (state.reason === "revoked" ? t("grant.disabled") : t("grant.expired")) : t("grant.missing")}
@@ -70,13 +70,13 @@ export function AccessGrantPage({
             : t("grant.check")}
           actions={<ActionLink href={trustCenterHref} label={t("grant.open")} />}
         />
-      </PublicTrustCenterShell>
+      </PublicTrustCenterFrame>
     );
   }
 
   if (state.kind === "error") {
     return (
-      <PublicTrustCenterShell
+      <PublicTrustCenterFrame
         languageMenu={languageMenu} appearanceMenu={appearanceMenu}
         pageHeader={<PageHeader title={t("grant.title")} />}
         notice={(
@@ -108,7 +108,7 @@ export function AccessGrantPage({
   }
 
   return (
-    <PublicTrustCenterShell
+    <PublicTrustCenterFrame
       name={grant.title}
       tagline={namesThePage(grant.title, tv("trustCenter")) ? undefined : tv("trustCenter")}
       languageMenu={languageMenu} appearanceMenu={appearanceMenu}
@@ -213,6 +213,6 @@ export function AccessGrantPage({
           </PublicRows>
         )}
       </PublicSection>
-    </PublicTrustCenterShell>
+    </PublicTrustCenterFrame>
   );
 }

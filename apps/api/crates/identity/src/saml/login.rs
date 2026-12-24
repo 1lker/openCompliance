@@ -10,7 +10,10 @@ use axum::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use sha2::{Digest, Sha256};
 
-use open_compliance_core::signin_throttle::{PeerAddr, SamlEndpoint, SignInThrottle};
+use open_compliance_core::{
+    server_page::{CSP, STYLE},
+    signin_throttle::{PeerAddr, SamlEndpoint, SignInThrottle},
+};
 const SKEW_SECONDS: i64 = 120;
 /// Where an administrator's connection test lands when it was cancelled at the provider or
 /// refused. The SAML row of the workspace settings says so.
@@ -415,20 +418,30 @@ async fn finish(
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Confirm sign-in</title>
+  <style>{STYLE}</style>
 </head>
 <body>
   <main>
+    <p class="product">Open Compliance</p>
     <h1>Confirm sign-in</h1>
+    <p>Your company's sign-in service sent you here as {label}.</p>
     <form method="post">
       <input type="hidden" name="SAMLResponse" value="{encoded}">
-      <button name="confirm" value="yes">Continue as {label}</button>
+      <button name="confirm" value="yes">Continue</button>
       <a href="/">Cancel</a>
     </form>
   </main>
 </body>
 </html>"#
             );
-            return Ok(([(header::CACHE_CONTROL, "no-store")], Html(page)).into_response());
+            return Ok((
+                [
+                    (header::CACHE_CONTROL, "no-store"),
+                    (header::CONTENT_SECURITY_POLICY, CSP),
+                ],
+                Html(page),
+            )
+                .into_response());
         }
         state.access.require_origin(&headers)?;
     }

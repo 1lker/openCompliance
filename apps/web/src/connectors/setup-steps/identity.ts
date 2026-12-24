@@ -19,7 +19,7 @@ function connectStep(key: string, pageButton?: string): SetupStep {
 
 /** The setup guide section a step points to, under the shared "Open setup guide" label. */
 function guideLink(anchor: string): SetupStep["link"] {
-  return { href: connectorSetupGuide(anchor).site, label: i18n.t("evidence-connectors:setupSteps.openSetupGuide") };
+  return { guide: connectorSetupGuide(anchor), label: i18n.t("evidence-connectors:setupSteps.openSetupGuide") };
 }
 
 /**
