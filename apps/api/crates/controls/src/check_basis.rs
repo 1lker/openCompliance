@@ -1,7 +1,6 @@
 //! What members decided that a check's result stands on: a confirmation of the people list kept by
-//! hand that it was judged by, whether its test applies to the workspace, and the
-//! resources left out of it. Everyone who may read
-//! the check reads them, with their history, also an auditor.
+//! hand that it was judged by, whether its test applies to the workspace, and the resources left
+//! out of it. Everyone who may read the check reads them, with their history, also an auditor.
 
 use axum::{
     Json,
