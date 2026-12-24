@@ -74,7 +74,6 @@ import {
   whyItMatters,
   testEntryNotNeeded,
   testEntryResult,
-  testEntryWaitsForSource,
 } from "./display";
 import { ConnectionFact } from "./ConnectionFact";
 import { failureFix } from "./PeekGuidance";
@@ -729,13 +728,14 @@ export default function TestRecord({
   const showConnection = entry.state === "disabled" && (!reviewer || entry.scopes.length > 0);
   // The first tab opens with the result; the others name it beside the page's other facts, so a failure stays in view.
   const hasNoTarget = entry.scopes.length === 0 || entry.state === "never_run";
-  // Runs are listed but none counts any more, as when the only account it read is gone.
-  const lacksCurrentResult = hasNoTarget && loaded.runs.length > 0 && !entry.notApplicable
-    && !testEntryNotNeeded(entry, reviewer) && (reviewer || entry.state !== "disabled");
+  const isCounted = !entry.notApplicable && !testEntryNotNeeded(entry, reviewer);
+  // Results or runs are recorded but none counts any more, as when the only account it read is gone.
+  const lacksCurrentResult = isCounted && (hasNoTarget
+    ? loaded.runs.length > 0 && (reviewer || entry.state !== "disabled")
+    : testEntryResult(entry) === null);
   const namesResult = activeTab !== "runs"
-    && (entry.notApplicable || lacksCurrentResult || !(testEntryWaitsForSource(entry) || (reviewer && hasNoTarget)));
-  const exception = !entry.notApplicable && !testEntryNotNeeded(entry, reviewer) && testEntryResult(entry) === "failed"
-    ? resultReason(entry) : undefined;
+    && (entry.notApplicable || lacksCurrentResult || !(hasNoTarget && (reviewer || entry.state === "disabled")));
+  const exception = isCounted && testEntryResult(entry) === "failed" ? resultReason(entry) : undefined;
   const facts = (
     <Facts placement="page">
       {namesResult && (

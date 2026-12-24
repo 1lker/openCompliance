@@ -104,11 +104,13 @@ function useRunOpening({ access, entry, reviewer, hasRuns }: {
     }
     const lead = asSentence(disabledReason(entry));
     if (reviewer) return { lead };
+    const reason = result === "failed" ? resultReason(entry) : undefined;
+    const exception = reason && asSentence(reason);
     // The results are not listed while the source is not connected, so what still counts is said here.
     if (several) {
       return {
         lead,
-        rest: result === "failed" ? inTargets("failed", "failed")
+        rest: result === "failed" ? joined(inTargets("failed", "failed"), exception)
           : result === "insufficient_evidence" ? inTargets("undecided", "insufficient_evidence") : say("noCurrent"),
       };
     }
@@ -116,7 +118,7 @@ function useRunOpening({ access, entry, reviewer, hasRuns }: {
       lead,
       rest: last && readDate(last) ? joined(
         say("lastResult", { date: formatDate(last.checkedAt), result: CHECK_RESULT_FORMS[last.result].label }),
-        result === null ? say("noLongerCounts") : undefined,
+        result === null ? say("noLongerCounts") : exception,
       ) : undefined,
     };
   }
