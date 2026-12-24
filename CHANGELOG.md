@@ -62,6 +62,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   encryption secret and the notice about a local address now also link the same guide on GitHub, as the others do.
 - The box that confirms you saved a value shown once (recovery codes, API tokens, invitation and Trust Center links,
   signing secrets) stands beside **Done** and stays in view, also on a phone.
+- PDF previews open in older browsers too: in Chrome and Edge before 147 and Firefox before 144 some or all PDFs did not
+  open or were drawn in another font. The first preview also downloads about a third of what it did.
 
 ## 0.3.0 (2026-12-24)
 
