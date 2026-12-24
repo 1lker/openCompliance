@@ -4,7 +4,7 @@ import { formatCount } from "../ui/format";
 // Resolve labels outside React (including exports and enum getters) in the current language.
 export const translate = i18n.getFixedT(null, "vendors");
 
-/** Inline figures were ungrouped in English before localization. */
+/** A count inside a sentence, with the reader's thousands separator. */
 export function formatInlineCount(value: number) {
   return formatCount(value);
 }

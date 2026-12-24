@@ -4,7 +4,7 @@ import { formatDate as localizedDate, formatNumber, i18n } from "./index";
 /** Look up the current language when a formatter or event handler runs. */
 export const translate = i18n.getFixedT(null, "policies-risks-checks");
 
-/** Keep previously ungrouped English figures intact. */
+/** A count inside a sentence, with the reader's thousands separator. */
 export function formatInlineCount(value: number) {
   return formatNumber(value);
 }
