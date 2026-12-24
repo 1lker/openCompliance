@@ -49422,8 +49422,6 @@ export interface components {
             unread?: boolean;
         };
         TestOutcomes: {
-            /** @description As in the catalog's `hasPastRuns`. */
-            hasPastRuns?: boolean;
             /** @description Whether the workspace follows the test's results, as in the catalog's `needed`. */
             needed: boolean;
             scopes: components["schemas"]["TestOutcome"][];

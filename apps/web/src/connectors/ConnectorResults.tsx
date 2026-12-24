@@ -73,11 +73,16 @@ export type ConnectorPageResults = {
   completeFor?: ConnectorProvider;
 };
 
-/** Tests without a result have never run, unless the result of one no longer counts. */
-const notRunLabel = (rows: readonly ConnectorTestRow[]) => (rows.some((row) => row.isLapsed)
-  ? connectorText("connectors.say.noCurrentResult") : CHECK_RESULT_FORMS.not_run.label);
-
 const resultOf = (row: ConnectorTestRow): CheckResult => row.result ?? "not_run";
+
+/** Whether every test without a result has older ones that no longer count. One of several says so on its own row. */
+function isAllLapsed(rows: readonly ConnectorTestRow[]) {
+  const without = rows.filter((row) => resultOf(row) === "not_run");
+  return without.length > 0 && without.every((row) => row.isLapsed);
+}
+
+const notRunLabel = (rows: readonly ConnectorTestRow[]) => (isAllLapsed(rows)
+  ? connectorText("connectors.say.noCurrentResult") : CHECK_RESULT_FORMS.not_run.label);
 const byUrgency = (a: ConnectorTestRow, b: ConnectorTestRow) => GROUPS.indexOf(resultOf(a)) - GROUPS.indexOf(resultOf(b));
 
 /** Each test's most urgent row: a page that lists a test once for each domain still counts it once. */
@@ -127,7 +132,7 @@ function sentence(reads: ConnectorReads, rows: readonly ConnectorTestRow[], list
       : insufficient > 0 ? say("insufficient", ofTotal(insufficient))
         : passed > 0 ? say("passed", { count: passed, value: formatCount(passed) }) : null;
   const hasLapsed = rows.some((row) => row.isLapsed);
-  const missing = hasLapsed ? "noCurrent" : "notRun";
+  const missing = isAllLapsed(rows) ? "noCurrent" : "notRun";
   const without = notRun > 0 && say(results ? `${missing}Besides` : missing, { count: notRun, value: formatCount(notRun) });
   const waiting = results && without;
   if (reads.disconnected) {
@@ -269,10 +274,11 @@ export function ConnectorTestGroups({ action, ...props }: TestRowsProps & { acti
   const counted = groups.map(({ result, items }, index) => {
     const reason = gap(items[0]!);
     const isGapShared = reason !== "" && items.length > 1 && items.every((item) => gap(item) === reason);
+    const isMixed = result === "not_run" && !isAllLapsed(items);
     return (
-      <DecisionGroup key={result} title={result === "not_run" ? notRunLabel(followed) : CHECK_RESULT_FORMS[result].label} count={testsOf(items).size} preview={PREVIEWS[result]}
+      <DecisionGroup key={result} title={result === "not_run" ? notRunLabel(items) : CHECK_RESULT_FORMS[result].label} count={testsOf(items).size} preview={PREVIEWS[result]}
         note={isGapShared ? reason : undefined} action={index === 0 ? action : undefined}>
-        {items.map((item) => row(item, isGapShared, item.result !== result))}
+        {items.map((item) => row(item, isGapShared, item.result !== result || (isMixed && item.isLapsed)))}
       </DecisionGroup>
     );
   });
