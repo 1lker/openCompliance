@@ -448,6 +448,10 @@ impl Check {
     pub fn repository(&self) -> &str {
         &self.repository
     }
+
+    pub fn is_failed(&self) -> bool {
+        self.status == CheckStatus::Failed
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, sqlx::Type, ToSchema)]
@@ -736,6 +740,32 @@ pub async fn read_retention_due_at(
     .fetch_optional(connection)
     .await
     .map(Option::flatten)
+}
+
+/// Reads the versioned rule identifier, such as `github.change-approval@1`, that judged one authorized
+/// check, without altering `Check` serialization, like [`read_retention_due_at`]. A check that no
+/// connector rule judged has none.
+pub async fn read_rule_version(
+    connection: &mut PgConnection,
+    member: Option<&Member>,
+    check_id: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    let Some((workspace, reviewer)) = scope(member) else {
+        return Ok(None);
+    };
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT record.rule_version
+         FROM checks
+         JOIN connector_check_records record
+           ON (record.workspace_id, record.check_id) = (checks.workspace_id, checks.id)
+         WHERE {check_scope} AND checks.id = $3",
+        check_scope = check_scope(),
+    )))
+    .bind(workspace)
+    .bind(reviewer)
+    .bind(check_id)
+    .fetch_optional(connection)
+    .await
 }
 
 /// Reads the decision that keeps the repository of one authorized check out of scope, if one does,

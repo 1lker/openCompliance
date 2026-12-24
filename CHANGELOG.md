@@ -290,6 +290,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   already have.
 - An AI assistant now sees the release of the server it is connected to. The `oc` command says when a command or option
   is not valid, before it lists the commands.
+- A failed check says how to fix it, in its panel, on its page and first on its test's page. On the check, external
+  auditors do not get the instruction. API clients read it as `howToFix` on `GET /api/checks/{id}`.
+- **Confirm removals** in a leaver's panel confirms several systems with one day and one reference. Each system keeps
+  its own confirmation, and one that is refused is named.
+- A control's panel names its failed checks, a test's panel says its result once, and an AWS result in My work shows the
+  resource's name, with the full address on hover. Two resources with the same name also show their account.
 
 ## 0.3.0 (2026-12-24)
 

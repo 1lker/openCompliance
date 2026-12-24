@@ -20872,6 +20872,11 @@ export interface components {
              */
             blockers?: components["schemas"]["RetentionBlocker"][] | null;
             check: components["schemas"]["Check"];
+            /**
+             * @description The test's instructions for a failure, as on the test's page. Present on a failed check that a
+             *     shipped test judged, for members of the workspace and not for external reviewers.
+             */
+            howToFix?: string | null;
             outOfScope?: components["schemas"]["RepositoryOutOfScope"] | null;
             /**
              * Format: date-time
