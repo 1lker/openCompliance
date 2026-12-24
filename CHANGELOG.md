@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,
+  on the record and in the lists. Anyone on the team can still be chosen as owner. New vulnerabilities from Snyk,
+  Tenable and Qualys go to a member who can open them, and that member is told.
 - An incident counts the reports NIS2 and DORA ask for, next to the 72 hours for personal data breaches. A person says
   whether each law applies and when the team became aware; the incident then shows every deadline with its article, and
   the next report is in the owner's My work ([Incidents](docs/response.md#count-the-reports-nis2-and-dora-ask-for)).

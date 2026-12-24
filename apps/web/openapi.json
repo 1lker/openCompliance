@@ -144738,6 +144738,7 @@
           "original_report_required",
           "out_of_scope_reason_required",
           "out_of_scope_reason_too_long",
+          "owner_not_found",
           "pack_edition_exists",
           "pack_inactive",
           "pack_superseded",
@@ -183785,6 +183786,10 @@
           "active": {
             "type": "boolean",
             "description": "Whether the member still belongs to this workspace, in any role. Whether they may still\nown or be assigned work is a separate field of the record. Sent to operators only."
+          },
+          "canOpen": {
+            "type": "boolean",
+            "description": "Whether the member may open the record that names them, on the owners of vendors,\nvulnerabilities and incidents. Sent to operators only."
           },
           "displayName": {
             "type": "string"

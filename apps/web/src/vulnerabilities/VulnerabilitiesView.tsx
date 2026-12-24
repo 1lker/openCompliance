@@ -1,3 +1,4 @@
+import { PersonCell } from "../ui/layout/RowFacts";
 import { sortHeader } from "../ui/layout/RegisterSort";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { visibleProperties } from "../ui/listDisplay";
@@ -377,6 +378,7 @@ export default function VulnerabilitiesView({
       onReload={() => ownerSave.reload(item.id)}
       size="supporting"
       isBoundedToCell={isInColumn}
+      isInColumn={isInColumn}
       onAuthFailure={onAccessChange}
     />
   );
@@ -590,7 +592,9 @@ export default function VulnerabilitiesView({
         title={titleLink(item)}
         status={item.status === groupStatus ? undefined : <VulnerabilityStatusText status={item.status} />}
         columns={([
-          { key: "owner", size: operator ? "owner" : "person", content: canChangeOwner(item) ? ownerField(item, true) : personFact(item.owner, [], item.ownerActive), namesItself: canChangeOwner(item) },
+          { key: "owner", size: operator ? "owner" : "person", content: canChangeOwner(item)
+            ? ownerField(item, true)
+            : <PersonCell person={item.owner} label={personFact(item.owner, [], item.ownerActive)} />, namesItself: canChangeOwner(item) },
           { key: "severity", size: "level", content: <VulnerabilitySeverityFact severity={item.severity} /> },
           { key: "source", size: "phrase", content: foundIn(item) },
           { key: "deadline", size: "due", content: <VulnerabilityDeadlineFact vulnerability={item} /> },
