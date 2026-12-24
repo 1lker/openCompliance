@@ -1,5 +1,4 @@
 import { BackLink } from "../ui/layout/BackLink";
-import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
 import { TabCount } from "../ui/layout/TabCount";
@@ -232,7 +231,7 @@ export function FindingDetailSheet({
   );
 
   if (detailState.kind === "loading") {
-    return withRegisterLocale(
+    return (
       <Page type="record" hideHeader overlays={overlays}>
         <ContentStack id="finding-detail">
           <WayfindingBreadcrumbs
@@ -246,7 +245,7 @@ export function FindingDetailSheet({
   }
 
   if (detailState.kind === "unavailable") {
-    return withRegisterLocale(
+    return (
       <Page id="finding-detail" type="record" title={t("finding")} breadcrumbs={crumbs} overlays={overlays}>
         <EmptyState
           title={t("findingUnavailable")}
@@ -259,7 +258,7 @@ export function FindingDetailSheet({
   }
 
   if (detailState.kind === "error") {
-    return withRegisterLocale(
+    return (
       <Page id="finding-detail" type="record" title={t("finding")} breadcrumbs={crumbs} overlays={overlays}>
         <PageFailure
           kind="load"
@@ -327,7 +326,7 @@ export function FindingDetailSheet({
     </Facts>
   );
 
-  return withRegisterLocale(
+  return (
     <Page
       id="finding-detail"
       type="record"

@@ -9,8 +9,7 @@ import { Trans, useTranslation } from "react-i18next";
 import type { components } from "../generated/schema";
 import { TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
-import { PublicTrustCenterShell } from "../trust-center/public/PublicTrustCenterShell";
-import { ContentStack, PageFailure } from "../ui/layout";
+import { ContentStack, PageFailure, PublicTrustCenterFrame } from "../ui/layout";
 import { PublicDocument } from "../ui/layout/StandalonePage";
 import { PageHeader } from "../ui/PageHeader";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -73,7 +72,7 @@ export default function PublicAcknowledgement({ proof }: { proof: Proof }) {
     icon: refused ? undefined : icon,
   };
   return (
-    <PublicTrustCenterShell documentBrand={brand}>
+    <PublicTrustCenterFrame documentBrand={brand}>
       {policy.isPending ? <PageSkeleton kind="form" label={t("ack.loadingAssigned")} />
         : refused || accept.isSuccess ? (
           <ContentStack>
@@ -117,6 +116,6 @@ export default function PublicAcknowledgement({ proof }: { proof: Proof }) {
             <MarkdownText text={withoutTitleHeading(policy.data.content, policy.data.title, { plainTemplateTitle: true })} />
           </PublicDocument>
         )}
-    </PublicTrustCenterShell>
+    </PublicTrustCenterFrame>
   );
 }

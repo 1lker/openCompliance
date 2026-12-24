@@ -1,4 +1,3 @@
-import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
@@ -344,7 +343,7 @@ function TaskDialog({ task, asset: current, access, onClose, onSaved, onStale, o
 
   const { showMissing, missingStatus } = useMissingInput(problem ? [task, problem] : null);
 
-  return withRegisterLocale(
+  return (
     <FormDialog
       cancelLabel={t("cancel")}
       title={titles[task]}
@@ -439,7 +438,7 @@ function AssetRecordPage({ access, assetId, search, onNavigateSearch, onAccessCh
   );
 
   if (detail.notFound) {
-    return withRegisterLocale(
+    return (
       <Page type="record" title={t("asset")} breadcrumbs={crumbs}>
         <RecordNotFound title={t("assetNotFound")} back={{ href: backHref, label: t("backToAssets") }} />
       </Page>
@@ -447,13 +446,13 @@ function AssetRecordPage({ access, assetId, search, onNavigateSearch, onAccessCh
   }
   if (!asset) {
     if (detail.isError) {
-      return withRegisterLocale(
+      return (
         <Page type="record" title={t("asset")} breadcrumbs={crumbs}>
           <PageFailure kind="load" title={t("theAssetCouldNotBeLoaded")} onRetry={detail.retry} />
         </Page>
       );
     }
-    return withRegisterLocale(
+    return (
       <PageSkeleton kind="record" label={t("loadingAsset")} breadcrumbs={crumbs} hasOutcome hasTabs />
     );
   }
@@ -554,7 +553,7 @@ function AssetRecordPage({ access, assetId, search, onNavigateSearch, onAccessCh
     );
   }
 
-  return withRegisterLocale(
+  return (
     <Page
       type="record"
       breadcrumbs={crumbs}
