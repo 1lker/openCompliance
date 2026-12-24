@@ -301,6 +301,7 @@ export default function GoogleWorkspaceConnector({
   } = useGoogleWorkspaceConnector(access, onAccessChange);
   const toast = useActionToast();
   const [consenting, setConsenting] = useState(false);
+  const [suggestVendors, setSuggestVendors] = useState(false);
   const [reviewing, setReviewing] = useState<RosterDecisionTarget | null>(null);
   const [decisionError, setDecisionError] = useState("");
   const [editingSchedule, setEditingSchedule] = useState(false);
@@ -320,9 +321,13 @@ export default function GoogleWorkspaceConnector({
     setConfirmingDisconnect(true);
   }, [toast]);
 
-  const openConsent = useCallback(() => {
+  const suggestsVendors = viewState.kind === "ready" && (viewState.status?.suggestsVendors ?? false);
+  const openConsent = useCallback((suggested: boolean) => {
+    setSuggestVendors(suggested);
     setConsenting(true);
   }, []);
+  /** Asks again for what the connection has: only the drawer's choice or Vendor suggestions changes it. */
+  const openSameConsent = useCallback(() => openConsent(suggestsVendors), [openConsent, suggestsVendors]);
 
   if (viewState.kind === "loading") {
     return <WorkspacePending view="google-workspace" />;
@@ -407,11 +412,11 @@ export default function GoogleWorkspaceConnector({
         ? (hasLatest ? t("providers.common.runAgain") : t("providers.common.runNow"))
         : t("providers.googleWorkspace.signInAndRun"),
       disabled: blocked || busy || runRequested,
-      start: hasGrant && unattended ? requestRun : openConsent,
+      start: hasGrant && unattended ? requestRun : openSameConsent,
     } : {
       label: revoked ? t("providers.common.reconnect") : t("providers.googleWorkspace.connectGoogleWorkspace"),
       disabled: blocked || busy,
-      start: openConsent,
+      start: openSameConsent,
     },
     items: [
       ...(canEnableSchedule ? [{ label: t("providers.common.enableSchedule"), isDisabled: busy, onClick: openSchedule }] : []),
@@ -497,9 +502,11 @@ export default function GoogleWorkspaceConnector({
         unattended={unattended}
         reconnecting={hasGrant || revoked}
         scopes={status?.requestedScopes ?? GOOGLE_SCOPES}
+        suggestVendors={suggestVendors}
         busy={startingConsent}
         error={consentState.kind === "error" ? t("providers.googleWorkspace.googleCouldNotBeReachedToStartThe") : ""}
-        onContinue={() => void startConsent()}
+        onSuggestVendors={setSuggestVendors}
+        onContinue={() => void startConsent(suggestVendors)}
         onClose={() => setConsenting(false)}
       />
 
@@ -558,7 +565,7 @@ export default function GoogleWorkspaceConnector({
           latest={viewState.latest}
           refusals={viewState.refusals}
           onRefresh={refresh}
-          onReconnect={canConnect ? openConsent : null}
+          onReconnect={canConnect ? openSameConsent : null}
           reconnectDisabled={busy}
         />
       )}
@@ -609,6 +616,7 @@ export default function GoogleWorkspaceConnector({
           status={status}
           access={access}
           showScheduledNotSetUp={canStartConsent && status.unattended === "not_set_up"}
+          onVendorSuggestions={canConnect && !busy ? openConsent : undefined}
         />
       )}
     </ConnectorScreen>

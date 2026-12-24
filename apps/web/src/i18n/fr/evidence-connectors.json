@@ -4370,7 +4370,17 @@
       "allPermissionsGranted_one": "{{amount}} autorisation accordée",
       "allPermissionsGranted_other": "Les {{amount}} autorisations sont accordées",
       "allPermissionsGranted_many": "Les {{amount}} autorisations sont accordées",
-      "signInAndRun": "Se connecter à Google et lancer"
+      "signInAndRun": "Se connecter à Google et lancer",
+      "vendorSuggestions": "Suggestions de fournisseurs",
+      "suggestVendors": "Suggérer des fournisseurs à partir des applications utilisées avec la connexion Google",
+      "suggestVendorsHint": "Ajoute l’autorisation de lire les rapports d’audit de Google, uniquement pour le nom des applications, jamais pour savoir qui les utilise.",
+      "readAuditReports": "Lire les rapports d’audit pour les suggestions de fournisseurs",
+      "turnOnVendorSuggestions": "Activer",
+      "turnOnVendorSuggestionsName": "Activer les suggestions de fournisseurs",
+      "turnOffVendorSuggestions": "Désactiver",
+      "turnOffVendorSuggestionsName": "Désactiver les suggestions de fournisseurs",
+      "vendorSuggestionsOn": "Activées",
+      "vendorSuggestionsOff": "Désactivées"
     },
     "intune": {
       "0DevicesInScope": "0 appareil dans le périmètre",

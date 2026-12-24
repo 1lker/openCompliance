@@ -358,6 +358,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   added through the vendor form or dismissed, and a dismissed one is not suggested again. No permission is added to a
   connection you have, and no list says who uses a service
   ([Vendor suggestions](docs/vendor-register.md#vendor-suggestions)).
+- Vendors can also be suggested from the apps people sign in to with Google. An administrator turns it on under
+  **Vendor suggestions** on the **Google Workspace** page and allows one more read-only permission. It is off until
+  then, and nobody else is asked to approve anything again. Only app names are asked for, never who uses them
+  ([Vendor suggestions](docs/connectors/google-workspace-setup.md#vendor-suggestions)). Migration
+  `0659_google_vendor_apps`.
 - The three NIST frameworks show the automated tests that support them, instead of one test each: 345 tests for 23 of the
   106 subcategories of NIST CSF 2.0, 341 tests for 50 of the 1,014 controls of SP 800-53 Rev. 5, and 290 tests for 31 of
   the 97 requirements of SP 800-171 Rev. 3. The rest stay manual, among them policies, plans, risk assessments and
