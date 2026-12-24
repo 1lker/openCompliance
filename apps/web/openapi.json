@@ -57598,7 +57598,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Open work grouped as overdue, due today, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group",
+            "description": "Open work grouped as overdue, due today, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group, and the waiting work counted by kind",
             "content": {
               "application/json": {
                 "schema": {
@@ -171667,7 +171667,9 @@
           "asOf",
           "dueSoonDays",
           "asked",
-          "groups"
+          "groups",
+          "waitingKinds",
+          "waitingMore"
         ],
         "properties": {
           "access": {
@@ -171699,6 +171701,20 @@
           "scope": {
             "$ref": "#/components/schemas/WorkScope",
             "description": "Queue scope returned: `mine`, `everyone`, or `no_owner`."
+          },
+          "waitingKinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WaitingKind"
+            },
+            "description": "The kinds of work in the waiting group with their records, which add up to the group's `records`."
+          },
+          "waitingMore": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkItem"
+            },
+            "description": "The first five waiting items of each kind that the waiting group's first page does not hold, in\nthe group's order, so a kind is never missing because another fills the page."
           }
         }
       },
@@ -225934,6 +225950,24 @@
           "accepted",
           "false_positive"
         ]
+      },
+      "WaitingKind": {
+        "type": "object",
+        "description": "How much of the waiting group one kind of work holds.",
+        "required": [
+          "kind",
+          "records"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/WorkKind"
+          },
+          "records": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records of this kind in the group, counted like the group's `records`."
+          }
+        }
       },
       "WebsiteFinding": {
         "type": "object",

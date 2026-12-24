@@ -70,6 +70,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - My work and Home's test totals stay fast as the history of test results grows. `GET /api/overview?sourceCounts=false`
   leaves out `repositoryCount` and `tenantCount`, which read every recorded result; without it the answer is as before.
   The API description lists the two counts as optional now.
+- Home no longer hides waiting work, such as a broken connection or an approval, behind more than 30 failed checks: each
+  tab shows, with its full count. `GET /api/my-work` also returns `waitingKinds` and `waitingMore`.
 
 ## 0.3.0 (2026-12-24)
 

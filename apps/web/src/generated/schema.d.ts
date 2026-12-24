@@ -35128,6 +35128,13 @@ export interface components {
             groups: components["schemas"]["WorkGroups"];
             /** @description Queue scope returned: `mine`, `everyone`, or `no_owner`. */
             scope?: components["schemas"]["WorkScope"];
+            /** @description The kinds of work in the waiting group with their records, which add up to the group's `records`. */
+            waitingKinds: components["schemas"]["WaitingKind"][];
+            /**
+             * @description The first five waiting items of each kind that the waiting group's first page does not hold, in
+             *     the group's order, so a kind is never missing because another fills the page.
+             */
+            waitingMore: components["schemas"]["WorkItem"][];
         };
         MyWorkPage: {
             access: components["schemas"]["Member"];
@@ -51097,6 +51104,15 @@ export interface components {
          * @enum {string}
          */
         VulnerabilityTimeliness: "within_deadline" | "due_soon" | "open_past_due" | "on_time" | "late" | "accepted" | "false_positive";
+        /** @description How much of the waiting group one kind of work holds. */
+        WaitingKind: {
+            kind: components["schemas"]["WorkKind"];
+            /**
+             * Format: int64
+             * @description Records of this kind in the group, counted like the group's `records`.
+             */
+            records: number;
+        };
         WebsiteFinding: {
             kind: components["schemas"]["WebsiteKind"];
             /** @description The page containing the link or mention. */
@@ -98216,7 +98232,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Open work grouped as overdue, due today, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group */
+            /** @description Open work grouped as overdue, due today, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group, and the waiting work counted by kind */
             200: {
                 headers: {
                     [name: string]: unknown;

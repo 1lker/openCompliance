@@ -63,13 +63,14 @@ function isSetupWorkKind(kind: WorkKind): boolean {
   return kind === "setup_step" || kind === "setup_policy" || kind === "setup_evidence";
 }
 
-/** The first page of every group of My work, in the order My work lists them: the most urgent first. */
+/**
+ * The first page of every group of My work, in the order My work lists them: the most urgent first. The waiting group
+ * goes on with the first items of each kind its page has no room for, so many failed checks never hide other work.
+ */
 function firstPage(work: MyWork, omitSetup: boolean) {
   return workGroupKeys.flatMap((key) => {
-    const items = omitSetup
-      ? work.groups[key].items.filter((item) => !isSetupWorkKind(item.kind))
-      : work.groups[key].items;
-    return queueRows(items, key);
+    const items = key === "waiting" ? [...work.groups.waiting.items, ...work.waitingMore ?? []] : work.groups[key].items;
+    return queueRows(omitSetup ? items.filter((item) => !isSetupWorkKind(item.kind)) : items, key);
   });
 }
 
@@ -126,7 +127,7 @@ type QueueSection = {
   label: string;
   /** Every record the section stands for, or `null` when that number is not known. */
   count: number | null;
-  /** The section's rows on the server's first page, most urgent first. */
+  /** The section's rows the server's first read holds, most urgent first. */
   rows: QueueRow[];
   /** The row the section lists first when the budget leaves it one: its first, unless the section names another. */
   keep?: QueueRow;
@@ -162,10 +163,9 @@ const MOST_QUEUE_ROWS = GROUP_LIMIT;
 /**
  * The queue as My work groups it (DESIGN.md pattern 4), one tab each: overdue and due work, then a connection that needs
  * a look, a failed check, a check with insufficient evidence and an auditor follow-up, then the rest of the waiting work
- * and later work. Each count is the group's whole total less the issues listed
- * apart; Later has no count when the total of work with no date is not known, and an issue section has none when the
- * waiting group holds more than its first page, because the rows read cannot be told to be all of that kind.
- * Sections with no rows are left out.
+ * and later work. Each count is the server's whole total, and Waiting's is less the issues listed apart. Later has no
+ * count when the total of work with no date is not known, and an issue section has none when the waiting group holds
+ * more than its first page and the server did not count it by kind. Sections with no rows are left out.
  */
 function queueSections(work: MyWork, firstRows: QueueRow[], omitSetup: boolean, program: boolean): QueueSection[] {
   const scope: Record<string, string> = program ? { scope: "everyone" } : {};
@@ -179,8 +179,16 @@ function queueSections(work: MyWork, firstRows: QueueRow[], omitSetup: boolean, 
       if (groupTotal === null) return null;
       total += groupTotal;
     }
-    return total - records(issues.filter((row) => groups.includes(row.group)));
+    return total;
   };
+  const { waiting } = work.groups;
+  const ofKind = (kind: WorkKind) => issues.filter((row) => row.kind === kind);
+  const issueCount = (kind: WorkKind) => {
+    if (work.waitingKinds) return work.waitingKinds.find((held) => held.kind === kind)?.records ?? 0;
+    return waiting.nextCursor === null ? records(ofKind(kind)) : null;
+  };
+  const otherWaiting = groupRecords(waiting)
+    - ISSUE_KINDS.reduce((sum, kind) => sum + (issueCount(kind) ?? records(ofKind(kind))), 0);
   const todayOnly = work.dueSoonDays === null && work.groups.dueSoon.total === 0;
   const due: readonly WorkGroupKey[] = ["dueToday", "dueSoon"];
   const later: readonly WorkGroupKey[] = ["upcoming", "noDate"];
@@ -205,12 +213,11 @@ function queueSections(work: MyWork, firstRows: QueueRow[], omitSetup: boolean, 
       href: workspaceHref("my-work", { ...scope, urgency: todayOnly ? "due_today" : "due_soon,due_today" }),
     },
     ...ISSUE_SECTIONS.map((issue): QueueSection => {
-      const rows = issues.filter((row) => row.kind === issue.kind);
       return {
         key: issue.key,
         label: issue.label,
-        count: work.groups.waiting.nextCursor === null ? records(rows) : null,
-        rows,
+        count: issueCount(issue.kind),
+        rows: ofKind(issue.kind),
         open: true,
         href: issue.kind === "connector_attention"
           ? workspaceHref("connectors")
@@ -220,7 +227,7 @@ function queueSections(work: MyWork, firstRows: QueueRow[], omitSetup: boolean, 
     {
       key: "waiting",
       label: t("home.waiting"),
-      count: count(["waiting"]),
+      count: otherWaiting,
       rows: of(["waiting"]),
       open: false,
       href: workspaceHref("my-work", { ...scope, urgency: "waiting" }),
