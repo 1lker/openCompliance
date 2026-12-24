@@ -148,10 +148,32 @@ fn lines(text: &str) -> String {
     escape(&text.replace("\r\n", "\n")).replace('\n', "<br>")
 }
 
+/// The web address `word` starts with, without the punctuation after it. `None` when a letter outside
+/// ASCII follows at once: it may belong to the address or to the sentence, and a link must not guess.
+fn address(word: &str) -> Option<&str> {
+    let end = word
+        .find(|character: char| !character.is_ascii_graphic() || "\"<>".contains(character))
+        .unwrap_or(word.len());
+    if word[end..].starts_with(char::is_alphanumeric) {
+        return None;
+    }
+    let mut address = &word[..end];
+    while let Some(last) = address.chars().next_back() {
+        let closes = last == ')' && address.matches('(').count() >= address.matches(')').count();
+        if closes || !".,;:!?)]'*".contains(last) {
+            break;
+        }
+        address = &address[..address.len() - last.len_utf8()];
+    }
+    Some(address)
+}
+
 /// [`lines`] of a text a member wrote, with the web addresses in it as links.
 fn linked(text: &str) -> String {
     let link = |word: &str| {
-        let address = word.trim_end_matches(['.', ',']);
+        let Some(address) = address(word) else {
+            return escape(word);
+        };
         anchor(
             address,
             address,

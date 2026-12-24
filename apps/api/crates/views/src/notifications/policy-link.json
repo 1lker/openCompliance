@@ -82,8 +82,8 @@
   "it": {
     "subject": "{{workspace}} chiede di accettare «{{policy}}» entro il {{due}}",
     "body": "{{workspace}} le chiede di leggere e accettare la revisione {{revision}} di «{{policy}}» entro il {{due}}.\n\nLa invitiamo a usare il link personale qui sotto. È valido per {{days}} giorni e può essere usato una sola volta.",
-    "subjectMany": "{{workspace}} chiede di accettare {{count}} policy, la prima entro il {{due}}",
-    "bodyMany": "{{workspace}} le chiede di leggere e accettare queste {{count}} policy.\n\nLa invitiamo a usare il link personale sotto ciascuna. Ogni link è valido per {{days}} giorni e può essere usato una sola volta.",
+    "subjectMany": "{{workspace}} chiede di accettare {{count}} politiche, la prima entro il {{due}}",
+    "bodyMany": "{{workspace}} le chiede di leggere e accettare queste {{count}} politiche.\n\nLa invitiamo a usare il link personale sotto ciascuna. Ogni link è valido per {{days}} giorni e può essere usato una sola volta.",
     "itemMany": "«{{policy}}», revisione {{revision}}, entro il {{due}}",
     "page": {
       "heading": "Una politica da leggere e accettare",
@@ -108,7 +108,7 @@
       "note": "Seu link pessoal funciona uma única vez e expira em {{days}} dias.",
       "noteMany": "Cada link pessoal funciona uma única vez e expira em {{days}} dias.",
       "detail": "Revisão {{revision}}, até {{due}}",
-      "why": "Você recebeu este e-mail porque {{workspace}} pede que você aceite suas políticas."
+      "why": "Você recebeu este e-mail porque {{workspace}} pede que você aceite as políticas da organização."
     }
   },
   "nl": {
@@ -130,8 +130,8 @@
   "ja": {
     "subject": "{{workspace}}からのお願い：{{due}}までに「{{policy}}」をご確認ください",
     "body": "{{workspace}}からのお願いです。{{due}}までに「{{policy}}」の第{{revision}}版をお読みのうえ、同意をお願いいたします。\n\n以下の専用リンクをご利用ください。このリンクは{{days}}日以内に一度だけご利用いただけます。",
-    "subjectMany": "{{workspace}}からのお願い：{{count}}件のポリシーをご確認ください（最初の期限：{{due}}）",
-    "bodyMany": "{{workspace}}からのお願いです。以下の{{count}}件のポリシーをお読みのうえ、同意をお願いいたします。\n\n各ポリシーの下にある専用リンクをご利用ください。各リンクは{{days}}日以内に一度だけご利用いただけます。",
+    "subjectMany": "{{workspace}}からのお願い：{{count}}件の方針をご確認ください（最初の期限：{{due}}）",
+    "bodyMany": "{{workspace}}からのお願いです。以下の{{count}}件の方針をお読みのうえ、同意をお願いいたします。\n\n各方針の下にある専用リンクをご利用ください。各リンクは{{days}}日以内に一度だけご利用いただけます。",
     "itemMany": "「{{policy}}」第{{revision}}版、期限：{{due}}",
     "page": {
       "heading": "方針を読んで同意してください",
