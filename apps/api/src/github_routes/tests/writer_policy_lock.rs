@@ -72,7 +72,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 284] {
+fn writers() -> [Writer; 285] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -808,6 +808,13 @@ fn writers() -> [Writer; 284] {
             path: "/api/me/language",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "language": "tr"}),
             event: Some("member_language_changed"),
+        },
+        Writer {
+            name: "change a member's email",
+            method: Method::POST,
+            path: "/api/members/operator/email",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "requestId": "email-lock-1", "contactEmail": "operator@example.test"}),
+            event: Some("member_email_changed"),
         },
         Writer {
             name: "set my name",

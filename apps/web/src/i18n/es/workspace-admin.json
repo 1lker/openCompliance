@@ -2217,6 +2217,21 @@
     "changeRole": "Cambiar rol",
     "newRole": "Nuevo rol",
     "changeRoleFor": "Cambiar rol de {{name}}",
+    "editEmail": {
+      "action": "Editar correo",
+      "add": "Añadir correo",
+      "title": "Correo de {{name}}",
+      "save": "Guardar correo",
+      "saved": "Se guardó el correo de {{name}}.",
+      "invalid": "Introduzca un correo electrónico como name@example.com.",
+      "first": "Si este servidor ofrece contraseñas, un miembro necesita un correo para establecer una.",
+      "own": "Sus otras sesiones y los enlaces de inicio de sesión sin usar terminan ahora.",
+      "invited": "La invitación enviada a la dirección anterior dejará de funcionar. Envíe una nueva después de guardar.",
+      "effect": "Se cerrará la sesión de {{name}} y los enlaces sin usar enviados a la dirección anterior dejarán de funcionar.",
+      "unlinked": "Si hay una cuenta vinculada, como Google, se desvinculará.",
+      "saml": "El inicio de sesión con SAML es obligatorio para {{domains}}. Con una dirección de ese tipo también termina esta sesión y tendrá que iniciar sesión con SAML.",
+      "taken": "Otro miembro o una invitación pendiente ya tiene este correo."
+    },
     "roleNow": "Rol actual: {{role}}",
     "roleEffect": "Se cerrará la sesión de {{name}} y tendrá que volver a iniciarla con el nuevo rol. Se cancelan los permisos de revisión, accesos a encargos de auditoría, asignaciones de hallazgos y solicitudes de acuse de recibo de políticas exclusivos del rol actual.",
     "refusal": {
@@ -2226,6 +2241,8 @@
       "last_operator": "El espacio de trabajo necesita al menos un administrador. Primero conceda permisos de administrador a otro operador.",
       "role_unchanged": "Este miembro ya tiene ese rol.",
       "identity_linked": "Esta identidad o miembro ya tiene un vínculo.",
+      "person_managed_elsewhere": "Este miembro procede de su proveedor de identidad. Cambie allí el correo.",
+      "member_email_unavailable": "Este correo no se puede usar para este miembro. Introduzca otro.",
       "sign_in_method_unavailable": "Este espacio de trabajo no usa enlaces de inicio de sesión.",
       "request_id_reused": "Esta solicitud entra en conflicto con otra guardada. Revise los detalles e inténtelo de nuevo."
     },

@@ -56912,6 +56912,108 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/members/{memberId}/email": {
+      "post": {
+        "tags": [
+          "members::routes"
+        ],
+        "operationId": "changeMemberEmail",
+        "parameters": [
+          {
+            "name": "memberId",
+            "in": "path",
+            "description": "Member in the operator workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeEmail"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Email saved. When it replaced another address, the member's unused sign-in links, invitation, password reset link and sessions ended, except the session that made the change, and so did the link to their account of a provider connected in the workspace; their password, second step and passkeys stay. Saving the email they already have changes nothing. Repeating a request ID with the same request returns the member.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid email or request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only operators manage members, or the request origin or session binding is wrong; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Member unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`member_exists`: another member who is not deactivated has this email. `person_managed_elsewhere`: the identity provider provisions this member and sets their email. `member_email_unavailable`: this member cannot have this email. `member_has_more_rights`: the member has permissions the administrator's custom role lacks. Or the member belongs to the example roster, or the request ID was used for a different request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Email could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/members/{memberId}/handover": {
       "post": {
         "tags": [
@@ -121688,6 +121790,36 @@
         },
         "additionalProperties": false
       },
+      "ChangeEmail": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "contactEmail"
+        ],
+        "properties": {
+          "contactEmail": {
+            "type": "string",
+            "description": "The member's new contact email, which they also sign in with when they use a password.",
+            "maxLength": 254,
+            "minLength": 3
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ChangeEvidenceDocument": {
         "type": "object",
         "required": [
@@ -145014,6 +145146,7 @@
           "member_busy",
           "member_email_missing",
           "member_email_shared",
+          "member_email_unavailable",
           "member_exists",
           "member_has_more_rights",
           "mention_not_readable",

@@ -2170,6 +2170,21 @@
     "changeRole": "Rolle ändern",
     "newRole": "Neue Rolle",
     "changeRoleFor": "Rolle von {{name}} ändern",
+    "editEmail": {
+      "action": "E-Mail bearbeiten",
+      "add": "E-Mail hinzufügen",
+      "title": "E-Mail-Adresse von {{name}}",
+      "save": "E-Mail speichern",
+      "saved": "Die E-Mail-Adresse von {{name}} wurde gespeichert.",
+      "invalid": "Geben Sie eine E-Mail-Adresse wie name@example.com ein.",
+      "first": "Wenn dieser Server Passwörter anbietet, braucht ein Mitglied eine E-Mail-Adresse, um eines festzulegen.",
+      "own": "Ihre anderen Sitzungen und unbenutzten Anmeldelinks enden jetzt.",
+      "invited": "Die an die alte Adresse gesendete Einladung wird ungültig. Senden Sie nach dem Speichern eine neue.",
+      "effect": "{{name}} wird abgemeldet, und unbenutzte Links an die alte Adresse werden ungültig.",
+      "unlinked": "Ein verknüpftes Konto, etwa von Google, wird getrennt.",
+      "saml": "Für {{domains}} ist die Anmeldung mit SAML vorgeschrieben. Mit einer solchen Adresse endet auch diese Sitzung, und Sie melden sich mit SAML an.",
+      "taken": "Ein anderes Mitglied oder eine offene Einladung hat diese E-Mail-Adresse bereits."
+    },
     "roleNow": "Aktuelle Rolle: {{role}}",
     "roleEffect": "{{name}} wird abgemeldet und meldet sich mit der neuen Rolle erneut an. Überprüfungsrechte, Zugriffe auf Auditaufträge, zugewiesene Feststellungen und Anfragen zur Richtlinienbestätigung, die der aktuellen Rolle vorbehalten sind, enden jetzt.",
     "refusal": {
@@ -2179,6 +2194,8 @@
       "last_operator": "Der Arbeitsbereich benötigt mindestens einen Administrator. Erteilen Sie zuerst einem anderen Operator Administratorrechte.",
       "role_unchanged": "Dieses Mitglied hat diese Rolle bereits.",
       "identity_linked": "Diese Identität oder dieses Mitglied ist bereits verknüpft.",
+      "person_managed_elsewhere": "Dieses Mitglied kommt aus Ihrem Identitätsanbieter. Ändern Sie die E-Mail-Adresse dort.",
+      "member_email_unavailable": "Diese E-Mail-Adresse kann für dieses Mitglied nicht verwendet werden. Geben Sie eine andere ein.",
       "sign_in_method_unavailable": "In diesem Arbeitsbereich werden keine Anmeldelinks verwendet.",
       "request_id_reused": "Diese Anfrage steht im Konflikt mit einer gespeicherten Anfrage. Prüfen Sie die Details und versuchen Sie es erneut."
     },

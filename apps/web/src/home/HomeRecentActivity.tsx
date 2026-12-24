@@ -177,9 +177,11 @@ function activityText(
     if (event.memberId === event.actorMemberId) {
       if (event.kind === "member_added") return <>{actorNode} {t("activity.setup")}</>;
       if (event.kind === "access_issued") return <>{actorNode} {t("activity.self")}</>;
+      if (event.kind === "member_email_changed") return <>{actorNode} {t("event.member_email_changed")}</>;
     }
     if (event.kind === "member_added") return <>{actorNode} <Trans ns="shell-home" t={t} i18nKey="activity.added" components={{ subject: <bdi>{subject}</bdi> }} /></>;
     if (event.kind === "member_role_changed") return <>{actorNode} <Trans ns="shell-home" t={t} i18nKey="activity.changed" components={{ subject: <bdi>{subject}</bdi> }} /></>;
+    if (event.kind === "member_email_changed") return <>{actorNode} <Trans ns="shell-home" t={t} i18nKey="activity.changedEmail" components={{ subject: <bdi>{subject}</bdi> }} /></>;
     if (event.kind === "access_issued") return <>{actorNode} <Trans ns="shell-home" t={t} i18nKey="activity.granted" components={{ subject: <bdi>{subject}</bdi> }} /></>;
     if (event.kind === "access_revoked") return <>{actorNode} <Trans ns="shell-home" t={t} i18nKey="activity.revoked" components={{ subject: <bdi>{subject}</bdi> }} /></>;
   }
