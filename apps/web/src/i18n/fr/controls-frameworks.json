@@ -1707,7 +1707,7 @@
   "undecidedRosterDifference": "écart de liste à trancher",
   "testSettingNotSet": "paramètre de test non défini",
   "overlappingTestSettings": "chevauchement des paramètres de test",
-  "noPeopleRoster": "aucune liste du personnel d’un système RH",
+  "noPeopleRoster": "aucune liste de personnes à comparer",
   "notStated": "la source n’a pas fourni assez d’informations pour conclure",
   "notInUse": "la fonctionnalité lue par ce test n’est pas utilisée dans la source",
   "tooEarly": "il est trop tôt pour conclure",

@@ -390,6 +390,7 @@
     "replaceInDraft": "Per inviare la bozza al riesame occorre prima sostituire tutti i segnaposto.",
     "replaceInNewDraft": "Per inviare la revisione al riesame occorre prima sostituire tutti i segnaposto in una nuova bozza.",
     "assignPolicy": "Assegna politica",
+    "assignShort": "Assegna",
     "policyStatus": "Stato della politica",
     "backToLatest": "Torna all’ultima",
     "earlierRevision": "Revisione precedente",

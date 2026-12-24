@@ -367,6 +367,7 @@
     "addEvidenceItems": "Nachweise hinzufügen",
     "publishPolicies": "Richtlinien veröffentlichen",
     "collectEvidence": "Nachweise erfassen",
+    "noRequiredEvidence": "Noch kein erforderliches Nachweisdokument erfasst",
     "recordProgramScope": "Geltungsbereich des Programms erfassen",
     "recordApplicability": "Anwendbarkeit erfassen",
     "nameWhoIsAccountable": "Verantwortliche benennen",

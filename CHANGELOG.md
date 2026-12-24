@@ -227,6 +227,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   before this update were not kept.
 - On phones the two buttons of a read-only panel, such as Return and Accept on an audit request, share one row, and the
   Google Workspace administrator roster keeps its text off its frame.
+- The checks for people who left say to choose a source of people under **People**, **Source**, when the workspace has
+  none, and link there. They used to ask for an HR system, though Google Workspace, Okta and Entra ID work as well.
+- The AWS password policy check starts with the settings below the standard. The backup checks for AWS and Google Cloud
+  say when backup is not in use there, instead of pointing at a missing setting or permission.
+- A corrective action can be opened from a scheduled GitHub check.
+- The page of a check says why its connection is broken and links to the connector.
 - Changing one item of a shared list keeps what a colleague added or removed meanwhile: the people and linked records of
   task sync, the sites that may embed the app, the areas in the menu, the repositories a connector reads, and a test's
   list settings. API clients can send what they read (`expectedUpdatedAt`, `expectedOrigins`, `expectedHidden`,
@@ -254,6 +260,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The next step is named where you stand. A draft started from a template has **Edit draft** in its notice, a policy
   nobody was asked to acknowledge has **Assign policy** on its Acknowledgements tab, **Send to audit team** says what
   it still needs, and an open task on a check says when it closes. An audit's requests open on the group that has some.
+- The next step is easier to see. The main button of a control adds evidence to the first item that has none or whose
+  evidence is out of date, and **Add evidence item**, which defines a new one, is in the "..." menu. Once the controls are
+  in, Home's setup step asks for the first evidence. A policy in force that nobody is asked to acknowledge has **Assign
+  policy** as its main button, and **New draft revision** is in the menu.
+- SOC 2 documents: a save goes through when a colleague changed another section or detail meanwhile, and both are kept.
+  When both changed the same one, the form shows the newer text and keeps yours. The approval dialog loads the newer
+  revision behind it.
+- A document's panel names its current file once, on its version row. On phones the filters of a Prowler scan fold
+  behind one button, and a vendor assessment opens with how much is answered.
 - An approved policy counts as evidence without uploading it again. An evidence item that asks for a policy or for the
   Statement of Applicability rests on the approved one, always in the version in force, and is missing again once it
   is retired. A policy made from the template an item asks for is linked when it is published; for any other, press

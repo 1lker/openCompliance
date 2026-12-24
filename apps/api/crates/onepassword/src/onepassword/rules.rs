@@ -93,7 +93,7 @@ pub const V1_RULES: [RuleIdentity; 1] = [RULE_V1];
 pub const CATALOG_ENROLMENT: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "Every active person and leaver on the workspace's recorded HR people roster and every 1Password user account and 120-day MFA and sign-in audit event stream of one 1Password Business or Enterprise account.",
-    how_to_fix: "Enrol every active person in 1Password and ensure their account is ACTIVE, suspend or remove every leaver's 1Password account within the grace period, and suspend, remove, or approve any active 1Password account that does not match an HR roster person in Approved unmatched accounts. When evidence is insufficient, grant the 1Password OAuth app users.view and audit-events.view (note that the Users API is not supported on accounts with SCIM automated provisioning), connect an HR connector with a complete people roster, configure Leaver grace days and Approved unmatched accounts in this test's Settings section, and run the check again.",
+    how_to_fix: "Enrol every active person in 1Password and ensure their account is ACTIVE, suspend or remove every leaver's 1Password account within the grace period, and suspend, remove, or approve any active 1Password account that does not match an HR roster person in Approved unmatched accounts. When evidence is insufficient, grant the 1Password OAuth app users.view and audit-events.view (note that the Users API is not supported on accounts with SCIM automated provisioning), choose a source of people (People, Source) that is read in full, configure Leaver grace days and Approved unmatched accounts in this test's Settings section, and run the check again.",
     versions: &[
         RuleVersion {
             version: RULE_VERSION,
@@ -2145,7 +2145,7 @@ pub fn result(
     } else if !inputs.hr_roster_conflicts.is_empty() {
         hr_roster::multiple_sources_detail(&inputs.hr_roster_conflicts)
     } else if inputs.roster.is_none() {
-        "No HR connector has recorded a people roster for this workspace yet, so 1Password workforce enrolment and leaver suspension cannot be judged."
+        "This workspace has no people list, so 1Password workforce enrolment and leaver suspension cannot be judged. Choose a source of people under People, Source."
             .to_owned()
     } else if !assessment.roster_complete {
         if let Some(recorded) = roster_recorded

@@ -367,6 +367,7 @@
     "addEvidenceItems": "Kanıt öğeleri ekle",
     "publishPolicies": "Politikaları yayımla",
     "collectEvidence": "Kanıt topla",
+    "noRequiredEvidence": "Zorunlu kanıt belgelerinin hiçbiri henüz toplanmadı",
     "recordProgramScope": "Program kapsamını kaydet",
     "recordApplicability": "Uygulanabilirliği kaydet",
     "nameWhoIsAccountable": "Sorumluları belirle",

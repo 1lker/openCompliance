@@ -604,14 +604,13 @@ test(
       }
       await expect(page.getByRole("heading", { level: 1, name: policyTitle, exact: true })).toBeVisible();
       await page.getByRole("tab", { name: /^Acknowledgements\b/ }).click();
-      await page.getByRole("button", { name: "More policy actions", exact: true }).click();
       const peopleRead = page.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === "/api/program/policy-audience/people"
           && response.request().method() === "GET"
           && response.status() === 200,
       );
-      await page.getByRole("menuitem", { name: "Assign policy", exact: true }).click();
+      await page.getByRole("button", { name: "Assign policy", exact: true }).click();
       await peopleRead;
       const assignDrawer = page.getByRole("dialog", { name: "Assign policy", exact: true });
       await expect(assignDrawer).toBeVisible();

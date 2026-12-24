@@ -10,7 +10,7 @@ The **Connect KnowBe4** form asks for **Reporting API address** and **Reporting 
 2. In KSAT, select your email address in the upper right, then **Account Settings** > **Account Integrations** > **API**. Turn on **Enable Report API Access**. Open **Reporting API** and select **+ Create New API Token**. Enter a name, enable **Status** and select **Create Token**. [Click the token to copy it](https://support.knowbe4.com/hc/en-us/articles/115016090908-Reporting-API-Overview) before closing the window. You cannot view the full token again. Never use the User Event API key.
 3. In Open Compliance, open **Connectors** > **KnowBe4**, choose **Connect KnowBe4**, fill both values and choose **Save and connect**.
 
-The training check also needs a people roster from an HR connector. Connected looks like this: the **KnowBe4** row on **Connectors** reads **Connected** and the training check shows a result.
+The training check also needs a source of people, chosen under **People**, **Source**. Connected looks like this: the **KnowBe4** row on **Connectors** reads **Connected** and the training check shows a result.
 
 ## Subscription requirement and Reporting API token
 

@@ -4,7 +4,8 @@ import { i18n } from "../i18n";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { Check, CheckSource, SelfReportedSource, WorkspaceAccess } from "../api";
-import { isScopeDecision } from "../connectors/providerDisplay";
+import { canOpenProviderSetup, isScopeDecision, providerDisplay } from "../connectors/providerDisplay";
+import { useConnectionReasons } from "../connectors/useConnectionReasons";
 import { testRecordHref } from "../test-catalog/route";
 import { changesSettings } from "../test-catalog/TestSettings";
 import { MachineText, TightStack } from "../ui/layout";
@@ -182,6 +183,35 @@ export function OutOfScopeResult({ check, since }: { check: Check; since: string
   );
 }
 
+/** The gaps a failing connection leaves: a check that names one has already said why its source was not read. */
+const CONNECTION_GAPS: ReadonlySet<CheckSource["coverageReasons"][number]> = new Set([
+  "missing_permission", "pagination_gap", "rate_limit", "source_unavailable", "credential_refused", "out_of_licence",
+]);
+
+/**
+ * The state of the connection a check was read through. One that needs attention says why, and links to where it is
+ * fixed, unless the check's own gap says it: the result and its coverage can be whole while another read of the same
+ * connection failed.
+ */
+function CheckConnection({ source, access }: { source: CheckSource; access?: WorkspaceAccess }) {
+  const isBroken = source.health === "degraded" || source.health === "revoked";
+  const isSaid = source.coverageReasons.some((reason) => CONNECTION_GAPS.has(reason));
+  if (!access || !isBroken || isSaid) return <ConnectorHealthText state={source.health!} />;
+  return <BrokenConnection source={source} access={access} />;
+}
+
+function BrokenConnection({ source, access }: { source: CheckSource; access: WorkspaceAccess }) {
+  const connection = useConnectionReasons(access, true).get(source.provider);
+  const known = connection?.state === "degraded" || connection?.state === "failing" ? connection : undefined;
+  const setup = canOpenProviderSetup(access, source.provider) ? providerDisplay[source.provider].setup : undefined;
+  return (
+    <TightStack>
+      <ConnectorHealthText state={known?.state ?? source.health!} reason={known?.detail} />
+      {setup?.href && <ActionLink isFlush href={setup.href} label={setup.label} />}
+    </TightStack>
+  );
+}
+
 /**
  * A single-source check: the source by its own noun, the connector's health and
  * the coverage of that one source, without a count.
@@ -245,7 +275,7 @@ export function CheckSourceFacts({
       {scopeDecision}
       {source.health && (
         <MetadataListItem label={t("connection")}>
-          <ConnectorHealthText state={source.health} />
+          <CheckConnection source={source} access={access} />
         </MetadataListItem>
       )}
       <MetadataListItem label={t("coverage")}>
