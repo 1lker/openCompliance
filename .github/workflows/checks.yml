@@ -26,8 +26,8 @@ concurrency:
 #   plus the specs of the screens it changes (every spec when it changes shared code), against
 #   the built web app with mocked responses. The policy templates are the only files
 #   outside apps/web they read;
-# - when it changes the API, migrations or the API contract: clippy, every Rust test
-#   (database-backed included) and the contract check;
+# - when it changes the API, the CLI, migrations, the API contract or a file they embed: clippy,
+#   every Rust test (database-backed included) and the contract check;
 # - when it changes the image or Compose files: the image build, the Compose smoke test and
 #   the evidence access test and the demo evidence browser test.
 # Main, the nightly run and a manual run do all of it, with every browser test in Chromium at
@@ -70,7 +70,7 @@ jobs:
           files=$(git -c core.quotePath=false diff --no-renames --name-only "$BASE_SHA" HEAD)
           printf '%s\n' "$files"
           has() { grep -Eq "$1" <<< "$files" && echo true || echo false; }
-          rust=$(has '^(apps/api/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|scripts/test-database\.sh$|scripts/build-api-clients\.sh$|\.config/nextest\.toml$|apps/web/openapi\.json$|apps/web/src/generated/|apps/web/src/i18n/[^/]+/(notices|test-titles|trust-mail)\.json$|apps/web/src/languages\.json$|apps/web/tests/fixtures/ciso-assistant-backup-full\.tar\.gz$|\.github/workflows/(checks|api-clients|release)\.yml$)')
+          rust=$(has '^(apps/api/|apps/cli/|deploy/(github|slack)/app-manifest\.json$|Cargo\.(toml|lock)$|rust-toolchain\.toml$|scripts/test-database\.sh$|scripts/build-api-clients\.sh$|\.config/nextest\.toml$|apps/web/openapi\.json$|apps/web/src/generated/|apps/web/src/i18n/[^/]+/(notices|test-titles|trust-mail)\.json$|apps/web/src/languages\.json$|apps/web/tests/fixtures/ciso-assistant-backup-full\.tar\.gz$|\.github/workflows/(checks|api-clients|release)\.yml$)')
           web=$(has '^(apps/web/|apps/api/policy-templates/|\.github/workflows/checks\.yml$)')
           image=$(has '^(Dockerfile$|\.dockerignore$|compose[^/]*\.yaml$|deploy/docker/|scripts/test-evidence-access\.sh$|\.github/workflows/checks\.yml$)')
           api_clients=$(has '^(apps/api/src/openapi/v1\.rs$|apps/web/openapi\.json$|scripts/build-api-clients\.sh$|\.github/workflows/(checks|api-clients|release)\.yml$)')
