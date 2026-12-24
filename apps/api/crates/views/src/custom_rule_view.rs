@@ -480,7 +480,7 @@ pub async fn read(
               AND checks.tombstoned_at IS NULL
              JOIN program_controls c ON (c.workspace_id, c.id) = (link.workspace_id, link.control_id)
              {LATEST_CONTROL_REVISION}
-             WHERE link.workspace_id = $1 AND record.rule_id = $2
+             WHERE link.workspace_id = $1 AND link.removed_at IS NULL AND record.rule_id = $2
              ORDER BY link.control_id, link.linked_at DESC, link.id DESC"
         )))
         .bind(viewer.workspace)
