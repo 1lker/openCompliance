@@ -1644,6 +1644,48 @@ fn merged_into_judged(judged: &[&Incident]) -> BTreeSet<String> {
         .collect()
 }
 
+/// The configured priority names of a major incident, normalised; none when the setting is empty.
+fn major_priorities(settings: &Settings) -> Option<Vec<String>> {
+    settings
+        .names(MAJOR_INCIDENT_PRIORITIES.key)
+        .map(|names| normalize_priority_names(&names))
+        .filter(|names| !names.is_empty())
+}
+
+/// The observation that says how many incidents of the window a test left out because one it
+/// judged answers for them; none when there is no such incident. `judges` is the test's own scope.
+fn merged_observation(
+    inputs: &Inputs,
+    window_from: Option<DateTime<Utc>>,
+    judged_ids: &BTreeSet<&str>,
+    judges: impl Fn(&Incident) -> bool,
+) -> Option<Observation> {
+    let count = dedup_incidents(&inputs.incidents)
+        .into_iter()
+        .filter(|incident| {
+            incident.merged_into.is_some()
+                && window_from.is_some_and(|from| incident.created_at >= from)
+                && judges(incident)
+                && !judged_ids.contains(incident.id.as_str())
+        })
+        .count();
+    let detail = match count {
+        0 => return None,
+        1 => "1 more incident was merged into one of those counted above and is not judged on its own."
+            .to_owned(),
+        _ => format!(
+            "{count} more incidents were merged into one of those counted above and are not judged on their own."
+        ),
+    };
+    Some(Observation {
+        key: "incidents-merged".to_owned(),
+        label: "Merged incidents".to_owned(),
+        detail,
+        source: SOURCE.to_owned(),
+        observed_at: inputs.observed_at,
+    })
+}
+
 fn resolve_lookback_window(
     inputs: &Inputs,
     settings: &Settings,
@@ -2326,27 +2368,12 @@ pub fn incident_timings_result(
             .iter()
             .map(|row| row.incident_id.as_str())
             .collect();
-        let merged = dedup_incidents(&inputs.incidents)
-            .into_iter()
-            .filter(|incident| {
-                incident.merged_into.is_some()
-                    && assessment
-                        .window_from
-                        .is_some_and(|from| incident.created_at >= from)
-                    && !judged_ids.contains(incident.id.as_str())
-            })
-            .count();
-        if merged > 0 {
-            facts.push(Observation {
-                key: "incidents-merged".to_owned(),
-                label: "Merged incidents".to_owned(),
-                detail: format!(
-                    "{merged} more incidents were merged into one of those counted above and are not judged on their own."
-                ),
-                source: SOURCE.to_owned(),
-                observed_at: finished_at,
-            });
-        }
+        facts.extend(merged_observation(
+            inputs,
+            assessment.window_from,
+            &judged_ids,
+            |_| true,
+        ));
     }
 
     if !judged_inputs.complete {
@@ -2697,13 +2724,10 @@ pub fn evaluate_post_incident_reviews(
         }
     }
 
-    let normalized_priorities = settings
-        .names(MAJOR_INCIDENT_PRIORITIES.key)
-        .map(|names| normalize_priority_names(&names));
-    let major_priority_set: Option<BTreeSet<&str>> = normalized_priorities
-        .as_deref()
-        .filter(|list| !list.is_empty())
-        .map(|list| list.iter().map(String::as_str).collect());
+    let major_priorities = major_priorities(settings);
+    let major_priority_set: Option<BTreeSet<&str>> = major_priorities
+        .as_ref()
+        .map(|names| names.iter().map(String::as_str).collect());
 
     let mut major_resolved: Vec<&Incident> = dedup_incidents(&inputs.incidents)
         .into_iter()
@@ -3119,6 +3143,27 @@ pub fn post_incident_reviews_result(
         source: SOURCE.to_owned(),
         observed_at: finished_at,
     }];
+
+    if judged_inputs.complete {
+        let judged_ids: BTreeSet<&str> = assessment
+            .incidents
+            .iter()
+            .map(|row| row.incident_id.as_str())
+            .collect();
+        let priorities = major_priorities(settings);
+        let priorities = priorities
+            .as_ref()
+            .map(|names| names.iter().map(String::as_str).collect());
+        facts.extend(merged_observation(
+            inputs,
+            assessment.window_from,
+            &judged_ids,
+            |incident| {
+                incident.status.trim().eq_ignore_ascii_case("resolved")
+                    && is_major_incident(incident, priorities.as_ref())
+            },
+        ));
+    }
 
     if !judged_inputs.complete {
         let missing_scopes: BTreeSet<&str> = inputs

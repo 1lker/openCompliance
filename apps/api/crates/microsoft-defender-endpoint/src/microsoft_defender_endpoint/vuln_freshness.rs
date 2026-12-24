@@ -107,7 +107,7 @@ pub const RULE: RuleIdentity = RuleIdentity {
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "Onboarded Microsoft Defender for Endpoint machines, per-machine software vulnerability assessment export, and the Microsoft Defender Vulnerability Management vulnerability database for one tenant. Partial coverage: covers MDE-onboarded endpoints (and configured authenticated SNMP targets); non-MDE servers, network devices, and external perimeter scans require a dedicated scanner (Tenable, Qualys, Rapid7, or Greenbone/OpenVAS).",
-    how_to_fix: "Repair or re-onboard any stale or unhealthy Defender machines (Inactive, ImpairedCommunication, NoSensorData, or NoSensorDataImpairedCommunication), confirm Microsoft Defender for Endpoint Plan 2 or Microsoft Defender Vulnerability Management (Standalone or Add-on) licensing, and verify vulnerability database updates in Microsoft Defender Vulnerability Management. When evidence is insufficient, grant the Entra app registration only the read-only WindowsDefenderATP application permissions Machine.Read.All and Vulnerability.Read.All (plus optional Microsoft Graph ThreatHunting.Read.All for DeviceTvmSoftwareVulnerabilitiesKB LastModifiedTime) with admin consent, authenticate Defender reads with scope https://api.securitycenter.microsoft.com/.default, ensure at least one endpoint is onboarded, and configure Vulnerability database freshness window (max_db_age_days) in this test's Settings section. Write permissions are never requested.",
+    how_to_fix: "Repair or re-onboard any stale or unhealthy Defender machines (Inactive, ImpairedCommunication, NoSensorData, or NoSensorDataImpairedCommunication), confirm Microsoft Defender for Endpoint Plan 2 or Microsoft Defender Vulnerability Management (Standalone or Add-on) licensing, and verify vulnerability database updates in Microsoft Defender Vulnerability Management. When evidence is insufficient, grant the Entra app registration only the read-only WindowsDefenderATP application permissions Machine.Read.All and Vulnerability.Read.All (plus optional Microsoft Graph ThreatHunting.Read.All for DeviceTvmSoftwareVulnerabilitiesKB LastModifiedTime) with admin consent, authenticate Defender reads with scope https://api.securitycenter.microsoft.com/.default, ensure at least one endpoint is onboarded, when the vulnerability export returns no records check in the Microsoft Defender portal under vulnerability management that the onboarded devices show a software inventory (if they do not, fix licensing or onboarding; if they do and there is no finding, record that as evidence on the control), and configure Vulnerability database freshness window (max_db_age_days) in this test's Settings section. Write permissions are never requested.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
         checks: "Reads onboarded machines from GET https://api.security.microsoft.com/api/machines, verifies per-machine vulnerability assessment export via GET https://api.security.microsoft.com/api/machines/SoftwareVulnerabilitiesByMachine (paged with pageSize up to 200,000 and @odata.nextLink without $top), and checks MDVM vulnerability database currency via GET https://api.security.microsoft.com/api/vulnerabilities?$filter=updatedOn ge <cutoff>&$top=10 (plus optional Microsoft Graph runHuntingQuery on DeviceTvmSoftwareVulnerabilitiesKB LastModifiedTime). Requires MDE Plan 2 or Microsoft Defender Vulnerability Management (Standalone or Add-on). Partial coverage: covers MDE-onboarded endpoints (and configured authenticated SNMP targets); non-MDE servers, network devices, and external perimeter scans require a dedicated scanner (Tenable, Qualys, Rapid7, or Greenbone/OpenVAS).",
@@ -1308,6 +1308,9 @@ fn export_observation(
             VULNERABILITY_READ_ALL_PERMISSION,
             error,
         )
+    } else if has_empty_export(inputs) {
+        "GET /api/machines/SoftwareVulnerabilitiesByMachine returned no records. In the Microsoft Defender portal, under vulnerability management, check that the onboarded devices show a software inventory. If they do not, fix licensing or onboarding. If they do and there is no finding, record that as evidence on the control."
+            .to_owned()
     } else if let Some(summary) = &assessment.software_vulnerabilities {
         format!(
             "GET /api/machines/SoftwareVulnerabilitiesByMachine completed cleanly: {} page(s), {} vulnerability record(s) across {} distinct device(s); latest assessment timestamp {}.",
@@ -1766,7 +1769,11 @@ mod tests {
             export.record_count = 0;
             export.distinct_device_count = 0;
         }
-        verify_portable_round_trip(&unassessed, &ts, Outcome::InsufficientEvidence);
+        let unassessed =
+            verify_portable_round_trip(&unassessed, &ts, Outcome::InsufficientEvidence);
+        assert!(unassessed.observations().iter().any(|fact| {
+            fact.key == "software-vulnerabilities-export" && fact.detail.contains("no records")
+        }));
         let check = verify_portable_round_trip(&inputs, &ts, Outcome::Failed);
 
         // Failing machine is preserved first and control characters are sanitized.

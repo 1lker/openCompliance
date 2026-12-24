@@ -157,7 +157,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             version: SPF_FAILS_UNAPPROVED.version,
             checks: "Reads the final all mechanism of each sending domain's SPF record, following a redirect when the record has no all.",
             passes_when: "The final all is -all or ~all.",
-            fails_when: "The record ends in +all, ?all or a bare all, has neither an all nor a redirect, or the domain has no SPF record.",
+            fails_when: "The record ends in +all, ?all or a bare all, has neither an all nor a redirect, holds a term that is not valid SPF, or the domain has no SPF record.",
             insufficient_when: "A DNS lookup failed, or a redirect loops or cannot be followed.",
             ..RuleVersion::BASE
         }],
@@ -170,7 +170,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             version: SPF_LOOKUP_LIMIT.version,
             checks: "Counts the include, a, mx, ptr, exists and redirect terms in each sending domain's SPF record and in every record it includes or redirects to.",
             passes_when: "The count is at most 10, the limit receivers apply (RFC 7208).",
-            fails_when: "The count is above 10, or an included record does not publish exactly one SPF record, which receivers treat as a permanent error. A domain with no SPF record has nothing to count and is not applicable.",
+            fails_when: "The count is above 10, or an included record does not publish exactly one SPF record or a record holds a term that is not valid SPF, which receivers treat as a permanent error. A domain with no SPF record has nothing to count and is not applicable.",
             insufficient_when: "A DNS lookup failed, or an include is written through a macro that cannot be expanded.",
             ..RuleVersion::BASE
         }],
@@ -222,7 +222,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             version: DMARC_POLICY.version,
             checks: "Reads the policy that applies to each sending domain (the sp tag when the record belongs to a parent and has one), the legacy pct tag and the t testing flag.",
             passes_when: "The policy is reject, the pct tag is absent or 100, and the record does not carry t=y.",
-            fails_when: "The policy is weaker than reject, pct is below 100, the record carries t=y, or no DMARC record applies.",
+            fails_when: "The policy is weaker than reject, pct is below 100, the record carries t=y or an sp or np tag that is not a policy, or no DMARC record applies.",
             insufficient_when: "A DNS lookup failed.",
             ..RuleVersion::BASE
         }],
@@ -230,12 +230,12 @@ pub const CATALOG: [CatalogRule; 12] = [
     CatalogRule {
         rule: DMARC_SUBDOMAIN_POLICY,
         resource_scope: SENDING,
-        how_to_fix: "Set p to reject, remove a weaker sp or np tag or set it to reject, and remove t=y and a pct below 100.",
+        how_to_fix: "Set p to reject, remove a weaker or mistyped sp or np tag or set it to reject, and remove t=y and a pct below 100.",
         versions: &[RuleVersion {
             version: DMARC_SUBDOMAIN_POLICY.version,
             checks: "Compares the policy for existing subdomains (the sp tag, or p when there is none) and for subdomains that do not exist (the np tag, or else the policy for existing ones) of the record that applies with reject, and reads the legacy pct tag and the t testing flag.",
             passes_when: "Both policies are reject, the pct tag is absent or 100, and the record does not carry t=y.",
-            fails_when: "The policy for either kind of subdomain is weaker than reject, pct is below 100, or the record carries t=y. With no DMARC record there is nothing to compare and the test is not applicable.",
+            fails_when: "The policy for either kind of subdomain is weaker than reject, pct is below 100, or the record carries t=y or an sp or np tag that is not a policy. With no DMARC record there is nothing to compare and the test is not applicable.",
             insufficient_when: "A DNS lookup failed. Receivers that implement only RFC 7489 ignore the np tag.",
             ..RuleVersion::BASE
         }],
@@ -287,7 +287,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             version: PARKED_DOMAIN.version,
             checks: "Reads the SPF record and the DMARC policy that applies to each parked domain, with its legacy pct tag and t testing flag.",
             passes_when: "The SPF record is exactly v=spf1 -all, the DMARC policy is reject, the pct tag is absent or 100, and the record does not carry t=y.",
-            fails_when: "A parked domain has no SPF record, one that lists senders or does not end in -all, a DMARC policy weaker than reject, or one with pct below 100 or t=y.",
+            fails_when: "A parked domain has no SPF record, one that lists senders or does not end in -all, a DMARC policy weaker than reject, or one with pct below 100, t=y, or an sp or np tag that is not a policy.",
             insufficient_when: "A DNS lookup failed.",
             ..RuleVersion::BASE
         }],

@@ -194,7 +194,12 @@ async fn a_parked_domain_must_refuse_all_mail() {
         ("_dmarc.example.com", &["v=DMARC1; p=none"]),
     ]);
     assert_outcome(parked(), &weak, &[(Rule::ParkedDomain, Outcome::Failed)]).await;
-    for unenforced in ["v=DMARC1; p=reject; t=y", "v=DMARC1; p=reject; pct=50"] {
+    for unenforced in [
+        "v=DMARC1; p=reject; t=y",
+        "v=DMARC1; p=reject; pct=50",
+        "v=DMARC1; p=reject; sp=rejct",
+        "v=DMARC1; p=reject; np=rejct",
+    ] {
         let resolver = Recorded::new(&[
             ("example.com", &["v=spf1 -all"]),
             ("_dmarc.example.com", &[unenforced]),
@@ -205,7 +210,31 @@ async fn a_parked_domain_must_refuse_all_mail() {
             &[(Rule::ParkedDomain, Outcome::Failed)],
         )
         .await;
+        let resolver = recorded_with(&[("_dmarc.example.com", Some(unenforced))]);
+        assert_outcome(
+            sending(),
+            &resolver,
+            &[
+                (Rule::DmarcPolicy, Outcome::Failed),
+                (Rule::DmarcSubdomainPolicy, Outcome::Failed),
+            ],
+        )
+        .await;
     }
+    // A term that is not valid SPF breaks the whole record, also after all.
+    let broken = recorded_with(&[(
+        "example.com",
+        Some("v=spf1 include:_spf.google.com -all ipv4:192.0.2.1"),
+    )]);
+    assert_outcome(
+        sending(),
+        &broken,
+        &[
+            (Rule::SpfFailsUnapproved, Outcome::Failed),
+            (Rule::SpfLookupLimit, Outcome::Failed),
+        ],
+    )
+    .await;
     // Without sp, a weaker p applies to subdomains too.
     let inherited = recorded_with(&[("_dmarc.example.com", Some("v=DMARC1; p=none"))]);
     assert_outcome(

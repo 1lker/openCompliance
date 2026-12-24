@@ -299,6 +299,30 @@ async fn observe_works_with_api_key_and_oauth_and_never_leaks_secrets() {
     let assessed = super::rules::assess_all(&merged, &settings);
     assert_eq!(assessed.incident_timings.outcome, Outcome::Passed);
     assert_eq!(assessed.post_incident_reviews.outcome, Outcome::Passed);
+    for result in [
+        incident_timings_result(
+            "northwind",
+            &key_config.target_id(),
+            &key_config.target_name(),
+            &merged,
+            &assessed.incident_timings,
+            &collected_key.settings.incident_timings,
+            collected_key.started_at,
+        ),
+        post_incident_reviews_result(
+            "northwind",
+            &key_config.target_id(),
+            &key_config.target_name(),
+            &merged,
+            &assessed.post_incident_reviews,
+            &collected_key.settings.post_incident_reviews,
+            collected_key.started_at,
+        ),
+    ] {
+        assert!(result.observations().iter().any(|fact| {
+            fact.key == "incidents-merged" && fact.detail.starts_with("1 more incident was merged")
+        }));
+    }
     merged.incidents.last_mut().unwrap().merged_into = Some("PUNREAD".to_owned());
     let assessed = super::rules::assess_all(&merged, &settings);
     assert_eq!(assessed.incident_timings.outcome, Outcome::Failed);

@@ -67,6 +67,8 @@ enum SpfAt {
     One(Spf),
     None,
     Several,
+    /// The record holds this term, which is not valid SPF.
+    Invalid(String),
     Unreadable(Reason),
 }
 
@@ -75,7 +77,13 @@ fn spf_at(entry: &Entry) -> SpfAt {
         Err(reason) => SpfAt::Unreadable(*reason),
         Ok(answer) => match spf_records(answer).as_slice() {
             [] => SpfAt::None,
-            [one] => SpfAt::One(records::parse_spf(one)),
+            [one] => {
+                let mut spf = records::parse_spf(one);
+                match spf.invalid.take() {
+                    Some(term) => SpfAt::Invalid(term),
+                    None => SpfAt::One(spf),
+                }
+            }
             _ => SpfAt::Several,
         },
     }
@@ -90,6 +98,8 @@ pub enum SpfAll {
     NoAll(String),
     NoRecord(String),
     Several(String),
+    /// The name whose record holds a term that is not valid SPF, and the term.
+    Invalid(String, String),
     Unreadable(String, Reason),
     /// A redirect that loops, is too long, or names a domain through a macro.
     Unresolvable(String),
@@ -104,6 +114,7 @@ pub fn spf_all(reads: &Reads, domain: &str) -> Step<SpfAll> {
             SpfAt::Unreadable(reason) => return Step::Done(SpfAll::Unreadable(name, reason)),
             SpfAt::None => return Step::Done(SpfAll::NoRecord(name)),
             SpfAt::Several => return Step::Done(SpfAll::Several(name)),
+            SpfAt::Invalid(term) => return Step::Done(SpfAll::Invalid(name, term)),
             SpfAt::One(spf) => {
                 if let Some(qualifier) = spf.all() {
                     return Step::Done(SpfAll::Qualifier(qualifier, visited));
@@ -135,6 +146,8 @@ pub(crate) enum SpfCount {
     /// An include or redirect target publishes none: a permanent error for receivers.
     MissingTarget(String),
     Several(String),
+    /// The name whose record holds a term that is not valid SPF, and the term.
+    Invalid(String, String),
     Unreadable(String, Reason),
     /// A target written through a macro, which cannot be expanded without a message.
     Unexpandable(String),
@@ -150,6 +163,7 @@ pub(crate) fn spf_lookups(reads: &Reads, domain: &str) -> Step<SpfCount> {
             SpfAt::None if name == domain => return Step::Done(SpfCount::NoRecord),
             SpfAt::None => return Step::Done(SpfCount::MissingTarget(name)),
             SpfAt::Several => return Step::Done(SpfCount::Several(name)),
+            SpfAt::Invalid(term) => return Step::Done(SpfCount::Invalid(name, term)),
             SpfAt::One(spf) => {
                 count += spf.lookup_terms();
                 if count > MAX_SPF_LOOKUPS {

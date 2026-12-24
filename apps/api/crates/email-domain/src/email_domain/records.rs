@@ -1,6 +1,8 @@
 //! Reads of the three kinds of text record an email domain publishes: SPF (RFC 7208),
 //! DKIM keys (RFC 6376) and DMARC policies (RFC 9989).
 
+use std::net::{Ipv4Addr, Ipv6Addr};
+
 use base64::{Engine, engine::general_purpose::STANDARD};
 use x509_cert::{
     der::{Decode, Reader, SliceReader, asn1::UintRef},
@@ -66,6 +68,9 @@ pub(crate) struct Mechanism {
 pub struct Spf {
     pub(crate) mechanisms: Vec<Mechanism>,
     pub(crate) redirect: Option<String>,
+    /// The first term that is not valid SPF. Receivers then return a permanent error for the
+    /// whole record, wherever the term stands (RFC 7208 section 4.6).
+    pub(crate) invalid: Option<String>,
 }
 
 /// The version section every SPF record starts with.
@@ -84,22 +89,37 @@ fn spf_target(name: &str) -> String {
     name.strip_suffix('.').unwrap_or(name).to_ascii_lowercase()
 }
 
+/// Whether a mechanism is one RFC 7208 section 5 defines, with the argument it needs.
+fn mechanism_valid(name: &str, rest: &str) -> bool {
+    let argument = rest.strip_prefix(':').filter(|value| !value.is_empty());
+    let address = argument.map(|value| value.split('/').next().unwrap_or(value));
+    match name {
+        "all" => rest.is_empty(),
+        "include" | "exists" => argument.is_some(),
+        "ip4" => address.is_some_and(|value| value.parse::<Ipv4Addr>().is_ok()),
+        "ip6" => address.is_some_and(|value| value.parse::<Ipv6Addr>().is_ok()),
+        "a" | "mx" | "ptr" => rest != ":",
+        _ => false,
+    }
+}
+
 /// Reads an SPF record's terms. Mechanisms after `all` are left out: receivers ignore them
 /// (RFC 7208 section 5.1).
 pub fn parse_spf(text: &str) -> Spf {
     let mut spf = Spf {
         mechanisms: Vec::new(),
         redirect: None,
+        invalid: None,
     };
     for term in text[SPF_VERSION.len()..].split_whitespace() {
         let name_end = term.find([':', '/', '=']).unwrap_or(term.len());
         if term[name_end..].starts_with('=') {
+            if !term.starts_with(|first: char| first.is_ascii_alphabetic()) {
+                spf.invalid.get_or_insert_with(|| term.to_owned());
+            }
             if term[..name_end].eq_ignore_ascii_case("redirect") {
                 spf.redirect = Some(spf_target(&term[name_end + 1..]));
             }
-            continue;
-        }
-        if spf.all().is_some() {
             continue;
         }
         let (qualifier, rest) = match term.as_bytes().first() {
@@ -110,9 +130,16 @@ pub fn parse_spf(text: &str) -> Spf {
             _ => (Qualifier::Pass, term),
         };
         let name_end = rest.find([':', '/']).unwrap_or(rest.len());
+        let name = rest[..name_end].to_ascii_lowercase();
+        if !mechanism_valid(&name, &rest[name_end..]) {
+            spf.invalid.get_or_insert_with(|| term.to_owned());
+        }
+        if spf.all().is_some() {
+            continue;
+        }
         spf.mechanisms.push(Mechanism {
             qualifier,
-            name: rest[..name_end].to_ascii_lowercase(),
+            name,
             argument: rest[name_end..].strip_prefix(':').map(spf_target),
         });
     }
@@ -229,6 +256,17 @@ impl Dmarc {
     /// The policy for subdomains that do not exist (RFC 9989 `np`).
     pub(crate) fn non_existent_policy(&self) -> Option<Policy> {
         tag(&self.tags, "np").and_then(Policy::parse)
+    }
+
+    /// The subdomain policy tags whose value is not a policy. A record with one is applied as
+    /// `p=none`, or not at all (RFC 9989 section 4.10.1).
+    pub(crate) fn invalid_subdomain_tags(&self) -> Vec<&'static str> {
+        ["sp", "np"]
+            .into_iter()
+            .filter(|name| {
+                tag(&self.tags, name).is_some_and(|value| Policy::parse(value).is_none())
+            })
+            .collect()
     }
 
     /// The legacy percentage tag, when present and a number.

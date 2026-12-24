@@ -342,6 +342,7 @@ fn spf_fails_unapproved(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String
         SpfAll::NoAll(name)
         | SpfAll::NoRecord(name)
         | SpfAll::Several(name)
+        | SpfAll::Invalid(name, _)
         | SpfAll::Unreadable(name, _) => vec![name.clone()],
         SpfAll::Unresolvable(_) => vec![domain.to_owned()],
     };
@@ -379,6 +380,7 @@ fn spf_fails_unapproved(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String
             Outcome::Failed,
             format!("{name} publishes multiple SPF records; receivers require exactly one."),
         ),
+        SpfAll::Invalid(name, term) => (Outcome::Failed, invalid_spf(&name, &term)),
         SpfAll::Unreadable(name, reason) => (
             Outcome::InsufficientEvidence,
             format!(
@@ -399,6 +401,12 @@ fn spf_fails_unapproved(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String
             )
         }
     }
+}
+
+fn invalid_spf(name: &str, term: &str) -> String {
+    format!(
+        "SPF record at {name} holds the term {term}, which is not valid SPF, so receivers return a permanent error."
+    )
 }
 
 fn spf_only(texts: &[String]) -> Vec<String> {
@@ -480,6 +488,10 @@ fn spf_lookup_limit(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
                     "Included SPF target {name} does not publish exactly one SPF record, so receivers return a permanent error."
                 ),
             )
+        }
+        SpfCount::Invalid(name, term) => {
+            tally.read("SPF record", name, |texts| joined(&spf_only(texts)));
+            (Outcome::Failed, invalid_spf(name, term))
         }
         SpfCount::Unreadable(name, reason) => {
             tally.read("SPF record", name, |texts| joined(&spf_only(texts)));
@@ -839,8 +851,8 @@ fn governing_policy(record: &records::Dmarc, at: &str, domain: &str) -> Option<P
     }
 }
 
-/// What keeps receivers from applying a record's policy to every message: a `pct` below 100 or
-/// the testing flag, both of which count for `p`, `sp` and `np` alike.
+/// What keeps receivers from applying a record's policy to every message: a `pct` below 100, the
+/// testing flag, or an `sp` or `np` that is not a policy. Each counts for `p`, `sp` and `np` alike.
 fn enforcement_gaps(record: &records::Dmarc) -> Vec<String> {
     let mut gaps = Vec::new();
     if let Some(percentage) = record
@@ -851,6 +863,11 @@ fn enforcement_gaps(record: &records::Dmarc) -> Vec<String> {
     }
     if record.testing() {
         gaps.push("testing flag t=y is set".to_owned());
+    }
+    for name in record.invalid_subdomain_tags() {
+        gaps.push(format!(
+            "the {name} tag is not none, quarantine or reject, so receivers do not enforce the record"
+        ));
     }
     gaps
 }
@@ -914,6 +931,15 @@ fn dmarc_policy(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
 fn dmarc_subdomain_policy(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
     match dmarc_lookup(tally, domain) {
         Some(DmarcLookup::Found { at, record, .. }) => {
+            let invalid = record.invalid_subdomain_tags();
+            let subdomain_tag = |name: &str, policy: Option<Policy>| {
+                let unset = if invalid.contains(&name) {
+                    "not valid"
+                } else {
+                    "absent"
+                };
+                policy.map_or(unset, Policy::as_str)
+            };
             // Without sp the policy p applies to subdomains, and without np the one of sp.
             let existing = record.subdomain_policy().or_else(|| record.policy());
             tally.dns_note(
@@ -923,10 +949,8 @@ fn dmarc_subdomain_policy(tally: &mut Tally<'_>, domain: &str) -> (Outcome, Stri
                 format!(
                     "p {}, sp {}, np {}.",
                     record.policy().map_or("missing", Policy::as_str),
-                    record.subdomain_policy().map_or("absent", Policy::as_str),
-                    record
-                        .non_existent_policy()
-                        .map_or("absent", Policy::as_str),
+                    subdomain_tag("sp", record.subdomain_policy()),
+                    subdomain_tag("np", record.non_existent_policy()),
                 ),
             );
             let origin = if at == domain {

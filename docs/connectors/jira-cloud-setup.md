@@ -50,7 +50,7 @@ Never grant write or admin scopes (`write:jira-work`, `manage:jira-project`, `ma
 
 In addition to token scopes, the dedicated read-only Atlassian user needs these Jira permissions:
 
-- **Browse projects** (labeled **Browse spaces** in newer Jira UI) on every configured project; without it, Jira silently omits issues. Each run asks Jira which of the configured projects the account can browse. A project that is missing from the answer, also because its key is mistyped or has changed, is named in the result, and the test then records insufficient evidence instead of a pass.
+- **Browse projects** (labeled **Browse spaces** in newer Jira UI) on every configured project; without it, Jira omits issues or refuses the search. Each run first asks Jira which of the configured projects the account can browse and reads the tickets of those. A project that is missing from the answer, also because its key is mistyped or has changed, is named in the result, and the test then records insufficient evidence instead of a pass.
 - **Issue security level** access for every security level applied to change or access tickets; otherwise Jira silently omits secured tickets.
 - **Customer-request view permission** on Jira Service Management (`service_desk`) projects so `/rest/servicedeskapi/request/{key}/approval` is readable.
 - **Project-type rule selection and JSM plan note:** Each ticket's Jira Cloud `projectTypeKey` decides the rule:

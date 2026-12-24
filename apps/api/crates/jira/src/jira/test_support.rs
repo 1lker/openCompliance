@@ -710,6 +710,15 @@ async fn handle(
 
     if rest == "/rest/api/3/search/jql" {
         inner.search_queries.push(query.clone());
+        // Jira refuses a search that names a project the account cannot browse.
+        let jql = query.get("jql").map(String::as_str).unwrap_or_default();
+        if inner
+            .hidden_projects
+            .iter()
+            .any(|key| jql.to_ascii_uppercase().contains(&key.to_ascii_uppercase()))
+        {
+            return Page::status(StatusCode::BAD_REQUEST).into_response();
+        }
         let token = query.get("nextPageToken").cloned().unwrap_or_default();
         let hit_key = format!("search:{token}");
         let hit = {

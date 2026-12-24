@@ -94,7 +94,8 @@ async fn approved_fixture_passes_replays_offline_and_uses_get_metadata_only() {
     assert_eq!(verify_portable("northwind", &result), Outcome::Passed);
     assert!(result.failing_resources().is_empty());
 
-    // Jira lists no tickets of a project the account cannot browse, so that run never passes.
+    // A project the account cannot browse is named, the other one is still read, and the run
+    // never passes.
     fake.hide_project("OPS");
     let two_projects = settings_with(
         Some(vec!["CHG", "OPS"]),
@@ -118,6 +119,12 @@ async fn approved_fixture_passes_replays_offline_and_uses_get_metadata_only() {
     assert_eq!(
         verify_portable("northwind", &result),
         Outcome::InsufficientEvidence
+    );
+    assert!(
+        result
+            .observations()
+            .iter()
+            .any(|fact| fact.key == "projects-not-visible" && fact.detail.contains(": OPS."))
     );
 
     fake.serve_self_approved(Utc::now());
