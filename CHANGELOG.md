@@ -371,6 +371,9 @@ update".
 
 - Every file of a release is signed, and one lists the app's dependencies (`open-compliance-0.3.1-sbom.cdx.json`).
 - The image tags `latest` and `0.3` move only to a newer release, never back to an older one.
+- An AI assistant is shown about 35 everyday tools instead of all of them, so clients that limit the number of tools can
+  connect. It finds and runs the others itself, with the same permissions and Activity records
+  ([AI assistants](docs/api.md#ai-assistants-mcp-server)).
 
 ## 0.3.0 (2026-12-24)
 

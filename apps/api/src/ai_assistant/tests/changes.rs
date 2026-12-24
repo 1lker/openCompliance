@@ -11,7 +11,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    ACCESS, TOKENS, call, control_with_missing_evidence, create_token_allowing, rpc, sign_in,
+    ACCESS, MCP, TOKENS, call, control_with_missing_evidence, create_token_allowing, rpc, sign_in,
     token, turn,
 };
 use crate::{
@@ -56,7 +56,14 @@ async fn changing_token(app: &Router, cookie: &str, request_id: &str) -> (String
 }
 
 async fn tool_names(app: &Router, value: &str) -> Vec<String> {
-    let listed = rpc(app, value, 3, "tools/list", json!({})).await;
+    let listed = send(
+        app,
+        Method::POST,
+        &format!("{MCP}?tools=all"),
+        Credentials::Token(value),
+        Some(json!({"jsonrpc": "2.0", "id": 3, "method": "tools/list", "params": {}})),
+    )
+    .await;
     assert_eq!(listed.status, StatusCode::OK, "{}", listed.text);
     listed.body["result"]["tools"]
         .as_array()
@@ -172,7 +179,18 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
         let denied = rpc(&app, key, 2, "tools/call", json!({"name": name})).await;
         assert_eq!(denied.body["error"]["code"], -32602, "{name}");
     }
-    let (failed, text) = call(&app, key, "create_policy", policy).await;
+    // No change runs behind the tool that only reads.
+    let run = json!({"tool": "create_policy", "arguments": policy});
+    let denied = rpc(
+        &app,
+        key,
+        2,
+        "tools/call",
+        json!({"name": "use_read_tool", "arguments": run}),
+    )
+    .await;
+    assert_eq!(denied.body["error"]["code"], -32602, "{}", denied.text);
+    let (failed, text) = call(&app, key, "use_change_tool", run).await;
     assert!(!failed, "{text}");
     let marked: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM access_events
