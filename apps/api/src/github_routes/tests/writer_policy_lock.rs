@@ -72,11 +72,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-<<<<<<< HEAD
-fn writers() -> [Writer; 287] {
-=======
-fn writers() -> [Writer; 285] {
->>>>>>> origin/main
+fn writers() -> [Writer; 288] {
     [
         Writer {
             name: "remove the ticket connection",
