@@ -864,11 +864,11 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
         .iter()
         .filter(|request| request.starts_with("POST "))
         .collect();
-    assert_eq!(token_requests.len(), 2);
+    assert_eq!(token_requests.len(), 3);
     assert!(token_requests[0].contains(secret));
     // The certificate signs a PS256 client assertion that names its SHA-256 thumbprint and the
     // token endpoint.
-    let assertion = token_requests[1]
+    let assertion = token_requests[2]
         .split(['&', '\n'])
         .find_map(|pair| pair.trim().strip_prefix("client_assertion="))
         .unwrap()
