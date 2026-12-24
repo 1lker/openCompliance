@@ -60,6 +60,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the page no longer says that they were invited.
 - Guide links in the app open the documentation on secoa.ai. The connector setup steps, the notice about a missing
   encryption secret and the notice about a local address now also link the same guide on GitHub, as the others do.
+- The box that confirms you saved a value shown once (recovery codes, API tokens, invitation and Trust Center links,
+  signing secrets) stands beside **Done** and stays in view, also on a phone.
 
 ## 0.3.0 (2026-12-24)
 
