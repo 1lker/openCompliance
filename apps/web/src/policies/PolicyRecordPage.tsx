@@ -175,7 +175,8 @@ export default function PolicyRecordPage({
 
   return (
     <PolicyRecord
-      key={`${state.detail.policy.id}:${state.detail.policy.currentRevision}`}
+      // Not by revision: a newer one can arrive under an open form, which must keep what was typed.
+      key={state.detail.policy.id}
       detail={state.detail}
       access={access}
       vm={vm}

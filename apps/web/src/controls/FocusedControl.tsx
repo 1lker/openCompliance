@@ -582,7 +582,7 @@ export default function FocusedControl({
           <OverlayPresence value={editing ?? null}>
             {(activeEditing) => (
               <ControlDefinitionForm
-                key={`${activeEditing.id}:${activeEditing.revision}`}
+                key={activeEditing.id}
                 access={access}
                 initial={activeEditing}
                 initialApplicability={activeEditing.nextApplicability}

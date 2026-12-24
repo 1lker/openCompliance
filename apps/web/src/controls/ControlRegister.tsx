@@ -622,7 +622,7 @@ export default function ControlRegister({
         const activeEditing = typeof activeForm === "string" ? undefined : activeForm;
         return (
           <ControlDefinitionForm
-            key={activeEditing ? `${activeEditing.id}:${activeEditing.revision}` : "new"}
+            key={activeEditing?.id ?? "new"}
             access={access}
             initial={activeEditing}
             initialApplicability={activeForm === "excluded" ? "excluded" : undefined}

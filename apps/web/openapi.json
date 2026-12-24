@@ -12778,7 +12778,7 @@
             }
           },
           "400": {
-            "description": "Invalid requestId",
+            "description": "Invalid requestId, or expected_updated_at_required",
             "content": {
               "application/json": {
                 "schema": {
@@ -12818,7 +12818,7 @@
             }
           },
           "409": {
-            "description": "invalid_state_transition or request_id_reused",
+            "description": "invalid_state_transition, request_id_reused, or revision_changed when the record changed since it was read",
             "content": {
               "application/json": {
                 "schema": {
@@ -51356,7 +51356,7 @@
             }
           },
           "400": {
-            "description": "Invalid state transition, closed asked via state route instead of close route, or missing reopen reason",
+            "description": "Invalid state transition, closed asked via state route instead of close route, missing reopen reason, or expected_state_required when reopening",
             "content": {
               "application/json": {
                 "schema": {
@@ -51396,7 +51396,7 @@
             }
           },
           "409": {
-            "description": "Request ID conflict",
+            "description": "Request ID conflict, or revision_changed when the incident is no longer in the expected state",
             "content": {
               "application/json": {
                 "schema": {
@@ -71806,7 +71806,7 @@
             }
           },
           "400": {
-            "description": "Invalid submission",
+            "description": "Invalid submission, or expected_draft_edits_required once the draft was saved in place",
             "content": {
               "application/json": {
                 "schema": {
@@ -71846,7 +71846,7 @@
             }
           },
           "409": {
-            "description": "Stale revision, revision past draft, retired policy or conflicting retry",
+            "description": "Stale revision, draft saved since it was read, revision past draft, retired policy or conflicting retry",
             "content": {
               "application/json": {
                 "schema": {
@@ -75920,7 +75920,7 @@
             }
           },
           "409": {
-            "description": "Expected revision is stale or request ID belongs to a different reassessment",
+            "description": "Expected revision or review date is stale, or request ID belongs to a different reassessment",
             "content": {
               "application/json": {
                 "schema": {
@@ -120554,6 +120554,17 @@
               }
             ]
           },
+          "expectedState": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IncidentState",
+                "description": "The state the member read. An incident that moved to another state since is refused with `revision_changed`.\nRequired to reopen a closed incident.\nLeft out of the request's fingerprint when absent, so a request sent before this field existed can be repeated."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "memberId": {
             "type": "string"
           },
@@ -143284,6 +143295,7 @@
           "expected_fixed_at_required",
           "expected_latest_decision_at_required",
           "expected_revision_required",
+          "expected_state_required",
           "expected_updated_at_required",
           "expected_version_required",
           "expiry_beyond_maximum",
@@ -201017,6 +201029,14 @@
             "description": "Plain text, up to 16,000 Unicode characters.",
             "maxLength": 16000
           },
+          "expectedDraftEdits": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The revision's `draftEdits` as the editor read it. An in-place save keeps the revision number, so this shows\nthat someone saved the draft in between: the save is then refused with `revision_changed`. Required for an\nin-place save once the draft was saved in place, unless `startedFrom` names the text that was read."
+          },
           "expectedRevision": {
             "type": "integer",
             "format": "int32"
@@ -201035,7 +201055,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/StartedFrom",
-                "description": "The draft text the editor started from. An in-place save keeps the revision number, so only this text\nshows that someone else saved the draft in between; the save is then refused with `revision_changed`."
+                "description": "The title and text the editor started from, for clients that do not send `expectedDraftEdits`. A change to only\nthe change class or its reason in between goes unnoticed."
               },
               {
                 "type": "null"
@@ -201218,6 +201238,14 @@
               "type": "string"
             },
             "maxItems": 93
+          },
+          "expectedNextReviewOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The risk's `review.nextReviewOn` as it was read, null for none. A review recorded since can move the date without\na new revision; a reassessment that would then replace it is refused with `revision_changed`."
           },
           "expectedRevision": {
             "type": "integer",
@@ -212692,9 +212720,15 @@
       "SubmitChangeRequest": {
         "type": "object",
         "required": [
-          "requestId"
+          "requestId",
+          "expectedUpdatedAt"
         ],
         "properties": {
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The record's `updatedAt` as it was read; a record that changed since is refused."
+          },
           "requestId": {
             "type": "string",
             "maxLength": 64,
@@ -212760,6 +212794,14 @@
           "requestId"
         ],
         "properties": {
+          "expectedDraftEdits": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The revision's `draftEdits` as the member read it. If someone saved the draft since, the submission is refused\nwith `revision_changed`. Required once the draft was saved in place."
+          },
           "memberId": {
             "type": "string"
           },
@@ -217899,6 +217941,14 @@
           "expectedVersion"
         ],
         "properties": {
+          "expectedDraftEdits": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The revision's `draftEdits` as you read it. Required once the draft was saved in place\n(`400 expected_draft_edits_required`). If the draft was saved since, the answer is `409 revision_changed`."
+          },
           "expectedVersion": {
             "type": "integer",
             "format": "int32"
@@ -218018,6 +218068,14 @@
           },
           "content": {
             "type": "string"
+          },
+          "expectedDraftEdits": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The revision's `draftEdits` as you read it. Required with `inPlace` once the draft was saved in place\n(`400 expected_draft_edits_required`). If the draft was saved since, the answer is `409 revision_changed`:\nread the policy again, then save on the newer text."
           },
           "expectedVersion": {
             "type": "integer",

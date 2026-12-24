@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { FileInput } from "@astryxdesign/core/FileInput";
@@ -22,7 +21,7 @@ import { Person } from "../ui/Person";
 import { EmptyState } from "../ui/states/EmptyState";
 import { useActionToast } from "../ui/feedback";
 import { FormSection } from "../ui/forms/FormSection";
-import { ContentStack, InlineRow, ListRow, RecordPages, Region, Rows, TightStack } from "../ui/layout";
+import { ContentStack, InlineRow, ListRow, PageFailure, RecordPages, Region, Rows, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
@@ -31,7 +30,14 @@ import { saveBlob } from "../shared/download";
 import { useMissingInput } from "../ui/forms/useMissingInput";
 
 type Policy = { id: string; revision: number; title: string };
-type Props = { personal?: boolean; access: WorkspaceAccess; policy?: Policy; onAuthFailure?: (error?: ApiError) => void };
+type Props = {
+  personal?: boolean;
+  access: WorkspaceAccess;
+  policy?: Policy;
+  onAuthFailure?: (error?: ApiError) => void;
+  /** False while the page around the list already says that signature requests could not be loaded. */
+  isFailureShown?: boolean;
+};
 const roles = ["operator", "participant", "reviewer", "tester"] as const;
 
 function encode(file: File) {
@@ -213,7 +219,7 @@ function RequestRow({ access, item, refresh }: RowProps) {
 }
 
 export function SignatureRequests(props: Props) {
-  const { access, policy, onAuthFailure } = props;
+  const { access, policy, onAuthFailure, isFailureShown = true } = props;
   const { t } = useTranslation("policies-risks-checks");
   const [creating, setCreating] = useState(false);
   const client = useQueryClient();
@@ -225,7 +231,7 @@ export function SignatureRequests(props: Props) {
   const list = usePagedRecordsQuery<SigningRequest>(key, read, (failure) =>
     onAuthFailure?.(failure instanceof ApiError ? failure : undefined), { numbered: true, serverOrder: true });
   const items = list.page?.items;
-  if (!onAuthFailure && !items?.length && list.status !== "error" && list.pageNumber === 1) return null;
+  if (!onAuthFailure && !items?.length && (list.status !== "error" || !isFailureShown) && list.pageNumber === 1) return null;
   const refresh = (id?: string | null) => {
     // A decision can move a request across the pending/closed page boundary.
     for (const queryKey of [signatureKeys.list(access), signatureKeys.list(access, undefined, true),
@@ -238,7 +244,8 @@ export function SignatureRequests(props: Props) {
       (policy
         ? <IconButton variant="ghost" icon={<Icon icon="oc:add" />} label={t("seals.request")} tooltip={t("seals.request")} onClick={() => setCreating(true)} />
         : <Button variant="secondary" label={t("seals.agreement")} onClick={() => setCreating(true)} />)}>
-      {list.status === "error" && <Banner status="error" title={t("policies.couldNotLoadSignatureRequests")} />}
+      {list.status === "error" && isFailureShown && <PageFailure kind="load" title={t("policies.couldNotLoadSignatureRequests")}
+        onRetry={() => list.load()} isRetrying={list.busy} />}
       {items?.length ?
         <Rows kind="records" aria-label={t("policies.signatureRequests")}>
           {items.map((item) => <RequestRow key={item.id} access={access} item={item} refresh={() => refresh(item.policyId)} />)}

@@ -472,7 +472,6 @@
   "internalAuditRevised": "İç denetim güncellendi.",
   "internalAuditPlanned": "İç denetim planlandı.",
   "theSelectedAuditorOwnsOneOrMoreAudited": "Seçilen denetçi, denetlenen bir veya daha fazla kontrolün sorumlusu. Bu bağımsızlık uyarısını kabul etmek için bir gerekçe kaydedin.",
-  "thisAuditChangedSinceYouOpenedItClose": "Bu denetim siz açtıktan sonra değişti. Paneli kapatıp sayfayı yenileyin.",
   "thisInternalAuditIsAlreadyCompletedAndCannot": "Bu iç denetim zaten tamamlandığı için güncellenemez.",
   "couldNotSaveTheInternalAuditTryAgain": "İç denetim kaydedilemedi. Tekrar deneyin.",
   "reviseInternalAudit": "İç denetimi güncelle",

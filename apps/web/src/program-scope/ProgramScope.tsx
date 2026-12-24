@@ -10,7 +10,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
-import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
+import { apiErrorCode, ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE, SCOPE_DESCRIPTION_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -175,7 +175,13 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     navigate({ filter, entryId: null }, { unwindPeek: true, settled: true });
   }
 
-  async function write<T>(key: string, run: (requestId: string, signal: AbortSignal) => Promise<T>, done: (value: T) => void) {
+  async function write<T>(
+    key: string,
+    run: (requestId: string, signal: AbortSignal) => Promise<T>,
+    done: (value: T) => void,
+    /** Reads the entry again after someone else saved it first; the form that was refused stays open on it. */
+    readNewer?: (signal: AbortSignal) => Promise<void>,
+  ) {
     const signal = records.mutationSignal();
     if (verifyingNavigation || !signal || signal.aborted || busyRef.current) return;
     busyRef.current = true;
@@ -192,7 +198,22 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       if (signal.aborted) return;
       requests.current.delete(key);
       done(value);
-    } catch (failure) {
+    } catch (refused) {
+      let failure: unknown = refused;
+      if (readNewer && !signal.aborted && apiErrorCode(refused) === "revision_changed") {
+        requests.current.delete(key);
+        try {
+          await readNewer(withRequestTimeout(signal));
+          return;
+        } catch (unread) {
+          if (signal.aborted) return;
+          if (!isAuthError(unread)) {
+            setErrorKey("scope.saveFailed");
+            return;
+          }
+          failure = unread;
+        }
+      }
       if (signal.aborted || records.rejectScope(failure)) return;
       const conflictCode = failure instanceof ApiError && failure.status === 409 ? failure.code : undefined;
       if (conflictCode) requests.current.delete(key);
@@ -242,7 +263,15 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       const target = selected;
       void write(`edit:${target.id}:${target.revision}:${JSON.stringify(input)}`,
         (requestId, signal) => reviseScopeEntry(access, target, input, requestId, signal),
-        (entry) => { records.remember(entry); markSaved(entry.id); setForm(null); toast.done(t("scope.revisionSaved")); void loadDetail(entry.id); });
+        (entry) => { records.remember(entry); markSaved(entry.id); setForm(null); toast.done(t("scope.revisionSaved")); void loadDetail(entry.id); },
+        async (signal) => {
+          const [entry, history] = await Promise.all([
+            readScopeEntry(access, target.id, signal), listScopeRevisions(access, target.id, null, signal),
+          ]);
+          if (signal.aborted) return;
+          records.remember(entry.entry);
+          setDetail({ status: "ready", detail: entry, revisions: history.items });
+        });
     } else {
       void write(`create:${JSON.stringify({ ...input, inScopeFrom })}`,
         (requestId, signal) => createScopeEntry(access, input, requestId, signal, inScopeFrom),

@@ -447,7 +447,7 @@ export default function ControlReviews({
         )}
       </OverlayPresence>
       <OverlayPresence value={task === "change"}>
-        <ControlDefinitionForm key={control.revision} access={access} initial={control}
+        <ControlDefinitionForm key={control.id} access={access} initial={control}
           returnFocusFallbackRef={recordButton}
           onAccessChange={(failure) => { onAccessError(failure); }}
           save={saveChanged} onCancel={close}

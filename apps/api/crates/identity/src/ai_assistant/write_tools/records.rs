@@ -267,13 +267,14 @@ pub(super) const TOOLS: &[WriteTool] = &[
     WriteTool {
         name: "update_policy",
         title: "Update policy",
-        description: "Save a draft with the full replacement title and content.",
+        description: "Save a draft with the full replacement title and content. Send expected_draft_edits: the draftEdits get_policy shows for the revision you read. Without in_place this adds a revision. If someone saved the draft since, nothing changes: read the policy again and make the change on the newer text.",
         path: "/program/policies/{policy_id}/revisions",
         arguments: &[
             path("policy_id"),
             optional("change_class", "changeClass", POLICY_CHANGE_CLASS),
             optional("change_reason", "changeReason", Text(TEXT_MAX)),
             required("content", "content", Text(16_000)),
+            optional("expected_draft_edits", "expectedDraftEdits", Integer),
             required("expected_revision", "expectedRevision", Integer),
             optional("in_place", "inPlace", Flag),
             required("title", "title", Line(TITLE_MAX)),
@@ -288,9 +289,13 @@ pub(super) const TOOLS: &[WriteTool] = &[
     WriteTool {
         name: "submit_policy",
         title: "Submit policy",
-        description: "Submit a draft revision for review.",
+        description: "Submit a draft revision for review. Send expected_draft_edits: the draftEdits get_policy shows for the revision you read. If someone saved the draft since, nothing is submitted.",
         path: "/program/policies/{policy_id}/revisions/{revision}/submit",
-        arguments: &[path("policy_id"), path("revision")],
+        arguments: &[
+            path("policy_id"),
+            optional("expected_draft_edits", "expectedDraftEdits", Integer),
+            path("revision"),
+        ],
         filled: REQUEST,
         admits: &route_guard::MANAGE_PROGRAM,
         put: false,
@@ -716,11 +721,16 @@ pub(super) const TOOLS: &[WriteTool] = &[
     WriteTool {
         name: "change_incident_state",
         title: "Change incident state",
-        description: "Move an incident through investigation, containment or resolution. Close incidents in the app.",
+        description: "Move an incident through investigation, containment or resolution, or reopen a closed one. Close incidents in the app. Send expected_state: the state get_incident shows. If the incident moved to another state since, nothing changes.",
         path: "/incidents/{incident_id}/state",
         arguments: &[
             path("incident_id"),
             optional("csf_function", "csfFunction", CSF_FUNCTION),
+            required(
+                "expected_state",
+                "expectedState",
+                OneOf(&["open", "investigating", "contained", "resolved", "closed"]),
+            ),
             optional("reason", "reason", Text(TEXT_MAX)),
             required(
                 "state",
@@ -1088,12 +1098,15 @@ pub(super) const EXTENDED: &[WriteTool] = &[
     WriteTool {
         name: "submit_change",
         title: "Submit change",
-        description: "Submit change.",
+        description: "Submit a draft change for approval. A standard change is approved at once. Send expected_updated_at: the updatedAt get_change shows. If the change was edited since, nothing is submitted.",
         put: false,
         record_change: true,
         extended: true,
         path: "/changes/{change_id}/submit",
-        arguments: &[path("change_id")],
+        arguments: &[
+            path("change_id"),
+            required("expected_updated_at", "expectedUpdatedAt", Line(LINE_MAX)),
+        ],
         filled: &[Filled::Request],
         idempotent: false,
         admits: &route_guard::MANAGE_PROGRAM.or(&[Role::Participant]),
@@ -2625,13 +2638,14 @@ pub(super) const EXTENDED: &[WriteTool] = &[
     WriteTool {
         name: "update_trust_center_document",
         title: "Update Trust Center document",
-        description: "Update Trust Center document. Only the public title and summary can change.",
+        description: "Update Trust Center document. Only the public title and summary can change. Send expected_updated_at: the updatedAt get_trust_center_document shows, or publishedAt if it has none. If the document changed since, nothing changes.",
         put: true,
         record_change: true,
         extended: true,
         path: "/trust-center/documents/{trust_center_document_id}",
         arguments: &[
             path("trust_center_document_id"),
+            required("expected_updated_at", "expectedUpdatedAt", Line(LINE_MAX)),
             optional("public_summary", "publicSummary", Text(TEXT_MAX)),
             optional("public_title", "publicTitle", Text(TEXT_MAX)),
         ],

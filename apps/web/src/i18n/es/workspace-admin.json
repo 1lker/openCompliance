@@ -8,6 +8,7 @@
     "save": "Guardar sitios",
     "saved": "Sitios permitidos guardados",
     "failed": "No se pudieron cargar los sitios permitidos.",
+    "retry": "Volver a intentar",
     "saveFailed": "No se pudieron guardar los sitios. Inténtelo de nuevo.",
     "origins": "Orígenes HTTPS permitidos",
     "hint": "Introduzca hasta 16 orígenes, uno por línea, como https://portal.example.org. Al quitar un sitio finalizan sus sesiones incrustadas. Deje el campo en blanco para bloquear todos los sitios.",

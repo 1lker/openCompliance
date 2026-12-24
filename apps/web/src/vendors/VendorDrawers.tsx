@@ -16,10 +16,16 @@ import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
+import {
+  hasSavedChanges, mergeSavedChanges, RecordChangedError, saveOverRead, type SavedChange, type SavedField,
+} from "../shared/savedChanges";
 import { DateField } from "../ui/DateField";
+import { DateText } from "../ui/DateText";
+import { Person } from "../ui/Person";
 import { Actions, ContentStack, Facts, TightStack } from "../ui/layout";
 import { ConfirmDialog, ReasonDialog } from "../ui/overlay/Dialogs";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
@@ -49,6 +55,7 @@ import {
   decisionLabels,
   dispositionLabels,
   examinedKindNouns,
+  loadVendor,
   processingRoleLabels,
   reasonMessages,
   reviewFieldReasons,
@@ -141,7 +148,8 @@ function Shell({ task, subtitle, size, busy, waiting = false, error, reason, onM
 /**
  * Runs one write: a stable request ID across retries, the 401 hand-off, and an error banner for
  * failures that belong to no field. A refusal reason listed in `fieldReasons` is returned as
- * `fieldReason` instead, for the form to show on its field.
+ * `fieldReason` instead, for the form to show on its field. A record that changed under the form goes to
+ * `onRecordChanged`.
  */
 function useWrite(onAccessChange: (error?: ApiError) => void, fieldReasons: readonly string[] = []) {
   const [busy, setBusy] = useState(false);
@@ -152,7 +160,11 @@ function useWrite(onAccessChange: (error?: ApiError) => void, fieldReasons: read
   const requestId = useRef(createRequestId("vendor"));
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
-  async function run(write: (requestId: string, signal: AbortSignal) => Promise<unknown>, done: () => void) {
+  async function run(
+    write: (requestId: string, signal: AbortSignal) => Promise<unknown>,
+    done: () => void,
+    onRecordChanged?: (saved: Vendor) => void,
+  ) {
     setBusy(true);
     setFailureReason(null);
     setFieldReason(null);
@@ -164,6 +176,10 @@ function useWrite(onAccessChange: (error?: ApiError) => void, fieldReasons: read
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 401) {
         onAccessChange(failure);
+        return;
+      }
+      if (failure instanceof RecordChangedError && onRecordChanged) {
+        onRecordChanged(failure.saved as Vendor);
         return;
       }
       const reason = failure instanceof ApiError ? failure.reason : undefined;
@@ -226,18 +242,11 @@ type LinkField = (typeof linkFields)[number][0];
 type FormFields = Omit<VendorFields, "dataShared" | "processingRole" | "legalEntity" | LinkField>
   & { dataShared: DataShared | ""; processingRole: ProcessingRole | ""; legalEntity: string } & Record<LinkField, string>;
 
-export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExisting, onAccessChange }: {
-  access: WorkspaceAccess; vendor: Vendor | null; onClose: () => void;
-  onSaved: (vendorId: string, message: string) => void;
-  /** Opens a vendor the register already holds, when the catalog vendor picked is one of them. Only an add offers the catalog. */
-  onOpenExisting?: (vendor: Vendor) => void;
-  onAccessChange: (error?: ApiError) => void;
-}) {
-  const { t } = useTranslation("vendors");
-  const processingRoleOptions = Object.entries(processingRoleLabels).map(([value, label]) => ({
-    value, label, description: t(`processingRoleHint.${value}`),
-  }));
-  const [opened] = useState<FormFields>(() => ({
+/** What the form holds: its fields and the recorded reason for a missing data processing agreement. */
+type FormValues = FormFields & { dpaExemptionReason: string };
+
+function formValues(vendor: Vendor | null, access: WorkspaceAccess): FormValues {
+  return {
     name: vendor?.name ?? "",
     service: vendor?.service ?? "",
     ownerMemberId: vendor?.ownerMemberId ?? access.memberId,
@@ -254,9 +263,27 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
     securityPageUrl: vendor?.securityPageUrl ?? "",
     dpaUrl: vendor?.dpaUrl ?? "",
     subprocessorsUrl: vendor?.subprocessorsUrl ?? "",
+    dpaExemptionReason: vendor?.dpaExemptionReason ?? "",
+  };
+}
+
+export function VendorFormDrawer({ access, vendor: current, onClose, onSaved, onOpenExisting, onAccessChange }: {
+  access: WorkspaceAccess; vendor: Vendor | null; onClose: () => void;
+  onSaved: (vendorId: string, message: string) => void;
+  /** Opens a vendor the register already holds, when the catalog vendor picked is one of them. Only an add offers the catalog. */
+  onOpenExisting?: (vendor: Vendor) => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const { t } = useTranslation("vendors");
+  const processingRoleOptions = Object.entries(processingRoleLabels).map(([value, label]) => ({
+    value, label, description: t(`processingRoleHint.${value}`),
   }));
-  const [fields, setFields] = useState<FormFields>(opened);
-  const [reason, setReason] = useState(vendor?.dpaExemptionReason ?? "");
+  // The record as the form opened it, not as a background refresh has it: a save must not write over a change unseen.
+  const [vendor, setVendor] = useState(current);
+  const [savedChanges, setSavedChanges] = useState<SavedChange[]>([]);
+  const [opened, setOpened] = useState<FormValues>(() => formValues(current, access));
+  const [{ dpaExemptionReason: reason, ...fields }, setFields] = useState<FormValues>(opened);
+  const setReason = (dpaExemptionReason: string) => setFields((previous) => ({ ...previous, dpaExemptionReason }));
   const [shownBadLinks, setShownBadLinks] = useState<Partial<Record<LinkField, boolean>>>({});
   const formRef = useRef<HTMLFormElement | null>(null);
   const queryClient = useQueryClient();
@@ -353,6 +380,38 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
                           : legalEntityTooLong ? ["legalEntity", t("entityLimit", { number: formatInlineCount(TITLE_MAX) })]
                             : null,
   );
+  /** Brings the form up to date after a refused save: what the person entered stays, and the changes are named. */
+  function showSavedChanges(saved: Vendor) {
+    const text = (value: string | null) => value || t("notRecorded");
+    const date = (value: string | null | undefined) => (value ? <DateText value={value} /> : t("notRecorded"));
+    const owners = new Map([vendor?.owner, saved.owner].flatMap((person) => (person ? [[person.id, person] as const] : [])));
+    const shownFields: SavedField<FormValues>[] = [
+      { key: "name", label: t("name"), show: (shown) => shown.name },
+      { key: "legalEntity", label: t("legalEntity"), show: (shown) => text(shown.legalEntity) },
+      { key: "country", label: t("country"), show: (shown) => text(shown.country) },
+      { key: "service", label: t("serviceProvided"), show: (shown) => text(shown.service) },
+      {
+        key: "ownerMemberId", label: t("owner"), show: (shown) => {
+          const owner = owners.get(shown.ownerMemberId);
+          return owner ? <Person person={owner} inline /> : null;
+        },
+      },
+      { key: "dataShared", label: t("dataShared"), show: (shown) => (shown.dataShared ? dataSharedLabels[shown.dataShared] : text("")) },
+      { key: "processingRole", label: t("processingRole"), show: (shown) => (shown.processingRole ? processingRoleLabels[shown.processingRole] : text("")) },
+      { key: "contractReference", label: t("contractReference"), show: (shown) => text(shown.contractReference ?? null) },
+      { key: "contractSignedOn", label: t("contractSigned"), show: (shown) => date(shown.contractSignedOn) },
+      { key: "dpaReference", label: t("dataProcessingAgreement"), show: (shown) => text(shown.dpaReference ?? null) },
+      { key: "dpaSignedOn", label: t("agreementSigned"), show: (shown) => date(shown.dpaSignedOn) },
+      { key: "dpaExemptionReason", label: t("reasonThereIsNoDataProcessingAgreement"), show: (shown) => text(shown.dpaExemptionReason) },
+      ...linkFields.map(([key, labelKey]): SavedField<FormValues> => ({ key, label: t(labelKey), show: (shown) => text(shown[key]) })),
+    ];
+    const next = formValues(saved, access);
+    const merged = mergeSavedChanges(opened, next, { ...fields, dpaExemptionReason: reason }, shownFields);
+    setVendor(saved);
+    setOpened(next);
+    setFields(merged.draft);
+    setSavedChanges(merged.changes);
+  }
   function submit() {
     const { dataShared, processingRole } = fields;
     if (pick.checking || !dataShared || !processingRole) return;
@@ -380,10 +439,21 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
       dpaUrl: fields.dpaUrl.trim() || null,
       subprocessorsUrl: fields.subprocessorsUrl.trim() || null,
     };
+    setSavedChanges([]);
     void write.run((requestId, signal) => vendor
-      ? changeVendor(access, vendor, "revisions", requestId, {
-        ...base, dpaExemptionReason: reason.trim() || null, catalogVendorId: linkable ? pick.chosen?.id ?? null : null,
-      }, signal)
+      ? saveOverRead({
+        opened: vendor,
+        save: (read) => changeVendor(access, read, "revisions", requestId, {
+          ...base, dpaExemptionReason: reason.trim() || null, catalogVendorId: linkable ? pick.chosen?.id ?? null : null,
+        }, signal),
+        reload: async () => {
+          const { vendor: latest } = await loadVendor(vendor.id, signal);
+          // What the form asks for depends on the vendor's status, which can have changed too.
+          setVendor(latest);
+          return latest;
+        },
+        changesForm: (latest) => hasSavedChanges(opened, formValues(latest, access), Object.keys(opened) as (keyof FormValues)[]),
+      })
       : createVendor(access, requestId, { ...base, catalogVendorId: pick.chosen?.id ?? null }, signal).then((result) => { createdId.current = result.vendor.id; }),
     () => {
       if (vendor) {
@@ -393,11 +463,11 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
         });
       }
       onSaved(vendor?.id ?? createdId.current ?? "", t(vendor ? "vendorUpdated" : "vendorAdded", { name: fields.name.trim() }));
-    });
+    }, showSavedChanges);
   }
   const createdId = useRef<string | null>(null);
-  const isDirty = (Object.keys(opened) as (keyof FormFields)[]).some((key) => (fields[key] ?? "") !== (opened[key] ?? ""))
-    || reason !== (vendor?.dpaExemptionReason ?? "")
+  const isDirty = (Object.keys(fields) as (keyof FormFields)[]).some((key) => (fields[key] ?? "") !== (opened[key] ?? ""))
+    || reason !== opened.dpaExemptionReason
     || (linkable && pick.chosen !== null);
   dirty.current = isDirty;
   const entityOptions = !vendor && pick.chosen && pick.chosen.legalEntities.length > 1
@@ -413,6 +483,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
     <Shell task={vendor ? "edit" : "add"} subtitle={vendor ? t("saveRevision", { number: formatInlineCount(vendor.revision + 1) }) : undefined}
       size="wide" busy={write.busy} waiting={pick.checking} error={write.error} reason={vendor && !isDirty ? t("changeRequired") : undefined} onMissing={showMissing}
       isDirty={isDirty} formRef={formRef} onClose={onClose} onSubmit={submit}>
+      {savedChanges.length > 0 && <SavedChangesNotice changes={savedChanges} />}
       <FormSection title={t("vendor")}>
       {(!vendor || linkable) && <VendorCatalogPicker access={access} pick={pick} isDisabled={write.busy} linking={linkable} />}
       <TextInput label={t("name")} status={missingStatus("name")} value={fields.name} onChange={set("name")} isDisabled={locked} />

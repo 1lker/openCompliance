@@ -488,7 +488,6 @@
   "internalAuditRevised": "Audit interno modificato.",
   "internalAuditPlanned": "Audit interno pianificato.",
   "theSelectedAuditorOwnsOneOrMoreAudited": "L’auditor selezionato è responsabile di uno o più controlli sottoposti ad audit. Registrare una motivazione per confermare la presa visione dell’avviso sull’indipendenza.",
-  "thisAuditChangedSinceYouOpenedItClose": "L’audit è cambiato dall’apertura. Chiudere il pannello e aggiornare.",
   "thisInternalAuditIsAlreadyCompletedAndCannot": "L’audit interno è già completato e non è modificabile.",
   "couldNotSaveTheInternalAuditTryAgain": "Impossibile salvare l’audit interno. Riprovare.",
   "reviseInternalAudit": "Modifica audit interno",
