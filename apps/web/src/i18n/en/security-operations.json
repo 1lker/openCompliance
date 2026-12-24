@@ -1262,6 +1262,7 @@
     "csvHint": "UTF-8 CSV with a header row, up to {{limit}} MiB.",
     "requiredColumns": "Required columns: {{columns}}.",
     "optionalColumns": "Optional columns: {{columns}}.",
+    "timeToFix": "Time to fix",
     "policyDays_one": "{{number}} day set at recording",
     "policyDays_other": "{{number}} days set at recording",
     "scopeKind": "{{name}} ({{kind}})",

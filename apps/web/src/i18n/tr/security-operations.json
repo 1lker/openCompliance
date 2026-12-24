@@ -1262,6 +1262,7 @@
     "csvHint": "Başlık satırı içeren, en fazla {{limit}} MiB boyutunda UTF-8 CSV dosyası.",
     "requiredColumns": "Zorunlu sütunlar: {{columns}}.",
     "optionalColumns": "İsteğe bağlı sütunlar: {{columns}}.",
+    "timeToFix": "Düzeltme süresi",
     "policyDays_one": "Kayıt sırasında {{number}} gün olarak belirlendi",
     "policyDays_other": "Kayıt sırasında {{number}} gün olarak belirlendi",
     "scopeKind": "{{name}} ({{kind}})",

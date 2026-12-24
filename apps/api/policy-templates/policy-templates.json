@@ -1,7 +1,7 @@
 {
   "formatVersion": 2,
-  "sourceNote": "Policy mappings reference official requirement identifiers from the shipped Open Compliance framework packs (AICPA 2017 Trust Services Criteria Security, ISO/IEC 27001:2022, GDPR, Bilgi ve İletişim Güvenliği Rehberi, KVKK, NIS2, DORA, the EU AI Act, the Cyber Resilience Act, UK GDPR, NIST CSF 2.0, NIST SP 800-53 Rev. 5, NIST SP 800-171 Rev. 3, CMMC 2.0, FedRAMP, NIST AI RMF, HIPAA Security Rule, NYDFS Part 500, and FTC Safeguards Rule; the Essential Eight, UK Cyber Essentials, and CCPA and CPRA packs list no required policy) and starter control IDs from the shipped starter control library. Template content is written fresh by the Open Compliance project in its own words, informed by public-domain and openly licensed primary guidance (NIST SP 800 series and CSF 2.0, UK NCSC OGL v3.0, UK ICO OGL v3.0, US CISA BOD 20-01, EUR-Lex GDPR, EDPB guidelines, and OWASP CC BY-SA 4.0). No copyrighted standard text or proprietary policy template text is reproduced. Review intervals, operational SLAs, and retention periods not fixed by statute are left as operator-configurable placeholders.",
-  "licenceNote": "All 32 policy templates in this file are original project works suitable for distribution under Open Compliance's open-source licence. AICPA Trust Services Criteria and ISO/IEC 27001/27002 remain copyrighted by their respective publishers and are referenced strictly by identifier. SANS Institute and CIS policy templates were checked and excluded from reuse; all templates are written fresh by the Open Compliance project. OWASP ASVS and OWASP SAMM (CC BY-SA 4.0) informed the secure development template; no text from either is copied. Referenced NIST and CISA materials are US federal public domain (17 U.S.C. § 105); referenced UK NCSC, ICO, and GOV.UK materials are published under the Open Government Licence v3.0; EU legislation on EUR-Lex is open for reuse under Commission Decision 2011/833/EU.",
+  "sourceNote": "Policy mappings reference official requirement identifiers from the shipped Open Compliance framework packs (AICPA 2017 Trust Services Criteria Security, ISO/IEC 27001:2022, ISO/IEC 42001:2023, GDPR, Bilgi ve İletişim Güvenliği Rehberi, KVKK, NIS2, DORA, the EU AI Act, the Cyber Resilience Act, UK GDPR, NIST CSF 2.0, NIST SP 800-53 Rev. 5, NIST SP 800-171 Rev. 3, CMMC 2.0, FedRAMP, NIST AI RMF, HIPAA Security Rule, NYDFS Part 500, and FTC Safeguards Rule; the Essential Eight, UK Cyber Essentials, and CCPA and CPRA packs list no required policy) and starter control IDs from the shipped starter control library. Template content is written fresh by the Open Compliance project in its own words, informed by public-domain and openly licensed primary guidance (NIST SP 800 series and CSF 2.0, UK NCSC OGL v3.0, UK ICO OGL v3.0, US CISA BOD 20-01, EUR-Lex GDPR, EDPB guidelines, and OWASP CC BY-SA 4.0). No copyrighted standard text or proprietary policy template text is reproduced. Review intervals, operational SLAs, and retention periods not fixed by statute are left as operator-configurable placeholders.",
+  "licenceNote": "All 33 policy templates in this file are original project works suitable for distribution under Open Compliance's open-source licence. AICPA Trust Services Criteria and ISO/IEC 27001/27002/42001 remain copyrighted by their respective publishers and are referenced strictly by identifier. SANS Institute and CIS policy templates were checked and excluded from reuse; all templates are written fresh by the Open Compliance project. OWASP ASVS and OWASP SAMM (CC BY-SA 4.0) informed the secure development template; no text from either is copied. Referenced NIST and CISA materials are US federal public domain (17 U.S.C. § 105); referenced UK NCSC, ICO, and GOV.UK materials are published under the Open Government Licence v3.0; EU legislation on EUR-Lex is open for reuse under Commission Decision 2011/833/EU.",
   "templates": [
     {
       "id": "information-security-policy",
@@ -5683,6 +5683,209 @@
         }
       ],
       "content": "KVKK Special Categories of Personal Data Security Policy\n\nDocument Control\n- Policy ID: kvkk-special-category-data-security-policy\n- Organization: [Organization Name]\n- Policy Owner: [Policy Owner Role - e.g., KVKK Contact Person / Chief Information Security Officer]\n- Executive Approver: [Approver Role - e.g., General Manager / Board of Directors]\n- Effective Date: [Effective Date]\n- Review Cadence: [Review Interval - set by the operator] and whenever special categories of personal data are processed in a new system or for a new purpose\n- Lifecycle Note: Version history, independent approval, effective date, review schedule, and acknowledgement records are managed in [Organization Name]'s compliance workspace.\n\n1. Purpose\n\nThis policy sets out the separate, systematic and maintainable security rules that [Organization Name] applies to special categories of personal data. Article 6 of Law No. 6698 on the Protection of Personal Data (KVKK) requires adequate measures determined by the Personal Data Protection Board for this data, and Board Decision No. 2018/10 asks data controllers to have a dedicated policy and procedures for it. This policy is that dedicated policy.\n\n2. Scope and Applicability\n\nSpecial categories of personal data are data about race, ethnic origin, political opinion, philosophical belief, religion, sect or other beliefs, appearance and dress, membership of associations, foundations or trade unions, health, sexual life, criminal convictions and security measures, and biometric and genetic data.\n\nThis policy applies to every process in which [Organization Name] collects, stores, uses, transfers or disposes of such data, in electronic or physical form, including data held for it by data processors. The processes in scope are listed in [Special Category Processing Register - e.g., the compliance workspace Privacy section]. Typical examples are employee health reports, sick-leave records, criminal record certificates collected for hiring, and biometric data used for access control. Naming a process here as an example does not mean that the processing is lawful. Under Board Principle Decision No. 2026/921 of 29 April 2026, biometric data such as fingerprints, faces or palms is not processed to track employees' working time, even with their explicit consent.\n\n3. Roles and Responsibilities\n\n- Policy Owner ([Policy Owner Role]): Maintains this policy and the list of processes in scope, checks that each process has a legal basis under Article 6 of the Law, and reports on compliance to [Approver Role].\n- Security Lead ([Security Role]): Implements and monitors the technical measures in Sections 5 to 7.\n- People and HR Lead ([HR Role]): Ensures confidentiality undertakings, training and timely removal of access for employees who handle such data.\n- Process Owners: Keep the number of people with access to the minimum and ask the Policy Owner before starting any new use of special categories of personal data.\n\n4. Measures for Employees\n\n- Employees who take part in processing special categories of personal data receive regular training on the Law, its regulations and the security of such data, at least [Training Cadence - set by the operator].\n- They sign confidentiality undertakings that continue after employment ends.\n- The scope and duration of each person's access are defined clearly and recorded.\n- Access rights are reviewed at least [Access Review Cadence - set by the operator].\n- Access is removed at once when a person changes role or leaves, and any equipment holding such data is returned.\n\n5. Electronic Media\n\nWhere special categories of personal data are processed, stored or accessed electronically:\n- the data is stored using cryptographic methods;\n- cryptographic keys are kept secure and in a different environment from the data;\n- all actions on the data are logged securely;\n- security updates for the systems holding the data are followed continuously, the necessary security tests are run regularly, and the results are recorded;\n- where the data is reached through software, user permissions are set for each user, the software's security is tested regularly, and the results are recorded;\n- remote access to the data requires at least two-factor authentication.\n\n6. Physical Media\n\nWhere special categories of personal data are kept in physical form:\n- the places where the data is kept are protected against risks such as electrical leakage, fire, flood and theft, according to the nature of the place;\n- physical security of these places is maintained so that unauthorised people cannot enter, and entries are controlled;\n- paper documents are kept in locked cabinets and the keys are held by named people only.\n\n7. Transfers\n\nWhen special categories of personal data are transferred:\n- by e-mail, the data is sent encrypted from a corporate e-mail address, or through a registered electronic mail (KEP) account;\n- by portable media such as USB drives or discs, the data is encrypted with cryptographic methods and the key is kept in a different medium;\n- between servers in different physical locations, the transfer uses a VPN or sFTP;\n- on paper, the documents are protected against theft, loss and viewing by unauthorised people, and are sent in the format used for classified documents.\n\nTransfers within Türkiye and abroad also meet the conditions in Articles 8 and 9 of the Law.\n\n8. Data Processors and Suppliers\n\nData processors that handle special categories of personal data for [Organization Name] are bound by contract to apply measures at least equal to this policy, to allow audits, and to report breaches without delay. Their compliance is reviewed before engagement and at least [Supplier Review Cadence - set by the operator].\n\n9. Breaches and Disposal\n\nAny suspected breach involving special categories of personal data is reported through [Breach / Incident Reporting Channel] and handled under the KVKK Personal Data Breach Response Plan. Special categories of personal data are disposed of under the KVKK Personal Data Storage and Disposal Policy as soon as all conditions for processing them have ended.\n\n10. Exceptions, Compliance, and Review\n\nExceptions require a documented risk assessment and approval by [Approver Role], and are recorded in the compliance workspace with an expiry date. No exception removes the duty to take the adequate measures the Board has set. Breaches of this policy are a disciplinary matter. [Policy Owner Role] reviews this policy [Review Interval - set by the operator] and after any relevant Board decision.\n\n11. Related Policies and References\n\nRelated policies: Data Protection Policy; Access Control Policy; Cryptography and Key Management Policy; Physical and Environmental Security Policy; KVKK Personal Data Breach Response Plan; KVKK Personal Data Storage and Disposal Policy.\nExternal references: Law No. 6698 on the Protection of Personal Data, Articles 6, 8 and 9; Board Decision No. 2018/10 on the adequate measures to be taken by data controllers for processing special categories of personal data; Board Principle Decision No. 2026/921 on processing biometric data to track working time."
+    },
+    {
+      "id": "artificial-intelligence-policy",
+      "title": "Use of Artificial Intelligence Policy",
+      "version": 1,
+      "purpose": "Defines how the organization chooses, approves, and uses AI tools, which information may be entered into them, how output is checked, the role of people in decisions about people, rules for AI features in its own products, and prohibited uses.",
+      "scope": "All Personnel who use AI for work, every AI tool used for work, and AI features the organization builds into its own products and systems.",
+      "ownerRole": "Chief Information Security Officer (CISO) or Head of IT and Security",
+      "inShippedRequiredPolicies": false,
+      "shippedPrimaryStarterControl": null,
+      "sectionOutline": [
+        "1. Purpose",
+        "2. Scope and Definitions",
+        "3. Roles and Responsibilities",
+        "4. Approved AI Tools and Review Before Use",
+        "5. Information Entered into AI Tools",
+        "6. Checking AI Output and Human Decisions",
+        "7. AI in Our Products, Systems, and Agents",
+        "8. Prohibited Uses and Transparency",
+        "9. Training, Incidents, Exceptions, and Review",
+        "10. Related Policies and References"
+      ],
+      "starterControls": [
+        "ai-governance-and-acceptable-use",
+        "ai-literacy",
+        "prohibited-ai-screening",
+        "ai-interaction-and-synthetic-content-transparency",
+        "supplier-security",
+        "acceptable-use"
+      ],
+      "frameworkMappings": [
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "need": "required",
+          "inShippedPack": false,
+          "basis": "The standard asks for an AI policy (Clause 5, A.2.2) and rules for responsible use (A.9.2)",
+          "requirements": [
+            "5",
+            "A.2.2",
+            "A.2.4",
+            "A.3.2",
+            "A.3.3",
+            "A.9.2",
+            "A.9.4",
+            "A.10.3"
+          ]
+        },
+        {
+          "framework": "eu-ai-act",
+          "edition": "2024-1689-2026-07-27",
+          "need": "supporting_operational",
+          "inShippedPack": false,
+          "basis": "Supports AI literacy (Art. 4), prohibited practices (Art. 5), human oversight and notice for high-risk systems (Art. 26, from 2 December 2027), and transparency (Art. 50)",
+          "requirements": [
+            "ART-4(1)",
+            "ART-5(1)(a)",
+            "ART-5(1)(b)",
+            "ART-5(1)(ba)",
+            "ART-5(1)(bb)",
+            "ART-5(1)(c)",
+            "ART-5(1)(d)",
+            "ART-5(1)(e)",
+            "ART-5(1)(f)",
+            "ART-5(1)(g)",
+            "ART-26(2)",
+            "ART-26(11)",
+            "ART-50(1)",
+            "ART-50(2)",
+            "ART-50(4)(a)",
+            "ART-50(4)(b)"
+          ]
+        },
+        {
+          "framework": "nist-ai-rmf",
+          "edition": "1.0",
+          "need": "supporting_operational",
+          "inShippedPack": false,
+          "basis": "Supports an AI inventory, roles, training, human oversight, supplier review, and withdrawal of AI systems",
+          "requirements": [
+            "GOVERN 1.2",
+            "GOVERN 1.6",
+            "GOVERN 2.1",
+            "GOVERN 2.2",
+            "GOVERN 3.2",
+            "GOVERN 6.1",
+            "MAP 3.5",
+            "MANAGE 2.4"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "need": "supporting_operational",
+          "inShippedPack": false,
+          "basis": "Extends acceptable use, supplier security, and cloud service rules to AI tools",
+          "requirements": [
+            "A.5.10",
+            "A.5.19",
+            "A.5.23"
+          ]
+        },
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "need": "supporting_operational",
+          "inShippedPack": false,
+          "basis": "Supports risk identification (CC3.2) and vendor risk (CC9.2) for AI tools",
+          "requirements": [
+            "CC3.2",
+            "CC9.2"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "need": "supporting_operational",
+          "inShippedPack": false,
+          "basis": "Supports automated decisions (Art. 22) and impact assessments (Art. 35)",
+          "requirements": [
+            "ART-22",
+            "ART-35"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "need": "supporting_operational",
+          "inShippedPack": false,
+          "basis": "Supports transfers abroad (Art. 9), objections to automated analysis (Art. 11), and data security (Art. 12)",
+          "requirements": [
+            "MADDE-9-1",
+            "MADDE-11-G",
+            "MADDE-12-1"
+          ]
+        }
+      ],
+      "placeholders": [
+        "[Organization Name]",
+        "[Policy Owner Role - e.g., Chief Information Security Officer / Head of IT and Security]",
+        "[AI Review Roles - e.g., Information Security, Privacy, and Legal]",
+        "[AI Tool Register Location]",
+        "[AI Tool Approval Channel]",
+        "[AI Tool Review Interval - set by the operator]",
+        "[Incident Reporting Channel]",
+        "[Policy Owner Role]",
+        "[Acknowledgement Deadline - set by the operator]",
+        "[Review Interval - set by the operator]"
+      ],
+      "guidance": [
+        "No lawyer has reviewed this text. Have a lawyer read it before you put it in force.",
+        "Start with the register: ask every team which AI tools they use today. A policy with an empty list pushes people towards unapproved tools.",
+        "If your product has no AI features, remove the product points from section 7 and keep the point about AI agents.",
+        "In the European Union, a system used for hiring or managing workers may count as high-risk under the EU AI Act. In that case the duty to inform workers and their representatives beforehand (Article 26(7)) applies from 2 December 2027.",
+        "In Turkey, the KVKK's February 2026 document on generative AI tools in workplaces recommends a clear policy and training rather than a complete ban. Entering personal data into a tool hosted abroad may count as a transfer abroad, so settle its legal basis first.",
+        "If you aim for ISO/IEC 42001, this text is not enough on its own. Write down your AI objectives and your impact assessment process as well.",
+        "Ask every person to acknowledge it. Open Compliance can assign and track acknowledgements once the policy is in force."
+      ],
+      "sources": [
+        {
+          "title": "ISO/IEC 42001:2023 Artificial intelligence - Management system (catalogue record)",
+          "url": "https://www.iso.org/standard/42001",
+          "publisher": "ISO / IEC",
+          "licence": "Copyrighted standard (identifiers only; no text reproduced)",
+          "dateRead": "2026-12-24"
+        },
+        {
+          "title": "Regulation (EU) 2024/1689 (EU AI Act), consolidated text of 27 July 2026",
+          "url": "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27",
+          "publisher": "European Union (EUR-Lex)",
+          "licence": "EU Official Journal Open Reuse (Commission Decision 2011/833/EU)",
+          "dateRead": "2026-12-24"
+        },
+        {
+          "title": "NIST AI 600-1, Artificial Intelligence Risk Management Framework: Generative Artificial Intelligence Profile",
+          "url": "https://doi.org/10.6028/NIST.AI.600-1",
+          "publisher": "NIST",
+          "licence": "US Federal Public Domain (17 U.S.C. § 105)",
+          "dateRead": "2026-12-24"
+        },
+        {
+          "title": "AI and cyber security: what you need to know",
+          "url": "https://www.ncsc.gov.uk/guidance/ai-and-cyber-security-what-you-need-to-know",
+          "publisher": "UK National Cyber Security Centre (NCSC)",
+          "licence": "Open Government Licence v3.0 (OGL v3.0)",
+          "dateRead": "2026-12-24"
+        },
+        {
+          "title": "İş Yerlerinde Üretken Yapay Zekâ Araçlarının Kullanımı (Use of Generative AI Tools in Workplaces), February 2026",
+          "url": "https://www.kvkk.gov.tr/Icerik/8674/is-yerlerinde-uretken-yapay-zeka-araclarinin-kullanimi",
+          "publisher": "Personal Data Protection Authority (KVKK)",
+          "licence": "Public authority guidance (referenced, not reproduced)",
+          "dateRead": "2026-12-24"
+        },
+        {
+          "title": "Law No. 6698 on the Protection of Personal Data",
+          "url": "https://www.kvkk.gov.tr/Icerik/6649/Personal-Data-Protection-Law",
+          "publisher": "Personal Data Protection Authority (KVKK)",
+          "licence": "Turkish legislation and Board decisions (no copyright under Law No. 5846, Article 31; referenced, not reproduced)",
+          "dateRead": "2026-12-24"
+        }
+      ],
+      "content": "Use of Artificial Intelligence Policy\n\n1. Purpose\n\nThis policy sets out how [Organization Name] chooses, uses, and builds with artificial intelligence (AI). AI tools can save time and improve work, and this policy is meant to make their use possible, not to forbid it. It also limits the main risks: confidential or personal data leaving our control, wrong or biased output being relied on, unfair decisions about people, infringement of other people's rights, and AI systems being manipulated into doing harm.\n\n2. Scope and Definitions\n\nThis policy applies to:\n- All employees, officers, contractors, consultants, interns, and temporary staff of [Organization Name] (\"Personnel\").\n- Every AI tool used for our work, whether paid or free, stand-alone or built into software we already use, and whether opened from a company account or a personal one.\n- AI features that [Organization Name] builds into its own products and internal systems.\n\nIn this policy:\n- \"AI tool\" means software that produces text, images, sound, code, predictions, recommendations, or decisions from the input it receives. Chat assistants, coding assistants, meeting transcription, translation services, and candidate screening tools are examples.\n- \"AI agent\" means an AI tool that can take actions itself, such as sending messages, changing records, or running code.\n- \"Public AI tool\" means any AI tool that [Organization Name] has not approved, whether or not it is free or open to everyone.\n\n3. Roles and Responsibilities\n\n- Policy Owner ([Policy Owner Role - e.g., Chief Information Security Officer / Head of IT and Security]): Maintains this policy, keeps the register of approved AI tools, and decides on exceptions.\n- AI Reviewers ([AI Review Roles - e.g., Information Security, Privacy, and Legal]): Assess each AI tool and AI feature before it is used and record the result and its conditions.\n- Tool Owners: Each approved AI tool has a named owner who knows what it is used for, manages its accounts and settings, and reports changes that affect the review.\n- People Managers: Make sure their teams know which tools are approved and that a person checks AI output before it is relied on.\n- All Personnel: Use approved tools within their conditions, remain responsible for work they produce with AI, and report concerns.\n\n4. Approved AI Tools and Review Before Use\n\n- Register: Approved AI tools, their owners, permitted purposes, and the kinds of data they may receive are listed in [AI Tool Register Location]. AI features added to software we already use are listed too.\n- Request: Personnel request a new AI tool, or a new purpose for an approved one, through [AI Tool Approval Channel] and wait for approval before using it for work. The only exception is the limited use of public AI tools described in section 5.\n- Review: Before approval, the reviewers check the purpose and the people affected, the data involved, where the data is stored and for how long, whether the supplier uses our input to train its models, the supplier's security and contract terms under the Supplier Security Policy, and the laws that apply. Where the use may create a high risk for people, a data protection impact assessment is completed first.\n- Settings: Approved tools are used with company accounts. Training on our data is turned off or excluded by contract, unless the reviewers have approved it in writing.\n- Regular check: The register and each approval are reviewed every [AI Tool Review Interval - set by the operator] and when a supplier changes its terms, model, or data location in a way that matters. Tools that no longer meet the conditions are withdrawn, and our data is deleted from them.\n\n5. Information Entered into AI Tools\n\n- Public AI tools: Personnel may use them only with information that is already public, or for general questions that reveal nothing internal. Internal, confidential, or restricted information, personal data, customer data, trade secrets, source code, and credentials are never entered.\n- Approved AI tools: Personnel may enter only the kinds of data listed for that tool in the register, and only as much as the task needs. Names and other identifying details are removed or replaced where the task can be done without them.\n- Never entered into any AI prompt: passwords, access keys, recovery codes, and private encryption keys.\n- Special categories of personal data, such as health data, are entered only where the register expressly allows it for that tool and purpose.\n- Personal data is processed with AI only for a purpose with a legal basis, as described in our privacy notices and in line with the Data Protection Policy. Transfers to another country follow the International Personal Data Transfers Policy.\n- Meetings: AI recording or transcription is used only with an approved tool and after the participants have been told and, where the law requires it, have agreed.\n\n6. Checking AI Output and Human Decisions\n\n- AI output can be wrong, outdated, invented, or biased while sounding certain. The person who uses it checks facts, figures, quotations, sources, and calculations before relying on it, and remains responsible for the result.\n- Code written with AI goes through the same review, testing, and security checks as any other code, under the Secure Software Development Policy.\n- Output is checked for other people's copyrighted material, trade marks, and confidential information before it is published or delivered to a customer.\n- Decisions about people: AI may support decisions on hiring, performance, pay, discipline, credit, access to services, and similar matters only after a specific review. A person with the knowledge and authority to disagree with the AI makes the decision, and records the reasons.\n- People affected by such a decision are told that AI was used. They can ask for an explanation, give their view, and have the decision reviewed by a person.\n\n7. AI in Our Products, Systems, and Agents\n\n- Before release, the team records the purpose of an AI feature, the model and data it uses, its known limits, the people it may affect, and the tests it must pass.\n- Text from users, web pages, documents, and messages is treated as untrusted. Because such text can carry hidden instructions to the model, an AI system's own judgement is never the only barrier protecting data or an important action.\n- AI agents receive only the access and tools their task needs and leave a record of what they did. They use their own accounts where the tool allows it; otherwise the person whose account they use is responsible for their actions. Payments, deletions that cannot be undone, changes to production, changes to access rights, and messages sent outside [Organization Name] need a person's approval, unless the reviewers have agreed in writing that a specific, limited type of action does not.\n- Where our product generates images, sound, video, or text with AI, the output carries a machine-readable mark showing that it is AI-generated, where the law requires it.\n- AI features in use are monitored for errors, misuse, and falling quality. The team can turn a feature off quickly and continue the work without it.\n- Customer data is used to train or tune a model only where the customer agreement and the law allow it.\n\n8. Prohibited Uses and Transparency\n\nAI must not be used to:\n- Deceive or manipulate people in a way that can harm them, or exploit someone's age, disability, or social or economic situation.\n- Score people on their social behaviour or personal traits in a way that leads to unjustified or unrelated harm.\n- Infer the emotions of people at work or in education, except for a medical or safety reason approved by the reviewers.\n- Build or expand face recognition databases by collecting images from the internet or from camera recordings without a specific target.\n- Create or alter realistic sexual or intimate images, video, or sound of a real person without their explicit consent, or any sexual material involving children.\n- Infer a person's race, political opinions, trade union membership, religious or philosophical beliefs, sex life, or sexual orientation from biometric data.\n- Predict whether a person will commit a crime based only on profiling or personality traits.\n- Create content that is unlawful or harassing, or that imitates a real person without permission or violates their privacy.\n- Get around security controls, monitoring, or this policy.\n\nPeople are told when they are dealing with an AI system rather than a person, unless it is obvious. Realistic images, sound, or video of people, places, or events that were made or altered with AI are labelled. Text published to inform the public on matters of public interest that was written or altered with AI is labelled too, unless a person has reviewed it and a named person or [Organization Name] takes editorial responsibility for it.\n\n9. Training, Incidents, Exceptions, and Review\n\n- Training: Personnel receive guidance on AI suited to their role before they use approved tools, and again when the tools or rules change substantially.\n- Reporting: Personnel report confidential or personal data entered into the wrong tool, harmful or discriminatory output, unexpected action by an AI agent, and use of AI tools that breaks this policy through [Incident Reporting Channel] without delay. People who report promptly and in good faith are protected from retaliation. Reports are handled under the Incident Response Policy.\n- Exceptions: The Policy Owner ([Policy Owner Role]) approves exceptions in writing, with a reason, an end date, and any additional safeguards. No exception may allow a use that the law prohibits.\n\nAll Personnel must acknowledge this policy at onboarding and after any material update within [Acknowledgement Deadline - set by the operator]. Violations may lead to withdrawal of access and disciplinary action in line with applicable law and contracts.\n\n[Policy Owner Role] reviews this policy at [Review Interval - set by the operator] and whenever the AI tools in use, the risks they bring, or the laws that apply to them change significantly.\n\n10. Related Policies and References\n\nRelated Policies:\n- Acceptable Use Policy\n- Information Classification and Handling Policy\n- Supplier Security Policy\n- Data Protection Policy\n- International Personal Data Transfers Policy\n- Secure Software Development Policy\n- Incident Response Policy\n\nFramework Identifiers Supported:\n- ISO/IEC 42001:2023: Clause 5; Annex A.2.2, A.2.4, A.3.2, A.3.3, A.9.2, A.9.4, A.10.3\n- EU AI Act (Regulation (EU) 2024/1689): Articles 4, 5, 26, 50\n- NIST AI RMF 1.0: GOVERN 1.2, GOVERN 1.6, GOVERN 2.1, GOVERN 2.2, GOVERN 3.2, GOVERN 6.1, MAP 3.5, MANAGE 2.4\n- ISO/IEC 27001:2022: Annex A.5.10, A.5.19, A.5.23\n- AICPA 2017 Trust Services Criteria (Security): CC3.2, CC9.2\n- EU GDPR (Regulation (EU) 2016/679): Articles 22, 35\n- Turkish Law No. 6698 (KVKK): Articles 9, 11, 12\n\nPrimary Guidance References (consult official publishers for full text):\n- EUR-Lex Regulation (EU) 2024/1689, consolidated text of 27 July 2026: https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27\n- NIST AI 600-1, Generative Artificial Intelligence Profile: https://doi.org/10.6028/NIST.AI.600-1\n- UK NCSC AI and Cyber Security - What You Need to Know: https://www.ncsc.gov.uk/guidance/ai-and-cyber-security-what-you-need-to-know\n- KVKK, Use of Generative AI Tools in Workplaces (February 2026, in Turkish): https://www.kvkk.gov.tr/Icerik/8674/is-yerlerinde-uretken-yapay-zeka-araclarinin-kullanimi"
     }
   ]
 }

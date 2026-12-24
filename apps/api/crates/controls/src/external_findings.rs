@@ -129,6 +129,19 @@ pub struct UpdateFinding {
     #[serde(default, deserialize_with = "present")]
     #[schema(nullable = false)]
     remediation_owner_member_id: Option<String>,
+    /// The finding as it was read. When a field this edit changes has another value by now, nothing
+    /// changes and the answer is 409 `revision_changed`. Without it, the edit replaces whatever is there.
+    expected: Option<ExpectedFinding>,
+}
+
+/// The values of a finding that an edit was made on.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExpectedFinding {
+    title: String,
+    scope: String,
+    tester_member_id: String,
+    remediation_owner_member_id: String,
 }
 
 /// A field of [`UpdateFinding`] that is sent names its new value: `null` is refused, because no field is cleared.
@@ -742,7 +755,7 @@ pub async fn read(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role not allowed, request origin or session binding refused", body = ApiError),
         (status = 404, description = "Finding or members unavailable in this scope", body = ApiError),
-        (status = 409, description = "Title or scope changed after the original report, or request ID already used for different inputs", body = ApiError)
+        (status = 409, description = "Title or scope changed after the original report, a field to change no longer has its expected value, or request ID already used for different inputs", body = ApiError)
     )
 )]
 pub async fn update(
@@ -809,6 +822,25 @@ pub async fn update(
         .remediation_owner_member_id
         .take()
         .unwrap_or_else(|| finding.remediation_owner_member_id.clone());
+    if let Some(expected) = &input.expected {
+        // A field that already has the value asked for overwrites nothing.
+        let replaced = |read: &str, now: &str, asked: &str| now != read && now != asked;
+        if replaced(&expected.title, &finding.title, &title)
+            || replaced(&expected.scope, &finding.scope, &scope)
+            || replaced(
+                &expected.tester_member_id,
+                &finding.tester_member_id,
+                &tester,
+            )
+            || replaced(
+                &expected.remediation_owner_member_id,
+                &finding.remediation_owner_member_id,
+                &owner,
+            )
+        {
+            return Err(conflict(ErrorCode::RevisionChanged));
+        }
+    }
     // Every edit keeps its request ID, one that changes nothing included, so the ID never applies other values
     // later; a refused edit rolls back with it.
     sqlx::query(

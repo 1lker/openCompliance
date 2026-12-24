@@ -768,7 +768,8 @@ async fn record_writes_hide_foreign_tasks_and_evidence_requests_as_missing() {
     let local = control_with_missing_evidence(&app, &outsider, &other, "manager").await;
     let reassign = json!({
         "control_id": local, "evidence_request_id": request["request"]["id"],
-        "assignee_member_id": "manager", "reason": "Foreign reassignment"
+        "assignee_member_id": "manager", "expected_assignee_member_id": "manager",
+        "reason": "Foreign reassignment"
     });
 
     // MCP maps only an HTTP 404 to this result. Compare the complete message.

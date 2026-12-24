@@ -12700,6 +12700,463 @@
       ]
     },
     {
+      "rule": "hetzner.server-admin-ports",
+      "source": {
+        "file": "docs/connectors/hetzner-setup.md#hetzner-setup",
+        "test": "hetzner-server-admin-ports"
+      },
+      "review": "Reads every server with a public address and the inbound rules of the firewalls applied to it, and fails a server that lets every address reach SSH (22) or RDP (3389), or that has no firewall. For NIST, limits on what the internet can reach show boundary protection (NIST CSF 2.0 PR.IR-01; NIST SP 800-53 SC-7; NIST SP 800-171 03.13.01). For PCI DSS, no administration port open to the internet shows that inbound traffic is limited (1.4.2). For CMMC, limits on what the internet can reach show boundary protection (SC.L1-b.1.x, SC.L2-3.13.1). For FedRAMP, limits on what the internet can reach show that inbound traffic is limited (KSI-CNA-RNT). For NYDFS Part 500, no administration port open to the internet shows that remote-control protocols are restricted (500.7(a)(5)).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.7.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-13",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.IR-01"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "SC-7"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.13.01"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "1.4.2"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "SC.L1-b.1.x",
+            "SC.L2-3.13.1"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-CNA-RNT"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.7(a)(5)"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "hetzner.server-firewall",
+      "source": {
+        "file": "docs/connectors/hetzner-setup.md#hetzner-setup",
+        "test": "hetzner-server-firewall"
+      },
+      "review": "Reads every server with a public address and whether a Hetzner Cloud Firewall is applied to its public interface. For NIST, limits on what the internet can reach show boundary protection (NIST CSF 2.0 PR.IR-01; NIST SP 800-53 SC-7; NIST SP 800-171 03.13.01). For PCI DSS, a firewall on every public server shows a network control between it and the internet (1.4.1). For CMMC, limits on what the internet can reach show boundary protection (SC.L1-b.1.x, SC.L2-3.13.1).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.6.5",
+            "5.3.2.4"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.7.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-13",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.IR-01"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "SC-7"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.13.01"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "1.4.1"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "SC.L1-b.1.x",
+            "SC.L2-3.13.1"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "hetzner.server-backups",
+      "source": {
+        "file": "docs/connectors/hetzner-setup.md#hetzner-setup",
+        "test": "hetzner-server-backups"
+      },
+      "review": "Reads whether automatic daily backups are on for every server outside the labels the operator leaves out. Attached Volumes are not part of a Hetzner server backup, and the test says so. Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2. It carries no NIST, HIPAA, PCI DSS or CMMC requirement, because it reads that backups are on, not that one ran.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.13"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "5.3.2.14"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1511"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-4.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "DORA-ART-12(1)-(3)"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "hetzner.load-balancer-https",
+      "source": {
+        "file": "docs/connectors/hetzner-setup.md#hetzner-setup",
+        "test": "hetzner-load-balancer-https"
+      },
+      "review": "Reads the services of every public Load Balancer and fails one that serves unencrypted HTTP. For the HIPAA Security Rule, encrypted connections evidence transmission security, its integrity controls and its encryption (164.312(e)(1), (e)(2)(i) and (e)(2)(ii)). For NIST, encrypted connections show protection in transit (NIST CSF 2.0 PR.DS-02; NIST SP 800-53 SC-8, SC-8(1); NIST SP 800-171 03.13.08). For PCI DSS, encrypted connections show protection in transit (4.2.1). For CMMC, encrypted connections show protection in transit (SC.L2-3.13.8). For FedRAMP, encryption shows that information is encrypted (KSI-SVC-SIN). For NYDFS Part 500, encryption shows that data is protected at rest or in transit (500.15(a)). For the FTC Safeguards Rule, encryption shows that data is protected at rest or in transit (314.4(c)(3)).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.9.1",
+            "4.3.1.3",
+            "5.3.1.11"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-9.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-6",
+            "RTS-1774-ART-14",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.312(e)(1)",
+            "164.312(e)(2)(i)",
+            "164.312(e)(2)(ii)"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.DS-02"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "SC-8",
+            "SC-8(1)"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.13.08"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "4.2.1"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "SC.L2-3.13.8"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-SVC-SIN"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.15(a)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(c)(3)"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "hetzner.certificates-valid",
+      "source": {
+        "file": "docs/connectors/hetzner-setup.md#hetzner-setup",
+        "test": "hetzner-certificates-valid"
+      },
+      "review": "Reads the expiry date of every certificate in use and, for certificates Hetzner manages, whether issuance and renewal worked.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.2.9.2",
+            "3.2.9.4"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-9.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-6",
+            "RTS-1774-ART-14",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "cloudflare-account-2fa-enforced",
       "source": {
         "file": "tests-cloudflare.json",
