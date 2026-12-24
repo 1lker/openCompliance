@@ -2633,6 +2633,7 @@
     "form": {
       "digestMissing": "Enter the SHA-256 backup digest.",
       "digestInvalid": "Enter a 64-character SHA-256 hex digest (with or without sha256:).",
+      "checkMissing": "Choose the result of this check.",
       "durationMissing": "Enter the time taken in whole seconds.",
       "durationInvalid": "Enter a whole number of seconds.",
       "notesLimit": "Enter up to {{limit}} characters.",

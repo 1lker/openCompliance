@@ -2708,6 +2708,7 @@
     "form": {
       "digestMissing": "Digite o hash SHA-256 do backup.",
       "digestInvalid": "Digite um hash SHA-256 hexadecimal de 64 caracteres (com ou sem sha256:).",
+      "checkMissing": "Escolha o resultado desta verificação.",
       "durationMissing": "Informe a duração em segundos inteiros.",
       "durationInvalid": "Digite um número inteiro de segundos.",
       "notesLimit": "Digite até {{limit}} caracteres.",

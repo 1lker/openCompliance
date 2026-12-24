@@ -495,7 +495,8 @@
     "couldNotLoadTheOrganisationChart": "Não foi possível carregar o organograma.",
     "firstPage": "Primeira página",
     "noPeopleOnThisPage": "Não há pessoas nesta página.",
-    "emptyDirectory": "Nenhuma pessoa ativa ainda. Sincronize um sistema de RH ou adicione pessoas ao diretório.",
+    "emptyDirectory": "Nenhuma pessoa ativa ainda",
+    "emptyDirectoryHint": "Sincronize um sistema de RH ou adicione pessoas ao diretório.",
     "clearSearch": "Limpar busca",
     "noPeopleMatchYourSearch": "Nenhuma pessoa corresponde à sua busca.",
     "reports_one": "{{value}} subordinado direto",
@@ -886,7 +887,7 @@
     "trainingRecords": "Registros de treinamento",
     "importTrainingFile": "Importar arquivo de treinamento",
     "noTrainingFileImportedYet": "Nenhum arquivo de treinamento importado ainda.",
-    "setup": "Ainda não há conector direto para verificação de antecedentes pré-admissional. É preciso que um fornecedor confirme uma credencial somente leitura. Conecte uma ou mais fontes de RH para obter a lista de pessoas, envie um CSV estruturado de antecedentes ou campos do HRIS e envie um CSV de conclusões de treinamento ou conecte o KnowBe4."
+    "setup": "Conecte um sistema de RH para ler quem trabalha aqui. Importe os resultados de verificação de antecedentes como arquivo e importe os treinamentos concluídos ou leia-os do KnowBe4."
   },
   "imports": {
     "fileLimit": "{{value}} MiB",
@@ -1225,6 +1226,7 @@
     "clearSearch": "Limpar busca",
     "noMatch": "Nenhuma conta corresponde à busca.",
     "whereFrom": "De onde vêm as pessoas",
+    "chooseAnother": "Escolha outra origem para alterá-la.",
     "useThis": "Usar esta origem",
     "noHrSystem": "Nenhum sistema de RH está conectado",
     "permission": "Usa a permissão de leitura {{permission}}, que a conexão já tem.",

@@ -47080,7 +47080,7 @@
             }
           },
           "409": {
-            "description": "Pack inactive or requirement is a section",
+            "description": "Pack inactive",
             "content": {
               "application/json": {
                 "schema": {
@@ -47792,7 +47792,7 @@
           {
             "name": "due",
             "in": "query",
-            "description": "overdue, upcoming (next 30 days), or unscheduled",
+            "description": "overdue, upcoming (today or due soon), or unscheduled",
             "required": false,
             "schema": {
               "type": "string"
@@ -57598,7 +57598,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Open work grouped as overdue, due today, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group",
+            "description": "Open work grouped as overdue, due today, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group, and the waiting work counted by kind",
             "content": {
               "application/json": {
                 "schema": {
@@ -140354,7 +140354,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Server-configured due-soon window (`OPEN_COMPLIANCE_DUE_SOON_DAYS`), or `null` when unset.",
+            "description": "Due-soon window in days: the workspace's, else the server's (`OPEN_COMPLIANCE_DUE_SOON_DAYS`), or\n`null` when there is none.",
             "minimum": 0
           },
           "retentionDays": {
@@ -171727,7 +171727,9 @@
           "asOf",
           "dueSoonDays",
           "asked",
-          "groups"
+          "groups",
+          "waitingKinds",
+          "waitingMore"
         ],
         "properties": {
           "access": {
@@ -171750,7 +171752,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Days ahead of today that count as due soon; null when the deployment sets no window.",
+            "description": "Days ahead of today that count as due soon; null when neither the workspace nor the\nserver sets a window.",
             "minimum": 0
           },
           "groups": {
@@ -171759,6 +171761,20 @@
           "scope": {
             "$ref": "#/components/schemas/WorkScope",
             "description": "Queue scope returned: `mine`, `everyone`, or `no_owner`."
+          },
+          "waitingKinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WaitingKind"
+            },
+            "description": "The kinds of work in the waiting group with their records, which add up to the group's `records`."
+          },
+          "waitingMore": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkItem"
+            },
+            "description": "The first five waiting items of each kind that the waiting group's first page does not hold, in\nthe group's order, so a kind is never missing because another fills the page."
           }
         }
       },
@@ -198525,7 +198541,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MappedControl"
-            }
+            },
+            "description": "The controls mapped to it. On a section, the ones mapped before a release divided it, which\ncount for none of the requirements inside it until the team maps them there."
           },
           "description": {
             "type": [
@@ -198564,7 +198581,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/RequirementReadiness",
-                "description": "Where the requirement stands under the readiness rule; absent on a section."
+                "description": "Where the requirement stands under the readiness rule. A section has none, except an ISO/IEC\n27001 clause, which sums up the sub-clauses inside it."
               },
               {
                 "type": "null"
@@ -226009,6 +226026,24 @@
           "accepted",
           "false_positive"
         ]
+      },
+      "WaitingKind": {
+        "type": "object",
+        "description": "How much of the waiting group one kind of work holds.",
+        "required": [
+          "kind",
+          "records"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/WorkKind"
+          },
+          "records": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records of this kind in the group, counted like the group's `records`."
+          }
+        }
       },
       "WebsiteFinding": {
         "type": "object",

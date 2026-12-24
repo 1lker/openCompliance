@@ -2708,6 +2708,7 @@
     "form": {
       "digestMissing": "Inserire il digest SHA-256 del backup.",
       "digestInvalid": "Inserire un digest SHA-256 esadecimale di 64 caratteri (con o senza sha256:).",
+      "checkMissing": "Scegliere il risultato di questa verifica.",
       "durationMissing": "Inserire la durata in secondi interi.",
       "durationInvalid": "Inserire un numero intero di secondi.",
       "notesLimit": "Inserire fino a {{limit}} caratteri.",

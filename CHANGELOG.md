@@ -98,6 +98,31 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   on the test's page, and no longer offers a second exception. Under Evidence > Exceptions a pending exception
   opens the check where it is decided. When the test passes again, its approved exception moves to Closed with the
   time of the passing run. "Choose verified retest" shows only when there is a verified retest to link.
+- In Task sync, the Asana, Slack commands and Tickets tabs open their own page; they opened Home.
+- More forms in the registers, Settings and the connectors' setup name the field they still need. Two of them
+  answered an empty form as if it had saved: adding a Trust Center domain said that the domain was removed, and
+  connecting Azure DevOps closed the form.
+- These results are no longer chosen in advance: the four checks of a restore drill, the grade of a new audit finding and the
+  ratings of a DPIA risk start empty, and saving names the one still to choose.
+- A vendor that was approved without a recorded review says so, instead of "has not been reviewed yet" above "Approved".
+- Home no longer hides waiting work, such as a broken connection or an approval, behind more than 30 failed checks: each
+  tab shows, with its full count. `GET /api/my-work` also returns `waitingKinds` and `waitingMore`.
+- In dark mode the check beside a chosen option and the placeholder of a search field in a dialog are easier to see, and
+  the header of a Settings section no longer stands on a darker band.
+- The **Due soon** days chosen on **Settings > Notifications** now apply on every page, such as My work, vendors, data
+  subject requests, obligations, AI systems, audit requests and incident exercises, and not only in the daily digest.
+  `OPEN_COMPLIANCE_DUE_SOON_DAYS` stays the starting value of a workspace that has not saved these settings. A workspace
+  that already saved a number sees its due soon groups change with this update; one that saved it empty has none.
+  Audit requests (7 days), incident exercises, obligations and AI systems (30 days) are the exception: without a number
+  they stay due soon that many days ahead. Where the server sets a number and the workspace saved nothing, they move
+  to the server's number.
+- ISO/IEC 27001:2022 lists the 25 sub-clauses of clauses 4 to 10, such as 6.1.2 and 9.2, each with a summary written
+  for this project, so the framework has 118 requirements instead of 100. In a workspace that already uses it, controls
+  added from the starter library move to the sub-clauses they cover. A control your team mapped to a whole clause stays
+  on that clause and counts toward none of its sub-clauses until someone opens the clause and presses **Choose
+  sub-clauses**, so today's readiness can drop after the update. Evidence, tests and applicability choices stay on the
+  controls, and an audit whose period has ended keeps its 100 requirements and its figure, as do earlier days in Trends.
+  Upgrade applies migration `0641_iso_27001_sub_clauses`.
 - A privacy request can now erase a person in **People** who left and never had an account, and the Okta and Microsoft
   Entra ID administrators a connector recorded. No retention period deletes them: they go only when you erase them.
 - An entry in **People** that an erasure or migration `0630_erased_members_in_people` left as it was, because a source

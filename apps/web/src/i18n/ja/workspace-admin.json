@@ -2633,6 +2633,7 @@
     "form": {
       "digestMissing": "バックアップのSHA-256ダイジェストを入力してください。",
       "digestInvalid": "64文字の16進数のSHA-256ダイジェストを入力してください（sha256: は任意）。",
+      "checkMissing": "このチェックの結果を選択してください。",
       "durationMissing": "所要時間を整数の秒数で入力してください。",
       "durationInvalid": "秒数を整数で入力してください。",
       "notesLimit": "{{limit}}文字以内で入力してください。",

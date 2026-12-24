@@ -494,7 +494,8 @@
     "couldNotLoadTheOrganisationChart": "Impossible de charger l’organigramme.",
     "firstPage": "Première page",
     "noPeopleOnThisPage": "Personne sur cette page.",
-    "emptyDirectory": "Aucune personne active pour le moment. Synchronisez un système RH ou ajoutez des personnes à l’annuaire.",
+    "emptyDirectory": "Aucune personne active pour le moment",
+    "emptyDirectoryHint": "Synchronisez un système RH ou ajoutez des personnes à l’annuaire.",
     "clearSearch": "Effacer la recherche",
     "noPeopleMatchYourSearch": "Personne ne correspond à votre recherche.",
     "reports_one": "{{value}} collaborateur direct",
@@ -886,7 +887,7 @@
     "trainingRecords": "Dossiers de formation",
     "importTrainingFile": "Importer le fichier de formation",
     "noTrainingFileImportedYet": "Aucun fichier de formation n’a encore été importé.",
-    "setup": "Aucun connecteur direct de vérification avant embauche n’est disponible tant qu’un fournisseur n’a pas confirmé d’identifiants en lecture seule. Connectez un ou plusieurs systèmes RH pour l’annuaire, importez un CSV structuré de vérification ou les champs correspondants du SIRH, puis importez un CSV des formations terminées ou connectez KnowBe4."
+    "setup": "Connectez un système RH pour lire qui travaille ici. Importez les résultats de vérification des antécédents sous forme de fichier, puis importez les formations terminées ou lisez-les depuis KnowBe4."
   },
   "imports": {
     "fileLimit": "{{value}} MiB",
@@ -1225,6 +1226,7 @@
     "clearSearch": "Effacer la recherche",
     "noMatch": "Aucun compte ne correspond à la recherche.",
     "whereFrom": "D'où viennent les personnes",
+    "chooseAnother": "Choisissez une autre source pour la modifier.",
     "useThis": "Utiliser cette source",
     "noHrSystem": "Aucun système RH n'est connecté",
     "permission": "Utilise l'autorisation de lecture {{permission}}, que la connexion possède déjà.",

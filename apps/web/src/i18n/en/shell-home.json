@@ -708,7 +708,7 @@
     "weeklyDay": "Weekly digest day",
     "weeklyHelp": "The day members who chose a weekly digest get it.",
     "dueDays": "Due soon (days)",
-    "dueHelp": "Work due within this many days is listed in digests. Empty lists overdue work only.",
+    "dueHelp": "Work due within this many days counts as due soon on every page and in digests. If empty, digests list overdue work only.",
     "emailSetup": {
       "title": "Email sending",
       "setUp": "Set up",

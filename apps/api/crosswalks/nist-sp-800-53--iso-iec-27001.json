@@ -12,7 +12,7 @@
  "title": "SP 800-53 Rev. 5 to ISO/IEC 27001:2022 mapping (OLIR #548)",
  "sourceUrl": "https://csrc.nist.gov/Projects/olir/informative-reference-catalog#/cs-reference-details/548",
  "licence": "U.S. Government work, public domain in the United States (17 U.S.C. § 105), reused under NIST's worldwide royalty-free grant. Republished courtesy of the National Institute of Standards and Technology.",
- "note": "An informative reference, not a statement of equivalence. It names ISO/IEC 27001 clauses and Annex A controls by number only; sub-clauses roll up to the clause this project ships.",
+ "note": "An informative reference, not a statement of equivalence. It names ISO/IEC 27001 clauses and Annex A controls by number only; a sub-clause is shown as its whole clause.",
  "mappings": [
   {"source": "AC-1", "targets": ["5", "7", "A.5.1", "A.5.2", "A.5.4", "A.5.15", "A.5.31", "A.5.36", "A.5.37"]},
   {"source": "AC-2", "targets": ["A.5.16", "A.5.18", "A.8.2"]},

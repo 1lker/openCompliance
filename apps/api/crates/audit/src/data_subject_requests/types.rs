@@ -367,7 +367,8 @@ impl DsrPauseReason {
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DsrSettings {
-    /// Server-configured due-soon window (`OPEN_COMPLIANCE_DUE_SOON_DAYS`), or `null` when unset.
+    /// Due-soon window in days: the workspace's, else the server's (`OPEN_COMPLIANCE_DUE_SOON_DAYS`), or
+    /// `null` when there is none.
     #[schema(required = true)]
     pub due_soon_days: Option<u16>,
     /// Workspace-configured retention period in days after closure, or `null` when not set.

@@ -1,5 +1,6 @@
 import { useListSearch } from "../../routes/useListSearch";
 import { formatCount } from "../../ui/format";
+import { useIsNarrow } from "../../ui/breakpoints";
 import { useClipboard } from "@astryxdesign/core/hooks";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -236,6 +237,7 @@ export default function TrustCenterView({
   const { t } = useTranslation("trust-updates");
   const toast = useActionToast();
   const route = parseTrustCenterSearch(search);
+  const narrow = useIsNarrow();
   const list = useListSearch(route.section === "branding" ? tc("searchFaqs") : tc("searchDocuments"));
   const requestsVm = useAccessRequests(access, route.section === "access");
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(route.status);
@@ -1378,7 +1380,7 @@ export default function TrustCenterView({
               />
             )}
           >
-            <Facts placement="page">
+            <Facts placement={narrow ? "stack" : "page"}>
               <MetadataListItem label={tc("page.titleLabel")}>
                 <WrittenText><bdi>{overview.settings.title}</bdi></WrittenText>
               </MetadataListItem>
@@ -1576,7 +1578,7 @@ export default function TrustCenterView({
                   />
                 ))}
               </Rows>
-            ) : <EmptyState variant="first-use">{tc("faq.empty")}</EmptyState>}
+            ) : <EmptyState variant="first-use" hint={tc("faq.emptyHint")}>{tc("faq.empty")}</EmptyState>}
           </Region>
         </>
       )}

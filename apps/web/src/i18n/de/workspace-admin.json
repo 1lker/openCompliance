@@ -2633,6 +2633,7 @@
     "form": {
       "digestMissing": "Geben Sie die SHA-256-Prüfsumme der Sicherung ein.",
       "digestInvalid": "Geben Sie eine 64-stellige hexadezimale SHA-256-Prüfsumme ein (mit oder ohne sha256:).",
+      "checkMissing": "Wählen Sie das Ergebnis dieser Prüfung.",
       "durationMissing": "Geben Sie die Dauer in ganzen Sekunden ein.",
       "durationInvalid": "Geben Sie eine ganze Zahl von Sekunden ein.",
       "notesLimit": "Geben Sie höchstens {{limit}} Zeichen ein.",

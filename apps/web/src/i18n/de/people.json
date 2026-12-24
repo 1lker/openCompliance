@@ -485,7 +485,8 @@
     "couldNotLoadTheOrganisationChart": "Organigramm konnte nicht geladen werden.",
     "firstPage": "Erste Seite",
     "noPeopleOnThisPage": "Keine Personen auf dieser Seite.",
-    "emptyDirectory": "Noch keine aktiven Personen. Synchronisieren Sie ein Personalsystem oder fügen Sie dem Verzeichnis Personen hinzu.",
+    "emptyDirectory": "Noch keine aktiven Personen",
+    "emptyDirectoryHint": "Synchronisieren Sie ein Personalsystem oder fügen Sie dem Verzeichnis Personen hinzu.",
     "clearSearch": "Suche löschen",
     "noPeopleMatchYourSearch": "Keine Personen entsprechen Ihrer Suche.",
     "reports_one": "{{value}} direkt unterstellte Person",
@@ -868,7 +869,7 @@
     "trainingRecords": "Schulungsdatensätze",
     "importTrainingFile": "Schulungsdatei importieren",
     "noTrainingFileImportedYet": "Noch keine Schulungsdatei importiert.",
-    "setup": "Ein direkter Konnektor für Hintergrundprüfungen vor der Einstellung ist erst verfügbar, wenn ein Anbieter Zugangsdaten mit reinem Lesezugriff bestätigt. Verbinden Sie mindestens einen Personalkonnektor für die Personalliste, laden Sie einen strukturierten CSV-Export oder HRIS-Felder zu Hintergrundprüfungen hoch und importieren Sie Schulungsabschlüsse als CSV oder verbinden Sie KnowBe4."
+    "setup": "Verbinden Sie ein Personalsystem, um zu lesen, wer hier arbeitet. Importieren Sie Ergebnisse von Hintergrundprüfungen als Datei. Schulungsabschlüsse importieren Sie ebenfalls oder lesen sie aus KnowBe4."
   },
   "imports": {
     "fileLimit": "{{value}} MiB",
@@ -1199,6 +1200,7 @@
     "clearSearch": "Suche löschen",
     "noMatch": "Kein Konto passt zur Suche.",
     "whereFrom": "Woher die Personen kommen",
+    "chooseAnother": "Wählen Sie eine andere Quelle, um sie zu ändern.",
     "useThis": "Diese Quelle verwenden",
     "noHrSystem": "Kein HR-System ist verbunden",
     "permission": "Nutzt die Leseberechtigung {{permission}}, die die Verbindung bereits hat.",

@@ -1,6 +1,6 @@
 {
   "searchDocuments": "文書を検索",
-  "searchRequests": "アクセスリクエストを検索",
+  "searchRequests": "アクセス申請を検索",
   "searchVendors": "再委託先を検索",
   "searchFaqs": "質問と回答を検索",
   "searchFrameworks": "フレームワークを検索",
@@ -170,7 +170,8 @@
     "actions": "{{question}}の操作",
     "up": "上へ",
     "down": "下へ",
-    "empty": "質問はまだありません。購入希望者が問い合わせる前に確認できるよう、よくある質問に回答してください。"
+    "empty": "質問はまだありません",
+    "emptyHint": "購入希望者が問い合わせる前に確認できるよう、よくある質問に回答してください。"
   },
   "framework": {
     "unset": "記載なし",
@@ -429,7 +430,7 @@
     "removeHint": "「{{question}}」を公開ページから外します。",
     "removeAction": "質問を外す",
     "withdraw": "「{{title}}」の公開を取り下げますか？",
-    "withdrawHint": "匿名の訪問者は直ちにこの文書にアクセスできなくなります。証拠文書は「証拠」に残ります。",
+    "withdrawHint": "すべての訪問者は直ちにこの文書にアクセスできなくなります。証拠文書は「証拠」に残ります。",
     "proofQuestion": "訪問者には代わりに何を表示しますか？",
     "proofHint": "{{names}}：「準拠」の根拠はこの文書です。",
     "proof_in_progress": "対応中",
@@ -606,7 +607,8 @@
     "missingDescription": "説明を入力してください。",
     "editItem": "{{title}} を編集",
     "actions": "{{title}} の操作",
-    "empty": "取り組みはまだありません。データの保護方法を短いカードにまとめると、訪問者が文書を開く前に読めます。",
+    "empty": "取り組みはまだありません",
+    "emptyHint": "データの保護方法を短いカードにまとめると、訪問者が文書を開く前に読めます。",
     "remove": "この取り組みを外しますか？",
     "removeHint": "「{{title}}」は公開ページから外れます。",
     "removeAction": "取り組みを外す",

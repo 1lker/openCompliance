@@ -2708,6 +2708,7 @@
     "form": {
       "digestMissing": "Introduzca el resumen SHA-256 de la copia de seguridad.",
       "digestInvalid": "Introduzca un resumen SHA-256 hexadecimal de 64 caracteres (con o sin sha256:).",
+      "checkMissing": "Elija el resultado de esta comprobación.",
       "durationMissing": "Introduzca la duración en segundos enteros.",
       "durationInvalid": "Introduzca un número entero de segundos.",
       "notesLimit": "Introduzca hasta {{limit}} caracteres.",
