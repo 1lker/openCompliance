@@ -255,13 +255,13 @@ pub struct RevisePolicy {
     /// When true, updates the current unpublished draft revision in place without bumping the revision number.
     #[serde(default)]
     in_place: bool,
-    /// The draft text the editor started from. An in-place save keeps the revision number, so only this text
-    /// shows that someone else saved the draft in between; the save is then refused with `revision_changed`.
+    /// The draft the editor started from. An in-place save keeps the revision number, so only this shows that
+    /// someone else saved the draft in between; the save is then refused with `revision_changed`.
     #[serde(default)]
     started_from: Option<StartedFrom>,
 }
 
-/// Title and content of a draft as its editor read them.
+/// A draft as its editor read it.
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StartedFrom {
@@ -269,6 +269,11 @@ pub struct StartedFrom {
     title: String,
     #[schema(max_length = 16000)]
     content: String,
+    /// The revision's `draftEdits` as the editor read it. Without it, a change to only the change class or its
+    /// reason in between goes unnoticed.
+    #[serde(default)]
+    #[schema(minimum = 0)]
+    draft_edits: Option<i32>,
 }
 
 #[derive(Deserialize, Serialize, PartialEq, Eq, ToSchema, Clone, Copy, Debug)]
@@ -1036,11 +1041,13 @@ pub async fn revise(
             if current.state != PolicyLifecycleState::Draft {
                 return Err(errors::conflict(ErrorCode::RevisionNotDraft));
             }
-            if input
-                .started_from
-                .as_ref()
-                .is_some_and(|text| text.title != current.title || text.content != current.content)
-            {
+            if input.started_from.as_ref().is_some_and(|read| {
+                read.title != current.title
+                    || read.content != current.content
+                    || read
+                        .draft_edits
+                        .is_some_and(|edits| edits != current.draft_edits)
+            }) {
                 return Err(errors::conflict(ErrorCode::RevisionChanged));
             }
             if current.revision == 1 && optional_change.is_some() {

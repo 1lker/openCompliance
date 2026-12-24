@@ -100,7 +100,10 @@ export default function PolicyDraftForm({
           label: t("policies.changeClass"),
           show: (values: Fields) => values.changeClass ? t(`policies.${values.changeClass}`) : "—",
         },
-        { key: "reason" as const, label: t("policies.reasonForAMinorChange"), show: (values: Fields) => values.reason || "—" },
+        // Only a minor change states a reason, as in the form below.
+        ...(initialChangeClass === "minor"
+          ? [{ key: "reason" as const, label: t("policies.reasonForAMinorChange"), show: (values: Fields) => values.reason || "—" }]
+          : []),
       ] : []),
     ],
     apply: (merged) => {

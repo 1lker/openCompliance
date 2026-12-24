@@ -350,6 +350,32 @@ async fn in_place_draft_edits_preserve_author_enforce_independence_and_keep_appe
         (StatusCode::CONFLICT, json!({"error": "revision_changed"}))
     );
 
+    // The text is the current one, but the draft was saved once more since: only the change class may differ.
+    let (status, outdated_count) = call(
+        &app,
+        &revisions_path,
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "alice-outdated-count",
+            "expectedRevision": 1,
+            "title": "Change control policy",
+            "content": "Written over edit 2.",
+            "inPlace": true,
+            "startedFrom": {
+                "title": "Change control policy",
+                "content": "Edited V2 by Bob.",
+                "draftEdits": 1
+            }
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, outdated_count),
+        (StatusCode::CONFLICT, json!({"error": "revision_changed"}))
+    );
+
     let edit_rows: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM program_policy_draft_edits
          WHERE workspace_id = $1 AND policy_id = $2 AND revision = 1",

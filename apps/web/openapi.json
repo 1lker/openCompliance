@@ -200778,7 +200778,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/StartedFrom",
-                "description": "The draft text the editor started from. An in-place save keeps the revision number, so only this text\nshows that someone else saved the draft in between; the save is then refused with `revision_changed`."
+                "description": "The draft the editor started from. An in-place save keeps the revision number, so only this shows that\nsomeone else saved the draft in between; the save is then refused with `revision_changed`."
               },
               {
                 "type": "null"
@@ -211803,7 +211803,7 @@
       },
       "StartedFrom": {
         "type": "object",
-        "description": "Title and content of a draft as its editor read them.",
+        "description": "A draft as its editor read it.",
         "required": [
           "title",
           "content"
@@ -211812,6 +211812,15 @@
           "content": {
             "type": "string",
             "maxLength": 16000
+          },
+          "draftEdits": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The revision's `draftEdits` as the editor read it. Without it, a change to only the change class or its\nreason in between goes unnoticed.",
+            "minimum": 0
           },
           "title": {
             "type": "string",

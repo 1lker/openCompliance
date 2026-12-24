@@ -47002,9 +47002,15 @@ export interface components {
             workspaceId?: string | null;
         };
         StartVendorUse: components["schemas"]["VendorRevisionBinding"];
-        /** @description Title and content of a draft as its editor read them. */
+        /** @description A draft as its editor read it. */
         StartedFrom: {
             content: string;
+            /**
+             * Format: int32
+             * @description The revision's `draftEdits` as the editor read it. Without it, a change to only the change class or its
+             *     reason in between goes unnoticed.
+             */
+            draftEdits?: number | null;
             title: string;
         };
         StarterLibrary: {
