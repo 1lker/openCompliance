@@ -9,6 +9,20 @@
     "body": "Şu sayfada talep ettiğiniz belgeler hazır: {{site}}. Belgeleri aşağıdaki bağlantıdan açabilirsiniz. Son geçerlilik zamanı: {{expires}}.",
     "replaced": "Bu bağlantı öncekinin yerine geçer. Önceki bağlantı artık çalışmaz.",
     "terms": "İlk indirmeden önce gizlilik sözleşmesini kabul etmeniz istenecek.",
-    "ignore": "Bu belgeleri siz talep etmediyseniz bu e-postayı dikkate almayabilirsiniz."
+    "ignore": "Bu belgeleri siz talep etmediyseniz bu e-postayı dikkate almayabilirsiniz.",
+    "page": {
+      "heading": "Belgelere erişiminiz açıldı",
+      "text": "{{site}} sayfasında talep ettiğiniz belgeleri artık açabilirsiniz.",
+      "button": "Belgeleri açın",
+      "note": "Erişiminiz {{expires}}’ye kadar açık.",
+      "why": "Bu e-postayı {{site}} sayfasında bu adresle belge istendiği için aldınız. Siz istemediyseniz yok sayabilirsiniz."
+    }
+  },
+  "page": {
+    "confirmText": "{{site}} sayfasının güncellemelerini e-postayla almak istediğinizi onaylayın.",
+    "confirmButton": "Aboneliği onaylayın",
+    "confirmNote": "Bağlantı 24 saat geçerli.",
+    "updateButton": "Sayfayı açın",
+    "updateWhy": "Bu e-postayı {{site}} sayfasının güncellemelerine abone olduğunuz için aldınız."
   }
 }
