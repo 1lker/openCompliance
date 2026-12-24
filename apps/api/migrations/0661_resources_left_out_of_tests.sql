@@ -83,7 +83,8 @@ RETURNS text LANGUAGE sql STABLE AS $$
 $$;
 
 -- Whether a failure was over before the run `run`: a complete pass between the two tested all that
--- the failed run did, or at least all that `run` did, so that what `run` found is new.
+-- the failed run did, or at least all that `run` did, so that what `run` found is new. A run that
+-- had nothing to test counts as such a pass only when it left out more than the failed run did.
 CREATE FUNCTION connector_check_fixed_before(workspace text, failure_check text, run text)
 RETURNS boolean LANGUAGE sql STABLE AS $$
     SELECT EXISTS (
@@ -97,7 +98,9 @@ RETURNS boolean LANGUAGE sql STABLE AS $$
            = (failure_record.workspace_id, failure_record.provider, failure_record.rule_id, failure_record.target_id)
         JOIN checks proof ON (proof.workspace_id, proof.id) = (passed.workspace_id, passed.check_id)
         WHERE failure_record.workspace_id = workspace AND failure_record.check_id = failure_check
-          AND passed.coverage = 'complete' AND proof.status = 'passed'
+          AND ((passed.coverage = 'complete' AND proof.status = 'passed')
+               OR (proof.status = 'not_applicable'
+                   AND connector_check_leaves_out_more(workspace, passed.check_id, failure_check)))
           AND proof.checked_at > failure.checked_at AND proof.checked_at < later_run.checked_at
           AND (NOT connector_check_leaves_out_more(workspace, passed.check_id, failure_check)
                OR NOT connector_check_leaves_out_more(workspace, passed.check_id, run)))
@@ -109,7 +112,8 @@ $$;
 CREATE FUNCTION connector_check_over(workspace text, failure_check text)
 RETURNS boolean LANGUAGE sql STABLE AS $$
     SELECT COALESCE((
-        SELECT (latest.coverage = 'complete' AND run.status = 'passed' AND run.checked_at > failure.checked_at)
+        SELECT (run.checked_at > failure.checked_at
+                AND (run.status = 'not_applicable' OR (latest.coverage = 'complete' AND run.status = 'passed')))
                OR connector_check_fixed_before(workspace, failure_check, run.id)
         FROM connector_check_records failure_record
         JOIN checks failure
@@ -119,8 +123,10 @@ RETURNS boolean LANGUAGE sql STABLE AS $$
            = (failure_record.workspace_id, failure_record.provider, failure_record.rule_id, failure_record.target_id)
         JOIN checks run ON (run.workspace_id, run.id) = (latest.workspace_id, latest.check_id)
         WHERE failure_record.workspace_id = workspace AND failure_record.check_id = failure_check
-          AND run.status IN ('passed', 'failed')
-        ORDER BY run.checked_at DESC, run.id DESC
+          AND (run.status IN ('passed', 'failed')
+               OR (run.status = 'not_applicable'
+                   AND connector_check_leaves_out_more(workspace, latest.check_id, failure_check)))
+        ORDER BY run.checked_at DESC, run.status = 'failed', run.id DESC
         LIMIT 1
     ), false)
 $$;

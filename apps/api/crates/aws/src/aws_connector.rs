@@ -1149,14 +1149,18 @@ async fn record_account(
             started_at,
             finished_at,
         );
-        let check_id = store::record(connection, &config.workspace, &result).await?;
-        left_out::record(
-            connection,
-            &config.workspace,
-            &check_id,
-            &reading.left_out.of(rule.id),
-        )
-        .await?;
+        let left_out: Vec<store::LeftOutAsset> = reading
+            .left_out
+            .of(rule.id)
+            .into_iter()
+            .map(|resource| store::LeftOutAsset {
+                asset_id: resource.asset_id,
+                event_id: resource.event_id,
+            })
+            .collect();
+        let check_id =
+            store::record_leaving_out(connection, &config.workspace, &result, &left_out).await?;
+        left_out::follow(connection, &config.workspace, &check_id).await?;
         let coverage = &result.collection().coverage;
         complete &= coverage.complete_for_connection();
         for region in &unread {

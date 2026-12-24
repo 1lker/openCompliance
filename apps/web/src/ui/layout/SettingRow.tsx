@@ -1,8 +1,11 @@
+import { Collapsible } from "@astryxdesign/core/Collapsible";
+import { HStack } from "@astryxdesign/core/HStack";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Children, type ReactNode } from "react";
 import { DescriptionTip } from "../DescriptionTip";
+import { formatCount } from "../format";
 import "./page.css";
 
 export type SettingRowProps = {
@@ -75,6 +78,31 @@ export function SettingRows({ "aria-label": ariaLabel, controls, children }: {
     >
       {rows}
     </ul>
+  );
+}
+
+/**
+ * The settings of a `SettingRows` list that all say the same, folded behind one row at its end: what they say and how
+ * many they are. A setting that differs never goes in.
+ */
+export function SettingFold({ label, count, isOpen, onOpenChange, children }: {
+  label: string;
+  count: number;
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+  children?: ReactNode;
+}) {
+  return (
+    <li className="oc-setting-fold">
+      <Collapsible isOpen={isOpen} onOpenChange={onOpenChange} trigger={(
+        <HStack as="span" gap={2} vAlign="center">
+          <Text type="label">{label}</Text>
+          <Text type="supporting" color="secondary" hasTabularNumbers>{formatCount(count)}</Text>
+        </HStack>
+      )}>
+        <ul className="oc-setting-fold-rows" aria-label={label}>{children}</ul>
+      </Collapsible>
+    </li>
   );
 }
 

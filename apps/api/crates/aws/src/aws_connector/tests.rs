@@ -3754,6 +3754,29 @@ mod lease {
         .execute(pool)
         .await
         .unwrap();
+        sqlx::query(
+            "WITH receipt AS (
+                 INSERT INTO review_evidence_receipts
+                     (workspace_id, check_id, evidence_revision_digest, evidence)
+                 VALUES ($1, $2, 'sha256:' || repeat('b', 64), '{}')
+                 RETURNING evidence_revision_digest
+             ), proposal AS (
+                 INSERT INTO check_exception_proposals
+                     (workspace_id, check_id, evidence_revision_digest, owner_member_id, reason,
+                      expires_at, proposed_by_member_id, request_id)
+                 SELECT $1, $2, evidence_revision_digest, 'priya', 'Accepted for now.',
+                        now() + interval '30 days', 'priya', 'propose' FROM receipt
+                 RETURNING id
+             )
+             INSERT INTO check_exception_decisions
+                 (workspace_id, check_id, exception_id, decision, reason, decided_by_member_id, request_id)
+             SELECT $1, $2, id, 'approved', 'Accepted.', 'sam', 'approve' FROM proposal",
+        )
+        .bind(workspace)
+        .bind(&failure.0)
+        .execute(pool)
+        .await
+        .unwrap();
         let mut connection = pool.acquire().await.unwrap();
         let left_out = left_out::read(&mut connection, workspace).await.unwrap();
         assert_eq!(left_out.len(), 1);
@@ -3762,15 +3785,44 @@ mod lease {
         let public = evaluated_in(&fake, rules::RDS_NOT_PUBLIC, &regions()[..1]).await;
         assert_eq!(public.outcome, Outcome::NotApplicable);
         assert!(details(&public).contains("RDS trial-db"));
-        let passed = record_encryption(pool, config, &fake, 2).await;
-        assert_eq!(passed.1, "passed");
-        assert_eq!(
-            proof_of(pool, workspace, &failure.0, &passed.0).await,
-            (None, true, 1)
+        // With no other database the test has nothing to judge; with others it passes on them.
+        let mut alone = healthy();
+        alone.left_out = fake.left_out.clone();
+        alone
+            .db_instances
+            .values_mut()
+            .for_each(|listing| *listing = page(Vec::new()));
+        alone
+            .db_clusters
+            .values_mut()
+            .for_each(|listing| *listing = page(Vec::new()));
+        alone.db_instances.insert(
+            (region.clone(), None),
+            page(vec![db_instance(
+                "trial-db",
+                Some(false),
+                stored(None, Some(false)),
+            )]),
         );
+        for (minutes, listed, status) in [(2, &alone, "not_applicable"), (3, &fake, "passed")] {
+            let run = record_encryption(pool, config, listed, minutes).await;
+            assert_eq!(run.1, status);
+            assert_eq!(
+                proof_of(pool, workspace, &failure.0, &run.0).await,
+                (None, true, 1)
+            );
+            let over: bool = sqlx::query_scalar("SELECT connector_check_over($1, $2)")
+                .bind(workspace)
+                .bind(&failure.0)
+                .fetch_one(pool)
+                .await
+                .unwrap();
+            assert!(over, "{status}");
+        }
 
-        // Another database that fails while the first is left out is a new failure. Once the first
-        // is tested again, its own failure was never over.
+        // Another database that fails while the first is left out is a new failure, which the
+        // exception accepted for the first does not cover. Once the first is tested again, its own
+        // failure was never over.
         fake.db_instances.insert(
             (region.clone(), None),
             page(vec![
@@ -3778,12 +3830,13 @@ mod lease {
                 db_instance("orders-db", Some(false), stored(None, Some(false))),
             ]),
         );
-        for (minutes, over) in [(3, true), (4, false)] {
+        for (minutes, over) in [(4, true), (5, false)] {
             let failed = record_encryption(pool, config, &fake, minutes).await;
             assert_eq!(failed.1, "failed");
-            let was_over: bool = sqlx::query_scalar(
-                "SELECT connector_check_fixed_before($1, $2, $3)
-                         AND connector_check_over($1, $2)",
+            let (was_over, covered): (bool, bool) = sqlx::query_as(
+                "SELECT connector_check_fixed_before($1, $2, $3) AND connector_check_over($1, $2),
+                        EXISTS (SELECT 1 FROM check_exception_coverage
+                                WHERE (workspace_id, covered_check_id) = ($1, $3))",
             )
             .bind(workspace)
             .bind(&failure.0)
@@ -3791,11 +3844,11 @@ mod lease {
             .fetch_one(pool)
             .await
             .unwrap();
-            assert_eq!(was_over, over);
+            assert_eq!((was_over, covered), (over, !over));
             fake.left_out = Arc::default();
         }
 
-        let proof = record_encryption(pool, config, &healthy(), 5).await;
+        let proof = record_encryption(pool, config, &healthy(), 6).await;
         assert_eq!(
             proof_of(pool, workspace, &failure.0, &proof.0).await,
             (Some(proof.0), false, 0)

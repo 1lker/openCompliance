@@ -170,32 +170,14 @@ pub(crate) async fn read(
     .await
 }
 
-/// Records which resources the check `check_id` left out. A task on an earlier failure that tested
-/// them can't be proven fixed by it, so a member may close that task without proof while the test
-/// no longer fails.
-pub(crate) async fn record(
+/// Follows the check `check_id` with the tasks on earlier failures of its test. One that tested
+/// what the check left out can't be proven fixed by it, so a member may close that task without
+/// proof while the test no longer fails.
+pub(crate) async fn follow(
     connection: &mut PgConnection,
     workspace: &str,
     check_id: &str,
-    left_out: &[&Resource],
 ) -> Result<(), sqlx::Error> {
-    if !left_out.is_empty() {
-        let (assets, events): (Vec<i64>, Vec<i64>) = left_out
-            .iter()
-            .map(|resource| (resource.asset_id, resource.event_id))
-            .unzip();
-        sqlx::query(
-            "INSERT INTO connector_check_left_out (workspace_id, check_id, asset_id, event_id)
-             SELECT $1, $2, * FROM unnest($3::bigint[], $4::bigint[])
-             ON CONFLICT DO NOTHING",
-        )
-        .bind(workspace)
-        .bind(check_id)
-        .bind(assets)
-        .bind(events)
-        .execute(&mut *connection)
-        .await?;
-    }
     // The run may close a task without proof only when it stands on less than the failure did.
     sqlx::query(
         "WITH followed AS (

@@ -67,7 +67,7 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
   `SortMenu` last. Pages pass no `variant`. A row with more than two facets keeps them all behind one `Filters`
   button at every width (product owner, 23 Dec 2026); below 40rem any facet folds into `NarrowFilters`.
 - A first and a last day are one `DateRangeFilter` chip (quick ranges above a range calendar), never two date
-  fields. An applied filter is never hidden: in a full row the unapplied facets fold into `Filters` first, and
+  fields. A filter whose switch stands on the row with its choice in view needs no token: `Changes`, `All`, `Viewed` in the activity log, which gets one on a phone, where the switch waits behind `Filters` (product owner, 24 Dec 2026). An applied filter is never hidden: in a full row the unapplied facets fold into `Filters` first, and
   `NarrowFilters` lists two or more applied filters as removable tokens under the search.
 - Paging: `Pager` via `RegisterTable pagination` (`26–50`, `1–25 of 143`, en dash; outlined `Previous page` /
   `Next page`), never a guessed total. Cursor lists: `RecordPages` / `CursorPagination` (`Page 3`). "Load more" only on
