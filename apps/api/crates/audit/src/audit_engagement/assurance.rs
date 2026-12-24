@@ -2,6 +2,8 @@
 //! stated when the engagement is created and the operator may restate them while it is open.
 //! Its dates never change: a point-in-time type keeps its as-of date and a period type its period.
 
+use std::collections::BTreeSet;
+
 use axum::{
     Json,
     extract::{Path, State, rejection::JsonRejection},
@@ -457,6 +459,66 @@ pub struct SetAssurance {
     /// and kept with the values before and after; not asked before release.
     #[serde(default)]
     reason: Option<String>,
+    /// The values as the member read them. If someone changed any since, the request is refused with
+    /// `revision_changed`.
+    #[serde(default)]
+    expected: Option<ReadAssurance>,
+}
+
+/// What an engagement assures as it was read; what was not set is null or left out.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReadAssurance {
+    /// Left out for an engagement whose type was not stated.
+    #[serde(default)]
+    assurance_type: AssuranceType,
+    #[serde(default)]
+    framework_pack: Option<FrameworkPackKey>,
+    #[serde(default)]
+    scope_entry_ids: Vec<String>,
+    #[serde(default)]
+    auditor_firm: Option<String>,
+}
+
+impl ReadAssurance {
+    fn still_holds(&self, engagement: &AuditEngagement) -> bool {
+        holds(
+            engagement,
+            self.assurance_type,
+            self.framework_pack.as_ref(),
+            &self.scope_entry_ids,
+            self.auditor_firm.as_deref(),
+        )
+    }
+}
+
+/// Whether the engagement has exactly these values.
+fn holds(
+    engagement: &AuditEngagement,
+    assurance_type: AssuranceType,
+    pack: Option<&FrameworkPackKey>,
+    scope_entry_ids: &[String],
+    auditor_firm: Option<&str>,
+) -> bool {
+    let current = AssuranceValues::of(engagement);
+    let same_pack = match (pack, &current.framework_pack) {
+        (Some(read), Some(now)) => {
+            (read.origin, &read.framework, &read.edition)
+                == (now.origin, &now.framework, &now.edition)
+        }
+        (None, None) => true,
+        _ => false,
+    };
+    let read: BTreeSet<&str> = scope_entry_ids.iter().map(String::as_str).collect();
+    let now: BTreeSet<&str> = current
+        .scope_entries
+        .iter()
+        .map(|e| e.id.as_str())
+        .collect();
+    assurance_type == current.assurance_type
+        && same_pack
+        && read == now
+        && auditor_firm == current.auditor_firm.as_deref()
 }
 
 #[utoipa::path(
@@ -469,7 +531,7 @@ pub struct SetAssurance {
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "The engagement, framework pack or a scope entry is unavailable in this scope", body = ApiError),
-        (status = 409, description = "The engagement is closed or revoked, the type does not take the engagement's dates (assurance_type_dates_mismatch), a scope entry is not in scope on the engagement's dates (scope_entry_not_in_scope, listed in scopeEntries), or the scope entries would take the engagement past 300 pinned records (audit_selection_limit)", body = super::period::CreateConflict)
+        (status = 409, description = "The engagement is closed or revoked, the type does not take the engagement's dates (assurance_type_dates_mismatch), a scope entry is not in scope on the engagement's dates (scope_entry_not_in_scope, listed in scopeEntries), or the scope entries would take the engagement past 300 pinned records (audit_selection_limit), or a value changed since it was read (revision_changed)", body = super::period::CreateConflict)
     )
 )]
 pub async fn set(
@@ -491,6 +553,22 @@ pub async fn set(
     }
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     team::require_changeable(&engagement)?;
+    // A repeat of a save whose answer got lost finds its own values, not a colleague's.
+    let saved = holds(
+        &engagement,
+        input.assurance_type,
+        input.framework_pack.as_ref(),
+        &input.scope_entry_ids,
+        attributes.auditor_firm.as_deref(),
+    );
+    if !saved
+        && input
+            .expected
+            .as_ref()
+            .is_some_and(|read| !read.still_holds(&engagement))
+    {
+        return Err(conflict(ErrorCode::RevisionChanged));
+    }
     let reason = match engagement.lifecycle {
         Some(Lifecycle::Fieldwork) => Some(team::window::reason(
             input.reason.as_deref().unwrap_or_default(),

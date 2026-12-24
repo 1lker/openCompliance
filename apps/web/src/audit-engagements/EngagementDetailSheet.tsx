@@ -1383,6 +1383,7 @@ export function EngagementDetailSheet({
             onRevoked();
             toast.done(auditT("auditTypeSet"));
           }}
+          onStale={refreshDetail}
           onCancel={() => setSettingType(false)}
           onAuthFailure={onAuthFailure}
         />
