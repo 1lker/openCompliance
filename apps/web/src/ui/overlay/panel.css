@@ -214,8 +214,9 @@
 }
 
 .oc-panel-properties .oc-facts > dl > dt {
-  block-size: var(--spacing-6);
-  line-height: var(--spacing-6);
+  /* The first line keeps the 24 px line of its value; a label that wraps grows its row instead of spilling out. */
+  min-block-size: var(--spacing-6);
+  padding-block: calc((var(--spacing-6) - 1lh) / 2);
   margin: 0;
   color: var(--color-text-secondary);
 }
