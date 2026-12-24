@@ -723,7 +723,7 @@
     "weeklyDay": "Giorno del riepilogo settimanale",
     "weeklyHelp": "Giorno in cui i membri che hanno scelto il riepilogo settimanale lo ricevono.",
     "dueDays": "In scadenza (giorni)",
-    "dueHelp": "I riepiloghi includono il lavoro in scadenza entro questo numero di giorni. Lasciare vuoto per includere solo il lavoro in ritardo.",
+    "dueHelp": "Il lavoro che scade entro questo numero di giorni è considerato in scadenza in tutte le pagine e nei riepiloghi. Se il campo è vuoto, i riepiloghi includono solo il lavoro in ritardo.",
     "emailSetup": {
       "title": "Invio email",
       "setUp": "Configura",

@@ -109,6 +109,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   tab shows, with its full count. `GET /api/my-work` also returns `waitingKinds` and `waitingMore`.
 - In dark mode the check beside a chosen option and the placeholder of a search field in a dialog are easier to see, and
   the header of a Settings section no longer stands on a darker band.
+- The **Due soon** days chosen on **Settings > Notifications** now apply on every page, such as My work, vendors, data
+  subject requests, obligations, AI systems, audit requests and incident exercises, and not only in the daily digest.
+  `OPEN_COMPLIANCE_DUE_SOON_DAYS` stays the starting value of a workspace that has not saved these settings. A workspace
+  that already saved a number sees its due soon groups change with this update; one that saved it empty has none.
+  Audit requests (7 days), incident exercises, obligations and AI systems (30 days) are the exception: without a number
+  they stay due soon that many days ahead. Where the server sets a number and the workspace saved nothing, they move
+  to the server's number.
 
 ## 0.3.0 (2026-12-24)
 

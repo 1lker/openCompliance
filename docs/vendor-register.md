@@ -70,7 +70,7 @@ The shipped review questionnaire lives in [`apps/api/vendor-review-questions/que
 
 ## Due soon and expiring
 
-`OPEN_COMPLIANCE_DUE_SOON_DAYS` (see [My work](self-hosting.md#my-work)) also sets when a vendor review is **due soon** and when a certificate is **expiring**. A certificate is **expired** after its expiry date. When the setting is unset, nothing is due soon or expiring; overdue reviews and expired certificates are still shown.
+The workspace's **Due soon** days (see [My work](self-hosting.md#my-work)) also set when a vendor review is **due soon** and when a certificate is **expiring**. A certificate is **expired** after its expiry date. Without them, nothing is due soon or expiring; overdue reviews and expired certificates are still shown.
 
 Overdue and due-soon vendor reviews and expiring and expired certificates of approved and in-use vendors appear in **Needs attention** on **Home** and in the vendor owner's **My work**, which the daily digest reads. When the owner left or cannot open the vendor, they are in every program manager's **My work** instead. The rule is defined once on the server (`vendors::attention`).
 

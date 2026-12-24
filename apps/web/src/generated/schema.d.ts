@@ -26435,7 +26435,8 @@ export interface components {
         DsrSettings: {
             /**
              * Format: int32
-             * @description Server-configured due-soon window (`OPEN_COMPLIANCE_DUE_SOON_DAYS`), or `null` when unset.
+             * @description Due-soon window in days: the workspace's, else the server's (`OPEN_COMPLIANCE_DUE_SOON_DAYS`), or
+             *     `null` when there is none.
              */
             dueSoonDays: number | null;
             /**
@@ -35148,7 +35149,8 @@ export interface components {
             asked: components["schemas"]["WorkKind"][];
             /**
              * Format: int32
-             * @description Days ahead of today that count as due soon; null when the deployment sets no window.
+             * @description Days ahead of today that count as due soon; null when neither the workspace nor the
+             *     server sets a window.
              */
             dueSoonDays: number | null;
             groups: components["schemas"]["WorkGroups"];
@@ -90584,7 +90586,7 @@ export interface operations {
                 q?: string;
                 owner?: string;
                 status?: string;
-                /** @description overdue, upcoming (next 30 days), or unscheduled */
+                /** @description overdue, upcoming (today or due soon), or unscheduled */
                 due?: string;
                 /** @description Read the selected revision in this engagement */
                 engagement?: string;
