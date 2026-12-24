@@ -155,11 +155,13 @@ pub fn check_scope() -> String {
 }
 
 /// SQL: a `WITH` item `reader_checks`, the `check_id` of every check [`check_scope`] can let the member `$2`
-/// read and perhaps some more. It decides nothing: a list that reads its checks from here still tests the
-/// scope on each, but no longer on every check of the workspace.
+/// read and perhaps some more. It decides nothing: the list and the overview, which read their checks from here,
+/// still test the scope on each, but not on every check of the workspace.
 ///
 /// Each part names one way into the scope: a grant, an open task on the check or on its test and target,
-/// and an exception proposal. A new way into [`check_scope`] needs its part here.
+/// and an exception proposal. A connector task names every run of its subject, a JSON array, also those
+/// of an account removed since, which has no row in `live_connector_heads`. A new way into
+/// [`check_scope`] needs its part here.
 const READER_CHECKS: &str = "reader_checks AS MATERIALIZED (
      SELECT check_id FROM review_grants WHERE (workspace_id, member_id) = ($1, $2)
      UNION
@@ -1610,42 +1612,17 @@ fn workspace_overview_sql() -> String {
     )
 }
 
-/// SQL: the overview of the checks `$2` reads ([`check_scope`]). `named` holds every check the
-/// scope can admit, so the scope is not asked for every check of the workspace: those shared with
-/// the member, those their tasks name and those with an exception proposal. A connector task names
-/// every run of its subject, a JSON array, also those of an account removed since, which has no row
-/// in `live_connector_heads`.
+/// SQL: the overview of the checks `$2` reads: of those in [`READER_CHECKS`], the ones [`check_scope`] admits.
 fn scoped_overview_sql() -> String {
     format!(
         r#"
-        WITH {latest_runs}, named AS MATERIALIZED (
-            SELECT check_id FROM review_grants WHERE workspace_id = $1 AND member_id = $2
-            UNION
-            SELECT failure_check_id FROM remediation_tasks
-            WHERE workspace_id = $1 AND owner_member_id = $2 AND failure_check_id IS NOT NULL
-            UNION
-            SELECT source_id FROM remediation_tasks
-            WHERE workspace_id = $1 AND owner_member_id = $2 AND source_kind = 'review_disposition'
-            UNION
-            SELECT record.check_id
-            FROM (
-                SELECT CASE WHEN source_id LIKE '[%]' THEN source_id::jsonb END AS subject
-                FROM remediation_tasks
-                WHERE workspace_id = $1 AND owner_member_id = $2 AND source_kind = 'connector_check'
-                OFFSET 0
-            ) task
-            JOIN connector_check_records record
-              ON (record.workspace_id, record.provider, record.rule_id, record.target_id)
-               = ($1, task.subject ->> 0, task.subject ->> 1, task.subject ->> 2)
-            UNION
-            SELECT check_id FROM check_exception_proposals WHERE workspace_id = $1
-        ), authorized AS MATERIALIZED (
+        WITH {latest_runs}, {READER_CHECKS}, authorized AS MATERIALIZED (
             SELECT checks.id, checks.title, checks.repository, checks.checked_at, checks.status,
                    checks.retention_due_at,
                    record.provider, {self_reported} AS self_reported, {current} AS current
-            FROM named
+            FROM reader_checks reader
             CROSS JOIN LATERAL (
-                SELECT * FROM checks WHERE (workspace_id, id) = ($1, named.check_id) OFFSET 0
+                SELECT * FROM checks WHERE (workspace_id, id) = ($1, reader.check_id) OFFSET 0
             ) checks
             LEFT JOIN connector_check_records record
               ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id
