@@ -2,7 +2,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import type { ConnectorProvider } from "../connectors/transport";
@@ -10,7 +10,7 @@ import { providerDisplay } from "../connectors/providerDisplay";
 import { myWorkKeys } from "../my-work/queries";
 import { isExampleReadOnlyError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
-import { SettingRow, SettingRows, SettingsGroup } from "../ui/layout";
+import { SettingFold, SettingRow, SettingRows, SettingsGroup } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import { testSelectionHeadingId } from "./links";
@@ -27,8 +27,9 @@ import { useWorkspaceRead } from "./workspaceReads";
 const WORKSPACE = "workspace";
 
 /**
- * Which tests count: only those the workspace's active frameworks need, or every test, and each connector that
- * differs from the workspace. A choice saves as it changes.
+ * Which tests count: only those the workspace's active frameworks need, or every test, and each connector's own
+ * choice. The connectors that follow the workspace fold behind one row; one that differs is always in view. A choice
+ * saves as it changes.
  */
 export function TestSelectionSettings({ access }: { access: WorkspaceAccess }) {
   const { t } = useTranslation("workspace-admin");
@@ -50,11 +51,19 @@ export function TestSelectionSettings({ access }: { access: WorkspaceAccess }) {
     isRetrying: query.isFetching,
     retry: () => void query.refetch(),
   });
+  const [isFoldOpen, setIsFoldOpen] = useState(false);
+  // A saved choice moves its connector into or out of the fold; its menu keeps the focus there.
+  const movedProvider = useRef<ConnectorProvider | null>(null);
   const save = useMutation({
     mutationFn: (change: { provider?: ConnectorProvider; mode: TestSelectionMode | null }) => change.provider
       ? saveConnectorTestSelection(change.provider, change.mode)
       : saveTestSelection(change.mode ?? "needed"),
-    onSuccess: (next: TestSelection) => {
+    onSuccess: (next: TestSelection, { provider, mode }) => {
+      const before = query.data?.connectors.find((connector) => connector.provider === provider);
+      if (provider && !before?.mode !== !mode) {
+        movedProvider.current = provider;
+        if (!mode) setIsFoldOpen(true);
+      }
       client.setQueryData(testSelectionKeys.read(access), next);
       void client.invalidateQueries({ queryKey: myWorkKeys.all(access) });
       toast.done(t("testSelection.saved"));
@@ -70,6 +79,41 @@ export function TestSelectionSettings({ access }: { access: WorkspaceAccess }) {
   ];
   const selection = query.data;
   const pending = save.isPending ? save.variables : undefined;
+  const followers = selection?.connectors.filter(({ mode }) => !mode) ?? [];
+
+  function connectorRow({ provider, mode }: TestSelection["connectors"][number]) {
+    return (
+      <SettingRow
+        key={provider}
+        keepValueWhole
+        label={<Mark kind="connector" id={provider}>{providerDisplay[provider].label}</Mark>}
+        value={(
+          <Selector
+            ref={(control) => {
+              if (!control || movedProvider.current !== provider) return;
+              movedProvider.current = null;
+              control.focus();
+            }}
+            label={providerDisplay[provider].label}
+            isLabelHidden
+            presentation="adaptive"
+            value={pending?.provider === provider ? pending.mode ?? WORKSPACE : mode ?? WORKSPACE}
+            options={[
+              { value: WORKSPACE, label: t("testSelection.followWorkspace") },
+              ...options,
+            ]}
+            isLoading={save.isPending && pending?.provider === provider}
+            isReadOnly={save.isPending}
+            onChange={(value) => {
+              const next = value === "needed" || value === "every" ? value : null;
+              if (save.isPending || next === (mode ?? null)) return;
+              save.mutate({ provider, mode: next });
+            }}
+          />
+        )}
+      />
+    );
+  }
 
   return (
     <SettingsGroup title={t("testSelection.title")} headingId={testSelectionHeadingId}>
@@ -93,32 +137,12 @@ export function TestSelectionSettings({ access }: { access: WorkspaceAccess }) {
             />
           ) : query.isPending ? <InlineTextSkeleton label={t("testSelection.loading")} /> : <Text color="secondary">{t("testSelection.unavailable")}</Text>}
         />
-        {selection?.connectors.map(({ provider, mode }) => (
-          <SettingRow
-            key={provider}
-            keepValueWhole
-            label={<Mark kind="connector" id={provider}>{providerDisplay[provider].label}</Mark>}
-            value={(
-              <Selector
-                label={providerDisplay[provider].label}
-                isLabelHidden
-                presentation="adaptive"
-                value={pending?.provider === provider ? pending.mode ?? WORKSPACE : mode ?? WORKSPACE}
-                options={[
-                  { value: WORKSPACE, label: t("testSelection.followWorkspace") },
-                  ...options,
-                ]}
-                isLoading={save.isPending && pending?.provider === provider}
-                isReadOnly={save.isPending}
-                onChange={(value) => {
-                  const next = value === "needed" || value === "every" ? value : null;
-                  if (save.isPending || next === (mode ?? null)) return;
-                  save.mutate({ provider, mode: next });
-                }}
-              />
-            )}
-          />
-        ))}
+        {selection?.connectors.filter(({ mode }) => mode).map(connectorRow)}
+        {followers.length > 0 && (
+          <SettingFold label={t("testSelection.followWorkspace")} count={followers.length} isOpen={isFoldOpen} onOpenChange={setIsFoldOpen}>
+            {followers.map(connectorRow)}
+          </SettingFold>
+        )}
       </SettingRows>
     </SettingsGroup>
   );

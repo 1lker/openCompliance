@@ -1,26 +1,27 @@
 import { i18n } from "../i18n";
 import { testTitle } from "../i18n/testTitles";
 import { accessReviewsHref } from "../access-reviews/route";
-import { listAccessReviews } from "../access-reviews/transport";
-import { loadCheckPage, type WorkspaceAccess } from "../api";
-import { listControlsPage } from "../controls/transport";
+import { listAccessReviews, readAccessReview, type AccessReview } from "../access-reviews/transport";
+import { loadCheckDetail, loadCheckPage, type WorkspaceAccess } from "../api";
+import { listControlRevisions, listControlsPage } from "../controls/transport";
 import { evidencePageSearch, openCheckSearch } from "../evidence/route";
 import { buildFindingsRouteSearch } from "../external-findings/helpers";
-import { listExternalFindings } from "../external-findings/transport";
+import { getExternalFinding, listExternalFindings } from "../external-findings/transport";
 import { incidentPeekHref, parseIncidentsRegisterRoute } from "../incidents/route";
-import { listIncidents } from "../incidents/transport";
+import { listIncidents, loadIncidentDetail } from "../incidents/transport";
+import { readAdHocTask } from "../my-work/adHocTasks";
 import { loadMyWork, workGroupKeys, workItemHref, workItemKey, type WorkKind } from "../my-work/transport";
 import { parsePeopleRoute, peopleHref } from "../people-register/route";
-import { listPeople } from "../people-register/transport";
-import { listPolicies } from "../policies/transport";
+import { listPeople, readPersonRecord } from "../people-register/transport";
+import { listPolicies, readPolicy } from "../policies/transport";
 import { policyRecordHref } from "../policies/policyRoute";
-import { listRisks } from "../risk-register/transport";
+import { listRisks, readRisk } from "../risk-register/transport";
 import { riskPeekHref } from "../risk-register/route";
-import { hrefForViewSearch } from "../routes/paths";
+import { hrefForViewSearch, workspaceHref } from "../routes/paths";
 import { sameMemberScope } from "../shared/access";
 import { fold, type RecordCommand } from "../ui/CommandMenu";
 import { personName } from "../ui/personName";
-import { listVendors } from "../vendors/transport";
+import { listVendors, loadVendor } from "../vendors/transport";
 import { parseVendorRoute, vendorPeekHref } from "../vendors/route";
 import { viewIcons } from "../workspace-nav";
 import { meets, TEAM_QUEUE_REQUIRES } from "../workspace-session/capabilities";
@@ -34,138 +35,177 @@ const PER_KIND = 4;
 const TASK_KINDS: readonly WorkKind[] = ["ad_hoc_task", "remediation_task"];
 
 type Kind = {
+  /** The kind's part of a record's id in the menu, `record:<slug>:<record id>`. */
+  slug: "control" | "risk" | "policy" | "vendor" | "evidence" | "person" | "incident" | "finding" | "access-review" | "task";
   view: "controls" | "risk-register" | "policies" | "vendors" | "evidence" | "people" | "incidents" | "findings" | "access-reviews" | "my-work";
-  group: string;
   find: (access: WorkspaceAccess, query: string, signal: AbortSignal) => Promise<RecordCommand[]>;
+  /** One record by its id, as the server gives it to this member now; nothing when there is no longer a reason to list it. */
+  read: (access: WorkspaceAccess, id: string, signal: AbortSignal) => Promise<RecordCommand | undefined>;
 };
 
-/** The registers the command menu searches. Their transports are heavy, so this file loads with the first search. */
+type Titled = { id: string; title: string };
+
+const controlCommand = (control: Titled & { requirementRefs?: readonly string[] }): RecordCommand => ({
+  id: `record:control:${control.id}`,
+  label: control.title,
+  group: t("nav.controls"),
+  icon: viewIcons.controls,
+  hint: control.requirementRefs?.slice(0, 2).join(" · ") || undefined,
+  href: hrefForViewSearch(`?view=controls&peek=control:${encodeURIComponent(control.id)}`),
+});
+
+const riskCommand = (risk: Titled): RecordCommand => ({
+  id: `record:risk:${risk.id}`,
+  label: risk.title,
+  group: t("nav.risks"),
+  icon: viewIcons["risk-register"],
+  href: riskPeekHref(risk.id),
+});
+
+const policyCommand = (policy: Titled): RecordCommand => ({
+  id: `record:policy:${policy.id}`,
+  label: policy.title,
+  group: t("nav.policies"),
+  icon: viewIcons.policies,
+  href: policyRecordHref(policy.id),
+});
+
+const vendorCommand = (vendor: { id: string; name: string; service?: string | null }): RecordCommand => ({
+  id: `record:vendor:${vendor.id}`,
+  label: vendor.name,
+  group: t("nav.vendors"),
+  icon: viewIcons.vendors,
+  hint: vendor.service || undefined,
+  href: vendorPeekHref(parseVendorRoute(""), vendor.id),
+});
+
+const checkCommand = (check: Titled & { repository: string }): RecordCommand => ({
+  id: `record:evidence:${check.id}`,
+  label: testTitle(check.title),
+  group: t("nav.evidence"),
+  icon: viewIcons.evidence,
+  hint: check.repository,
+  href: hrefForViewSearch(openCheckSearch(evidencePageSearch(null), check)),
+});
+
+/** People resolves a peek from the current page only, so the link keeps the search (`q`) that lists the person. */
+const personCommand = (person: { id: string; displayName: string; department?: string | null }, q: string): RecordCommand => ({
+  id: `record:person:${person.id}`,
+  label: personName(person),
+  group: t("nav.people"),
+  icon: viewIcons.people,
+  hint: person.department ?? undefined,
+  href: peopleHref({ ...allPeopleMatching(q), peek: person.id }),
+});
+
+const allPeopleMatching = (q: string) => parsePeopleRoute(new URLSearchParams({ q, status: "all" }).toString());
+
+const incidentCommand = (incident: Titled): RecordCommand => ({
+  id: `record:incident:${incident.id}`,
+  label: incident.title,
+  group: t("nav.incidents"),
+  icon: viewIcons.incidents,
+  href: incidentPeekHref(parseIncidentsRegisterRoute(""), incident.id),
+});
+
+const findingCommand = (finding: Titled): RecordCommand => ({
+  id: `record:finding:${finding.id}`,
+  label: finding.title,
+  group: t("states.findings"),
+  icon: viewIcons.audits,
+  href: hrefForViewSearch(buildFindingsRouteSearch({ peekId: finding.id })),
+});
+
+const accessReviewCommand = (review: AccessReview): RecordCommand => ({
+  id: `record:access-review:${review.id}`,
+  label: review.systemName,
+  group: t("nav.accessReviews"),
+  icon: viewIcons["access-reviews"],
+  hint: personName(review.reviewer),
+  href: accessReviewsHref({ status: review.status, reviewId: review.id }),
+});
+
+/** The registers the command menu searches. Their transports are heavy, so this file loads once the menu is used. */
 export const recordKinds: readonly Kind[] = [
   {
+    slug: "control",
     view: "controls",
-    get group() { return t("nav.controls"); },
-    find: async (access, query, signal) => {
-      const page = await listControlsPage(access, { q: query }, signal);
-      return page.controls.slice(0, PER_KIND).map((control) => ({
-        id: `record:control:${control.id}`,
-        label: control.title,
-        get group() { return t("nav.controls"); },
-        icon: viewIcons.controls,
-        hint: control.requirementRefs?.slice(0, 2).join(" · ") || undefined,
-        href: hrefForViewSearch(`?view=controls&peek=control:${encodeURIComponent(control.id)}`),
-      }));
+    find: async (access, query, signal) =>
+      (await listControlsPage(access, { q: query }, signal)).controls.slice(0, PER_KIND).map(controlCommand),
+    read: async (access, id, signal) => {
+      const [latest] = (await listControlRevisions(access, id, null, signal)).revisions;
+      return latest && controlCommand(latest);
     },
   },
   {
+    slug: "risk",
     view: "risk-register",
-    get group() { return t("nav.risks"); },
-    find: async (access, query, signal) => {
-      const page = await listRisks(access, null, signal, query);
-      return page.items.slice(0, PER_KIND).map((risk) => ({
-        id: `record:risk:${risk.id}`,
-        label: risk.title,
-        get group() { return t("nav.risks"); },
-        icon: viewIcons["risk-register"],
-        href: riskPeekHref(risk.id),
-      }));
-    },
+    find: async (access, query, signal) =>
+      (await listRisks(access, null, signal, query)).items.slice(0, PER_KIND).map(riskCommand),
+    read: async (access, id, signal) => riskCommand(await readRisk(access, id, signal)),
   },
   {
+    slug: "policy",
     view: "policies",
-    get group() { return t("nav.policies"); },
-    find: async (access, query, signal) => {
-      const page = await listPolicies(access, null, signal, query);
-      return page.items.slice(0, PER_KIND).map((policy) => ({
-        id: `record:policy:${policy.id}`,
-        label: policy.title,
-        get group() { return t("nav.policies"); },
-        icon: viewIcons.policies,
-        href: policyRecordHref(policy.id),
-      }));
-    },
+    find: async (access, query, signal) =>
+      (await listPolicies(access, null, signal, query)).items.slice(0, PER_KIND).map(policyCommand),
+    read: async (access, id, signal) => policyCommand((await readPolicy(access, id, signal)).policy),
   },
   {
+    slug: "vendor",
     view: "vendors",
-    get group() { return t("nav.vendors"); },
-    find: async (_access, query, signal) => {
-      const page = await listVendors({ view: "all", search: query }, null, signal);
-      const route = parseVendorRoute("");
-      return page.vendors.slice(0, PER_KIND).map((vendor) => ({
-        id: `record:vendor:${vendor.id}`,
-        label: vendor.name,
-        get group() { return t("nav.vendors"); },
-        icon: viewIcons.vendors,
-        hint: vendor.service || undefined,
-        href: vendorPeekHref(route, vendor.id),
-      }));
-    },
+    find: async (_access, query, signal) =>
+      (await listVendors({ view: "all", search: query }, null, signal)).vendors.slice(0, PER_KIND).map(vendorCommand),
+    read: async (_access, id, signal) => vendorCommand((await loadVendor(id, signal)).vendor),
   },
   {
+    slug: "evidence",
     view: "evidence",
-    get group() { return t("nav.evidence"); },
     find: async (access, query, signal) => {
       const page = await loadCheckPage({ search: query }, signal);
       if (!page.access || !sameMemberScope(access, page.access)) return [];
-      return page.checks.slice(0, PER_KIND).map((check) => ({
-        id: `record:evidence:${check.id}`,
-        label: testTitle(check.title),
-        get group() { return t("nav.evidence"); },
-        icon: viewIcons.evidence,
-        hint: check.repository,
-        href: hrefForViewSearch(openCheckSearch(evidencePageSearch(null), check)),
-      }));
+      return page.checks.slice(0, PER_KIND).map(checkCommand);
+    },
+    read: async (access, id, signal) => {
+      const detail = await loadCheckDetail(id, signal);
+      return detail.access && sameMemberScope(access, detail.access) ? checkCommand(detail.check) : undefined;
     },
   },
   {
+    slug: "person",
     view: "people",
-    get group() { return t("nav.people"); },
-    find: async (access, query, signal) => {
-      const route = parsePeopleRoute(new URLSearchParams({ q: query, status: "all" }).toString());
-      const page = await listPeople(access, route, signal);
-      return page.people.slice(0, PER_KIND).map((person) => ({
-        id: `record:person:${person.id}`,
-        label: personName(person),
-        get group() { return t("nav.people"); },
-        hint: person.department ?? undefined,
-        // People resolves a peek from the current page only. Keep the matching page in view.
-        href: peopleHref({ ...route, peek: person.id }),
-      }));
+    find: async (access, query, signal) =>
+      (await listPeople(access, allPeopleMatching(query), signal)).people.slice(0, PER_KIND)
+        .map((person) => personCommand(person, query)),
+    read: async (access, id, signal) => {
+      const { person } = await readPersonRecord(access, id, signal);
+      return personCommand(person, person.displayName);
     },
   },
   {
+    slug: "incident",
     view: "incidents",
-    get group() { return t("nav.incidents"); },
-    find: async (access, query, signal) => {
-      const page = await listIncidents(access, { search: query }, signal);
-      const route = parseIncidentsRegisterRoute("");
-      return page.incidents.slice(0, PER_KIND).map((incident) => ({
-        id: `record:incident:${incident.id}`,
-        label: incident.title,
-        get group() { return t("nav.incidents"); },
-        icon: viewIcons.incidents,
-        href: incidentPeekHref(route, incident.id),
-      }));
-    },
+    find: async (access, query, signal) =>
+      (await listIncidents(access, { search: query }, signal)).incidents.slice(0, PER_KIND).map(incidentCommand),
+    read: async (access, id, signal) => incidentCommand((await loadIncidentDetail(access, id, signal)).incident),
   },
   {
+    slug: "finding",
     view: "findings",
-    get group() { return t("states.findings"); },
     find: async (access, query, signal) => {
       const page = await listExternalFindings({ q: query }, signal);
       if (!page.access || !sameMemberScope(access, page.access)) return [];
       if (page.findings.some((finding) => finding.workspaceId !== access.workspaceId)) return [];
-      return page.findings.slice(0, PER_KIND).map((finding) => ({
-        id: `record:finding:${finding.id}`,
-        label: finding.title,
-        get group() { return t("states.findings"); },
-        icon: viewIcons.audits,
-        href: hrefForViewSearch(buildFindingsRouteSearch({ peekId: finding.id })),
-      }));
+      return page.findings.slice(0, PER_KIND).map(findingCommand);
+    },
+    read: async (access, id, signal) => {
+      const finding = await getExternalFinding(id, undefined, signal);
+      return finding.workspaceId === access.workspaceId ? findingCommand(finding) : undefined;
     },
   },
   {
+    slug: "access-review",
     view: "access-reviews",
-    get group() { return t("nav.accessReviews"); },
     // The API has no search: like the register's own field, this matches the reviews of each list's newest page.
     find: async (access, query, signal) => {
       const words = fold(query).split(/\s+/);
@@ -176,19 +216,13 @@ export const recordKinds: readonly Kind[] = [
       return pages.flatMap((page) => page.items)
         .filter((review) => words.every((word) => fold(review.systemName).includes(word)))
         .slice(0, PER_KIND)
-        .map((review) => ({
-          id: `record:access-review:${review.id}`,
-          label: review.systemName,
-          get group() { return t("nav.accessReviews"); },
-          icon: viewIcons["access-reviews"],
-          hint: personName(review.reviewer),
-          href: accessReviewsHref({ status: review.status, reviewId: review.id }),
-        }));
+        .map(accessReviewCommand);
     },
+    read: async (access, id, signal) => accessReviewCommand((await readAccessReview(access, id, signal)).review),
   },
   {
+    slug: "task",
     view: "my-work",
-    get group() { return t("nav.myWork"); },
     find: async (access, query, signal) => {
       const work = await loadMyWork(access, signal, {
         q: query,
@@ -198,11 +232,23 @@ export const recordKinds: readonly Kind[] = [
       return workGroupKeys.flatMap((key) => work.groups[key].items).slice(0, PER_KIND).map((item) => ({
         id: `record:task:${workItemKey(item)}`,
         label: item.title,
-        get group() { return t("nav.myWork"); },
+        group: t("nav.myWork"),
         icon: viewIcons["my-work"],
         hint: item.owner ? personName(item.owner) : undefined,
         href: workItemHref(item, access),
       }));
+    },
+    // Only a free-form task has an address of its own (`peek=ad_hoc_task:<id>`), so only those are remembered.
+    read: async (_access, key, signal) => {
+      const task = await readAdHocTask(key.slice(key.indexOf(":") + 1), signal);
+      return task.closedAt === null ? {
+        id: `record:task:${key}`,
+        label: task.title,
+        group: t("nav.myWork"),
+        icon: viewIcons["my-work"],
+        hint: personName(task.owner),
+        href: workspaceHref("my-work", { peek: key }),
+      } : undefined;
     },
   },
 ];
