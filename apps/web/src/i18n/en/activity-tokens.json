@@ -467,6 +467,7 @@
     "management_review_created": "Management review created",
     "management_review_revised": "Management review revised",
     "member_added": "Member added",
+    "member_email_changed": "Member email changed",
     "member_role_changed": "Member role changed",
     "microsoft_defender_endpoint_collected": "Microsoft Defender for Endpoint check run",
     "microsoft_defender_endpoint_schedule_configured": "Microsoft Defender for Endpoint schedule updated",

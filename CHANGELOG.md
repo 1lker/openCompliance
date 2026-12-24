@@ -7,6 +7,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Administrators can add or change a member's email under Members. Replacing an address signs the member out and ends the
+  links sent to the old one.
 - The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,
   on the record and in the lists. Anyone on the team can still be chosen as owner. New vulnerabilities from Snyk,
   Tenable and Qualys go to a member who can open them, and that member is told.
@@ -114,6 +116,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   after 90. To keep doing so, choose a period for **Notices** on **Settings > Evidence retention**. Migration `0648`.
   Erasing a person's details now takes their name out of notices about their departure and first weeks too. Someone
   erased earlier whose name is still in one can be erased again from a privacy request.
+- Erasing a person's details also replaces the lines about leavers and new hires in the stored copies of summary emails
+  with a general one, such as "Offboarding is overdue". The emails already in members' mailboxes do not change.
+- Cookie consent records are kept until you choose a period for **Cookie consent records** on **Settings > Evidence
+  retention**. Until now only the latest 10,000 choices of a website stayed. A website takes up to 300 choices a
+  minute; the banner sends the rest again while the visitor stays on the website or when they return. Migration `0654`.
 - More forms in the registers, Settings and the connectors' setup name the field they still need. Two of them
   answered an empty form as if it had saved: adding a Trust Center domain said that the domain was removed, and
   connecting Azure DevOps closed the form.
@@ -385,7 +392,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   can read. A workspace without an HR system or directory can confirm the people list it keeps by hand (**People**,
   **Source**): tests about people judge by it for 90 days. A test that cannot give an answer, for example because the
   product is not in use, can be marked as not applicable; it never counts as passed, and it counts again when a run
-  passes or fails. Both can be undone. Upgrade applies migration `0654_reasoned_ways_out`.
+  passes or fails. Both can be undone. Upgrade applies migration `0655_reasoned_ways_out`.
 
 ## 0.3.1 (2026-12-24)
 
