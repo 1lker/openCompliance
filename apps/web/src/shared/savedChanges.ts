@@ -114,18 +114,20 @@ const SAVE_ATTEMPTS = 3;
  * again: a change to a field of this form stops the save with `RecordChangedError`, and a change to anything else (a
  * new status, a timeline entry) is no reason to bother the person, so the save goes out once more on what was read.
  */
-export async function saveOverRead<T, R>({ opened, save, reload, changesForm }: {
+export async function saveOverRead<T, R>({ opened, save, reload, changesForm, isRefused = isRevisionChanged }: {
   opened: T;
   save: (read: T) => Promise<R>;
   reload: () => Promise<T>;
   changesForm: (saved: T) => boolean;
+  /** For a feature whose server names this refusal in another way than `revision_changed`. */
+  isRefused?: (failure: unknown) => boolean;
 }): Promise<R> {
   let read = opened;
   for (let attempt = 1; ; attempt += 1) {
     try {
       return await save(read);
     } catch (failure: unknown) {
-      if (!isRevisionChanged(failure) || attempt === SAVE_ATTEMPTS) throw failure;
+      if (!isRefused(failure) || attempt === SAVE_ATTEMPTS) throw failure;
       const saved = await reload();
       if (changesForm(saved)) throw new RecordChangedError(saved);
       read = saved;

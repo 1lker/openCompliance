@@ -212,11 +212,12 @@ pub(crate) fn require_ordered_window(
 
 pub(crate) async fn check_window(
     connection: &mut PgConnection,
+    workspace: &str,
     starts_on: NaiveDate,
     ends_on: NaiveDate,
     maximum: Option<MaxAccessWindow>,
 ) -> Result<(), AppError> {
-    window::check(connection, starts_on, ends_on, maximum).await
+    window::check(connection, workspace, starts_on, ends_on, maximum).await
 }
 
 pub(crate) async fn require_reviewer_member(
@@ -975,7 +976,7 @@ async fn emit_release_invites(
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "Only operators extend access; the engagement is unavailable in this scope", body = ApiError),
         (status = 409, description = "The engagement is completed or revoked, or has no access window", body = ApiError),
-        (status = 422, description = "The window would exceed the deployment's maximum", body = ApiError)
+        (status = 422, description = "The window would exceed the longest access the workspace or the server allows", body = ApiError)
     )
 )]
 pub async fn extend(
@@ -1000,6 +1001,7 @@ pub async fn extend(
     }
     check_window(
         &mut tx,
+        &member.workspace_id,
         starts_on,
         input.access_ends_on,
         maximum.map(|Extension(window)| window),

@@ -37,7 +37,11 @@
     "removeFailed": "No se pudo quitar la clave. Cierre y revise los últimos ajustes.",
     "draftSaved": "Ajustes de redacción guardados",
     "encryption": "Configure el cifrado del servidor antes de guardar una clave.",
-    "stale": "Los ajustes han cambiado. Cierre y vuelva a abrir para cargarlos.",
+    "notSaved": "Los ajustes volvieron a cambiar al guardar. No se guardó nada. Guarde de nuevo.",
+    "keyPresent": "Hay una clave guardada",
+    "keyAbsent": "No hay ninguna clave guardada",
+    "keyCleared": "Aún no se ha guardado nada. Los valores más recientes de abajo ya están en el formulario. Como la dirección cambió, se borró su clave. Escríbala de nuevo y guarde.",
+    "keyClearedReplaces": "Aún no se ha guardado nada. Como la dirección cambió, se borró su clave. Escríbala de nuevo y guarde. Al guardar, se reemplazan los valores más recientes que aparecen primero.",
     "checkModel": "Revise el punto de conexión, la red, el modelo y la clave. Las conexiones públicas requieren HTTPS.",
     "save": "Guardar cambios",
     "enable": "Activar redacción con IA",
@@ -70,7 +74,7 @@
     "deleteTemplate": "Eliminar plantilla",
     "deleted": "Plantilla eliminada.",
     "saved": "Plantilla guardada.",
-    "templateChanged": "Esta plantilla ha cambiado. Ciérrela y vuelva a abrirla para ver la última versión.",
+    "templateDeleted": "Alguien de su equipo eliminó esta plantilla. No se guardó nada y su texto sigue aquí. Al guardar, se añade como plantilla nueva.",
     "unique": "Use un nombre único y revise el mensaje.",
     "updateFailed": "No se pudieron actualizar las plantillas de mensajes. Inténtelo de nuevo.",
     "confirmTemplate": "¿Eliminar la plantilla?",
@@ -144,6 +148,7 @@
     "linkPasswordPasskey": "Enlace de inicio de sesión, contraseña o llave de acceso",
     "identity": "Identidad del espacio de trabajo",
     "signInAndAccess": "Inicio de sesión y acceso",
+    "signInAdministratorsOnly": "Solo los miembros con los permisos de Administrador pueden cambiar los proveedores de inicio de sesión y SAML.",
     "signIn": "Método de inicio de sesión",
     "invalidSite": "Introduzca una dirección que empiece por https://, como https://example.com.",
     "siteFailed": "No se pudo guardar el sitio web. Inténtelo de nuevo.",
@@ -1269,8 +1274,8 @@
     "connector_scope": {
       "granted": "Concedido",
       "missing": "Falta",
-      "unchecked": "Sin comprobar",
-      "unread": "No comprobado"
+      "unchecked": "Aún sin comprobar",
+      "unread": "Sin confirmar"
     },
     "connector_run": {
       "running": "Ejecución en curso"
@@ -1709,6 +1714,7 @@
       "vulnerability": "Vulnerabilidad",
       "change_record": "Registro de cambio",
       "security_incident": "Incidente de seguridad",
+      "incident_report": "Informe a una autoridad",
       "incident_follow_up": "Seguimiento del incidente",
       "policy_acknowledgements_overdue": "Acuses de recibo vencidos",
       "policy_acknowledgement_renewal": "Renovación del acuse de recibo",
@@ -1730,6 +1736,7 @@
       "document_signature": "Firma",
       "ai_system_review": "Revisión de sistema de IA",
       "obligation_review": "Revisión de obligación",
+      "process_review": "Revisión de proceso de negocio",
       "dpia_review": "Revisión de EIPD",
       "privacy_approval": "Aprobación de privacidad",
       "transfer_assessment_review": "Revisión de evaluación de transferencia",
@@ -2214,6 +2221,8 @@
     "roleEffect": "Se cerrará la sesión de {{name}} y tendrá que volver a iniciarla con el nuevo rol. Se cancelan los permisos de revisión, accesos a encargos de auditoría, asignaciones de hallazgos y solicitudes de acuse de recibo de políticas exclusivos del rol actual.",
     "refusal": {
       "member_exists": "Esta persona ya es miembro del espacio de trabajo o tiene una invitación pendiente.",
+      "member_has_more_rights": "Este miembro tiene permisos que usted no tiene. Pídaselo a un administrador que los tenga.",
+      "permissions_not_held": "Solo puede conceder permisos que usted mismo tenga. Pídaselo a un administrador que los tenga.",
       "last_operator": "El espacio de trabajo necesita al menos un administrador. Primero conceda permisos de administrador a otro operador.",
       "role_unchanged": "Este miembro ya tiene ese rol.",
       "identity_linked": "Esta identidad o miembro ya tiene un vínculo.",
@@ -2801,9 +2810,11 @@
       "uploaded_documents": "Documentos subidos",
       "people_records": "Registros de personas",
       "activity_log": "Registro de actividad",
+      "notices": "Avisos",
       "all": "Todas las clases"
     },
     "classesHint": {
+      "notices": "Los avisos de la bandeja de entrada de los miembros y las novedades ya enviadas en los resúmenes por correo.",
       "connector_receipts": "Resultados de comprobaciones automáticas, registros de conectores y comprobantes de revisión.",
       "uploaded_documents": "Documentos de evidencia subidos y versiones de archivos.",
       "people_records": "Perfiles de miembros desactivados, cuentas de directorio, listas de RR. HH., identidades de repositorios de código y contactos de proveedores tras su eliminación o baja.",
@@ -2864,6 +2875,7 @@
       "limit": "Introduzca como máximo {{limit}} caracteres."
     },
     "configure": {
+      "noticesHint": "Los avisos más antiguos desaparecen de la bandeja de entrada de todos los miembros. El registro de los recordatorios enviados se conserva.",
       "daysRequired": "Indique un plazo de conservación en días o elija la conservación indefinida.",
       "wholeDays": "Introduzca un número entero de días.",
       "positiveDays": "Introduzca un número entero positivo de días.",
@@ -2940,6 +2952,8 @@
       "eligibleRecords": "Registros aptos para eliminación",
       "held": "Registros retenidos",
       "heldHint": "Aquí aparecen los registros caducados protegidos por una retención activa.",
+      "unlisted": "Registros no mostrados",
+      "unlistedHint": "Su rol muestra cuántos hay, no cuáles son.",
       "noHeld": "Sin registros retenidos",
       "expectedAdmin": "Administrador previsto de Google Workspace",
       "expectedOktaAdmin": "Administrador previsto de Okta",
@@ -3120,7 +3134,7 @@
     "failed": "No se pudo guardar el cambio. Inténtelo de nuevo.",
     "about": {
       "vulnerabilities": "Hallazgos de escáneres y pruebas de penetración, con sus plazos de corrección.",
-      "governance": "Los registros de obligaciones legales y contractuales y de sistemas de IA.",
+      "governance": "Los registros de obligaciones legales y contractuales, de sistemas de IA y de procesos de negocio con sus metas de recuperación.",
       "privacy": "Solicitudes de interesados, actividades de tratamiento y evaluaciones para GDPR, UK GDPR y KVKK.",
       "trust-center": "La página pública que comparte sus políticas y documentos con los clientes."
     }
@@ -3162,6 +3176,32 @@
     "part": "Qué pruebas cuentan",
     "loadError": "No se pudo cargar qué pruebas cuentan",
     "refreshError": "No se pudo actualizar qué pruebas cuentan"
+  },
+  "periods": {
+    "title": "Plazos",
+    "severity": "Plazo de corrección por gravedad",
+    "severityHint": "Cuánto tiempo después de detectarse vence una prueba fallida, un hallazgo de revisión o una no conformidad. Las fechas ya fijadas se mantienen.",
+    "severityValue": "Crítico {{critical}} · Alto {{high}} · Medio {{medium}} · Bajo {{low}} días",
+    "change": "Cambiar",
+    "critical": "Crítico (días)",
+    "high": "Alto (días)",
+    "medium": "Medio (días)",
+    "low": "Bajo (días)",
+    "save": "Guardar plazos",
+    "range": "Introduzca un número entero de días entre 1 y {{max}}.",
+    "notice": "Avisar antes de que venza un documento publicado",
+    "noticeHint": "Para los certificados e informes del Trust Center que tienen fecha de vencimiento.",
+    "auditor": "Acceso máximo de auditores",
+    "auditorHint": "Cuentan el primer y el último día. Los accesos ya concedidos conservan sus fechas. Si el servidor tiene un límite menor, se aplica ese.",
+    "token": "Duración máxima de un token de API",
+    "tokenHint": "Se aplica a los tokens nuevos y a las conexiones de asistentes de IA. Si el servidor tiene un límite menor, se aplica ese.",
+    "noLimit": "Sin límite de la empresa",
+    "saved": "Plazos guardados",
+    "failed": "No se pudieron guardar los plazos. Inténtelo de nuevo.",
+    "loading": "Cargando los plazos",
+    "part": "plazos",
+    "loadError": "No se pudieron cargar los plazos",
+    "refreshError": "No se pudieron actualizar los plazos"
   },
   "sessions": {
     "idle": "Cerrar sesión tras no usarse durante",

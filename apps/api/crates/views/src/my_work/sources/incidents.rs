@@ -1,4 +1,6 @@
-use open_compliance_audit::incidents::constants::GDPR_AUTHORITY_DEADLINE_HOURS;
+use open_compliance_audit::incidents::{
+    constants::GDPR_AUTHORITY_DEADLINE_HOURS, reporting::laws::REPORT_DUE_SOON_HOURS,
+};
 
 use super::{
     super::{Source, WorkAction, WorkKind},
@@ -27,8 +29,22 @@ pub(super) const BREACHES: Source = Source {
     no_owner_items: Some(no_owner_breaches),
 };
 
+/// The next unsent report of each law that a person said applies to a real incident, also after the
+/// incident closed, because a final report is often due later. One row for each law; `detail`
+/// names the law and the report ("NIS2 early warning"), which the page translates.
+pub(super) const REPORTS: Source = Source {
+    kind: WorkKind::IncidentReport,
+    action: WorkAction::OpenIncident,
+    asks: MANAGE_PROGRAM,
+    grouped: false,
+    items: reports,
+    everyone_items: Some(everyone_reports),
+    no_owner_items: Some(no_owner_reports),
+};
+
 /// Open incidents, exercises apart, whose owner left or cannot open them: they would reach nobody, so
-/// every member who manages the program is asked. One that [`BREACHES`] lists by its deadline is left to it.
+/// every member who manages the program is asked. One that [`BREACHES`] or
+/// [`REPORTS`] lists by its deadline is left to them.
 pub(super) const STUCK: Source = Source {
     kind: WorkKind::SecurityIncident,
     action: WorkAction::OpenIncident,
@@ -52,6 +68,10 @@ pub(super) const FOLLOW_UPS: Source = Source {
     everyone_items: Some(everyone_follow_ups),
     no_owner_items: Some(no_owner_follow_ups),
 };
+
+/// SQL predicate: a law that `duty` says applies still waits for `report`, whose deadline counts.
+const REPORT_WAITING: &str = "duty.decision = 'applies'
+               AND report.submitted_at IS NULL AND report.due_at IS NOT NULL";
 
 /// SQL predicate: the notification clock of incident `i` with the breach assessment `b` still runs.
 const CLOCK_RUNNING: &str = "i.kind IN ('personal_data_breach', 'both')
@@ -111,6 +131,58 @@ fn no_owner_breaches() -> String {
     ))
 }
 
+fn reports_where(extra: &str) -> String {
+    let active = current_owner("i.owner_member_id");
+    format!(
+        "SELECT i.id::text || ':' || r.law::text AS id, i.id::text AS parent_id,
+                NULL::int AS revision, NULL::text AS check_id,
+                NULL::text AS evidence_revision_digest,
+                i.reference || ' · ' || i.title AS title,
+                upper(r.law::text) || ' ' || replace(r.report::text, '_', ' ') AS detail,
+                (r.due_at AT TIME ZONE 'UTC')::date AS due_on,
+                NULL::timestamptz AS waiting_since,
+                i.owner_member_id AS owner_member_id,
+                ({active}) AS owner_active,
+                FALSE AS can_move_due_date,
+                CASE
+                    WHEN statement_timestamp() > r.due_at THEN 'overdue'
+                    WHEN statement_timestamp()
+                         >= r.due_at - interval '{REPORT_DUE_SOON_HOURS} hours' THEN 'due_soon'
+                    ELSE 'upcoming'
+                END AS state_override
+         FROM (
+             SELECT DISTINCT ON (report.incident_id, report.law) report.*
+             FROM incident_authority_reports report
+             JOIN incident_reporting_duties duty
+               ON (duty.workspace_id, duty.incident_id, duty.law)
+                = (report.workspace_id, report.incident_id, report.law)
+             WHERE report.workspace_id = $1
+               AND {REPORT_WAITING}
+             ORDER BY report.incident_id, report.law, report.due_at, report.report
+         ) r
+         JOIN incidents i ON (i.workspace_id, i.id) = (r.workspace_id, r.incident_id)
+         WHERE NOT i.is_exercise{extra}"
+    )
+}
+
+fn reports() -> String {
+    reports_where(&format!(
+        "\n           AND (i.owner_member_id = $2 OR NOT ({}))",
+        program_member("i.owner_member_id")
+    ))
+}
+
+fn everyone_reports() -> String {
+    reports_where("")
+}
+
+fn no_owner_reports() -> String {
+    reports_where(&format!(
+        "\n           AND NOT ({})",
+        current_owner("i.owner_member_id")
+    ))
+}
+
 fn stuck_where(owner_may_act: &str) -> String {
     let active = current_owner("i.owner_member_id");
     format!(
@@ -128,7 +200,14 @@ fn stuck_where(owner_may_act: &str) -> String {
            AND NOT ({owner_may_act})
            AND NOT EXISTS (
                SELECT 1 FROM incident_breach_assessments b
-               WHERE (b.workspace_id, b.incident_id) = (i.workspace_id, i.id) AND {CLOCK_RUNNING})"
+               WHERE (b.workspace_id, b.incident_id) = (i.workspace_id, i.id) AND {CLOCK_RUNNING})
+           AND NOT EXISTS (
+               SELECT 1 FROM incident_authority_reports report
+               JOIN incident_reporting_duties duty
+                 ON (duty.workspace_id, duty.incident_id, duty.law)
+                  = (report.workspace_id, report.incident_id, report.law)
+               WHERE (report.workspace_id, report.incident_id) = (i.workspace_id, i.id)
+                 AND {REPORT_WAITING})"
     )
 }
 

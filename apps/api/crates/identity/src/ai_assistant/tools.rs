@@ -1230,7 +1230,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     Tool {
         name: "get_incident",
         title: "Incident",
-        description: "One incident with its timeline and breach assessment.",
+        description: "One incident with its timeline, breach assessment and the reports NIS2 and DORA ask for, each with its deadline.",
         path: "/incidents/{id}",
         arguments: &[path("id", "The incident's ID from list_incidents.")],
     },
@@ -2021,6 +2021,20 @@ pub(crate) const TOOLS: &[Tool] = &[
         title: "AI system",
         description: "AI system details. Use the ID from list_ai_systems.",
         path: "/governance?kind=ai_system",
+        arguments: &[REGISTER_PAGE, select("records", "id")],
+    },
+    Tool {
+        name: "list_business_processes",
+        title: "Business processes",
+        description: "Business impact analysis: processes with tolerable downtime and recovery targets.",
+        path: "/governance?kind=process",
+        arguments: &[REGISTER_PAGE],
+    },
+    Tool {
+        name: "get_business_process",
+        title: "Business process",
+        description: "Business process details. Use the ID from list_business_processes.",
+        path: "/governance?kind=process",
         arguments: &[REGISTER_PAGE, select("records", "id")],
     },
     Tool {

@@ -222,7 +222,7 @@ pub async fn list(
                 FROM control_evidence_links link
                 {counted}
                 CROSS JOIN LATERAL (SELECT {not_reported} AS value) unreported
-                WHERE control.linked_current AND (link.workspace_id,link.control_id,link.control_revision)=
+                WHERE control.linked_current AND link.removed_at IS NULL AND (link.workspace_id,link.control_id,link.control_revision)=
                     (control.workspace_id,control.id,control.revision)
             ) pinned
             CROSS JOIN LATERAL (

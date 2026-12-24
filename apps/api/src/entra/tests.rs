@@ -36,6 +36,7 @@ use crate::{
 const DATABASE: &str = "OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL";
 const ORIGIN: &str = "http://localhost:3000";
 const TENANT: &str = "2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356";
+const OTHER_TENANT: &str = "9d4c1e70-3b52-4a86-8f19-c6e0b7a2d583";
 const PRIYA: &str = "0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01";
 const ADMIN_GROUP: &str = "0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c02";
 const GLOBAL_ADMIN: &str = "62e90394-69f5-4237-9190-012177145e10";
@@ -371,7 +372,8 @@ mod microsoft {
     use tokio_rustls::TlsAcceptor;
     use tracing_subscriber::fmt::MakeWriter;
 
-    use super::{ADMIN_GROUP, GLOBAL_ADMIN, PRIYA, TENANT};
+    use super::{ADMIN_GROUP, GLOBAL_ADMIN, OTHER_TENANT, PRIYA, TENANT};
+    use crate::entra::constants::MICROSOFT_TENANTS;
 
     pub(super) const BEARER: &str = "synthetic-graph-bearer-token-for-test-only";
     const AUDIT_QUERY_ID: &str = "11111111-2222-4333-8444-555555555555";
@@ -516,6 +518,18 @@ mod microsoft {
                 "isUnmanagedSyncAppForTenantRestricted": true,
                 "idleSessionSignOut": { "isEnabled": true }
             })
+        } else if method == "GET" && path == graph("servicePrincipals") {
+            let app = |name: &str, kind: &str, owner: &str, enabled: bool| {
+                json!({ "id": name, "displayName": name, "servicePrincipalType": kind,
+                        "appOwnerOrganizationId": owner, "accountEnabled": enabled })
+            };
+            json!({ "value": [
+                app("Figma", "Application", OTHER_TENANT, true),
+                app("Office 365", "Application", MICROSOFT_TENANTS[0], true),
+                app("Retired app", "Application", OTHER_TENANT, false),
+                app("Build robot", "ManagedIdentity", OTHER_TENANT, true),
+                app("Own portal", "Application", TENANT, true),
+            ] })
         } else if method == "GET" && path == graph("security/alerts_v2") {
             json!({
                 "value": [{
@@ -808,6 +822,14 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
         );
         assert_eq!(view["health"], "degraded");
     }
+    // Of the tenant's apps, only another company's that is in use is kept.
+    let apps: Vec<String> =
+        sqlx::query_scalar("SELECT name FROM vendor_app_sightings WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(apps, ["Figma"]);
     let requests = microsoft.requests.lock().unwrap().clone();
     let token_requests: Vec<&String> = requests
         .iter()

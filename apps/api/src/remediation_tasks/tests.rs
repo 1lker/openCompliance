@@ -714,8 +714,9 @@ async fn migration_0217_moves_github_scheduled_tasks_to_connector_check_preservi
     removed_connector::seed(&f).await;
     before.migrations = Cow::Owned(all.migrations[..=index].to_vec());
     crate::test_support::run_migrations_without_lock_timeout(&pool, &before).await;
-    removed_connector::verify(&f, &operator).await;
+    // The retention route this reads through is today's, so it needs today's schema.
     crate::test_support::run_migrations_without_lock_timeout(&pool, all).await;
+    removed_connector::verify(&f, &operator).await;
 
     // 1. Both tasks moved to connector_check, keeping owner, due date, state, proof, and history.
     let (open_kind, open_source_id, open_due, open_owner): (

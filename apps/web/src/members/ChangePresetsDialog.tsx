@@ -7,8 +7,9 @@ import { FormDialog } from "../ui/overlay/Dialogs";
 import PresetChoices from "./PresetChoices";
 import { presetLabels, type MemberPreset, type MemberRow } from "./transport";
 
-export default function ChangePresetsDialog({ member, busy, error, onSubmit, onClose }: {
+export default function ChangePresetsDialog({ member, givable, busy, error, onSubmit, onClose }: {
   member: MemberRow;
+  givable: readonly MemberPreset[];
   busy: boolean;
   error: string;
   onSubmit: (presets: MemberPreset[]) => void;
@@ -47,6 +48,7 @@ export default function ChangePresetsDialog({ member, busy, error, onSubmit, onC
       {member.customRoleName && <Text>{t("members.removeCustomRole", { role: member.customRoleName })}</Text>}
       <PresetChoices
         value={presets}
+        givable={givable}
         error={validationKey ? t(validationKey) : undefined}
         busy={busy}
         onChange={(next) => { setPresets(next); setValidationKey(""); }}

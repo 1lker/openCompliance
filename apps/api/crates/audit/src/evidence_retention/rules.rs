@@ -793,6 +793,9 @@ pub async fn overview(
     .await
     .map_err(database_unavailable)?;
 
+    let notices = super::notices::read(&mut tx, &member.workspace_id)
+        .await
+        .map_err(database_unavailable)?;
     tx.commit().await.map_err(database_unavailable)?;
 
     let can_configure_retention = member.has_privacy();
@@ -802,6 +805,7 @@ pub async fn overview(
         can_configure_retention,
         can_manage_legal_holds,
         rules,
+        notices,
         active_hold_count,
         tombstone_count,
         last_run: last_run.map(Into::into),

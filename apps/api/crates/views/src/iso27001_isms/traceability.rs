@@ -124,7 +124,7 @@ pub(super) async fn build_traceability(
                      FROM control_evidence_links link
                      WHERE (link.workspace_id, link.control_id, link.control_revision)
                          = (c.workspace_id, c.id, snapshot.revision)
-                       AND link.result <> 'not_applicable') AS non_na_check_count,
+                       AND link.removed_at IS NULL AND link.result <> 'not_applicable') AS non_na_check_count,
                     (SELECT count(*)::bigint
                      FROM (
                          SELECT DISTINCT ON (counted.check_id)
@@ -134,7 +134,7 @@ pub(super) async fn build_traceability(
                          {counted}
                          WHERE (link.workspace_id, link.control_id, link.control_revision)
                              = (c.workspace_id, c.id, snapshot.revision)
-                           AND link.result <> 'not_applicable'
+                           AND link.removed_at IS NULL AND link.result <> 'not_applicable'
                          ORDER BY counted.check_id,
                                   CASE counted.result WHEN 'failed' THEN 0
                                                    WHEN 'insufficient_evidence' THEN 1

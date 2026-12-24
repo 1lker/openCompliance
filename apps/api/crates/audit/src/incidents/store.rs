@@ -10,6 +10,7 @@ use crate::{
     audit_engagement::team_open,
     control_register::TODAY_UTC,
     errors::{self, conflict, invalid, not_found},
+    evidence_documents::names_as_seen_by,
     notices::{self, Change},
     people::{self, PersonRef, person_json},
     route_guard::{Admits, Internal, MANAGE_PROGRAM},
@@ -17,8 +18,15 @@ use crate::{
 
 use super::{
     clock::compute_clock_state,
-    constants::{PAGE_SIZE, art33_checklist_steps, art34_checklist_steps, default_severity_tiers},
+    constants::{
+        GDPR_AUTHORITY_DEADLINE_HOURS, PAGE_SIZE, art33_checklist_steps, art34_checklist_steps,
+        default_severity_tiers,
+    },
     exercise::{ExerciseType, load_exercise, load_intervals, schedule_settings},
+    reporting::{
+        store::{NEXT_REPORT_SQL, first_due, load_duties, next_report},
+        types::{AuthorityReport, ReportingLaw},
+    },
     types::{
         Art34ExemptionBasis, BreachAssessment, BreachCiaType, BreachProcessingRole,
         BreachRiskLevel, BreachStatusFilter, CsfFunction, ExerciseFilter, IncidentActivityEvent,
@@ -553,6 +561,9 @@ struct IncidentListRow {
     breach_authority_notified_at: Option<DateTime<Utc>>,
     breach_data_subjects_notified_at: Option<DateTime<Utc>>,
     breach_processor_informed_at: Option<DateTime<Utc>>,
+    next_report_law: Option<ReportingLaw>,
+    next_report: Option<AuthorityReport>,
+    next_report_due_at: Option<DateTime<Utc>>,
     redacted: bool,
 }
 
@@ -615,6 +626,12 @@ impl IncidentListRow {
             open_follow_up_count: self.open_follow_up_count,
             engagement_count: self.engagement_count,
             breach,
+            next_report: next_report(
+                self.next_report_law,
+                self.next_report,
+                self.next_report_due_at,
+                now,
+            ),
             exercise_type: self.exercise_type.as_deref().and_then(ExerciseType::parse),
             exercise_approved: self.exercise_approved,
             created_at: self.created_at,
@@ -895,9 +912,11 @@ impl IncidentSort {
             Self::Newest => "i.id DESC".to_owned(),
             Self::SeverityDesc => format!("{SEVERITY_RANK_SQL} DESC, i.id DESC"),
             Self::SeverityAsc => format!("{SEVERITY_RANK_SQL} ASC, i.id DESC"),
+            // LEAST passes over a deadline that does not run.
             Self::DeadlineAsc => format!(
-                "(CASE WHEN {RUNNING_CLOCK_SQL} THEN 0 ELSE 1 END) ASC,
-                 (CASE WHEN {RUNNING_CLOCK_SQL} THEN b.aware_at END) ASC, i.id DESC"
+                "LEAST(CASE WHEN {RUNNING_CLOCK_SQL}
+                            THEN b.aware_at + interval '{GDPR_AUTHORITY_DEADLINE_HOURS} hours' END,
+                       next_report.due_at) ASC NULLS LAST, i.id DESC"
             ),
         }
     }
@@ -962,7 +981,9 @@ pub async fn list_incidents(
                 b.data_subjects_notification_decision AS breach_data_subjects_decision,
                 b.authority_notified_at AS breach_authority_notified_at,
                 b.data_subjects_notified_at AS breach_data_subjects_notified_at,
-                b.processor_controller_informed_at AS breach_processor_informed_at, ",
+                b.processor_controller_informed_at AS breach_processor_informed_at,
+                next_report.law AS next_report_law, next_report.report AS next_report,
+                next_report.due_at AS next_report_due_at, ",
     );
     if reader == Reader::Reviewer {
         list_qb.push("EXISTS (SELECT 1 FROM audit_engagement_incidents selected WHERE (selected.workspace_id, selected.incident_id) = (i.workspace_id, i.id) AND selected.redact_restricted_fields = true AND EXISTS (SELECT 1 FROM audit_engagements engagement JOIN audit_engagement_reviewers reviewer ON (reviewer.workspace_id, reviewer.engagement_id) = (engagement.workspace_id, engagement.id) WHERE (engagement.workspace_id, engagement.id) = (selected.workspace_id, selected.engagement_id) AND ");
@@ -976,8 +997,9 @@ pub async fn list_incidents(
     list_qb.push(
         "FROM incidents i
          LEFT JOIN incident_breach_assessments b
-           ON (b.workspace_id, b.incident_id) = (i.workspace_id, i.id)",
+           ON (b.workspace_id, b.incident_id) = (i.workspace_id, i.id) ",
     );
+    list_qb.push(NEXT_REPORT_SQL);
     push_list_filters(&mut list_qb, member, reader, filters, now, due_soon_hours);
     if let Some(before) = filters.before {
         list_qb.push(" AND i.id < ");
@@ -1336,6 +1358,30 @@ pub async fn load_incident_detail(
     due_soon_hours: Option<i32>,
     now: DateTime<Utc>,
 ) -> Result<IncidentDetail, AppError> {
+    let mut incident = read_incident_detail(
+        conn,
+        member,
+        reader,
+        incident_id,
+        redact,
+        due_soon_hours,
+        now,
+    )
+    .await?;
+    names_as_seen_by(member, [&mut incident]);
+    Ok(incident)
+}
+
+/// [`load_incident_detail`] with every linked document named, for a package that carries them.
+async fn read_incident_detail(
+    conn: &mut PgConnection,
+    member: &Member,
+    reader: Reader,
+    incident_id: i64,
+    redact: bool,
+    due_soon_hours: Option<i32>,
+    now: DateTime<Utc>,
+) -> Result<IncidentDetail, AppError> {
     let owner_sql = person_json("i.workspace_id", "i.owner_member_id");
     let reporter_sql = person_json("i.workspace_id", "i.reporter_member_id");
     let created_by_sql = person_json("i.workspace_id", "i.created_by_member_id");
@@ -1520,7 +1566,7 @@ pub async fn load_incident_detail(
     .into_iter()
     .map(|(id, title, classification)| IncidentDocumentRef {
         id,
-        title,
+        title: Some(title),
         classification,
     })
     .collect::<Vec<_>>();
@@ -1753,6 +1799,10 @@ pub async fn load_incident_detail(
         load_exercise(&mut *conn, &member.workspace_id, incident_id)
             .await?
             .map(|mut record| {
+                // The business impact analysis is shared with an auditor on its own.
+                if reader == Reader::Reviewer {
+                    record.process = None;
+                }
                 if redact {
                     record.restored_summary = None;
                     record.restore_verification_output = None;
@@ -1762,6 +1812,16 @@ pub async fn load_incident_detail(
     } else {
         None
     };
+
+    let reporting = load_duties(
+        &mut *conn,
+        &member.workspace_id,
+        incident_id,
+        !core.is_exercise && core.state != IncidentState::Closed,
+        redact,
+        now,
+    )
+    .await?;
 
     let (timeline, timeline_next_before) =
         load_timeline_page(&mut *conn, &member.workspace_id, incident_id, None, redact).await?;
@@ -1804,6 +1864,8 @@ pub async fn load_incident_detail(
         follow_up_items,
         engagements,
         breach_assessment,
+        next_report: first_due(&reporting),
+        reporting,
         exercise,
         timeline,
         timeline_next_before,
@@ -1839,7 +1901,7 @@ pub async fn for_handoff(
         || (member.is_reviewer()
             && check_readable(conn, member, Reader::Reviewer, incident_id, false).await?);
     let now = db_now(conn).await?;
-    let mut incident = load_incident_detail(
+    let mut incident = read_incident_detail(
         conn,
         member,
         Reader::Operator,

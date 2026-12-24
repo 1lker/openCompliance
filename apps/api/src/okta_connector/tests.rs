@@ -612,6 +612,15 @@ async fn log_streaming_check_settings_replay_rbac_and_workspace_isolation() {
             }
         ])),
     );
+    fake.grant_scope("okta.apps.read");
+    fake.set(
+        "/api/v1/apps?limit=200",
+        Page::ok(json!([
+            { "name": "figma", "label": "Figma", "status": "ACTIVE" },
+            { "name": "retired", "label": "Retired app", "status": "INACTIVE" },
+            { "name": "saasure", "label": "Okta Admin Console", "status": "ACTIVE" }
+        ])),
+    );
     let (_dir, key, pem) = private_key();
     let config = Config::fixture(&workspace, fake.origin.clone(), key);
     let deployment = app(&pool, None).layer(Extension(config));
@@ -629,6 +638,15 @@ async fn log_streaming_check_settings_replay_rbac_and_workspace_isolation() {
     .await;
     assert_eq!(status, StatusCode::ACCEPTED);
     wait_for_runs(&pool, &workspace, 1).await;
+    // Only the apps in use are kept, and only for the workspace whose Okta was read.
+    let apps: Vec<(String, String)> = sqlx::query_as(
+        "SELECT workspace_id, name FROM vendor_app_sightings WHERE workspace_id = ANY($1)",
+    )
+    .bind(vec![workspace.clone(), other_workspace.clone()])
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(apps, [(workspace.clone(), "Figma".to_owned())]);
 
     let (check_id_1, status_1, coverage_1): (String, String, String) = sqlx::query_as(
         "SELECT r.check_id, c.status::text, r.coverage

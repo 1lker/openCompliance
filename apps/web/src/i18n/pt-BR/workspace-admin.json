@@ -37,7 +37,11 @@
     "removeFailed": "Não foi possível remover a chave. Feche e confira as configurações mais recentes.",
     "draftSaved": "Configurações de rascunhos salvas",
     "encryption": "Configure a criptografia no servidor antes de salvar uma chave.",
-    "stale": "As configurações mudaram. Feche e abra novamente para carregá-las.",
+    "notSaved": "As configurações mudaram de novo durante o salvamento. Nada foi salvo. Salve novamente.",
+    "keyPresent": "Há uma chave salva",
+    "keyAbsent": "Nenhuma chave salva",
+    "keyCleared": "Nada foi salvo ainda. Os valores mais recentes abaixo já estão no formulário. Como o endereço mudou, sua chave foi apagada. Digite-a novamente e salve.",
+    "keyClearedReplaces": "Nada foi salvo ainda. Como o endereço mudou, sua chave foi apagada. Digite-a novamente e salve. Salvar substitui os valores mais recentes listados primeiro.",
     "checkModel": "Confira o endpoint, a rede, o modelo e a chave. Endpoints públicos exigem HTTPS.",
     "save": "Salvar alterações",
     "enable": "Ativar rascunhos com IA",
@@ -70,7 +74,7 @@
     "deleteTemplate": "Excluir modelo",
     "deleted": "Modelo excluído.",
     "saved": "Modelo salvo.",
-    "templateChanged": "Este modelo mudou. Feche e abra novamente para ver a versão mais recente.",
+    "templateDeleted": "Um colega excluiu este modelo. Nada foi salvo e seu texto continua aqui. Ao salvar, ele é adicionado como um novo modelo.",
     "unique": "Use um nome exclusivo e confira a mensagem.",
     "updateFailed": "Não foi possível atualizar os modelos de mensagem. Tente novamente.",
     "confirmTemplate": "Excluir modelo?",
@@ -144,6 +148,7 @@
     "linkPasswordPasskey": "Link de login, senha ou chave de acesso",
     "identity": "Identidade do espaço de trabalho",
     "signInAndAccess": "Login e acesso",
+    "signInAdministratorsOnly": "Somente membros com as permissões de Administrador podem alterar os provedores de login e o SAML.",
     "signIn": "Método de login",
     "invalidSite": "Digite um endereço que comece com https://, como https://example.com.",
     "siteFailed": "Não foi possível salvar o site. Tente novamente.",
@@ -1270,7 +1275,7 @@
       "granted": "Concedido",
       "missing": "Ausente",
       "unchecked": "Ainda sem verificação",
-      "unread": "Não verificado"
+      "unread": "Não confirmado"
     },
     "connector_run": {
       "running": "Execução em andamento"
@@ -1709,6 +1714,7 @@
       "vulnerability": "Vulnerabilidade",
       "change_record": "Registro de mudança",
       "security_incident": "Incidente de segurança",
+      "incident_report": "Relatório a uma autoridade",
       "incident_follow_up": "Acompanhamento do incidente",
       "policy_acknowledgements_overdue": "Confirmações de ciência em atraso",
       "policy_acknowledgement_renewal": "Renovação da ciência",
@@ -1730,6 +1736,7 @@
       "document_signature": "Assinatura",
       "ai_system_review": "Revisão de sistema de IA",
       "obligation_review": "Revisão de obrigação",
+      "process_review": "Revisão de processo de negócio",
       "dpia_review": "Revisão de DPIA",
       "privacy_approval": "Aprovação de privacidade",
       "transfer_assessment_review": "Revisão de avaliação de transferência",
@@ -2214,6 +2221,8 @@
     "roleEffect": "A sessão de {{name}} será encerrada. O próximo login usará a nova função. As permissões de análise, os acessos a trabalhos de auditoria, as atribuições de constatações e as solicitações de ciência de políticas exclusivas da função atual terminam agora.",
     "refusal": {
       "member_exists": "Esta pessoa já é membro deste espaço de trabalho ou tem um convite pendente.",
+      "member_has_more_rights": "Este membro tem permissões que você não tem. Peça a um administrador que as tenha.",
+      "permissions_not_held": "Você só pode conceder permissões que você mesmo tem. Peça a um administrador que as tenha.",
       "last_operator": "O espaço de trabalho precisa de pelo menos um administrador. Primeiro conceda permissões de administrador a outro operador.",
       "role_unchanged": "Este membro já tem essa função.",
       "identity_linked": "Esta identidade ou membro já tem vínculo.",
@@ -2801,9 +2810,11 @@
       "uploaded_documents": "Documentos enviados",
       "people_records": "Registros de pessoas",
       "activity_log": "Registro de atividades",
+      "notices": "Notificações",
       "all": "Todas as classes"
     },
     "classesHint": {
+      "notices": "Notificações na caixa de entrada dos membros e novidades já enviadas nos resumos por e-mail.",
       "connector_receipts": "Resultados de verificações automatizadas, registros de conectores e comprovantes de análise.",
       "uploaded_documents": "Documentos de evidência enviados e versões de arquivos.",
       "people_records": "Perfis de membros desativados, contas de diretório, listas do RH, identidades em plataformas de código e contatos de fornecedores após remoção ou desligamento.",
@@ -2864,6 +2875,7 @@
       "limit": "Digite no máximo {{limit}} caracteres."
     },
     "configure": {
+      "noticesHint": "As notificações mais antigas saem da caixa de entrada de todos os membros. O registro dos lembretes enviados permanece.",
       "daysRequired": "Informe o período de retenção em dias ou mantenha por tempo indeterminado.",
       "wholeDays": "Digite um número inteiro de dias.",
       "positiveDays": "Digite um número inteiro positivo de dias.",
@@ -2940,6 +2952,8 @@
       "eligibleRecords": "Registros elegíveis para exclusão",
       "held": "Registros retidos",
       "heldHint": "Registros expirados protegidos por retenção ativa aparecem aqui.",
+      "unlisted": "Registros não listados",
+      "unlistedHint": "Sua função mostra quantos são, não quais.",
       "noHeld": "Nenhum registro retido",
       "expectedAdmin": "Administrador esperado do Google Workspace",
       "expectedOktaAdmin": "Administrador esperado do Okta",
@@ -3120,7 +3134,7 @@
     "failed": "Não foi possível salvar a alteração. Tente novamente.",
     "about": {
       "vulnerabilities": "Constatações de scanners e testes de intrusão, com seus prazos de correção.",
-      "governance": "Os registros de obrigações legais e contratuais e de sistemas de IA.",
+      "governance": "Os registros de obrigações legais e contratuais, de sistemas de IA e de processos de negócio com suas metas de recuperação.",
       "privacy": "Solicitações de titulares, atividades de tratamento e avaliações para GDPR, UK GDPR e KVKK.",
       "trust-center": "A página pública que compartilha suas políticas e documentos com clientes."
     }
@@ -3162,6 +3176,32 @@
     "part": "Quais testes contam",
     "loadError": "Não foi possível carregar quais testes contam",
     "refreshError": "Não foi possível atualizar quais testes contam"
+  },
+  "periods": {
+    "title": "Prazos",
+    "severity": "Prazo de correção por gravidade",
+    "severityHint": "Quanto tempo após a detecção vence um teste reprovado, um achado de revisão ou uma não conformidade. As datas já definidas permanecem.",
+    "severityValue": "Crítico {{critical}} · Alto {{high}} · Médio {{medium}} · Baixo {{low}} dias",
+    "change": "Alterar",
+    "critical": "Crítico (dias)",
+    "high": "Alto (dias)",
+    "medium": "Médio (dias)",
+    "low": "Baixo (dias)",
+    "save": "Salvar prazos",
+    "range": "Digite um número inteiro de dias de 1 a {{max}}.",
+    "notice": "Avisar antes que um documento publicado vença",
+    "noticeHint": "Para certificados e relatórios do Trust Center que têm data de vencimento.",
+    "auditor": "Acesso máximo de auditores",
+    "auditorHint": "O primeiro e o último dia contam. Os acessos já concedidos mantêm suas datas. Se o servidor tiver um limite menor, ele prevalece.",
+    "token": "Duração máxima de um token de API",
+    "tokenHint": "Vale para novos tokens e conexões de assistentes de IA. Se o servidor tiver um limite menor, ele prevalece.",
+    "noLimit": "Sem limite da empresa",
+    "saved": "Prazos salvos",
+    "failed": "Não foi possível salvar os prazos. Tente novamente.",
+    "loading": "Carregando os prazos",
+    "part": "prazos",
+    "loadError": "Não foi possível carregar os prazos",
+    "refreshError": "Não foi possível atualizar os prazos"
   },
   "sessions": {
     "idle": "Sair após ficar sem uso por",

@@ -2,6 +2,7 @@ import { PermissionLabel } from "../ui/layout/ConnectorHelp";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
+import { i18n } from "../i18n";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { ListItem } from "@astryxdesign/core/List";
@@ -196,7 +197,7 @@ function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title={t("providers.gitlab.notSetYet2", { v0: unsetEmergencyLabels.join(" and ") })}
+        title={t("providers.gitlab.notSetYet2", { v0: new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(unsetEmergencyLabels) })}
         description={t("providers.gitlab.emergencyMergeRequestsStayInsufficientEvidenceUntilThese")}
       />
     );

@@ -1812,7 +1812,8 @@ async fn lock_people_source(
 /// number. An entry of somebody who works here now keeps its details. The accounts of the person that
 /// the people source no longer lists go, and one it still lists goes once it does not. A reference
 /// somebody typed goes too. Activity keeps which details were once corrected without their values, and
-/// so do the technical copies of replies kept for repeated calls.
+/// so do the technical copies of replies kept for repeated calls. Notices about their departures and
+/// first weeks stay without the name.
 async fn erase_person_details(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -1895,6 +1896,13 @@ async fn erase_person_details(
     .execute(&mut *connection)
     .await
     .map_err(database_unavailable)?;
+    sqlx::query("SELECT erase_person_in_notices($1, $2, $3)")
+        .bind(workspace_id)
+        .bind(person_id)
+        .bind(&name)
+        .execute(&mut *connection)
+        .await
+        .map_err(database_unavailable)?;
     Ok(())
 }
 
@@ -4223,9 +4231,15 @@ pub async fn preview(
         }
     }
 
+    let listed: Vec<_> = EvidenceRetentionClass::ALL
+        .into_iter()
+        .filter(|class| super::sees_due_records(&member, *class))
+        .collect();
+
     for candidate in candidates {
+        let lists = listed.contains(&candidate.evidence_class);
         // Nothing more to say about a record that its class's hold keeps than that it is held.
-        if held.len() >= limit && classes_on_hold.contains(&candidate.evidence_class) {
+        if (!lists || held.len() >= limit) && classes_on_hold.contains(&candidate.evidence_class) {
             held_count += 1;
             continue;
         }
@@ -4240,7 +4254,8 @@ pub async fn preview(
 
         if blockers.is_empty() {
             eligible_count += 1;
-            if eligible.len() < limit
+            if lists
+                && eligible.len() < limit
                 && let Some((original_digest, recorded_at, _)) = compute_original_digest(
                     &mut tx,
                     &member.workspace_id,
@@ -4261,7 +4276,7 @@ pub async fn preview(
             }
         } else {
             held_count += 1;
-            if held.len() < limit {
+            if lists && held.len() < limit {
                 held.push(RetentionHeldItem {
                     evidence_class: candidate.evidence_class,
                     record_id: candidate.record_id,

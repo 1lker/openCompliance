@@ -6,7 +6,7 @@ use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::{DirectMembers, Members, Public, Token};
 use open_compliance_core::route_guard::{
     self, ADMINISTER, ADMINISTER_OR_MANAGE_PROGRAM, ANY_MEMBER, ApiRoutes, MANAGE_PROGRAM,
-    OWN_CONTROLS, READ_TESTS, SET_TEST_SETTINGS, automation, record_writes,
+    MANAGE_SIGN_IN, OWN_CONTROLS, READ_TESTS, SET_TEST_SETTINGS, automation, record_writes,
 };
 
 use crate::{
@@ -469,13 +469,13 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/email-settings",
             route_guard::get(Members(ADMINISTER), notifications::email_settings::read)
-                .put(DirectMembers(ADMINISTER), notifications::email_settings::save)
-                .delete(DirectMembers(ADMINISTER), notifications::email_settings::remove)
+                .put(DirectMembers(MANAGE_SIGN_IN), notifications::email_settings::save)
+                .delete(DirectMembers(MANAGE_SIGN_IN), notifications::email_settings::remove)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
         .route(
             "/email-settings/test",
-            route_guard::post(DirectMembers(ADMINISTER), notifications::email_settings::test)
+            route_guard::post(DirectMembers(MANAGE_SIGN_IN), notifications::email_settings::test)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
         .route(

@@ -31,6 +31,7 @@ use crate::{
     config::DueSoonWindow,
     control_register::PAGE_SIZE,
     errors::{self, conflict, invalid, not_found},
+    evidence_documents::{NamesDocuments, names_as_seen_by},
     limits::{TEXT_MAX, TITLE_MAX},
     people::{NamesPeople, PersonRef, person_json},
     remediation_tasks::store::{FindingRemediation, finding_remediation_json},
@@ -171,8 +172,14 @@ impl RecordVendorReview {
 pub(crate) struct ExaminedDocument {
     document_id: String,
     version: i32,
-    title: String,
-    file_name: String,
+    /// Absent when the member may not open the document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    title: Option<String>,
+    /// Absent when the member may not open the document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    file_name: Option<String>,
     /// The name of the API token the examined version was uploaded through; absent when a member
     /// uploaded it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -245,6 +252,32 @@ pub(crate) struct VendorReview {
     #[sqlx(json)]
     findings: Vec<VendorFinding>,
     recorded_at: DateTime<Utc>,
+}
+
+impl ExaminedDocument {
+    pub(super) fn names(&mut self) -> [&mut Option<String>; 2] {
+        [&mut self.title, &mut self.file_name]
+    }
+}
+
+impl NamesDocuments for VendorReview {
+    const APPROVAL_OPENS: bool = true;
+
+    fn document_names(&mut self) -> Vec<&mut Option<String>> {
+        let certificate = self
+            .certificate
+            .as_mut()
+            .and_then(|held| held.document.as_mut());
+        [
+            self.report.as_mut(),
+            self.questionnaire.as_mut(),
+            certificate,
+        ]
+        .into_iter()
+        .flatten()
+        .flat_map(ExaminedDocument::names)
+        .collect()
+    }
 }
 
 impl NamesPeople for VendorReview {
@@ -489,7 +522,7 @@ impl VendorReview {
         {
             let Some(document) = examined else { continue };
             match packaged(&document.document_id, document.version) {
-                Some(file_name) => document.file_name = file_name,
+                Some(file_name) => document.file_name = Some(file_name),
                 None => {
                     *examined = None;
                     self.documents_not_shared += 1;
@@ -831,7 +864,8 @@ pub async fn record(
         }
     };
     let vendor = at_revision(&mut tx, &member, id, Some(revision), due_soon_days(window)).await?;
-    let review = by_revision(&mut tx, &member, id, revision).await?;
+    let mut review = by_revision(&mut tx, &member, id, revision).await?;
+    names_as_seen_by(&member, [&mut review]);
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,

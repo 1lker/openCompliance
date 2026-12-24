@@ -18,6 +18,10 @@ pub(crate) const OIDC_SUBJECT_MAX_BYTES: usize = 255;
 pub enum MemberError {
     NotFound,
     MemberExists,
+    /// The member may do more than the administrator who asks, whose own role is limited.
+    HasMoreRights,
+    /// The role given may do more than the administrator who gives it.
+    GivesMoreRights,
     LastOperator,
     RoleUnchanged,
     IdentityTaken,
@@ -40,6 +44,8 @@ impl fmt::Display for MemberError {
         formatter.write_str(match self {
             Self::NotFound => "member not found",
             Self::MemberExists => "member already exists",
+            Self::HasMoreRights => "the member has permissions the administrator does not",
+            Self::GivesMoreRights => "the role has permissions the administrator does not",
             Self::LastOperator => "the last administrator cannot lose administration",
             Self::RoleUnchanged => "member already has this role",
             Self::IdentityTaken => "identity or member is already linked",
@@ -59,6 +65,8 @@ impl From<MemberError> for AppError {
         match error {
             MemberError::NotFound => errors::not_found(),
             MemberError::MemberExists => errors::conflict(ErrorCode::MemberExists),
+            MemberError::HasMoreRights => errors::conflict(ErrorCode::MemberHasMoreRights),
+            MemberError::GivesMoreRights => errors::conflict(ErrorCode::PermissionsNotHeld),
             MemberError::LastOperator => errors::conflict(ErrorCode::LastOperator),
             MemberError::RoleUnchanged => errors::conflict(ErrorCode::RoleUnchanged),
             MemberError::IdentityTaken => errors::conflict(ErrorCode::IdentityLinked),
@@ -149,6 +157,11 @@ pub struct MemberRow {
     /// A member of the example roster: role, sign-in code and membership cannot be changed.
     #[sqlx(skip)]
     pub(crate) example_roster: bool,
+    /// The member may do more than the administrator who asks, who therefore cannot change them.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    pub(crate) has_more_rights: bool,
     /// Where the member stands, which the list is grouped and ordered by: invited and not signed in
     /// yet, active, or deactivated.
     #[sqlx(try_from = "String")]
@@ -205,6 +218,8 @@ pub struct MemberDirectory {
     pub(crate) access: Member,
     pub(crate) sign_in_method: SignInMethod,
     pub(crate) members: Vec<MemberRow>,
+    /// The presets the administrator who asks may give.
+    pub(crate) givable_presets: Vec<Preset>,
     /// The members of each group across every page; null when the page holds no member.
     #[schema(required = true)]
     pub(crate) totals: Option<MemberStandingTotals>,

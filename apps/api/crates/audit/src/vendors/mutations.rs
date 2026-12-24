@@ -8,7 +8,7 @@ use super::{
     AnswerTierQuestions, ApproveVendor, Change, ChangeVendorOwner, CreateVendor, EditVendor,
     OffboardVendor, ReopenVendor, StartVendorUse, VendorChange, VendorResponse, VendorStatus,
     at_revision, due_soon_days, insert_revision, optional_catalog_vendor_id, request_digest,
-    revise, tiering, today, valid_date, vendor_member, writer,
+    revise, suggestions, tiering, today, valid_date, vendor_member, writer,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -112,6 +112,9 @@ pub async fn create(
         &digest,
     )
     .await?;
+    if let Some(key) = &input.suggestion_key {
+        suggestions::settle_added(&mut tx, &member, key).await?;
+    }
     let vendor = at_revision(&mut tx, &member, id, Some(1), due).await?;
     open_compliance_core::route_guard::record_writes::finish(&mut tx, &vendor.id, vendor.revision)
         .await?;

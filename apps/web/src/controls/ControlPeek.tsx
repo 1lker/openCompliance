@@ -20,6 +20,7 @@ import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { changesControl } from "../workspace-session/capabilities";
 import { applicabilityLabel, ControlEvidenceState, NextReview, nextReviewDate } from "./ControlFields";
+import { ControlPeekNeeds } from "./ControlPeekNeeds";
 import { evidenceLabelParts } from "./evidenceType";
 import { sectionCount, CONTROL_TAB_ICONS, CONTROL_TAB_LABELS, controlRecordHref, controlTabs, type ControlTab } from "./links";
 import type { Control } from "./transport";
@@ -189,6 +190,9 @@ export default function ControlPeek({
           </ContentStack>
 
           <ContentStack>
+            <OriginScope origin={originLabel}>
+              <ControlPeekNeeds access={access} control={control} recordHref={controlRecordHref(control.id, { from, revision })} />
+            </OriginScope>
             <PeekBlock title={t("objective")}>
               <WrittenText>{control.objective}</WrittenText>
             </PeekBlock>

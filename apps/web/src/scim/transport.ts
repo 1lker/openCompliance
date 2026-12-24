@@ -2,7 +2,7 @@ import type { WorkspaceAccess } from "../api";
 import { isApiTokenRow, isExpiryChoice } from "../api-tokens/transport";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
-import { memberPresets, type MemberPreset } from "../members/transport";
+import { isPresetList, memberPresets, presetOrder, type MemberPreset } from "../members/transport";
 import { isPersonOf } from "../people/personRecord";
 import { isNullableString, isRecord, isTimestamp } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -33,13 +33,13 @@ function isEvent(value: unknown): value is SyncEvent {
 }
 
 async function settings(access: WorkspaceAccess, options: RequestInit): Promise<Settings> {
-  const { tokens, groups, events, expiry } = await requestControlPayload(path, access, options);
+  const { tokens, groups, events, expiry, givablePresets } = await requestControlPayload(path, access, options);
   if (!Array.isArray(tokens) || !tokens.every(isApiTokenRow) || !tokens.every(t => t.scopes.includes("scim"))
     || !Array.isArray(groups) || !groups.every(isGroup)
-    || !Array.isArray(events) || !events.every(isEvent) || !isExpiryChoice(expiry)) {
+    || !Array.isArray(events) || !events.every(isEvent) || !isExpiryChoice(expiry) || !isPresetList(givablePresets)) {
     throw new Error("Invalid provisioning settings");
   }
-  return { tokens, events, expiry, groups };
+  return { tokens, events, expiry, groups, givablePresets: givablePresets ?? presetOrder };
 }
 
 export function readSettings(access: WorkspaceAccess, signal: AbortSignal) {
