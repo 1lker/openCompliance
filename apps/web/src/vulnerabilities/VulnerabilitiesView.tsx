@@ -891,6 +891,7 @@ export default function VulnerabilitiesView({
           access={access}
           action={closureAction}
           onClose={() => setClosureAction(null)}
+          onAccessChange={onAccessChange}
           onUpdated={({ vulnerability: updated, detail: nextDetail }) => {
             markSaved(updated.id);
             list.patchVulnerabilityInLists(updated);

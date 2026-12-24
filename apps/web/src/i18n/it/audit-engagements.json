@@ -660,8 +660,6 @@
   "linkOrReference": "Link o riferimento",
   "whereTheAuditTeamFindsItSuchAsAn": "Dove il gruppo di audit può trovarla, ad esempio un link HTTPS o un numero di ticket.",
   "evidenceDocument": "Documento di evidenza",
-  "noDocument": "Nessun documento",
-  "evidenceDocumentsCouldNotBeLoaded": "Impossibile caricare i documenti di evidenza.",
   "sayWhatIsMissing": "Indicare cosa manca.",
   "theAnswerCouldNotBeReturnedTryAgain": "Impossibile restituire la risposta. Riprovare.",
   "returnAnswer": "Restituisci risposta",

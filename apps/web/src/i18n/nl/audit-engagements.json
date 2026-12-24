@@ -660,8 +660,6 @@
   "linkOrReference": "Link of verwijzing",
   "whereTheAuditTeamFindsItSuchAsAn": "Waar het auditteam het kan vinden, bijvoorbeeld een HTTPS-link of ticketnummer.",
   "evidenceDocument": "Bewijsdocument",
-  "noDocument": "Geen document",
-  "evidenceDocumentsCouldNotBeLoaded": "Kan bewijsdocumenten niet laden.",
   "sayWhatIsMissing": "Geef aan wat er ontbreekt.",
   "theAnswerCouldNotBeReturnedTryAgain": "Kan antwoord niet terugsturen. Probeer het opnieuw.",
   "returnAnswer": "Antwoord terugsturen",

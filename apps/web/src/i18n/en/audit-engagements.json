@@ -667,8 +667,6 @@
   "linkOrReference": "Link or reference",
   "whereTheAuditTeamFindsItSuchAsAn": "Where the audit team finds it, such as an HTTPS link or a ticket number.",
   "evidenceDocument": "Evidence document",
-  "noDocument": "No document",
-  "evidenceDocumentsCouldNotBeLoaded": "Evidence documents could not be loaded.",
   "sayWhatIsMissing": "Say what is missing.",
   "theAnswerCouldNotBeReturnedTryAgain": "The answer could not be returned. Try again.",
   "returnAnswer": "Return answer",

@@ -660,8 +660,6 @@
   "linkOrReference": "Lien ou référence",
   "whereTheAuditTeamFindsItSuchAsAn": "Indiquez où trouver la preuve, par exemple un lien HTTPS ou un numéro de ticket.",
   "evidenceDocument": "Document de preuve",
-  "noDocument": "Pas de document",
-  "evidenceDocumentsCouldNotBeLoaded": "Impossible de charger les documents de preuve.",
   "sayWhatIsMissing": "Indiquez ce qui manque.",
   "theAnswerCouldNotBeReturnedTryAgain": "Impossible de renvoyer la réponse. Réessayez.",
   "returnAnswer": "Renvoyer la réponse",

@@ -667,8 +667,6 @@
   "linkOrReference": "Bağlantı veya referans",
   "whereTheAuditTeamFindsItSuchAsAn": "Denetim ekibinin kayda ulaşabileceği bir HTTPS bağlantısı veya talep numarası gibi bilgiler.",
   "evidenceDocument": "Kanıt belgesi",
-  "noDocument": "Belge yok",
-  "evidenceDocumentsCouldNotBeLoaded": "Kanıt belgeleri yüklenemedi.",
   "sayWhatIsMissing": "Neyin eksik olduğunu belirtin.",
   "theAnswerCouldNotBeReturnedTryAgain": "Yanıt geri gönderilemedi. Tekrar deneyin.",
   "returnAnswer": "Yanıtı geri gönder",
