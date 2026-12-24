@@ -94,8 +94,9 @@ count_rows() {
         FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1"
 }
 
-# Sign-in state that a backup leaves out on purpose, and migration bookkeeping.
-transient='^(sessions|access_codes|oidc_login_attempts|identity_invitations|first_setup_token|_sqlx_migrations)$'
+# Sign-in state that a backup leaves out on purpose, migration bookkeeping, and the test catalogue's
+# frameworks, which every start writes again from the release's own list.
+transient='^(sessions|access_codes|oidc_login_attempts|identity_invitations|first_setup_token|_sqlx_migrations|shipped_test_rule_frameworks)$'
 
 # Every table of BEFORE still exists in AFTER with at least as many rows ("same": exactly as many).
 compare_counts() {
