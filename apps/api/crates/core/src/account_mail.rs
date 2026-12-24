@@ -8,7 +8,8 @@ use serde::Deserialize;
 
 use crate::outbound_mail::UNTRANSLATED;
 
-const PRODUCT: &str = "Open Compliance";
+/// Stands for a workspace without a name.
+pub const PRODUCT: &str = "Open Compliance";
 
 /// The SQL for the language of an email to the member `m`: the member's own choice, or their
 /// workspace's default while they follow their browser.
@@ -47,6 +48,42 @@ pub struct AccountMail {
     pub registered_body: String,
     pub workspace_subject: String,
     pub workspace_body: String,
+    pub page: PageWords,
+}
+
+/// The words of the same emails as pages ([`crate::email_page::Page`]), and those every page shares.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageWords {
+    weekdays: [String; 7],
+    weekday: String,
+    pub sent_with: String,
+    pub invitation_heading: String,
+    pub invitation_heading_outside: String,
+    pub invitation_text: String,
+    pub invitation_text_outside: String,
+    pub invitation_button: String,
+    pub invitation_note: String,
+    pub invitation_why: String,
+    pub sign_in_heading: String,
+    pub sign_in_text: String,
+    pub sign_in_button: String,
+    pub sign_in_note: String,
+    pub sign_in_why: String,
+    pub reset_heading: String,
+    pub reset_text: String,
+    pub reset_button: String,
+    pub reset_note: String,
+    pub reset_why: String,
+    pub email_changed_heading: String,
+    pub email_changed_why: String,
+    pub confirm_text: String,
+    pub confirm_button: String,
+    pub confirm_note: String,
+    pub confirm_why: String,
+    pub workspace_heading: String,
+    pub workspace_text: String,
+    pub workspace_note: String,
 }
 
 static WORDS: LazyLock<HashMap<String, AccountMail>> = LazyLock::new(|| {
@@ -84,6 +121,21 @@ impl AccountMail {
                 ("month", &self.months[at.month0() as usize]),
                 ("year", &at.year().to_string()),
                 ("time", &at.format("%H:%M").to_string()),
+            ],
+        )
+    }
+
+    /// `Thursday, 24 December`, as the language writes it.
+    pub fn weekday(&self, date: NaiveDate) -> String {
+        fill(
+            &self.page.weekday,
+            &[
+                (
+                    "weekday",
+                    &self.page.weekdays[date.weekday().num_days_from_monday() as usize],
+                ),
+                ("day", &date.day().to_string()),
+                ("month", &self.months[date.month0() as usize]),
             ],
         )
     }

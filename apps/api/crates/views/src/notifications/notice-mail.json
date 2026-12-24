@@ -69,7 +69,47 @@
     "relayBody": "This test email shows that Open Compliance can send email through this relay.",
     "open": "Open Open Compliance to see the details (sign-in required):",
     "choose": "Choose which emails you get:",
-    "turnOff": "Turn off these emails:"
+    "turnOff": "Turn off these emails:",
+    "page": {
+      "digestHeading": {
+        "one": "You have {{count}} item today",
+        "other": "You have {{count}} items today"
+      },
+      "digestButton": "Open your work",
+      "digestWork": "Your work",
+      "digestNews": "What’s new",
+      "dueOverdue": "Overdue, due {{date}}",
+      "dueSoon": "Due {{date}}",
+      "checksFailed": {
+        "one": "{{count}} check failed",
+        "other": "{{count}} checks failed"
+      },
+      "checksUndecided": {
+        "one": "{{count}} check has insufficient evidence",
+        "other": "{{count}} checks have insufficient evidence"
+      },
+      "checksButton": {
+        "one": "Review the result",
+        "other": "Review the results"
+      },
+      "failedList": "Checks that did not pass",
+      "undecidedList": "Checks with insufficient evidence",
+      "sourcesFailed": {
+        "one": "{{count}} source did not pass",
+        "other": "{{count}} sources did not pass"
+      },
+      "sourcesUndecided": {
+        "one": "{{count}} source with insufficient evidence",
+        "other": "{{count}} sources with insufficient evidence"
+      },
+      "details": "See the details",
+      "whyChecks": "You got this email because email is on for failed checks.",
+      "whyDigest": "You got this email because your digest is on.",
+      "whyNotice": "You got this email because email is on for this kind of notice.",
+      "stopNotices": "Turn off these emails",
+      "stopDigest": "Turn off the digest",
+      "preferences": "Email preferences"
+    }
   },
   "tr": {
     "date": "{{day}} {{month}} {{year}}",
@@ -141,7 +181,47 @@
     "relayBody": "Bu deneme e-postası, Open Compliance'ın bu sunucu üzerinden e-posta gönderebildiğini gösterir.",
     "open": "Ayrıntıları görmek için Open Compliance'ı açın (giriş gerekir):",
     "choose": "Hangi e-postaları alacağınızı seçin:",
-    "turnOff": "Bu e-postaları kapatın:"
+    "turnOff": "Bu e-postaları kapatın:",
+    "page": {
+      "digestHeading": {
+        "one": "Bugün {{count}} işiniz var",
+        "other": "Bugün {{count}} işiniz var"
+      },
+      "digestButton": "İşlerinizi açın",
+      "digestWork": "İşleriniz",
+      "digestNews": "Yenilikler",
+      "dueOverdue": "Gecikti, son tarih {{date}}",
+      "dueSoon": "Son tarih {{date}}",
+      "checksFailed": {
+        "one": "{{count}} doğrulama başarısız oldu",
+        "other": "{{count}} doğrulama başarısız oldu"
+      },
+      "checksUndecided": {
+        "one": "{{count}} doğrulamada yetersiz kanıt var",
+        "other": "{{count}} doğrulamada yetersiz kanıt var"
+      },
+      "checksButton": {
+        "one": "Sonucu inceleyin",
+        "other": "Sonuçları inceleyin"
+      },
+      "failedList": "Geçmeyen doğrulamalar",
+      "undecidedList": "Kanıtı yetersiz doğrulamalar",
+      "sourcesFailed": {
+        "one": "{{count}} kaynak geçmedi",
+        "other": "{{count}} kaynak geçmedi"
+      },
+      "sourcesUndecided": {
+        "one": "{{count}} kaynakta yetersiz kanıt",
+        "other": "{{count}} kaynakta yetersiz kanıt"
+      },
+      "details": "Ayrıntıları açın",
+      "whyChecks": "Bu e-postayı başarısız doğrulamalar için e-posta açık olduğu için aldınız.",
+      "whyDigest": "Bu e-postayı günlük özet açık olduğu için aldınız.",
+      "whyNotice": "Bu e-postayı bu tür bildirimler için e-posta açık olduğu için aldınız.",
+      "stopNotices": "Bu bildirimleri kapatın",
+      "stopDigest": "Günlük özeti kapatın",
+      "preferences": "E-posta tercihleri"
+    }
   },
   "de": {
     "date": "{{day}}. {{month}} {{year}}",
@@ -213,7 +293,47 @@
     "relayBody": "Diese Test-E-Mail zeigt, dass Open Compliance über diesen Server E-Mails senden kann.",
     "open": "Öffnen Sie Open Compliance, um die Details zu sehen (Anmeldung erforderlich):",
     "choose": "Wählen Sie, welche E-Mails Sie erhalten:",
-    "turnOff": "Diese E-Mails abschalten:"
+    "turnOff": "Diese E-Mails abschalten:",
+    "page": {
+      "digestHeading": {
+        "one": "Heute haben Sie {{count}} Aufgabe",
+        "other": "Heute haben Sie {{count}} Aufgaben"
+      },
+      "digestButton": "Aufgaben öffnen",
+      "digestWork": "Ihre Aufgaben",
+      "digestNews": "Neuigkeiten",
+      "dueOverdue": "Überfällig, fällig am {{date}}",
+      "dueSoon": "Fällig am {{date}}",
+      "checksFailed": {
+        "one": "{{count}} Prüfung fehlgeschlagen",
+        "other": "{{count}} Prüfungen fehlgeschlagen"
+      },
+      "checksUndecided": {
+        "one": "{{count}} Prüfung mit unzureichenden Nachweisen",
+        "other": "{{count}} Prüfungen mit unzureichenden Nachweisen"
+      },
+      "checksButton": {
+        "one": "Ergebnis ansehen",
+        "other": "Ergebnisse ansehen"
+      },
+      "failedList": "Nicht bestandene Prüfungen",
+      "undecidedList": "Prüfungen mit unzureichenden Nachweisen",
+      "sourcesFailed": {
+        "one": "{{count}} Quelle nicht bestanden",
+        "other": "{{count}} Quellen nicht bestanden"
+      },
+      "sourcesUndecided": {
+        "one": "{{count}} Quelle mit unzureichenden Nachweisen",
+        "other": "{{count}} Quellen mit unzureichenden Nachweisen"
+      },
+      "details": "Details ansehen",
+      "whyChecks": "Sie erhalten diese E-Mail, weil E-Mails für fehlgeschlagene Prüfungen eingeschaltet sind.",
+      "whyDigest": "Sie erhalten diese E-Mail, weil Ihre Zusammenfassung eingeschaltet ist.",
+      "whyNotice": "Sie erhalten diese E-Mail, weil E-Mails für diese Art von Benachrichtigung eingeschaltet sind.",
+      "stopNotices": "Diese E-Mails abschalten",
+      "stopDigest": "Zusammenfassung abschalten",
+      "preferences": "E-Mail-Einstellungen"
+    }
   },
   "fr": {
     "date": "{{day}} {{month}} {{year}}",
@@ -285,7 +405,47 @@
     "relayBody": "Cet e-mail de test montre qu’Open Compliance peut envoyer des e-mails par ce serveur.",
     "open": "Ouvrez Open Compliance pour voir les détails (connexion requise) :",
     "choose": "Choisissez les e-mails que vous recevez :",
-    "turnOff": "Désactiver ces e-mails :"
+    "turnOff": "Désactiver ces e-mails :",
+    "page": {
+      "digestHeading": {
+        "one": "Vous avez {{count}} tâche aujourd’hui",
+        "other": "Vous avez {{count}} tâches aujourd’hui"
+      },
+      "digestButton": "Ouvrir vos tâches",
+      "digestWork": "Vos tâches",
+      "digestNews": "Nouveautés",
+      "dueOverdue": "En retard, échéance le {{date}}",
+      "dueSoon": "Échéance le {{date}}",
+      "checksFailed": {
+        "one": "{{count}} vérification a échoué",
+        "other": "{{count}} vérifications ont échoué"
+      },
+      "checksUndecided": {
+        "one": "{{count}} vérification aux preuves insuffisantes",
+        "other": "{{count}} vérifications aux preuves insuffisantes"
+      },
+      "checksButton": {
+        "one": "Examiner le résultat",
+        "other": "Examiner les résultats"
+      },
+      "failedList": "Vérifications non réussies",
+      "undecidedList": "Vérifications aux preuves insuffisantes",
+      "sourcesFailed": {
+        "one": "{{count}} source non réussie",
+        "other": "{{count}} sources non réussies"
+      },
+      "sourcesUndecided": {
+        "one": "{{count}} source aux preuves insuffisantes",
+        "other": "{{count}} sources aux preuves insuffisantes"
+      },
+      "details": "Voir les détails",
+      "whyChecks": "Vous recevez cet e-mail car les e-mails sont activés pour les vérifications échouées.",
+      "whyDigest": "Vous recevez cet e-mail car votre récapitulatif est activé.",
+      "whyNotice": "Vous recevez cet e-mail car les e-mails sont activés pour ce type de notification.",
+      "stopNotices": "Désactiver ces e-mails",
+      "stopDigest": "Désactiver le récapitulatif",
+      "preferences": "Préférences e-mail"
+    }
   },
   "es": {
     "date": "{{day}} {{month}} {{year}}",
@@ -357,7 +517,47 @@
     "relayBody": "Este correo de prueba muestra que Open Compliance puede enviar correos a través de este servidor.",
     "open": "Abra Open Compliance para ver los detalles (requiere iniciar sesión):",
     "choose": "Elija qué correos recibe:",
-    "turnOff": "Desactivar estos correos:"
+    "turnOff": "Desactivar estos correos:",
+    "page": {
+      "digestHeading": {
+        "one": "Hoy tiene {{count}} tarea",
+        "other": "Hoy tiene {{count}} tareas"
+      },
+      "digestButton": "Abrir sus tareas",
+      "digestWork": "Sus tareas",
+      "digestNews": "Novedades",
+      "dueOverdue": "Vencido, fecha límite: {{date}}",
+      "dueSoon": "Fecha límite: {{date}}",
+      "checksFailed": {
+        "one": "{{count}} comprobación fallida",
+        "other": "{{count}} comprobaciones fallidas"
+      },
+      "checksUndecided": {
+        "one": "{{count}} comprobación con evidencia insuficiente",
+        "other": "{{count}} comprobaciones con evidencia insuficiente"
+      },
+      "checksButton": {
+        "one": "Revisar el resultado",
+        "other": "Revisar los resultados"
+      },
+      "failedList": "Comprobaciones no superadas",
+      "undecidedList": "Comprobaciones con evidencia insuficiente",
+      "sourcesFailed": {
+        "one": "{{count}} fuente no superada",
+        "other": "{{count}} fuentes no superadas"
+      },
+      "sourcesUndecided": {
+        "one": "{{count}} fuente con evidencia insuficiente",
+        "other": "{{count}} fuentes con evidencia insuficiente"
+      },
+      "details": "Ver los detalles",
+      "whyChecks": "Ha recibido este correo porque el correo está activado para las comprobaciones fallidas.",
+      "whyDigest": "Ha recibido este correo porque su resumen está activado.",
+      "whyNotice": "Ha recibido este correo porque el correo está activado para este tipo de aviso.",
+      "stopNotices": "Desactivar estos correos",
+      "stopDigest": "Desactivar el resumen",
+      "preferences": "Preferencias de correo"
+    }
   },
   "it": {
     "date": "{{day}} {{month}} {{year}}",
@@ -429,7 +629,47 @@
     "relayBody": "Questa email di prova mostra che Open Compliance può inviare email tramite questo server.",
     "open": "Aprire Open Compliance per vedere i dettagli (accesso richiesto):",
     "choose": "Scegliere quali email ricevere:",
-    "turnOff": "Disattivare queste email:"
+    "turnOff": "Disattivare queste email:",
+    "page": {
+      "digestHeading": {
+        "one": "Oggi c’è {{count}} attività",
+        "other": "Oggi ci sono {{count}} attività"
+      },
+      "digestButton": "Apri le attività",
+      "digestWork": "Attività",
+      "digestNews": "Novità",
+      "dueOverdue": "In ritardo, scadenza {{date}}",
+      "dueSoon": "Scadenza {{date}}",
+      "checksFailed": {
+        "one": "{{count}} verifica non superata",
+        "other": "{{count}} verifiche non superate"
+      },
+      "checksUndecided": {
+        "one": "{{count}} verifica con evidenze insufficienti",
+        "other": "{{count}} verifiche con evidenze insufficienti"
+      },
+      "checksButton": {
+        "one": "Esamina il risultato",
+        "other": "Esamina i risultati"
+      },
+      "failedList": "Verifiche non superate",
+      "undecidedList": "Verifiche con evidenze insufficienti",
+      "sourcesFailed": {
+        "one": "{{count}} fonte non superata",
+        "other": "{{count}} fonti non superate"
+      },
+      "sourcesUndecided": {
+        "one": "{{count}} fonte con evidenze insufficienti",
+        "other": "{{count}} fonti con evidenze insufficienti"
+      },
+      "details": "Vedi i dettagli",
+      "whyChecks": "Questa email è stata inviata perché le email sono attive per le verifiche non superate.",
+      "whyDigest": "Questa email è stata inviata perché il riepilogo è attivo.",
+      "whyNotice": "Questa email è stata inviata perché le email sono attive per questo tipo di notifica.",
+      "stopNotices": "Disattiva queste email",
+      "stopDigest": "Disattiva il riepilogo",
+      "preferences": "Preferenze email"
+    }
   },
   "pt-BR": {
     "date": "{{day}} de {{month}} de {{year}}",
@@ -501,7 +741,47 @@
     "relayBody": "Este e-mail de teste mostra que o Open Compliance consegue enviar e-mails por este servidor.",
     "open": "Abra o Open Compliance para ver os detalhes (é preciso fazer login):",
     "choose": "Escolha quais e-mails você recebe:",
-    "turnOff": "Desativar estes e-mails:"
+    "turnOff": "Desativar estes e-mails:",
+    "page": {
+      "digestHeading": {
+        "one": "Você tem {{count}} tarefa hoje",
+        "other": "Você tem {{count}} tarefas hoje"
+      },
+      "digestButton": "Abrir suas tarefas",
+      "digestWork": "Suas tarefas",
+      "digestNews": "Novidades",
+      "dueOverdue": "Em atraso, prazo: {{date}}",
+      "dueSoon": "Prazo: {{date}}",
+      "checksFailed": {
+        "one": "{{count}} verificação falhou",
+        "other": "{{count}} verificações falharam"
+      },
+      "checksUndecided": {
+        "one": "{{count}} verificação com evidência insuficiente",
+        "other": "{{count}} verificações com evidência insuficiente"
+      },
+      "checksButton": {
+        "one": "Analisar o resultado",
+        "other": "Analisar os resultados"
+      },
+      "failedList": "Verificações que não passaram",
+      "undecidedList": "Verificações com evidência insuficiente",
+      "sourcesFailed": {
+        "one": "{{count}} fonte não passou",
+        "other": "{{count}} fontes não passaram"
+      },
+      "sourcesUndecided": {
+        "one": "{{count}} fonte com evidência insuficiente",
+        "other": "{{count}} fontes com evidência insuficiente"
+      },
+      "details": "Ver os detalhes",
+      "whyChecks": "Você recebeu este e-mail porque o e-mail está ativado para verificações com falha.",
+      "whyDigest": "Você recebeu este e-mail porque seu resumo está ativado.",
+      "whyNotice": "Você recebeu este e-mail porque o e-mail está ativado para este tipo de aviso.",
+      "stopNotices": "Desativar estes e-mails",
+      "stopDigest": "Desativar o resumo",
+      "preferences": "Preferências de e-mail"
+    }
   },
   "nl": {
     "date": "{{day}} {{month}} {{year}}",
@@ -573,7 +853,47 @@
     "relayBody": "Deze testmail laat zien dat Open Compliance via deze server e-mail kan versturen.",
     "open": "Open Open Compliance om de details te bekijken (aanmelden vereist):",
     "choose": "Kies welke e-mails je krijgt:",
-    "turnOff": "Deze e-mails uitzetten:"
+    "turnOff": "Deze e-mails uitzetten:",
+    "page": {
+      "digestHeading": {
+        "one": "Je hebt vandaag {{count}} taak",
+        "other": "Je hebt vandaag {{count}} taken"
+      },
+      "digestButton": "Je taken openen",
+      "digestWork": "Je taken",
+      "digestNews": "Nieuw",
+      "dueOverdue": "Te laat, deadline {{date}}",
+      "dueSoon": "Deadline {{date}}",
+      "checksFailed": {
+        "one": "{{count}} controle mislukt",
+        "other": "{{count}} controles mislukt"
+      },
+      "checksUndecided": {
+        "one": "{{count}} controle met onvoldoende bewijs",
+        "other": "{{count}} controles met onvoldoende bewijs"
+      },
+      "checksButton": {
+        "one": "Resultaat bekijken",
+        "other": "Resultaten bekijken"
+      },
+      "failedList": "Niet geslaagde controles",
+      "undecidedList": "Controles met onvoldoende bewijs",
+      "sourcesFailed": {
+        "one": "{{count}} bron niet geslaagd",
+        "other": "{{count}} bronnen niet geslaagd"
+      },
+      "sourcesUndecided": {
+        "one": "{{count}} bron met onvoldoende bewijs",
+        "other": "{{count}} bronnen met onvoldoende bewijs"
+      },
+      "details": "Details bekijken",
+      "whyChecks": "Je krijgt deze e-mail omdat e-mail aanstaat voor mislukte controles.",
+      "whyDigest": "Je krijgt deze e-mail omdat je overzicht aanstaat.",
+      "whyNotice": "Je krijgt deze e-mail omdat e-mail aanstaat voor dit soort meldingen.",
+      "stopNotices": "Deze e-mails uitzetten",
+      "stopDigest": "Overzicht uitzetten",
+      "preferences": "E-mailvoorkeuren"
+    }
   },
   "ja": {
     "date": "{{year}}年{{month}}月{{day}}日",
@@ -645,6 +965,46 @@
     "relayBody": "このテストメールは、Open Complianceがこのサーバーからメールを送信できることを示します。",
     "open": "詳細はOpen Complianceでご確認ください（サインインが必要です）：",
     "choose": "受け取るメールを選ぶ：",
-    "turnOff": "これらのメールを停止する："
+    "turnOff": "これらのメールを停止する：",
+    "page": {
+      "digestHeading": {
+        "one": "本日の作業は{{count}}件です",
+        "other": "本日の作業は{{count}}件です"
+      },
+      "digestButton": "作業を開く",
+      "digestWork": "あなたの作業",
+      "digestNews": "新着情報",
+      "dueOverdue": "期限超過、期限：{{date}}",
+      "dueSoon": "期限：{{date}}",
+      "checksFailed": {
+        "one": "チェック{{count}}件が不合格",
+        "other": "チェック{{count}}件が不合格"
+      },
+      "checksUndecided": {
+        "one": "チェック{{count}}件が証拠不足",
+        "other": "チェック{{count}}件が証拠不足"
+      },
+      "checksButton": {
+        "one": "結果を確認",
+        "other": "結果を確認"
+      },
+      "failedList": "不合格のチェック",
+      "undecidedList": "証拠不足のチェック",
+      "sourcesFailed": {
+        "one": "対象{{count}}件が不合格",
+        "other": "対象{{count}}件が不合格"
+      },
+      "sourcesUndecided": {
+        "one": "対象{{count}}件が証拠不足",
+        "other": "対象{{count}}件が証拠不足"
+      },
+      "details": "詳細を見る",
+      "whyChecks": "不合格のチェックのメール通知がオンになっているため、このメールをお送りしています。",
+      "whyDigest": "ダイジェストがオンになっているため、このメールをお送りしています。",
+      "whyNotice": "この種類の通知のメールがオンになっているため、このメールをお送りしています。",
+      "stopNotices": "これらのメールを停止",
+      "stopDigest": "ダイジェストを停止",
+      "preferences": "メール設定"
+    }
   }
 }

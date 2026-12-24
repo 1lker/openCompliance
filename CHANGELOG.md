@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Every email has a new look, on a computer and on a phone, light and dark: a drawing and a heading that say what it is
+  about, one button, and for failed checks and the digest a list with the source or the due date. The end says why it
+  came, from which workspace, and how to turn it off. An email about failed checks groups them by test. Pictures come with the
+  email, so nothing is loaded from a server, and the plain text for other mail programs stays
+  ([Notifications](docs/notifications.md#what-an-email-looks-like)).
 - Administrators can add or change a member's email under Members. Replacing an address signs the member out and ends the
   links sent to the old one. Both addresses are told by email, in the member's language, and neither email names the other.
 - The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,

@@ -9,6 +9,20 @@
     "body": "I documenti richiesti su questa pagina sono disponibili: {{site}}. Aprirli con il link seguente, valido fino al {{expires}}.",
     "replaced": "Questo link sostituisce il precedente, che non funziona più.",
     "terms": "Prima del primo download sarà richiesto di accettare l’accordo di riservatezza.",
-    "ignore": "Se questi documenti non sono stati richiesti, è possibile ignorare questa email."
+    "ignore": "Se questi documenti non sono stati richiesti, è possibile ignorare questa email.",
+    "page": {
+      "heading": "I documenti sono disponibili",
+      "text": "Ora è possibile aprire i documenti richiesti sulla pagina {{site}}.",
+      "button": "Apri i documenti",
+      "note": "L’accesso è aperto fino al {{expires}}.",
+      "why": "Questa email è stata inviata perché sulla pagina {{site}} sono stati richiesti documenti con questo indirizzo. Se la richiesta non è partita da voi, è possibile ignorarla."
+    }
+  },
+  "page": {
+    "confirmText": "Confermare di voler ricevere via email gli aggiornamenti della pagina {{site}}.",
+    "confirmButton": "Conferma l’iscrizione",
+    "confirmNote": "Il link è valido per 24 ore.",
+    "updateButton": "Apri la pagina",
+    "updateWhy": "Questa email è stata inviata per l’iscrizione agli aggiornamenti della pagina {{site}}."
   }
 }

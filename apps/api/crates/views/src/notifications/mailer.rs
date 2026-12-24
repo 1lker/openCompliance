@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use open_compliance_core::{
+    email_page::Email,
     outbound_mail::{MailFailure, MailFuture, Mailer, OutboundMail},
-    workspace_logo::PrintLogo,
 };
 
 use super::{
@@ -16,17 +16,10 @@ use super::{
 struct SmtpMailer(Arc<Config>);
 
 impl OutboundMail for SmtpMailer {
-    fn send<'a>(
-        &'a self,
-        to: &'a str,
-        language: &'a str,
-        subject: String,
-        body: String,
-        logo: Option<PrintLogo>,
-    ) -> MailFuture<'a> {
+    fn send<'a>(&'a self, to: &'a str, language: &'a str, email: Email) -> MailFuture<'a> {
         Box::pin(async move {
             let smtp = self.0.smtp.as_ref().ok_or(MailFailure::NotSent)?;
-            match transport::send_email(smtp, to, language, subject, body, None, logo.as_ref())
+            match transport::send_email(smtp, to, language, email, None)
                 .await
                 .result
             {

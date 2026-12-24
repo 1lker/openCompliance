@@ -4,7 +4,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::Sha256;
 
-use open_compliance_core::{account_mail::fill, outbound_mail::UNTRANSLATED};
+use open_compliance_core::{
+    account_mail::{self, fill},
+    email_page::{Drawing, Group, Link, Page, Row, RowIcon},
+    outbound_mail::UNTRANSLATED,
+};
 
 use super::notice_mail::{self, Said};
 
@@ -35,12 +39,83 @@ struct PolicyMail {
     subject_many: String,
     body_many: String,
     item_many: String,
+    page: PolicyPage,
+}
+
+/// The words of the same email as a page.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PolicyPage {
+    heading: String,
+    heading_many: String,
+    button: String,
+    note: String,
+    note_many: String,
+    detail: String,
+    why: String,
 }
 
 static POLICY_MAIL: std::sync::LazyLock<std::collections::HashMap<String, PolicyMail>> =
     std::sync::LazyLock::new(|| {
         serde_json::from_str(include_str!("policy-link.json")).expect("policy email catalogue")
     });
+
+/// The page of [`policy_links_email`]: a row for each policy, with one button for a single one and
+/// otherwise a link of its own on each row.
+pub(super) fn policy_links_page(
+    language: &str,
+    deliveries: &[crate::control_register::policies::acknowledgement_links::Delivery],
+) -> Page {
+    use crate::control_register::policies::ACKNOWLEDGEMENT_LINK_DAYS;
+
+    let copy = &POLICY_MAIL.get(language).unwrap_or(&POLICY_MAIL["en"]).page;
+    let workspace = deliveries
+        .first()
+        .and_then(|delivery| delivery.workspace_name.clone());
+    let single = deliveries.len() == 1;
+    let rows = deliveries.iter().map(|delivery| Row {
+        icon: RowIcon::Document,
+        title: delivery.title.clone(),
+        detail: Some(fill(
+            &copy.detail,
+            &[
+                ("revision", &delivery.revision.to_string()),
+                ("due", &notice_mail::words(language).date(delivery.due_on)),
+            ],
+        )),
+        action: (!single).then(|| Link::new(&copy.button, &delivery.link)),
+        ..Row::default()
+    });
+    Page {
+        drawing: Drawing::Clipboard,
+        heading: if single {
+            copy.heading.clone()
+        } else {
+            fill(
+                &copy.heading_many,
+                &[("count", &deliveries.len().to_string())],
+            )
+        },
+        button: deliveries
+            .first()
+            .filter(|_| single)
+            .map(|delivery| Link::new(&copy.button, &delivery.link)),
+        note: Some(fill(
+            if single { &copy.note } else { &copy.note_many },
+            &[("days", &ACKNOWLEDGEMENT_LINK_DAYS.to_string())],
+        )),
+        groups: vec![Group {
+            rows: rows.collect(),
+            ..Group::default()
+        }],
+        why: Some(fill(
+            &copy.why,
+            &[("workspace", workspace.as_deref().unwrap_or(PRODUCT))],
+        )),
+        from: workspace,
+        ..Page::default()
+    }
+}
 
 /// The workspace supplies the language for a reader without an account. One mail names every
 /// policy that waits for its reader, each with its own link.
@@ -137,6 +212,23 @@ pub struct DigestLine {
     /// Whether nothing reads what the task is about any more, so it can be closed without proof.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     source_gone: bool,
+    /// The picture an email shows before it.
+    #[serde(default)]
+    icon: RowIcon,
+}
+
+/// The failed or undecided checks of one test, one per thing the test looked at.
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Failures {
+    pub(super) title: String,
+    pub(super) count: i64,
+    /// Whether they lack evidence instead of having failed.
+    pub(super) undecided: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) provider: Option<String>,
+    #[serde(default)]
+    pub(super) icon: RowIcon,
 }
 
 impl DigestLine {
@@ -213,6 +305,47 @@ pub struct UpdateLine {
     pub(crate) category: Option<NotificationCategory>,
 }
 
+impl UpdateLine {
+    /// What happened, in `language`.
+    fn text(&self, language: &str) -> String {
+        self.said
+            .as_ref()
+            .filter(|_| language != UNTRANSLATED)
+            .and_then(|said| said.text(language))
+            .unwrap_or_else(|| self.text.clone())
+    }
+
+    /// The picture an email shows before it.
+    fn icon(&self) -> RowIcon {
+        match &self.said {
+            Some(said) if said.key.starts_with("mention.") => RowIcon::Mention,
+            Some(said) if said.key.starts_with("reply.") => RowIcon::Chat,
+            _ => self.category.map_or(RowIcon::Task, category_icon),
+        }
+    }
+}
+
+/// The picture for a kind of notice in an email.
+const fn category_icon(category: NotificationCategory) -> RowIcon {
+    match category {
+        NotificationCategory::AuditorFollowUps => RowIcon::Chat,
+        NotificationCategory::Approvals => RowIcon::Document,
+        NotificationCategory::DueReminders => RowIcon::Calendar,
+        NotificationCategory::FailedChecks => RowIcon::Check,
+        NotificationCategory::ConnectorHealth => RowIcon::Connector,
+        NotificationCategory::EngagementAccess => RowIcon::Audit,
+        NotificationCategory::Assignments | NotificationCategory::WorkDigest => RowIcon::Task,
+    }
+}
+
+/// `text` with a capital first letter, for words written to stand after the product's name.
+fn capitalized(text: &str) -> String {
+    let mut letters = text.chars();
+    letters.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(letters).collect()
+    })
+}
+
 /// A mention or a reply for the reader's language.
 fn comment_said(what: &str, record_kind: &str, title: &str, author: &str) -> Said {
     let kind = match record_kind {
@@ -267,6 +400,14 @@ pub enum Message {
         /// The same items for the reader's language, when the server wrote them.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         items_said: Vec<Said>,
+        /// Failed checks by test, for the email. Not known for an event stored before this was kept.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        failures: Vec<Failures>,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        more_failures: i64,
+        /// When it happened. Not known for an event stored before this was kept.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<DateTime<Utc>>,
         #[serde(default, skip_serializing_if = "is_zero")]
         more: i64,
         target_kind: String,
@@ -347,6 +488,7 @@ impl Message {
                     leaver: Some(item.leaver),
                     new_hire: item.new_hire,
                     source_gone: item.source_gone,
+                    icon: item.icon,
                 })
                 .collect(),
             more: work.more,
@@ -750,12 +892,7 @@ impl Message {
                     }
                     body.push_str(&format!("{}\n\n", words.updates));
                     for update in updates {
-                        let text = update
-                            .said
-                            .as_ref()
-                            .filter(|_| language != UNTRANSLATED)
-                            .and_then(|said| said.text(language))
-                            .unwrap_or_else(|| update.text.clone());
+                        let text = update.text(language);
                         body.push_str(&format!("- {text}\n  {origin}{}\n", update.link_path));
                     }
                     if *more_updates > 0 {
@@ -769,7 +906,6 @@ impl Message {
                 kind,
                 headline,
                 items,
-                items_said,
                 more,
                 ..
             } => {
@@ -780,17 +916,8 @@ impl Message {
                 body.push_str(&format!("{told}\n"));
                 if !items.is_empty() {
                     body.push('\n');
-                    for (index, item) in items.iter().enumerate() {
-                        let item = items_said
-                            .get(index)
-                            .filter(|_| language != UNTRANSLATED)
-                            .and_then(|said| said.text(language))
-                            .or_else(|| {
-                                (*kind == NotificationEventKind::CheckFailed)
-                                    .then(|| test_title_search::translated(item, language))?
-                            })
-                            .unwrap_or_else(|| item.clone());
-                        body.push_str(&format!("- {item}\n"));
+                    for index in 0..items.len() {
+                        body.push_str(&format!("- {}\n", self.item(index, language)));
                     }
                     if *more > 0 {
                         body.push_str(&format!("- {}\n", words.more(*more)));
@@ -813,6 +940,240 @@ impl Message {
         body.push_str(&format!("\n{}\n{}\n", words.open, self.link(origin)));
         let subject = subject.unwrap_or_else(|| self.title());
         (sanitize_email_header(&subject), body)
+    }
+
+    /// The email as a page, in the reader's language: what [`Self::email`] says. The caller adds who
+    /// sends it and the links that stop such emails.
+    pub(super) fn page(&self, origin: &str, language: &str) -> Page {
+        let words = notice_mail::words(language);
+        let account = account_mail::words(language);
+        let link = |label: &str| Some(Link::new(label, self.link(origin)));
+        let said = self.said();
+        // The subject without the product's name before it.
+        let headline = said
+            .as_ref()
+            .filter(|_| language != UNTRANSLATED)
+            .and_then(|said| said.subject(language))
+            .unwrap_or_else(|| {
+                let title = self.title();
+                let prefix = format!("{PRODUCT}: ");
+                title.strip_prefix(&prefix).unwrap_or(&title).to_owned()
+            });
+        let told = said
+            .as_ref()
+            .filter(|_| language != UNTRANSLATED)
+            .and_then(|said| said.text(language));
+        let plain = Page {
+            heading: headline.trim_end_matches(['.', '。']).to_owned(),
+            button: link(&words.page.details),
+            why: Some(words.page.why_notice.clone()),
+            ..Page::default()
+        };
+        match self {
+            Self::WorkDigest {
+                lines,
+                more,
+                updates,
+                more_updates,
+                prepared_at,
+            } => {
+                let count = lines.len() as i64 + more;
+                let update_count = updates.len() as i64 + more_updates;
+                let work = lines.iter().map(|line| {
+                    let detail = words.due_detail(line.due_on, line.overdue);
+                    Row {
+                        icon: line.icon,
+                        title: test_title_search::translated(&line.title, language)
+                            .unwrap_or_else(|| line.title.clone()),
+                        detail: Some(if line.source_gone {
+                            format!("{} {}", words.sentence(&detail), words.source_gone)
+                        } else {
+                            detail
+                        }),
+                        alarm: line.overdue,
+                        ..Row::default()
+                    }
+                });
+                let news = updates.iter().map(|update| Row {
+                    icon: update.icon(),
+                    title: update.text(language).trim_end_matches('.').to_owned(),
+                    url: Some(format!("{origin}{}", update.link_path)),
+                    ..Row::default()
+                });
+                let mut groups = Vec::new();
+                if !lines.is_empty() {
+                    groups.push(Group {
+                        title: Some(words.page.digest_work.clone()),
+                        rows: work.collect(),
+                        more: (*more > 0).then(|| words.more(*more)),
+                    });
+                }
+                // Without rows the heading already counts them, unless it counts the work.
+                if !updates.is_empty() || (*more_updates > 0 && count > 0) {
+                    groups.push(Group {
+                        title: Some(words.page.digest_news.clone()),
+                        rows: news.collect(),
+                        more: (*more_updates > 0).then(|| {
+                            if updates.is_empty() {
+                                words.digest_updates.of(*more_updates)
+                            } else {
+                                words.more(*more_updates)
+                            }
+                        }),
+                    });
+                }
+                Page {
+                    drawing: Drawing::Clipboard,
+                    heading: if count > 0 {
+                        words.page.digest_heading.of(count)
+                    } else {
+                        words.digest_updates.of(update_count)
+                    },
+                    when: prepared_at.map(|at| account.weekday(at.date_naive())),
+                    button: link(&words.page.digest_button),
+                    groups,
+                    why: Some(words.page.why_digest.clone()),
+                    ..Page::default()
+                }
+            }
+            Self::Update {
+                items,
+                more,
+                failures,
+                more_failures,
+                at,
+                ..
+            } if !failures.is_empty() => {
+                // A batch names its checks one by one; a check of its own names none.
+                let count = (items.len() as i64 + more).max(1);
+                let undecided = failures[0].undecided;
+                let (heading, title, sources) = if undecided {
+                    (
+                        &words.page.checks_undecided,
+                        &words.page.undecided_list,
+                        &words.page.sources_undecided,
+                    )
+                } else {
+                    (
+                        &words.page.checks_failed,
+                        &words.page.failed_list,
+                        &words.page.sources_failed,
+                    )
+                };
+                let rows = failures.iter().map(|failure| {
+                    let sources = sources.of(failure.count);
+                    Row {
+                        icon: failure.icon,
+                        title: test_title_search::translated(&failure.title, language)
+                            .unwrap_or_else(|| failure.title.clone()),
+                        detail: Some(match &failure.provider {
+                            Some(provider) => format!("{sources} · {provider}"),
+                            None => sources,
+                        }),
+                        alarm: !undecided,
+                        ..Row::default()
+                    }
+                });
+                Page {
+                    drawing: Drawing::Alert,
+                    heading: heading.of(count),
+                    when: at.map(|at| {
+                        format!(
+                            "{} · {} UTC",
+                            account.weekday(at.date_naive()),
+                            at.format("%H:%M")
+                        )
+                    }),
+                    button: link(&words.page.checks_button.of(count)),
+                    groups: vec![Group {
+                        title: Some(title.clone()),
+                        rows: rows.collect(),
+                        more: (*more_failures > 0).then(|| words.more(*more_failures)),
+                    }],
+                    why: Some(words.page.why_checks.clone()),
+                    ..Page::default()
+                }
+            }
+            Self::Update {
+                kind,
+                category,
+                items,
+                more,
+                ..
+            } => {
+                let consequence = match told {
+                    Some(told) => (told != headline).then_some(told),
+                    None => consequence(*kind).map(|sentence| words.sentence(sentence)),
+                };
+                let rows = (0..items.len()).map(|index| Row {
+                    icon: category_icon(*category),
+                    title: self.item(index, language),
+                    ..Row::default()
+                });
+                let groups = (!items.is_empty()).then(|| Group {
+                    title: None,
+                    rows: rows.collect(),
+                    more: (*more > 0).then(|| words.more(*more)),
+                });
+                Page {
+                    drawing: match category {
+                        NotificationCategory::FailedChecks
+                        | NotificationCategory::ConnectorHealth => Drawing::Alert,
+                        NotificationCategory::EngagementAccess => Drawing::Folder,
+                        NotificationCategory::AuditorFollowUps => Drawing::Envelope,
+                        _ => Drawing::Clipboard,
+                    },
+                    paragraphs: consequence.into_iter().collect(),
+                    groups: groups.into_iter().collect(),
+                    ..plain
+                }
+            }
+            Self::CollectionIncomplete { .. } => Page {
+                drawing: Drawing::Alert,
+                heading: capitalized(&plain.heading),
+                paragraphs: vec![told.unwrap_or_else(|| self.summary())],
+                ..plain
+            },
+            Self::PolicyAcknowledgementReminder { policy_title, .. } => Page {
+                drawing: Drawing::Clipboard,
+                heading: Said::about("headline.policy_acknowledgement_reminder", policy_title)
+                    .text(language)
+                    .unwrap_or_else(|| plain.heading.clone()),
+                paragraphs: vec![told.unwrap_or_else(|| self.summary())],
+                ..plain
+            },
+            Self::Test => Page {
+                heading: capitalized(&words.test_subject),
+                paragraphs: vec![words.test_body.clone()],
+                button: link(&words.page.preferences),
+                why: None,
+                ..plain
+            },
+            Self::Mention { .. } | Self::CommentReply { .. } | Self::Record { .. } => plain,
+        }
+    }
+
+    /// One of the records a batch names, in `language`.
+    fn item(&self, index: usize, language: &str) -> String {
+        let Self::Update {
+            kind,
+            items,
+            items_said,
+            ..
+        } = self
+        else {
+            return String::new();
+        };
+        let item = &items[index];
+        items_said
+            .get(index)
+            .filter(|_| language != UNTRANSLATED)
+            .and_then(|said| said.text(language))
+            .or_else(|| {
+                (*kind == NotificationEventKind::CheckFailed)
+                    .then(|| test_title_search::translated(item, language))?
+            })
+            .unwrap_or_else(|| item.clone())
     }
 
     /// The versioned custom webhook payload. Carries titles, counts, dates, and sign-in-gated
@@ -1269,23 +1630,30 @@ mod tests {
         let sanitized = sanitize_email_header(&long_title);
         assert_eq!(sanitized.chars().count(), EMAIL_SUBJECT_MAX);
 
-        // Under a logo the same text goes out as HTML: what a member typed stays text, and only
-        // an address the server wrote becomes a link.
-        let page = super::super::email_html::html(
-            "<img src=x onerror=alert(1)> \"quoted\" & javascript:alert(1)\n\nhttps://app.example/a?b=1&c=\"2\".",
-            "en",
-            "Acme\"><script>",
-            400,
-            100,
-        );
-        assert!(!page.contains("<img src=x"));
-        assert!(!page.contains("<script>"));
-        assert!(page.contains(
-            "&lt;img src=x onerror=alert(1)&gt; &quot;quoted&quot; &amp; javascript:alert(1)"
-        ));
-        assert!(page.contains("alt=\"Acme&quot;&gt;&lt;script&gt;\" width=\"192\" height=\"48\""));
-        assert!(page.contains("<a href=\"https://app.example/a?b=1&amp;c=&quot;2&quot;\""));
-        assert_eq!(page.matches("<a href").count(), 1);
-        assert_eq!(page.matches("<img").count(), 1);
+        // On the page what a member typed stays text, and only a web address becomes a link.
+        let typed = "<img src=x onerror=alert(1)> \"quoted\" & more";
+        let page = Page {
+            heading: typed.to_owned(),
+            paragraphs: vec![typed.to_owned()],
+            button: Some(Link::new(typed, "https://app.example/a?b=1&c=\"2\"")),
+            groups: vec![Group {
+                rows: vec![Row {
+                    title: typed.to_owned(),
+                    detail: Some(typed.to_owned()),
+                    url: Some("javascript:alert(1)".to_owned()),
+                    ..Row::default()
+                }],
+                ..Group::default()
+            }],
+            from: Some("Acme\"><script>".to_owned()),
+            ..Page::default()
+        };
+        let html = super::super::email_html::render(&page, "en", None).html;
+        assert!(!html.contains("<img src=x"));
+        assert!(!html.contains("<script>"));
+        assert!(!html.contains("javascript:"));
+        assert!(html.contains("&lt;img src=x onerror=alert(1)&gt; &quot;quoted&quot; &amp; more"));
+        assert!(html.contains("<a href=\"https://app.example/a?b=1&amp;c=&quot;2&quot;\""));
+        assert_eq!(html.matches("<a href").count(), 1);
     }
 }

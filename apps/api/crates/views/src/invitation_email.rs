@@ -16,7 +16,12 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use open_compliance_core::{account_mail, mail_language_sql};
+use open_compliance_core::{
+    account_mail,
+    email_page::{Drawing, Email, Link, Page},
+    mail_language_sql,
+    workspace_logo::PrintLogo,
+};
 
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access, errors,
@@ -69,6 +74,8 @@ struct Recipient {
     display_name: Option<String>,
     expires_at: DateTime<Utc>,
     signed_in_before: bool,
+    /// Whether the member belongs to the workspace's own team.
+    internal: bool,
     workspace_name: Option<String>,
     sender_name: Option<String>,
     language: String,
@@ -110,6 +117,7 @@ pub async fn send(
          )
          SELECT p.contact_email, p.display_name, code.expires_at,
                 m.first_signed_in_at IS NOT NULL AS signed_in_before,
+                m.role = 'operator' AS internal,
                 w.display_name AS workspace_name,
                 (SELECT s.display_name FROM workspace_member_profiles s
                   WHERE s.workspace_id = $2 AND s.member_id = $3) AS sender_name,
@@ -148,16 +156,14 @@ pub async fn send(
         state.access.origin().trim_end_matches('/'),
         input.code
     );
-    let (subject, body) = message(&recipient, &link);
+    let email = message(&recipient, &link, logo);
     let smtp = config.smtp.as_ref().expect("email is configured");
     match transport::send_email(
         smtp,
         &to,
         account_mail::language(&recipient.language),
-        subject,
-        body,
+        email,
         None,
-        logo.as_ref(),
     )
     .await
     .result
@@ -176,11 +182,15 @@ pub async fn send(
     }
 }
 
-/// The subject and plain-text body of the email; the link is its only way in.
-fn message(recipient: &Recipient, link: &str) -> (String, String) {
+/// The email; the link is its only way in.
+fn message(recipient: &Recipient, link: &str, logo: Option<PrintLogo>) -> Email {
     let words = account_mail::words(&recipient.language);
     let sender = recipient.sender_name.as_deref().unwrap_or(&words.someone);
     let place = words.place(recipient.workspace_name.as_deref());
+    let workspace = recipient
+        .workspace_name
+        .as_deref()
+        .unwrap_or(account_mail::PRODUCT);
     let expires = words.moment(recipient.expires_at);
     let (subject, body) = if recipient.signed_in_before {
         (&words.sign_in_subject, &words.sign_in_body)
@@ -190,13 +200,55 @@ fn message(recipient: &Recipient, link: &str) -> (String, String) {
     let values = [
         ("sender", sender),
         ("place", &place),
+        ("workspace", workspace),
         ("expires", &expires),
         ("link", link),
     ];
-    (
-        account_mail::fill(subject, &values),
-        words.greeting(recipient.display_name.as_deref()) + &account_mail::fill(body, &values),
-    )
+    Email {
+        subject: account_mail::fill(subject, &values),
+        text: words.greeting(recipient.display_name.as_deref())
+            + &account_mail::fill(body, &values),
+        page: page(recipient, &values, link),
+        logo,
+    }
+}
+
+fn page(recipient: &Recipient, values: &[(&str, &str)], link: &str) -> Page {
+    let words = &account_mail::words(&recipient.language).page;
+    let fill = |template: &str| account_mail::fill(template, values);
+    let shared = Page {
+        from: recipient.workspace_name.clone(),
+        ..Page::default()
+    };
+    if recipient.signed_in_before {
+        return Page {
+            drawing: Drawing::Key,
+            heading: words.sign_in_heading.clone(),
+            paragraphs: vec![fill(&words.sign_in_text)],
+            button: Some(Link::new(&words.sign_in_button, link)),
+            note: Some(fill(&words.sign_in_note)),
+            why: Some(fill(&words.sign_in_why)),
+            ..shared
+        };
+    }
+    // An auditor or a tester is invited too, but not to the team.
+    let (heading, text) = if recipient.internal && recipient.workspace_name.is_some() {
+        (&words.invitation_heading, &words.invitation_text)
+    } else {
+        (
+            &words.invitation_heading_outside,
+            &words.invitation_text_outside,
+        )
+    };
+    Page {
+        drawing: Drawing::Envelope,
+        heading: fill(heading),
+        paragraphs: vec![fill(text)],
+        button: Some(Link::new(&words.invitation_button, link)),
+        note: Some(fill(&words.invitation_note)),
+        why: Some(fill(&words.invitation_why)),
+        ..shared
+    }
 }
 
 #[cfg(test)]
@@ -211,6 +263,7 @@ mod tests {
             display_name: Some("Ana".into()),
             expires_at: Utc.with_ymd_and_hms(2026, 12, 21, 9, 30, 0).unwrap(),
             signed_in_before,
+            internal: true,
             workspace_name: Some("Acme".into()),
             sender_name: Some("Ada Admin".into()),
             language: "en".into(),
@@ -219,8 +272,11 @@ mod tests {
 
     #[test]
     fn a_member_who_signed_in_before_gets_a_sign_in_link() {
-        let (subject, _) = message(&recipient(true), "https://oc.example/#code=abc");
-        assert_eq!(subject, "Your sign-in link for Acme on Open Compliance");
+        let email = message(&recipient(true), "https://oc.example/#code=abc", None);
+        assert_eq!(
+            email.subject,
+            "Your sign-in link for Acme on Open Compliance"
+        );
         // The link is the member's only way in, so no language may lose it.
         for language in [
             "en", "tr", "de", "fr", "es", "it", "pt-BR", "nl", "ja", "xx",
@@ -228,9 +284,13 @@ mod tests {
             for signed_in_before in [true, false] {
                 let mut recipient = recipient(signed_in_before);
                 recipient.language = language.into();
-                let (_, body) = message(&recipient, "https://oc.example/#code=abc");
+                let email = message(&recipient, "https://oc.example/#code=abc", None);
+                assert_eq!(
+                    email.page.button.unwrap().url,
+                    "https://oc.example/#code=abc"
+                );
                 assert!(
-                    body.contains("\n\nhttps://oc.example/#code=abc\n"),
+                    email.text.contains("\n\nhttps://oc.example/#code=abc\n"),
                     "{language}"
                 );
             }
