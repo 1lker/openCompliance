@@ -4551,7 +4551,6 @@
       "readJiraServiceManagementApprovalRecordsForService": "Lees goedkeuringsrecords van Jira Service Management voor service_desk-projecten. Voor andere Jira-projecttypen worden ze niet opgevraagd.",
       "readOnlyAtlassianCloudAPIScopesRequiredTo": "Vereiste leesscopes van de Atlassian Cloud API voor Jira-projecten, wijzigingslogboeken en goedkeuringen.",
       "readOnlyAtlassianCloudAPIScopesUsedOn": "Leesscopes van de Atlassian Cloud API die bij elke uitvoering worden gebruikt.",
-      "readRequesterAndApproverAccountIdentitiesOnIssues": "Lees de accountidentiteiten van aanvragers en goedkeurders in issues, wijzigingslogboeken en goedkeuringsrecords om functiescheiding te verifiëren.",
       "requester": "Aanvrager {{v0}}",
       "requester2": "Aanvrager",
       "requesterMissing": "Aanvrager ontbreekt",

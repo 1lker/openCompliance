@@ -128,8 +128,8 @@ impl FakeSnowflake {
         let state = Arc::new(Mutex::new(ServerState {
             verify_jwt: true,
             roles_response: Some(ScriptedResult::ok_table(
-                &["SECURITY_VIEWER", "GOVERNANCE_VIEWER", "OBJECT_VIEWER"],
-                vec![vec![json!("true"), json!("true"), json!("true")]],
+                &["SECURITY_VIEWER"],
+                vec![vec![json!("true")]],
             )),
             users_response: Some(ScriptedResult::ok_table(
                 &[
@@ -286,8 +286,8 @@ impl FakeSnowflake {
                                 || body.statement.contains("'SNOWFLAKE.")) =>
                     {
                         Some(ScriptedResult::ok_table(
-                            &["SECURITY_VIEWER", "GOVERNANCE_VIEWER", "OBJECT_VIEWER"],
-                            vec![vec![json!("false"), json!("false"), json!("false")]],
+                            &["SECURITY_VIEWER"],
+                            vec![vec![json!("false")]],
                         ))
                     }
                     other => other,

@@ -348,8 +348,7 @@ async fn end_to_end_jira_fixtures_pass_fail_insufficient_replay_and_cover() {
     assert_eq!(connection["scopes"][0]["granted"], true);
     assert_eq!(connection["scopes"][1]["scope"], "read:servicedesk-request");
     assert_eq!(connection["scopes"][1]["granted"], true);
-    assert_eq!(connection["scopes"][2]["scope"], "read:jira-user");
-    assert_eq!(connection["scopes"][2]["granted"], true);
+    assert_eq!(connection["scopes"].as_array().unwrap().len(), 2);
     assert_eq!(connection["latestRun"]["outcome"], "passed");
     assert_eq!(connection["latestRun"]["trigger"], "manual");
     assert_eq!(connection["latestRun"]["assessment"]["sampledTickets"], 1);
@@ -371,6 +370,18 @@ async fn end_to_end_jira_fixtures_pass_fail_insufficient_replay_and_cover() {
     let verified =
         portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges()).unwrap();
     assert_eq!(verified.outcome.as_str(), "passed");
+    // A check recorded while the rule still asked for `read:jira-user` verifies as before.
+    let bundle: portable::Bundle = serde_json::from_slice(&bytes).unwrap();
+    let earlier = bundle.recorded_with_permissions(&[
+        "read:jira-work",
+        "read:servicedesk-request",
+        "read:jira-user",
+    ]);
+    assert!(
+        earlier
+            .replay_judged(replayable_rules(), &replay_judges())
+            .is_ok()
+    );
 
     let stored_receipt: Value = sqlx::query_scalar(
         "SELECT receipt FROM jira_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",

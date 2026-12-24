@@ -151,6 +151,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Three tests no longer fail for something that is in order: a PagerDuty incident merged into another judged one needs no
   acknowledgement or review of its own, DMARC reports may go to another subdomain of the same organisation without an
   authorisation record, and SPF terms after `all` no longer count toward the lookup limit.
+- The Rippling and Qualys setup guides say when a saved token or password can be changed in place and when the connection
+  has to be removed and set up again.
+- Two connectors ask for less access. Snowflake no longer needs the database roles `GOVERNANCE_VIEWER` and
+  `OBJECT_VIEWER`, and Jira no longer needs the scope `read:jira-user`. Existing connections keep working, and you can
+  take the extra access away ([Snowflake](docs/snowflake-setup.md), [Jira](docs/connectors/jira-cloud-setup.md)).
+- Azure DevOps keeps the rest of a run when the organization refuses only the optional question whether the account may
+  read the audit log. The whole run used to end as a refused sign-in.
 - Processing activities, privacy requests, the follow-ups of incidents, vulnerabilities and changes page by number, so
   **Previous** goes back one page after a reload too. `GET /api/processing-activities`, `/api/data-subject-requests` and
   `/api/incidents/follow-ups` also take `page`; the cursor keeps working.

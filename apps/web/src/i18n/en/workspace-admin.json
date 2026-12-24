@@ -1047,9 +1047,9 @@
     "serviceUser": "Service user",
     "role": "Role",
     "warehouse": "Warehouse",
-    "snowflakeSetup": "Create a service user with a read-only role that holds the three SNOWFLAKE database roles below and USAGE on one warehouse. Never grant ACCOUNTADMIN, warehouse MODIFY or OPERATE, or SELECT on any table.",
+    "snowflakeSetup": "Create a service user with a read-only role that holds the SNOWFLAKE database role below and USAGE on one warehouse. Never grant ACCOUNTADMIN, warehouse MODIFY or OPERATE, or SELECT on any table.",
     "snowflakeAccess": "What the service user's role must hold, and whether the latest run found each one. It reads only account usage views, never your tables.",
-    "snowflakeRefused": "Both tests record insufficient evidence until the service user's role holds every database role listed under Access.",
+    "snowflakeRefused": "Both tests record insufficient evidence until the service user's role holds the database role listed under Access.",
     "snowflakeRequired": "Snowflake sign-in protection and leaver checks cannot run until an administrator connects a Snowflake account with a read-only key-pair service user.",
     "privateKey": "The private key file could not be read",
     "privateKeyHint": "Nothing was read. Check that the private key file on the server is a readable PEM file, then run again.",
@@ -1457,14 +1457,6 @@
     "snowflakeSecurity": {
       "label": "SNOWFLAKE.SECURITY_VIEWER",
       "purpose": "Read SNOWFLAKE.ACCOUNT_USAGE.USERS, GRANTS_TO_USERS, and LOGIN_HISTORY to verify MFA, disabled state, roles, and last login."
-    },
-    "snowflakeGovernance": {
-      "label": "SNOWFLAKE.GOVERNANCE_VIEWER",
-      "purpose": "Verify Snowflake governance viewer role membership alongside ACCOUNT_USAGE security views without touching customer tables."
-    },
-    "snowflakeObjects": {
-      "label": "SNOWFLAKE.OBJECT_VIEWER",
-      "purpose": "Verify Snowflake object metadata viewer role membership without granting SELECT on customer tables."
     },
     "snowflakeUsage": {
       "label": "USAGE on warehouse",

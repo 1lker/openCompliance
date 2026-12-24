@@ -11,12 +11,6 @@ use utoipa::ToSchema;
 /// `GRANTS_TO_USERS`, and `LOGIN_HISTORY`.
 pub const ROLE_SECURITY_VIEWER: &str = "SNOWFLAKE.SECURITY_VIEWER";
 
-/// Read-only Snowflake database role granting access to governance and policy views.
-pub const ROLE_GOVERNANCE_VIEWER: &str = "SNOWFLAKE.GOVERNANCE_VIEWER";
-
-/// Read-only Snowflake database role granting access to account object metadata views.
-pub const ROLE_OBJECT_VIEWER: &str = "SNOWFLAKE.OBJECT_VIEWER";
-
 /// Warehouse privilege required to execute `ACCOUNT_USAGE` SQL statements.
 pub const PRIVILEGE_WAREHOUSE_USAGE: &str = "USAGE on warehouse";
 
@@ -24,12 +18,7 @@ pub const PRIVILEGE_WAREHOUSE_USAGE: &str = "USAGE on warehouse";
 pub const DEFAULT_ROLE: &str = "OPEN_COMPLIANCE_READER";
 
 /// Ordered list of narrowest read-only database roles and privileges documented by the connector.
-pub const PERMISSIONS: [&str; 4] = [
-    ROLE_SECURITY_VIEWER,
-    ROLE_GOVERNANCE_VIEWER,
-    ROLE_OBJECT_VIEWER,
-    PRIVILEGE_WAREHOUSE_USAGE,
-];
+pub const PERMISSIONS: [&str; 2] = [ROLE_SECURITY_VIEWER, PRIVILEGE_WAREHOUSE_USAGE];
 
 /// Snowflake system roles considered administrative for reporting admin role holders.
 pub const ADMIN_ROLES: [&str; 5] = [
@@ -252,16 +241,18 @@ pub struct LoginEvent {
     pub second_authentication_factor: Option<String>,
 }
 
-/// Membership status of the three required read-only Snowflake database roles reported by
+/// Whether the session holds the required read-only Snowflake database role, as reported by
 /// `IS_DATABASE_ROLE_IN_SESSION(...)`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RoleCheckState {
     #[serde(default)]
     pub security_viewer: Option<bool>,
-    #[serde(default)]
+    /// Asked for by earlier runs only. Kept so their receipts still read and replay.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub governance_viewer: Option<bool>,
-    #[serde(default)]
+    /// Asked for by earlier runs only. Kept so their receipts still read and replay.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub object_viewer: Option<bool>,
 }
 
@@ -271,21 +262,14 @@ impl RoleCheckState {
         if self.security_viewer == Some(false) {
             missing.push(ROLE_SECURITY_VIEWER.to_owned());
         }
-        if self.governance_viewer == Some(false) {
-            missing.push(ROLE_GOVERNANCE_VIEWER.to_owned());
-        }
-        if self.object_viewer == Some(false) {
-            missing.push(ROLE_OBJECT_VIEWER.to_owned());
-        }
         missing
     }
 
     pub fn has_all_required(&self) -> bool {
         self.security_viewer == Some(true)
-            && self.governance_viewer == Some(true)
-            && self.object_viewer == Some(true)
     }
 
+    /// Also true for an earlier run that missed a role it asked for then, so it replays the same.
     pub fn missing_any_required(&self) -> bool {
         self.security_viewer == Some(false)
             || self.governance_viewer == Some(false)
