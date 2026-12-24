@@ -64,7 +64,9 @@
     "confirm": "Rimuovere «{{name}}»?",
     "removeAgreement": "L’accordo e il relativo rinnovo vengono rimossi da {{name}}. Il file resta nei documenti di evidenza.",
     "removeRow": "La voce viene rimossa dal record del fornitore {{name}}.",
-    "conflict": "Il record è cambiato o un file non è disponibile. Chiudere questo modulo e controllare la sezione aggiornata prima di riprovare.",
+    "gone": "Qualcuno ha rimosso o sostituito questa voce dopo la sua apertura. Non è stato ancora salvato nulla. Salvare di nuovo per aggiungere la propria come nuova voce.",
+    "roleTaken": "Per questo ruolo è già stata registrata una persona. Scegliere un altro ruolo oppure chiudere il modulo e modificare quella voce.",
+    "fileDeleted": "Un file allegato a uno di questi accordi è stato eliminato in base alle regole di conservazione. Allegare un’altra versione o rimuovere il file, poi salvare di nuovo.",
     "failed": "Impossibile caricare questa sezione del fornitore",
     "loading": "Caricamento del membro…",
     "unknown": "Membro non disponibile"

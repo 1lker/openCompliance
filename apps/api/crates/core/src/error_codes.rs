@@ -559,6 +559,7 @@ define_error_codes! {
     OriginalReportRequired => "original_report_required",
     OutOfScopeReasonRequired => "out_of_scope_reason_required",
     OutOfScopeReasonTooLong => "out_of_scope_reason_too_long",
+    OwnerNotFound => "owner_not_found",
     PackEditionExists => "pack_edition_exists",
     PackInactive => "pack_inactive",
     PackSuperseded => "pack_superseded",

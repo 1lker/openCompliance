@@ -72,6 +72,8 @@ export function canUploadDocuments(access: WorkspaceAccess): boolean {
   return access.workspaceId !== "demo" && reachesSection(access, "evidenceDocuments");
 }
 
+const anyDocument = () => true;
+
 /** How a version reads wherever one is chosen: its number, upload date and the API token that sent it. */
 export function documentVersionLabel(item: DocumentVersion): string {
   return translate("version1Uploaded23", { value: item.version, second: formatDate(item.uploadedAt), third: item.uploadedThrough ? translate("throughToken", { token: item.uploadedThrough }) : "" });
@@ -141,10 +143,22 @@ export function useDocumentVersionPicker(
   isOpen: boolean,
   access: WorkspaceAccess,
   onAccessChange: (error?: ApiError) => void,
-  { initialMode = "existing", choosesOwner = false }: {
+  {
+    initialMode = "existing",
+    choosesOwner = false,
+    choosesVersion = true,
+    documentDetail,
+    isOffered = anyDocument,
+  }: {
     initialMode?: DocumentPickerMode;
     /** Ask who owns an uploaded document; otherwise the member who uploads it owns it. */
     choosesOwner?: boolean;
+    /** Ask for the exact version; otherwise a chosen document stands for its current version. */
+    choosesVersion?: boolean;
+    /** What stands under a document's title in the list, and under the field once it is chosen. */
+    documentDetail?: (document: EvidenceDocument) => string;
+    /** Which documents can be chosen at all. */
+    isOffered?: (document: EvidenceDocument) => boolean;
   } = {},
 ) {
   const { t } = useTranslation("controls-frameworks");
@@ -205,12 +219,13 @@ export function useDocumentVersionPicker(
         if (controller.signal.aborted) return;
         setLimits(page.limits ?? null);
         setStorageSetUp(page.limits !== null);
-        for (const item of page.documents) {
+        const offered = page.documents.filter(isOffered);
+        for (const item of offered) {
           returnedDocs.current.set(item.id, item);
         }
         setDocuments((current) => before && current
-          ? [...current, ...page.documents.filter((item) => !current.some(({ id }) => id === item.id))]
-          : page.documents);
+          ? [...current, ...offered.filter((item) => !current.some(({ id }) => id === item.id))]
+          : offered);
         setOlderDocuments(page.nextBefore);
         // With no document to choose, the drawer opens on the way that works.
         if (isFirst && !choseMode.current && canUpload && page.limits && page.documents.length === 0) setMode("upload");
@@ -314,10 +329,10 @@ export function useDocumentVersionPicker(
       ?? (chosen?.id === id ? chosen : undefined);
     if (!next) return;
     setChosen(next);
-    setVersion(undefined);
+    setVersion(choosesVersion ? undefined : next.currentVersion.version);
     setVersions(undefined);
     setOlderVersions(null);
-    readVersions(id, null);
+    if (choosesVersion) readVersions(id, null);
   }
 
   function clearDocument() {
@@ -341,12 +356,13 @@ export function useDocumentVersionPicker(
       if (controller.signal.aborted) return [];
       setLimits(page.limits ?? null);
       setStorageSetUp(page.limits !== null);
-      for (const item of page.documents) {
+      const offered = page.documents.filter(isOffered);
+      for (const item of offered) {
         returnedDocs.current.set(item.id, item);
       }
-      setDocuments(page.documents);
+      setDocuments(offered);
       setOlderDocuments(page.nextBefore);
-      return page.documents;
+      return offered;
     } catch (failure: unknown) {
       if (controller.signal.aborted) return [];
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
@@ -507,6 +523,10 @@ export function useDocumentVersionPicker(
     documents,
     documentId: chosen?.id,
     chosenDocument: chosen,
+    documentDetail: (id: string) => {
+      const document = returnedDocs.current.get(id);
+      return document && documentDetail?.(document);
+    },
     documentOptions,
     olderDocuments,
     loadingDocuments,
@@ -551,23 +571,20 @@ export function useDocumentVersionPicker(
 export type DocumentVersionPickerState = ReturnType<typeof useDocumentVersionPicker>;
 
 /**
- * The fields for choosing a document version or uploading a file in place, inside one open
- * `FormDrawer`, so picking or uploading never stacks a second drawer or detours to Evidence.
- * `children` are the caller's own fields, kept in the same stack below these.
+ * The document field on its own, searched on the server with older documents a press away. A form that takes a
+ * document as one optional field uses it with `choosesVersion: false` and its own `label`; `containerRef` is what
+ * takes focus when a failed read is tried again.
  */
-export function DocumentVersionPickerFields({ picker, containerRef, isDisabled = false, children }: {
+export function DocumentSearchField({ picker, containerRef, label, isOptional = false, isDisabled = false }: {
   picker: DocumentVersionPickerState;
   containerRef: RefObject<HTMLDivElement | null>;
-  /** Locks every field, such as while the caller sends the chosen version. */
+  label: string;
+  isOptional?: boolean;
   isDisabled?: boolean;
-  children?: ReactNode;
 }) {
   const { t } = useTranslation("controls-frameworks");
-  const narrow = useIsNarrow();
-  const locked = isDisabled || picker.uploading;
-  const uploadLocked = locked || picker.uploadedChoice !== null;
   const documentPlaceholder = !picker.documents
-    ? t("loadingDocuments")
+    ? picker.loadError ? t("searchOrChooseADocument") : t("loadingDocuments")
     : picker.documents.length === 0
       ? picker.search.trim() ? t("noDocumentsMatch") : t("noDocumentsAvailable")
       : t("searchOrChooseADocument");
@@ -594,6 +611,72 @@ export function DocumentVersionPickerFields({ picker, containerRef, isDisabled =
   const selectedDocItem: SearchableItem | null = picker.chosenDocument
     ? { id: picker.chosenDocument.id, label: picker.chosenDocument.title }
     : null;
+
+  return (
+    <>
+      {picker.loadError && (
+        <PageFailure
+          kind="load"
+          title={picker.loadError.message}
+          isRetrying={picker.loadingDocuments || picker.loadingVersions}
+          onRetry={() => {
+            containerRef.current?.focus();
+            picker.retry();
+          }}
+        />
+      )}
+      <Typeahead<SearchableItem>
+        label={label}
+        placeholder={documentPlaceholder}
+        description={(picker.documentId && picker.documentDetail(picker.documentId))
+          || (picker.olderDocuments ? t("typePartOfTheTitleToNarrowThe") : undefined)}
+        searchSource={searchSource}
+        value={selectedDocItem}
+        onChange={(item) => {
+          if (item) picker.chooseDocument(item.id);
+          else picker.clearDocument();
+        }}
+        hasEntriesOnFocus
+        hasClear
+        isOptional={isOptional}
+        maxMenuItems={100}
+        startIcon="search"
+        status={picker.missingStatus("document")}
+        emptySearchText={t("noDocumentsMatchText")}
+        isDisabled={isDisabled}
+        renderItem={(item) => <TypeaheadItem item={item} description={picker.documentDetail(item.id)} />}
+      />
+      {picker.olderDocuments && (
+        <Actions>
+          <Button
+            label={t("loadMoreDocuments")}
+            variant="secondary"
+            isDisabled={isDisabled}
+            isLoading={picker.loadingDocuments}
+            onClick={picker.loadMoreDocuments}
+          />
+        </Actions>
+      )}
+    </>
+  );
+}
+
+/**
+ * The fields for choosing a document version or uploading a file in place, inside one open
+ * `FormDrawer`, so picking or uploading never stacks a second drawer or detours to Evidence.
+ * `children` are the caller's own fields, kept in the same stack below these.
+ */
+export function DocumentVersionPickerFields({ picker, containerRef, isDisabled = false, children }: {
+  picker: DocumentVersionPickerState;
+  containerRef: RefObject<HTMLDivElement | null>;
+  /** Locks every field, such as while the caller sends the chosen version. */
+  isDisabled?: boolean;
+  children?: ReactNode;
+}) {
+  const { t } = useTranslation("controls-frameworks");
+  const narrow = useIsNarrow();
+  const locked = isDisabled || picker.uploading;
+  const uploadLocked = locked || picker.uploadedChoice !== null;
 
   return (
     <ContentStack containerRef={containerRef} tabIndex={-1}>
@@ -673,47 +756,7 @@ export function DocumentVersionPickerFields({ picker, containerRef, isDisabled =
         )
       ) : (
         <>
-          {picker.loadError && (
-            <PageFailure
-              kind="load"
-              title={picker.loadError.message}
-              isRetrying={picker.loadingDocuments || picker.loadingVersions}
-              onRetry={() => {
-                containerRef.current?.focus();
-                picker.retry();
-              }}
-            />
-          )}
-          <Typeahead<SearchableItem>
-            label={t("document")}
-            placeholder={documentPlaceholder}
-            description={picker.olderDocuments ? t("typePartOfTheTitleToNarrowThe") : undefined}
-            searchSource={searchSource}
-            value={selectedDocItem}
-            onChange={(item) => {
-              if (item) picker.chooseDocument(item.id);
-              else picker.clearDocument();
-            }}
-            hasEntriesOnFocus
-            hasClear
-            maxMenuItems={100}
-            startIcon="search"
-            status={picker.missingStatus("document")}
-            emptySearchText={t("noDocumentsMatchText")}
-            isDisabled={locked}
-            renderItem={(item) => <TypeaheadItem item={item} />}
-          />
-          {picker.olderDocuments && (
-            <Actions>
-              <Button
-                label={t("loadMoreDocuments")}
-                variant="secondary"
-                isDisabled={locked}
-                isLoading={picker.loadingDocuments}
-                onClick={picker.loadMoreDocuments}
-              />
-            </Actions>
-          )}
+          <DocumentSearchField picker={picker} containerRef={containerRef} label={t("document")} isDisabled={locked} />
           <DocumentVersionField
             versions={picker.versions}
             value={picker.version}

@@ -287,7 +287,7 @@ pub fn check_id_for_parsed(
 }
 
 /// Every earlier `(reported_verdict, check_id)` a receipt of `finding` may carry: the one recorded
-/// while its check was mapped to another catalog rule, and the pre-IAN-549 one.
+/// while its check was mapped to another catalog rule, and the one before the verdicts of muted findings changed.
 pub(crate) fn legacy_identities_for_parsed(
     report: &ParsedReport,
     finding: &ParsedFinding,

@@ -4710,7 +4710,7 @@
             }
           },
           "422": {
-            "description": "The window would exceed the deployment's maximum",
+            "description": "The window would exceed the longest access the workspace or the server allows",
             "content": {
               "application/json": {
                 "schema": {
@@ -51079,7 +51079,7 @@
             }
           },
           "404": {
-            "description": "Incident not found in this workspace",
+            "description": "Incident or process not found in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -62695,6 +62695,18 @@
             "required": true,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "language",
+            "in": "path",
+            "description": "Which of a policy's two texts to download; the prevailing one when left out.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           }
         ],
@@ -80423,7 +80435,7 @@
             }
           },
           "400": {
-            "description": "Invalid name",
+            "description": "Invalid name or language",
             "content": {
               "application/json": {
                 "schema": {
@@ -83918,6 +83930,77 @@
           }
         },
         "x-required-capability": "legal_hold:workspace"
+      }
+    },
+    "/api/retention/notices": {
+      "put": {
+        "tags": [
+          "evidence_retention::notices"
+        ],
+        "operationId": "updateNoticeRetention",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateNoticeRetentionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The saved choice; older notices are removed in the background",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticeRetentionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The period is out of range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "role_not_allowed: the privacy capability is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The choice could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
       }
     },
     "/api/retention/overview": {
@@ -93555,6 +93638,17 @@
           "ai_assistant::mcp"
         ],
         "operationId": "callMcpServer",
+        "parameters": [
+          {
+            "name": "tools",
+            "in": "query",
+            "description": "all lists every tool the connection may use in tools/list. Without it tools/list holds the everyday tools and find_tools, use_read_tool and use_change_tool, which reach the others",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "description": "One JSON-RPC 2.0 message of the Model Context Protocol (streamable HTTP transport): initialize, ping, tools/list, tools/call, or a notification",
           "content": {
@@ -105474,6 +105568,126 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/workspace/periods": {
+      "get": {
+        "tags": [
+          "workspace_period_settings"
+        ],
+        "operationId": "readWorkspacePeriods",
+        "responses": {
+          "200": {
+            "description": "The periods the workspace chose, or the defaults",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspacePeriodSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The periods could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      },
+      "put": {
+        "tags": [
+          "workspace_period_settings"
+        ],
+        "operationId": "changeWorkspacePeriods",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspacePeriodSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The saved periods; what exists already keeps its dates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspacePeriodSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A period is out of range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The periods could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/workspace/readiness/control-evidence": {
       "get": {
         "tags": [
@@ -108233,6 +108447,13 @@
           "id": {
             "type": "string"
           },
+          "readLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the text that was read, for a policy with two texts."
+          },
           "revisionDigest": {
             "type": "string"
           }
@@ -108306,6 +108527,13 @@
         "properties": {
           "memberId": {
             "type": "string"
+          },
+          "readLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the text that was read: required for a policy with two texts, and refused for\na policy with one."
           },
           "requestId": {
             "type": "string"
@@ -113402,6 +113630,17 @@
           },
           "revisionDigest": {
             "type": "string"
+          },
+          "secondText": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicySecondText",
+                "description": "The same policy in a second language; absent for a policy with one text."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": {
             "type": "string"
@@ -130276,6 +130515,17 @@
           "requestId": {
             "type": "string"
           },
+          "secondText": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicySecondText",
+                "description": "The same policy in a second language, when it has one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "template": {
             "oneOf": [
               {
@@ -144499,6 +144749,7 @@
           "original_report_required",
           "out_of_scope_reason_required",
           "out_of_scope_reason_too_long",
+          "owner_not_found",
           "pack_edition_exists",
           "pack_inactive",
           "pack_superseded",
@@ -147735,10 +147986,27 @@
           "include"
         ]
       },
+      "ExerciseProcess": {
+        "type": "object",
+        "description": "The business process an exercise rehearsed, from the business impact analysis.",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "ExerciseRecord": {
         "type": "object",
         "required": [
           "exerciseType",
+          "process",
           "scenario",
           "participants",
           "startedAt",
@@ -147776,6 +148044,17 @@
               "type": "string"
             },
             "description": "The people who took part, by name or role; they need not be workspace members."
+          },
+          "process": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExerciseProcess",
+                "description": "Null when no process was named; an auditor never receives it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "recoveryPoint": {
             "$ref": "#/components/schemas/RecoveryResult"
@@ -153774,6 +154053,20 @@
               "null"
             ]
           },
+          "impact": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What happens when the process stops."
+          },
+          "impactLevel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How badly a stopped process hurts: critical, high, medium or low. Processes only."
+          },
           "lastReviewed": {
             "type": [
               "string",
@@ -153824,6 +154117,22 @@
               "null"
             ]
           },
+          "recoveryPointMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Recovery point objective (RPO): how much data may be lost, in minutes."
+          },
+          "recoveryTimeMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Recovery time objective (RTO), in minutes; never longer than the tolerable downtime."
+          },
           "riskReason": {
             "type": [
               "string",
@@ -153838,6 +154147,21 @@
           },
           "status": {
             "type": "string"
+          },
+          "tolerableMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The longest the process may be down before the harm is unacceptable, in minutes."
+          },
+          "workaround": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How the work goes on until the process is back."
           }
         },
         "additionalProperties": false
@@ -153846,7 +154170,8 @@
         "type": "string",
         "enum": [
           "obligation",
-          "ai_system"
+          "ai_system",
+          "process"
         ]
       },
       "GovernanceLink": {
@@ -154004,6 +154329,13 @@
                 "type": "null"
               }
             ]
+          },
+          "exercises": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProcessExercise"
+            },
+            "description": "The latest exercises of a process, newest first. Absent for other kinds and in a shared revision."
           },
           "id": {
             "type": "string"
@@ -166639,6 +166971,13 @@
           "proof": {
             "$ref": "#/components/schemas/LinkProof"
           },
+          "readLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the text that was read: required for a policy with two texts, and refused for\na policy with one."
+          },
           "typedName": {
             "type": "string"
           }
@@ -174950,6 +175289,64 @@
           "transferAssessments",
           "responsibilityRegister"
         ]
+      },
+      "NoticeRetention": {
+        "type": "object",
+        "description": "How long the workspace keeps the notices of its members: inbox items and mailed summary lines.",
+        "required": [
+          "retentionDays",
+          "recordCount",
+          "updatedBy",
+          "updatedAt"
+        ],
+        "properties": {
+          "recordCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Inbox items the workspace holds now."
+          },
+          "retentionDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days a notice is kept, or `null` to keep notices (the default)."
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "NoticeRetentionResponse": {
+        "type": "object",
+        "description": "Response for `PUT /api/retention/notices`.",
+        "required": [
+          "access",
+          "notices"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "notices": {
+            "$ref": "#/components/schemas/NoticeRetention"
+          }
+        }
       },
       "NotificationCategory": {
         "type": "string",
@@ -183409,6 +183806,10 @@
             "type": "boolean",
             "description": "Whether the member still belongs to this workspace, in any role. Whether they may still\nown or be assigned work is a separate field of the record. Sent to operators only."
           },
+          "canOpen": {
+            "type": "boolean",
+            "description": "Whether the member may open the record that names them, on the owners of vendors,\nvulnerabilities and incidents. Sent to operators only."
+          },
           "displayName": {
             "type": "string"
           },
@@ -184533,6 +184934,13 @@
             ],
             "format": "date-time"
           },
+          "acknowledgedLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language that was read; absent for a policy with one text and when it was not recorded."
+          },
           "active": {
             "type": "boolean"
           },
@@ -184549,6 +184957,17 @@
           },
           "id": {
             "type": "string"
+          },
+          "languages": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicyLanguages",
+                "description": "The languages of the revision; absent when it has one text."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "policyId": {
             "type": "string"
@@ -185016,6 +185435,16 @@
           },
           "from": {
             "$ref": "#/components/schemas/PolicyRevision"
+          },
+          "secondTextChanges": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PolicyTextChange"
+            },
+            "description": "Line changes of the text in the second language; absent when neither revision has one. When both revisions have\ntwo texts, each text of the later one is compared with the text in the same language."
           },
           "to": {
             "$ref": "#/components/schemas/PolicyRevision"
@@ -185846,6 +186275,13 @@
             ],
             "format": "date-time"
           },
+          "acknowledgedLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the text this person read; absent when the policy had one text and when no\nlanguage was recorded."
+          },
           "acknowledgedRevisionDigest": {
             "type": [
               "string",
@@ -186357,6 +186793,31 @@
           }
         }
       },
+      "PolicyLanguages": {
+        "type": "object",
+        "description": "The languages of a policy with two texts, without the texts.",
+        "required": [
+          "first",
+          "second",
+          "prevailing",
+          "secondTitle"
+        ],
+        "properties": {
+          "first": {
+            "type": "string"
+          },
+          "prevailing": {
+            "type": "string"
+          },
+          "second": {
+            "type": "string"
+          },
+          "secondTitle": {
+            "type": "string",
+            "description": "The title in the second language."
+          }
+        }
+      },
       "PolicyLifecycleState": {
         "type": "string",
         "description": "Computed by the server from reviews, publications and effective dates.",
@@ -186627,6 +187088,13 @@
             },
             "description": "In-place editors, including the viewer if their service account wrote or\nedited this revision. The app and approval guard use the same list."
           },
+          "outdatedLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language whose text may no longer match the other, because only the other was changed."
+          },
           "participants": {
             "type": "array",
             "items": {
@@ -186659,6 +187127,17 @@
           "revision": {
             "type": "integer",
             "format": "int32"
+          },
+          "secondText": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicySecondText",
+                "description": "The same policy in a second language; absent for a policy with one text."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "state": {
             "$ref": "#/components/schemas/PolicyLifecycleState"
@@ -186862,6 +187341,13 @@
             ],
             "format": "date-time"
           },
+          "acknowledgedLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the text this person read; absent when the policy had one text and when no\nlanguage was recorded."
+          },
           "addedAt": {
             "type": "string",
             "format": "date-time"
@@ -186953,6 +187439,41 @@
           "group",
           "direct"
         ]
+      },
+      "PolicySecondText": {
+        "type": "object",
+        "description": "A policy revision's text in a second language, with the language of the first one.",
+        "required": [
+          "firstLanguage",
+          "language",
+          "title",
+          "content",
+          "prevailingLanguage"
+        ],
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "Plain text, up to 16,000 Unicode characters.",
+            "maxLength": 16000
+          },
+          "firstLanguage": {
+            "type": "string",
+            "description": "The language of the revision's `title` and `content`."
+          },
+          "language": {
+            "type": "string",
+            "description": "The language of this text."
+          },
+          "prevailingLanguage": {
+            "type": "string",
+            "description": "The language whose text counts when the two differ."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "additionalProperties": false
       },
       "PolicyStanding": {
         "type": "object",
@@ -188890,6 +189411,48 @@
           "ambiguous_requirement",
           "unreadable_publisher_file"
         ]
+      },
+      "ProcessExercise": {
+        "type": "object",
+        "description": "An incident response or recovery exercise that rehearsed a process, with what it measured.",
+        "required": [
+          "id",
+          "title",
+          "startedAt",
+          "closed",
+          "recoveryTimeMinutes",
+          "recoveryPointMinutes"
+        ],
+        "properties": {
+          "closed": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "description": "The incident record of the exercise."
+          },
+          "recoveryPointMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "recoveryTimeMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "ProcessingActivity": {
         "type": "object",
@@ -191690,6 +192253,17 @@
           "revision": {
             "type": "integer",
             "format": "int32"
+          },
+          "secondText": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicySecondText",
+                "description": "The same policy in a second language; absent for a policy with one text."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": {
             "type": "string"
@@ -200885,6 +201459,7 @@
           "canConfigureRetention",
           "canManageLegalHolds",
           "rules",
+          "notices",
           "activeHoldCount",
           "tombstoneCount",
           "lastRun"
@@ -200912,6 +201487,9 @@
                 "type": "null"
               }
             ]
+          },
+          "notices": {
+            "$ref": "#/components/schemas/NoticeRetention"
           },
           "rules": {
             "type": "array",
@@ -202445,8 +203023,23 @@
           "memberId": {
             "type": "string"
           },
+          "removeSecondText": {
+            "type": "boolean",
+            "description": "Goes back to one text. Not together with `secondText`."
+          },
           "requestId": {
             "type": "string"
+          },
+          "secondText": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicySecondText",
+                "description": "The text in the second language. Left out, the policy keeps the one it has."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "startedFrom": {
             "oneOf": [
@@ -202458,6 +203051,13 @@
                 "type": "null"
               }
             ]
+          },
+          "textsMatch": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`true`: the author read both texts and they say the same, so neither is marked as possibly outdated.\n`false`: the texts were changed apart from each other, by two people at once, and nobody compared them, so\na changed pair stays marked. Left out: changing the marked text, or both, clears the mark."
           },
           "title": {
             "type": "string",
@@ -207807,6 +208407,17 @@
           "revisionDigest": {
             "type": "string"
           },
+          "secondText": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicySecondText",
+                "description": "The same policy in a second language; absent for a policy with one text and wherever `content` is."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "supersededOn": {
             "type": [
               "string",
@@ -207856,6 +208467,17 @@
           },
           "revisionDigest": {
             "type": "string"
+          },
+          "secondText": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicySecondText",
+                "description": "The same policy in a second language; absent for a policy with one text."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "supersededOn": {
             "type": [
@@ -210502,7 +211124,6 @@
           "ssoEnforcesMfa",
           "ssoNotUsed",
           "intervalHours",
-          "maxOwnersAndAdmins",
           "nextRunAt",
           "connectedAt",
           "connectedBy"
@@ -210531,13 +211152,6 @@
           },
           "intervalHours": {
             "type": "integer",
-            "format": "int32"
-          },
-          "maxOwnersAndAdmins": {
-            "type": [
-              "integer",
-              "null"
-            ],
             "format": "int32"
           },
           "missingScopes": {
@@ -210645,7 +211259,7 @@
       },
       "SlackScheduleRequest": {
         "type": "object",
-        "description": "The schedule and limit an operator sets when connecting or later.",
+        "description": "The schedule an operator sets when connecting or later.",
         "required": [
           "intervalHours"
         ],
@@ -210657,14 +211271,6 @@
           "intervalHours": {
             "type": "integer",
             "format": "int32"
-          },
-          "maxOwnersAndAdmins": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "Largest number of active owners plus admins accepted; Slack states no number."
           },
           "ssoEnforcesMfa": {
             "type": "boolean",
@@ -213528,6 +214134,17 @@
           "content": {
             "type": "string",
             "maxLength": 16000
+          },
+          "secondText": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicySecondText",
+                "description": "The second text, when the draft had one."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": {
             "type": "string",
@@ -223143,6 +223760,33 @@
         },
         "additionalProperties": false
       },
+      "UpdateNoticeRetentionRequest": {
+        "type": "object",
+        "description": "Request body for `PUT /api/retention/notices`.",
+        "required": [
+          "retentionDays"
+        ],
+        "properties": {
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000
+          },
+          "retentionDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days a notice is kept (1 to 36,500), or `null` to keep notices.",
+            "maximum": 36500,
+            "minimum": 1
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdateNotificationDestinationRequest": {
         "type": "object",
         "properties": {
@@ -224361,6 +225005,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "processId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The process from the business impact analysis that was rehearsed."
           },
           "requestId": {
             "type": "string",
@@ -228795,6 +229446,7 @@
           "privacy_approval",
           "ai_system_review",
           "obligation_review",
+          "process_review",
           "dpia_review",
           "transfer_assessment_review",
           "management_review_action"
@@ -229125,6 +229777,62 @@
           }
         }
       },
+      "WorkspacePeriodSettings": {
+        "type": "object",
+        "required": [
+          "criticalDays",
+          "highDays",
+          "mediumDays",
+          "lowDays",
+          "proofNoticeDays",
+          "auditorAccessMaxDays",
+          "apiAccessMaxDays"
+        ],
+        "properties": {
+          "apiAccessMaxDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The longest life of a new API token in days (1 to 3,650), or `null` for no limit of the\nworkspace's own. The server's own limit still applies."
+          },
+          "auditorAccessMaxDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The longest access an audit gives its auditors, in days counting the first and the last\n(1 to 3,650), or `null` for no limit of the workspace's own. The server's own limit still applies."
+          },
+          "criticalDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Days after discovery by which a critical failed check, finding or nonconformity is due (1 to 3,650)."
+          },
+          "highDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The same for high severity (1 to 3,650)."
+          },
+          "lowDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The same for low severity (1 to 3,650)."
+          },
+          "mediumDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The same for medium severity (1 to 3,650)."
+          },
+          "proofNoticeDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Days before its last valid day a Trust Center proof is announced (1 to 365)."
+          }
+        },
+        "additionalProperties": false
+      },
       "WorkspaceReviewer": {
         "type": "object",
         "description": "An active reviewer member available to invite to an audit engagement.",
@@ -229349,7 +230057,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Controls of an obligation, risks of an AI system, assets a process runs on."
           },
           "memberId": {
             "type": "string"
@@ -229389,7 +230098,7 @@
               "string",
               "null"
             ],
-            "description": "Obligations require source and requirement. AI systems require provider, purpose, risk category and data used."
+            "description": "Obligations require source and requirement. AI systems require provider, purpose, risk category and data used.\nProcesses take none of these: their impact and recovery targets are in `details`."
           },
           "targets": {
             "oneOf": [

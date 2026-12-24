@@ -1153,7 +1153,6 @@
     "invalidDate": "Vul een geldige ontdekkingsdatum in (YYYY-MM-DD).",
     "invalidDueDate": "De berekende uiterste datum valt na het jaar 9999. Verkort de termijn in het werkruimtebeleid of kies een eerdere ontdekkingsdatum.",
     "invalidDeadline": "Vul voor elk ernstniveau een positief geheel aantal dagen in.",
-    "ownerMissing": "Kies een actief lid van deze werkruimte als eigenaar.",
     "scopeMissing": "Kies een bestaand onderdeel van het toepassingsgebied van het programma in deze werkruimte.",
     "scopeExcluded": "Kies een actief onderdeel dat nu binnen het toepassingsgebied van het programma valt.",
     "closedReopen": "Heropen deze kwetsbaarheid voordat je die wijziging aanbrengt.",
