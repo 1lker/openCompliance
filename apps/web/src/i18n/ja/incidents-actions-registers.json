@@ -2274,6 +2274,7 @@
   "tooManyAssetsToDownload": "資産が多すぎて1つのファイルに収まりません。一覧を絞り込んでから、もう一度ダウンロードしてください。",
   "assetsNotDownloaded": "資産をダウンロードできませんでした。もう一度お試しください。",
   "chooseAScopeEntry": "適用範囲の項目を選択してください。",
+  "scopeEntryPlaceholder": "適用範囲の項目を選択してください",
   "assetsOrScopeUnavailable": "適用範囲の項目または資産の一部が利用できなくなりました。再読み込みしてお試しください。",
   "couldNotSetScope": "適用範囲を設定できませんでした。もう一度お試しください。",
   "chooseTheirOwner_one": "選択した資産{{number}}件の新しい責任者を選んでください。同じ責任者の場合や廃止済みの場合は変更しません。",

@@ -21,7 +21,7 @@ The declared media type alone never decides what is stored. The file name must e
 
 ## Access
 
-Operators of the workspace upload, read, and download documents. Reviewers, testers, and participants receive `403` in the document library, and each refused attempt is recorded in Activity. A reviewer opens the document versions shared with their audit engagement from the engagement, during its access window. A document of another workspace answers exactly like a missing one (`404`). Uploads, downloads, and refused attempts appear in Activity.
+Operators of the workspace upload, read, and download documents. Reviewers, testers, and participants receive `403` in the document library, and each refused attempt is recorded in Activity. A reviewer opens the document versions shared with their audit engagement from the engagement, during its access window. The classification does not limit who can open a document: a **Restricted** document is never sent to an AI model, and everyone who can open **Documents** can open it. A document of another workspace answers exactly like a missing one (`404`). Uploads, downloads, and refused attempts appear in Activity.
 
 Downloads are always served as attachments with `X-Content-Type-Options: nosniff` and a sandboxing `Content-Security-Policy`, so a browser never renders or runs a stored file inline.
 

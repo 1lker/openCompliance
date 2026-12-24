@@ -298,6 +298,11 @@ function homeRowEnd(item: QueueRow, asOf: string, showOwner: boolean): { status?
   }
 }
 
+/** Home's phrase for how late or near a row is, for another short list of the same work. */
+export function WorkUrgency({ item, asOf }: { item: QueueRow; asOf: string }) {
+  return homeRowEnd(item, asOf, false).status;
+}
+
 /** The date a row's group is sorted by, as the row's meta line shows it. */
 function groupDate(item: QueueRow, asOf: string): ReactNode {
   switch (item.group) {

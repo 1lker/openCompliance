@@ -32,6 +32,8 @@ use open_compliance_core::http_defaults::REQUEST_TIMEOUT;
 
 /// Maximum remote HTTP response body bytes drained and discarded per attempt (4 KiB, Plan §6.2).
 const MAX_DISCARD_RESPONSE_BYTES: usize = 4 * 1024;
+/// The sender's name when the configured sender is an address alone.
+const DEFAULT_SENDER_NAME: &str = "Open Compliance";
 /// Minimum interval between Slack Incoming Webhook requests to the same destination (`1 req/sec`,
 /// `https://docs.slack.dev/messaging/incoming-webhooks`).
 const SLACK_MIN_INTERVAL: Duration = Duration::from_secs(1);
@@ -177,9 +179,12 @@ pub(crate) async fn send_email(
     email: Email,
     one_click_unsubscribe: Option<&str>,
 ) -> AttemptOutcome {
-    let Some(from) = parse_single_mailbox(&smtp.from) else {
+    let Some(mut from) = parse_single_mailbox(&smtp.from) else {
         return AttemptOutcome::err(Failure::NotConfigured, None);
     };
+    // Without a name, mail clients show the part before the @ as the sender.
+    from.name
+        .get_or_insert_with(|| DEFAULT_SENDER_NAME.to_owned());
     let Some(to) = parse_single_mailbox(to) else {
         return AttemptOutcome::err(Failure::NoContactAddress, None);
     };
