@@ -1626,7 +1626,7 @@ pub(super) const TABLES: &[Table] = &[
     ),
     table!(notification_digest_items, Never(Operational),
         Never(Operational) => [workspace_id, id, member_id, category, dedupe_key, title, link_path,
-            occurred_at, digested_at],
+            occurred_at, digested_at, said],
     ),
     table!(notification_digests, Never(Operational),
         Never(Operational) => [workspace_id, member_id, digest_on, prepared_at],

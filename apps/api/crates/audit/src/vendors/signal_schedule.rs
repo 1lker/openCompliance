@@ -18,7 +18,7 @@ use open_compliance_core::{installation_identity, signin_throttle::SYSTEM_MEMBER
 use open_compliance_email_domain::public_signals::{DomainSignals, PublicSignalReader};
 use reqwest::Url;
 use serde::Serialize;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use sqlx::{FromRow, PgConnection, PgPool, types::Json as DbJson};
 use utoipa::ToSchema;
 
@@ -589,6 +589,15 @@ impl Untold {
             self.found_at.format("%-d %b %Y")
         )
     }
+
+    /// The same in parts, for an email in its reader's language.
+    fn parts(&self) -> Value {
+        json!({
+            "kind": self.kind.as_str(),
+            "domain": self.domain,
+            "foundOn": self.found_at.date_naive(),
+        })
+    }
 }
 
 /// Tells each owner once about the changes nobody told them of, all of them in one message.
@@ -686,6 +695,10 @@ async fn announce(pool: &PgPool) -> Result<(), AppError> {
             .with_batch_key(&batch)
             .with_payload(Map::from_iter([
                 ("summary".to_owned(), Value::String(summary)),
+                (
+                    "signals".to_owned(),
+                    changes.iter().map(|change| change.parts()).collect(),
+                ),
                 (
                     "changes".to_owned(),
                     changes

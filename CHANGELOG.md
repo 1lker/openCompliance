@@ -83,6 +83,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   open or were drawn in another font. The first preview also downloads about a third of what it did.
 - The public example's passed tests keep counting. A pass counts for 8 days, so on a public demo that had run for longer
   no test showed as passed. A start now records a new run of each example test when the last ones are over three days old.
+- Digests, notification emails and the test email come in the reader's language, in all nine languages of the app.
+  Slack, Teams and webhook messages stay in English. Migration `0639` keeps the parts of an update that waits for a
+  digest; one that was already waiting goes out as it was written. Invitation emails name the month of their
+  expiry in every language.
 
 ## 0.3.0 (2026-12-24)
 
