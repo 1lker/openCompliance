@@ -165,6 +165,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **Erase contact details** on a Trust Center access request removes the person's name, email, stated purpose, your
   team's note on a decline and the signed agreement from every request of their address. Open access ends first. The
   organisation, the documents, and which agreement was accepted and when stay. Migration `0643_erase_trust_center_requester` erases nothing.
+- In a workspace with a million test results, Tests opens about five times as fast for an auditor. What an auditor sees
+  there does not change.
 - Evidence opens in about a second or less for an auditor or a task owner in a workspace with a million test
   results, where a task owner waited ten seconds or more. For members who read every result, its connector,
   repository and latest result filters are faster, and so is its search on a server with several processors.
