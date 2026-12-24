@@ -60,7 +60,7 @@ export function useAssignedPolicies(
   pagingRef.current = paging;
   const screenRef = useRef(screen);
   screenRef.current = screen;
-  const request = useRef<{ id: string; digest: string; nonce: string } | undefined>(undefined);
+  const request = useRef<{ id: string; digest: string; readLanguage?: string; nonce: string } | undefined>(undefined);
   const deepLinkRef = useRef<string | null>(initialAssignmentId ?? null);
   const prevInitialAssignmentIdRef = useRef<string | null>(initialAssignmentId ?? null);
   const onAssignmentChangeRef = useRef(onAssignmentChange);
@@ -362,7 +362,8 @@ export function useAssignedPolicies(
     readPage(askedPage);
   }, [askedPage, readPage]);
 
-  function acknowledge() {
+  /** `readLanguage` is the language the text was open in; a policy in one language has none. */
+  function acknowledge(readLanguage?: string) {
     if (
       screen.kind !== "detail" ||
       screen.detail.assignment.acknowledgedAt !== null ||
@@ -373,15 +374,16 @@ export function useAssignedPolicies(
     const { detail, page } = screen;
     const id = detail.assignment.id;
     const digest = detail.policy.revisionDigest;
-    if (request.current?.id !== id || request.current.digest !== digest) {
-      request.current = { id, digest, nonce: createRequestId() };
+    if (request.current?.id !== id || request.current.digest !== digest
+      || request.current.readLanguage !== readLanguage) {
+      request.current = { id, digest, readLanguage, nonce: createRequestId() };
     }
     const { nonce } = request.current;
     setSaving(true);
     setErrorKey("");
     run(
       async (signal) => {
-        const assignment = await acknowledgePolicy(access, detail, nonce, withRequestTimeout(signal));
+        const assignment = await acknowledgePolicy(access, detail, readLanguage, nonce, withRequestTimeout(signal));
         if (signal.aborted) return;
         request.current = undefined;
         setSaving(false);

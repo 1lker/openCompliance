@@ -201,8 +201,15 @@ pub async fn import(
         .await
         .map_err(errors::database_unavailable)?;
     crate::access::require_same_member(&mut tx, &state, &headers, &member).await?;
-    let (status, revision) =
-        create_draft(&mut tx, &member, &request_id, &title, &content, None, None).await?;
+    let (status, revision) = create_draft(
+        &mut tx,
+        &member,
+        &request_id,
+        (&title, &content, None),
+        None,
+        None,
+    )
+    .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,

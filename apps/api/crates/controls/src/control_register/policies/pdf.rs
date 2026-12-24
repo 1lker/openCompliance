@@ -32,7 +32,7 @@ pub(super) use render::{Document, render};
 
 use super::{
     PolicyReviewDecision, PolicyRevision, PolicySummary, SUMMARY_SELECT, comparison::state_label,
-    require_policy, revision, revision_number, summary,
+    require_policy, revision, revision_number, second_text::whole, summary,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access, control_register::positive_id, errors,
@@ -176,11 +176,12 @@ pub(super) fn revision_document(owner: &PersonRef, saved: &PolicyRevision) -> Do
             ));
         }
     }
+    let (title, content) = whole(&saved.title, &saved.content, saved.second_text.as_ref());
     Document {
-        title: saved.title.clone(),
+        footer: format!("{}, revision {}", isolated(&title), saved.revision),
+        title,
         facts,
-        content: saved.content.clone(),
-        footer: format!("{}, revision {}", isolated(&saved.title), saved.revision),
+        content,
     }
 }
 

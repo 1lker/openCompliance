@@ -469,6 +469,7 @@
     "management_review_created": "Directiebeoordeling aangemaakt",
     "management_review_revised": "Directiebeoordeling herzien",
     "member_added": "Lid toegevoegd",
+    "member_email_changed": "E-mailadres van lid gewijzigd",
     "member_role_changed": "Rol van lid gewijzigd",
     "microsoft_defender_endpoint_collected": "Controle voor Microsoft Defender for Endpoint uitgevoerd",
     "microsoft_defender_endpoint_schedule_configured": "Planning voor Microsoft Defender for Endpoint bijgewerkt",

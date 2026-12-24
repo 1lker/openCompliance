@@ -63,6 +63,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("example_role_switched", "Example role switched"),
     ("member_added", "Member added"),
     ("member_role_changed", "Member role changed"),
+    ("member_email_changed", "Member email changed"),
     ("custom_role_created", "Custom role created"),
     ("custom_role_deleted", "Custom role deleted"),
     ("custom_role_assigned", "Custom role assigned"),

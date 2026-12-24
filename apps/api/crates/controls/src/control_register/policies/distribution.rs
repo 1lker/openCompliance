@@ -15,7 +15,7 @@ use axum::{
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use sqlx::{FromRow, PgConnection};
+use sqlx::{FromRow, PgConnection, types::Json as SqlJson};
 use utoipa::{IntoParams, ToSchema};
 
 use super::{
@@ -29,6 +29,7 @@ use super::{
         PolicyExportFormat, PolicyExportResponse, PolicyRecipientState, PolicyRosterSourceKind,
         RosterCounts, export_response, snapshot_for_round_live,
     },
+    second_text::{SecondText, second_text_sql},
     validate_calendar_date,
 };
 use crate::{
@@ -301,6 +302,10 @@ pub struct PolicyDistributionRecipient {
     pub acknowledged_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
     pub acknowledged_revision_digest: Option<String>,
+    /// The language of the text this person read; absent when the policy had one text and when no
+    /// language was recorded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub acknowledged_language: Option<String>,
     #[schema(required = true)]
     pub closed_reason: Option<String>,
     #[schema(required = true)]
@@ -471,6 +476,8 @@ struct InForceRevisionRow {
     revision: i32,
     title: String,
     content: String,
+    #[sqlx(json(nullable))]
+    second_text: Option<SecondText>,
 }
 
 #[derive(Clone)]
@@ -868,17 +875,27 @@ pub(crate) async fn active_revision_digest_in_tx(
     if active_revision == round_revision {
         return Ok(round_digest.to_owned());
     }
-    let (title, content): (String, String) = sqlx::query_as(
-        "SELECT title, content FROM program_policy_revisions
-         WHERE workspace_id = $1 AND policy_id = $2 AND revision = $3",
+    let (title, content, second): (String, String, Option<SqlJson<SecondText>>) =
+        sqlx::query_as(concat!(
+            "SELECT title, content, ",
+            second_text_sql!("draft"),
+            " AS second_text FROM program_policy_revisions draft
+             WHERE workspace_id = $1 AND policy_id = $2 AND revision = $3"
+        ))
+        .bind(workspace_id)
+        .bind(policy_id)
+        .bind(active_revision)
+        .fetch_one(connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    revision_digest(
+        workspace_id,
+        policy_id,
+        active_revision,
+        &title,
+        &content,
+        second.as_deref(),
     )
-    .bind(workspace_id)
-    .bind(policy_id)
-    .bind(active_revision)
-    .fetch_one(connection)
-    .await
-    .map_err(errors::database_unavailable)?;
-    revision_digest(workspace_id, policy_id, active_revision, &title, &content)
 }
 
 /// Deletes ONLY an unacknowledged round grant for `assignment_id`, never touching
@@ -1638,18 +1655,28 @@ pub(crate) async fn auto_reissue_material_revision_in_tx(
         return Ok(false);
     }
 
-    let (title, content): (String, String) = sqlx::query_as(
-        "SELECT title, content FROM program_policy_revisions
-         WHERE workspace_id = $1 AND policy_id = $2 AND revision = $3",
-    )
-    .bind(workspace_id)
-    .bind(policy_id)
-    .bind(revision)
-    .fetch_one(&mut *connection)
-    .await
-    .map_err(errors::database_unavailable)?;
+    let (title, content, second): (String, String, Option<SqlJson<SecondText>>) =
+        sqlx::query_as(concat!(
+            "SELECT title, content, ",
+            second_text_sql!("draft"),
+            " AS second_text FROM program_policy_revisions draft
+             WHERE workspace_id = $1 AND policy_id = $2 AND revision = $3"
+        ))
+        .bind(workspace_id)
+        .bind(policy_id)
+        .bind(revision)
+        .fetch_one(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
 
-    let digest = revision_digest(workspace_id, policy_id, revision, &title, &content)?;
+    let digest = revision_digest(
+        workspace_id,
+        policy_id,
+        revision,
+        &title,
+        &content,
+        second.as_deref(),
+    )?;
     let due_on = add_due_days(effective_from, due_days)?;
     let stored_due_days = (due_days > 0).then_some(due_days);
     let request_id = format!("auto-material:{policy_id}:{revision}");
@@ -2056,17 +2083,20 @@ pub async fn open_due_renewals_on_day_in_tx(
             continue;
         };
 
-        let (title, content): (String, String) = sqlx::query_as(
-            "SELECT title, content
-             FROM program_policy_revisions
-             WHERE workspace_id = $1 AND policy_id = $2 AND revision = $3",
-        )
-        .bind(&c.workspace_id)
-        .bind(c.policy_id)
-        .bind(in_force_revision)
-        .fetch_one(&mut *connection)
-        .await
-        .map_err(errors::database_unavailable)?;
+        let (title, content, second): (String, String, Option<SqlJson<SecondText>>) =
+            sqlx::query_as(concat!(
+                "SELECT title, content, ",
+                second_text_sql!("draft"),
+                " AS second_text
+                 FROM program_policy_revisions draft
+                 WHERE workspace_id = $1 AND policy_id = $2 AND revision = $3"
+            ))
+            .bind(&c.workspace_id)
+            .bind(c.policy_id)
+            .bind(in_force_revision)
+            .fetch_one(&mut *connection)
+            .await
+            .map_err(errors::database_unavailable)?;
 
         let digest = revision_digest(
             &c.workspace_id,
@@ -2074,6 +2104,7 @@ pub async fn open_due_renewals_on_day_in_tx(
             in_force_revision,
             &title,
             &content,
+            second.as_deref(),
         )?;
         let due_on = add_due_days(today, due_days)?;
         let stored_due_days = (due_days > 0).then_some(due_days);
@@ -3082,6 +3113,7 @@ async fn load_round_detail_in_tx(
                     r.assignment_id::text AS assignment_id,
                     r.acknowledged_at,
                     r.acknowledged_revision_digest,
+                    r.acknowledged_language,
                     r.closed_reason,
                     r.closed_at,
                     r.last_reminded_at,
@@ -3094,7 +3126,7 @@ async fn load_round_detail_in_tx(
          SELECT evaluated.id::text AS id, person_id, member_id, display_name, email,
                 source_kind, source_group_id, source_group_name, added_at, added_reason,
                 due_on, state, assignment_id, acknowledged_at, acknowledged_revision_digest,
-                closed_reason, closed_at, last_reminded_at, reminder_count
+                acknowledged_language, closed_reason, closed_at, last_reminded_at, reminder_count
          FROM evaluated
          WHERE ($3::text IS NULL OR state = $3)
            AND ($4::text IS NULL
@@ -3428,8 +3460,10 @@ pub async fn create_round(
         return Ok((StatusCode::OK, Json(detail)));
     }
 
-    let in_force = sqlx::query_as::<_, InForceRevisionRow>(
-        "SELECT draft.revision, draft.title, draft.content
+    let in_force = sqlx::query_as::<_, InForceRevisionRow>(concat!(
+        "SELECT draft.revision, draft.title, draft.content, ",
+        second_text_sql!("draft"),
+        " AS second_text
          FROM program_policy_revision_lifecycle lifecycle
          JOIN program_policy_revisions draft
            ON (draft.workspace_id, draft.policy_id, draft.revision)
@@ -3442,8 +3476,8 @@ pub async fn create_round(
            AND lifecycle.state = 'in_force'
            AND pub.effective_from <= (statement_timestamp() AT TIME ZONE 'UTC')::date
          ORDER BY draft.revision DESC
-         LIMIT 1",
-    )
+         LIMIT 1"
+    ))
     .bind(&member.workspace_id)
     .bind(id)
     .fetch_optional(&mut *tx)
@@ -3547,6 +3581,7 @@ pub async fn create_round(
         in_force.revision,
         &in_force.title,
         &in_force.content,
+        in_force.second_text.as_ref(),
     )?;
 
     let round_id = create_round_internal_in_tx(

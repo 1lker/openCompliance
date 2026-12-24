@@ -2080,5 +2080,19 @@
   "controlsLinkedToTheWholeSection": "Ces mesures ne comptent pour aucun paragraphe tant que vous n’avez pas choisi ceux que chacune couvre.",
   "chooseSubClauses": "Choisir les paragraphes",
   "chooseAtLeastOneSubClause": "Choisissez au moins un paragraphe.",
-  "coveredByOwnControl": "Couverte par votre propre mesure"
+  "coveredByOwnControl": "Couverte par votre propre mesure",
+  "linkApprovedPolicy": "Lier une politique approuvée",
+  "usePolicy": "Utiliser la politique",
+  "policyOrStatement": "Politique ou déclaration",
+  "theItemAlwaysCountsTheApprovedVersion": "L’élément compte toujours la version approuvée et redevient manquant quand elle est retirée.",
+  "noApprovedVersion": "aucune version approuvée",
+  "chooseAPolicyOrStatement": "Choisissez une politique ou une déclaration",
+  "publishAPolicyFirst": "Aucune autre politique approuvée n’est en vigueur. Publiez-en une d’abord.",
+  "couldNotLoadApprovedPolicies": "Impossible de charger les politiques approuvées.",
+  "thatPolicyIsNoLongerInForce": "Cette politique n’est plus en vigueur. Choisissez-en une autre.",
+  "unlinkRecordQuestion": "Dissocier {{value}} ?",
+  "theItemNoLongerCountsItAsEvidence": "L’élément ne la compte plus comme preuve. L’enregistrement lui-même ne change pas et le lien reste dans l’historique.",
+  "alreadyOnThisControl": "Déjà sur cette mesure",
+  "chooseAnAttachedDocument": "Choisir un document",
+  "documentOnThisControl": "Document de cette mesure"
 }

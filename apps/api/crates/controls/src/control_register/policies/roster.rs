@@ -125,6 +125,11 @@ pub struct RosterRow {
     pub acknowledged_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
     pub revision_digest: Option<String>,
+    /// The language of the text this person read; absent when the policy had one text and when no
+    /// language was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub acknowledged_language: Option<String>,
     #[schema(required = true)]
     pub reason: Option<String>,
 }
@@ -263,6 +268,7 @@ struct RoundRecipientRecord {
     due_on: NaiveDate,
     acknowledged_at: Option<DateTime<Utc>>,
     acknowledged_revision_digest: Option<String>,
+    acknowledged_language: Option<String>,
     closed_state: Option<String>,
     closed_reason: Option<String>,
     closed_at: Option<DateTime<Utc>>,
@@ -286,6 +292,7 @@ struct LegacyAssignmentRow {
     revision_digest: String,
     assigned_at: DateTime<Utc>,
     acknowledged_at: Option<DateTime<Utc>>,
+    acknowledged_language: Option<String>,
     person_id: Option<i64>,
     display_name: String,
     email: Option<String>,
@@ -362,9 +369,18 @@ pub fn compute_roster_digest(
     Ok(format!("sha256:{}", hex_lower(hasher.finalize())))
 }
 
+/// What a roster file says of an acknowledgement recorded without the language that was read.
+const LANGUAGE_NOT_RECORDED: &str = "not recorded";
+
 /// Renders a deterministic UTF-8 CSV (CRLF line endings, fixed header order).
 pub fn render_csv(snapshot: &RosterSnapshot) -> Result<Vec<u8>, AppError> {
     let mut out = CSV_BOM.as_bytes().to_vec();
+    // Only a roster with a language in it has the column: every other file stays as it was.
+    let with_language = snapshot
+        .rows
+        .iter()
+        .any(|row| row.acknowledged_language.is_some());
+    let language_header = with_language.then_some("acknowledged_language");
     write_row(
         &mut out,
         [
@@ -387,7 +403,9 @@ pub fn render_csv(snapshot: &RosterSnapshot) -> Result<Vec<u8>, AppError> {
             "acknowledged_at",
             "acknowledged_revision_digest",
             "reason",
-        ],
+        ]
+        .into_iter()
+        .chain(language_header),
         CRLF,
     )
     .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
@@ -409,6 +427,13 @@ pub fn render_csv(snapshot: &RosterSnapshot) -> Result<Vec<u8>, AppError> {
             .acknowledged_at
             .map(|ts| ts.to_rfc3339())
             .unwrap_or_default();
+        let language = with_language.then(|| match row.state {
+            PolicyRecipientState::Acknowledged => row
+                .acknowledged_language
+                .as_deref()
+                .unwrap_or(LANGUAGE_NOT_RECORDED),
+            _ => "",
+        });
         write_row(
             &mut out,
             [
@@ -431,7 +456,9 @@ pub fn render_csv(snapshot: &RosterSnapshot) -> Result<Vec<u8>, AppError> {
                 ack_at.as_str(),
                 row.revision_digest.as_deref().unwrap_or(""),
                 row.reason.as_deref().unwrap_or(""),
-            ],
+            ]
+            .into_iter()
+            .chain(language),
             CRLF,
         )
         .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
@@ -654,7 +681,14 @@ pub async fn snapshot_as_of(
     }
     let next_day = as_of_on.succ_opt().ok_or_else(invalid)?;
     let cutoff = Utc.from_utc_datetime(&next_day.and_hms_opt(0, 0, 0).ok_or_else(invalid)?);
-    let rev_digest = revision_digest(workspace_id, policy_id, revision, &title, &content)?;
+    let rev_digest = revision_digest(
+        workspace_id,
+        policy_id,
+        revision,
+        &title,
+        &content,
+        lifecycle.second_text.as_ref(),
+    )?;
 
     let round = resolve_governing_round_in_tx(
         connection,
@@ -680,7 +714,7 @@ pub async fn snapshot_as_of(
             "SELECT r.person_id, r.member_id, r.person_display_name, r.person_email,
                     r.source_kind, r.source_group_name, r.added_at,
                     COALESCE(reopen.prior_due_on, r.due_on) AS due_on,
-                    r.acknowledged_at, r.acknowledged_revision_digest,
+                    r.acknowledged_at, r.acknowledged_revision_digest, r.acknowledged_language,
                     COALESCE(reopen.prior_closed_state, r.closed_state) AS closed_state,
                     COALESCE(reopen.prior_closed_reason, r.closed_reason) AS closed_reason,
                     COALESCE(reopen.prior_closed_at, r.closed_at) AS closed_at
@@ -772,6 +806,7 @@ pub async fn snapshot_as_of(
                 state,
                 acknowledged_at,
                 revision_digest: ack_digest,
+                acknowledged_language: acknowledged_at.and(r.acknowledged_language),
                 reason,
             });
         }
@@ -784,6 +819,7 @@ pub async fn snapshot_as_of(
                     a.revision_digest,
                     a.assigned_at,
                     ack.acknowledged_at,
+                    ack.acknowledged_language,
                     dp.id AS person_id,
                     COALESCE(dp.display_name, prof.display_name, a.recipient_member_id) AS display_name,
                     COALESCE(dp.email, prof.contact_email) AS email,
@@ -888,6 +924,7 @@ pub async fn snapshot_as_of(
                 state,
                 acknowledged_at,
                 revision_digest: ack_digest,
+                acknowledged_language: acknowledged_at.and(leg.acknowledged_language),
                 reason,
             });
         }
@@ -961,7 +998,7 @@ pub(crate) async fn snapshot_for_round_live(
     let recipients = sqlx::query_as::<_, RoundRecipientRecord>(
         "SELECT r.person_id, r.member_id, r.person_display_name, r.person_email,
                 r.source_kind, r.source_group_name, r.added_at, r.due_on,
-                r.acknowledged_at, r.acknowledged_revision_digest,
+                r.acknowledged_at, r.acknowledged_revision_digest, r.acknowledged_language,
                 r.closed_state, r.closed_reason, r.closed_at
          FROM policy_distribution_recipients r
          WHERE r.workspace_id = $1 AND r.round_id = $2",
@@ -1009,6 +1046,7 @@ pub(crate) async fn snapshot_for_round_live(
             state,
             acknowledged_at,
             revision_digest: ack_digest,
+            acknowledged_language: acknowledged_at.and(r.acknowledged_language),
             reason,
         });
     }
@@ -1181,6 +1219,7 @@ mod tests {
         let rev_digest = format!("sha256:{}", "a".repeat(64));
         let mut rows = vec![
             RosterRow {
+                acknowledged_language: None,
                 person_id: "2".to_owned(),
                 member_id: Some("bob".to_owned()),
                 display_name: "=Bob".to_owned(),
@@ -1195,6 +1234,7 @@ mod tests {
                 reason: None,
             },
             RosterRow {
+                acknowledged_language: None,
                 person_id: "1".to_owned(),
                 member_id: Some("alice".to_owned()),
                 display_name: "Alice".to_owned(),
@@ -1209,6 +1249,7 @@ mod tests {
                 reason: None,
             },
             RosterRow {
+                acknowledged_language: None,
                 person_id: "3".to_owned(),
                 member_id: None,
                 display_name: "Cara".to_owned(),

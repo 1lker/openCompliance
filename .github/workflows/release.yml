@@ -2,8 +2,9 @@ name: Release
 # Publishes the GitHub release for a tag on main or on the branch of its line (release-X.Y), with the
 # cloud install assets attached at creation: the Oracle Resource Manager stack and the CloudFormation
 # template, so the "Deploy to Oracle Cloud" button (releases/latest/download/...) always installs the
-# newest one. Attaching them in the same step keeps releases compatible with immutable releases. Every
-# file is signed first (build provenance), and one of them lists the app's dependencies (SBOM).
+# newest one. Releases are immutable: a file that is missing at publishing can never be added, so nothing
+# is published when one could not be built. Every file is signed first (build provenance), and one of
+# them lists the app's dependencies (SBOM).
 on:
   push:
     tags: ["v*"]
@@ -33,7 +34,7 @@ jobs:
             dist/*.tar.zst
             dist/*.tar.zst.sha256
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7 # for a later run of the failed jobs only
 
   api_clients:
     uses: ./.github/workflows/api-clients.yml
@@ -43,7 +44,6 @@ jobs:
   release:
     name: Publish GitHub release
     needs: [demo_pack, api_clients]
-    if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -75,60 +75,30 @@ jobs:
           helm package deploy/helm/open-compliance --destination dist \
             --version "$version" --app-version "$version"
       - name: Retrieve the example document pack
-        id: demo_pack_download
-        if: ${{ needs.demo_pack.result == 'success' }}
-        continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-demo-pack
-          path: ${{ runner.temp }}/release-demo-pack
-      - name: Include the example document pack when available
-        env:
-          TAG: ${{ github.ref_name }}
-          PACK_DIR: ${{ runner.temp }}/release-demo-pack
-          PACK_BUILD: ${{ needs.demo_pack.result }}
-          PACK_DOWNLOAD: ${{ steps.demo_pack_download.outcome }}
-        run: |
-          set -euo pipefail
-          name="open-compliance-demo-pack-${TAG#v}.tar.zst"
-          if [[ "$PACK_BUILD" == success && "$PACK_DOWNLOAD" == success && -f "$PACK_DIR/$name" && -f "$PACK_DIR/$name.sha256" ]] \
-              && (cd "$PACK_DIR" && sha256sum --check --status "$name.sha256"); then
-            if ! cp "$PACK_DIR/$name" "$PACK_DIR/$name.sha256" dist/; then
-              rm -f "dist/$name" "dist/$name.sha256" || true
-              echo '::warning::The example pack could not be staged; publishing the existing release assets without it.'
-            fi
-          else
-            echo '::warning::The example pack is unavailable; publishing the existing release assets without it.'
-          fi
+          path: ${{ runner.temp }}/release-files
       - name: Retrieve the token API clients
-        id: clients
-        if: needs.api_clients.result == 'success'
-        continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-api-clients
-          path: ${{ runner.temp }}/release-api-clients
-      - name: Include both clients at release creation when available
+          path: ${{ runner.temp }}/release-files
+      - name: Include the example document pack and both clients
         env:
-          CLIENTS: ${{ runner.temp }}/release-api-clients
-          DOWNLOAD: ${{ steps.clients.outcome }}
+          TAG: ${{ github.ref_name }}
+          FILES: ${{ runner.temp }}/release-files
         run: |
-          shopt -s nullglob
-          ts=("$CLIENTS"/open-compliance-client-*.tgz)
-          py=("$CLIENTS"/open_compliance_client-*.whl)
-          verify_client() {
-            local name=${1##*/}
-            (cd "$CLIENTS" && sha256sum "$name" | cmp -s - "$name.sha256")
-          }
-          if [[ "$DOWNLOAD" == success && ${#ts[@]} == 1 && ${#py[@]} == 1 ]] \
-              && verify_client "${ts[0]}" && verify_client "${py[0]}"; then
-            if ! cp "${ts[0]}"{,.sha256} "${py[0]}"{,.sha256} dist/; then
-              rm -f "dist/${ts[0]##*/}"{,.sha256} "dist/${py[0]##*/}"{,.sha256} || true
-              echo '::warning::Could not stage the clients. Publishing the server release without them.'
-            fi
-          else
-            echo '::warning::API clients unavailable. Publishing the server release without them.'
-          fi
+          set -euo pipefail
+          dist="$PWD/dist"
+          version="${TAG#v}"
+          cd "$FILES"
+          # Python writes a pre-release version in its own way, so the wheel is found by its pattern.
+          for name in "open-compliance-demo-pack-$version.tar.zst" "open-compliance-client-$version.tgz" \
+              open_compliance_client-*.whl; do
+            sha256sum "$name" | cmp - "$name.sha256"
+            cp "$name" "$name.sha256" "$dist/"
+          done
       - name: List the app's own dependencies (SBOM, CycloneDX)
         # From the lockfiles the image is built from: a scan of the image itself finds only Debian's
         # packages, because the compiled server names no crates.

@@ -1153,7 +1153,6 @@
     "invalidDate": "Enter a valid found date (YYYY-MM-DD).",
     "invalidDueDate": "The computed due date would fall after the year 9999. Shorten the workspace policy deadline or choose an earlier found date.",
     "invalidDeadline": "Enter a positive whole number of days for each severity.",
-    "ownerMissing": "Choose an active member of this workspace as owner.",
     "scopeMissing": "Choose an existing Program scope entry from this workspace.",
     "scopeExcluded": "Choose an active Program scope entry that is currently in scope.",
     "closedReopen": "Reopen this vulnerability before making that change.",

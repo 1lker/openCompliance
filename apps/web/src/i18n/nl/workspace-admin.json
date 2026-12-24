@@ -2200,6 +2200,21 @@
     "changeRole": "Rol wijzigen",
     "newRole": "Nieuwe rol",
     "changeRoleFor": "Rol van {{name}} wijzigen",
+    "editEmail": {
+      "action": "E-mailadres bewerken",
+      "add": "E-mailadres toevoegen",
+      "title": "E-mailadres van {{name}}",
+      "save": "E-mailadres opslaan",
+      "saved": "Het e-mailadres van {{name}} is opgeslagen.",
+      "invalid": "Voer een e-mailadres in zoals name@example.com.",
+      "first": "Als deze server wachtwoorden aanbiedt, heeft een lid een e-mailadres nodig om er een in te stellen.",
+      "own": "Je andere sessies en ongebruikte aanmeldlinks eindigen nu.",
+      "invited": "De uitnodiging aan het oude adres werkt niet meer. Verstuur na het opslaan een nieuwe.",
+      "effect": "{{name}} wordt afgemeld en ongebruikte links aan het oude adres werken niet meer.",
+      "unlinked": "Een gekoppeld account, zoals Google, wordt ontkoppeld.",
+      "saml": "Aanmelden met SAML is verplicht voor {{domains}}. Met zo’n adres eindigt ook deze sessie en meld je je aan met SAML.",
+      "taken": "Een ander lid of een openstaande uitnodiging heeft dit e-mailadres al."
+    },
     "roleNow": "Huidige rol: {{role}}",
     "roleEffect": "{{name}} wordt afgemeld en meldt zich opnieuw aan met de nieuwe rol. Beoordelingsrechten, toegang tot auditopdrachten, toegewezen bevindingen en verzoeken om kennisname van beleid die alleen bij de huidige rol horen, vervallen nu.",
     "refusal": {
@@ -2209,6 +2224,8 @@
       "last_operator": "De werkruimte heeft minstens één beheerder nodig. Geef eerst een andere operator beheerdersrechten.",
       "role_unchanged": "Dit lid heeft die rol al.",
       "identity_linked": "Deze identiteit of dit lid is al gekoppeld.",
+      "person_managed_elsewhere": "Dit lid komt uit je identiteitsprovider. Wijzig het e-mailadres daar.",
+      "member_email_unavailable": "Dit e-mailadres kan niet voor dit lid worden gebruikt. Voer een ander in.",
       "sign_in_method_unavailable": "Deze werkruimte gebruikt geen aanmeldlinks.",
       "request_id_reused": "Dit verzoek is in strijd met een opgeslagen verzoek. Controleer de gegevens en probeer het opnieuw."
     },
@@ -2766,10 +2783,12 @@
       "people_records": "Persoonsrecords",
       "activity_log": "Activiteitenlogboek",
       "notices": "Meldingen",
+      "cookie_consents": "Cookietoestemmingen",
       "all": "Alle klassen"
     },
     "classesHint": {
       "notices": "Meldingen in de inbox van leden en berichten die al in e-mailsamenvattingen zijn verstuurd.",
+      "cookie_consents": "De keuzes die bezoekers maakten in de cookiebanner van uw website.",
       "connector_receipts": "Geautomatiseerde controleresultaten, connectorrecords en beoordelingsbewijzen.",
       "uploaded_documents": "Geüploade bewijsdocumenten en bestandsversies.",
       "people_records": "Gedeactiveerde ledenprofielen, directoryaccounts, HR-personeelslijsten, identiteiten bij codehosts en contactpersonen van leveranciers na verwijdering of uitdiensttreding.",
@@ -2829,7 +2848,10 @@
       "limit": "Voer maximaal {{limit}} tekens in."
     },
     "configure": {
-      "noticesHint": "Oudere meldingen verdwijnen uit de inbox van alle leden. De registratie van verstuurde herinneringen blijft.",
+      "olderHint": {
+        "notices": "Oudere meldingen verdwijnen uit de inbox van alle leden. De registratie van verstuurde herinneringen blijft.",
+        "cookie_consents": "Oudere keuzes worden verwijderd en kunnen niet worden hersteld. Een juridische bewaarplicht geldt er niet voor."
+      },
       "daysRequired": "Voer een bewaartermijn in dagen in of kies voor onbeperkt bewaren.",
       "wholeDays": "Voer een geheel aantal dagen in.",
       "positiveDays": "Voer een positief geheel aantal dagen in.",

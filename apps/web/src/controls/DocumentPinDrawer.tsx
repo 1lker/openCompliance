@@ -1,12 +1,15 @@
 import { useTranslation } from "react-i18next";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import type { ElementSize } from "@astryxdesign/core/SizeContext";
+import { Selector } from "@astryxdesign/core/Selector";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { DateField } from "../ui/DateField";
+import { formatDate } from "../ui/format";
 import { FormSection } from "../ui/forms/FormSection";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import type { PinChoice } from "./documentPinsTransport";
+import type { DocumentPin, PinChoice } from "./documentPinsTransport";
 import {
   DocumentVersionPickerFields,
   useDocumentVersionPicker,
@@ -37,6 +40,8 @@ type DocumentPinDrawerProps = {
   periodRange?: { start: ISODateString; end: ISODateString };
   /** Element size for the controls inside the drawer; overlays do not inherit it from the page. */
   size?: ElementSize;
+  /** Documents already on the control, offered first: choosing one links it with its own date and attaches nothing new. */
+  attached?: readonly DocumentPin[];
 } & (
   | { evidenceDate?: true; onPin: (choice: PinChoice, source: PinSource) => void }
   | { evidenceDate: false; onPin: (choice: DocumentVersionChoice, source: PinSource) => void }
@@ -66,22 +71,31 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
     initialMode = "existing",
     periodRange,
     size,
+    attached = [],
   } = props;
   const withDate = props.evidenceDate !== false;
   const picker = useDocumentVersionPicker(isOpen, access, (failure) => { onAccessError(failure); }, { initialMode });
   const containerRef = useRef<HTMLDivElement>(null);
   const [evidenceOn, setEvidenceOn] = useState<ISODateString>();
   const [submitted, setSubmitted] = useState(false);
+  const [isAttachedChosen, setAttachedChosen] = useState<boolean>();
+  const [pinId, setPinId] = useState("");
 
   useEffect(() => {
     if (isOpen) return;
     setEvidenceOn(undefined);
     setSubmitted(false);
+    setAttachedChosen(undefined);
+    setPinId("");
   }, [isOpen]);
 
   useEffect(() => setSubmitted(false), [picker.mode]);
 
-  const upload = picker.mode === "upload";
+  // What is on the control already leads, until the member picks a source or starts on another one.
+  const usesAttached = withDate && attached.length > 0 && (isAttachedChosen ?? !picker.isDirty);
+  const pin = attached.find((candidate) => candidate.id === pinId);
+  const pinInput = useMissingInput(usesAttached && !pin ? ["pin", t("chooseADocument")] : null, isOpen);
+  const upload = !usesAttached && picker.mode === "upload";
   const locked = busy || picker.uploading;
   const dateProblem = !withDate
     ? null
@@ -99,6 +113,12 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
   async function submit() {
     setSubmitted(true);
     if (locked) return;
+    if (usesAttached) {
+      if (pin) {
+        props.onPin({ documentId: pin.documentId, version: pin.version, evidenceOn: pin.evidenceOn }, { uploaded: false });
+      }
+      return;
+    }
     if (upload) {
       const choice = await picker.uploadAndSelect(dateProblem);
       if (choice) handBack(choice, { uploaded: true });
@@ -108,7 +128,7 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
     handBack(picker.selectedChoice, { uploaded: false });
   }
 
-  const showDateField = withDate && (!upload || picker.storageSetUp === true);
+  const showDateField = withDate && !usesAttached && (!upload || picker.storageSetUp === true);
 
   return (
     <FormDrawer
@@ -121,14 +141,32 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
       onSubmit={() => void submit()}
       submitLabel={upload ? uploadSubmitLabel : submitLabel}
       isSubmitting={locked}
-      isSubmitDisabled={picker.isSubmitDisabled}
-      isDirty={picker.isDirty || evidenceOn !== undefined}
-      disabledReason={picker.disabledReason}
-      onMissing={picker.showMissing && (() => { setSubmitted(true); picker.showMissing?.(); })}
+      isSubmitDisabled={!usesAttached && picker.isSubmitDisabled}
+      isDirty={picker.isDirty || evidenceOn !== undefined || pinId !== ""}
+      disabledReason={usesAttached ? undefined : picker.disabledReason}
+      onMissing={usesAttached ? pinInput.showMissing : picker.showMissing && (() => { setSubmitted(true); picker.showMissing?.(); })}
       error={error || (upload ? picker.uploadError : null) || undefined}
     >
       <FormSection title={t("document")} description={note}>
-      <DocumentVersionPickerFields picker={picker} containerRef={containerRef} isDisabled={busy}>
+      <DocumentVersionPickerFields picker={picker} containerRef={containerRef} isDisabled={busy}
+        attached={withDate && attached.length > 0 ? {
+          isChosen: usesAttached,
+          onChoose: setAttachedChosen,
+          field: (
+            <Selector
+              label={t("documentOnThisControl")}
+              placeholder={t("chooseAnAttachedDocument")}
+              value={pinId}
+              onChange={(next) => setPinId(next ?? "")}
+              options={attached.map((candidate) => ({
+                value: candidate.id,
+                label: [candidate.documentTitle, t("versionNumber", { value: candidate.version }), formatDate(candidate.evidenceOn)].join(" · "),
+              }))}
+              status={pinInput.missingStatus("pin")}
+              isDisabled={locked}
+            />
+          ),
+        } : undefined}>
         {showDateField && (
           <DateField
             label={t("evidenceDate")} utcSuffix={false}

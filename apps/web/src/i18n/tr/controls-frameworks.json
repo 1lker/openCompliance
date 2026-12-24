@@ -2029,5 +2029,19 @@
   "controlsLinkedToTheWholeSection": "Siz karşıladıkları alt maddeleri seçene kadar bu kontroller hiçbirine sayılmaz.",
   "chooseSubClauses": "Alt madde seç",
   "chooseAtLeastOneSubClause": "En az bir alt madde seçin.",
-  "coveredByOwnControl": "Kendi kontrolünüz karşılıyor"
+  "coveredByOwnControl": "Kendi kontrolünüz karşılıyor",
+  "linkApprovedPolicy": "Onaylı politika bağla",
+  "usePolicy": "Politikayı kullan",
+  "policyOrStatement": "Politika veya bildirge",
+  "theItemAlwaysCountsTheApprovedVersion": "Madde her zaman onaylı sürümü sayar. O sürüm kullanımdan kalkarsa madde yeniden eksik görünür.",
+  "noApprovedVersion": "onaylı sürüm yok",
+  "chooseAPolicyOrStatement": "Bir politika veya bildirge seçin",
+  "publishAPolicyFirst": "Yürürlükte başka onaylı politika yok. Önce bir politika yayımlayın.",
+  "couldNotLoadApprovedPolicies": "Onaylı politikalar yüklenemedi.",
+  "thatPolicyIsNoLongerInForce": "Bu politika artık yürürlükte değil. Başka birini seçin.",
+  "unlinkRecordQuestion": "{{value}} bağlantısı kaldırılsın mı?",
+  "theItemNoLongerCountsItAsEvidence": "Madde bunu artık kanıt saymaz. Kaydın kendisi değişmez, bağlantı geçmişte kalır.",
+  "alreadyOnThisControl": "Bu kontrolde zaten var",
+  "chooseAnAttachedDocument": "Bir belge seçin",
+  "documentOnThisControl": "Bu kontroldeki belge"
 }

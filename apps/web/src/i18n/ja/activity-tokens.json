@@ -469,6 +469,7 @@
     "management_review_created": "マネジメントレビューを作成",
     "management_review_revised": "マネジメントレビューを改訂",
     "member_added": "メンバーを追加",
+    "member_email_changed": "メンバーのメールアドレスを変更",
     "member_role_changed": "メンバーのロールを変更",
     "microsoft_defender_endpoint_collected": "Microsoft Defender for Endpointのチェックを実行",
     "microsoft_defender_endpoint_schedule_configured": "Microsoft Defender for Endpointのスケジュールを更新",

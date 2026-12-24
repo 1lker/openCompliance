@@ -661,8 +661,6 @@
   "linkOrReference": "Enlace o referencia",
   "whereTheAuditTeamFindsItSuchAsAn": "Dónde encontrará la información el equipo de auditoría, por ejemplo, un enlace HTTPS o un número de ticket.",
   "evidenceDocument": "Documento de evidencia",
-  "noDocument": "Sin documento",
-  "evidenceDocumentsCouldNotBeLoaded": "No se pudieron cargar los documentos de evidencia.",
   "sayWhatIsMissing": "Indique qué falta.",
   "theAnswerCouldNotBeReturnedTryAgain": "No se pudo devolver la respuesta. Inténtelo de nuevo.",
   "returnAnswer": "Devolver respuesta",

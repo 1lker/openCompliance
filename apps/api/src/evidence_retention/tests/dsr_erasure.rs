@@ -856,7 +856,7 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     .unwrap();
     // Notices about their departure and first weeks, beside one about somebody else with the same name.
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        "WITH namesake AS (
+        r#"WITH namesake AS (
              INSERT INTO policy_directory_people (workspace_id, external_ref, display_name, active)
              VALUES ('{workspace}', 'bamboohr:hire-2', 'Secret Hire', true) RETURNING id),
          hires AS (
@@ -886,11 +886,15 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
                  'targetId', id::text, 'said', jsonb_build_object('key', 'k', 'title', 'Secret Hire: Laptop')) FROM notices
              UNION ALL
              SELECT '{workspace}', 'work_digest', 'email', 'operator', 'digest', 'sent', now(), jsonb_build_object(
-                 'event', 'work_digest', 'updates', jsonb_agg(jsonb_build_object('text', head || ' for Secret Hire: Laptop',
+                 'event', 'work_digest', 'lines', '[
+                     {{"title": "Review access", "overdue": true, "leaver": false}},
+                     {{"title": "Secret Hire", "overdue": true, "leaver": true}},
+                     {{"title": "Secret Hire", "overdue": false, "leaver": false, "newHire": true}},
+                     {{"title": "Secret Hire", "overdue": true}}]'::jsonb, 'updates', jsonb_agg(jsonb_build_object('text', head || ' for Secret Hire: Laptop',
                      'linkPath', link, 'said', jsonb_build_object('key', 'k', 'title', 'Secret Hire: Laptop')))) FROM notices)
          INSERT INTO notification_digest_items (workspace_id, member_id, category, dedupe_key, title, link_path, said)
          SELECT '{workspace}', 'operator', 'due_reminders', kind || id, head || ' for Secret Hire: Laptop', link,
-             jsonb_build_object('key', 'k', 'title', 'Secret Hire: Laptop') FROM notices"
+             jsonb_build_object('key', 'k', 'title', 'Secret Hire: Laptop') FROM notices"#
     )))
     .execute(&pool)
     .await
@@ -948,6 +952,24 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     .await
     .unwrap();
     assert_eq!(named, [(1, 2); 5]);
+    // A summary's lines have no ID, so all that name a leaver or a new hire become general.
+    let lines: Value = sqlx::query_scalar(
+        "SELECT jsonb_path_query_array(message, '$.lines[*].title') FROM notification_deliveries
+         WHERE workspace_id = $1 AND event = 'work_digest'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        lines,
+        json!([
+            "Review access",
+            "Offboarding is overdue",
+            "A new hire step is due soon",
+            "Overdue item",
+        ])
+    );
 
     // The entries in People stay for the records that point at them, without their details, and an HR
     // system that still lists them does not fill them again. A member whose erasure left the entry as
