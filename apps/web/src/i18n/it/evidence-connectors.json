@@ -4371,7 +4371,7 @@
       "signInAndRun": "Accedi a Google ed esegui",
       "vendorSuggestions": "Suggerimenti di fornitori",
       "suggestVendors": "Suggerire fornitori dalle app a cui si accede con Google",
-      "suggestVendorsHint": "Facoltativo. Aggiunge un’autorizzazione a leggere i report di audit di Google, che non viene usata per altro. Open Compliance chiede solo i nomi delle app, mai chi le usa.",
+      "suggestVendorsHint": "Aggiunge l’autorizzazione a leggere i report di audit di Google, usata solo per i nomi delle app, mai per sapere chi le usa.",
       "readAuditReports": "Lettura dei report di audit per suggerire fornitori",
       "turnOnVendorSuggestions": "Attiva",
       "turnOnVendorSuggestionsName": "Attiva i suggerimenti di fornitori",

@@ -27,8 +27,8 @@ pub(crate) async fn read(
         Ok(names) => AppsRead::Read(
             names
                 .into_iter()
-                // Anyone can name an app anything, also after a person. Only a name the starter
-                // catalog knows is kept.
+                // Anyone can name an app anything, also after a person. Only a vendor the starter
+                // catalog knows is kept, under the catalog's name.
                 .map(|name| App {
                     name,
                     is_custom: true,

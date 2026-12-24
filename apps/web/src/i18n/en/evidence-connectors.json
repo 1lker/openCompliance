@@ -4284,7 +4284,7 @@
       "allPermissionsGranted_other": "All {{amount}} permissions granted",
       "vendorSuggestions": "Vendor suggestions",
       "suggestVendors": "Suggest vendors from the apps people sign in to with Google",
-      "suggestVendorsHint": "Optional. Adds a permission to read Google’s audit reports, which nothing else uses. Open Compliance asks only for the names of the apps, never who uses them.",
+      "suggestVendorsHint": "Adds permission to read Google’s audit reports, used only for app names, never who uses them.",
       "readAuditReports": "Read audit reports for vendor suggestions",
       "turnOnVendorSuggestions": "Turn on",
       "turnOnVendorSuggestionsName": "Turn on vendor suggestions",

@@ -4284,7 +4284,7 @@
       "signInAndRun": "Google'a giriş yap ve çalıştır",
       "vendorSuggestions": "Tedarikçi önerileri",
       "suggestVendors": "Google ile oturum açılan uygulamalardan tedarikçi öner",
-      "suggestVendorsHint": "İsteğe bağlıdır. Google denetim raporlarını okuma izni ekler; bu izin başka hiçbir işte kullanılmaz. Open Compliance yalnızca uygulama adlarını ister, kimin kullandığını istemez.",
+      "suggestVendorsHint": "Google denetim raporlarını okuma izni ekler; yalnızca uygulama adları için kullanılır, kimin kullandığı istenmez.",
       "readAuditReports": "Tedarikçi önerileri için denetim raporlarını oku",
       "turnOnVendorSuggestions": "Aç",
       "turnOnVendorSuggestionsName": "Tedarikçi önerilerini aç",

@@ -8,7 +8,7 @@ use sqlx::{Connection, PgConnection};
 
 use crate::{
     connector_contract::Provider,
-    vendor_names::{NAME_MAX, name_key, named_vendor},
+    vendor_names::{NAME_MAX, catalog_name, name_key},
 };
 
 /// How long one run may spend listing apps, so a slow listing never costs the checks their lease.
@@ -21,7 +21,8 @@ const APPS_MAX: usize = 2_000;
 pub struct App {
     pub name: String,
     /// Named by whoever set it up rather than taken from the provider's own catalog, such as an
-    /// internal tool. It is kept only when the starter catalog knows its name.
+    /// internal tool. It is kept only when the starter catalog knows its name, and under the
+    /// catalog's name: what else its name says can be about a person.
     pub is_custom: bool,
 }
 
@@ -81,12 +82,14 @@ pub async fn record(
     };
     let mut kept = BTreeMap::<String, String>::new();
     for app in apps {
-        let Some(name) = shown_name(&app.name) else {
+        let name = if app.is_custom {
+            catalog_name(&app.name).map(str::to_owned)
+        } else {
+            shown_name(&app.name)
+        };
+        let Some(name) = name else {
             continue;
         };
-        if app.is_custom && named_vendor(&name).is_none() {
-            continue;
-        }
         kept.entry(name_key(&name)).or_insert(name);
     }
     let (keys, names): (Vec<String>, Vec<String>) = kept.into_iter().take(APPS_MAX).unzip();

@@ -682,7 +682,7 @@ async fn only_an_operator_of_the_workspace_disconnects_google_from_the_connector
 }
 
 /// The optional scope is asked for and the apps are read only when the administrator turns it on.
-/// Only names the starter catalog knows are kept and never a person; a refused read keeps them and
+/// Only vendors the starter catalog knows are kept, under its name, and never a person; a refused read keeps them and
 /// changes neither the missing scopes nor the health.
 async fn vendor_apps_are_read_only_once_turned_on(setup: &Setup) {
     // The first disconnect turned the schedule off.
@@ -692,7 +692,7 @@ async fn vendor_apps_are_read_only_once_turned_on(setup: &Setup) {
     {
         let mut google = setup.directory.lock().unwrap();
         assert!(!google.requests.contains(&"approved_apps".to_owned()));
-        google.approved_apps = ["Slack", "Robin Approver's notes", "Notion"]
+        google.approved_apps = ["Slack (Robin Approver)", "Robin Approver's notes", "Notion"]
             .map(str::to_owned)
             .into();
         google.consent_scopes.push(signed_in_apps::SCOPE.to_owned());

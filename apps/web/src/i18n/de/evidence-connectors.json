@@ -4284,7 +4284,7 @@
       "signInAndRun": "Bei Google anmelden und ausführen",
       "vendorSuggestions": "Anbietervorschläge",
       "suggestVendors": "Anbieter anhand der Apps vorschlagen, bei denen sich Personen mit Google anmelden",
-      "suggestVendorsHint": "Optional. Fügt eine Leseberechtigung für die Audit-Berichte von Google hinzu, die für nichts anderes verwendet wird. Open Compliance fragt nur die Namen der Apps ab, nie, wer sie verwendet.",
+      "suggestVendorsHint": "Fügt die Berechtigung hinzu, die Audit-Berichte von Google zu lesen, nur für die Namen der Apps, nie dafür, wer sie verwendet.",
       "readAuditReports": "Audit-Berichte für Anbietervorschläge lesen",
       "turnOnVendorSuggestions": "Einschalten",
       "turnOnVendorSuggestionsName": "Anbietervorschläge einschalten",

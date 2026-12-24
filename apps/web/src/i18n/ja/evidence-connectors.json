@@ -4284,7 +4284,7 @@
       "signInAndRun": "Google にログインして実行",
       "vendorSuggestions": "ベンダーの候補",
       "suggestVendors": "Googleでサインインしているアプリからベンダーの候補を見つける",
-      "suggestVendorsHint": "任意です。Googleの監査レポートを読み取る権限が追加されますが、ほかの目的には使いません。Open Complianceが取得するのはアプリの名前だけで、誰が使っているかは取得しません。",
+      "suggestVendorsHint": "Googleの監査レポートを読み取る権限を追加します。取得するのはアプリの名前だけで、誰が使っているかは取得しません。",
       "readAuditReports": "ベンダーの候補を見つけるために監査レポートを読み取り",
       "turnOnVendorSuggestions": "オンにする",
       "turnOnVendorSuggestionsName": "ベンダーの候補をオンにする",

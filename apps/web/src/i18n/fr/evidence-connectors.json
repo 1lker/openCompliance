@@ -4371,7 +4371,7 @@
       "signInAndRun": "Se connecter à Google et lancer",
       "vendorSuggestions": "Suggestions de fournisseurs",
       "suggestVendors": "Suggérer des fournisseurs à partir des applications utilisées avec la connexion Google",
-      "suggestVendorsHint": "Facultatif. Ajoute une autorisation de lecture des rapports d’audit de Google, qui ne sert à rien d’autre. Open Compliance demande uniquement le nom des applications, jamais qui les utilise.",
+      "suggestVendorsHint": "Ajoute l’autorisation de lire les rapports d’audit de Google, uniquement pour le nom des applications, jamais pour savoir qui les utilise.",
       "readAuditReports": "Lire les rapports d’audit pour les suggestions de fournisseurs",
       "turnOnVendorSuggestions": "Activer",
       "turnOnVendorSuggestionsName": "Activer les suggestions de fournisseurs",
