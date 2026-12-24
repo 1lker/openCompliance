@@ -5,7 +5,6 @@ import { formatCount } from "../ui/format";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
@@ -422,6 +421,7 @@ export default function ControlProwlerEvidence({
                 >
                   <FilterSelector
                     label={t("findingHistory")}
+                    isLabelHidden
                     options={[
                       { value: "current", label: t("currentFindings") },
                       { value: "all", label: t("includeSupersededScans") },
@@ -469,7 +469,7 @@ export default function ControlProwlerEvidence({
                                     </bdi>
                                   </MachineText>,
                                   <>{t("observed")} <DateText value={finding.observedAt} withTime /></>,
-                                  <Link href={prowlerScanRecordHref(finding.scanId)} color="inherit">
+                                  <Link href={prowlerScanRecordHref(finding.scanId)} type="supporting" color="inherit">
                                     {t("scan")}{finding.scanId}
                                   </Link>,
                                 ]}
@@ -559,7 +559,6 @@ export default function ControlProwlerEvidence({
 
       {hasLegacyContent && vm.listState.kind === "ready" && (
         <ContentStack>
-          {hasSummaryOrScope && <Divider />}
           {hasSummaryOrScope && (
             <Heading level={3} accessibilityLevel={subsectionLevel}>{t("singleCheckProwlerAttachments")}</Heading>
           )}
@@ -652,6 +651,8 @@ export default function ControlProwlerEvidence({
             <FilterBar>
               <FilterSelector
                 label={t("filterRetainedRevisions")}
+                isLabelHidden
+                showsRestingOption
                 options={filterOptions}
                 value={serializeFilter(vm.revisionFilter)}
                 defaultValue="all"
@@ -680,16 +681,14 @@ export default function ControlProwlerEvidence({
                       <ScannerCoverageText coverage={item.reportedCoverage} />
                       <ImportFreshnessText freshness={item.freshnessAtImport} />
                     </InlineRow>
-                    <InlineRow>
-                      <MemberPerson person={item.submittedBy} secondary={t("submittedBy")} inline />
-                      <InlineFacts
-                        items={[
-                          t("controlRevision12", { value: item.controlRevision, second: revisionTag }),
-                          <>{t("observed")} <DateText value={item.observedAt} withTime /></>,
-                          <>{t("submitted")} <DateText value={item.recordedAt} withTime /></>,
-                        ]}
-                      />
-                    </InlineRow>
+                    <InlineFacts
+                      items={[
+                        t("controlRevision12", { value: item.controlRevision, second: revisionTag }),
+                        <>{t("observed")} <DateText value={item.observedAt} withTime /></>,
+                        <>{t("submitted")} <DateText value={item.recordedAt} withTime /></>,
+                        <MemberPerson person={item.submittedBy} inline />,
+                      ]}
+                    />
                     <InlineRow>
                       <Text type="supporting">
                         {t("awsAccount")} <Code size="inherit">{item.accountId}</Code>

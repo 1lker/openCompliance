@@ -98,6 +98,12 @@
     border-radius: var(--oc-textarea-radius);
   }
 
+  /* A text longer than its field scrolls behind the counter, which stands on the field's own surface to stay readable. */
+  .astryx-text-area-counter {
+    padding-inline-start: var(--spacing-1);
+    background-color: var(--color-background-surface);
+  }
+
   /*
    * A date and a number are short values, so their field is short: "12 months" reads as one value instead of a
    * number at one end of the column and its unit at the other. In a FormRow each field keeps its column, so the pair
@@ -334,6 +340,14 @@
   .astryx-field-label + button {
     margin-block: calc((var(--spacing-5) - var(--spacing-11)) / 2);
   }
+
+  /*
+   * A picker's or a date field's 44 px target stands 2 px past its 40 px field. As the last field of a short dialog that
+   * made the body scroll by 2 px and drew the footer's line onto the field, so the body keeps those 2 px free.
+   */
+  .oc-dialog-form .astryx-layout-content {
+    padding-block-end: var(--spacing-0-5);
+  }
 }
 
 /* Use the actual form width for FieldPair, including inside a narrow dialog on a wide screen. */
@@ -455,6 +469,15 @@
 /* Room for four described options before the list scrolls (Astryx stops at 300 px). */
 .astryx-selector-popup > div:has(> .astryx-selector-option-row) {
   max-block-size: min(24rem, 42dvh);
+}
+
+/*
+ * An actions menu shows all its actions where the window has room. Astryx stops it at 300 px, so the last action of a
+ * long menu, often the one that retires the record, stood cut in half.
+ */
+.astryx-dropdown-menu,
+:has(> .astryx-popover > .astryx-dropdown-menu) {
+  max-block-size: min(28rem, 60dvh) !important;
 }
 
 .astryx-selector-popup .astryx-selector-option :is(span, div) {

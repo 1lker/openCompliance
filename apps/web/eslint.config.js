@@ -1,4 +1,5 @@
 import tsParser from "@typescript-eslint/parser";
+import reactHooks from "eslint-plugin-react-hooks";
 import { posix } from "node:path";
 
 // Design-language and layout guardrails (DESIGN.md §0, LAYOUT-SPEC §7).
@@ -1134,9 +1135,12 @@ export default [
     linterOptions: { noInlineConfig: true },
     plugins: {
       "oc-layout": ocLayoutPlugin,
+      "react-hooks": reactHooks,
     },
     rules: {
       "oc-layout/no-deep-heading": "error",
+      // A hook after an early return ends the render, and the reader loses the whole screen.
+      "react-hooks/rules-of-hooks": "error",
     },
   },
   {

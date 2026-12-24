@@ -165,6 +165,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **Erase contact details** on a Trust Center access request removes the person's name, email, stated purpose, your
   team's note on a decline and the signed agreement from every request of their address. Open access ends first. The
   organisation, the documents, and which agreement was accepted and when stay. Migration `0643_erase_trust_center_requester` erases nothing.
+- In a workspace with a million test results, Tests opens about five times as fast for an auditor. What an auditor sees
+  there does not change.
 - Evidence opens in about a second or less for an auditor or a task owner in a workspace with a million test
   results, where a task owner waited ten seconds or more. For members who read every result, its connector,
   repository and latest result filters are faster, and so is its search on a server with several processors.
@@ -229,6 +231,23 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   task sync, the sites that may embed the app, the areas in the menu, the repositories a connector reads, and a test's
   list settings. API clients can send what they read (`expectedUpdatedAt`, `expectedOrigins`, `expectedHidden`,
   `expectedResources`, `expectedNames`) and then get `409 revision_changed`.
+- A second pass over Home, My work, Controls, Policies, Frameworks and Audits: names of checks, evidence and people are
+  no longer cut in panels, a list that failed to load says so and offers **Retry** instead of saying that it is
+  loading, and a page no longer reloads again and again when it cannot read an answer from the server.
+- Panels and forms of the program pages are tidier: a form's message comes into view together with its field, long menus
+  scroll, and a record's name, dates and owner are no longer said twice in the same panel.
+- A policy revision that is approved and not published yet has a **Put in force** button. It said "Schedule revision",
+  though it puts the revision in force the same day.
+- Small fixes across Program and Audits: a custom framework's draft can be saved with only a name and an ID; an audit
+  request that is too long says so while you type; evidence without a stored file says "Recorded" instead of
+  "Uploaded"; the dates in My work stay readable beside an open panel.
+- A link to an audit engagement, finding, questionnaire or document that no longer exists says so the same way
+  everywhere, with a way back, instead of an error whose **Retry** could not help. The side panels of an internal audit,
+  management review and corrective action say it too, and so does a link to a control revision that does not exist.
+- An auditor who opens a filtered link to Evidence sees the checks shared with them, not "No checks match".
+- The next step is named where you stand. A draft started from a template has **Edit draft** in its notice, a policy
+  nobody was asked to acknowledge has **Assign policy** on its Acknowledgements tab, **Send to audit team** says what
+  it still needs, and an open task on a check says when it closes. An audit's requests open on the group that has some.
 - An approved policy counts as evidence without uploading it again. An evidence item that asks for a policy or for the
   Statement of Applicability rests on the approved one, always in the version in force, and is missing again once it
   is retired. A policy made from the template an item asks for is linked when it is published; for any other, press

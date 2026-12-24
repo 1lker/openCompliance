@@ -59,6 +59,15 @@
   justify-content: end;
 }
 
+.oc-markdown-editor-bar:has(.oc-markdown-editor-switch) {
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  grid-template-areas: "label tools switch view";
+}
+
+.oc-markdown-editor-switch {
+  grid-area: switch;
+}
+
 .oc-markdown-editor-view {
   grid-area: view;
 }
@@ -69,8 +78,16 @@
     grid-template-areas: "label view" "tools tools";
   }
 
+  /* The switch to the other editor takes the label's line, and the view joins the tools under it. */
+  .oc-markdown-editor-bar:has(.oc-markdown-editor-switch) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "label switch" "tools view";
+  }
+
+  /* On a line of their own the ghost buttons start their label on the text edge above, as `.oc-actions-flush` does. */
   .oc-markdown-editor-tools {
     justify-content: start;
+    margin-inline-start: calc(-1 * var(--spacing-3));
   }
 }
 

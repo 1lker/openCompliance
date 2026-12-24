@@ -25,7 +25,7 @@ import CustomRuleRecord from "../custom-rules/CustomRuleRecord";
 import CustomRules, { customRulesCount } from "../custom-rules/CustomRules";
 import CustomTestDrawer from "../custom-rules/CustomTestDrawer";
 import DefineCustomRuleDrawer from "../custom-rules/DefineCustomRuleDrawer";
-import { useCustomCatalog } from "../custom-rules/queries";
+import { useCustomCatalog, useHasRetiredRules } from "../custom-rules/queries";
 import { useDefineCustomRule } from "../custom-rules/useDefineCustomRule";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { frameworkGroup, groupFrameworks } from "../framework-packs/frameworkFamilies";
@@ -293,6 +293,9 @@ function CatalogList({
   const read = useCallback((signal: AbortSignal) => readCatalog(access, signal), [access]);
   const catalog = useFrameworkResource<Catalog>(read, onAccessChange);
   const custom = useCustomCatalog(access, filters.q, filters.archived);
+  // With no rule in use and none retired there is nothing to search or filter, only the empty state's next step.
+  const noRuleInUse = !filters.archived && !custom.searching && !custom.searchedBefore && custom.data?.total === 0;
+  const hasRetiredRules = useHasRetiredRules(access, access.role !== "reviewer" && !custom.unavailable && noRuleInUse);
   const activeFrameworks = useActiveFrameworks(access, onAccessChange);
   const entries = catalog.data?.value.entries ?? [];
   const reviewer = access.role === "reviewer";
@@ -991,10 +994,10 @@ function CatalogList({
     </FilterBar>
   ) : undefined;
 
-  // An operator can always reach the retired rules, even when none is in use. Without built-in tests there are no tabs,
+  // An operator can always reach a retired rule, even when none is in use. Without built-in tests there are no tabs,
   // and this bar takes the built-in bar's place.
-  const showCustomSearch = !custom.unavailable && (!reviewer || filters.archived || (custom.data?.total ?? 0) > 0
-    || custom.searching || custom.searchedBefore);
+  const showCustomSearch = !custom.unavailable && (filters.archived || (custom.data?.total ?? 0) > 0
+    || custom.searching || custom.searchedBefore || (!reviewer && (!noRuleInUse || hasRetiredRules)));
   const customFilterBar = showCustomSearch ? (
     <FilterBar committedSearch={filters.q} label={t("tests.filterTests")} count={hasTabs ? shownCount(customRulesCount(custom)) : undefined}>
       {/* On the Custom rules tab the search reads custom rules only, so it says so; alone it stays Search tests. */}

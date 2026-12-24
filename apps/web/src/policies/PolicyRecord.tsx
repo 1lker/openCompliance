@@ -94,7 +94,7 @@ function mainAction(detail: PolicyDetail, { canManage, canReview, canPublish }: 
     return canManage ? { label: translate("policies.submitForReview"), action: "submit" } : undefined;
   }
   if (currentRevision.state === "approved" && !currentRevision.publication) {
-    if (canPublish) return { label: translate("policies.scheduleRevision"), action: "publish" };
+    if (canPublish) return { label: translate("policies.putInForce"), action: "publish" };
     return canManage ? { label: translate("policies.newDraftRevision"), action: "revise" } : undefined;
   }
   return canManage ? { label: translate("policies.newDraftRevision"), action: "revise" } : undefined;
@@ -520,6 +520,13 @@ export default function PolicyRecord({
     ) : undefined;
 
   const showAssign = canManage && Boolean(inForceRevision) && !retired;
+  const openAssign = (event: { currentTarget: HTMLElement }) => {
+    // WebKit does not focus a clicked button, and the drawer returns focus to what had it.
+    event.currentTarget.focus();
+    clearOverlays();
+    overlayOpener.current = event.currentTarget;
+    setAssignOpen(true);
+  };
   const secondaryHeaderActions =
     showAssign || items.length > 0 ? (
       <>
@@ -528,13 +535,7 @@ export default function PolicyRecord({
             label={t("policies.assignPolicy")}
             variant="secondary"
             isDisabled={disabled}
-            onClick={(event) => {
-              // WebKit does not focus a clicked button, and the drawer returns focus to what had it.
-              event.currentTarget.focus();
-              clearOverlays();
-              overlayOpener.current = event.currentTarget;
-              setAssignOpen(true);
-            }}
+            onClick={openAssign}
           />
         )}
         {items.length > 0 && <PageHeaderMenu label={t("policies.morePolicyActions")} items={items} />}
@@ -761,6 +762,7 @@ export default function PolicyRecord({
             onRouteChange?.({ tab: "acknowledgements", status: nextStatus });
           }}
           canManage={canManage}
+          onAssign={showAssign && !disabled ? openAssign : undefined}
           refreshKey={distributionVersion}
           preferredRoundId={preferredRoundId}
           onPreferredRoundApplied={() => setPreferredRoundId(undefined)}

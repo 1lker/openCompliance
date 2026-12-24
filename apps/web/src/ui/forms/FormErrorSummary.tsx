@@ -101,6 +101,19 @@ function readLabelForControl(
   return "";
 }
 
+/** The part of the window's height a field and its message may take together and still be shown at once. */
+const FIELD_WITH_MESSAGE_SHARE = 0.6;
+
+/**
+ * Focus scrolls only the control itself into view, so under a field at the edge of a long form the message stayed out
+ * of sight and the press looked like nothing had happened. A field too tall to show with its message keeps the control.
+ */
+function showMessageWith(control: HTMLElement | null, message: HTMLElement) {
+  if (!control) return;
+  const distance = message.getBoundingClientRect().bottom - control.getBoundingClientRect().top;
+  if (distance > 0 && distance < window.innerHeight * FIELD_WITH_MESSAGE_SHARE) message.scrollIntoView({ block: "nearest" });
+}
+
 /**
  * Reads every visible field validation error inside a `<form>` in DOM order so `FormDrawer` can show a
  * summary automatically for every drawer form without per-form wiring.
@@ -145,7 +158,10 @@ export function harvestFormErrors(
       label,
       message,
       targetId,
-      focus: () => focusElement(focusTarget),
+      focus: () => {
+        focusElement(focusTarget);
+        showMessageWith(focusTarget, statusEl);
+      },
     });
   }
 
@@ -195,6 +211,14 @@ export function sameErrorSummary(
   );
 }
 
+/** A note in brackets at the end of a label, such as "(UTC)", which a message about the field does not repeat. */
+const TRAILING_NOTE = /\s*[(（][^)）]*[)）]$/;
+
+/** The message already says which field it is about, so its label in front would say the same thing twice. */
+function namesField({ label, message }: FormErrorSummaryItem): boolean {
+  return message.toLocaleLowerCase().includes(label.replace(TRAILING_NOTE, "").toLocaleLowerCase());
+}
+
 /**
  * Shared validation error summary shown at the top of a form when a submit fails with multiple invalid fields.
  * Built on the shared `Notice` (error, not live) inside a programmatically focused region so screen
@@ -223,7 +247,7 @@ export function FormErrorSummary({
       >
         <List density="compact" edge="flush">
           {items.map((item) => {
-            const text = item.label ? `${item.label}: ${item.message}` : item.message;
+            const text = !item.label || namesField(item) ? item.message : `${item.label}: ${item.message}`;
             return (
               <ListItem
                 key={item.key}

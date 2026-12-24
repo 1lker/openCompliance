@@ -239,7 +239,8 @@ function WorkspaceApp({
       </Page>
     );
   } else if (protectedView && state.kind === "error") {
-    const errorTitle = checkView ? t("states.couldNotLoadEvidence") : t("states.couldNotVerifyWorkspaceSession");
+    const errorTitle = !checkView ? t("states.couldNotVerifyWorkspaceSession")
+      : view === "evidence" ? t("states.couldNotLoadEvidence") : t("states.couldNotLoadHome");
     content = (
       <Page type="register" tabs={!notFound && view === "evidence" && documentsAvailable ? <EvidenceSections current="checks" /> : undefined}>
         <ContentStack as="section" aria-label={errorTitle}>
@@ -247,9 +248,8 @@ function WorkspaceApp({
             kind="load"
             headingLevel={2}
             title={errorTitle}
-            description={checkView
-              ? t("states.theChecksCouldNotBeRetrieved")
-              : t("states.yourWorkspaceSessionCouldNotBe")}
+            description={!checkView ? t("states.yourWorkspaceSessionCouldNotBe")
+              : view === "evidence" ? t("states.theChecksCouldNotBeRetrieved") : undefined}
             onRetry={refresh}
           />
         </ContentStack>

@@ -108,11 +108,13 @@ export function SignatureActions({ access, id, signed, onRefresh }: {
 
 export function SignatureInbox({ access, children, empty }: {
   access: WorkspaceAccess;
-  children: ReactNode;
+  /** The page's own list, told whether a section with a title of its own stands above it. */
+  children: (isBelowSection: boolean) => ReactNode;
   empty: boolean;
 }) {
   const { t } = useTranslation("policies-risks-checks");
   const [completed, setCompleted] = useState<Task>();
+  const [requestsShown, setRequestsShown] = useState(false);
   const tasks = useQuery({
     queryKey: ["document-signatures", ...sessionScopeKey(access)],
     queryFn: ({ signal }) => request<Task[]>(requests, { signal }),
@@ -122,7 +124,7 @@ export function SignatureInbox({ access, children, empty }: {
     <>
       {tasks.isError && <PageFailure kind="load" title={t("policies.couldNotLoadSignatureRequests")}
         onRetry={() => void tasks.refetch()} isRetrying={tasks.isFetching} />}
-      <SignatureRequests access={access} isFailureShown={!tasks.isError} />
+      <SignatureRequests access={access} isFailureShown={!tasks.isError} onShownChange={setRequestsShown} />
       {pending?.length ? (
         <Region level={2} title={t("policies.awaitingYourSignature")}>
           <Rows kind="records" aria-label={t("policies.signatureRequests")}>
@@ -152,7 +154,7 @@ export function SignatureInbox({ access, children, empty }: {
           </InlineRow>
         </Region>
       )}
-      {(!empty || (!pending?.length && !completed)) && children}
+      {(!empty || (!pending?.length && !completed)) && children(Boolean(requestsShown || pending?.length || completed))}
     </>
   );
 }
