@@ -1677,6 +1677,7 @@
       "vulnerability": "Schwachstelle",
       "change_record": "Änderungsdatensatz",
       "security_incident": "Sicherheitsvorfall",
+      "incident_report": "Meldung an eine Behörde",
       "incident_follow_up": "Nachverfolgung eines Vorfalls",
       "policy_acknowledgements_overdue": "Überfällige Bestätigungen",
       "policy_acknowledgement_renewal": "Erneute Bestätigung",

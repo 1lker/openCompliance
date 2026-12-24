@@ -1677,6 +1677,7 @@
       "vulnerability": "Vulnerability",
       "change_record": "Change record",
       "security_incident": "Security incident",
+      "incident_report": "Report to an authority",
       "incident_follow_up": "Incident follow-up",
       "policy_acknowledgements_overdue": "Overdue acknowledgements",
       "policy_acknowledgement_renewal": "Acknowledgement renewal",

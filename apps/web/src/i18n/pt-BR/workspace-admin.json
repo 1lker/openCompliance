@@ -1709,6 +1709,7 @@
       "vulnerability": "Vulnerabilidade",
       "change_record": "Registro de mudança",
       "security_incident": "Incidente de segurança",
+      "incident_report": "Relatório a uma autoridade",
       "incident_follow_up": "Acompanhamento do incidente",
       "policy_acknowledgements_overdue": "Confirmações de ciência em atraso",
       "policy_acknowledgement_renewal": "Renovação da ciência",

@@ -1709,6 +1709,7 @@
       "vulnerability": "Vulnerabilidad",
       "change_record": "Registro de cambio",
       "security_incident": "Incidente de seguridad",
+      "incident_report": "Informe a una autoridad",
       "incident_follow_up": "Seguimiento del incidente",
       "policy_acknowledgements_overdue": "Acuses de recibo vencidos",
       "policy_acknowledgement_renewal": "Renovación del acuse de recibo",

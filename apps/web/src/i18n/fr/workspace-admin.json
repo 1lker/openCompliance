@@ -1709,6 +1709,7 @@
       "vulnerability": "Vulnérabilité",
       "change_record": "Fiche de changement",
       "security_incident": "Incident de sécurité",
+      "incident_report": "Rapport à une autorité",
       "incident_follow_up": "Suivi d’incident",
       "policy_acknowledgements_overdue": "Accusés de lecture en retard",
       "policy_acknowledgement_renewal": "Renouvellement de l’accusé de lecture",

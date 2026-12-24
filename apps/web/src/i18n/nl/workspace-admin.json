@@ -1677,6 +1677,7 @@
       "vulnerability": "Kwetsbaarheid",
       "change_record": "Wijzigingsrecord",
       "security_incident": "Beveiligingsincident",
+      "incident_report": "Melding aan een autoriteit",
       "incident_follow_up": "Opvolging van incident",
       "policy_acknowledgements_overdue": "Achterstallige bevestigingen",
       "policy_acknowledgement_renewal": "Hernieuwde bevestiging",

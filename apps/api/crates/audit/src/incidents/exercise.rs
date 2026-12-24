@@ -509,7 +509,7 @@ fn participants(raw: &[String]) -> Result<Vec<String>, AppError> {
     Ok(names)
 }
 
-async fn operator_detail(
+pub(super) async fn operator_detail(
     conn: &mut PgConnection,
     member: Member,
     incident_id: i64,

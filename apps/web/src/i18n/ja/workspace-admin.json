@@ -1677,6 +1677,7 @@
       "vulnerability": "脆弱性",
       "change_record": "変更記録",
       "security_incident": "セキュリティインシデント",
+      "incident_report": "当局への報告",
       "incident_follow_up": "インシデントの事後対応",
       "policy_acknowledgements_overdue": "期限超過の確認",
       "policy_acknowledgement_renewal": "確認の更新",

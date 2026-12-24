@@ -39,7 +39,7 @@ const WORK_GLYPHS: Record<string, LucideIcon> = {
   risk_owner: Target, risk_acceptance_decision: Target, risk_acceptance_review: Target, risk_review: Target, risk_owner_acceptance: Target,
   management_review: CalendarCheck, internal_audit: ClipboardCheck, setup_step: ListChecks,
   processing_activity: IdCard, data_subject_request: IdCard, vulnerability: ShieldAlert,
-  change_record: GitPullRequest, security_incident: Siren, incident_follow_up: Siren,
+  change_record: GitPullRequest, security_incident: Siren, incident_report: Siren, incident_follow_up: Siren,
   training: GraduationCap, mention: AtSign, ad_hoc_task: CircleCheck, offboarding_overdue: UserMinus, access_review: UserCheck,
   new_hire_step: UserPlus, leaver_membership: UserMinus,
   audit_request: MessageCircleQuestion,

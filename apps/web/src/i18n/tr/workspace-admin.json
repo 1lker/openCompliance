@@ -1677,6 +1677,7 @@
       "vulnerability": "Güvenlik açığı",
       "change_record": "Değişiklik kaydı",
       "security_incident": "Güvenlik olayı",
+      "incident_report": "Resmî bildirim",
       "incident_follow_up": "Olay takibi",
       "policy_acknowledgements_overdue": "Gecikmiş okuma teyitleri",
       "policy_acknowledgement_renewal": "Okuma teyidini yenileme",
