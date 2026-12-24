@@ -476,7 +476,7 @@ export async function writePolicy(access: WorkspaceAccess, write: PolicyWrite, r
       break;
     case "submit":
       endpoint = `${path}/${write.base.revision}/submit`;
-      body = actor;
+      body = { ...actor, expectedDraftEdits: write.base.draftEdits };
       break;
     case "review":
       endpoint = `${path}/${write.base.revision}/review`;

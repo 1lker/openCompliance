@@ -694,10 +694,10 @@ pub async fn update(
     request_body = SubmitChangeRequest,
     responses(
         (status = 200, description = "Change submitted (standard -> approved; normal/emergency -> awaiting_approval)", body = ChangeRecordResponse),
-        (status = 400, description = "Invalid requestId", body = ApiError),
+        (status = 400, description = "Invalid requestId, or expected_updated_at_required", body = ApiError),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
         (status = 404, description = "Change record unavailable in this scope", body = ApiError),
-        (status = 409, description = "invalid_state_transition or request_id_reused", body = ApiError),
+        (status = 409, description = "invalid_state_transition, request_id_reused, or revision_changed when the record changed since it was read", body = ApiError),
         (status = 500, description = "Change record could not be submitted", body = ApiError)
     )
 )]
@@ -726,6 +726,12 @@ pub async fn submit(
     {
         if locked.state != ChangeState::Draft {
             return Err(conflict(ErrorCode::InvalidStateTransition));
+        }
+        let expected_updated_at = input
+            .expected_updated_at
+            .ok_or_else(|| invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
+        if expected_updated_at != locked.updated_at {
+            return Err(conflict(ErrorCode::RevisionChanged));
         }
         let next_state = if locked.change_type == ChangeType::Standard {
             ChangeState::Approved

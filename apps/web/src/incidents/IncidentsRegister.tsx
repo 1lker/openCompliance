@@ -602,6 +602,7 @@ function IncidentsList({
           action={singleFact?.action ?? null}
           incident={singleFact?.incident ?? null}
           settings={effectiveSettings}
+          onStale={syncAfterTimelineAppend}
           onClose={() => setSingleFact(null)}
           onSaved={handleSavedIncident}
           onAccessChange={onAccessChange}
