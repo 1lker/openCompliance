@@ -502,6 +502,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A web address given as evidence is a link that opens in a new tab, with the whole address readable: on a control's
   evidence, in audits, on external findings and on privacy requests. Only http and https addresses without a user name
   or password become links, and Open Compliance fetches nothing from them.
+- AI assistants: `update_finding`, `assign_remediation`, `update_evidence_request`, `change_test_owner` and
+  `set_person_manager` now need the values the assistant read, and change nothing when someone changed them since. The
+  same check is optional in the web API.
 
 ## 0.3.1 (2026-12-24)
 

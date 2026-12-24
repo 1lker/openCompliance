@@ -16,7 +16,7 @@ use sqlx::{PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use crate::{
-    ApiError, AppError, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     control_register::{LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION},
     errors,
@@ -254,6 +254,10 @@ pub struct ChangeOwner {
     #[serde(default, deserialize_with = "present")]
     #[schema(required = true, value_type = Option<String>)]
     owner_member_id: Option<Option<String>>,
+    /// The test's owner when it was read, whether chosen or its main control's, empty for none. When
+    /// it is somebody else by now, nothing changes and the answer is 409 `revision_changed`. Without
+    /// it, any owner is replaced.
+    expected_owner_member_id: Option<String>,
 }
 
 /// A field that must be sent, even as null: a missing field reads as `None`, null as `Some(None)`.
@@ -288,6 +292,7 @@ pub struct OwnerResponse {
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "No such test, or the owner may not own remediation work in this workspace", body = ApiError),
+        (status = 409, description = "The test has another owner than the expected one", body = ApiError),
         (status = 500, description = "The owner could not be changed", body = ApiError)
     )
 )]
@@ -317,6 +322,19 @@ pub async fn change(
     }
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     let chosen = input.owner_member_id.ok_or_else(errors::invalid)?;
+    if let Some(expected) = input.expected_owner_member_id {
+        // A test without a chosen owner has no row to lock: one change of an owner waits for the other.
+        sqlx::query("SELECT id FROM workspaces WHERE id = $1 FOR NO KEY UPDATE")
+            .bind(&member.workspace_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+        let current = current_owner(&mut tx, &member.workspace_id, shipped, &rule_id).await?;
+        let current = current.as_ref().map(TestOwner::member_id);
+        if current.unwrap_or_default() != expected && current != chosen.as_deref() {
+            return Err(errors::conflict(ErrorCode::RevisionChanged));
+        }
+    }
     match chosen.as_deref() {
         Some(owner) => {
             if !valid_id(owner) {
@@ -355,15 +373,7 @@ pub async fn change(
                 .map_err(errors::database_unavailable)?;
         }
     }
-    let mut owner = match shipped {
-        Some(rule) => owners(&mut tx, &member.workspace_id, std::slice::from_ref(rule))
-            .await
-            .map(|mut owners| owners.remove(rule.rule.id)),
-        None => custom_test_owners(&mut tx, &member.workspace_id)
-            .await
-            .map(|mut owners| owners.remove(&rule_id)),
-    }
-    .map_err(errors::database_unavailable)?;
+    let mut owner = current_owner(&mut tx, &member.workspace_id, shipped, &rule_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, owner.iter_mut());
     Ok(Json(OwnerResponse {
@@ -371,6 +381,24 @@ pub async fn change(
         rule_id,
         owner,
     }))
+}
+
+/// The owner of one test: a shipped one, or the custom test `rule_id`.
+async fn current_owner(
+    tx: &mut sqlx::PgConnection,
+    workspace: &str,
+    shipped: Option<&'static CatalogRule>,
+    rule_id: &str,
+) -> Result<Option<TestOwner>, AppError> {
+    match shipped {
+        Some(rule) => owners(tx, workspace, std::slice::from_ref(rule))
+            .await
+            .map(|mut owners| owners.remove(rule.rule.id)),
+        None => custom_test_owners(tx, workspace)
+            .await
+            .map(|mut owners| owners.remove(rule_id)),
+    }
+    .map_err(errors::database_unavailable)
 }
 
 impl TestOwner {
