@@ -2736,10 +2736,12 @@
       "people_records": "Persoonsrecords",
       "activity_log": "Activiteitenlogboek",
       "notices": "Meldingen",
+      "cookie_consents": "Cookietoestemmingen",
       "all": "Alle klassen"
     },
     "classesHint": {
       "notices": "Meldingen in de inbox van leden en berichten die al in e-mailsamenvattingen zijn verstuurd.",
+      "cookie_consents": "De keuzes die bezoekers maakten in de cookiebanner van uw website.",
       "connector_receipts": "Geautomatiseerde controleresultaten, connectorrecords en beoordelingsbewijzen.",
       "uploaded_documents": "Geüploade bewijsdocumenten en bestandsversies.",
       "people_records": "Gedeactiveerde ledenprofielen, directoryaccounts, HR-personeelslijsten, identiteiten bij codehosts en contactpersonen van leveranciers na verwijdering of uitdiensttreding.",
@@ -2799,7 +2801,10 @@
       "limit": "Voer maximaal {{limit}} tekens in."
     },
     "configure": {
-      "noticesHint": "Oudere meldingen verdwijnen uit de inbox van alle leden. De registratie van verstuurde herinneringen blijft.",
+      "olderHint": {
+        "notices": "Oudere meldingen verdwijnen uit de inbox van alle leden. De registratie van verstuurde herinneringen blijft.",
+        "cookie_consents": "Oudere keuzes worden verwijderd en kunnen niet worden hersteld. Een juridische bewaarplicht geldt er niet voor."
+      },
       "daysRequired": "Voer een bewaartermijn in dagen in of kies voor onbeperkt bewaren.",
       "wholeDays": "Voer een geheel aantal dagen in.",
       "positiveDays": "Voer een positief geheel aantal dagen in.",

@@ -39396,7 +39396,7 @@
             "description": "Recorded"
           },
           "429": {
-            "description": "This address reported too much in the last minute or day; the banner sends a refused choice again later"
+            "description": "This address reported too much in the last minute or day, or the site took too many choices in the last minute; the banner sends a refused choice again later"
           }
         },
         "x-required-capability": "public"
@@ -83628,6 +83628,77 @@
         "x-required-capability": "contribution:own_controls"
       }
     },
+    "/api/retention/cookie-consents": {
+      "put": {
+        "tags": [
+          "evidence_retention::kept_records"
+        ],
+        "operationId": "updateCookieConsentRetention",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateKeptRecordsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The saved choice; older cookie choices are removed in the background",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CookieConsentRetentionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The period is out of range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "role_not_allowed: the privacy capability is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The choice could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
+      }
+    },
     "/api/retention/legal-holds": {
       "get": {
         "tags": [
@@ -83923,14 +83994,14 @@
     "/api/retention/notices": {
       "put": {
         "tags": [
-          "evidence_retention::notices"
+          "evidence_retention::kept_records"
         ],
         "operationId": "updateNoticeRetention",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateNoticeRetentionRequest"
+                "$ref": "#/components/schemas/UpdateKeptRecordsRequest"
               }
             }
           },
@@ -128377,6 +128448,22 @@
         },
         "additionalProperties": false
       },
+      "CookieConsentRetentionResponse": {
+        "type": "object",
+        "description": "Response for `PUT /api/retention/cookie-consents`.",
+        "required": [
+          "access",
+          "cookieConsents"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "cookieConsents": {
+            "$ref": "#/components/schemas/KeptRecords"
+          }
+        }
+      },
       "CookieDashboard": {
         "type": "object",
         "required": [
@@ -164737,6 +164824,48 @@
         },
         "additionalProperties": false
       },
+      "KeptRecords": {
+        "type": "object",
+        "description": "How long the workspace keeps records that are not an evidence class: the notices of its members\n(inbox items and mailed summary lines), or the cookie choices of its website visitors.",
+        "required": [
+          "retentionDays",
+          "recordCount",
+          "updatedBy",
+          "updatedAt"
+        ],
+        "properties": {
+          "recordCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records the workspace holds now: inbox items, or cookie choices."
+          },
+          "retentionDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days a record is kept, or `null` to keep all of them (the default)."
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "Kind": {
         "type": "string",
         "enum": [
@@ -175216,48 +175345,6 @@
           "responsibilityRegister"
         ]
       },
-      "NoticeRetention": {
-        "type": "object",
-        "description": "How long the workspace keeps the notices of its members: inbox items and mailed summary lines.",
-        "required": [
-          "retentionDays",
-          "recordCount",
-          "updatedBy",
-          "updatedAt"
-        ],
-        "properties": {
-          "recordCount": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Inbox items the workspace holds now."
-          },
-          "retentionDays": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "Days a notice is kept, or `null` to keep notices (the default)."
-          },
-          "updatedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "updatedBy": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/PersonRef"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        }
-      },
       "NoticeRetentionResponse": {
         "type": "object",
         "description": "Response for `PUT /api/retention/notices`.",
@@ -175270,7 +175357,7 @@
             "$ref": "#/components/schemas/Member"
           },
           "notices": {
-            "$ref": "#/components/schemas/NoticeRetention"
+            "$ref": "#/components/schemas/KeptRecords"
           }
         }
       },
@@ -201250,6 +201337,7 @@
           "canManageLegalHolds",
           "rules",
           "notices",
+          "cookieConsents",
           "activeHoldCount",
           "tombstoneCount",
           "lastRun"
@@ -201268,6 +201356,9 @@
           "canManageLegalHolds": {
             "type": "boolean"
           },
+          "cookieConsents": {
+            "$ref": "#/components/schemas/KeptRecords"
+          },
           "lastRun": {
             "oneOf": [
               {
@@ -201279,7 +201370,7 @@
             ]
           },
           "notices": {
-            "$ref": "#/components/schemas/NoticeRetention"
+            "$ref": "#/components/schemas/KeptRecords"
           },
           "rules": {
             "type": "array",
@@ -223437,6 +223528,33 @@
         },
         "additionalProperties": false
       },
+      "UpdateKeptRecordsRequest": {
+        "type": "object",
+        "description": "Request body for `PUT /api/retention/notices` and `PUT /api/retention/cookie-consents`.",
+        "required": [
+          "retentionDays"
+        ],
+        "properties": {
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000
+          },
+          "retentionDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days a record is kept (1 to 36,500), or `null` to keep all of them.",
+            "maximum": 36500,
+            "minimum": 1
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdateMessageTemplate": {
         "allOf": [
           {
@@ -223507,33 +223625,6 @@
           },
           "workspaceId": {
             "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "UpdateNoticeRetentionRequest": {
-        "type": "object",
-        "description": "Request body for `PUT /api/retention/notices`.",
-        "required": [
-          "retentionDays"
-        ],
-        "properties": {
-          "reason": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "maxLength": 2000
-          },
-          "retentionDays": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "Days a notice is kept (1 to 36,500), or `null` to keep notices.",
-            "maximum": 36500,
-            "minimum": 1
           }
         },
         "additionalProperties": false
