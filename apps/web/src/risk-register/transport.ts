@@ -994,6 +994,7 @@ export async function reviseRisk(
     memberId: access.memberId,
     requestId,
     expectedRevision: current.revision,
+    ...(current.review ? { expectedNextReviewOn: current.review.nextReviewOn } : {}),
   };
   const result = await writeRisk(revisionsPath(current.id), access, input, body, signal);
   if (!sameRiskOrigin(current, result.risk) || result.risk.revision !== current.revision + 1) throw new ControlScopeError();

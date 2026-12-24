@@ -176,6 +176,32 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   (`expected_draft_edits` for an assistant). If the draft was saved since, the answer is `409 revision_changed`.
   Without the field only the first in-place save of a revision, by anyone, still works. Later ones answer
   `400 expected_draft_edits_required` and change nothing ([Create and update records](docs/api.md#create-and-update-records)).
+- **Change for API clients.** Changing an incident's state can no longer reopen an incident that someone closed in the
+  meantime. The app says so and asks to decide again. `POST /api/incidents/{id}/state` takes the state you read in
+  `expectedState` and answers `409 revision_changed` if the incident moved on. Reopening a closed incident without the
+  field answers `400 expected_state_required`. For an AI assistant `expected_state` is required.
+- **Change for API clients.** A change can no longer be submitted in a version nobody read: someone may have edited it
+  after you opened it, and a standard change is approved at once. `POST /api/changes/{id}/submit` now needs the
+  `updatedAt` you read in `expectedUpdatedAt`, as updating, approving and rejecting a change already do. Without it the
+  answer is `400 expected_updated_at_required`, and `409 revision_changed` if the change was edited since.
+- **Change for API clients.** A policy draft can no longer be submitted for review in a text nobody read. If someone
+  saved the draft after you opened it, the app asks to load the policy again. The submit routes take the `draftEdits`
+  you read in `expectedDraftEdits` (`expected_draft_edits` for an assistant) and answer `409 revision_changed` if the
+  draft was saved since. Without the field only a draft that was never saved in place can be submitted. Others answer
+  `400 expected_draft_edits_required`.
+- **Change for AI assistants.** An assistant can no longer replace a newer title or summary of a Trust Center document without a word.
+  `update_trust_center_document` now needs the `updatedAt` it read, or `publishedAt` for a document that was never
+  changed, in `expected_updated_at`. The app already sent it.
+- Reload any page that was open before the update. Until then it cannot submit a change, submit a policy draft that was
+  saved again after it was started, or reopen a closed incident; the attempt is refused and changes nothing.
+- A risk form that was open while a colleague pressed **Mark reviewed** no longer replaces the new review date without
+  a word: it shows the new date and keeps what you typed. API clients can send the date they read in
+  `expectedNextReviewOn` and then get `409 revision_changed`.
+- **Change for AI assistants.** Two people working on one audit no longer replace each other's changes without a word.
+  This covers its type, framework, scope and auditor firm, the owner and internal due date of a request, and the dates
+  of its plan. The app shows what changed and keeps what you typed, so you can save again. API clients can send the
+  values they read in `expected` (`expectedPhases` for the plan) and then get `409 revision_changed` if one changed.
+  For an AI assistant this argument is required in `update_audit`, `assign_audit_request` and `update_audit_phases`.
 - The checks for people who left say to choose a source of people under **People**, **Source**, when the workspace has
   none, and link there. They used to ask for an HR system, though Google Workspace, Okta and Entra ID work as well.
 - The AWS password policy check starts with the settings below the standard. The backup checks for AWS and Google Cloud
