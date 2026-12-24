@@ -429,6 +429,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   **Source**): tests about people judge by it for 90 days. A test that cannot give an answer, for example because the
   product is not in use, can be marked as not applicable; it never counts as passed, and it counts again when a run
   passes or fails. Both can be undone. Upgrade applies migration `0656_reasoned_ways_out`.
+- The downloaded audit package names these decisions on each check they stand behind: who decided, when, the reason and
+  the history.
 
 ## 0.3.1 (2026-12-24)
 
