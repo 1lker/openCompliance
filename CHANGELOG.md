@@ -40,6 +40,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - On Kubernetes an update of a large database has 30 minutes for its migrations, as with Docker Compose, instead of 10.
   Until now a single step that took longer was stopped and started over each time. Give `helm upgrade` a `--timeout`
   of 35 minutes.
+- Every file of a release is signed, and one lists the app's dependencies (`open-compliance-X.Y.Z-sbom.cdx.json`).
+  The image tags `latest` and `X.Y` only move to the newest release, never back to an older one.
 
 ## 0.3.0 (2026-12-24)
 
