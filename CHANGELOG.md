@@ -176,6 +176,17 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   (`expected_draft_edits` for an assistant). If the draft was saved since, the answer is `409 revision_changed`.
   Without the field only the first in-place save of a revision, by anyone, still works. Later ones answer
   `400 expected_draft_edits_required` and change nothing ([Create and update records](docs/api.md#create-and-update-records)).
+- The HIPAA Security Rule shows the automated tests that support it: 208 tests for 19 of its 74 requirements, instead of
+  one test for one. They cover leavers, background checks, access requests, training, anti-malware, password rules,
+  incidents, backups and restores, access control, idle sessions, encryption, activity logs, sign-in and TLS. The other
+  55 requirements stay manual, among them the risk analysis, business associate contracts and physical safeguards. A
+  test supports a requirement only for the systems you connected; it cannot tell which of them hold health information.
+  In a workspace that uses HIPAA and counts only the tests its frameworks need, these tests now count, so failures that
+  already exist can appear on Home, in My work and as tasks of the tests' owners, and the readiness of every framework
+  that shares their controls can go up or down after the update. Trends draws earlier days with them too. An audit whose
+  period has ended keeps its figure. Results, evidence and controls do not change. Workspaces without HIPAA see no
+  change in their figures. To count every test or fewer, see **Settings > Workspace**, **Which tests count**. There is
+  no migration.
 
 ## 0.3.0 (2026-12-24)
 
