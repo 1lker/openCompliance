@@ -21,11 +21,12 @@ use crate::AppState;
 
 /// The reads that read every connector's results across the workspace, and the two Home reads
 /// that read every test's latest result. Each answers per member and query string.
-pub const CACHED_PATHS: [&str; 5] = [
+pub const CACHED_PATHS: [&str; 6] = [
     "/api/connector-coverage",
     "/api/connectors/inventory",
     "/api/my-work",
     "/api/test-catalog",
+    "/api/test-catalog/outcomes",
     "/api/workspace/setup-checklist",
 ];
 

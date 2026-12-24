@@ -42,6 +42,7 @@ import { NewHireChanges } from "./NewHireChanges";
 import NewHireChecklist from "./NewHireChecklist";
 import { useProofDocument } from "./useProofDocument";
 import { useMissingInput } from "../ui/forms/useMissingInput";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 
 type Opened = { kind: "confirm" | "withdraw"; step: NewHireStep } | { kind: "dismiss" };
 
@@ -91,8 +92,8 @@ export default function NewHirePeek({
 
   const fail = (failure: unknown, fallback: string) => {
     if (failure instanceof ControlScopeError || isAuthError(failure)) {
-      setOpened(null);
       onScopeError(failure);
+      closeAfterRefusal(failure, () => setOpened(null));
       return;
     }
     const code = apiErrorCode(failure);

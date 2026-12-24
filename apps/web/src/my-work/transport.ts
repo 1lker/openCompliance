@@ -7,6 +7,7 @@ import { renewalHref } from "../check-exceptions/route";
 import { controlRecordHref } from "../controls/links";
 import { isReviewState, reviewFilterHref } from "../controls/reviewFilter";
 import { dsrDetailHref } from "../data-subject-requests/route";
+import { i18n } from "../i18n";
 import { buildFindingsSearch } from "../external-findings/helpers";
 import { packKey, parsePackKey } from "../framework-packs/transport";
 import type { components } from "../generated/schema";
@@ -84,6 +85,7 @@ const workActions: readonly WorkAction[] = [
   "verify_fix",
   "decide_risk_acceptance",
   "review_risk_acceptance",
+  "review_risk",
   "accept_residual_risk",
   "open_management_review",
   "open_internal_audit",
@@ -161,6 +163,7 @@ export const allWorkKinds: readonly WorkKind[] = [
   "connector_attention",
   "risk_acceptance_decision",
   "risk_acceptance_review",
+  "risk_review",
   "risk_owner_acceptance",
   "management_review",
   "internal_audit",
@@ -407,7 +410,10 @@ function decodeMyWorkPage(
 
 function queueSearchParams(filter?: MyWorkFilter, cursor?: string | null): URLSearchParams {
   const params = new URLSearchParams();
-  if (filter?.q) params.set("q", filter.q);
+  if (filter?.q) {
+    params.set("q", filter.q);
+    params.set("language", i18n.language);
+  }
   if (cursor) params.set("cursor", cursor);
   if (filter?.scope && filter.scope !== "mine") params.set("scope", filter.scope);
   if (filter?.kinds && filter.kinds.length > 0) params.set("kind", filter.kinds.join(","));
@@ -704,6 +710,9 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       return scopedControlHref(item.id, item.revision ?? 1);
     // The item is the risk that has no owner who may own it; its record shows the owner whichever tab is open.
     case "risk_owner":
+      return riskRecordHref(item.id);
+    // A periodic review is recorded from the risk's own page.
+    case "risk_review":
       return riskRecordHref(item.id);
     // A review opens its risk, where the risk's owner can also be named when it has none.
     case "risk_acceptance_review":

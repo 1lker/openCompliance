@@ -72,7 +72,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 281] {
+fn writers() -> [Writer; 282] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -1697,6 +1697,19 @@ fn writers() -> [Writer; 281] {
                 })
             },
             event: None,
+        },
+        Writer {
+            name: "record a risk review",
+            method: Method::POST,
+            path: "/api/program/risks/1/reviews",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member,
+                    "requestId": "review-1", "expectedRevision": 1,
+                    "kind": "reviewed", "nextReviewOn": null,
+                })
+            },
+            event: Some("risk_reviewed"),
         },
         Writer {
             name: "withdraw a pending risk acceptance proposal",

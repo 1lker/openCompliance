@@ -14,6 +14,8 @@ use super::{
     transport::{self, AttemptOutcome, DestinationSend, Failure},
     unsubscribe,
 };
+use open_compliance_core::outbound_mail::UNTRANSLATED;
+
 use crate::{
     AppState,
     access::Member,
@@ -163,7 +165,7 @@ async fn deliver_policy_links(state: &AppState, config: &Config) -> Result<(), s
             address,
             super::message::policy_links_email(language, &deliveries),
         ) {
-            if transport::send_email(smtp, &address, subject, body, None, None)
+            if transport::send_email(smtp, &address, language, subject, body, None, None)
                 .await
                 .result
                 .is_ok()
@@ -874,6 +876,7 @@ async fn attempt(
             transport::send_email(
                 smtp,
                 &address,
+                UNTRANSLATED,
                 subject,
                 body,
                 links.as_ref().map(|links| links.one_click.as_str()),

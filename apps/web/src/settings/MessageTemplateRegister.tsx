@@ -106,6 +106,11 @@ function TemplateEditor({ access, action, close }: { access: WorkspaceAccess; ac
       : save.error instanceof ApiError && save.error.status === 400
         ? t("settings.unique")
         : t("settings.updateFailed");
+  const nameTooLong = [...title.trim()].length > TITLE_MAX;
+  const dirty = title !== (row?.title ?? "") || message !== (row?.message ?? "");
+  const { showMissing, missingStatus } = useMissingInput(!title.trim() ? ["name", t("settings.nameRequired")]
+    : nameTooLong ? ["name", t("settings.titleLimit", { limit: formatInlineCount(TITLE_MAX) })]
+      : !message.trim() ? ["message", t("settings.messageRequired")] : null);
   if (kind === "delete") {
     return (
       <ConfirmDialog
@@ -128,11 +133,6 @@ function TemplateEditor({ access, action, close }: { access: WorkspaceAccess; ac
     }
     set(text);
   }
-  const nameTooLong = [...title.trim()].length > TITLE_MAX;
-  const dirty = title !== (row?.title ?? "") || message !== (row?.message ?? "");
-  const { showMissing, missingStatus } = useMissingInput(!title.trim() ? ["name", t("settings.nameRequired")]
-    : nameTooLong ? ["name", t("settings.titleLimit", { limit: formatInlineCount(TITLE_MAX) })]
-      : !message.trim() ? ["message", t("settings.messageRequired")] : null);
   return (
     <FormDrawer
       cancelLabel={t("cancel")}

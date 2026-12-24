@@ -452,7 +452,8 @@
       "on_time": "A tiempo",
       "late": "Con retraso",
       "open": "Abierto",
-      "overdue": "Fuera de plazo"
+      "overdue": "Fuera de plazo",
+      "nothing_to_check": "Nada que comprobar"
     },
     "new_hire": {
       "in_progress": "En curso",
@@ -474,7 +475,8 @@
       "on_time": "Retirado a tiempo",
       "late": "Retirado tarde",
       "open": "Abierto",
-      "overdue": "Fuera de plazo"
+      "overdue": "Fuera de plazo",
+      "nothing_to_check": "Nada que comprobar"
     },
     "training": {
       "complete": "Completado",
@@ -538,7 +540,7 @@
     "title": "Faltan algunos caracteres en este PDF",
     "description": "El PDF imprime una marca en lugar de cada carácter que no puede mostrar: {{characters}}",
     "download": "Descargar de todos modos",
-    "refused": "El PDF no puede mostrar algunos caracteres. Sustitúyelos e inténtalo de nuevo: {{characters}}",
+    "refused": "El PDF no puede mostrar algunos caracteres. Sustitúyalos e inténtelo de nuevo: {{characters}}",
     "nameRefused": "El PDF firmado no puede mostrar estos caracteres de su nombre: {{characters}}. Escriba su nombre en letras latinas."
   }
 }

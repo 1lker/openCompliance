@@ -208,7 +208,7 @@ fn validate_transition(
     text(raw_reason, limits::TEXT_MAX)
 }
 
-async fn read_current_risk(
+pub(super) async fn read_current_risk(
     state: &AppState,
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,

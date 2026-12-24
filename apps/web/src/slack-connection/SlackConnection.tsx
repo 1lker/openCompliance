@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { CONNECTOR_RETURNS, ownReason, roleNotAllowedMessage, sessionEndedMessage } from "../connector-return/connectorReturn";
 import { intervalText } from "../connectors/ScheduleDialog";
+import { slackSummaryText } from "../connectors/serverText";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { DEFAULT_INTERVAL_HOURS, MAX_INTERVAL_HOURS, isInterval } from "../github-schedule/ScheduleDrawer";
@@ -24,6 +25,7 @@ import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { leaveSite } from "../ui/overlay/useHoldBack";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { type CheckResult } from "../ui/status/CheckResultBadge";
@@ -215,7 +217,7 @@ function slackTestRows(results: readonly SlackTestResult[], finishedAt: string |
     result: (result?.outcome ?? "not_run") as CheckResult,
     checkedAt: result ? finishedAt : null,
     checkId: result?.checkId ?? null,
-    summary: result?.description,
+    summary: result ? slackSummaryText(result.description) : undefined,
   }));
 }
 
@@ -345,8 +347,9 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
     }
     void act("connect", async () => {
       const started = await startSlackInstall(schedule);
-      if (started.authorizationUrl) {
-        window.location.assign(started.authorizationUrl);
+      const { authorizationUrl } = started;
+      if (authorizationUrl) {
+        leaveSite(() => window.location.assign(authorizationUrl));
         return;
       }
       setDrawer(null);

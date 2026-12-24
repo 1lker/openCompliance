@@ -8,6 +8,14 @@ use crate::validation::valid_email;
 enum SubscriptionLanguage {
     En,
     Tr,
+    De,
+    Fr,
+    Es,
+    It,
+    #[serde(rename = "pt-BR")]
+    PtBr,
+    Nl,
+    Ja,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -49,6 +57,13 @@ pub async fn subscribe(
     let language = match input.language {
         SubscriptionLanguage::En => "en",
         SubscriptionLanguage::Tr => "tr",
+        SubscriptionLanguage::De => "de",
+        SubscriptionLanguage::Fr => "fr",
+        SubscriptionLanguage::Es => "es",
+        SubscriptionLanguage::It => "it",
+        SubscriptionLanguage::PtBr => "pt-BR",
+        SubscriptionLanguage::Nl => "nl",
+        SubscriptionLanguage::Ja => "ja",
     };
     let mut tx = public_intake(&state, &slug).await?;
     limit_intake(&mut tx, &slug, IntakeForm::Subscription, &visitor).await?;

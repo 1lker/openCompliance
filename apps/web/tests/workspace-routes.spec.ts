@@ -34,7 +34,7 @@ const restoreRisk: Risk = {
   ownerMemberId: "priya-shah", ownerActive: true, owner: priya, scopeEntries: [], likelihood: "medium", impact: "high",
   treatment: null, exceptions: [], createdAt: "2026-12-01T10:11:12Z", createdByMemberId: "priya-shah", createdBy: priya,
   revision: 1, revisedAt: "2026-12-01T10:11:12Z", revisedByMemberId: "priya-shah", revisedBy: priya, acceptance: null,
-  ownerAcceptance: null,
+  ownerAcceptance: null, review: { nextReviewOn: null, dueOn: null, lastReview: null },
 };
 
 async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefined) {
