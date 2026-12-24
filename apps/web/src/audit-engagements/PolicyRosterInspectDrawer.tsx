@@ -38,6 +38,7 @@ import type {
   SelectedPolicyRosterDetail,
   SelectedPolicyRosterSummary,
 } from "./types";
+import { policyLanguageName } from "../policies/secondText";
 import { PeekNotFound } from "../ui/states";
 import { saveBlob } from "../shared/download";
 
@@ -64,12 +65,15 @@ function RosterStateMark({ row, asOfOn }: { row: PolicyRosterRow; asOfOn: string
 }
 
 function RosterRowDetail({ row }: { row: PolicyRosterRow }) {
+  const { t } = useTranslation("policies-risks-checks");
   const { t: auditT } = useTranslation("audit-engagements");
   if (row.state === "acknowledged") {
     return (
       <TightStack>
         {row.acknowledgedAt && (
           <Text type="supporting" color="secondary">{auditT("recorded")} <DateText value={row.acknowledgedAt} withTime />
+            {row.acknowledgedLanguage
+              && ` · ${t("policies.readInLanguage", { language: policyLanguageName(row.acknowledgedLanguage) })}`}
           </Text>
         )}
         {row.revisionDigest && (

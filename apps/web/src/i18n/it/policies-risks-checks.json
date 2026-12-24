@@ -883,7 +883,28 @@
       "pending": "Non ancora",
       "overdue": "In ritardo",
       "late": "In ritardo"
-    }
+    },
+    "textLanguage": "Lingua del testo",
+    "prevailingText": "Prevale il testo in {{language}}.",
+    "textMayBeOutdated": "Il testo in {{language}} potrebbe non essere aggiornato",
+    "compareTextsBeforeApproving": "L’altro testo è stato modificato in seguito. Confrontare i due testi prima di approvare.",
+    "textsMayBeOutdated": "Alcuni testi potrebbero non essere aggiornati: {{texts}}",
+    "titleInLanguage": "{{title}} ({{language}})",
+    "readInLanguage": "Letto in {{language}}",
+    "secondLanguage": "Seconda lingua",
+    "addSecondLanguage": "Aggiungi una seconda lingua",
+    "removeSecondLanguage": "Rimuovi la seconda lingua",
+    "languageOfTextAbove": "Lingua del testo sopra",
+    "languageOfSecondText": "Seconda lingua della politica",
+    "prevailingChoice": "Quale testo prevale in caso di differenze?",
+    "secondTitle": "Secondo titolo della politica",
+    "secondText": "Secondo testo della politica",
+    "titleInLanguageField": "Titolo della politica in {{language}}",
+    "textInLanguageField": "Testo della politica in {{language}}",
+    "textsMatch": "Ho letto entrambi i testi e dicono la stessa cosa.",
+    "chooseLanguage": "Scegliere una lingua.",
+    "chooseAnotherLanguage": "Scegliere una lingua diversa dalla prima.",
+    "choosePrevailingText": "Scegliere il testo che prevale."
   },
   "ack": {
     "groupBy": "Raggruppa per",
@@ -1360,7 +1381,10 @@
     "activeMembersDescription_other": "{{value}} membri attivi · {{description}}",
     "membersDescription_one": "{{value}} membro · {{description}}",
     "membersDescription_many": "{{value}} membri · {{description}}",
-    "membersDescription_other": "{{value}} membri · {{description}}"
+    "membersDescription_other": "{{value}} membri · {{description}}",
+    "confirmAgreementInLanguage": "{{statement}} L’invio registra la lettura del testo in {{language}} della revisione {{revision}}.",
+    "linkConsentInLanguage": "Quando accetta, registriamo il nome inserito, l’ora e la lettura del testo in {{language}} della revisione {{revision}}.",
+    "languageToRecord": "Registrato come letto in {{language}}"
   },
   "risks": {
     "invalidRationale": "Inserire una motivazione di massimo {{limit}} caratteri.",

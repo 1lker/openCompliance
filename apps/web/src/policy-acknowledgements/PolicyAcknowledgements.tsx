@@ -16,6 +16,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
 import { MemberPerson } from "../people/useMemberPeople";
+import { policyLanguageName } from "../policies/secondText";
 import { type Policy, type PolicyRecipientState, type PolicyRevision, type PolicyRosterCounts } from "../policies/transport";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
@@ -178,13 +179,13 @@ function RecipientDetailCell({ recipient }: { recipient: PolicyDistributionRecip
         }
         supporting={
           recipient.acknowledgedRevisionDigest ? (
-            <MachineText
-              type="supporting"
-              color="secondary"
-              title={recipient.acknowledgedRevisionDigest}
-            >
-              {truncateMiddle(recipient.acknowledgedRevisionDigest)}
-            </MachineText>
+            <InlineFacts items={[
+              recipient.acknowledgedLanguage
+                && t("policies.readInLanguage", { language: policyLanguageName(recipient.acknowledgedLanguage) }),
+              <MachineText key="digest" type="supporting" color="secondary" title={recipient.acknowledgedRevisionDigest}>
+                {truncateMiddle(recipient.acknowledgedRevisionDigest)}
+              </MachineText>,
+            ]} />
           ) : undefined
         }
       />

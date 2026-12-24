@@ -62696,6 +62696,18 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "language",
+            "in": "path",
+            "description": "Which of a policy's two texts to download; the prevailing one when left out.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           }
         ],
         "responses": {
@@ -80423,7 +80435,7 @@
             }
           },
           "400": {
-            "description": "Invalid name",
+            "description": "Invalid name or language",
             "content": {
               "application/json": {
                 "schema": {
@@ -108424,6 +108436,13 @@
           "id": {
             "type": "string"
           },
+          "readLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the text that was read, for a policy with two texts."
+          },
           "revisionDigest": {
             "type": "string"
           }
@@ -108497,6 +108516,13 @@
         "properties": {
           "memberId": {
             "type": "string"
+          },
+          "readLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the text that was read: required for a policy with two texts, and refused for\na policy with one."
           },
           "requestId": {
             "type": "string"
@@ -113593,6 +113619,17 @@
           },
           "revisionDigest": {
             "type": "string"
+          },
+          "secondText": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicySecondText",
+                "description": "The same policy in a second language; absent for a policy with one text."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": {
             "type": "string"
@@ -130466,6 +130503,17 @@
           },
           "requestId": {
             "type": "string"
+          },
+          "secondText": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicySecondText",
+                "description": "The same policy in a second language, when it has one."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "template": {
             "oneOf": [
@@ -166911,6 +166959,13 @@
           "proof": {
             "$ref": "#/components/schemas/LinkProof"
           },
+          "readLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the text that was read: required for a policy with two texts, and refused for\na policy with one."
+          },
           "typedName": {
             "type": "string"
           }
@@ -184855,6 +184910,13 @@
             ],
             "format": "date-time"
           },
+          "acknowledgedLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language that was read; absent for a policy with one text and when it was not recorded."
+          },
           "active": {
             "type": "boolean"
           },
@@ -184871,6 +184933,17 @@
           },
           "id": {
             "type": "string"
+          },
+          "languages": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicyLanguages",
+                "description": "The languages of the revision; absent when it has one text."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "policyId": {
             "type": "string"
@@ -185338,6 +185411,16 @@
           },
           "from": {
             "$ref": "#/components/schemas/PolicyRevision"
+          },
+          "secondTextChanges": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PolicyTextChange"
+            },
+            "description": "Line changes of the text in the second language; absent when neither revision has one. When both revisions have\ntwo texts, each text of the later one is compared with the text in the same language."
           },
           "to": {
             "$ref": "#/components/schemas/PolicyRevision"
@@ -186168,6 +186251,13 @@
             ],
             "format": "date-time"
           },
+          "acknowledgedLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the text this person read; absent when the policy had one text and when no\nlanguage was recorded."
+          },
           "acknowledgedRevisionDigest": {
             "type": [
               "string",
@@ -186679,6 +186769,31 @@
           }
         }
       },
+      "PolicyLanguages": {
+        "type": "object",
+        "description": "The languages of a policy with two texts, without the texts.",
+        "required": [
+          "first",
+          "second",
+          "prevailing",
+          "secondTitle"
+        ],
+        "properties": {
+          "first": {
+            "type": "string"
+          },
+          "prevailing": {
+            "type": "string"
+          },
+          "second": {
+            "type": "string"
+          },
+          "secondTitle": {
+            "type": "string",
+            "description": "The title in the second language."
+          }
+        }
+      },
       "PolicyLifecycleState": {
         "type": "string",
         "description": "Computed by the server from reviews, publications and effective dates.",
@@ -186949,6 +187064,13 @@
             },
             "description": "In-place editors, including the viewer if their service account wrote or\nedited this revision. The app and approval guard use the same list."
           },
+          "outdatedLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language whose text may no longer match the other, because only the other was changed."
+          },
           "participants": {
             "type": "array",
             "items": {
@@ -186981,6 +187103,17 @@
           "revision": {
             "type": "integer",
             "format": "int32"
+          },
+          "secondText": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicySecondText",
+                "description": "The same policy in a second language; absent for a policy with one text."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "state": {
             "$ref": "#/components/schemas/PolicyLifecycleState"
@@ -187184,6 +187317,13 @@
             ],
             "format": "date-time"
           },
+          "acknowledgedLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the text this person read; absent when the policy had one text and when no\nlanguage was recorded."
+          },
           "addedAt": {
             "type": "string",
             "format": "date-time"
@@ -187275,6 +187415,41 @@
           "group",
           "direct"
         ]
+      },
+      "PolicySecondText": {
+        "type": "object",
+        "description": "A policy revision's text in a second language, with the language of the first one.",
+        "required": [
+          "firstLanguage",
+          "language",
+          "title",
+          "content",
+          "prevailingLanguage"
+        ],
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "Plain text, up to 16,000 Unicode characters.",
+            "maxLength": 16000
+          },
+          "firstLanguage": {
+            "type": "string",
+            "description": "The language of the revision's `title` and `content`."
+          },
+          "language": {
+            "type": "string",
+            "description": "The language of this text."
+          },
+          "prevailingLanguage": {
+            "type": "string",
+            "description": "The language whose text counts when the two differ."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "additionalProperties": false
       },
       "PolicyStanding": {
         "type": "object",
@@ -192054,6 +192229,17 @@
           "revision": {
             "type": "integer",
             "format": "int32"
+          },
+          "secondText": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicySecondText",
+                "description": "The same policy in a second language; absent for a policy with one text."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": {
             "type": "string"
@@ -202813,8 +202999,23 @@
           "memberId": {
             "type": "string"
           },
+          "removeSecondText": {
+            "type": "boolean",
+            "description": "Goes back to one text. Not together with `secondText`."
+          },
           "requestId": {
             "type": "string"
+          },
+          "secondText": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicySecondText",
+                "description": "The text in the second language. Left out, the policy keeps the one it has."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "startedFrom": {
             "oneOf": [
@@ -202826,6 +203027,13 @@
                 "type": "null"
               }
             ]
+          },
+          "textsMatch": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`true`: the author read both texts and they say the same, so neither is marked as possibly outdated.\n`false`: the texts were changed apart from each other, by two people at once, and nobody compared them, so\na changed pair stays marked. Left out: changing the marked text, or both, clears the mark."
           },
           "title": {
             "type": "string",
@@ -208175,6 +208383,17 @@
           "revisionDigest": {
             "type": "string"
           },
+          "secondText": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicySecondText",
+                "description": "The same policy in a second language; absent for a policy with one text and wherever `content` is."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "supersededOn": {
             "type": [
               "string",
@@ -208224,6 +208443,17 @@
           },
           "revisionDigest": {
             "type": "string"
+          },
+          "secondText": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicySecondText",
+                "description": "The same policy in a second language; absent for a policy with one text."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "supersededOn": {
             "type": [
@@ -213880,6 +214110,17 @@
           "content": {
             "type": "string",
             "maxLength": 16000
+          },
+          "secondText": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicySecondText",
+                "description": "The second text, when the draft had one."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": {
             "type": "string",
