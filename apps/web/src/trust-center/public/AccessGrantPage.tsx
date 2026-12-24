@@ -8,6 +8,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { FileText, Lock } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { formatBytes } from "../../shared/fileSize";
+import { focusFirstInvalidNextFrame } from "../../shared/formFocus";
 import { useTrackUnsavedChanges } from "../../shared/unsavedChanges";
 import { DateText } from "../../ui/DateText";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
@@ -95,7 +96,7 @@ export function AccessGrantPage({
 
   const { grant } = state;
 
-  function accept() {
+  function accept(form: HTMLFormElement) {
     if (state.kind !== "ready" || state.isAccepting) return;
     const next: FieldProblem<Field> | null = !name.trim()
       ? { field: "name", message: t("grant.sign") }
@@ -103,6 +104,7 @@ export function AccessGrantPage({
         ? { field: "accepted", message: t("grant.confirm") }
         : null;
     setProblem(next);
+    if (next) focusFirstInvalidNextFrame(form);
     if (next || grant.ndaVersion === null) return;
     state.accept({ name: name.trim(), ndaVersion: grant.ndaVersion });
   }
@@ -132,7 +134,7 @@ export function AccessGrantPage({
 
       {isSigning && (
         <PublicSection id="agreement" title={t("access.nda")} description={t("grant.accept")}>
-          <PublicAgreement text={<WrittenText>{grant.ndaText}</WrittenText>}>
+          <PublicAgreement text={<WrittenText>{grant.ndaText}</WrittenText>} onSubmit={accept}>
             <TextInput
               label={t("fullName")}
               value={name}
@@ -156,11 +158,11 @@ export function AccessGrantPage({
             />
             <Actions>
               <Button
+                type="submit"
                 label={t("grant.continue")}
                 variant="primary"
                 isLoading={state.isAccepting}
                 isDisabled={state.isAccepting}
-                onClick={accept}
               />
             </Actions>
           </PublicAgreement>
