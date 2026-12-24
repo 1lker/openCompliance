@@ -1285,6 +1285,8 @@
   "entityScope": "Ambito dell’entità",
   "appliesFrom": "Applicabile dal",
   "annexIAppliesFrom": "Allegato I applicabile dal",
+  "applies20xFrom": "20x applicabile dal",
+  "rev5AppliesFrom": "Rev5 applicabile dal",
   "mandatoryFrom": "Obbligatorio dal",
   "amendedBy": "Modificato da",
   "amendedFrom": "Modifica dal",
