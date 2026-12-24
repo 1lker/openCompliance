@@ -318,6 +318,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   readiness of every framework that shares their controls can go up or down after the update. Trends draws earlier days
   with them too. An audit whose period has ended keeps its figure. Results, evidence and controls do not change.
   Workspaces without these frameworks see no change in their figures. There is no migration.
+- User provisioning (SCIM) accepts every user attribute a directory sends and keeps the ones the app has a field for.
+- A company whose identity provider signs people in on an address inside its own network can connect it for
+  [SAML](docs/saml.md#connect-a-workspace) by uploading the provider's XML.
 
 ## 0.3.0 (2026-12-24)
 
