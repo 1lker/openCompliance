@@ -207,6 +207,7 @@ impl Hetzner {
     ) -> Listing<T> {
         let mut items: Vec<T> = Vec::new();
         let mut seen = BTreeSet::new();
+        let mut counted = None;
         let mut read = async || {
             for number in 1..=MAX_PAGES {
                 let mut page = self
@@ -223,7 +224,10 @@ impl Hetzner {
                     .ok_or(SourceError::InvalidResponse)?;
                 let records: Vec<R> =
                     serde_json::from_value(records).map_err(|_| SourceError::InvalidResponse)?;
-                if answered != number {
+                // Hetzner counts the whole listing on every page. Another count than on the first page
+                // means something was created or deleted between two pages, and a deletion moves the
+                // records after it: one of them may be on neither page.
+                if answered != number || *counted.get_or_insert(total_entries) != total_entries {
                     return Err(SourceError::PaginationGap);
                 }
                 for record in records {
@@ -238,9 +242,8 @@ impl Hetzner {
                 match next_page {
                     Some(next) if next == number + 1 => {}
                     Some(_) => return Err(SourceError::PaginationGap),
-                    // Fewer records than Hetzner counts: something was deleted or moved between
-                    // two pages, so a record may be missing.
-                    None if total_entries.is_some_and(|total| total > items.len()) => {
+                    // Another number of records than Hetzner counts: a record may be missing.
+                    None if total_entries.is_some_and(|total| total != items.len()) => {
                         return Err(SourceError::PaginationGap);
                     }
                     None => return Ok(()),

@@ -27,7 +27,7 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
   pane title is 20 / 28 semibold. Never `Text as="h1"`–`"h3"` or a `Heading` with `weight`/`size`/`type` in a screen
   (lint); `Heading level={1}` stays inside `PageHeader`.
 - Header actions: `[one secondary] [⋯ PageHeaderMenu] [+ Primary]`; below 640 px the title and `⋯` share the first
-  line and the primary fills the line under it; buttons a screen draws through `PageHeaderActions` beside a `PageHeaderMenu` join that `⋯` below 640 px. No page has a description line under its title, on any page type (product owner, 16 Dec 2026); `PageHeader` and `Page` have no `description` prop. A record's own text (objective, risk statement, purpose) goes in `Page`'s `summary`, drawn as the first line of the content.
+  line and the primary fills the line under it; buttons a screen draws through `PageHeaderActions` beside a `PageHeaderMenu` join that `⋯` below 640 px. No page has a description line under its title, on any page type (product owner, 16 Dec 2026); `PageHeader` and `Page` have no `description` prop. A record's own text (a processing purpose, a privacy request's description) goes in `Page`'s `summary`, drawn as the first line of the content.
 
 ### Wayfinding line
 
@@ -129,7 +129,7 @@ On the page of a test or a check the result opens the page as an `OutcomePanel` 
 | A finding's Remediation tab | the record's header primary, by remediation state: `Assign remediation`, `Record fix` or `Verify fix` | The tab adds no primary of its own. `Send back` and `Replace fix` beside the Remediation region's heading, `Change owner` in its menu |
 | Frameworks / a framework | `Add starter controls` / `Map control` | `Import custom pack` in the `⋯` menu (product owner, 23 Dec 2026). The `Map control` inside the requirement panel is secondary |
 | Tests register | none | Result actions belong to the opened test. |
-| Test record or peek | `Open check` for a failure with an accessible check, or the relevant recovery action for a gap | Keep `Propose exception` secondary. If the header already has a primary, use secondary result actions. |
+| Test record or peek | `Open check` for a failure with an accessible check, or the relevant recovery action for a gap | Keep `Propose exception` secondary. If the header already has a primary, use secondary result actions. The record shows its result card on the first tab only (product owner, 24 Dec 2026); its other tabs name the result among the facts, as `Latest result`. |
 | Members | `Add member` | |
 | Notifications | None: each choice saves on change | `Send test` secondary for administrators: per destination once destinations exist, in the header until then |
 | Setup check | `Run again` | |
@@ -138,7 +138,7 @@ On the page of a test or a check the result opens the page as an `OutcomePanel` 
 
 ## 4.7 Page descriptions
 
-**No page shows a description line under its title** (product owner, 16 Dec 2026). This holds on every page type: register, overview, split, settings, connection, form and the page header of a record. `PageHeader`, `Page`, the workspace shell and the page host have no `description` prop. What a page is for is said by its title, its navigation label (which equals the title) and its content: an empty state says what goes there, a region title says what the region holds. Never add a subtitle, tagline or "what this page does" sentence under a title, in a page header or as the first line of the content. A record's own text that is data (a control's objective, a risk statement, a processing purpose, an incident summary) is part of the record, not a page description: a record page passes it as `Page`'s `summary`, which draws it as the first line of the content. The public Trust Center draws the organisation's written summary as body prose under the title, and an access-grant page says whom the documents are shared with in its body.
+**No page shows a description line under its title** (product owner, 16 Dec 2026). This holds on every page type: register, overview, split, settings, connection, form and the page header of a record. `PageHeader`, `Page`, the workspace shell and the page host have no `description` prop. What a page is for is said by its title, its navigation label (which equals the title) and its content: an empty state says what goes there, a region title says what the region holds. Never add a subtitle, tagline or "what this page does" sentence under a title, in a page header or as the first line of the content. A record's own text that is data (a processing purpose, a privacy request's description) is part of the record, not a page description: a record page passes it as `Page`'s `summary`, which draws it as the first line of the content on every tab. A risk's statement is a section of its first tab instead, so the other tabs do not repeat it. The public Trust Center draws the organisation's written summary as body prose under the title, and an access-grant page says whom the documents are shared with in its body.
 
 ## 4.9 Page frames and rhythm
 

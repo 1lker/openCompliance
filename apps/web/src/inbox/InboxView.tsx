@@ -71,8 +71,13 @@ function runPath(entry: InboxEntry) {
   return isUndecided(entry.newest) ? "/evidence?result=insufficient_evidence" : "/evidence?result=failed";
 }
 
+/** How many checks a run stands for: one item can stand for several checks of one source. */
+function runCheckCount(entry: InboxEntry) {
+  return entry.items.reduce((sum, item) => sum + checkCount(item), 0);
+}
+
 function runTitle(entry: InboxEntry) {
-  const count = entry.items.reduce((sum, item) => sum + checkCount(item), 0);
+  const count = runCheckCount(entry);
   return t(isUndecided(entry.newest) ? "notices:batch.undecided" : "notices:batch.failed", { count, value: formatCount(count) });
 }
 
@@ -208,7 +213,7 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
       showAll: isWhole ? undefined : (
         <InboxShowAll
           key={`${key}:all`}
-          label={t("inbox.showAllChecks", { value: formatCount(entry.items.length) })}
+          label={t("inbox.showAllChecks", { value: formatCount(runCheckCount(entry)) })}
           name={runTitle(entry)}
           isRow={place === "list"}
           onClick={() => {
