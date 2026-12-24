@@ -771,14 +771,8 @@ impl ScheduledWindows<'_> {
         {
             return Ok(Some((Some(NOT_SELECTED), Resume::Interval)));
         }
-        github_emergency::tried(
-            &mut tx,
-            &self.job.workspace,
-            self.scope.repository_id,
-            &tried,
-        )
-        .await?;
         let batch_key = self.job.alert_batch_key();
+        let mut limited = missed == Some(rate_limited);
         let mut recorded = Vec::with_capacity(captures.len());
         for (number, full_name, capture) in captures {
             let Some((owner, name)) = full_name
@@ -790,6 +784,7 @@ impl ScheduledWindows<'_> {
             };
             if let Some(error) = capture.review_failure.or(capture.dismissal_failure) {
                 missed = Some(github_routes::source_status(error).1);
+                limited |= error == SourceError::RateLimited;
             }
             let stored = github_store::store_judged(
                 &mut tx,
@@ -801,18 +796,35 @@ impl ScheduledWindows<'_> {
                 Some(&batch_key),
             )
             .await;
-            let Ok(stored) = stored else {
-                tx.rollback().await?;
-                return Ok(Some((Some("evidence_unavailable"), Resume::Interval)));
-            };
-            recorded.push((stored.check_id, stored.outcome));
+            match stored {
+                Ok(stored) => recorded.push((stored.check_id, stored.outcome)),
+                // The failed write was undone alone; the other changes are still recorded.
+                Err(
+                    github_store::StoreError::Artifact
+                    | github_store::StoreError::ConflictingRecord,
+                ) => {
+                    missed = Some("evidence_unavailable");
+                }
+                Err(_) => {
+                    tx.rollback().await?;
+                    return Ok(Some((Some("evidence_unavailable"), Resume::Interval)));
+                }
+            }
         }
+        // After the checks, in the order a capture by hand locks the same rows.
+        github_emergency::tried(
+            &mut tx,
+            &self.job.workspace,
+            self.scope.repository_id,
+            &tried,
+        )
+        .await?;
         tx.commit().await?;
         for (check_id, outcome) in recorded {
             self.check_ids.push(check_id);
             self.results.push(outcome);
         }
-        let resume = if missed == Some(rate_limited) {
+        let resume = if limited {
             Resume::After(self.connection.take_rate_limit_wait().unwrap_or(backoff))
         } else {
             Resume::Interval

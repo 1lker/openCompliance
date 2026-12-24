@@ -196,7 +196,13 @@ export function RecordApprovalDrawer({ access, target, selected, onRecorded, onC
       onSubmit={submit}
       onClose={onClose}
     >
-      <RepositorySelect selected={selected} value={chosen} onChange={setChosen} isDisabled={busy} />
+      <RepositorySelect
+        selected={selected}
+        value={chosen}
+        onChange={setChosen}
+        isDisabled={busy}
+        error={submitted && !repositoryId ? t("providers.common.chooseARepository") : undefined}
+      />
       <TextInput
         label={t("providers.common.pullRequestNumber")}
         type="text"
