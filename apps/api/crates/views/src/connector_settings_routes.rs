@@ -376,6 +376,58 @@ async fn remove_sealed(
         .map_err(errors::database_unavailable)
 }
 
+/// The table that keeps the access a member granted on the provider's own page, when `provider` has
+/// one. Disconnect revokes it at the provider, which needs the saved client.
+fn granted_access(provider: Provider) -> Option<&'static str> {
+    match provider {
+        Provider::Slack => Some("slack_connections"),
+        Provider::GoogleWorkspace => Some("google_workspace_grants"),
+        _ => None,
+    }
+}
+
+/// Refuses to forget the client of a connection that still holds access granted by a member: it has
+/// to be disconnected first, while the server can still revoke that access. A connector the server
+/// could not load can revoke nothing, so there the stored access is deleted with the settings.
+async fn end_granted_access(
+    tx: &mut sqlx::PgConnection,
+    member: &Member,
+    connection: &'static saved_settings::Connection,
+) -> Result<(), AppError> {
+    let Some(table) = granted_access(connection.provider) else {
+        return Ok(());
+    };
+    access::lock_workspace(&mut *tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let is_loaded = saved_settings::refusal(connection).is_none()
+        && !saved_settings::unreadable()
+            .iter()
+            .any(|key| connection.keys().any(|own| own == key));
+    if is_loaded {
+        let is_stored: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT EXISTS (SELECT 1 FROM {table} WHERE workspace_id = $1)"
+        )))
+        .bind(&member.workspace_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+        return if is_stored {
+            Err(errors::conflict(ErrorCode::ConnectorScopeChanged))
+        } else {
+            Ok(())
+        };
+    }
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DELETE FROM {table} WHERE workspace_id = $1"
+    )))
+    .bind(&member.workspace_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
+}
+
 mod live_credentials;
 mod proposed;
 
@@ -697,6 +749,9 @@ pub async fn save(
             &platforms.gitlab,
         )
         .await?;
+    }
+    if removed {
+        end_granted_access(&mut tx, &member, connection).await?;
     }
     if let Some(fence) = &live {
         fence

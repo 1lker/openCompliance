@@ -5,7 +5,7 @@
 
 use std::{
     fmt,
-    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
+    net::{IpAddr, SocketAddr},
 };
 
 use chrono::{DateTime, NaiveDate, Utc};
@@ -20,7 +20,7 @@ use tokio::time::Instant;
 use url::{Host, Url};
 
 use crate::{evidence_store::MAX_OBJECT_BYTES, secret_file};
-use open_compliance_core::http_defaults::REQUEST_TIMEOUT;
+use open_compliance_core::{http_defaults::REQUEST_TIMEOUT, net_guard::is_forbidden_server_ip};
 
 /// Default SaaS GitLab base URL (`https://docs.gitlab.com/api/rest/`).
 pub(crate) const DEFAULT_BASE_URL: &str = "https://gitlab.com";
@@ -183,20 +183,6 @@ impl fmt::Display for SourceError {
 
 impl std::error::Error for SourceError {}
 
-/// Returns `true` when `ip` is forbidden as a self-managed GitLab target in production (`secure`):
-/// loopback (`127.0.0.0/8`, `::1`), "this network" / unspecified (`0.0.0.0/8`, `::`), link-local /
-/// cloud metadata (`169.254.0.0/16`, `fe80::/10`), broadcast, multicast, NAT64 well-known prefix
-/// (`64:ff9b::/96`), SIIT IPv4-translated (`::ffff:0:0:0/96`), IPv4-mapped (`::ffff:0:0/96`), or
-/// deprecated IPv4-compatible IPv6 targeting a forbidden IPv4 range. Private RFC 1918 (`10/8`,
-/// `172.16/12`, `192.168/16`) and IPv6 ULA (`fc00::/7`) addresses stay allowed because self-managed
-/// GitLab often runs on private networks.
-pub(crate) fn is_forbidden_production_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => is_forbidden_ipv4(v4),
-        IpAddr::V6(v6) => is_forbidden_ipv6(v6),
-    }
-}
-
 /// Returns `true` when `ip` is forbidden even in non-secure local/dev deployments (`secure == false`):
 /// only loopback (`127.0.0.0/8`, `::1`) is exempted for local test fixtures; link-local / IMDS,
 /// `0.0.0.0/8`, unspecified `::`, broadcast, multicast, NAT64, and SIIT/IPv4-mapped ranges stay
@@ -205,42 +191,7 @@ pub(crate) fn is_forbidden_non_loopback_ip(ip: IpAddr) -> bool {
     if ip.is_loopback() {
         return false;
     }
-    is_forbidden_production_ip(ip)
-}
-
-fn is_forbidden_ipv4(ip: Ipv4Addr) -> bool {
-    ip.octets()[0] == 0
-        || ip.is_loopback()
-        || ip.is_link_local()
-        || ip.is_broadcast()
-        || ip.is_multicast()
-}
-
-fn is_forbidden_ipv6(ip: Ipv6Addr) -> bool {
-    if ip.is_loopback() || ip.is_unspecified() || ip.is_multicast() {
-        return true;
-    }
-    let segments = ip.segments();
-    // fe80::/10 unicast link-local.
-    if (segments[0] & 0xffc0) == 0xfe80 {
-        return true;
-    }
-    // RFC 6052 NAT64 well-known prefix `64:ff9b::/96`.
-    if segments[..6] == [0x0064, 0xff9b, 0, 0, 0, 0] {
-        return true;
-    }
-    // RFC 2765 / RFC 6052 SIIT IPv4-translated `::ffff:0:0:0/96` and IPv4-mapped `::ffff:0:0/96`.
-    if segments[..6] == [0, 0, 0, 0, 0xffff, 0] || segments[..6] == [0, 0, 0, 0, 0, 0xffff] {
-        return true;
-    }
-    // Deprecated IPv4-compatible (`::a.b.c.d`) addresses.
-    if let Some(compat) = ip.to_ipv4()
-        && !ip.is_unspecified()
-        && !ip.is_loopback()
-    {
-        return is_forbidden_ipv4(compat);
-    }
-    false
+    is_forbidden_server_ip(ip)
 }
 
 /// Validates every resolved socket address for a production self-managed GitLab target.
@@ -257,7 +208,7 @@ pub(crate) fn validate_resolved_ips_for_mode(
         return Err(ConfigError::DnsResolutionFailed);
     }
     let forbidden = if secure {
-        is_forbidden_production_ip
+        is_forbidden_server_ip
     } else {
         is_forbidden_non_loopback_ip
     };
@@ -363,18 +314,18 @@ pub(crate) fn normalize_base_url(raw: &str, secure: bool) -> Result<String, Conf
                     return Err(ConfigError::ForbiddenAddress);
                 }
                 if let Ok(ip) = domain.parse::<IpAddr>()
-                    && is_forbidden_production_ip(ip)
+                    && is_forbidden_server_ip(ip)
                 {
                     return Err(ConfigError::ForbiddenAddress);
                 }
             }
             Host::Ipv4(ip) => {
-                if is_forbidden_production_ip(IpAddr::V4(ip)) {
+                if is_forbidden_server_ip(IpAddr::V4(ip)) {
                     return Err(ConfigError::ForbiddenAddress);
                 }
             }
             Host::Ipv6(ip) => {
-                if is_forbidden_production_ip(IpAddr::V6(ip)) {
+                if is_forbidden_server_ip(IpAddr::V6(ip)) {
                     return Err(ConfigError::ForbiddenAddress);
                 }
             }

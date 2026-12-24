@@ -1,7 +1,7 @@
 //! Shared HTTP client hardening, bounded response body streaming, RFC 9110 rate-limit header
 //! parsing, and redacted secret header token helpers for read-only API connectors.
 
-use std::{fmt, time::Duration};
+use std::{fmt, sync::Arc, time::Duration};
 
 use chrono::{DateTime, Utc};
 pub use open_compliance_core::connector_response_limit::{
@@ -9,8 +9,9 @@ pub use open_compliance_core::connector_response_limit::{
     read_error_body, read_response_body, read_response_prefix, read_response_status_first,
 };
 pub use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
+use open_compliance_core::net_guard::ServerResolver;
 use reqwest::{
-    Client, Response,
+    Client, ClientBuilder, Response,
     header::{HeaderMap, HeaderValue},
     redirect::Policy,
 };
@@ -153,12 +154,29 @@ pub fn build_hardened_client(
     https_only: bool,
     timeout: Duration,
 ) -> Result<Client, reqwest::Error> {
+    hardened(https_only, timeout).build()
+}
+
+/// Builds a client for the one server at `origin`, whose address an administrator typed: the
+/// settings of [`build_hardened_client`], HTTPS only for an HTTPS origin, and no connection to this
+/// machine or to a link-local address, whatever the name resolves to ([`ServerResolver`]).
+/// Private network addresses work.
+pub fn build_server_client(origin: &Url, timeout: Duration) -> Result<Client, reqwest::Error> {
+    let https_only = origin.scheme() == "https";
+    let mut builder = hardened(https_only, timeout);
+    // Plain HTTP is a local test fixture: no setting accepts it.
+    if https_only && let Some(domain) = origin.domain() {
+        builder = builder.dns_resolver(Arc::new(ServerResolver::new(domain)));
+    }
+    builder.build()
+}
+
+fn hardened(https_only: bool, timeout: Duration) -> ClientBuilder {
     Client::builder()
         .https_only(https_only)
         .redirect(Policy::none())
         .timeout(timeout)
         .user_agent(open_compliance_core::http_defaults::USER_AGENT)
-        .build()
 }
 
 /// Streams a [`Response`] body up to the effective limit (`OPEN_COMPLIANCE_CONNECTOR_RESPONSE_MAX_BYTES`

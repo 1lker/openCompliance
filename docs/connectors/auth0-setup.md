@@ -21,7 +21,7 @@ Connected looks like this: the **Auth0** row on **Connectors** reads **Connected
 | Setting | Value |
 | --- | --- |
 | `OPEN_COMPLIANCE_AUTH0_WORKSPACE` | The private workspace ID that owns the connector (never `demo`) |
-| `OPEN_COMPLIANCE_AUTH0_DOMAIN` | The tenant's own Auth0 domain, such as `example.eu.auth0.com`, with no `https://` and no path. Use the tenant domain because the connector also builds the Management API audience from this value |
+| `OPEN_COMPLIANCE_AUTH0_DOMAIN` | The tenant's own Auth0 domain, such as `example.eu.auth0.com`, with no `https://` and no path. Use the tenant domain because the connector also builds the Management API audience from this value. A name that leads to a loopback or link-local address is refused |
 | `OPEN_COMPLIANCE_AUTH0_CLIENT_ID` | The client ID of the machine-to-machine application |
 | `OPEN_COMPLIANCE_AUTH0_CLIENT_SECRET_FILE` | Path to the regular file holding the application's client secret (<= 64 KiB) |
 

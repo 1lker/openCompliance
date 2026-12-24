@@ -12,6 +12,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,
   on the record and in the lists. Anyone on the team can still be chosen as owner. New vulnerabilities from Snyk,
   Tenable and Qualys go to a member who can open them, and that member is told.
+- Approving a Trust Center request emails the visitor their link, as approval by work domain already did, and so does a
+  new link. The email is in the language the visitor read the page in, for approval by work domain too. When email is
+  not set up or cannot be sent, the approval stands and the app says so and shows the link to copy
+  ([Trust Center](docs/trust-center.md#choose-what-visitors-can-download)). In the API, `linkEmail` says what became of
+  the email. Migration `0655_trust_center_request_language`.
 - An incident counts the reports NIS2 and DORA ask for, next to the 72 hours for personal data breaches. A person says
   whether each law applies and when the team became aware; the incident then shows every deadline with its article, and
   the next report is in the owner's My work ([Incidents](docs/response.md#count-the-reports-nis2-and-dora-ask-for)).
@@ -327,6 +332,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - [Verify evidence offline](docs/offline-verification.md) uses the published image, so nobody has to build the
   verifier. The [HTTPS guide](docs/self-hosting.md#run-shared-deployments-over-https) says how to move a server you
   already have.
+- A Google Workspace connection survives a start with the wrong encryption secret, for example after a restore. The
+  stored access is kept and works again once the right secret is back; before, the next scheduled run deleted it and
+  Google had to be connected again.
+- The saved keys of Slack and Google Workspace can be removed only after disconnecting, so the access given on their
+  side is always withdrawn first. If the server can't open those keys, removing them also deletes the stored access.
+- Fleet, Sentry, Jamf Pro, SentinelOne, Okta and Auth0 check the server address the way GitLab does. A server in your
+  private network keeps working. A name that leads to a loopback or link-local address is refused, and the server log
+  says so; for a server on the same machine, use a name that leads to that machine's own network address.
 - An AI assistant now sees the release of the server it is connected to. The `oc` command says when a command or option
   is not valid, before it lists the commands.
 - A connector's saved settings can be changed on its page without removing the connection. **Edit connection** has
@@ -397,6 +410,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   so some items turn from Missing to Current after the update. A control with recurring evidence still asks for the
   record of each period.
 - A document already on a control can be linked to one of its evidence items without attaching it a second time.
+- Assigning a task from a failed test, a finding or a control review: when a colleague gave it to someone else while your
+  form was open, their choice is no longer replaced without a word. The form names the owner they chose, keeps yours and
+  asks you to save again.
 
 ## 0.3.1 (2026-12-24)
 
