@@ -31,6 +31,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   together could leave no database connection for anyone else.
 - The log shortens a slow database statement to its first 1,000 characters. One could take 125 KB and push everything
   else out of a log with a size limit.
+- The templates for importing change records and vulnerabilities open as columns in a spreadsheet set to a language
+  that writes 7,5, such as German or Turkish. Both imports now read the file as such a spreadsheet saves it: with
+  semicolons or tabs between the cells, dates as 24.12.2026 and scores as 7,5.
 
 ## 0.3.0 (2026-12-24)
 
