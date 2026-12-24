@@ -277,7 +277,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   removes evidence for good.
 - The main button of the sign-in pages can always be pressed: an empty field is named and takes the focus, and a field
   that a password manager filled counts as filled.
-- The HIPAA Security Rule shows the automated tests that support it: 206 tests for 18 of its 74 requirements, instead of
+- The HIPAA Security Rule shows the automated tests that support it: 203 tests for 18 of its 74 requirements, instead of
   one test for one. They cover leavers, background checks, access requests, training, anti-malware, password rules,
   incidents, backups and restores, access control, idle sessions, encryption, activity logs, sign-in and TLS. The other
   56 requirements stay manual, among them the risk analysis, business associate contracts and physical safeguards. A
