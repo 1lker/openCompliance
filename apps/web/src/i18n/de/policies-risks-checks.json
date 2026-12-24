@@ -523,7 +523,7 @@
       "codeHosts": "Code-Hosting",
       "hrSystems": "HR-Systeme",
       "deviceManagement": "Geräteverwaltung",
-      "destination": "Namen in Klammern zeigen, welche Platzhalter ausgefüllt wurden. Weitere Angaben aus dem Unternehmensprofil erscheinen in den Dokumentangaben am Anfang des Richtlinientexts. Bearbeiten oder entfernen Sie Werte im Entwurfstext."
+      "destination": "Namen in eckigen Klammern zeigen, welche Platzhalter ausgefüllt wurden. Weitere Angaben aus dem Unternehmensprofil erscheinen in den Dokumentangaben am Anfang des Richtlinientexts. Bearbeiten oder entfernen Sie Werte im Entwurfstext."
     },
     "templateLanguage": "Sprache der Richtlinie",
     "templateLanguageLocked": "Sie haben den Entwurfstext bearbeitet, daher lässt sich die Sprache jetzt nicht ändern. Machen Sie Ihre Änderungen rückgängig oder beginnen Sie neu, um eine andere Sprache zu wählen.",
@@ -1463,7 +1463,7 @@
     "reviewDue": "Überprüfung fällig",
     "nextReview": "Nächste Überprüfung",
     "lastReviewed": "Zuletzt überprüft",
-    "noReviewDate": "Kein Überprüfungstermin",
+    "noReviewDate": "Kein Überprüfungsdatum",
     "markReviewed": "Als überprüft markieren",
     "changeReviewDate": "Überprüfungsdatum ändern",
     "reviewNote": "Überprüfungsnotiz",

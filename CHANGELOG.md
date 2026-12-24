@@ -105,6 +105,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - These results are no longer chosen in advance: the four checks of a restore drill, the grade of a new audit finding and the
   ratings of a DPIA risk start empty, and saving names the one still to choose.
 - A vendor that was approved without a recorded review says so, instead of "has not been reviewed yet" above "Approved".
+- Texts added since 0.3.0 are corrected in the languages other than English. The recent activity on Home, mainly in
+  German and Italian, says what a person did ("granted access") instead of that they recorded it.
 
 ## 0.3.0 (2026-12-24)
 

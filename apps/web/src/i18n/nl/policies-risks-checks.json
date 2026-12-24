@@ -523,7 +523,7 @@
       "codeHosts": "Codehosting",
       "hrSystems": "HR-systemen",
       "deviceManagement": "Apparaatbeheer",
-      "destination": "Namen tussen haken tonen welke tijdelijke aanduidingen zijn ingevuld. Andere gegevens uit het bedrijfsprofiel staan in de documentgegevens aan het begin van de beleidstekst. Bewerk of verwijder waarden in de concepttekst."
+      "destination": "Namen tussen vierkante haken tonen welke tijdelijke aanduidingen zijn ingevuld. Andere gegevens uit het bedrijfsprofiel staan in de documentgegevens aan het begin van de beleidstekst. Bewerk of verwijder waarden in de concepttekst."
     },
     "templateLanguage": "Taal van het beleid",
     "templateLanguageLocked": "Je hebt de concepttekst bewerkt, dus de taal kan nu niet meer worden gewijzigd. Maak je bewerkingen ongedaan of begin opnieuw om een andere taal te kiezen.",
