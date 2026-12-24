@@ -68,6 +68,7 @@ import PublishedDocumentPeek, { TRUST_CENTER_PEEK_ID } from "./PublishedDocument
 import PublishedDocumentsSection from "./PublishedDocumentsSection";
 import { AreaNav } from "../../ui/layout";
 import { SettingRow, ToggleRow, ToggleRows } from "../../ui/layout/SettingRow";
+import { stopUnlessDeferred } from "../../ui/overlay/formAuthGuard";
 import UpdatesPage from "./UpdatesPage";
 import { parseTrustCenterSearch, sections, trustCenterHref, trustCenterSearch } from "./route";
 import SubprocessorsSection from "./SubprocessorsSection";
@@ -246,6 +247,8 @@ export default function TrustCenterView({
   const [editDocTask, setEditDocTask] = useState<EditDocumentTask>();
   const [editDocError, setEditDocError] = useState("");
   const [task, setTask] = useState<ConfirmTask>();
+  /** Open while the operator decides whether an encrypted PDF is shared on request as uploaded. */
+  const [unstampedQuestion, setUnstampedQuestion] = useState<{ answer: (share: boolean) => void }>();
   const [focusTarget, setFocusTarget] = useState<FocusTarget>();
   const [accessTask, setAccessTask] = useState<AccessTask>();
   const [declineReason, setDeclineReason] = useState("");
@@ -295,9 +298,23 @@ export default function TrustCenterView({
     onNavigateSearch(trustCenterSearch({ ...route, status, q }), { replace: true, settled: true });
   }
 
+  /**
+   * Saves a publication. An encrypted PDF cannot carry the line that names its requester, so when the server refuses
+   * one for that, the operator is asked whether to share it as uploaded, and it is saved again only on a yes.
+   */
+  async function savePublication(
+    save: (consent: { allowUnstamped?: true }) => Promise<TrustCenterDocument | TrustCenterFailure>,
+  ): Promise<TrustCenterDocument | TrustCenterFailure> {
+    const result = await save({});
+    if (!isTrustCenterFailure(result) || !result.encrypted) return result;
+    const share = await new Promise<boolean>((answer) => setUnstampedQuestion({ answer }));
+    setUnstampedQuestion(undefined);
+    return share ? save({ allowUnstamped: true }) : result;
+  }
+
   async function handlePublish(input: PublishDocumentInput) {
     setPublishError("");
-    const result = await vm.publish(input);
+    const result = await savePublication((consent) => vm.publish({ ...input, ...consent }));
     if (isTrustCenterFailure(result)) {
       if (result.message) setPublishError(result.message);
       return;
@@ -334,7 +351,7 @@ export default function TrustCenterView({
     input: EditPublishedDocumentInput,
   ): Promise<TrustCenterDocument | undefined> {
     setEditDocError("");
-    const result = await vm.updateDocument({
+    const result = await savePublication((consent) => vm.updateDocument({
       id: doc.id,
       expectedUpdatedAt: doc.updatedAt ?? doc.publishedAt,
       publicTitle: input.publicTitle,
@@ -342,7 +359,8 @@ export default function TrustCenterView({
       access: input.access,
       validUntil: input.validUntil,
       confirmNonPublicDisclosure: input.confirmNonPublicDisclosure,
-    });
+      ...consent,
+    }));
     if (isTrustCenterFailure(result)) {
       if (result.saved) return result.saved;
       if (result.changed) {
@@ -353,7 +371,7 @@ export default function TrustCenterView({
       } else if (result.message) {
         setEditDocError(result.message);
       } else {
-        setEditDocTask(undefined);
+        stopUnlessDeferred(() => setEditDocTask(undefined));
       }
       return undefined;
     }
@@ -372,13 +390,14 @@ export default function TrustCenterView({
     input: { version: number; validUntil?: string | null; confirmNonPublicDisclosure?: boolean },
   ) {
     setEditDocError("");
-    const result = await vm.updateDocument({
+    const result = await savePublication((consent) => vm.updateDocument({
       id: doc.id,
       expectedUpdatedAt: doc.updatedAt ?? doc.publishedAt,
       version: input.version,
       validUntil: input.validUntil,
       confirmNonPublicDisclosure: input.confirmNonPublicDisclosure,
-    });
+      ...consent,
+    }));
     if (isTrustCenterFailure(result)) {
       if (result.changed) {
         setEditDocTask(undefined);
@@ -388,7 +407,7 @@ export default function TrustCenterView({
       } else if (result.message) {
         setEditDocError(result.message);
       } else {
-        setEditDocTask(undefined);
+        stopUnlessDeferred(() => setEditDocTask(undefined));
       }
       return;
     }
@@ -417,7 +436,7 @@ export default function TrustCenterView({
     if (isTrustCenterFailure(result)) {
       if (result.overview) return result.overview;
       if (result.message) setSettingsError(result.message);
-      else setEditingSettings(false);
+      else stopUnlessDeferred(() => setEditingSettings(false));
       return undefined;
     }
     setEditingSettings(false);
@@ -433,7 +452,7 @@ export default function TrustCenterView({
     action: "approve" | "decline" | "revoke" | "link",
     extra: { days?: number; reason?: string } = {},
   ) {
-    const result = await requestsVm.decide({ id: request.id, action, ...extra });
+    const result = await requestsVm.decide({ id: request.id, action, expectedRequestedAt: request.requestedAt, ...extra });
     if (isDecisionFailure(result)) {
       if (result.changed || action === "link") {
         setAccessTask(undefined);
@@ -467,7 +486,7 @@ export default function TrustCenterView({
     if (isTrustCenterFailure(result)) {
       if (result.overview) return result.overview;
       if (result.message) setAccessSettingsError(result.message);
-      else setEditingAccess(false);
+      else stopUnlessDeferred(() => setEditingAccess(false));
       return undefined;
     }
     setEditingAccess(false);
@@ -489,7 +508,7 @@ export default function TrustCenterView({
     if (isTrustCenterFailure(result)) {
       if (result.overview) return result.overview;
       if (result.message) setContactError(result.message);
-      else setEditingContact(false);
+      else stopUnlessDeferred(() => setEditingContact(false));
       return undefined;
     }
     setEditingContact(false);
@@ -525,6 +544,7 @@ export default function TrustCenterView({
       setEditingFaq("new");
       setFaqsError(tc("failure.itemGone"));
     } else if (failure?.message) setFaqsError(failure.message);
+    else if (failure) stopUnlessDeferred(() => setEditingFaq(undefined));
     else setEditingFaq(undefined);
   }
 
@@ -552,7 +572,7 @@ export default function TrustCenterView({
     if (isTrustCenterFailure(result)) {
       if (result.overview) return result.overview;
       if (result.message) setDomainError(result.message);
-      else setEditingDomain(false);
+      else stopUnlessDeferred(() => setEditingDomain(false));
       return undefined;
     }
     setEditingDomain(false);
@@ -580,7 +600,7 @@ export default function TrustCenterView({
     if (isTrustCenterFailure(result)) {
       if (result.overview) return result.overview;
       if (result.message) setFrameworksError(result.message);
-      else setEditingFrameworks(false);
+      else stopUnlessDeferred(() => setEditingFrameworks(false));
       return undefined;
     }
     setEditingFrameworks(false);
@@ -1066,6 +1086,21 @@ export default function TrustCenterView({
                   }
                 }}
                 onSubmit={handleSaveFrameworks}
+              />
+            )}
+          </OverlayPresence>
+
+          <OverlayPresence value={unstampedQuestion ?? null}>
+            {(question) => (
+              <ConfirmDialog
+                cancelLabel={tc("cancel")}
+                isOpen
+                onClose={() => question.answer(false)}
+                title={tc("publish.unstamped.confirm")}
+                description={tc("publish.unstamped.description")}
+                actionLabel={tc("publish.unstamped.action")}
+                actionVariant="primary"
+                onConfirm={() => question.answer(true)}
               />
             )}
           </OverlayPresence>

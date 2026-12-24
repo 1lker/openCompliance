@@ -60,6 +60,9 @@ pub(crate) struct Tool {
 const LIST_TESTS: &str = "list_tests";
 /// The tool whose route answers with every record of an audit at once.
 const GET_AUDIT: &str = "get_audit";
+/// The tools whose route answers with the whole text of every policy template, in each language.
+const LIST_POLICY_TEMPLATES: &str = "list_policy_templates";
+const GET_POLICY_TEMPLATE: &str = "get_policy_template";
 /// Records of each list of an audit in one answer. A full audit holds 300, with a note on each.
 const AUDIT_PAGE_SIZE: usize = 50;
 /// The most the server reads of a route whose answer it narrows before it returns it.
@@ -68,7 +71,14 @@ const NARROWED_ANSWER_LIMIT: usize = 8 * 1024 * 1024;
 impl Tool {
     /// The most of the route's answer to read when the answer itself may carry `answer_limit`.
     pub(crate) fn read_limit(&self, answer_limit: usize) -> usize {
-        if self.name == LIST_TESTS || self.name == GET_AUDIT {
+        if [
+            LIST_TESTS,
+            GET_AUDIT,
+            LIST_POLICY_TEMPLATES,
+            GET_POLICY_TEMPLATE,
+        ]
+        .contains(&self.name)
+        {
             NARROWED_ANSWER_LIMIT
         } else {
             answer_limit
@@ -546,6 +556,23 @@ fn summaries(rows: &Value, keys: &[&str]) -> Value {
     )
 }
 
+/// Leaves out a policy template's text in every language: it is most of the answer, and
+/// `get_policy_template` returns it.
+fn drop_policy_text(template: &mut Value) {
+    if let Some(fields) = template.as_object_mut() {
+        fields.remove("content");
+    }
+    for translation in template["translations"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+    {
+        if let Some(fields) = translation.as_object_mut() {
+            fields.remove("content");
+        }
+    }
+}
+
 /// Each test of the catalogue with its state and latest results. What a test checks, reads and how
 /// to fix it stays with `get_test`.
 fn test_rows(tool: &Tool, arguments: Option<&Value>, catalogue: &Value) -> Value {
@@ -672,6 +699,14 @@ pub(crate) fn select_record(
         read.body = json!({"tests": test_rows(tool, arguments, &catalogue)})
             .to_string()
             .into();
+        return;
+    }
+    if tool.name == LIST_POLICY_TEMPLATES {
+        let mut page: Value = serde_json::from_slice(&read.body).unwrap_or_default();
+        for template in page["templates"].as_array_mut().into_iter().flatten() {
+            drop_policy_text(template);
+        }
+        read.body = page.to_string().into();
         return;
     }
     if tool.name == GET_AUDIT {
@@ -2303,14 +2338,14 @@ pub(crate) const TOOLS: &[Tool] = &[
         arguments: &[BEFORE, select("exclusions", "id")],
     },
     Tool {
-        name: "list_policy_templates",
+        name: LIST_POLICY_TEMPLATES,
         title: "Policy templates",
-        description: "Policy templates visible to you.",
+        description: "Policy templates visible to you, without their policy text. Read the text with get_policy_template.",
         path: "/program/policies/templates",
         arguments: &[],
     },
     Tool {
-        name: "get_policy_template",
+        name: GET_POLICY_TEMPLATE,
         title: "Policy template",
         description: "Policy template details. Use the ID from list_policy_templates.",
         path: "/program/policies/templates",

@@ -992,6 +992,7 @@ export function ReviewDrawer({
       isSubmitting={picker ? documentPicker.uploading : write.busy}
       isSubmitDisabled={picker ? documentPicker.isSubmitDisabled : false}
       isDirty={picker ? documentPicker.isDirty : isDirty}
+      isParentDirty={picker !== null && isDirty}
       disabledReason={picker ? documentPicker.disabledReason : undefined}
       onMissing={picker ? documentPicker.showMissing : showMissing}
       error={picker ? (documentPicker.mode === "upload" ? (documentPicker.uploadError ?? undefined) : undefined) : (banner ?? undefined)}

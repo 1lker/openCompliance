@@ -518,3 +518,30 @@
 dialog.astryx-dialog .astryx-layout-footer {
   border-block-start: 0;
 }
+
+/* The session ended while a form held typed input (SessionLock): nothing of the page shows until the member is back. */
+html[data-oc-session-locked] body,
+html[data-oc-session-locked] body :not(.oc-session-lock, .oc-session-lock *) {
+  visibility: hidden !important;
+}
+
+.oc-session-lock {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: var(--spacing-4);
+  overflow: auto;
+  border: 0;
+  background: var(--color-background-body);
+  color: inherit;
+  visibility: visible;
+}
+
+.oc-session-lock[open] {
+  display: grid;
+  place-items: center;
+}

@@ -30,6 +30,7 @@ mod privacy_approvals;
 mod remediation_tasks;
 pub(super) mod review_follow_ups;
 mod risk_acceptances;
+mod risk_reviews;
 pub(super) mod setup;
 mod trainings;
 mod treatment_items;
@@ -111,6 +112,7 @@ pub const SOURCES: &[&Source] = &[
     &vulnerabilities::ACCEPTANCE_DECISIONS,
     &vulnerabilities::FALSE_POSITIVE_DECISIONS,
     &treatment_items::SOURCE,
+    &risk_reviews::SOURCE,
     &policy_reviews::SOURCE,
     &policy_steps::PUBLICATIONS,
     &policy_steps::CHANGES,

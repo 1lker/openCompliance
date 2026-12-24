@@ -85,6 +85,7 @@ const workActions: readonly WorkAction[] = [
   "verify_fix",
   "decide_risk_acceptance",
   "review_risk_acceptance",
+  "review_risk",
   "accept_residual_risk",
   "open_management_review",
   "open_internal_audit",
@@ -162,6 +163,7 @@ export const allWorkKinds: readonly WorkKind[] = [
   "connector_attention",
   "risk_acceptance_decision",
   "risk_acceptance_review",
+  "risk_review",
   "risk_owner_acceptance",
   "management_review",
   "internal_audit",
@@ -709,6 +711,9 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       return scopedControlHref(item.id, item.revision ?? 1);
     // The item is the risk that has no owner who may own it; its record shows the owner whichever tab is open.
     case "risk_owner":
+      return riskRecordHref(item.id);
+    // A periodic review is recorded from the risk's own page.
+    case "risk_review":
       return riskRecordHref(item.id);
     // A review opens its risk, where the risk's owner can also be named when it has none.
     case "risk_acceptance_review":

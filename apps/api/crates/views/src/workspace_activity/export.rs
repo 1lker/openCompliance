@@ -948,6 +948,11 @@ fn event_summary(event: &ActivityEvent) -> String {
             }
         ));
     }
+    if event.trust_center_unstamped == Some(true) {
+        parts.push(
+            "Encrypted PDF shared as uploaded: downloads do not name the requester".to_owned(),
+        );
+    }
     if let Some(ack) = &event.disclosure_acknowledgement {
         let confirmer = csv_person_name(&ack.confirmed_by.id, &ack.confirmed_by.display_name);
         let confirmer = if confirmer.is_empty() {

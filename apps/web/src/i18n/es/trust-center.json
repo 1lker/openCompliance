@@ -28,6 +28,9 @@
   "done": "Listo",
   "requests": {
     "titles": "Solicitó {{titles}}",
+    "unstamped": "Las descargas no identifican al solicitante porque el PDF está cifrado: {{titles}}",
+    "unstampedOne": "Las descargas no identifican al solicitante porque el PDF está cifrado.",
+    "unstampedAll": "Las descargas no identifican al solicitante porque los PDF están cifrados.",
     "automatic": "Aprobación automática para <value/>",
     "exempt": "Acuerdo omitido para <value/>",
     "accepted": "Acuerdo aceptado",
@@ -218,6 +221,8 @@
     "withdraw": "Retirar documento",
     "missing": "No se encontró esta publicación del Centro de confianza en el espacio de trabajo.",
     "file": "Archivo",
+    "requester": "Nombre del solicitante",
+    "unstamped": "No aparece en las descargas. El PDF está cifrado y se entrega sin cambios.",
     "publisher": "Publicado por",
     "editor": "Actualizado por",
     "remover": "Retirado por",
@@ -319,6 +324,11 @@
       "action": "Publicar previa solicitud",
       "renamed": "«{{documentTitle}}» (versión {{version}}, {{fileName}}) tiene la clasificación {{classificationLabel}} y se publicará como «{{publicTitle}}». Aparecerá en el Centro de confianza y solo podrán descargarlo las personas cuya solicitud se apruebe. Podrá retirarlo más adelante.",
       "disclosure": "«{{documentTitle}}» (versión {{version}}, {{fileName}}) tiene la clasificación {{classificationLabel}}. Aparecerá en el Centro de confianza y solo podrán descargarlo las personas cuya solicitud se apruebe. Podrá retirarlo más adelante."
+    },
+    "unstamped": {
+      "confirm": "¿Compartir este PDF sin el nombre del solicitante?",
+      "description": "Este PDF está cifrado, por lo que las descargas no pueden incluir la línea que identifica a cada solicitante. Las personas con acceso aprobado reciben el archivo tal como usted lo subió. Sus descargas siguen apareciendo en la solicitud de acceso.",
+      "action": "Compartir sin cambios"
     }
   },
   "filter": {
@@ -479,7 +489,7 @@
     "gone": "Esta solicitud ya no existe.",
     "days": "Revise el número de días e inténtelo de nuevo.",
     "decision": "No se pudo guardar la decisión. Inténtelo de nuevo.",
-    "encrypted": "Este PDF está cifrado y no admite la línea que identifica a cada solicitante. Suba una copia sin cifrar para compartirla previa solicitud.",
+    "encrypted": "Este PDF está cifrado y no admite la línea que identifica a cada solicitante. Inténtelo de nuevo y elija «Compartir sin cambios», o suba una copia sin cifrar.",
     "unreadable": "No se pudo leer este PDF para añadir la línea que identifica a cada solicitante. Vuelva a guardarlo como PDF, súbalo como nueva versión e inténtelo de nuevo.",
     "large": "Este PDF es demasiado grande para añadir la línea que identifica a cada solicitante. Suba una copia más pequeña para compartirla previa solicitud.",
     "disclosure": "Confirme que desea divulgar este documento de evidencia de carácter no público antes de publicarlo.",

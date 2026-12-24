@@ -33,6 +33,7 @@ import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import type {
   AzureConnection as Connection,
@@ -298,7 +299,9 @@ export default function AzureConnection({ access }: {
   async function submitSchedule(enabled: boolean, hours: number) {
     setScheduleError("");
     const error = await saveSchedule({ enabled, intervalHours: hours });
-    if (!error) setEditingSchedule(false);
+    // "" means the save was refused: the dialog closes, unless it holds the refusal with what was typed.
+    if (error === "") stopUnlessDeferred(() => setEditingSchedule(false));
+    else if (!error) setEditingSchedule(false);
     else if (editingSchedule) setScheduleError(error);
     else toast.failed(error);
   }

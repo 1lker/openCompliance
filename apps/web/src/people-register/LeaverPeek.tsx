@@ -46,6 +46,7 @@ import { REFERENCE_MAX } from "./constants";
 import { todayUtc } from "./today";
 import { useProofDocument } from "./useProofDocument";
 import { useMissingInput } from "../ui/forms/useMissingInput";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 
 type Opened = { kind: "confirm"; item: OffboardingItem } | { kind: "withdraw"; item: OffboardingItem };
 
@@ -163,8 +164,8 @@ export default function LeaverPeek({
 
   const fail = (failure: unknown, fallback: string) => {
     if (failure instanceof ControlScopeError || isAuthError(failure)) {
-      setOpened(null);
       onScopeError(failure);
+      closeAfterRefusal(failure, () => setOpened(null));
       return;
     }
     const code = apiErrorCode(failure);

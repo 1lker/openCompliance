@@ -11,6 +11,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast, useServerError } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { createAnswer, reviseAnswer, type QuestionnaireAnswer } from "./transport";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 type Field = "question" | "answer";
 
@@ -72,7 +73,7 @@ export default function LibraryAnswerDrawer({
         const code = apiErrorCode(failure);
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
           onAuthFailure(failure);
-          onClose();
+          stopUnlessDeferred(onClose);
         } else if (failure instanceof ControlScopeError) {
           onAuthFailure();
           onClose();

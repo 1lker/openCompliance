@@ -177,7 +177,7 @@
 }
 
 /* The quiet placement: inside a card or a floating panel. */
-:is(dialog, [role="dialog"], [popover], .oc-panel, .oc-panel-card, .oc-record-properties, .oc-home-card, .oc-home-panel, .astryx-card, .oc-form-section)
+:is(dialog:not(.oc-session-lock), [role="dialog"], [popover], .oc-panel, .oc-panel-card, .oc-record-properties, .oc-home-card, .oc-home-panel, .astryx-card, .oc-form-section)
   :is(.astryx-empty-state, .oc-empty-state) {
   align-items: flex-start;
   gap: var(--spacing-2);

@@ -233,15 +233,21 @@ pub fn self_reported_json(workspace: &str, check: &str) -> String {
 pub struct NewerResult {
     result: CheckStatus,
     checked_at: DateTime<Utc>,
+    /// Whether it is a failure that replaces an earlier pass. Read it only when the check itself passed.
+    replaces_pass: bool,
 }
 
 /// SQL: the newest [`NewerResult`] of the check `check` of `workspace` recorded after `checked_at`
 /// (all expressions), as JSON; NULL when the check is the newest itself. A removed result is left
 /// out, and so is an imported Prowler finding, whose scans are compared on their own page. Pull
-/// requests of one repository are told apart, as `live_connector_heads` does.
+/// requests of one repository are told apart, as `live_connector_heads` does. A later failure that
+/// stands ([`standing_failure`]) comes first, marked as replacing the check's own pass.
 pub fn newer_result_json(workspace: &str, check: &str, checked_at: &str) -> String {
+    let failure = standing_failure(workspace, check, checked_at, None);
     format!(
-        "(SELECT jsonb_build_object('result', newest.status, 'checkedAt', newest.checked_at)
+        "COALESCE((SELECT jsonb_build_object('result', 'failed', 'checkedAt', failure.checked_at, 'replacesPass', TRUE)
+          FROM ({failure}) failure),
+         (SELECT jsonb_build_object('result', newest.status, 'checkedAt', newest.checked_at, 'replacesPass', FALSE)
           FROM (
               SELECT run.id, run.status, run.checked_at
               FROM connector_check_records own
@@ -268,7 +274,96 @@ pub fn newer_result_json(workspace: &str, check: &str, checked_at: &str) -> Stri
           ) newest
           WHERE newest.checked_at > {checked_at}
           ORDER BY newest.checked_at DESC, newest.id DESC
-          LIMIT 1)"
+          LIMIT 1))"
+    )
+}
+
+/// SQL: a query of at most one row, the `check_id` and `checked_at` of the failure that replaced the
+/// check `check` of `workspace` recorded at `checked_at` (all expressions): the latest later result
+/// on the same target ([`NewerResult`]) that gives an answer, when that answer is a failure. An
+/// insufficient result gives none, so it never brings back a pass that a failure replaced. A
+/// failure stands only while it counts itself ([`result_counts`]): not while its repository is out
+/// of scope, its account is no longer read or the workspace does not count its test
+/// (`test_rule_needed`). With `before` (a `timestamptz` expression) the
+/// answer is the one of that moment; a null value is now.
+pub fn standing_failure(
+    workspace: &str,
+    check: &str,
+    checked_at: &str,
+    before: Option<&str>,
+) -> String {
+    let (head_known, earlier, received, at) = before.map_or_else(
+        || {
+            (
+                "TRUE".to_owned(),
+                "TRUE".to_owned(),
+                "TRUE".to_owned(),
+                "statement_timestamp()".to_owned(),
+            )
+        },
+        |before| {
+            (
+                format!("({before} IS NULL OR head.checked_at < {before})"),
+                format!("({before} IS NULL OR run.checked_at < {before})"),
+                format!("({before} IS NULL OR other.received_at < {before})"),
+                format!("COALESCE({before}, statement_timestamp())"),
+            )
+        },
+    );
+    let counts = result_counts_at(
+        workspace,
+        "answer.provider",
+        "answer.target_id",
+        "'failed'",
+        "answer.checked_at",
+        &at,
+    );
+    format!(
+        "SELECT answer.check_id, answer.checked_at
+         FROM (
+             SELECT later.id AS check_id, later.status, later.checked_at, own.provider, own.rule_id, own.target_id
+             FROM connector_check_records own
+             JOIN live_connector_heads head
+               ON (head.workspace_id, head.provider, head.rule_id, head.target_id, head.scope)
+                = (own.workspace_id, own.provider, own.rule_id, own.target_id, live_connector_scope(own))
+              AND head.checked_at > {checked_at}
+             JOIN checks newest ON (newest.workspace_id, newest.id) = (head.workspace_id, head.check_id)
+             CROSS JOIN LATERAL (SELECT {head_known} AND newest.status <> 'insufficient_evidence' AS value) answered
+             CROSS JOIN LATERAL (
+                 SELECT newest.id, newest.status, newest.checked_at WHERE answered.value
+                 UNION ALL
+                 -- The target's earlier runs are read only when its newest one gives no answer.
+                 SELECT run.id, run.status, run.checked_at
+                 FROM connector_check_records other
+                 JOIN checks run ON (run.workspace_id, run.id) = (other.workspace_id, other.check_id)
+                 WHERE NOT answered.value
+                   AND (other.workspace_id, other.provider, other.rule_id, other.target_id)
+                     = (own.workspace_id, own.provider, own.rule_id, own.target_id)
+                   AND live_connector_scope(other) = head.scope
+                   AND run.tombstoned_at IS NULL AND run.status <> 'insufficient_evidence' AND {earlier}
+             ) later
+             WHERE (own.workspace_id, own.check_id) = ({workspace}, {check})
+               AND own.target_id NOT LIKE 'prowler:%'
+             UNION ALL
+             SELECT run.id, run.status, run.checked_at, NULL, NULL, NULL
+             FROM custom_rule_results own
+             JOIN custom_rule_results other
+               ON (other.workspace_id, other.rule_id, other.subject)
+                = (own.workspace_id, own.rule_id, own.subject)
+             JOIN checks run
+               ON (run.workspace_id, run.id) = (other.workspace_id, other.check_id)
+              AND run.tombstoned_at IS NULL
+             WHERE (own.workspace_id, own.check_id) = ({workspace}, {check})
+               AND run.status <> 'insufficient_evidence' AND {earlier} AND {received}
+               AND NOT EXISTS (
+                   SELECT 1 FROM connector_check_records judged
+                   WHERE (judged.workspace_id, judged.check_id) = (own.workspace_id, own.check_id)
+               )
+             ORDER BY 3 DESC, 1 DESC LIMIT 1
+         ) answer
+         WHERE answer.checked_at > {checked_at} AND answer.status = 'failed'
+           AND (answer.provider IS NULL
+                OR ({counts} AND test_rule_needed({workspace}, answer.provider, answer.rule_id)))"
     )
 }
 

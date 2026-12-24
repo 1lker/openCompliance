@@ -16,7 +16,7 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
-import AnswerLibrary from "./AnswerLibrary";
+import AnswerLibrary, { AnswerLibrarySearch } from "./AnswerLibrary";
 import LibraryAnswerDrawer from "./LibraryAnswerDrawer";
 import { TRUST_CENTER_ACTOR } from "../trust-center/privacyActor";
 import { questionnaireKeys, refreshAnswers, rememberQuestionnaire } from "./queries";
@@ -86,6 +86,7 @@ export default function QuestionnaireList({
           ]}
           currentId={route.status}
           onSelect={(id) => onNavigateSearch(questionnairesSearch({ status: tabOf(id) }), { replace: true, settled: true })}
+          end={library ? <AnswerLibrarySearch route={route} onNavigateSearch={onNavigateSearch} /> : undefined}
         />
       )}
       overlays={(

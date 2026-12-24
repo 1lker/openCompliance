@@ -56,6 +56,7 @@ pub(crate) struct StoredConnection {
     pub(crate) lease_until: Option<DateTime<Utc>>,
     pub(crate) claim_fence: i64,
     pub(crate) disconnected_at: Option<DateTime<Utc>>,
+    pub(crate) disconnected_token_digests: Option<Vec<Vec<u8>>>,
     pub(crate) connected_by: Json<PersonRef>,
     pub(crate) connected_at: DateTime<Utc>,
 }
@@ -208,7 +209,7 @@ pub(crate) async fn connection(
         "SELECT c.base_url, c.ca_cert_pem, c.sealed_token, c.token_name, c.token_scopes,
                 c.token_expires_at, c.token_expiry_warning_days, c.interval_hours,
                 c.schedule_enabled, c.next_due_at, c.lease_until, c.claim_fence,
-                c.disconnected_at,
+                c.disconnected_at, c.disconnected_token_digests,
                 {} AS connected_by,
                 c.connected_at
          FROM gitlab_connections c
@@ -358,6 +359,9 @@ pub(crate) async fn save_connection(
              claim_fence = gitlab_connections.claim_fence + 1,
              disconnected_at = NULL,
              disconnected_by_member_id = NULL,
+             disconnected_token_digests = CASE
+                 WHEN gitlab_connections.base_url = EXCLUDED.base_url
+                 THEN gitlab_connections.disconnected_token_digests END,
              connected_by_member_id = EXCLUDED.connected_by_member_id,
              connected_at = statement_timestamp(),
              updated_at = statement_timestamp()
@@ -401,8 +405,28 @@ pub(crate) async fn save_connection(
     Ok(Ok(()))
 }
 
+/// Records the token a disconnected connection's file holds as one of the address it left, when none
+/// was recorded at the disconnect.
+pub(crate) async fn record_left_token(
+    conn: &mut PgConnection,
+    workspace: &str,
+    token_digest: &[u8],
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE gitlab_connections SET disconnected_token_digests = ARRAY[$2]
+         WHERE workspace_id = $1 AND disconnected_at IS NOT NULL
+           AND disconnected_token_digests IS NULL",
+    )
+    .bind(workspace)
+    .bind(token_digest)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// Disconnects an active GitLab connection row (`AND disconnected_at IS NULL`), wiping sealed
-/// secret bytes, stopping schedules, and bumping `claim_fence`. Returns `false` if no active
+/// secret bytes, keeping `token_digests` to recognise the old address's tokens, stopping schedules,
+/// and bumping `claim_fence`. Returns `false` if no active
 /// connection existed. Callers must go through [`super::routes::finish_disconnect`] so central
 /// inventory state, `HealthState::NotConfigured`, and the `"gitlab_disconnected"` event stay
 /// synchronized across both disconnect paths.
@@ -410,10 +434,13 @@ pub(crate) async fn disconnect_by_ids(
     conn: &mut PgConnection,
     workspace: &str,
     member_id: &str,
+    token_digests: Option<&[Vec<u8>]>,
 ) -> Result<bool, sqlx::Error> {
     let updated = sqlx::query(
         "UPDATE gitlab_connections
          SET sealed_token = NULL,
+             disconnected_token_digests = CASE WHEN $3::bytea[] IS NOT NULL THEN ARRAY(
+                 SELECT DISTINCT unnest(COALESCE(disconnected_token_digests, '{}') || $3)) END,
              disconnected_at = statement_timestamp(),
              disconnected_by_member_id = $2,
              schedule_enabled = false,
@@ -425,6 +452,7 @@ pub(crate) async fn disconnect_by_ids(
     )
     .bind(workspace)
     .bind(member_id)
+    .bind(token_digests)
     .execute(&mut *conn)
     .await?
     .rows_affected();

@@ -24,6 +24,7 @@ use open_compliance_core::{
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, Postgres, QueryBuilder, postgres::PgRow};
+use tokio::sync::Semaphore;
 use utoipa::ToSchema;
 
 use crate::{
@@ -47,6 +48,10 @@ use open_compliance_core::limits::PAGE_SIZE;
 /// How many events an export reads at a time: PostgreSQL plans the long event query again for each
 /// batch, and the server holds one batch in memory.
 const EXPORT_BATCH_SIZE: i64 = 5000;
+
+/// How many exports are read at once; the others wait without a database connection. On a long
+/// activity record one takes seconds, and a small server has few connections for everyone.
+static EXPORTS: Semaphore = Semaphore::const_new(2);
 
 /// A name before and after it was changed. AI assistants never receive either.
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -512,6 +517,11 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(crate) trust_center_unproven_status: Option<String>,
+    /// True when the member accepted that an encrypted PDF shared on request is downloaded as uploaded, without the
+    /// line that names its requester. Absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) trust_center_unstamped: Option<bool>,
     /// True when this server could not read the details recorded with the event, for example a value a newer
     /// version wrote. The event then carries only its kind, time, people and control.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -807,6 +817,7 @@ impl ActivityEvent {
             disclosure_acknowledgement: None,
             trust_center_document_update: None,
             trust_center_unproven_status: None,
+            trust_center_unstamped: None,
             details_unreadable: false,
         }
     }
@@ -1169,7 +1180,7 @@ fn select_prefix() -> String {
                 scope_correction.reason AS scope_first_day_reason,
                 {disclosure_acknowledgement},
                 {trust_center_document_update},
-                a.trust_center_unproven_status
+                a.trust_center_unproven_status, a.trust_center_unstamped
          FROM access_events a
          LEFT JOIN policy_distribution_recipients receipt
            ON (receipt.workspace_id,receipt.id)=(a.workspace_id,a.policy_recipient_id)
@@ -1323,7 +1334,7 @@ fn select_prefix() -> String {
                      THEN (SELECT snapshot.title FROM program_risk_snapshots snapshot
                            WHERE (snapshot.workspace_id, snapshot.risk_id, snapshot.revision)
                                = (risk_lifecycle_event.workspace_id, risk_lifecycle_event.risk_id, risk_lifecycle_event.risk_revision))
-                     WHEN a.kind IN ('risk_revised', 'risk_closed', 'risk_reopened', 'risk_treatment_item_cancelled')
+                     WHEN a.kind IN ('risk_revised', 'risk_reviewed', 'risk_review_date_changed', 'risk_closed', 'risk_reopened', 'risk_treatment_item_cancelled')
                      THEN (SELECT snapshot.title FROM program_risk_snapshots snapshot
                            WHERE (snapshot.workspace_id, snapshot.risk_id) = (a.workspace_id, a.risk_id)
                            ORDER BY snapshot.revision DESC LIMIT 1)
@@ -1608,6 +1619,11 @@ pub async fn export(
     headers: HeaderMap,
     query: Result<Query<ActivityExportQuery>, QueryRejection>,
 ) -> Result<Response, AppError> {
+    // The semaphore is never closed.
+    let _turn = EXPORTS
+        .acquire()
+        .await
+        .map_err(|_| errors::database_unavailable(sqlx::Error::PoolClosed))?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| errors::invalid())?;
     let filters = ParsedActivityFilters::parse(RawActivityFilterParams {

@@ -57,6 +57,7 @@ import {
 import { invalidateControlData } from "./useControlRegister";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { RecordNotFound } from "../ui/states";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 
 type MenuItems = NonNullable<MoreMenuProps["items"]>;
 
@@ -138,9 +139,11 @@ export default function FocusedControl({
       || (failure instanceof ApiError && [401, 403, 404].includes(failure.status))
       || isInvalidHistoryError(failure);
     if (!isUnavailable) return false;
-    setControl(undefined);
-    setStatus("unavailable");
     if (isAuthFailure) onAccessChange(failure);
+    closeAfterRefusal(failure, () => {
+      setControl(undefined);
+      setStatus("unavailable");
+    });
     return true;
   }, [onAccessChange]);
 
@@ -349,7 +352,7 @@ export default function FocusedControl({
     } catch (failure) {
       if (signal.aborted) return;
       if (handleAccessError(failure)) {
-        setRetiring(undefined);
+        closeAfterRefusal(failure, () => setRetiring(undefined));
         return;
       }
       if (failure instanceof ApiError && failure.code === "control_retired") {

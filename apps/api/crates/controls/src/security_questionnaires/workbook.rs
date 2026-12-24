@@ -101,6 +101,10 @@ pub enum AnswerPlace {
     Below {
         /// The question among the written ones, from 1.
         question: u32,
+        /// The heading the question stands under. Places stored before it was read have none.
+        #[serde(default)]
+        #[schema(required = true)]
+        heading: Option<String>,
     },
     /// A form field of a PDF. It takes the text, or the choice when it offers any.
     Field {

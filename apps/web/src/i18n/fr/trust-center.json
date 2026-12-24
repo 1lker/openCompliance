@@ -28,6 +28,9 @@
   "done": "Terminé",
   "requests": {
     "titles": "Documents demandés : {{titles}}",
+    "unstamped": "Les téléchargements ne nomment pas le demandeur, car le PDF est chiffré : {{titles}}",
+    "unstampedOne": "Les téléchargements ne nomment pas le demandeur, car le PDF est chiffré.",
+    "unstampedAll": "Les téléchargements ne nomment pas le demandeur, car les PDF sont chiffrés.",
     "automatic": "Approbation automatique pour <value/>",
     "exempt": "Dispense d’accord pour <value/>",
     "accepted": "Accord accepté",
@@ -218,6 +221,8 @@
     "withdraw": "Retirer le document",
     "missing": "Publication du Trust Center introuvable dans cet espace de travail.",
     "file": "Fichier",
+    "requester": "Nom du demandeur",
+    "unstamped": "Absent des téléchargements. Le PDF est chiffré et transmis tel quel.",
     "publisher": "Publié par",
     "editor": "Mis à jour par",
     "remover": "Retiré par",
@@ -319,6 +324,11 @@
       "action": "Publier sur demande",
       "renamed": "« {{documentTitle}} » (version {{version}}, {{fileName}}) est classé {{classificationLabel}} et sera publié sous le titre « {{publicTitle}} ». Le Trust Center l’affiche, et seules les personnes dont la demande est approuvée pourront le télécharger. Vous pourrez le retirer ultérieurement.",
       "disclosure": "« {{documentTitle}} » (version {{version}}, {{fileName}}) est classé {{classificationLabel}}. Le Trust Center l’affiche, et seules les personnes dont la demande est approuvée pourront le télécharger. Vous pourrez le retirer ultérieurement."
+    },
+    "unstamped": {
+      "confirm": "Partager ce PDF sans le nom du demandeur ?",
+      "description": "Ce PDF est chiffré. Les téléchargements ne peuvent donc pas porter le nom de chaque demandeur. Les personnes dont l’accès est approuvé reçoivent le fichier exactement tel que vous l’avez importé. Leurs téléchargements restent visibles dans la demande d’accès.",
+      "action": "Partager tel quel"
     }
   },
   "filter": {
@@ -479,7 +489,7 @@
     "gone": "Cette demande n’existe plus.",
     "days": "Vérifiez le nombre de jours et réessayez.",
     "decision": "Impossible d’enregistrer la décision. Réessayez.",
-    "encrypted": "Ce PDF est chiffré. Impossible d’y ajouter le nom de chaque demandeur. Importez une copie non chiffrée pour la partager sur demande.",
+    "encrypted": "Ce PDF est chiffré. Impossible d’y ajouter le nom de chaque demandeur. Réessayez en choisissant « Partager tel quel », ou importez une copie non chiffrée.",
     "unreadable": "Impossible de lire ce PDF pour y ajouter le nom de chaque demandeur. Enregistrez-le à nouveau au format PDF, importez-le comme nouvelle version et réessayez.",
     "large": "Ce PDF est trop volumineux pour y ajouter le nom de chaque demandeur. Importez une copie plus petite pour la partager sur demande.",
     "disclosure": "Confirmez la divulgation de ce document de preuve non public avant de le publier.",
