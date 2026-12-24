@@ -225,20 +225,13 @@ export default function ControlProwlerEvidence({
       ]
     : [];
 
-  const hasLegacyContent =
+  const hasLegacyResults =
     vm.listState.kind === "ready"
     && (vm.listState.page.evidence.length > 0
-      || vm.listState.page.configuredAccountId !== null
       || vm.legacyDisabledMidSession
       || vm.attachAvailability?.kind === "revision_conflict");
 
   const findingsData = vm.findingsState.kind === "ready" ? vm.findingsState.data : undefined;
-  const hasFullScanContent = Boolean(
-    findingsData
-    && (findingsData.findings.length > 0
-      || findingsData.scopeAssessments.length > 0
-      || findingsData.catalogRuleIds.length > 0),
-  );
   const hasSummaryOrScope = Boolean(
     findingsData
     && (findingsData.findings.length > 0
@@ -251,13 +244,17 @@ export default function ControlProwlerEvidence({
   );
   const hasFindingsError = vm.findingsState.kind === "error" || vm.findingsState.kind === "scope_unavailable";
   const hasLegacyError = vm.listState.kind === "error";
-  const hasVisibleProwlerContent =
-    hasFullScanContent
-    || hasSummaryOrScope
+  /** Something was scanned, or could not be read. */
+  const hasScan =
+    hasSummaryOrScope
     || vm.includeSuperseded
-    || hasLegacyContent
+    || hasLegacyResults
     || hasFindingsError
     || hasLegacyError;
+  const hasLegacyContent =
+    hasLegacyResults || (vm.listState.kind === "ready" && vm.listState.page.configuredAccountId !== null);
+  // A single report can be attached nowhere else, so a workspace set up for that keeps the section before its first one.
+  const hasVisibleProwlerContent = hasScan || canAttachLegacy;
   const scopeKey = `${control.id}:${control.revision}`;
   const [revealedScope, setRevealedScope] = useState<string | null>(null);
   useEffect(() => {
@@ -275,21 +272,14 @@ export default function ControlProwlerEvidence({
   const showFindingsFilter = Boolean(
     findingsData && (findingsData.findings.length > 0 || vm.includeSuperseded),
   );
-  const showFullScanEmpty = Boolean(
-    findingsData
-    && !hasSummaryOrScope
-    && !vm.includeSuperseded
-    && vm.listState.kind !== "loading"
-    && !hasLegacyContent,
-  );
   const showScopedEmpty = Boolean(
     findingsData
     && findingsData.findings.length === 0
-    && (hasSummaryOrScope || vm.includeSuperseded)
-    && !showFullScanEmpty,
+    && (hasSummaryOrScope || vm.includeSuperseded),
   );
 
-  const regionActions = canAttachLegacy || canReadScans ? (
+  const linksScans = canReadScans && hasScan;
+  const regionActions = canAttachLegacy || linksScans ? (
     <>
       {canAttachLegacy && (
         <Button
@@ -300,7 +290,7 @@ export default function ControlProwlerEvidence({
           onClick={vm.openUploadForm}
         />
       )}
-      {canReadScans && (
+      {linksScans && (
         <Button
           label={canImportScans ? t("importProwlerScan") : t("prowlerScans")}
           variant="secondary"
@@ -532,19 +522,6 @@ export default function ControlProwlerEvidence({
                 />
               )}
             </ContentStack>
-          )}
-
-          {showFullScanEmpty && (
-            <EmptyState
-              isCompact
-              headingLevel={subsectionLevel}
-              title={t("noProwlerScanFindingsHaveBeenImportedFor")}
-              description={
-                canImportScans
-                  ? t("importAProwlerAWSScanToRecordFindingsText")
-                  : t("prowlerScanFindingsMatchingThisControlWillAppear")
-              }
-            />
           )}
         </ContentStack>
       )}

@@ -72,7 +72,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 291] {
+fn writers() -> [Writer; 293] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -110,11 +110,25 @@ fn writers() -> [Writer; 291] {
             event: Some("doppler_collected"),
         },
         Writer {
+            name: "run Hetzner checks",
+            method: Method::POST,
+            path: "/api/connectors/hetzner/runs",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member}),
+            event: Some("hetzner_collected"),
+        },
+        Writer {
             name: "schedule Doppler checks",
             method: Method::POST,
             path: "/api/connectors/doppler/schedule",
             body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"enabled":true,"intervalHours":24}),
             event: Some("doppler_schedule_configured"),
+        },
+        Writer {
+            name: "schedule Hetzner checks",
+            method: Method::POST,
+            path: "/api/connectors/hetzner/schedule",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"enabled":true,"intervalHours":24}),
+            event: Some("hetzner_schedule_configured"),
         },
         Writer {
             name: "kubernetes/runs",

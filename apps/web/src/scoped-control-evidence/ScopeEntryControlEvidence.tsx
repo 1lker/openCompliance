@@ -157,6 +157,9 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
     ? freshness.current + freshness.dueSoon + freshness.stale + freshness.neverProvided
     : undefined;
 
+  // Without a control there is nothing to count, and zeros would read as good news.
+  const hasLinks = data && scopedTotal(data.counts) + data.counts.earlierScopeOnly > 0;
+
   return (
     <PeekBand
       title={t("scope.controlEvidence")}
@@ -193,7 +196,7 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
             onRetry={evidence.refresh}
           />
         )}
-        {data && (
+        {data && hasLinks && (
           <>
             <PeekPropertyList
               label={t("scope.freshness")}
@@ -221,7 +224,10 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
               { label: t("scope.oldLinks"), value: formatInlineCount(data.counts.earlierScopeOnly) },
               { label: t("scope.asOf"), value: <CheckTimestamp value={data.asOf} /> },
             ]} />
-
+          </>
+        )}
+        {data && (
+          <>
             {data.controls.length > 0 ? (
               <OriginScope origin={data.scopeEntry.name}>
                 <Rows aria-label={t("scope.scopedControls")}>

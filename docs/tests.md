@@ -23,7 +23,7 @@ A test your plan or setup can never answer, for example because the product is n
 By default only the tests your active frameworks need count, together with the tests that support no framework. An administrator changes this in **Settings → Workspace → Which tests count**:
 
 - **All connectors**: **Needed by my frameworks** or **Every test**.
-- One connector: a choice of its own, or **Same as all connectors**.
+- One connector: a choice of its own, or **Same as all connectors**. The connectors that follow the general choice are listed when you open the **Same as all connectors** row.
 
 A test that does not count still runs and keeps its results as evidence. It opens no task and sends no alert.
 

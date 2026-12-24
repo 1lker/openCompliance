@@ -60,11 +60,14 @@ export type OutcomeStep = {
   target?: OutcomeTarget;
 };
 
-/** Brings a section of this page into view and hands it the keyboard. */
-export function goToSection(sectionId: string) {
+/**
+ * Brings a section of this page into view and hands it the keyboard. `isArrival` is a link from another page: it lands
+ * there at once, so what still loads above the section does not move the page past it.
+ */
+export function goToSection(sectionId: string, { isArrival = false } = {}) {
   const section = document.getElementById(sectionId);
   if (!section) return;
-  const isStill = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const isStill = isArrival || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   section.scrollIntoView({ behavior: isStill ? "auto" : "smooth", block: "start" });
   section.focus({ preventScroll: true });
 }

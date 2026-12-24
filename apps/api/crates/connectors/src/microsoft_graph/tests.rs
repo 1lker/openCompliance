@@ -138,7 +138,7 @@ fn spawn_token_server(
 }
 
 #[test]
-fn forbidden_classifies_as_refused_unless_token_or_rate_limit_code() {
+fn forbidden_classifies_by_its_code_and_the_refusal_policy() {
     assert_eq!(classify(StatusCode::FORBIDDEN), SourceError::Refused);
     for code in [
         "AccessDenied",
@@ -159,10 +159,7 @@ fn forbidden_classifies_as_refused_unless_token_or_rate_limit_code() {
         classify_response(StatusCode::FORBIDDEN, Some(&expired)),
         SourceError::Unauthorized
     );
-}
 
-#[test]
-fn classify_graph_keeps_unknown_forbidden_codes_unavailable() {
     let unknown = json!({ "error": { "code": "UnknownGatewayPolicy" } });
     // Azure's strict permission-only policy keeps unknown 403 codes as Unavailable, whereas
     // Entra/Intune's permission-and-licence policy classifies them as Refused.

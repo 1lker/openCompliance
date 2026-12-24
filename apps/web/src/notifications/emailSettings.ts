@@ -121,7 +121,10 @@ export type EmailProvider = {
   host?: string;
   /** The host to start from when the administrator may change it. */
   hostHint?: string;
+  /** The port to start from. */
   port: number;
+  /** The ports the provider documents, for the form to offer. */
+  ports: readonly number[];
   /** A fixed user name, which the form then does not ask for. */
   username?: string;
   /** Which word the password field uses. */
@@ -129,14 +132,14 @@ export type EmailProvider = {
 };
 
 export const emailProviders: readonly EmailProvider[] = [
-  { value: "resend", label: "Resend", host: "smtp.resend.com", port: 465, username: "resend", secret: "apiKey" },
-  { value: "ses", label: "Amazon SES", hostHint: "email-smtp.eu-west-1.amazonaws.com", port: 587, secret: "smtpPassword" },
-  { value: "postmark", label: "Postmark", host: "smtp.postmarkapp.com", port: 587, secret: "smtpPassword" },
-  { value: "sendgrid", label: "SendGrid", host: "smtp.sendgrid.net", port: 587, username: "apikey", secret: "apiKey" },
-  { value: "mailgun", label: "Mailgun", hostHint: "smtp.mailgun.org", port: 587, secret: "smtpPassword" },
-  { value: "brevo", label: "Brevo", host: "smtp-relay.brevo.com", port: 587, secret: "smtpPassword" },
-  { value: "google", label: "Google Workspace", host: "smtp.gmail.com", port: 587, secret: "appPassword" },
-  { value: "microsoft", label: "Microsoft 365", host: "smtp.office365.com", port: 587, secret: "password" },
+  { value: "resend", label: "Resend", host: "smtp.resend.com", port: 465, ports: [465, 587], username: "resend", secret: "apiKey" },
+  { value: "ses", label: "Amazon SES", hostHint: "email-smtp.eu-west-1.amazonaws.com", port: 587, ports: [587, 465], secret: "smtpPassword" },
+  { value: "postmark", label: "Postmark", host: "smtp.postmarkapp.com", port: 587, ports: [587, 2525], secret: "smtpPassword" },
+  { value: "sendgrid", label: "SendGrid", host: "smtp.sendgrid.net", port: 587, ports: [587, 465, 2525], username: "apikey", secret: "apiKey" },
+  { value: "mailgun", label: "Mailgun", hostHint: "smtp.mailgun.org", port: 587, ports: [587, 465, 2525], secret: "smtpPassword" },
+  { value: "brevo", label: "Brevo", host: "smtp-relay.brevo.com", port: 587, ports: [587, 465, 2525], secret: "smtpPassword" },
+  { value: "google", label: "Google Workspace", host: "smtp.gmail.com", port: 587, ports: [587, 465], secret: "appPassword" },
+  { value: "microsoft", label: "Microsoft 365", host: "smtp.office365.com", port: 587, ports: [587], secret: "password" },
 ];
 
 /** The provider a saved relay belongs to, by its host; any other host is the administrator's own relay. */
