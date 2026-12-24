@@ -597,6 +597,7 @@ struct ConnectorRow {
     rule_id: String,
     target_id: String,
     target_name: String,
+    first_run_at: DateTime<Utc>,
     last_run_at: DateTime<Utc>,
 }
 
@@ -604,6 +605,7 @@ struct Connector {
     key: String,
     rule_id: String,
     target_id: String,
+    first_run_at: DateTime<Utc>,
     view: OffboardingConnector,
 }
 
@@ -715,7 +717,7 @@ async fn connectors(
     let rows = sqlx::query_as::<_, ConnectorRow>(
         "SELECT record.provider, record.rule_id, record.target_id,
                 (array_agg(record.target_name ORDER BY run.checked_at DESC))[1] AS target_name,
-                max(run.checked_at) AS last_run_at
+                min(run.checked_at) AS first_run_at, max(run.checked_at) AS last_run_at
          FROM connector_check_records record
          JOIN checks run ON (run.workspace_id, run.id) = (record.workspace_id, record.check_id)
          WHERE record.workspace_id = $1 AND record.rule_id = ANY($2)
@@ -737,6 +739,7 @@ async fn connectors(
                 key: format!("{}/{}/{}", row.provider, row.rule_id, row.target_id),
                 rule_id: row.rule_id,
                 target_id: row.target_id,
+                first_run_at: row.first_run_at,
                 view: OffboardingConnector {
                     key: String::new(),
                     provider,
@@ -1313,6 +1316,41 @@ fn system_applies(system: &SystemRow, departure: &DepartureRow) -> bool {
         .is_none_or(|archived| archived.date_naive() >= departure.left_on)
 }
 
+/// When an item's system came to the record, and when its removal was settled there.
+struct Timing {
+    since: Option<DateTime<Utc>>,
+    settled_at: Option<DateTime<Utc>>,
+}
+
+/// Leaves out the leaver tests that first ran after everything the record held by then was
+/// settled: a test that arrives later, with an update or a new connection, does not turn a
+/// finished departure late. One that finds the account open, or that a member confirmed, stays.
+fn without_later_tests(mut items: Vec<(OffboardingItem, Timing)>) -> Vec<OffboardingItem> {
+    let mut tests: Vec<(DateTime<Utc>, String)> = items
+        .iter()
+        .filter(|(item, _)| item.kind == OffboardingSystemKind::Connector)
+        .filter_map(|(item, timing)| Some((timing.since?, item.key.clone())))
+        .collect();
+    tests.sort();
+    for (first_run_at, key) in tests {
+        let mut earlier = items
+            .iter()
+            .filter(|(_, timing)| timing.since.is_none_or(|since| since < first_run_at))
+            .peekable();
+        let was_finished = earlier.peek().is_some()
+            && earlier.all(|(_, timing)| timing.settled_at.is_some_and(|at| at < first_run_at));
+        if was_finished {
+            items.retain(|(item, _)| {
+                item.key != key
+                    || item.last_active_at.is_some()
+                    || item.confirmation.is_some()
+                    || item.state == OffboardingState::OnTime
+            });
+        }
+    }
+    items.into_iter().map(|(item, _)| item).collect()
+}
+
 fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
     let deadline = deadline_on(departure.left_on, evidence.settings.removal_days);
     let today = evidence.today;
@@ -1354,7 +1392,15 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
             (None, None) if last_active.is_some() => (OffboardingEvidence::StillActive, None),
             (None, None) => (OffboardingEvidence::NotVerified, None),
         };
-        items.push(OffboardingItem {
+        let timing = Timing {
+            since: Some(connector.first_run_at),
+            settled_at: match evidence_kind {
+                OffboardingEvidence::Observed => observed.as_ref().map(|(at, _)| *at),
+                OffboardingEvidence::Confirmed => confirmation.map(|row| row.confirmed_at),
+                _ => None,
+            },
+        };
+        let item = OffboardingItem {
             key: format!("connector:{}", connector.key),
             kind: OffboardingSystemKind::Connector,
             name: connector.view.name.clone(),
@@ -1375,7 +1421,8 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
             observed_check_id: observed.map(|(_, check)| check),
             last_active_at: last_active,
             confirmation: confirmation.map(confirmation_view),
-        });
+        };
+        items.push((item, timing));
     }
     for system in &evidence.systems {
         let confirmation = evidence
@@ -1389,7 +1436,11 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
             .due_offset_days
             .map_or(deadline, |days| deadline_on(departure.left_on, days));
         let removed_on = confirmation.map(|row| row.removed_on);
-        items.push(OffboardingItem {
+        let timing = Timing {
+            since: Some(system.created_at),
+            settled_at: confirmation.map(|row| row.confirmed_at),
+        };
+        let item = OffboardingItem {
             key: format!("system:{}", system.id),
             kind: system.kind,
             name: system.name.clone(),
@@ -1414,7 +1465,8 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
             observed_check_id: None,
             last_active_at: None,
             confirmation: confirmation.map(confirmation_view),
-        });
+        };
+        items.push((item, timing));
     }
     let left = day_start(departure.left_on);
     for account in evidence
@@ -1428,7 +1480,11 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
             continue;
         }
         let removed_on = ended.map(|(at, _)| at.date_naive());
-        items.push(OffboardingItem {
+        let timing = Timing {
+            since: None,
+            settled_at: ended.map(|(at, _)| at),
+        };
+        let item = OffboardingItem {
             key: format!("service-account:{}", account.id),
             kind: OffboardingSystemKind::ServiceAccount,
             name: account.name.clone(),
@@ -1453,8 +1509,10 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
             observed_check_id: None,
             last_active_at: None,
             confirmation: None,
-        });
+        };
+        items.push((item, timing));
     }
+    let items = without_later_tests(items);
     let mut counts = OffboardingCounts {
         systems: items.len() as i64,
         ..OffboardingCounts::default()

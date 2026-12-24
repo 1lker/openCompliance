@@ -781,7 +781,7 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
     tx.commit().await.unwrap();
     let sink = microsoft::Sink::default();
     let mut leavers = Vec::new();
-    let secret = || Credentials::ClientSecret {
+    let secret_credentials = || Credentials::ClientSecret {
         client_id: CLIENT.into(),
         file: secret_file.clone(),
     };
@@ -798,8 +798,8 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
     ]
     .into_iter();
     for credentials in [
-        secret(),
-        secret(),
+        secret_credentials(),
+        secret_credentials(),
         Credentials::ClientCertificate {
             client_id: CLIENT.into(),
             file: pem_file.clone(),
