@@ -74,7 +74,7 @@ pub const CATALOG: [CatalogRule; 3] = [
         how_to_fix: "In each listed workspace open Settings > General and turn off auto-apply for both runs and run triggers, and under Destruction and Deletion remove automatic destroy, also from its project. For missing evidence, name the production workspaces or projects in the test's settings and give the token's team custom access with runs set to Read on their projects.",
         versions: &[RuleVersion {
             version: APPROVAL_RULE.version,
-            checks: "Pages GET /organizations/{name}/workspaces and /projects and reads execution-mode, auto-apply, auto-apply-run-trigger and the auto-destroy settings of the workspace and its project. Runs are not read, because a run can carry variables, so an apply that someone starts from the command line with -auto-approve is not seen.",
+            checks: "Pages GET /organizations/{name}/workspaces and /projects, asks GET /projects/{id} where the list leaves out a setting, and reads execution-mode, auto-apply, auto-apply-run-trigger and the auto-destroy settings of the workspace and its project. Runs are not read, because a run can carry variables, so an apply that someone starts from the command line with -auto-approve is not seen.",
             passes_when: "Every page was read, every production name matched, and every production workspace runs in Terraform with both auto-apply settings and automatic destroy off.",
             fails_when: "A production workspace has either auto-apply setting or automatic destroy on.",
             insufficient_when: "No production workspace is named, a name matches nothing the token sees, a workspace runs locally so Terraform does not control its applies, a setting is missing, a production project has workspaces the token does not see, or a page was not read, with no confirmed failure.",
@@ -388,18 +388,36 @@ pub fn primary_source_error(inputs: &Inputs) -> Option<SourceError> {
 }
 
 /// What the run says when Terraform hides the owners team.
-pub const OWNERS_HIDDEN: &str =
+const OWNERS_HIDDEN: &str =
     "The owners team is not visible to the token. Set it to Visible in its settings.";
 
 /// Whether the teams were read without the owners team, which every organization outside HCP
 /// Europe has.
-pub fn owners_hidden(inputs: &Inputs) -> bool {
+fn owners_hidden(inputs: &Inputs) -> bool {
     !inputs.in_europe()
         && inputs
             .data
             .teams
             .as_ref()
             .is_ok_and(|teams| !teams.iter().any(|team| team.owners))
+}
+
+/// What the run says when a production project may hold more than the token sees.
+const PROJECT_PARTLY_VISIBLE: &str =
+    "A production project may hold workspaces the token cannot see.";
+
+/// What the token does not see although every read succeeded.
+pub fn hidden_part(inputs: &Inputs) -> Option<&'static str> {
+    let data = &inputs.data;
+    if let (Ok(workspaces), Ok(projects)) = (&data.workspaces, &data.projects)
+        && projects_incomplete(&inputs.parameters, workspaces, projects)
+    {
+        Some(PROJECT_PARTLY_VISIBLE)
+    } else if owners_hidden(inputs) {
+        Some(OWNERS_HIDDEN)
+    } else {
+        None
+    }
 }
 
 /// Whether the token could make each kind of read: the workspaces, then what a member sees.
@@ -422,11 +440,16 @@ pub fn permissions_granted(inputs: &Inputs) -> [Option<bool>; 2] {
         data.organization.as_ref().err().copied(),
         data.teams.as_ref().err().copied(),
     ]);
+    let access = granted(&[
+        data.workspaces.as_ref().err().copied(),
+        data.projects.as_ref().err().copied(),
+    ]);
     [
-        granted(&[
-            data.workspaces.as_ref().err().copied(),
-            data.projects.as_ref().err().copied(),
-        ]),
+        if hidden_part(inputs) == Some(PROJECT_PARTLY_VISIBLE) {
+            Some(false)
+        } else {
+            access
+        },
         if owners_hidden(inputs) {
             Some(false)
         } else {
@@ -454,8 +477,12 @@ impl Standing {
     fn of(workspace: &Workspace, project: Option<&Project>) -> Self {
         // A period of inactivity the workspace takes over from its project counts like its own.
         let auto_destroy = match workspace.auto_destroy {
-            Some(false) if workspace.inherits_auto_destroy => {
-                project.and_then(|project| project.auto_destroy)
+            Some(false) if workspace.inherits_auto_destroy != Some(false) => {
+                match project.and_then(|project| project.auto_destroy) {
+                    // Terraform did not say whether the workspace takes it over.
+                    Some(true) if workspace.inherits_auto_destroy.is_none() => None,
+                    handed_on => handed_on,
+                }
             }
             own => own,
         };
@@ -660,8 +687,8 @@ fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-/// Whether the token may miss a workspace of a named project: a workspace came without a project
-/// the token sees, or a project holds more workspaces than came.
+/// Whether the token may miss a workspace of a named project: a workspace came without its
+/// project, or a named project holds more workspaces than came, or does not say how many.
 fn projects_incomplete(
     parameters: &Parameters,
     workspaces: &[Workspace],
@@ -670,14 +697,7 @@ fn projects_incomplete(
     if parameters.production_projects.is_empty() {
         return false;
     }
-    let project_of = |workspace: &Workspace| {
-        workspace
-            .project
-            .as_ref()
-            .filter(|id| projects.contains_key(*id))
-            .cloned()
-    };
-    workspaces.iter().any(|w| project_of(w).is_none())
+    workspaces.iter().any(|w| w.project.is_none())
         || projects.iter().any(|(id, project)| {
             let named = parameters
                 .production_projects
@@ -687,12 +707,12 @@ fn projects_incomplete(
                 .iter()
                 .filter(|w| w.project.as_ref() == Some(id))
                 .count();
-            named && project.workspaces.is_some_and(|held| held > seen)
+            named && project.workspaces.is_none_or(|held| held > seen)
         })
 }
 
 /// The production workspaces, and how many of the operator's names match nothing the token sees.
-fn production<'a>(
+pub(super) fn production<'a>(
     parameters: &Parameters,
     workspaces: &'a [Workspace],
     projects: &BTreeMap<String, Project>,
@@ -779,7 +799,8 @@ fn evaluate_approval(inputs: &Inputs) -> Evaluation {
             if projects_incomplete(parameters, workspaces, projects) {
                 facts.read = false;
                 coverage = coverage.and(true, CoverageReason::MissingPermission);
-                summary.push_str(" A production project may hold workspaces the token cannot see.");
+                summary.push(' ');
+                summary.push_str(PROJECT_PARTLY_VISIBLE);
             }
             if !unmatched.is_empty() {
                 // A name can also be misspelled, so this is no gap in the connection.

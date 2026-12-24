@@ -23,10 +23,10 @@ use super::{
     CA_FILE,
     constants::{
         ADMIN_ACCESS, CHANGING_PERMISSIONS, EUROPE_HOST, HOSTED, ID_MAX, MAX_PAGES, MEDIA_TYPE,
-        NAME_MAX, ORGANIZATIONS_PATH, OWNERS_TEAM, PAGE_SIZE, SECRET_PERMISSIONS,
+        NAME_MAX, ORGANIZATIONS_PATH, OWNERS_TEAM, PAGE_SIZE, PROJECTS_PATH, SECRET_PERMISSIONS,
         TEAM_CHANGING_PERMISSIONS, TOKEN_MARK,
     },
-    rules::SourceError,
+    rules::{Parameters, SourceError, production},
 };
 use crate::connector_contract::Provider;
 
@@ -232,11 +232,21 @@ impl Session<'_> {
         path: &[&str],
         query: &[(&str, String)],
     ) -> Result<T, SourceError> {
+        let mut segments = vec![self.terraform.organization.as_str()];
+        segments.extend(path);
+        self.read_below(ORGANIZATIONS_PATH, &segments, query).await
+    }
+
+    async fn read_below<T: serde::de::DeserializeOwned>(
+        &self,
+        root: &str,
+        path: &[&str],
+        query: &[(&str, String)],
+    ) -> Result<T, SourceError> {
         let mut url = self.terraform.origin.clone();
-        url.set_path(ORGANIZATIONS_PATH);
+        url.set_path(root);
         url.path_segments_mut()
             .map_err(|()| SourceError::InvalidResponse)?
-            .push(&self.terraform.organization)
             .extend(path);
         for (key, value) in query {
             url.query_pairs_mut().append_pair(key, value);
@@ -345,7 +355,7 @@ impl Session<'_> {
                         (Some(false), Some(false)) => Some(false),
                         _ => None,
                     },
-                    inherits_auto_destroy: fields.inherits_project_auto_destroy == Some(true),
+                    inherits_auto_destroy: fields.inherits_project_auto_destroy,
                 })
             })
             .collect()
@@ -371,6 +381,41 @@ impl Session<'_> {
                 ))
             })
             .collect()
+    }
+
+    /// Reads the automatic destroy setting of each project that hands it to a production workspace,
+    /// where the listing left it out. One that cannot be read stays unknown.
+    pub(super) async fn project_auto_destroy(
+        &self,
+        parameters: &Parameters,
+        workspaces: &[Workspace],
+        projects: &mut BTreeMap<String, Project>,
+    ) -> Result<(), SourceError> {
+        let inherited: BTreeSet<&String> = production(parameters, workspaces, projects)
+            .0
+            .into_iter()
+            .filter(|workspace| workspace.inherits_auto_destroy != Some(false))
+            .filter_map(|workspace| workspace.project.as_ref())
+            .collect();
+        for id in inherited {
+            let Some(project) = projects.get_mut(id) else {
+                continue;
+            };
+            if project.auto_destroy.is_some() {
+                continue;
+            }
+            let read: Result<One<ProjectFields>, _> =
+                self.read_below(PROJECTS_PATH, &[id], &[]).await;
+            match read {
+                Ok(one) if one.data.id == *id => {
+                    read_only(&one.data.attributes.permissions)?;
+                    project.auto_destroy = one.data.attributes.auto_destroy_activity_duration;
+                }
+                Err(SourceError::RateLimited) => break,
+                _ => {}
+            }
+        }
+        Ok(())
     }
 
     /// Reads the visible teams and keeps the owners and those with [`ADMIN_ACCESS`], with their
@@ -601,8 +646,8 @@ pub struct Workspace {
     /// Whether a date or a period of inactivity is set after which Terraform destroys the
     /// resources without asking; `None` when Terraform did not say.
     pub auto_destroy: Option<bool>,
-    /// Whether the project's period of inactivity counts for it.
-    pub inherits_auto_destroy: bool,
+    /// Whether the project's period of inactivity counts for it; `None` when Terraform did not say.
+    pub inherits_auto_destroy: Option<bool>,
 }
 
 /// One project and what it sets for its workspaces.
@@ -654,8 +699,14 @@ impl Data {
 }
 
 /// Reads the organization with `token`. A token that is refused, or may do more than read
-/// settings, reads nothing further, and what it read before is dropped.
-pub(super) async fn collect(terraform: &Terraform, token: &AuthToken, deadline: Instant) -> Data {
+/// settings, reads nothing further, and what it read before is dropped. `parameters` name the
+/// production projects to read once more where the listing left a setting out.
+pub(super) async fn collect(
+    terraform: &Terraform,
+    token: &AuthToken,
+    parameters: &Parameters,
+    deadline: Instant,
+) -> Data {
     let session = match terraform.session(token, deadline).await {
         Ok(session) => session,
         Err(error) => return Data::unread(error),
@@ -669,7 +720,7 @@ pub(super) async fn collect(terraform: &Terraform, token: &AuthToken, deadline: 
     {
         return Data::unread(error);
     }
-    let projects = session.projects().await;
+    let mut projects = session.projects().await;
     if let Err(error @ (SourceError::TokenCanChange | SourceError::TokenReadsSecrets)) = projects {
         return Data::unread(error);
     }
@@ -680,6 +731,13 @@ pub(super) async fn collect(terraform: &Terraform, token: &AuthToken, deadline: 
         session.admin_teams().await
     };
     if let Err(error @ SourceError::TokenCanChange) = teams {
+        return Data::unread(error);
+    }
+    if let (Ok(workspaces), Ok(projects)) = (&workspaces, &mut projects)
+        && let Err(error) = session
+            .project_auto_destroy(parameters, workspaces, projects)
+            .await
+    {
         return Data::unread(error);
     }
     Data {

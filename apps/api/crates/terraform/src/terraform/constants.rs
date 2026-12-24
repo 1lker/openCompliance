@@ -12,6 +12,9 @@ pub const HOSTED: [&str; 2] = ["app.terraform.io", EUROPE_HOST];
 /// The path of an organization, before its name.
 pub const ORGANIZATIONS_PATH: &str = "/api/v2/organizations";
 
+/// The path of a project, before its ID.
+pub const PROJECTS_PATH: &str = "/api/v2/projects";
+
 /// The media type every request asks for.
 pub const MEDIA_TYPE: &str = "application/vnd.api+json";
 
@@ -91,6 +94,9 @@ pub const TEAM_CHANGING_PERMISSIONS: [&str; 4] = [
 ];
 
 /// The rights over a workspace that show what may hold secrets. A token with one is refused.
+/// `can-read-varsets` and `can-manage-tags` of an organization are left out: the documentation does
+/// not say whether a team without any organization access has them, and refusing one that every
+/// token has would leave nothing to connect with. The connector never asks for variable sets.
 pub const SECRET_PERMISSIONS: [&str; 3] = [
     "can-read-state-outputs",
     "can-read-state-versions",

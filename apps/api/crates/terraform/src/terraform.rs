@@ -84,7 +84,7 @@ impl Config {
         let Some(token) = AuthToken::new(value) else {
             return false;
         };
-        let data = collect(&self.terraform, &token, deadline()).await;
+        let data = collect(&self.terraform, &token, &Parameters::default(), deadline()).await;
         data.organization.is_ok() && data.workspaces.is_ok()
     }
 
@@ -233,7 +233,7 @@ pub struct Collected {
 fn run_health(inputs: &Inputs) -> HealthChange {
     let error = rules::primary_source_error(inputs);
     let (state, reason) = match error {
-        None if rules::owners_hidden(inputs) => (
+        None if rules::hidden_part(inputs).is_some() => (
             HealthState::Degraded,
             Some(CoverageReason::MissingPermission),
         ),
@@ -264,6 +264,7 @@ pub async fn observe(
     deadline: tokio::time::Instant,
 ) -> Collected {
     let started_at = Utc::now();
+    let parameters = Parameters::from_settings(&settings);
     let token = open_compliance_connectors::saved_settings::credential(
         Provider::Terraform,
         AUTH_TOKEN_FILE,
@@ -273,13 +274,13 @@ pub async fn observe(
     .await;
     let data = match token {
         None => Data::unread(SourceError::SecretUnreadable),
-        Some(token) => collect(&config.terraform, &token, deadline).await,
+        Some(token) => collect(&config.terraform, &token, &parameters, deadline).await,
     };
     let failure = run_failure(&data);
     let inputs = Inputs {
         target: config.target.clone(),
         observed_at: Utc::now().max(started_at),
-        parameters: Parameters::from_settings(&settings),
+        parameters,
         data,
     };
     let health = run_health(&inputs);

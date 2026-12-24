@@ -1,6 +1,6 @@
 # Terraform setup
 
-This connector reads one organization of HCP Terraform (formerly Terraform Cloud) or Terraform Enterprise. It shows whether production changes wait for a person before Terraform applies them, whether everyone needs two-factor sign-in, and who owns or administers the organization. Open Compliance sends only GET requests and follows no redirects. It never reads state, variables, runs or plan output, because they can hold secrets, and it refuses a token that could.
+This connector reads one organization of HCP Terraform (formerly Terraform Cloud) or Terraform Enterprise. It shows whether production changes wait for a person before Terraform applies them, whether everyone needs two-factor sign-in, and who owns or administers the organization. Open Compliance sends only GET requests and follows no redirects. It never reads state, variables, runs or plan output, because they can hold secrets, and it refuses a token that can read the state or variables of a workspace.
 
 You need a plan with team management: HCP Terraform Essentials, Standard or Premium, or Terraform Enterprise. The free plan has only the **owners** team, whose token can change everything, so it cannot be connected.
 
@@ -14,7 +14,7 @@ You need a plan with team management: HCP Terraform Essentials, Standard or Prem
 6. In **Tests** > **Settings**, name your production workspaces or projects under **Terraform production applies need approval**, and set **Maximum owners and admins** under **Terraform owners and admins within the limit**.
 7. Choose **Run now**. Turn on a schedule if you want repeat runs.
 
-HCP Terraform in Europe has [groups instead of teams](https://developer.hashicorp.com/terraform/cloud-docs/europe). Give a group the same read-only access to the projects in HashiCorp Cloud Platform and create its token under **Settings** > **API tokens** > **Group Tokens**. Only the approval test can give a result there: HashiCorp Cloud Platform, not Terraform, holds the second factor and the administrators.
+HCP Terraform in Europe has [groups instead of teams](https://developer.hashicorp.com/terraform/cloud-docs/europe). Create a group there for Open Compliance without the **Viewer** role, because that role also shows variables and state and Open Compliance refuses such a token. Give the group the custom permissions of step 2 in HCP Terraform, and create its token under **Settings** > **API tokens** > **Group Tokens**. This has not been tried with an organization in Europe. Only the approval test can give a result there: HashiCorp Cloud Platform, not Terraform, holds the second factor and the administrators.
 
 If your Terraform Enterprise certificate comes from a private authority, add that authority's PEM certificate as **Private certificate authority**.
 
