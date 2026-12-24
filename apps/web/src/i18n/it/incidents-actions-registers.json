@@ -477,6 +477,8 @@
   "recoveryObjectives": "Obiettivi di ripristino",
   "recoveryTimeRto": "Tempo di ripristino (RTO)",
   "recoveryPointRpo": "Punto di ripristino (RPO)",
+  "rehearsedProcess": "Processo provato",
+  "rehearsedProcessHelp": "Compila gli obiettivi di ripristino definiti per il processo.",
   "recoveryTimeNotMeasured": "Motivo della mancata misurazione del tempo di ripristino",
   "recoveryPointNotMeasured": "Motivo della mancata misurazione del punto di ripristino",
   "aTargetHasNoMeasuredResult": "Un obiettivo non ha un risultato misurato",

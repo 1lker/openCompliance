@@ -1704,6 +1704,7 @@
       "document_signature": "Handtekening",
       "ai_system_review": "Beoordeling van AI-systeem",
       "obligation_review": "Beoordeling van verplichting",
+      "process_review": "Beoordeling van bedrijfsproces",
       "dpia_review": "DPIA-beoordeling",
       "privacy_approval": "Privacygoedkeuring",
       "transfer_assessment_review": "Beoordeling van doorgiftebeoordeling",
@@ -2734,9 +2735,11 @@
       "uploaded_documents": "Geüploade documenten",
       "people_records": "Persoonsrecords",
       "activity_log": "Activiteitenlogboek",
+      "notices": "Meldingen",
       "all": "Alle klassen"
     },
     "classesHint": {
+      "notices": "Meldingen in de inbox van leden en berichten die al in e-mailsamenvattingen zijn verstuurd.",
       "connector_receipts": "Geautomatiseerde controleresultaten, connectorrecords en beoordelingsbewijzen.",
       "uploaded_documents": "Geüploade bewijsdocumenten en bestandsversies.",
       "people_records": "Gedeactiveerde ledenprofielen, directoryaccounts, HR-personeelslijsten, identiteiten bij codehosts en contactpersonen van leveranciers na verwijdering of uitdiensttreding.",
@@ -2796,6 +2799,7 @@
       "limit": "Voer maximaal {{limit}} tekens in."
     },
     "configure": {
+      "noticesHint": "Oudere meldingen verdwijnen uit de inbox van alle leden. De registratie van verstuurde herinneringen blijft.",
       "daysRequired": "Voer een bewaartermijn in dagen in of kies voor onbeperkt bewaren.",
       "wholeDays": "Voer een geheel aantal dagen in.",
       "positiveDays": "Voer een positief geheel aantal dagen in.",
@@ -3047,7 +3051,7 @@
     "failed": "Kan de wijziging niet opslaan. Probeer het opnieuw.",
     "about": {
       "vulnerabilities": "Bevindingen uit scanners en penetratietests, met hun hersteltermijnen.",
-      "governance": "De registers van wettelijke en contractuele verplichtingen en van AI-systemen.",
+      "governance": "De registers van wettelijke en contractuele verplichtingen, van AI-systemen en van bedrijfsprocessen met hun hersteldoelen.",
       "privacy": "Verzoeken van betrokkenen, verwerkingsactiviteiten en beoordelingen voor de GDPR, UK GDPR en KVKK.",
       "trust-center": "De openbare pagina die je beleid en documenten met klanten deelt."
     }
@@ -3089,6 +3093,32 @@
     "part": "Welke tests tellen",
     "loadError": "Kon niet laden welke tests tellen",
     "refreshError": "Kon niet vernieuwen welke tests tellen"
+  },
+  "periods": {
+    "title": "Termijnen",
+    "severity": "Hersteltermijn per ernst",
+    "severityHint": "Hoelang na de vaststelling een mislukte test, een bevinding of een afwijking moet zijn opgelost. Al ingestelde datums blijven staan.",
+    "severityValue": "Kritiek {{critical}} · Hoog {{high}} · Gemiddeld {{medium}} · Laag {{low}} dagen",
+    "change": "Wijzigen",
+    "critical": "Kritiek (dagen)",
+    "high": "Hoog (dagen)",
+    "medium": "Gemiddeld (dagen)",
+    "low": "Laag (dagen)",
+    "save": "Termijnen opslaan",
+    "range": "Voer een geheel aantal dagen in van 1 tot en met {{max}}.",
+    "notice": "Waarschuwen voordat een gepubliceerd document afloopt",
+    "noticeHint": "Voor certificaten en rapporten in het Trust Center met een einddatum.",
+    "auditor": "Langste toegang voor auditors",
+    "auditorHint": "De eerste en de laatste dag tellen mee. Al verleende toegang houdt zijn datums. Een kortere limiet van de server blijft gelden.",
+    "token": "Langste levensduur van een API-token",
+    "tokenHint": "Geldt voor nieuwe tokens en verbindingen van AI-assistenten. Een kortere limiet van de server blijft gelden.",
+    "noLimit": "Geen bedrijfslimiet",
+    "saved": "Termijnen opgeslagen",
+    "failed": "De termijnen konden niet worden opgeslagen. Probeer het opnieuw.",
+    "loading": "Termijnen worden geladen",
+    "part": "termijnen",
+    "loadError": "Termijnen konden niet worden geladen",
+    "refreshError": "Termijnen konden niet worden vernieuwd"
   },
   "sessions": {
     "idle": "Uitloggen na geen gebruik gedurende",

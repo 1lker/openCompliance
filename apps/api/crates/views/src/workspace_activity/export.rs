@@ -1062,6 +1062,7 @@ mod tests {
                 id: member_id.to_owned(),
                 display_name: member_name.to_owned(),
                 active: Some(true),
+                can_open: None,
             },
             actor_member_id: None,
             actor: None,

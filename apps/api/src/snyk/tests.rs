@@ -1285,7 +1285,28 @@ async fn snyk_org_pinned_complete_scan_closes_only_pinned_org_and_preserves_othe
     .await;
     assert_eq!(status, StatusCode::CREATED, "{csv_created}");
 
-    // 3. Seed Org B finding via Snyk run pinned to Org B.
+    // 3. Seed Org B finding via Snyk run pinned to Org B, started by an administrator who cannot
+    //    open vulnerabilities: the new one goes to a member who can.
+    sqlx::query(
+        "INSERT INTO workspace_members (workspace_id, member_id, role, presets)
+         VALUES ($1, 'zoe', 'operator', ARRAY['compliance_manager']::member_preset[])",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let set_presets = async |presets: &[&str]| {
+        sqlx::query(
+            "UPDATE workspace_members SET presets = $2::text[]::member_preset[]
+             WHERE workspace_id = $1 AND member_id = 'priya'",
+        )
+        .bind(&workspace)
+        .bind(presets)
+        .execute(&pool)
+        .await
+        .unwrap();
+    };
+    set_presets(&["administrator"]).await;
     let (status, _) = post(
         &deployment_b,
         "/api/connectors/snyk/runs",
@@ -1295,6 +1316,7 @@ async fn snyk_org_pinned_complete_scan_closes_only_pinned_org_and_preserves_othe
     .await;
     assert_eq!(status, StatusCode::ACCEPTED);
     recorded_snyk_runs(&pool, &workspace, 2).await;
+    set_presets(&["administrator", "compliance_manager"]).await;
 
     // 4. Complete clean scan pinned to Org B: must close ONLY Org B's missing finding, preserving
     //    both Org A's finding and the legacy CSV `'Snyk'` finding.
@@ -1328,6 +1350,21 @@ async fn snyk_org_pinned_complete_scan_closes_only_pinned_org_and_preserves_othe
     .await;
     assert_eq!(status, StatusCode::OK, "{page}");
     let items = page["vulnerabilities"].as_array().unwrap();
+    let from_admin_run = format!("snyk:{ORG_PLATFORM_ID}:{ISSUE_HIGH_OVERDUE_ID}");
+    let owner = items
+        .iter()
+        .find(|item| item["externalKey"].as_str() == Some(&from_admin_run))
+        .map(|item| &item["ownerMemberId"]);
+    assert_eq!(owner, Some(&json!("zoe")), "{page}");
+    let told: Vec<String> = sqlx::query_scalar(
+        "SELECT recipient_scope::text FROM notification_events
+         WHERE workspace_id = $1 AND target_kind = 'vulnerability'",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(told.len() == 1 && told[0].contains("zoe"), "{told:?}");
     let status_for = |key: &str| -> String {
         items
             .iter()

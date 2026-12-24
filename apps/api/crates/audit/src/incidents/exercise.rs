@@ -28,6 +28,7 @@ use crate::{
     access::{self, Member},
     config::DueSoonWindow,
     errors::{self, conflict, invalid, invalid_code, not_found},
+    limits,
     people::{self, NamesPeople, PersonRef, person_json},
     validation::{positive_id, text},
 };
@@ -44,8 +45,6 @@ use super::{
 
 /// The longest restore verification output a record keeps, in characters.
 pub const VERIFICATION_OUTPUT_MAX: usize = 20_000;
-/// The longest recovery target or result, in minutes (ten years).
-const MINUTES_MAX: i32 = 5_256_000;
 /// The longest schedule interval, in months.
 const INTERVAL_MONTHS_MAX: i32 = 60;
 /// An exercise due within this many days counts as due soon when neither the workspace nor the
@@ -121,10 +120,20 @@ pub struct ExerciseApproval {
     pub note: Option<String>,
 }
 
+/// The business process an exercise rehearsed, from the business impact analysis.
+#[derive(Clone, Debug, Deserialize, FromRow, Serialize, ToSchema)]
+pub struct ExerciseProcess {
+    pub id: String,
+    pub title: String,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ExerciseRecord {
     pub exercise_type: ExerciseType,
+    /// Null when no process was named; an auditor never receives it.
+    #[schema(required = true)]
+    pub process: Option<ExerciseProcess>,
     pub scenario: String,
     /// The people who took part, by name or role; they need not be workspace members.
     pub participants: Vec<String>,
@@ -159,6 +168,9 @@ pub struct UpsertExercise {
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
     pub request_id: String,
     pub exercise_type: ExerciseType,
+    /// The process from the business impact analysis that was rehearsed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process_id: Option<String>,
     pub scenario: String,
     #[serde(default)]
     pub participants: Vec<String>,
@@ -347,6 +359,8 @@ pub async fn schedule_status(
 #[derive(FromRow)]
 struct ExerciseRow {
     exercise_type: String,
+    #[sqlx(json(nullable))]
+    process: Option<ExerciseProcess>,
     scenario: String,
     participants: Vec<String>,
     started_at: DateTime<Utc>,
@@ -378,7 +392,11 @@ pub async fn load_exercise(
                 e.rpo_target_minutes, e.rpo_measured_minutes, e.rpo_not_measured_reason,
                 e.restored_summary, e.restore_verification_output,
                 CASE WHEN e.approved_by_member_id IS NULL THEN NULL ELSE {approved_by_sql} END AS approved_by,
-                e.approved_at, e.approval_note
+                e.approved_at, e.approval_note,
+                (SELECT jsonb_build_object('id', g.record_id::text, 'title', g.title)
+                 FROM governance_revisions g
+                 WHERE (g.workspace_id, g.record_id) = (e.workspace_id, e.process_record_id)
+                 ORDER BY g.revision DESC LIMIT 1) AS process
          FROM incident_exercises e
          WHERE e.workspace_id = $1 AND e.incident_id = $2"
     )))
@@ -393,6 +411,7 @@ pub async fn load_exercise(
             .ok_or_else(|| AppError::internal(ErrorCode::IncidentsUnavailable))?;
         Ok(ExerciseRecord {
             exercise_type,
+            process: row.process,
             scenario: row.scenario,
             participants: row.participants,
             started_at: row.started_at,
@@ -477,7 +496,7 @@ pub async fn withdraw_approval(
 
 fn minutes(value: Option<i32>) -> Result<Option<i32>, AppError> {
     match value {
-        Some(minutes) if !(0..=MINUTES_MAX).contains(&minutes) => Err(invalid()),
+        Some(minutes) if !(0..=limits::RECOVERY_MINUTES_MAX).contains(&minutes) => Err(invalid()),
         other => Ok(other),
     }
 }
@@ -544,7 +563,7 @@ pub(super) async fn operator_detail(
         (status = 400, description = "Invalid exercise record, a result with both a measurement and a reason, or no version named (expected_updated_at_required)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding, or capability refused", body = ApiError),
-        (status = 404, description = "Incident not found in this workspace", body = ApiError),
+        (status = 404, description = "Incident or process not found in this workspace", body = ApiError),
         (status = 409, description = "The record is not an exercise, is closed, changed since it was read (revision_changed), or the request ID conflicts", body = ApiError),
         (status = 500, description = "Exercise record could not be saved", body = ApiError)
     )
@@ -565,6 +584,7 @@ pub async fn upsert_exercise(
         &input.request_id,
     )?;
 
+    let process_id = input.process_id.as_deref().map(positive_id).transpose()?;
     input.scenario = text(&input.scenario, TEXT_MAX)?;
     input.participants = participants(&input.participants)?;
     input.started_at = valid_timestamp(input.started_at)?;
@@ -631,13 +651,37 @@ pub async fn upsert_exercise(
         return Err(conflict(ErrorCode::RevisionChanged));
     }
 
+    // The revision the targets were read from stays on the record while the process is the same.
+    let process_revision = match process_id {
+        Some(process_id) => Some(
+            sqlx::query_scalar::<_, i32>(
+                "SELECT COALESCE(
+                    (SELECT e.process_revision FROM incident_exercises e
+                     WHERE (e.workspace_id, e.incident_id, e.process_record_id) = ($1, $3, $2)),
+                    max(g.revision))
+                 FROM governance_revisions g
+                 WHERE g.workspace_id = $1 AND g.record_id = $2 AND g.kind = 'process'
+                 HAVING count(*) > 0",
+            )
+            .bind(&member.workspace_id)
+            .bind(process_id)
+            .bind(incident_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?
+            .ok_or_else(not_found)?,
+        ),
+        None => None,
+    };
+
     let existed = sqlx::query_scalar::<_, bool>(
         "INSERT INTO incident_exercises (
             workspace_id, incident_id, exercise_type, scenario, participants, started_at, ended_at,
             rto_target_minutes, rto_measured_minutes, rto_not_measured_reason,
             rpo_target_minutes, rpo_measured_minutes, rpo_not_measured_reason,
-            restored_summary, restore_verification_output, updated_by_member_id, updated_at
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+            restored_summary, restore_verification_output, updated_by_member_id, updated_at,
+            process_record_id, process_revision
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
          ON CONFLICT (workspace_id, incident_id) DO UPDATE SET
             exercise_type = EXCLUDED.exercise_type,
             scenario = EXCLUDED.scenario,
@@ -653,7 +697,9 @@ pub async fn upsert_exercise(
             restored_summary = EXCLUDED.restored_summary,
             restore_verification_output = EXCLUDED.restore_verification_output,
             updated_by_member_id = EXCLUDED.updated_by_member_id,
-            updated_at = EXCLUDED.updated_at
+            updated_at = EXCLUDED.updated_at,
+            process_record_id = EXCLUDED.process_record_id,
+            process_revision = EXCLUDED.process_revision
          RETURNING (xmax <> 0)",
     )
     .bind(&member.workspace_id)
@@ -673,6 +719,8 @@ pub async fn upsert_exercise(
     .bind(&input.restore_verification_output)
     .bind(&member.member_id)
     .bind(now)
+    .bind(process_id)
+    .bind(process_revision)
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_input)?;

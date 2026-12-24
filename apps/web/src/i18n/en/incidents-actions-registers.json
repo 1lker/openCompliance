@@ -471,6 +471,8 @@
   "recoveryObjectives": "Recovery objectives",
   "recoveryTimeRto": "Recovery time (RTO)",
   "recoveryPointRpo": "Recovery point (RPO)",
+  "rehearsedProcess": "Process rehearsed",
+  "rehearsedProcessHelp": "Fills in the recovery targets set for the process.",
   "recoveryTimeNotMeasured": "Why recovery time was not measured",
   "recoveryPointNotMeasured": "Why recovery point was not measured",
   "aTargetHasNoMeasuredResult": "A target has no measured result",

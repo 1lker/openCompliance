@@ -160,11 +160,13 @@ pub(crate) async fn take_digest_items(
     Ok((lines, more))
 }
 
-/// Removes digested updates older than the delivery log keeps.
+/// Removes digested updates older than the workspace keeps notices. Without a choice they stay.
 pub(crate) async fn prune_digest_items(connection: &mut PgConnection) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "DELETE FROM notification_digest_items
-         WHERE digested_at < statement_timestamp() - interval '90 days'",
+        "DELETE FROM notification_digest_items item
+         USING workspace_notice_retention own
+         WHERE own.workspace_id = item.workspace_id
+           AND item.digested_at < statement_timestamp() - make_interval(days => own.retention_days)",
     )
     .execute(connection)
     .await?;

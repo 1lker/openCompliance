@@ -471,6 +471,8 @@
   "recoveryObjectives": "復旧目標",
   "recoveryTimeRto": "目標復旧時間（RTO）",
   "recoveryPointRpo": "目標復旧時点（RPO）",
+  "rehearsedProcess": "演習したプロセス",
+  "rehearsedProcessHelp": "プロセスに設定された復旧目標を入力します。",
   "recoveryTimeNotMeasured": "復旧時間を測定しなかった理由",
   "recoveryPointNotMeasured": "復旧時点を測定しなかった理由",
   "aTargetHasNoMeasuredResult": "測定結果のない目標があります",
