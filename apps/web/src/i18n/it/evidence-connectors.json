@@ -2260,7 +2260,7 @@
       "disconnectAWS": "Disconnettere AWS?",
       "everyRegionEnabledForTheAccount": "Tutte le regioni abilitate per l’account",
       "iamIdentity": "AWS IAM Identity Center",
-      "importAWSSecurityScanReportsFromProwlerOpen": "Finché il connettore AWS non è configurato, è possibile importare i report delle scansioni di sicurezza AWS di Prowler (scanner open source per AWS).",
+      "importAWSSecurityScanReportsFromProwlerOpen": "È possibile importare i report delle scansioni di sicurezza AWS di Prowler (scanner open source per AWS).",
       "leaverGraceDays": "Giorni di tolleranza dopo la cessazione",
       "logPlaceholder": "<log-group-name>",
       "loggingPolicy": "Integrazione facoltativa del ruolo predefinito in sola lettura (<code>SecurityAudit</code> e <code>OpenComplianceBackupRestoreReadOnly</code>). Il ruolo predefinito esclude <code>ssm:GetParameter</code> e <code>logs:FilterLogEvents</code> perché leggono i valori dei parametri SSM e il contenuto degli eventi di log di CloudWatch. Collegare questa policy inline ad ambito limitato (<policy/>) a <role/> solo se si abilita il test ISM-1660 sulla registrazione in CloudWatch degli eventi di controllo delle applicazioni.",

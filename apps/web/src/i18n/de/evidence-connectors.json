@@ -2209,7 +2209,7 @@
       "disconnectAWS": "Verbindung zu AWS trennen?",
       "everyRegionEnabledForTheAccount": "Alle für das Konto aktivierten Regionen",
       "iamIdentity": "AWS IAM Identity Center",
-      "importAWSSecurityScanReportsFromProwlerOpen": "Importieren Sie AWS-Sicherheitsscanberichte aus Prowler (Open-Source-Scanner für AWS), solange der AWS-Konnektor noch nicht eingerichtet ist.",
+      "importAWSSecurityScanReportsFromProwlerOpen": "Importieren Sie AWS-Sicherheitsscanberichte aus Prowler (Open-Source-Scanner für AWS).",
       "leaverGraceDays": "Nachfrist bei Austritt in Tagen",
       "logPlaceholder": "<log-group-name>",
       "loggingPolicy": "Optionale Ergänzung zur Standardrolle mit reinem Lesezugriff (<code>SecurityAudit</code> und <code>OpenComplianceBackupRestoreReadOnly</code>). Die Standardrolle enthält weder <code>ssm:GetParameter</code> noch <code>logs:FilterLogEvents</code>, da diese SSM-Parameterwerte bzw. Inhalte von CloudWatch-Protokollereignissen auslesen. Fügen Sie die eingeschränkte Inline-Richtlinie (<policy/>) nur dann der Rolle <role/> hinzu, wenn Sie den ISM-1660-Test zur Protokollierung der Anwendungssteuerung in CloudWatch aktivieren.",

@@ -198,7 +198,7 @@ Sizes in this map are those of the pages that have not moved to a model. A page 
 | `DateField`, `DateTimeField` | `ui/DateField.tsx`, `ui/DateTimeField.tsx` | The fixed date format; `(UTC)` suffix where the server compares with a UTC day. | 108 / 11 | Never a native date input. |
 | `PersonPicker`, `OwnerField`, `RecordPicker`, `ControlPicker` | `ui/pickers/*`, `ui/people/OwnerField.tsx` | People by name; owner changes in place; pickers in a wide `FormDrawer`. | 55 / 17 / 9 / 6 | No `Selector` over unbounded lists. |
 | `DescriptionTip` | `ui/DescriptionTip.tsx` | The (i) after a section title that holds its plain-text help (Astryx `InfoTip`); `Region` and `FormSection` draw it from `description`. A field's help is its `labelTooltip`. | Region, FormSection | No grey help line under a title. |
-| `SettingRows`, `SettingRow`, `SettingsGroup` | `ui/layout/SettingRow.tsx`, `ui/layout/SettingsGroup.tsx` | One bordered group per region (1 px border, container radius, hairlines between rows); title and description above the box; buttons never shrink. | 9 / 17 / 5 · settings, notifications | — |
+| `SettingRows`, `SettingRow`, `SettingFold`, `SettingsGroup` | `ui/layout/SettingRow.tsx`, `ui/layout/SettingsGroup.tsx` | One bordered group per region (1 px border, container radius, hairlines between rows); title and description above the box; buttons never shrink. `SettingFold` keeps the settings that all say the same behind one row at the end of the list; one that differs stays in view. | 9 / 17 / 5 · settings, notifications | — |
 | `Switch`, `Collapsible` (A) | `@astryxdesign/core/*` | `Switch` saves on change in settings; `Collapsible` trigger as a quiet row, `Show full revision`. | 1 / 20 | — |
 
 ## 8. Empty, loading, failure and feedback

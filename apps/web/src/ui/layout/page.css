@@ -1478,6 +1478,13 @@ ol.oc-rows {
   margin-block-start: var(--spacing-0-5);
 }
 
+/* A step's title starts lower and stands taller on a phone, and its mark goes with it. */
+@media (width < 40rem) {
+  .oc-list-row-item[data-rows-kind="steps"] > .oc-list-row-leading {
+    margin-block-start: var(--spacing-2);
+  }
+}
+
 .oc-setup-step-mark,
 .oc-list-row-leading {
   color: var(--color-text-secondary);
@@ -1534,6 +1541,33 @@ ol.oc-rows {
 /* Every row after the first, also when a row's own dialog sits between two rows in the list. */
 .oc-setting-row ~ .oc-setting-row {
   border-block-start: var(--border-width) solid var(--color-border);
+}
+
+/* Settings that all say the same, behind one row as tall as the others; open, they stand under it as rows of the list. */
+.oc-setting-fold {
+  list-style: none;
+}
+
+.oc-setting-row ~ .oc-setting-fold,
+.oc-setting-fold-rows > .oc-setting-row {
+  border-block-start: var(--border-width) solid var(--color-border);
+}
+
+.oc-setting-fold > div > button[aria-expanded] {
+  min-block-size: calc(var(--spacing-12) + var(--spacing-4));
+  padding-inline: var(--spacing-5);
+  border-radius: var(--radius-container);
+}
+
+.oc-setting-fold-rows {
+  margin: 0;
+  padding: 0;
+}
+
+@media (width < 40rem) {
+  .oc-setting-fold > div > button[aria-expanded] {
+    padding-inline: var(--spacing-4);
+  }
 }
 
 /* The name keeps room for a short word, so larger text never breaks it letter by letter. */

@@ -769,9 +769,9 @@
       "hostNeeded": "Saisissez l’hôte SMTP.",
       "fromNeeded": "Saisissez l’expéditeur.",
       "passwordNeeded": "Saisissez le mot de passe ou la clé.",
-      "fromHelp": "L’adresse d’où les destinataires voient venir les e-mails. Utilisez un domaine vérifié chez le fournisseur.",
+      "fromHelp": "Le nom et l’adresse que voient les destinataires. Utilisez un domaine vérifié chez le fournisseur.",
       "username": "Nom d’utilisateur",
-      "hintResend": "Créez une clé API sous API Keys dans Resend et vérifiez-y votre domaine d’envoi.",
+      "hintResend": "Dans Resend, vérifiez votre propre domaine, puis créez sous API Keys une clé API avec Sending access.",
       "hintGoogle": "Utilisez votre adresse complète comme nom d’utilisateur et un mot de passe d’application (nécessite la validation en deux étapes).",
       "hintMicrosoft": "Microsoft désactive par défaut la connexion par mot de passe pour SMTP à partir de fin décembre 2026 ; un administrateur doit autoriser SMTP AUTH pour cette boîte aux lettres.",
       "hintSes": "Utilisez les identifiants SMTP de la console SES, pas vos clés d’accès AWS."

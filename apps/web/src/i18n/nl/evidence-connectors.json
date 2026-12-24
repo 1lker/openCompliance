@@ -2209,7 +2209,7 @@
       "disconnectAWS": "Verbinding met AWS verbreken?",
       "everyRegionEnabledForTheAccount": "Alle regio’s die zijn ingeschakeld voor het account",
       "iamIdentity": "AWS IAM Identity Center",
-      "importAWSSecurityScanReportsFromProwlerOpen": "Importeer AWS-beveiligingsscanrapporten van Prowler (een opensourcescanner voor AWS) zolang de AWS-connector nog niet is ingesteld.",
+      "importAWSSecurityScanReportsFromProwlerOpen": "Importeer AWS-beveiligingsscanrapporten van Prowler (een opensourcescanner voor AWS).",
       "leaverGraceDays": "Uitlooptermijn na vertrek (dagen)",
       "logPlaceholder": "<log-group-name>",
       "loggingPolicy": "Optionele aanvulling op de standaardrol met alleen leestoegang (<code>SecurityAudit</code> en <code>OpenComplianceBackupRestoreReadOnly</code>). De standaardrol bevat geen <code>ssm:GetParameter</code> en <code>logs:FilterLogEvents</code> omdat deze de waarden van SSM-parameters en de inhoud van CloudWatch-logboekgebeurtenissen lezen. Voeg dit beperkte inlinebeleid (<policy/>) alleen toe aan <role/> als je de ISM-1660-test voor het loggen van applicatiebeheer in CloudWatch inschakelt.",
