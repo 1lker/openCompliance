@@ -381,7 +381,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   so some items turn from Missing to Current after the update. A control with recurring evidence still asks for the
   record of each period.
 - A document already on a control can be linked to one of its evidence items without attaching it a second time.
-- FedRAMP shows the automated tests that support it: 136 tests for 17 of its 289 requirements, instead of none. The
+- FedRAMP shows the automated tests that support it: 135 tests for 16 of its 289 requirements, instead of none. The
   pack holds FedRAMP's own Key Security Indicators and process rules, not NIST SP 800-53 controls, so most of it has
   no automated test. In a workspace that uses FedRAMP and counts only the tests its frameworks need, these tests now
   count, so failures that already exist can appear on Home, in My work and as tasks of the tests' owners, and the
