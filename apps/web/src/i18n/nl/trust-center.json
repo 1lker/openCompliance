@@ -310,7 +310,6 @@
     "confirm": "Document met classificatie {{classification}} openbaar maken?",
     "public": "Openbaar maken",
     "retry": "Laad eerst de documentversies opnieuw.",
-    "new": "Upload eerst een nieuwe versie onder Bewijs.",
     "which": "Kies een versie om te publiceren.",
     "newer": "Nieuwere versie publiceren",
     "current": "{{title}} · nu versie {{version}}",

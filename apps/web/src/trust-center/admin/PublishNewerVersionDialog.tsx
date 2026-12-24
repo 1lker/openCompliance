@@ -100,21 +100,15 @@ export default function PublishNewerVersionDialog({
     ? alternativeVersions.find((item) => item.version === selectedVersion)
     : undefined;
 
-  const disabledReason = !canReadDocuments
-    ? t("publish.permission")
-    : versionsQuery.isPending
-      ? t("publish.waitVersions")
-      : versionsQuery.isError
-        ? t("publish.retry")
-        : alternativeVersions.length === 0
-          ? t("publish.new")
-          : undefined;
+  const isWaiting = canReadDocuments && versionsQuery.isPending;
+  // Without access, after a failed read and with no other version, the dialog itself says why and what to do.
+  const canPublish = canReadDocuments && !isWaiting && !versionsQuery.isError && alternativeVersions.length > 0;
 
   /** Sent only when it changed, so an end nobody touched stays. */
   const changedEnd = validUntil !== (publishedDoc.validUntil ?? "") ? { validUntil: validUntil || null } : {};
 
   function submit() {
-    if (busy || disabledReason || !chosenVersion) return;
+    if (busy || !canPublish || !chosenVersion) return;
     const detail = versionsQuery.data?.detail.document;
     const classification = detail?.classification ?? "internal";
     if (requiresDisclosureConfirm(classification)) {
@@ -140,7 +134,8 @@ export default function PublishNewerVersionDialog({
         submitLabel={t("publish.version")}
         isSubmitting={busy}
         onMissing={showMissing}
-        disabledReason={disabledReason}
+        isSubmitDisabled={!canPublish}
+        disabledReason={isWaiting ? t("publish.waitVersions") : undefined}
         error={serverError.shown || undefined}
         returnFocusFallbackRef={returnFocusFallbackRef}
         onClose={onClose}

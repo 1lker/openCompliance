@@ -310,7 +310,6 @@
     "confirm": "Publish {{classification}} document publicly?",
     "public": "Publish publicly",
     "retry": "Retry loading document versions first.",
-    "new": "Upload a new version in Evidence first.",
     "which": "Choose a version to publish.",
     "newer": "Publish newer version",
     "current": "{{title}} · currently Version {{version}}",
