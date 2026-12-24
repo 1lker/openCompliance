@@ -2062,5 +2062,6 @@
   "controlsToPlace_other": "{{value}} controles a distribuir",
   "controlsLinkedToTheWholeSection": "Estes controles não contam para nenhuma subseção até que você escolha as que cada um atende.",
   "chooseSubClauses": "Escolher subseções",
-  "chooseAtLeastOneSubClause": "Escolha pelo menos uma subseção."
+  "chooseAtLeastOneSubClause": "Escolha pelo menos uma subseção.",
+  "coveredByOwnControl": "Coberto por um controle próprio"
 }

@@ -211956,7 +211956,8 @@
           "note",
           "packs",
           "entries",
-          "mappingUpdates"
+          "mappingUpdates",
+          "ownCoverage"
         ],
         "properties": {
           "access": {
@@ -211980,6 +211981,13 @@
           },
           "note": {
             "type": "string"
+          },
+          "ownCoverage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequirementRef"
+            },
+            "description": "Requirements of active shipped frameworks that a control the team wrote itself is mapped to,\ndirectly or through a section above them. A starter control for them could double that one."
           },
           "packs": {
             "type": "array",
