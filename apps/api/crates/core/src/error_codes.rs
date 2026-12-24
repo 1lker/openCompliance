@@ -494,6 +494,7 @@ define_error_codes! {
     MemberBusy => "member_busy",
     MemberEmailMissing => "member_email_missing",
     MemberEmailShared => "member_email_shared",
+    MemberEmailUnavailable => "member_email_unavailable",
     MemberExists => "member_exists",
     MemberHasMoreRights => "member_has_more_rights",
     MentionNotReadable => "mention_not_readable",

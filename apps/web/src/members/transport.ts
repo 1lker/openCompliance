@@ -14,6 +14,7 @@ export type SignInMethod = components["schemas"]["SignInMethod"];
 export type OneTimeCode = components["schemas"]["OneTimeCode"];
 type AddMemberBody = components["schemas"]["AddMember"];
 type ChangeRoleBody = components["schemas"]["ChangeRole"];
+type ChangeEmailBody = components["schemas"]["ChangeEmail"];
 type MemberHandoverBody = components["schemas"]["MemberHandover"];
 export type OwnedKind = components["schemas"]["OwnedKind"];
 export type OwnedWorkItem = components["schemas"]["OwnedWorkItem"];
@@ -198,7 +199,7 @@ function post(access: WorkspaceAccess, path: string, body: object, signal: Abort
   });
 }
 
-function memberPath(memberId: string, action: "access-code" | "role" | "deactivate" | "owned-work" | "handover" | "handover-owners") {
+function memberPath(memberId: string, action: "access-code" | "role" | "email" | "deactivate" | "owned-work" | "handover" | "handover-owners") {
   return `${membersPath}/${encodeURIComponent(memberId)}/${action}`;
 }
 
@@ -217,6 +218,12 @@ export async function changeRole(access: WorkspaceAccess, memberId: string, role
     ? { role, presets: [...presets], requestId }
     : { role, requestId };
   return decodeChange(await post(access, memberPath(memberId, "role"), body, signal), memberId);
+}
+
+export async function changeEmail(access: WorkspaceAccess, memberId: string, contactEmail: string, requestId: string,
+  signal: AbortSignal) {
+  const body: Pick<ChangeEmailBody, "contactEmail" | "requestId"> = { contactEmail, requestId };
+  return decodeChange(await post(access, memberPath(memberId, "email"), body, signal), memberId);
 }
 
 export async function deactivateMember(access: WorkspaceAccess, memberId: string, requestId: string, signal: AbortSignal) {

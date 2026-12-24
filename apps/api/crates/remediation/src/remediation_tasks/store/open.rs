@@ -198,6 +198,19 @@ pub(crate) async fn open(
     let id = match existing {
         // The job that follows failing tests leaves an open task as it is: its owner was chosen.
         Some((id, ..)) if input.automatic => return task(tx, workspace, id).await,
+        // Asking for the owner the task has by now overwrites nobody.
+        ref open
+            if input
+                .expected_owner_member_id
+                .as_deref()
+                .is_some_and(|expected| {
+                    let owner = open.as_ref().and_then(|(.., owner, _)| owner.as_deref());
+                    owner.unwrap_or_default() != expected
+                        && owner != Some(input.owner_member_id.as_str())
+                }) =>
+        {
+            return Err(Error::OwnerChanged);
+        }
         None => {
             let severity = input.severity.ok_or(Error::SeverityRequired)?;
             // Re-evaluate connector-check eligibility and earliest failure after SUBJECT_LOCK and
