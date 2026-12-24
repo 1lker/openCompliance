@@ -356,6 +356,32 @@ async fn each_role_sees_its_own_kinds_of_work_only() {
         [entry("waiting", "exception_decision", "Signed releases")]
     );
     assert!(flat(&body).iter().all(|(_, kind, _)| kind != "engagement"));
+
+    // Failed checks that waited longer fill the first page. The queue still counts the decisions
+    // and brings them along.
+    for run in 0..31 {
+        let id = format!("Failed run {run}");
+        seed::connector_run(&pool, &workspace, &id, &id, "2026-01-01T00:00:00Z").await;
+    }
+    let (_, body) = call(&app, MY_WORK, Some(&marcus), None).await;
+    let waiting = &body["groups"]["waiting"];
+    let page = waiting["items"].as_array().unwrap();
+    assert!(page.iter().all(|item| item["kind"] == "failed_check"));
+    let kinds = body["waitingKinds"].as_array().unwrap();
+    assert!(kinds.contains(&json!({"kind": "exception_decision", "records": 2})));
+    let counted: i64 = kinds
+        .iter()
+        .map(|kind| kind["records"].as_i64().unwrap())
+        .sum();
+    assert_eq!(json!(counted), waiting["records"]);
+    let more = body["waitingMore"].as_array().unwrap();
+    assert!(more.iter().all(|item| !page.contains(item)));
+    let decisions: Vec<_> = more
+        .iter()
+        .filter(|item| item["kind"] == "exception_decision")
+        .map(|item| item["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(decisions, ["Change approval", "Branch protection"]);
 }
 
 #[tokio::test]

@@ -1404,7 +1404,7 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
  * --color-text-secondary, #474747 on white, close to a filled value) and still 4.5:1 on the field.
  */
 :root {
-  --oc-placeholder-ink: light-dark(#767676, #8a8a8a);
+  --oc-placeholder-ink: light-dark(#767676, #929292);
 }
 
 input::placeholder,

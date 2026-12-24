@@ -107,6 +107,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A vendor that was approved without a recorded review says so, instead of "has not been reviewed yet" above "Approved".
 - The image carries the licence notices of the Rust libraries, the Rust standard library and the PDF fonts inside the
   server, in `/opt/open-compliance/licenses`. Those of the web libraries stay in `web/licenses`.
+- Home no longer hides waiting work, such as a broken connection or an approval, behind more than 30 failed checks: each
+  tab shows, with its full count. `GET /api/my-work` also returns `waitingKinds` and `waitingMore`.
+- In dark mode the check beside a chosen option and the placeholder of a search field in a dialog are easier to see, and
+  the header of a Settings section no longer stands on a darker band.
 
 ## 0.3.0 (2026-12-24)
 

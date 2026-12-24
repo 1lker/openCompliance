@@ -2128,7 +2128,7 @@
     "stillFailing": "Hâlâ başarısız",
     "partlyAccepted": "Kısmen istisna kapsamında",
     "passedEnds": "Test <date/> tarihinde başarılı oldu. Bu istisna sonraki başarısızlıkları kapsamaz.",
-    "passedSince": "Test o zamandan beri başarılı oldu: <date/>.",
+    "passedSince": "Test sonradan başarılı oldu: <date/>.",
     "openPass": "Başarılı doğrulamayı aç",
     "testPassed": "Test başarılı oldu:",
     "countPassed_one": "{{value}} istisnanın testi başarılı oldu",
