@@ -925,7 +925,7 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
         .iter()
         .filter(|request| request.starts_with("GET /v1.0/security/alerts_v2"))
         .collect();
-    assert_eq!(alerts_requests.len(), 2);
+    assert_eq!(alerts_requests.len(), 3);
     assert!(alerts_requests.iter().all(|request| {
         request.starts_with("GET /v1.0/security/alerts_v2?$filter=status%20ne%20%27resolved%27 ")
             && !request.contains("$select=")
@@ -940,7 +940,7 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
                 || request.starts_with("GET /v1.0/security/secureScoreControlProfiles")
         })
         .collect();
-    assert_eq!(secure_score_requests.len(), 4);
+    assert_eq!(secure_score_requests.len(), 6);
     assert!(secure_score_requests.iter().all(|request| {
         !request
             .to_ascii_lowercase()
@@ -950,7 +950,7 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
         .iter()
         .filter(|request| request.starts_with("GET /v1.0/security/auditLog/queries"))
         .collect();
-    assert_eq!(audit_log_requests.len(), 4);
+    assert_eq!(audit_log_requests.len(), 6);
     assert!(audit_log_requests.iter().all(|request| {
         let first_line = request.lines().next().unwrap_or_default();
         !first_line.contains("$filter=")
@@ -963,7 +963,7 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
         .iter()
         .filter(|request| request.starts_with("GET /v1.0/identityProtection/riskDetections"))
         .collect();
-    assert_eq!(risk_detections_requests.len(), 2);
+    assert_eq!(risk_detections_requests.len(), 3);
     assert!(risk_detections_requests.iter().all(|request| {
         request.starts_with("GET /v1.0/identityProtection/riskDetections?$top=500 ")
             && request
