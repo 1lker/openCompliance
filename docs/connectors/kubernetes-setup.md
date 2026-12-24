@@ -16,6 +16,17 @@ Connect one cluster to a private workspace. The connector sends only HTTPS GET r
 3. In a trusted [kubeconfig](https://kubernetes.io/docs/reference/config-api/kubeconfig.v1/), find the selected cluster’s `server` and the PEM CA file referenced by `certificate-authority`. If embedded, decode `certificate-authority-data` from base64. Use an HTTPS DNS name with an optional port and no path. Private networks are supported for self-hosted clusters. Localhost, IP literals, link-local destinations and redirects are rejected.
 4. Issue a [short-lived token](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_create/kubectl_create_token/) with `kubectl -n evidence create token oc-reader`. Keep it private and rotate it before expiry. In **Connectors** open **Kubernetes**, choose **Connect Kubernetes**, enter the server, CA and token and save. Run the checks and review each permission before enabling a schedule.
 
+### Narrow a cluster you connected before
+
+The guides of 0.3.0 and earlier gave the account the `view` role. Run the last two commands of step 1, then remove the old grants. The token and the connection stay as they are:
+
+```sh
+kubectl delete clusterrolebinding oc-reader-view oc-reader-bindings
+kubectl delete clusterrole oc-reader-bindings
+```
+
+Run the checks once afterwards. A permission that is missing reads insufficient evidence.
+
 ## Kubernetes settings
 
 For server-managed configuration set `OPEN_COMPLIANCE_KUBERNETES_WORKSPACE` to the owning workspace ID and `OPEN_COMPLIANCE_KUBERNETES_URL` to the API origin. Set `OPEN_COMPLIANCE_KUBERNETES_CA_FILE` and `OPEN_COMPLIANCE_KUBERNETES_AUTH_TOKEN_FILE` to paths outside the checkout. Add `-f deploy/compose/kubernetes.yaml` to the existing Compose invocation to mount both files read-only. Each run reads them again.
