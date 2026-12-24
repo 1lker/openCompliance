@@ -8,7 +8,9 @@
   "refusedSave": {
     "expired": "Oturumunuz sona erdi",
     "denied": "Bu değişikliği kaydetme yetkiniz yok",
-    "signIn": "Gerekli bilgileri kopyalayın veya başka bir sekmede giriş yapıp yeniden kaydedin.",
+    "kept": "Yazdıklarınız hâlâ burada. Yeni sekmede aynı kişi olarak yeniden giriş yapın, sonra bu sekmeye dönün.",
+    "signIn": "Giriş yap",
+    "discardBody": "Oturumunuz sona erdi, yazdıklarınız silinecek.",
     "checkRole": "Kapatmadan önce gerekli bilgileri kopyalayın veya yöneticinizden rolünüzü kontrol etmesini isteyin.",
     "back": "Kayıt reddedildiği için geri dönemezsiniz. Tekrar denemek için “{{submit}}”, paneli kapatmak için “{{cancel}}” düğmesini kullanın.",
     "saving": "Kaydet"
@@ -792,8 +794,8 @@
     "searchLoaded": "Yüklenen bildirimlerde ara",
     "searchLoadedPlaceholder": "Bildirimlerde ara",
     "trustQuestionnaire": "Güven Merkezi üzerinden yeni bir güvenlik anketi geldi",
-    "trustAccess_one": "Güven Merkezinde yeni bir erişim isteği var",
-    "trustAccess_other": "Güven Merkezinde {{value}} yeni erişim isteği var",
+    "trustAccess_one": "Güven Merkezi’nde yeni bir erişim isteği var",
+    "trustAccess_other": "Güven Merkezi’nde {{value}} yeni erişim isteği var",
     "new": "Yeni",
     "couldNotMarkTheNotificationAs": "Bildirim okundu olarak işaretlenemedi. Tekrar deneyin.",
     "hideChecks": "Doğrulamaları gizle",

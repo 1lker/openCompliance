@@ -5,6 +5,7 @@ import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 import type { PolicyControlLink } from "./linksTransport";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 
 /** Query keys of the policy register, scoped to the signed-in session. */
 export const policyKeys = {
@@ -113,10 +114,12 @@ export function useLinkQuery<T>(
 
   const rejectScope = useCallback((failure: unknown) => {
     if (!isScopeFailure(failure)) return false;
-    setUnavailable(true);
-    void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
-    queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
     onAccessError?.(failure);
+    closeAfterRefusal(failure, () => {
+      setUnavailable(true);
+      void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
+      queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
+    });
     return true;
   }, [onAccessError, queryClient]);
 

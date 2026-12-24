@@ -3,6 +3,7 @@ import { ControlScopeError } from "../controls/transport";
 import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import type { ScopePage } from "./transport";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 
 export function merge<T extends { id: string }>(existing: T[], incoming: T[]) {
   const records = new Map([...existing, ...incoming].map((item) => [item.id, item]));
@@ -26,13 +27,19 @@ export function useScopeRecords<T extends { id: string }>(
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">("loading");
   const lifetime = useRef<AbortController | null>(null);
   const pending = useRef(false);
+  const pageRef = useRef(page);
+  pageRef.current = page;
 
   const rejectScope = useCallback((failure: unknown) => {
     if (!isScopeFailure(failure)) return false;
-    lifetime.current?.abort();
-    setPage(undefined);
-    setStatus("unavailable");
     onAccessError(failure);
+    const withdrawn = closeAfterRefusal(failure, () => {
+      lifetime.current?.abort();
+      setPage(undefined);
+      setStatus("unavailable");
+    });
+    // The records stay behind the form that holds the refusal, and a read that met it is over.
+    if (!withdrawn) setStatus(pageRef.current ? "ready" : "error");
     return true;
   }, [onAccessError]);
 
@@ -95,11 +102,15 @@ export function usePagedScopeRecords<T extends { id: string }>(
 
   const rejectScope = useCallback((failure: unknown) => {
     if (!isScopeFailure(failure)) return false;
-    lifetime.current?.abort();
-    setPage(undefined);
-    setFailedRequest(null);
-    setStatus("unavailable");
     onAccessError(failure);
+    const withdrawn = closeAfterRefusal(failure, () => {
+      lifetime.current?.abort();
+      setPage(undefined);
+      setFailedRequest(null);
+      setStatus("unavailable");
+    });
+    // The page stays behind the form that holds the refusal, and a read that met it is over.
+    if (!withdrawn) setStatus(pageRef.current ? "ready" : "error");
     return true;
   }, [onAccessError]);
 

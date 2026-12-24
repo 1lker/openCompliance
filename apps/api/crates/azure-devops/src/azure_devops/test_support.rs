@@ -301,6 +301,16 @@ fn validate_ado_query(path: &str, query: &HashMap<String, String>) -> Result<(),
         if query.get("batchSize").map(String::as_str) != Some("1") {
             return Err("auditlog enablement probe must request batchSize=1");
         }
+        let time = |name: &str| {
+            query
+                .get(name)
+                .and_then(|value| chrono::DateTime::parse_from_rfc3339(value).ok())
+        };
+        if !matches!((time("startTime"), time("endTime")), (Some(start), Some(end))
+            if end - start == chrono::Duration::days(8))
+        {
+            return Err("auditlog enablement probe must ask for the last 8 days only");
+        }
     } else if path.ends_with("/_apis/audit/streams")
         && query.get("api-version").map(String::as_str) != Some("7.1-preview.1")
     {

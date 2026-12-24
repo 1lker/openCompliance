@@ -36,7 +36,7 @@ pub(crate) use self::catalog::{
     CSPM_NO_CRITICAL_HIGH_FINDINGS, DATABASE_BACKUPS_PRESENT, DATABASE_SUPPORTED_VERSION,
 };
 use crate::{
-    ErrorCode,
+    ErrorCode, address_ranges,
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         FAILING_RESOURCES_MAX, FailingResource, Observation, Outcome, RuleIdentity, Target,
@@ -2189,13 +2189,10 @@ pub(crate) fn evaluate_one(
 // Pure parsing helpers shared by evaluators
 // ============================================================================
 
-/// Returns true if an IP/CIDR address represents the entire IPv4 or IPv6 internet.
-pub(crate) fn is_unrestricted_cidr(address: &str) -> bool {
-    let normalized = address.trim().to_ascii_lowercase();
-    matches!(
-        normalized.as_str(),
-        "0.0.0.0/0" | "::/0" | "0:0:0:0:0:0:0:0/0"
-    )
+/// Whether the addresses together hold the entire IPv4 or IPv6 internet.
+pub(crate) fn open_to_internet<'a>(addresses: impl IntoIterator<Item = &'a String>) -> bool {
+    let addresses: Vec<&str> = addresses.into_iter().map(String::as_str).collect();
+    !address_ranges::public_sources(&addresses, &address_ranges::EVERY_ADDRESS).is_empty()
 }
 
 /// Evaluates whether a DigitalOcean firewall `ports` string covers `target_port`.

@@ -759,6 +759,8 @@
   "publicAccess": "Zugriff",
   "validUntil": "gültig bis",
   "visitorsRead": "Besucher lesen",
+  "requesterName": "Name der anfragenden Person",
+  "requesterNotNamed": "Nicht in Downloads enthalten: verschlüsselte PDF unverändert weitergegeben",
   "visitorsReadCompliant": "Weiterhin „Konform“, ohne Dokument",
   "visitorsReadInProgress": "In Bearbeitung",
   "visitorsReadName": "Nur den Namen des Regelwerks",

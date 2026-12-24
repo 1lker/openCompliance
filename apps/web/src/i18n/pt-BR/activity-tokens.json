@@ -765,6 +765,8 @@
   "publicAccess": "acesso",
   "validUntil": "válido até",
   "visitorsRead": "Os visitantes leem",
+  "requesterName": "Nome do solicitante",
+  "requesterNotNamed": "Não aparece nos downloads: PDF criptografado compartilhado sem alterações",
   "visitorsReadCompliant": "Ainda “Conformidade declarada”, sem documento",
   "visitorsReadInProgress": "Em andamento",
   "visitorsReadName": "Apenas o nome do referencial",

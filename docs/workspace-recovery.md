@@ -9,7 +9,7 @@ Keep snapshots in private encrypted storage. They contain evidence and account m
 - **External PostgreSQL via Compose** (`compose.yaml` + `deploy/compose/external-postgres.yaml`, or an external `DATABASE_URL` / `DATABASE_URL_FILE`)
 - **Direct external PostgreSQL** (`--database-url-file PATH`, optionally with `--evidence-dir PATH`, requiring `psql`, `pg_dump`, `pg_restore`, and Python 3 without Docker Compose)
 
-### Supported external PostgreSQL major versions
+## Supported external PostgreSQL major versions
 
 PostgreSQL requires `pg_dump` to be the same or a newer major version than the server it backs up ([PostgreSQL `pg_dump` documentation](https://www.postgresql.org/docs/current/app-pgdump.html)). Before writing any backup files or modifying a restore target, `scripts/workspace-recovery.sh` reads `SHOW server_version_num` from the external server, selects a matching client, and refuses clearly if no compatible client is available.
 
@@ -125,7 +125,7 @@ Use a separate Compose project and a new empty database (and new evidence volume
 For a server installed with `scripts/setup.sh`, as the [quick start](install.md#start-a-local-server) does, clone the release that server ran, or a newer one, into a new folder. The folder's name becomes the project's name. `/secure/encryption-secret` stands for your copy of the original server's `secrets/encryption-secret`:
 
 ```sh
-git clone --depth 1 --branch v0.2.0 https://github.com/1lker/openCompliance.git open-compliance-recovered
+git clone --depth 1 --branch v0.3.0 https://github.com/1lker/openCompliance.git open-compliance-recovered
 cd open-compliance-recovered
 scripts/setup.sh --new
 echo 'OPEN_COMPLIANCE_PORT=3001' >> .env

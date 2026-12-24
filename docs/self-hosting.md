@@ -109,14 +109,20 @@ The overlay mounts the URL as a read-only Compose secret and leaves the bundled 
 
 ## Database connections
 
-Each server process opens PostgreSQL connections as requests need them, up to 20, and closes the ones that stay idle. At startup it reads how many connections PostgreSQL admits for its role and database, and opens half of them when they are fewer than 40, but at least 5 when the database admits that many. The log then says how many it uses.
+Each server process opens PostgreSQL connections as requests need them and closes the ones that stay idle. How many it opens at most depends on the machine:
+
+- 5 for each processor core it may use. In a container with a processor limit, that limit counts.
+- One for every 190 MB of the machine's memory, also in a container, because the bundled PostgreSQL runs on the same machine and uses 50 MB or more for each connection.
+- Never more than 20, and never fewer than 5.
+
+A server with 2 cores and 2 GB opens up to 10, and one with 4 cores and 4 GB up to 20. At startup the server also reads how many connections PostgreSQL admits for its role and database, and opens at most half of them, but at least 5 when the database admits that many. The log then says how many it uses.
 
 Set `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` to a whole number of at least 5 to choose the number yourself. Any other value stops startup, and `check-deployment` reports it as `databaseConnections: invalid`. The server keeps your number even when PostgreSQL admits fewer, and logs a warning.
 
 A request waits about 8 seconds for its connections; a few that need a further one can wait longer. One that gets none answers `503` with `{"error":"server_busy"}` and a `Retry-After` header. The app repeats a read once by itself. A PostgreSQL that refuses connections gives the same answer, so check first that it runs. Then look at its log:
 
 - It says `too many clients already` or `too many connections`: **lower** the setting. PostgreSQL refuses connections the server still expects to open, and a higher number makes that worse.
-- It says neither: raise the setting. A server with few processor cores gains little from more than the default, because the queries then wait for each other.
+- It says neither: raise the setting. A server with few processor cores gains little from more than the default, because the queries then wait for each other. More connections also need more memory for PostgreSQL. In our trial with 2 cores, 2 GB and no swap, 20 connections ran the server out of memory when 100 people used it at once; 10 did not. If PostgreSQL runs on another machine with memory to spare, a higher number is safe there.
 
 The bundled PostgreSQL accepts 100 connections, which leaves room for backups and commands. A shared or managed database has a limit of its own, which can be far lower on a small plan, and other applications use part of it without the server knowing. Keep this sum below the database's `max_connections`:
 
@@ -259,7 +265,7 @@ Set `OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES` to the largest control list impor
 
 ### New release notice
 
-Administrators see a row above **Settings** in the sidebar when a newer release is out, such as "0.2.1 is available", and the newest release with a link to its notes under **About**. The server asks GitHub's public API for the newest release (`api.github.com/repos/1lker/openCompliance/releases/latest`) at most twice a day, and the request carries nothing about the installation: no identifier, no count and not its own version. Only a release build (`0.1.5`, not `main` or a local build) is compared. A shared installation (`multi`) and the public demo never ask.
+Administrators see a row above **Settings** in the sidebar when a newer release is out, such as "0.3.1 is available", and the newest release with a link to its notes under **About**. The server asks GitHub's public API for the newest release (`api.github.com/repos/1lker/openCompliance/releases/latest`) at most twice a day, and the request carries nothing about the installation: no identifier, no count and not its own version. Only a release build (`0.1.5`, not `main` or a local build) is compared. A shared installation (`multi`) and the public demo never ask.
 
 Set `OPEN_COMPLIANCE_UPDATE_CHECK=off` on a server without internet access, or one that must not reach out, and the notice never shows. The server does not start with a value other than on or off. [Keep Open Compliance up to date](updates.md) explains how to update.
 

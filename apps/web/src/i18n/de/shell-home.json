@@ -8,7 +8,9 @@
   "refusedSave": {
     "expired": "Ihre Sitzung ist beendet",
     "denied": "Sie haben keine Berechtigung, dies zu speichern",
-    "signIn": "Kopieren Sie, was Sie brauchen, oder melden Sie sich in einem anderen Tab an und speichern Sie erneut.",
+    "kept": "Ihre Eingaben sind noch da. Melden Sie sich im neuen Tab wieder als dieselbe Person an und kehren Sie dann hierher zurück.",
+    "signIn": "Anmelden",
+    "discardBody": "Ihre Sitzung ist beendet, und Ihre Eingaben gehen verloren.",
     "checkRole": "Kopieren Sie vor dem Schließen, was Sie brauchen, oder bitten Sie einen Administrator, Ihre Rolle zu prüfen.",
     "back": "Zurück ist nicht verfügbar, solange dieses Speichern abgelehnt ist. {{submit}} versucht es erneut, und {{cancel}} schließt den Bereich.",
     "saving": "Wird gespeichert"

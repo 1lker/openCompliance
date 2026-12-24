@@ -28,6 +28,9 @@
   "done": "Tamam",
   "requests": {
     "titles": "Talep edilen belgeler: {{titles}}",
+    "unstamped": "PDF şifreli olduğu için indirilen kopyalarda talep eden kişinin adı yer almaz: {{titles}}",
+    "unstampedOne": "PDF şifreli olduğu için indirilen kopyalarda talep eden kişinin adı yer almaz.",
+    "unstampedAll": "PDF'ler şifreli olduğu için indirilen kopyalarda talep eden kişinin adı yer almaz.",
     "automatic": "<value/> alan adı için otomatik olarak onaylandı",
     "exempt": "<value/> için sözleşme istenmedi",
     "accepted": "Sözleşme kabul edildi",
@@ -215,6 +218,8 @@
     "withdraw": "Belgeyi yayından kaldır",
     "missing": "Bu çalışma alanında böyle bir Güven Merkezi yayını bulunamadı.",
     "file": "Dosya",
+    "requester": "Talep eden kişinin adı",
+    "unstamped": "İndirilen kopyalarda yer almaz. PDF şifreli olduğu için olduğu gibi paylaşılır.",
     "publisher": "Yayımlayan",
     "editor": "Güncelleyen",
     "remover": "Yayından kaldıran",
@@ -316,6 +321,11 @@
       "action": "Talep üzerine yayımla",
       "renamed": "“{{documentTitle}}” (Sürüm {{version}}, {{fileName}}) belgesinin sınıflandırması: {{classificationLabel}}. Belge “{{publicTitle}}” adıyla yayımlanacak. Belge Güven Merkezi’nde listelenir, yalnızca talebi onaylanan kişiler indirebilir. Belgeyi daha sonra yayından kaldırabilirsiniz.",
       "disclosure": "“{{documentTitle}}” (Sürüm {{version}}, {{fileName}}) belgesinin sınıflandırması: {{classificationLabel}}. Belge Güven Merkezi’nde listelenir, yalnızca talebi onaylanan kişiler indirebilir. Belgeyi daha sonra yayından kaldırabilirsiniz."
+    },
+    "unstamped": {
+      "confirm": "Bu PDF, talep eden kişinin adı olmadan paylaşılsın mı?",
+      "description": "Bu PDF şifreli olduğu için indirilen kopyalara talep eden kişinin adını içeren satır eklenemiyor. Erişimi onaylanan kişiler dosyayı yüklediğiniz haliyle alır. İndirmeleri erişim talebinde görünmeye devam eder.",
+      "action": "Olduğu gibi paylaş"
     }
   },
   "filter": {
@@ -472,7 +482,7 @@
     "gone": "Bu talep artık mevcut değil.",
     "days": "Gün sayısını kontrol edip tekrar deneyin.",
     "decision": "Karar kaydedilemedi. Tekrar deneyin.",
-    "encrypted": "Bu PDF şifreli olduğu için talep eden kişinin adını içeren satır eklenemiyor. Talep üzerine paylaşmak için şifresiz bir kopya yükleyin.",
+    "encrypted": "Bu PDF şifreli olduğu için talep eden kişinin adını içeren satır eklenemiyor. Yeniden deneyip “Olduğu gibi paylaş” seçeneğini kullanın veya şifresiz bir kopya yükleyin.",
     "unreadable": "Talep eden kişinin adını içeren satırı eklemek için PDF okunamadı. Belgeyi yeniden PDF olarak kaydedin, yeni bir sürüm olarak yükleyip tekrar deneyin.",
     "large": "Talep eden kişinin adını içeren satırı eklemek için bu PDF çok büyük. Talep üzerine paylaşmak için daha küçük bir kopya yükleyin.",
     "disclosure": "Bu özel kanıt belgesini yayımlamadan önce herkese açık hâle getirmeyi onaylayın.",

@@ -152,8 +152,21 @@ pub async fn finish_disconnect(
     workspace: &str,
     member_id: &str,
     was_inventory_connected: bool,
+    config: &GitlabConfig,
 ) -> Result<bool, sqlx::Error> {
-    let disconnected_conn = store::disconnect_by_ids(connection, workspace, member_id).await?;
+    let digests = match (
+        configured_for(config, workspace),
+        store::connection(connection, workspace, true).await?,
+    ) {
+        (Some(config), Some(stored)) => {
+            config
+                .digests_at_disconnect(&stored.base_url, stored.sealed_token.as_deref())
+                .await
+        }
+        _ => None,
+    };
+    let disconnected_conn =
+        store::disconnect_by_ids(connection, workspace, member_id, digests.as_deref()).await?;
     if was_inventory_connected {
         connector_inventory::store::set_connected(
             connection,
@@ -566,6 +579,25 @@ pub async fn read(
     Ok(Json(status))
 }
 
+/// Records the file's token as one of the address left, so that the next one is recognised as new.
+async fn record_left_token(
+    state: &AppState,
+    headers: &HeaderMap,
+    member: &Member,
+    digest: &[u8],
+) -> Result<(), AppError> {
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    access::require_same_member(&mut tx, state, headers, member).await?;
+    store::record_left_token(&mut tx, &member.workspace_id, digest)
+        .await
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)
+}
+
 #[utoipa::path(
     post,
     path = "/api/connectors/gitlab/connect",
@@ -647,10 +679,20 @@ pub async fn connect(
             // connected belongs to that address too: another address needs a token entered after
             // the disconnect.
             if !config
-                .token_replaced_since(&mut conn, disconnected_at)
+                .token_replaced_since(
+                    &mut conn,
+                    disconnected_at,
+                    existing.disconnected_token_digests.as_deref(),
+                )
                 .await
                 .map_err(errors::database_unavailable)?
             {
+                drop(conn);
+                if existing.disconnected_token_digests.is_none()
+                    && let Some(digest) = config.digest_in_file().await
+                {
+                    record_left_token(&state, &headers, &member, &digest).await?;
+                }
                 return Err(errors::invalid_code(ErrorCode::ConnectorSecretRequired));
             }
         }
@@ -831,6 +873,7 @@ pub async fn disconnect(
         &member.workspace_id,
         &member.member_id,
         inv_row.disconnected_at.is_none(),
+        &config,
     )
     .await
     .map_err(errors::database_unavailable)?;

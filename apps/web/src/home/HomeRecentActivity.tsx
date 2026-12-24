@@ -1,4 +1,5 @@
 import { i18n } from "../i18n";
+import { testTitle } from "../i18n/testTitles";
 import { Trans } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
@@ -198,8 +199,8 @@ function activityText(
   if (event.kind === "test_setting_changed" && event.testTitle !== null) {
     const link = event.testRuleId ? recordLinkFor("test", event.testRuleId, event) : null;
     const testNode = link && canOpenTarget(access, "test")
-      ? <Link href={link.href} color="inherit"><bdi>{event.testTitle}</bdi></Link>
-      : <bdi>{event.testTitle}</bdi>;
+      ? <Link href={link.href} color="inherit"><bdi>{testTitle(event.testTitle)}</bdi></Link>
+      : <bdi>{testTitle(event.testTitle)}</bdi>;
     return <>{actorNode} <Trans ns="shell-home" t={t} i18nKey="activity.settings" components={{ item: testNode }} /></>;
   }
 

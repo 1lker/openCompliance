@@ -759,6 +759,8 @@
   "publicAccess": "toegang",
   "validUntil": "geldig tot en met",
   "visitorsRead": "Bezoekers lezen",
+  "requesterName": "Naam van de aanvrager",
+  "requesterNotNamed": "Niet op downloads: versleutelde pdf ongewijzigd gedeeld",
   "visitorsReadCompliant": "Nog steeds ‘Voldoet’, zonder document",
   "visitorsReadInProgress": "In uitvoering",
   "visitorsReadName": "Alleen de naam van het normenkader",

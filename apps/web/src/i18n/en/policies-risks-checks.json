@@ -944,6 +944,7 @@
     "markAsLeft": "Mark as left",
     "invalidLeave": "Enter a valid UTC leave date, or leave it empty.",
     "futureLeave": "Leave date cannot be in the future (UTC).",
+    "leaveBeforeStart": "Their first day on record is {{date}}. Check the day, unless they never started.",
     "markLeftHint": "Any open unacknowledged entries for this person close as not required and are excluded from overdue counts. Previously recorded acknowledgements stay untouched.",
     "closeMembership": "Close their app membership too",
     "closeMembershipHint": "{{account}} is signed out and can no longer sign in. Past work keeps the name. Undoing this later restores the role and what they own, but not places on audits, assigned reviews or notification choices.",

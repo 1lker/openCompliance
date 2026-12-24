@@ -765,6 +765,8 @@
   "publicAccess": "accesso",
   "validUntil": "valido fino al",
   "visitorsRead": "I visitatori leggono",
+  "requesterName": "Nome del richiedente",
+  "requesterNotNamed": "Non presente nei download: PDF cifrato condiviso senza modifiche",
   "visitorsReadCompliant": "Ancora «Conforme», senza documento",
   "visitorsReadInProgress": "In corso",
   "visitorsReadName": "Solo il nome del framework",

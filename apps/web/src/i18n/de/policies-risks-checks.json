@@ -944,6 +944,7 @@
     "markAsLeft": "Als ausgeschieden markieren",
     "invalidLeave": "Geben Sie ein gültiges UTC-Austrittsdatum ein oder lassen Sie das Feld leer.",
     "futureLeave": "Das Austrittsdatum darf nicht in der Zukunft liegen (UTC).",
+    "leaveBeforeStart": "Als erster Arbeitstag ist der {{date}} erfasst. Prüfen Sie das Datum, außer die Person hat nie angefangen.",
     "markLeftHint": "Offene unbestätigte Einträge dieser Person werden als nicht erforderlich geschlossen und bei überfälligen Einträgen nicht mitgezählt. Bereits erfasste Bestätigungen bleiben unverändert.",
     "closeMembership": "Auch die App-Mitgliedschaft schließen",
     "closeMembershipHint": "{{account}} wird abgemeldet und kann sich nicht mehr anmelden. Der Name bleibt an früheren Arbeiten stehen. Wird dies später rückgängig gemacht, kommen Rolle und Zuständigkeiten zurück, nicht aber Plätze in Audits, zugewiesene Prüfungen und Benachrichtigungseinstellungen.",

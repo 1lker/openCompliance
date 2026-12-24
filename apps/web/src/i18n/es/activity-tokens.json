@@ -765,6 +765,8 @@
   "publicAccess": "acceso",
   "validUntil": "válido hasta",
   "visitorsRead": "Los visitantes leen",
+  "requesterName": "Nombre del solicitante",
+  "requesterNotNamed": "No aparece en las descargas: PDF cifrado compartido sin cambios",
   "visitorsReadCompliant": "Aún «Cumplimiento declarado», sin documento",
   "visitorsReadInProgress": "En curso",
   "visitorsReadName": "Solo el nombre del marco",

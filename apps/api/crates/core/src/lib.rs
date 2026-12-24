@@ -15,6 +15,7 @@ pub mod document_access;
 pub mod error_codes;
 pub mod errors;
 pub mod evidence_store;
+pub mod file_turns;
 pub mod http_defaults;
 pub mod installation_identity;
 pub mod limits;
