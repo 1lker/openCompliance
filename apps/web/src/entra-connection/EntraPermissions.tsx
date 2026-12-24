@@ -8,9 +8,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
 import { Identifier } from "../ui/Identifier";
-import { Facts, Region, Rows, TightStack } from "../ui/layout";
+import { Facts, FoldedRows, Region, Rows, TightStack } from "../ui/layout";
 import { CoverageText } from "../ui/status/CoverageText";
-import type { NotObservedRead } from "./notObserved";
+import type { NotObservedRead, UnreadPermission } from "./notObserved";
 import type { EntraCredentialSource, EntraPermission } from "./transport";
 
 const credentialLabels: Record<EntraCredentialSource, string> = {
@@ -27,18 +27,42 @@ function NotObservedState({ state }: { state: NotObservedRead["state"] }) {
 
 /**
  * Every application permission the test reads with, the fact it unlocks and the licence that fact needs.
- * A read the latest run did not observe is marked on its own row.
+ * A read the latest run did not observe is marked on its own row. A connected page folds the list (`isFolded`); the
+ * `unread` permissions stay in view.
  */
-export default function EntraPermissions({ permissions, description, notObserved = [], clientId, credentialSource }: {
+export default function EntraPermissions({ permissions, description, unread = [], isFolded = false, clientId, credentialSource }: {
   permissions: EntraPermission[];
   description: string;
-  notObserved?: NotObservedRead[];
+  unread?: UnreadPermission[];
+  isFolded?: boolean;
   clientId?: string | null;
   credentialSource?: EntraCredentialSource | null;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
   const hasAppFacts = Boolean(clientId || credentialSource);
+  const readOf = (item: EntraPermission) => unread.find((read) => read.permission === item.permission);
+  const inView = permissions.filter((item) => readOf(item));
+  const rest = permissions.filter((item) => !readOf(item));
+
+  function permissionRow(item: EntraPermission) {
+    const read = readOf(item);
+    const licence = <Text type="supporting" color="secondary">{item.licence ?? t("providers.entra.noLicenceNeeded")}</Text>;
+    return (
+      <ListItem
+        key={item.permission}
+        label={<PermissionLabel name={item.permission} purpose={item.unlocks}><Code size="inherit"><BreakAtSeparators value={item.permission} /></Code></PermissionLabel>}
+        description={(
+          <TightStack>
+            {read?.state && <NotObservedState state={read.state} />}
+            {narrow && licence}
+          </TightStack>
+        )}
+        endContent={narrow ? undefined : licence}
+      />
+    );
+  }
+
   return (
     <Region
       title={t("providers.common.access")}
@@ -57,25 +81,18 @@ export default function EntraPermissions({ permissions, description, notObserved
           )}
         </Facts>
       )}
-      <Rows aria-label={t("providers.entra.microsoftEntraIDPermissions")}>
-        {permissions.map((item) => {
-          const missed = notObserved.find((read) => read.permission === item.permission);
-          const licence = <Text type="supporting" color="secondary">{item.licence ?? t("providers.entra.noLicenceNeeded")}</Text>;
-          return (
-            <ListItem
-              key={item.permission}
-              label={<PermissionLabel name={item.permission} purpose={item.unlocks}><Code size="inherit"><BreakAtSeparators value={item.permission} /></Code></PermissionLabel>}
-              description={(
-                <TightStack>
-                  {missed && <NotObservedState state={missed.state} />}
-                  {narrow && licence}
-                </TightStack>
-              )}
-              endContent={narrow ? undefined : licence}
-            />
-          );
-        })}
-      </Rows>
+      {isFolded ? (
+        <>
+          {inView.length > 0 && <Rows aria-label={t("providers.entra.microsoftEntraIDPermissions")}>{inView.map(permissionRow)}</Rows>}
+          {rest.length > 0 && (
+            <FoldedRows label={t(inView.length > 0 ? "providers.entra.otherPermissionsAndLicences" : "providers.entra.permissionsAndLicences")}>
+              <Rows aria-label={t("providers.entra.microsoftEntraIDPermissions")}>{rest.map(permissionRow)}</Rows>
+            </FoldedRows>
+          )}
+        </>
+      ) : (
+        <Rows aria-label={t("providers.entra.microsoftEntraIDPermissions")}>{permissions.map(permissionRow)}</Rows>
+      )}
     </Region>
   );
 }

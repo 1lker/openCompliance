@@ -2299,7 +2299,8 @@
       "theTestsThatNeedRecordInsufficientEvidenceUntil": "Os testes que dependem de {{v0}} registram evidência insuficiente até que a função receba essas permissões.",
       "tryAgainWorkspaceSettingsNamesTheReason": "Tente novamente. Consulte o motivo nas configurações do espaço de trabalho.",
       "usersAllowedToHoldAdministratorPermissionSets": "Usuários autorizados a ter conjuntos de permissões de administrador.",
-      "verifiedRegions": "Regiões verificadas"
+      "verifiedRegions": "Regiões verificadas",
+      "policyText": "Texto da política"
     },
     "azure": {
       "aReadOnlyIdentityReadsEachConfiguredSubscription": "Uma identidade somente leitura lê os dados de cada assinatura configurada. O Open Compliance não armazena tokens do Azure.",
@@ -3727,7 +3728,9 @@
       "throughAGroup": "Via grupo",
       "throughAGroup2": "via grupo",
       "until": "Até",
-      "until2": "· Até"
+      "until2": "· Até",
+      "permissionsAndLicences": "Permissões e licenças",
+      "otherPermissionsAndLicences": "Outras permissões e licenças"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "Ainda há uma diferença na lista sem decisão.",

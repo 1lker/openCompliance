@@ -2247,7 +2247,8 @@
       "theTestsThatNeedRecordInsufficientEvidenceUntil": "The tests that need {{v0}} record insufficient evidence until the role is granted them.",
       "tryAgainWorkspaceSettingsNamesTheReason": "Try again. Workspace settings names the reason.",
       "usersAllowedToHoldAdministratorPermissionSets": "Users allowed to hold administrator permission sets.",
-      "verifiedRegions": "Verified Regions"
+      "verifiedRegions": "Verified Regions",
+      "policyText": "Policy text"
     },
     "azure": {
       "aReadOnlyIdentityReadsEachConfiguredSubscription": "A read-only identity reads each configured subscription. Open Compliance keeps no Azure token.",
@@ -3649,7 +3650,9 @@
       "throughAGroup": "Through a group",
       "throughAGroup2": "through a group",
       "until": "Until",
-      "until2": "· Until"
+      "until2": "· Until",
+      "permissionsAndLicences": "Permissions and licenses",
+      "otherPermissionsAndLicences": "Other permissions and licenses"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "A roster difference is not yet decided.",
