@@ -225,13 +225,20 @@ export type OverlayFooterActionsProps =
       moreLabel?: string;
     };
 
+/** Whether a footer holds exactly two buttons and nothing else, such as a status line or a More menu. */
+function isPairOfButtons(children: ReactNode): boolean {
+  const nodes = collectKeyedActionNodes(children);
+  return nodes.length === 2 && nodes.every(({ node }) => isValidElement(node) && node.type === Button);
+}
+
 /**
  * Shared overlay footer action row for `FormDrawer`, `FormDialog`, `ReasonDialog`, `InfoDialog`,
  * `InfoDrawer`, and `PeekPanel`.
  *
  * - From 640 px up: end-aligned horizontal row (`[Cancel, secondary, Primary]`); `Cancel`, `Back` and any other
  *   text button are the outlined secondary button (`outlinedFooterButtons`).
- * - Below 640 px: Cancel and Submit share the available row in reading order. Larger stacks
+ * - Below 640 px: Cancel and Submit, or the only two buttons of a read-only panel, share the available row in reading
+ *   order. Larger stacks
  *   put the primary first, secondary actions below it, Cancel last. A destructive action paired with
  *   Cancel stays in desktop order at its natural width; where the two do not fit on one line, each takes the full width.
  *   With `foldBelowNarrow` (peek footers), two actions keep the row from 640 px up instead, and three or
@@ -255,12 +262,13 @@ export function OverlayFooterActions(props: OverlayFooterActionsProps) {
   const inlinePair = !isChildrenMode && !props.secondaryActions && (
     ("inlinePair" in props ? props.inlinePair : undefined) ?? (props.cancelAction && primary?.type === "submit" && !destructivePair ? "share" : false)
   );
-  const rowBelowNarrow = (peekFooterBelowNarrow && collectKeyedActionNodes(props.children).length === 2)
+  const isButtonPair = isChildrenMode && narrow && !peekFooterBelowNarrow && isPairOfButtons(props.children);
+  const rowBelowNarrow = (peekFooterBelowNarrow && collectKeyedActionNodes(props.children).length === 2) || isButtonPair
     || (narrow && (destructivePair || inlinePair));
   // Peek children are flattened below, so carry the requested layout onto the actual row.
   const requestedShare = isChildrenMode
-    ? peekFooterBelowNarrow && rowBelowNarrow && isValidElement<ActionsProps>(props.children)
-      && props.children.type === Actions && props.children.props.sharePair
+    ? isButtonPair || (peekFooterBelowNarrow && rowBelowNarrow && isValidElement<ActionsProps>(props.children)
+      && props.children.type === Actions && props.children.props.sharePair)
     : Boolean(props.cancelAction && props.primaryAction) && (inlinePair === "always" ? "always" : inlinePair === "share");
   // The window width at which a pair of natural widths wrapped. It then takes the shared layout, whose wrapped buttons
   // fill their lines; a wider window tries the natural widths again.

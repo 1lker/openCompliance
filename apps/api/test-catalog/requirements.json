@@ -22338,7 +22338,7 @@
         "file": "tests-snowflake.json",
         "test": "snowflake-users-mfa-or-sso"
       },
-      "review": "Evidences directly that every active human Snowflake user in SNOWFLAKE.ACCOUNT_USAGE.USERS enforces active MFA (HAS_MFA or EXT_AUTHN_DUO without an active bypass) or authenticates through federated SSO without a Snowflake password, with complete visibility across GRANTS_TO_USERS and LOGIN_HISTORY under the narrowest read-only database roles (SNOWFLAKE.SECURITY_VIEWER, SNOWFLAKE.GOVERNANCE_VIEWER, SNOWFLAKE.OBJECT_VIEWER) and without reading customer tables. For the HIPAA Security Rule, the sign-in proof it reads evidences verifying who seeks access (164.312(d)).",
+      "review": "Evidences directly that every active human Snowflake user in SNOWFLAKE.ACCOUNT_USAGE.USERS enforces active MFA (HAS_MFA or EXT_AUTHN_DUO without an active bypass) or authenticates through federated SSO without a Snowflake password, with complete visibility across GRANTS_TO_USERS and LOGIN_HISTORY under the narrowest read-only database role (SNOWFLAKE.SECURITY_VIEWER) and without reading customer tables. For the HIPAA Security Rule, the sign-in proof it reads evidences verifying who seeks access (164.312(d)).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",

@@ -60,7 +60,7 @@ Public guidance agrees on the split of duties, with one difference we accept on 
 
 For test and evidence peeks, follow the spacious layout in [#1918](https://github.com/1lker/openCompliance/pull/1918). Start the body with the [result and its actions](pages.md#result-cards-and-actions), then use `PeekBand`, `PeekProperties` and `PeekDetails` for supporting information. Keep the footer for panel navigation such as `Open full record`. The general anatomy below applies to other record peeks.
 
-One component, `PeekPanel` (`apps/web/src/ui/overlay/PeekPanel.tsx`), for every register's record peek. Standalone non-register read-only panels (licence notes, one-time setup instructions, export panels, receipt readers) stay on `InfoDrawer`. Both accept `size?: "default" | "wide"` and default to `"wide"` (§1.6). `PeekPanel` fills the width below 1024 px, `InfoDrawer` below 640 px.
+One component, `PeekPanel` (`apps/web/src/ui/overlay/PeekPanel.tsx`), for every register's record peek. Standalone non-register read-only panels (licence notes, one-time setup instructions, export panels, receipt readers) stay on `InfoDrawer`. Both accept `size?: "default" | "wide"` and default to `"wide"` (§1.6). `PeekPanel` fills the width below 1024 px, `InfoDrawer` below 640 px. Below 640 px the only two buttons of an `InfoDrawer` footer share one row, as a form's do.
 
 | Region | Content |
 | --- | --- |

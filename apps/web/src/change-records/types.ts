@@ -253,7 +253,7 @@ export interface ChangeActionDialogProps {
   onAccessChange: (error?: ApiError) => void;
 }
 
-/** Approving or rejecting a change, which the server refuses when the record changed after the dialog opened. */
+/** Submitting, approving or rejecting a change, which the server refuses when the record changed after the dialog opened. */
 export interface ChangeDecisionDialogProps extends ChangeActionDialogProps {
   /** The record changed since the dialog opened: reads it again beneath the dialog. */
   onStale: (changeId: string) => void;

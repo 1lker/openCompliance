@@ -343,6 +343,7 @@
   "unknownReach": "Portata del ruolo sconosciuta",
   "noMember": "Nessun membro corrispondente nell’area di lavoro",
   "decidedByPerson": "Deciso da {{person}}",
+  "earlierDecision": "Decisione precedente: {{decision}}",
   "highAccess": "Accesso elevato",
   "usualAccessHint": "Nessuna segnalazione, nessun accesso elevato e nessuna informazione mancante. Google Workspace indica solo i super amministratori, quindi un altro ruolo di amministratore non compare.",
   "gapMfa_one": "{{systems}} non ha indicato se un account usa l’MFA.",

@@ -51,17 +51,18 @@ export async function listPhases(engagementId: string, signal: AbortSignal): Pro
   return phasesOf(await fetchJson(path(engagementId), { method: "GET", signal }), engagementId);
 }
 
-/** Saves the dates of every phase and answers the phases as they now stand. */
+/** Saves the dates of every phase over the ones that were `read`, refused with `revision_changed` when one moved since, and answers the phases as they now stand. */
 export async function savePhases(
   access: WorkspaceAccess,
   engagementId: string,
+  read: readonly PhaseDates[],
   phases: readonly PhaseDates[],
   signal: AbortSignal,
 ): Promise<EngagementPhases> {
   const payload = await fetchJson(path(engagementId), {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, phases }),
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, phases, expectedPhases: read }),
     signal,
   });
   return phasesOf(payload, engagementId);

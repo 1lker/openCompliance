@@ -477,6 +477,7 @@ export default function ChangeRegisterView({
         isOpen={activeAction?.kind === "submit"}
         access={access}
         record={activeAction?.kind === "submit" ? activeAction.record : null}
+        onStale={invalidateListAndRecord}
         onClose={() => setActiveAction(null)}
         onSaved={handleRecordSaved}
         onAccessChange={onAccessChange}

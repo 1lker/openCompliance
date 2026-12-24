@@ -21,10 +21,9 @@ use tokio::time::Instant;
 use url::Url;
 
 use super::model::{
-    CollectionOutput, LoginEvent, PRIVILEGE_WAREHOUSE_USAGE, ROLE_GOVERNANCE_VIEWER,
-    ROLE_OBJECT_VIEWER, ROLE_SECURITY_VIEWER, RoleCheckState, RoleGrant, SnowflakeUser,
-    SnowflakeUserType, SourceError, VIEW_GRANTS_TO_USERS, VIEW_LOGIN_HISTORY, VIEW_USERS,
-    account_locator, validate_base_url,
+    CollectionOutput, LoginEvent, PRIVILEGE_WAREHOUSE_USAGE, ROLE_SECURITY_VIEWER, RoleCheckState,
+    RoleGrant, SnowflakeUser, SnowflakeUserType, SourceError, VIEW_GRANTS_TO_USERS,
+    VIEW_LOGIN_HISTORY, VIEW_USERS, account_locator, validate_base_url,
 };
 use crate::{
     http_support::{
@@ -40,9 +39,7 @@ const ASYNC_POLL_LIMIT: usize = 32;
 const MAX_STATEMENT_HANDLE_LEN: usize = 128;
 
 const QUERY_ROLE_CHECK: &str = "SELECT \
-    IS_DATABASE_ROLE_IN_SESSION('SECURITY_VIEWER') AS SECURITY_VIEWER, \
-    IS_DATABASE_ROLE_IN_SESSION('GOVERNANCE_VIEWER') AS GOVERNANCE_VIEWER, \
-    IS_DATABASE_ROLE_IN_SESSION('OBJECT_VIEWER') AS OBJECT_VIEWER";
+    IS_DATABASE_ROLE_IN_SESSION('SECURITY_VIEWER') AS SECURITY_VIEWER";
 
 const QUERY_USERS: &str = "SELECT \
     USER_ID, NAME, LOGIN_NAME, DISPLAY_NAME, EMAIL, TYPE, \
@@ -196,7 +193,7 @@ impl SnowflakeClient {
     ) -> CollectionOutput {
         let mut out = CollectionOutput::default();
 
-        // 1. Check narrowest read-only database roles held in session.
+        // 1. Check that the session holds the read-only database role.
         out.statements_executed.insert(QUERY_ROLE_CHECK.to_owned());
         match self
             .execute_sql(QUERY_ROLE_CHECK, role, warehouse, token, deadline)
@@ -295,19 +292,6 @@ impl SnowflakeClient {
             && !out.missing_roles.iter().any(|r| r == ROLE_SECURITY_VIEWER)
         {
             out.missing_roles.push(ROLE_SECURITY_VIEWER.to_owned());
-        }
-        if out.role_check.governance_viewer == Some(false)
-            && !out
-                .missing_roles
-                .iter()
-                .any(|r| r == ROLE_GOVERNANCE_VIEWER)
-        {
-            out.missing_roles.push(ROLE_GOVERNANCE_VIEWER.to_owned());
-        }
-        if out.role_check.object_viewer == Some(false)
-            && !out.missing_roles.iter().any(|r| r == ROLE_OBJECT_VIEWER)
-        {
-            out.missing_roles.push(ROLE_OBJECT_VIEWER.to_owned());
         }
 
         out
@@ -918,8 +902,7 @@ fn parse_role_check(table: &ResultTable) -> RoleCheckState {
     };
     RoleCheckState {
         security_viewer: cell_bool(cell(table, row, "SECURITY_VIEWER")),
-        governance_viewer: cell_bool(cell(table, row, "GOVERNANCE_VIEWER")),
-        object_viewer: cell_bool(cell(table, row, "OBJECT_VIEWER")),
+        ..RoleCheckState::default()
     }
 }
 
@@ -1137,8 +1120,7 @@ mod tests {
                 users,
                 role_check: RoleCheckState {
                     security_viewer: Some(true),
-                    governance_viewer: Some(true),
-                    object_viewer: Some(true),
+                    ..RoleCheckState::default()
                 },
                 ..Default::default()
             },

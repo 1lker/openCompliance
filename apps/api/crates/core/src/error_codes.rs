@@ -265,6 +265,7 @@ define_error_codes! {
     ExpectedFixedAtRequired => "expected_fixed_at_required",
     ExpectedLatestDecisionAtRequired => "expected_latest_decision_at_required",
     ExpectedRevisionRequired => "expected_revision_required",
+    ExpectedStateRequired => "expected_state_required",
     ExpectedUpdatedAtRequired => "expected_updated_at_required",
     ExpectedVersionRequired => "expected_version_required",
     ExpiryBeyondMaximum => "expiry_beyond_maximum",
