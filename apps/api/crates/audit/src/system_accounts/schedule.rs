@@ -13,7 +13,7 @@ use open_compliance_connectors::{
 use open_compliance_core::{canonical_json::sha256_hex, installation_identity};
 use sqlx::PgConnection;
 
-use super::reach::RoleReach;
+use super::{PERSON_ACCOUNT, reach::RoleReach};
 use crate::{
     AppError, AppState,
     access::DEMO_WORKSPACE,
@@ -124,7 +124,10 @@ async fn read_one(
         .map_err(database_unavailable)?
     {
         Source::Connected(reader) => reader,
-        Source::NotConnected => return Ok(()),
+        Source::NotConnected => {
+            remove_erased(&mut tx, workspace, provider, false).await?;
+            return tx.commit().await.map_err(database_unavailable);
+        }
         Source::Unreadable => {
             fail(&mut tx, workspace, provider, None).await?;
             return tx.commit().await.map_err(database_unavailable);
@@ -168,6 +171,20 @@ async fn read_one(
     match read.pop() {
         Some(snapshot) if failed.is_empty() => {
             snapshot.check(&mut tx, workspace, &mut failed).await?;
+            // Someone may have reconnected or changed the accounts since the claim. The next look
+            // reads the new connection then.
+            let read_through = self::connection(
+                &mut tx,
+                state,
+                connections,
+                workspace,
+                provider,
+                &snapshot.reader,
+            )
+            .await?;
+            if read_through != connection {
+                return Ok(());
+            }
             if failed.is_empty() {
                 keep(&mut tx, workspace, provider, &connection, snapshot).await?;
             } else {
@@ -236,24 +253,24 @@ async fn keep(
         .collect();
     sqlx::query(
         "INSERT INTO system_accounts AS kept
-             (workspace_id, provider, account_key, account, display_name, email, roles, reach, mfa,
+             (workspace_id, provider, account_key, account, user_name, display_name, email, roles, reach, mfa,
               last_activity, linked_members, first_listed_at, last_listed_at, blocked)
          SELECT DISTINCT ON (COALESCE(listed.subject, listed.account))
                 $1, $2, COALESCE(listed.subject, listed.account), listed.account,
-                listed.display_name, listed.email, COALESCE(listed.roles, '{}'), listed.reach,
+                listed.user_name, listed.display_name, listed.email, COALESCE(listed.roles, '{}'), listed.reach,
                 listed.mfa, listed.last_activity,
                 ARRAY(SELECT jsonb_array_elements_text($5::jsonb -> listed.account)),
                 $3, $3, listed.blocked
          FROM ROWS FROM (
-                  jsonb_to_recordset($4) AS (subject text, account text, display_name text,
+                  jsonb_to_recordset($4) AS (subject text, account text, user_name text, display_name text,
                       email text, roles text[], mfa boolean, last_activity timestamptz,
                       blocked boolean),
                   unnest($6::text[])
-              ) AS listed(subject, account, display_name, email, roles, mfa, last_activity,
+              ) AS listed(subject, account, user_name, display_name, email, roles, mfa, last_activity,
                           blocked, reach)
          ORDER BY COALESCE(listed.subject, listed.account), listed.account
          ON CONFLICT (workspace_id, provider, account_key) DO UPDATE
-         SET account = excluded.account, display_name = excluded.display_name,
+         SET account = excluded.account, user_name = excluded.user_name, display_name = excluded.display_name,
              email = excluded.email, roles = excluded.roles, reach = excluded.reach,
              mfa = excluded.mfa, last_activity = excluded.last_activity,
              linked_members = excluded.linked_members, last_listed_at = excluded.last_listed_at,
@@ -272,18 +289,18 @@ async fn keep(
     .execute(&mut *db)
     .await
     .map_err(database_input)?;
-    sqlx::query(
-        "DELETE FROM system_accounts
-         WHERE (workspace_id, provider) = ($1, $2) AND closed_at IS NULL AND last_listed_at < $3
-           AND (forget_when_closed OR NOT $4)",
-    )
-    .bind(workspace)
-    .bind(provider.as_str())
-    .bind(snapshot.fetched_at)
-    .bind(same_connection)
-    .execute(&mut *db)
-    .await
-    .map_err(database_unavailable)?;
+    if !same_connection {
+        sqlx::query(
+            "DELETE FROM system_accounts
+             WHERE (workspace_id, provider) = ($1, $2) AND closed_at IS NULL AND last_listed_at < $3",
+        )
+        .bind(workspace)
+        .bind(provider.as_str())
+        .bind(snapshot.fetched_at)
+        .execute(&mut *db)
+        .await
+        .map_err(database_unavailable)?;
+    }
     sqlx::query(
         "UPDATE system_accounts SET closed_at = $3
          WHERE (workspace_id, provider) = ($1, $2) AND closed_at IS NULL AND last_listed_at < $3",
@@ -294,6 +311,7 @@ async fn keep(
     .execute(&mut *db)
     .await
     .map_err(database_unavailable)?;
+    remove_erased(&mut *db, workspace, provider, true).await?;
     sqlx::query(
         "UPDATE system_account_sources
          SET connection = $3, read_at = $4, failed = false,
@@ -305,6 +323,49 @@ async fn keep(
     .bind(connection)
     .bind(snapshot.fetched_at)
     .bind(READ_EVERY.as_secs_f64())
+    .execute(db)
+    .await
+    .map_err(database_unavailable)?;
+    Ok(())
+}
+
+/// Removes the accounts an erasure marked while their system still listed them, once it no longer
+/// does or is no longer connected. Somebody who works here again, or to whom the account was given
+/// since, keeps it. An open legal hold keeps the account until a look after its release.
+async fn remove_erased(
+    db: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    is_connected: bool,
+) -> Result<(), AppError> {
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE system_accounts account SET erased_person_id = NULL
+         WHERE (account.workspace_id, account.provider) = ($1, $2)
+           AND account.erased_person_id IS NOT NULL AND EXISTS (
+               SELECT 1 FROM policy_directory_people person
+               WHERE person.workspace_id = account.workspace_id AND person.active
+                 AND (person.id = account.erased_person_id OR {PERSON_ACCOUNT}))"
+    )))
+    .bind(workspace)
+    .bind(provider.as_str())
+    .execute(&mut *db)
+    .await
+    .map_err(database_unavailable)?;
+    sqlx::query(
+        "DELETE FROM system_accounts account USING policy_directory_people person
+         WHERE (account.workspace_id, account.provider) = ($1, $2)
+           AND (person.workspace_id, person.id) = (account.workspace_id, account.erased_person_id)
+           AND (account.closed_at IS NOT NULL OR NOT $3)
+           AND NOT EXISTS (
+               SELECT 1 FROM evidence_legal_holds hold
+               WHERE hold.workspace_id = account.workspace_id
+                 AND hold.evidence_class = 'people_records' AND hold.released_at IS NULL
+                 AND (hold.record_id IS NULL
+                      OR hold.record_id IN ('person:' || person.id, 'member:' || person.member_id)))",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .bind(is_connected)
     .execute(db)
     .await
     .map_err(database_unavailable)?;

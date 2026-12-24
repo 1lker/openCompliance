@@ -23,7 +23,7 @@ A person's side panel has **Open full record**: what they still owe, and the acc
 - **Person left** marks an account that is still open for someone who left.
 - **Access ended** lists accounts the system reports as blocked, and accounts a complete read no longer finds. The date is that of the first read that saw it, so access may have ended up to a day earlier. A failed read never closes an account.
 
-An erased person's closed accounts are deleted from the list. An account the system still lists stays until it is closed there.
+An erased person's closed accounts are deleted from the list. An account the system still lists stays until it is closed there or the system is disconnected, and longer while a legal hold covers the person.
 
 ## Follow new hires
 

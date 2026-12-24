@@ -129,7 +129,7 @@ async fn github(state: &AppState, workspace: &str) -> Option<Vec<ReviewIdentity>
 
 pub(crate) struct Snapshot {
     provider: Provider,
-    reader: accounts::Reader,
+    pub(crate) reader: accounts::Reader,
     pub(crate) fetched_at: DateTime<Utc>,
     pub(crate) rows: Vec<ReviewIdentity>,
 }
@@ -251,6 +251,11 @@ impl Connections {
         match provider {
             Provider::Github => github_routes::connection(state)
                 .map(|c| c.installation_id().to_string())
+                .unwrap_or_default(),
+            Provider::Aws => self
+                .aws
+                .as_ref()
+                .map(|c| c.account_id().to_owned())
                 .unwrap_or_default(),
             Provider::GoogleWorkspace => self
                 .google

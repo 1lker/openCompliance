@@ -45,8 +45,9 @@
 //!   - `UD.0`: `evidence_document_versions` — `(document_id ASC, version ASC)`
 //!   - `PR.0`: `workspace_members` — `(member_id COLLATE "C" ASC)`
 //!   - `PR.1`: `workspace_member_profiles` — `(member_id COLLATE "C" ASC)`; erasing one locks
-//!     the workspace's `people_sources` row before it, as `PR.17` does, and then writes its
-//!     `policy_directory_people` row, before the member's `access_events`
+//!     the workspace's `people_sources` row and then its `system_account_sources` rows
+//!     (`provider COLLATE "C" ASC`) before it, as `PR.17` does, and then writes its
+//!     `system_accounts` and `policy_directory_people` rows, before the member's `access_events`
 //!   - `PR.2`: `google_admin_accounts` — `(user_id COLLATE "C" ASC)`
 //!   - `PR.3`: `hr_rosters` — `(provider COLLATE "C" ASC)`
 //!   - `PR.4`: `azure_devops_identities` — `(identity_key COLLATE "C" ASC)`
@@ -212,6 +213,7 @@ impl From<TombstoneRow> for RetentionTombstone {
 }
 
 use super::types::RetentionBlocker;
+use crate::system_accounts::PERSON_ACCOUNT as SYSTEM_ACCOUNT;
 
 fn class_order_rank(class: EvidenceRetentionClass) -> u8 {
     match class {
@@ -1793,17 +1795,23 @@ const PERSON_ACCOUNT: &str = "account.workspace_id = person.workspace_id
                    AND (other.external_ref = account.provider || ':' || account.account_id
                         OR lower(btrim(other.email)) = lower(btrim(account.email))))))";
 
-/// Locks the people source before a person, as a read of that source does, so that an erasure and a
-/// read wait for each other in one order.
-async fn lock_people_source(
+/// Locks the people source and the systems whose accounts are listed before a person, as a read of
+/// them does, so that an erasure and a read wait for each other in one order.
+async fn lock_people_sources(
     connection: &mut PgConnection,
     workspace_id: &str,
 ) -> Result<(), AppError> {
-    sqlx::query("SELECT 1 FROM people_sources WHERE workspace_id = $1 FOR UPDATE")
-        .bind(workspace_id)
-        .execute(connection)
-        .await
-        .map_err(database_unavailable)?;
+    for statement in [
+        "SELECT 1 FROM people_sources WHERE workspace_id = $1 FOR UPDATE",
+        "SELECT 1 FROM system_account_sources WHERE workspace_id = $1
+         ORDER BY provider COLLATE \"C\" FOR UPDATE",
+    ] {
+        sqlx::query(statement)
+            .bind(workspace_id)
+            .execute(&mut *connection)
+            .await
+            .map_err(database_unavailable)?;
+    }
     Ok(())
 }
 
@@ -1864,22 +1872,23 @@ async fn erase_person_details(
     .map_err(database_unavailable)?;
     // What the connected systems list of a leaver goes too: at once where the access ended, and an
     // account a system still lists goes once it does not.
-    let accounts = "account.workspace_id = person.workspace_id
+    let accounts = format!(
+        "account.workspace_id = person.workspace_id
          AND person.workspace_id = $1 AND person.id = $2 AND NOT person.active
-         AND (person.member_id = ANY(account.linked_members)
-              OR lower(btrim(person.email)) IN (lower(account.email), lower(account.account)))
+         AND {SYSTEM_ACCOUNT}
          AND NOT EXISTS (
              SELECT 1 FROM policy_directory_people other
              WHERE other.workspace_id = person.workspace_id AND other.id <> person.id
-               AND (other.member_id = ANY(account.linked_members)
-                    OR lower(btrim(other.email)) IN (lower(account.email), lower(account.account))))";
+               AND {})",
+        SYSTEM_ACCOUNT.replace("person.", "other.")
+    );
     for statement in [
         format!(
             "DELETE FROM system_accounts account USING policy_directory_people person
              WHERE {accounts} AND account.closed_at IS NOT NULL"
         ),
         format!(
-            "UPDATE system_accounts account SET forget_when_closed = true
+            "UPDATE system_accounts account SET erased_person_id = person.id
              FROM policy_directory_people person WHERE {accounts}"
         ),
     ] {
@@ -2525,7 +2534,7 @@ pub async fn delete_record_to_tombstone(
         }
         EvidenceRetentionClass::PeopleRecords => match parse_people_record_id(params.record_id) {
             Some(PeopleRecordRef::Member(member_id)) => {
-                lock_people_source(tx, params.workspace_id).await?;
+                lock_people_sources(tx, params.workspace_id).await?;
                 let Some(row) = sqlx::query_as::<_, LockStateRow>(
                     "SELECT tombstoned_at, retention_due_at, statement_timestamp() AS now_ts
                      FROM workspace_member_profiles
@@ -3667,7 +3676,7 @@ pub async fn delete_record_to_tombstone(
                 )))
             }
             Some(PeopleRecordRef::Person(person_id)) => {
-                lock_people_source(tx, params.workspace_id).await?;
+                lock_people_sources(tx, params.workspace_id).await?;
                 let Some(row) = sqlx::query_as::<_, LockStateRow>(
                     "SELECT CASE WHEN NOT person.active AND NOT person.erasure_unfinished
                                   AND person.details_erased_at >= person.left_at

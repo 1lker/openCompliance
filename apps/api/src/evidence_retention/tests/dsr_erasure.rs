@@ -926,7 +926,7 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     assert_eq!(erased["tombstones"].as_array().unwrap().len(), 3);
     let left: i64 = sqlx::query_scalar(
         "SELECT (SELECT count(*) FROM people_source_accounts WHERE workspace_id = $1 AND erased_person_id IS NULL)
-              + (SELECT count(*) FROM system_accounts WHERE workspace_id = $1 AND NOT forget_when_closed)
+              + (SELECT count(*) FROM system_accounts WHERE workspace_id = $1 AND erased_person_id IS NULL)
               + (SELECT count(*) FROM okta_admin_accounts WHERE workspace_id = $1)
               + (SELECT count(*) FROM entra_admin_accounts WHERE workspace_id = $1)
               + (SELECT count(*) FROM policy_distribution_requests

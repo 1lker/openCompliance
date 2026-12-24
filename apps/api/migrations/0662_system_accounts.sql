@@ -28,6 +28,8 @@ CREATE TABLE system_accounts (
     -- The system's own ID of the account, or what the system calls it when it states no ID.
     account_key text NOT NULL CHECK (length(account_key) BETWEEN 1 AND 2000),
     account text NOT NULL CHECK (length(account) BETWEEN 1 AND 2000),
+    -- The system's own user name when `account` says more than that. Matches the account to a person.
+    user_name text,
     display_name text,
     email text,
     -- The roles and groups the system states. Empty when it states none.
@@ -46,8 +48,8 @@ CREATE TABLE system_accounts (
     blocked_at timestamptz,
     -- The first complete read that no longer listed it.
     closed_at timestamptz,
-    -- Its person's details were erased while the system still listed it: it goes once it is closed.
-    forget_when_closed boolean NOT NULL DEFAULT false,
+    -- The person whose details were erased while the system still listed it: it goes once it is closed.
+    erased_person_id bigint,
     PRIMARY KEY (workspace_id, id),
     UNIQUE (workspace_id, provider, account_key),
     FOREIGN KEY (workspace_id, provider)

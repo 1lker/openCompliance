@@ -190,6 +190,12 @@ pub struct SystemAccountQuery {
     pub page: Option<String>,
 }
 
+/// SQL: whether a `system_accounts` row (`account`) is a person's (`person`, of the directory), by
+/// their workspace member or their email.
+pub(crate) const PERSON_ACCOUNT: &str = "(person.member_id = ANY(account.linked_members)
+     OR lower(btrim(person.email)) IN
+         (lower(account.email), lower(COALESCE(account.user_name, account.account))))";
+
 /// SQL: the accounts of the systems connected now (`$2`, each read through the connection in `$3`)
 /// in workspace `$1`, each with its person. An account is a person's by their workspace member or
 /// their email. Someone who works here comes before people who left, and when that leaves more than
@@ -212,7 +218,8 @@ const ACCOUNTS: &str = "WITH connected AS (
          UNION
          SELECT account.id, person.id, person.active
          FROM connected account
-         CROSS JOIN LATERAL (VALUES (lower(account.email)), (lower(account.account))) AS known(email)
+         CROSS JOIN LATERAL (VALUES (lower(account.email)), 
+                 (lower(COALESCE(account.user_name, account.account)))) AS known(email)
          JOIN policy_directory_people person
            ON person.workspace_id = $1 AND lower(btrim(person.email)) = known.email
          WHERE person.details_erased_at IS NULL
@@ -332,11 +339,6 @@ pub async fn list(
                 .to_lowercase(),
         ),
     };
-    let only = query
-        .provider
-        .as_deref()
-        .map(|key| provider(key).ok_or_else(errors::invalid))
-        .transpose()?;
     let page = match query.page.as_deref() {
         None => 1,
         Some(raw) => validation::positive_id(raw)?,
@@ -372,7 +374,7 @@ pub async fn list(
     .bind(&shown)
     .bind(&through)
     .bind(show)
-    .bind(only.map(Provider::as_str))
+    .bind(query.provider.as_deref())
     .bind(&search)
     .fetch_one(&mut *tx)
     .await
@@ -381,14 +383,14 @@ pub async fn list(
         "{ACCOUNTS}
          SELECT id::text AS id, provider, account, display_name, email, several_people, roles, reach,
                 mfa, last_activity, state, first_listed_at, last_listed_at,
-                CASE WHEN blocked THEN blocked_at ELSE closed_at END AS ended_at,
+                COALESCE(blocked_at, closed_at) AS ended_at,
                 CASE WHEN person_id IS NOT NULL THEN jsonb_build_object(
                     'id', person_id::text, 'displayName', person_name, 'email', person_email,
                     'leftOn', left_on) END AS person
          FROM listed
          WHERE {MATCHING}
          ORDER BY (state = 'open' AND left_on IS NOT NULL) DESC,
-                  CASE WHEN $4 = 'ended' THEN COALESCE(closed_at, blocked_at) END DESC NULLS LAST,
+                  CASE WHEN $4 = 'ended' THEN COALESCE(blocked_at, closed_at) END DESC NULLS LAST,
                   person_id IS NULL, lower(COALESCE(person_name, display_name, account)), person_id,
                   provider, id
          LIMIT $7 OFFSET $8"
@@ -397,7 +399,7 @@ pub async fn list(
     .bind(&shown)
     .bind(&through)
     .bind(show)
-    .bind(only.map(Provider::as_str))
+    .bind(query.provider.as_deref())
     .bind(&search)
     .bind(PAGE_SIZE)
     .bind((page - 1) * PAGE_SIZE)

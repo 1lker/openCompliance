@@ -2951,6 +2951,17 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
     .execute(&fixture.pool)
     .await
     .unwrap();
+    // The one an erasure marked goes instead of being listed as closed.
+    earlier("erased").await;
+    sqlx::query(
+        "UPDATE system_accounts SET erased_person_id =
+             (SELECT id FROM policy_directory_people WHERE workspace_id = $1 AND email = 'tomas-berg')
+         WHERE workspace_id = $1 AND account = 'erased'",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
     read(state).await;
     let ended = list("ended").await;
     assert_eq!(names(&ended), ["gone"]);

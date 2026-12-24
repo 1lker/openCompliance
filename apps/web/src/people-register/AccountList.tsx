@@ -196,7 +196,7 @@ export default function AccountList({
           columns={[
             { key: "system", size: "phrase", content: <Mark kind="connector" id={account.provider} inline lazy>{systemName(account.provider)}</Mark> },
             ...(showLogin ? [{ key: "login", size: "text" as const, content: <bdi>{otherLogin(account)}</bdi> }] : []),
-            { key: "role", size: "phrase", content: <FactLines lines={[account.reach === "high" && t("accountList.highAccess"), <bdi key="roles">{account.roles.length > 0 ? rolesText(account) : t("accountList.unknown")}</bdi>]} /> },
+            { key: "role", size: "phrase", content: <FactLines lines={[account.reach === "high" && t("accountList.highAccess"), <bdi key="roles">{account.roles.length > 0 ? rolesText(account) : t("accountList.roleNotStated")}</bdi>]} /> },
             { key: "mfa", size: "short", content: mfa },
           ]}
           meta={<InlineFacts items={[
@@ -290,6 +290,7 @@ export default function AccountList({
             ...(showLogin ? [{ key: "login", label: t("accountList.account") }] : []),
             { key: "role", label: t("accountList.role") },
             { key: "mfa", label: t("accountList.mfa") },
+            { key: "status", label: t("accountList.state") },
           ]}
           isOneColumnList
           pagination={(
@@ -298,7 +299,7 @@ export default function AccountList({
               onChange={(page) => onNavigate({ page, peek: null }, { settled: true })} />
           )}
         />
-      ) : hasFilters ? (
+      ) : hasFilters || (data && data.total + data.summary.open + data.summary.ended > 0) ? (
         <EmptyState variant="no-results"
           action={<Button label={t("accountList.clearFilters")} variant="secondary" onClick={clearFilters} />}>
           {t("accountList.noMatch")}
@@ -395,7 +396,7 @@ function AccountPeek({ account, loading, onClose, onPrevious, onNext, hasNavigat
               : <Text>{mfaText(account)}</Text>}
           </MetadataListItem>
           <MetadataListItem label={t("accountList.role")}>
-            <Text wordBreak="break-word">{account.roles.length > 0 ? <bdi>{account.roles.join(", ")}</bdi> : t("accountList.unknown")}</Text>
+            <Text wordBreak="break-word">{account.roles.length > 0 ? <bdi>{account.roles.join(", ")}</bdi> : t("accountList.roleNotStated")}</Text>
           </MetadataListItem>
           <MetadataListItem label={t("accountList.reach")}>
             <Text>{t(REACH_KEYS[account.reach])}</Text>
