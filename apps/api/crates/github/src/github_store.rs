@@ -11,7 +11,11 @@ use crate::{
     access::DEMO_WORKSPACE,
     connector_contract,
     evidence_store::EvidenceStore,
-    github_approval::{self, ApprovalSnapshot, Evaluation, Outcome, ReviewDecision, ReviewState},
+    github_approval::{
+        self, ApprovalSnapshot, EmergencyReview, EmergencyState, Evaluation, Outcome,
+        ReviewDecision, ReviewState,
+    },
+    github_emergency::{self, EmergencyRule},
     github_transport::{Capture, Repository, SourceError},
 };
 
@@ -174,7 +178,7 @@ async fn capture_at(
         && record
             .pointer("/evaluation/ruleVersion")
             .and_then(serde_json::Value::as_str)
-            == Some(github_approval::RULE_VERSION);
+            .is_some_and(|version| github_approval::KNOWN_VERSIONS.contains(&version));
     let change_approval_outcome = match (
         known_rule_and_source,
         record
@@ -250,7 +254,7 @@ pub async fn store_capture(
     number: NonZeroU64,
     capture: Capture,
 ) -> Result<StoredCapture, StoreError> {
-    store(
+    store_judged(
         transaction,
         evidence_store,
         workspace,
@@ -262,16 +266,57 @@ pub async fn store_capture(
     .await
 }
 
+/// [`store_capture`] for a scheduled job, whose alerts batch under the job's key.
+pub(crate) async fn store_judged(
+    transaction: &mut Transaction<'_, Postgres>,
+    evidence_store: Option<&EvidenceStore>,
+    workspace: &str,
+    repository: &Repository<'_>,
+    number: NonZeroU64,
+    mut capture: Capture,
+    alert_batch_key: Option<&str>,
+) -> Result<StoredCapture, StoreError> {
+    let rule = EmergencyRule::load(transaction, workspace).await?;
+    judge_emergency(transaction, &rule, workspace, number, &mut capture).await?;
+    let prepared = prepare_capture(workspace, repository, number, capture, None)?;
+    store_prepared(
+        transaction,
+        evidence_store,
+        workspace,
+        prepared,
+        alert_batch_key,
+    )
+    .await
+}
+
+/// Puts the emergency change settings and the recorded approval into a capture that was read in
+/// full, before [`prepare_capture`] judges it.
+pub(crate) async fn judge_emergency(
+    connection: &mut PgConnection,
+    rule: &EmergencyRule,
+    workspace: &str,
+    number: NonZeroU64,
+    capture: &mut Capture,
+) -> Result<(), sqlx::Error> {
+    rule.apply(
+        connection,
+        workspace,
+        capture.repository_id,
+        number,
+        &mut capture.snapshot,
+    )
+    .await
+}
+
 pub async fn store_example(
     transaction: &mut Transaction<'_, Postgres>,
     evidence_store: Option<&EvidenceStore>,
     workspace: &str,
     number: NonZeroU64,
-    snapshot: ApprovalSnapshot,
+    mut snapshot: ApprovalSnapshot,
 ) -> Result<StoredCapture, StoreError> {
-    store(
-        transaction,
-        evidence_store,
+    snapshot.emergency = Some(EmergencyReview::default());
+    let prepared = prepare_capture(
         workspace,
         &Repository {
             owner: "1lker",
@@ -285,8 +330,8 @@ pub async fn store_example(
             dismissal_failure: None,
         },
         Some("synthetic_example"),
-    )
-    .await
+    )?;
+    store_prepared(transaction, evidence_store, workspace, prepared, None).await
 }
 
 pub(crate) struct PreparedCapture {
@@ -375,19 +420,6 @@ pub(crate) fn prepare_capture(
     })
 }
 
-async fn store(
-    transaction: &mut Transaction<'_, Postgres>,
-    evidence_store: Option<&EvidenceStore>,
-    workspace: &str,
-    repository: &Repository<'_>,
-    number: NonZeroU64,
-    capture: Capture,
-    source: Option<&'static str>,
-) -> Result<StoredCapture, StoreError> {
-    let prepared = prepare_capture(workspace, repository, number, capture, source)?;
-    store_prepared(transaction, evidence_store, workspace, prepared, None).await
-}
-
 pub(crate) async fn store_prepared(
     transaction: &mut Transaction<'_, Postgres>,
     evidence_store: Option<&EvidenceStore>,
@@ -420,14 +452,16 @@ pub(crate) async fn store_prepared(
     .execute(&mut **transaction)
     .await?;
 
+    let repository_id = record.repository_id;
+    let merged_at = record.snapshot.merged_at;
+    let emergency = github_approval::emergency_state(&record.snapshot);
     let mut write = transaction.begin().await?;
     let mut wrote_digest: Option<String> = None;
 
     let write_outcome: Result<(), StoreError> = async {
         let recorded_at = sqlx::query_scalar::<_, DateTime<Utc>>(
             "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
-             VALUES ($1, $2, $3, $4, $5, statement_timestamp(), $6::text::check_status,
-                     'The latest effective decision by an independent reviewer must approve the final pull request head before merge.')
+             VALUES ($1, $2, $3, $4, $5, statement_timestamp(), $6::text::check_status, $7)
              ON CONFLICT (workspace_id, id) DO NOTHING
              RETURNING checked_at",
         )
@@ -437,6 +471,7 @@ pub(crate) async fn store_prepared(
         .bind(description)
         .bind(&record.repository)
         .bind(status)
+        .bind(connector_contract::github::RULE.statement)
         .fetch_optional(&mut *write)
         .await?;
 
@@ -494,6 +529,7 @@ pub(crate) async fn store_prepared(
                     number,
                     coverage,
                     recorded_at,
+                    record.evaluation.rule_version,
                 ),
                 outcome,
                 facts.into_iter().map(Observation::into_contract).collect(),
@@ -574,6 +610,18 @@ pub(crate) async fn store_prepared(
         return Err(error);
     }
 
+    if let Some(repository_id) = repository_id {
+        github_emergency::track(
+            &mut write,
+            workspace,
+            repository_id,
+            number,
+            &check_id,
+            merged_at,
+            emergency,
+        )
+        .await?;
+    }
     write.commit().await?;
     Ok(StoredCapture { check_id, outcome })
 }
@@ -655,6 +703,42 @@ fn canonicalize(snapshot: &mut ApprovalSnapshot) {
         });
         dismissals.dedup();
     }
+}
+
+/// The label, the deadline and the approval an emergency change was judged by.
+fn emergency_fact(snapshot: &ApprovalSnapshot) -> Option<String> {
+    match github_approval::emergency_state(snapshot)? {
+        EmergencyState::NotEmergency
+        | EmergencyState::LabelsUnread
+        | EmergencyState::LabelUnset => return None,
+        EmergencyState::DaysUnset
+        | EmergencyState::Awaiting
+        | EmergencyState::Approved
+        | EmergencyState::PastDeadline => {}
+    }
+    let emergency = snapshot.emergency.as_ref()?;
+    let mut detail = format!(
+        "The pull request carries the emergency change label {}.",
+        emergency.label.as_deref()?
+    );
+    if let Some(deadline) = snapshot
+        .merged_at
+        .and_then(|merged_at| emergency.deadline(merged_at))
+    {
+        detail.push_str(&format!(
+            " An independent approval counts until {}.",
+            deadline.to_rfc3339()
+        ));
+    }
+    if let Some(approval) = &emergency.approval {
+        detail.push_str(&format!(
+            " {} approved it at {}. Reason: {}",
+            approval.approver_login,
+            approval.approved_at.to_rfc3339(),
+            approval.reason
+        ));
+    }
+    Some(detail)
 }
 
 fn observations(record: &Record, recorded_at: DateTime<Utc>) -> Vec<Observation> {
@@ -751,6 +835,17 @@ fn observations(record: &Record, recorded_at: DateTime<Utc>) -> Vec<Observation>
         }
     }
 
+    if let Some(emergency) = emergency_fact(snapshot) {
+        facts.push(Observation {
+            id: "emergency".to_owned(),
+            label: "Emergency change",
+            detail: emergency,
+            recorded_at,
+            source: "Open Compliance",
+            identifiers: None,
+        });
+    }
+
     if let Some(dismissals) = &snapshot.dismissals {
         for (index, dismissal) in dismissals.iter().enumerate() {
             let (Some(event), Some(review), Some(dismissed_at), Some(prior_state)) = (
@@ -843,6 +938,8 @@ mod tests {
                 dismissal_history_complete: true,
                 reviews: Some(reviews),
                 dismissals: Some(dismissals),
+                labels: None,
+                emergency: None,
             },
             review_failure: None,
             dismissal_failure: None,

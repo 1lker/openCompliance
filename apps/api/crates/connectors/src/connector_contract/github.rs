@@ -11,6 +11,7 @@ use super::{
 use crate::{
     github_approval::{self, ApprovalSnapshot},
     github_transport::SourceError,
+    test_settings::{self, Kind, Parameter, RuleParameters},
 };
 
 pub const RULE: RuleIdentity = RuleIdentity {
@@ -21,7 +22,38 @@ pub const RULE: RuleIdentity = RuleIdentity {
     check_prefix: "github-approval",
     record_addressed: false,
     title: "Change approval",
-    statement: "The latest effective decision by an independent reviewer must approve the final pull request head before merge.",
+    statement: "The latest effective decision by an independent reviewer must approve the final pull request head before merge, or an emergency change must be approved independently within the days set after it.",
+};
+
+/// The pull request label that marks an emergency change. Each organisation names its own, so it
+/// starts unset.
+pub const EMERGENCY_LABEL: Parameter = Parameter {
+    key: "emergency_label",
+    label: "Emergency change label",
+    description: "GitHub pull request label that marks an emergency change, which may be approved after the merge.",
+    kind: Kind::Label,
+    default: None,
+    valid_name: test_settings::any_name,
+    name_hint: "emergency",
+    ignore_case: false,
+};
+
+/// Whole days after the merge in which an emergency change needs an independent approval. No
+/// published source states one value for everyone, so it starts unset.
+pub const RETROSPECTIVE_APPROVAL_DAYS: Parameter = Parameter {
+    key: "retrospective_approval_days",
+    label: "Retrospective approval window",
+    description: "Whole days after the merge in which an emergency change must receive an independent approval recorded in Open Compliance.",
+    kind: Kind::Days,
+    default: None,
+    valid_name: test_settings::any_name,
+    name_hint: "",
+    ignore_case: false,
+};
+
+pub const EMERGENCY_PARAMETERS: RuleParameters = RuleParameters {
+    rule_id: RULE.id,
+    parameters: &[EMERGENCY_LABEL, RETROSPECTIVE_APPROVAL_DAYS],
 };
 
 const COLLECTOR_VERSION: &str = "github-pull-request-collector@1";
@@ -110,10 +142,14 @@ pub fn collection(
     number: NonZeroU64,
     coverage: Coverage,
     recorded_at: DateTime<Utc>,
+    rule_version: &'static str,
 ) -> Collection {
     let repo_key = repository_id.map_or_else(|| repository.to_owned(), |id| id.to_string());
     Collection {
-        rule: RULE,
+        rule: RuleIdentity {
+            version: rule_version,
+            ..RULE
+        },
         target: Target {
             id: format!("{repo_key}{PULL_REQUEST_MARK}{number}"),
             name: repository.to_owned(),

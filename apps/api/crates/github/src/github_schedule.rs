@@ -25,14 +25,14 @@ use crate::{
     errors,
     evidence_store::EvidenceStore,
     github_approval::Outcome,
-    github_inventory, github_repositories,
+    github_emergency, github_inventory, github_repositories,
     github_routes::{self, Connection},
     github_schedule_store::{
         self as schedules, Completion, Job, ScheduleRun, ScheduleSettings, Scope,
     },
-    github_tests,
+    github_store, github_tests,
     github_transport::{
-        RATE_LIMIT_FALLBACK_WAIT, Repository, SOURCE_TIME_RESOLUTION, SourceError, WindowCaptures,
+        CaptureError, RATE_LIMIT_FALLBACK_WAIT, Repository, SOURCE_TIME_RESOLUTION, SourceError, WindowCaptures,
     },
     github_window_store::{self as windows, WindowStoreError},
     oidc_store, validation,
@@ -612,7 +612,14 @@ async fn collect_repository(
         check_ids: Vec::new(),
         results: Vec::new(),
     };
-    let (from, progress) = if !readable {
+    // Listed before the windows, so a pull request they collect is not read twice.
+    let open_emergencies = if readable {
+        let mut database = state.pool.acquire().await?;
+        github_emergency::open_changes(&mut database, &job.workspace, scope.repository_id).await?
+    } else {
+        Vec::new()
+    };
+    let (from, mut progress) = if !readable {
         (
             job.from,
             incomplete_progress(job.from, "source_authentication_failed"),
@@ -626,6 +633,18 @@ async fn collect_repository(
         };
         (from, progress)
     };
+    if !open_emergencies.is_empty() {
+        let Some(missed) = collector.rejudge(&open_emergencies).await? else {
+            return Ok(None);
+        };
+        // A change that could not be read again still waits, so the run is not complete.
+        if let Some(reason) = missed
+            && progress.complete
+        {
+            progress.complete = false;
+            progress.reason = Some(reason);
+        }
+    }
     let ScheduledWindows {
         check_ids, results, ..
     } = collector;
@@ -668,6 +687,93 @@ pub struct ScheduledWindows<'a> {
     pub generation: Option<i64>,
     pub check_ids: Vec<String>,
     pub results: Vec<Outcome>,
+}
+
+impl ScheduledWindows<'_> {
+    /// Reads the repository's open emergency changes again and records their results. Returns why
+    /// one could not be read, or `None` when the claim was lost.
+    async fn rejudge(
+        &mut self,
+        numbers: &[NonZeroU64],
+    ) -> Result<Option<Option<&'static str>>, sqlx::Error> {
+        let mut captures = Vec::with_capacity(numbers.len());
+        let read = tokio::time::timeout(CAPTURE_TIMEOUT, async {
+            let source = self
+                .connection
+                .prepare_selected(self.scope.repository_id)
+                .await?;
+            for number in numbers {
+                let capture = self
+                    .connection
+                    .transport()
+                    .capture_from(&source, *number)
+                    .await?;
+                captures.push((*number, source.full_name().to_owned(), capture));
+            }
+            Ok::<_, CaptureError>(())
+        })
+        .await;
+        let mut missed = match read {
+            Ok(Ok(())) => None,
+            Ok(Err(CaptureError::PullRequestNotFound)) => {
+                Some(github_routes::source_status(SourceError::InvalidResponse).1)
+            }
+            Ok(Err(CaptureError::Source(error))) => Some(github_routes::source_status(error).1),
+            Err(_) => Some("source_timeout"),
+        };
+
+        let mut tx = self.state.pool.begin().await?;
+        if !policy_current(&mut tx, self.generation).await?
+            || !schedules::lock_claim(&mut tx, self.job).await?
+        {
+            return Ok(None);
+        }
+        if !github_repositories::still_selected(
+            &mut tx,
+            &self.job.workspace,
+            self.scope.installation_id,
+            self.scope.repository_id,
+        )
+        .await?
+        {
+            return Ok(Some(Some(NOT_SELECTED)));
+        }
+        let batch_key = self.job.alert_batch_key();
+        let mut recorded = Vec::with_capacity(captures.len());
+        for (number, full_name, capture) in captures {
+            let Some((owner, name)) = full_name
+                .split_once('/')
+                .filter(|_| capture.repository_id == Some(self.scope.repository_id))
+            else {
+                missed = Some(github_routes::source_status(SourceError::InvalidResponse).1);
+                continue;
+            };
+            if let Some(error) = capture.review_failure.or(capture.dismissal_failure) {
+                missed = Some(github_routes::source_status(error).1);
+            }
+            let stored = github_store::store_judged(
+                &mut tx,
+                self.state.evidence_store.as_ref(),
+                &self.job.workspace,
+                &Repository { owner, name },
+                number,
+                capture,
+                Some(&batch_key),
+            )
+            .await;
+            let Ok(stored) = stored else {
+                tx.rollback().await?;
+                return Ok(Some(Some("evidence_unavailable")));
+            };
+            recorded.push((stored.check_id, stored.outcome));
+        }
+        tx.commit().await?;
+        for (check_id, outcome) in recorded {
+            self.check_ids.push(check_id);
+            self.results.push(outcome);
+        }
+        Ok(Some(missed))
+    }
 }
 
 impl WindowCollector for ScheduledWindows<'_> {
