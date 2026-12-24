@@ -57,7 +57,9 @@ type RecordTitle =
   | "riskSnapshotTitle"
   | "riskTreatmentItemTitle"
   | "ismsObjectiveTitle"
-  | "newHireName";
+  | "newHireName"
+  | "processingActivityName"
+  | "governanceRecordTitle";
 type TestSettingDetail = "testRuleId" | "testTitle" | "testSetting" | "testSettingLabel" | "testSettingBefore" | "testSettingAfter";
 type DueDateChange = "previousDueOn" | "dueOn" | "dueChangeReason" | "evidenceRequestPrompt";
 type ScopeFirstDayChange =
@@ -224,6 +226,8 @@ export type ActivityEvent = Omit<
   riskTreatmentItemTitle: string | null;
   ismsObjectiveTitle: string | null;
   newHireName: string | null;
+  processingActivityName: string | null;
+  governanceRecordTitle: string | null;
   /** The current `owner/name` of the GitHub repository a repository decision is about. */
   githubRepositoryName: string | null;
   serviceGrant?: string | null;
@@ -638,6 +642,8 @@ function decodeRecordTitles(
     riskTreatmentItemTitle,
     ismsObjectiveTitle,
     newHireName,
+    processingActivityName,
+    governanceRecordTitle,
   }: Record<string, unknown>,
 ) {
   return {
@@ -652,6 +658,8 @@ function decodeRecordTitles(
     riskTreatmentItemTitle: optionalText(riskTreatmentItemTitle),
     ismsObjectiveTitle: optionalText(ismsObjectiveTitle),
     newHireName: optionalText(newHireName),
+    processingActivityName: optionalText(processingActivityName),
+    governanceRecordTitle: optionalText(governanceRecordTitle),
   };
 }
 

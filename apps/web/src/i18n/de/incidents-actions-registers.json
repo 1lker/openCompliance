@@ -541,7 +541,7 @@
   "restrictedFieldsRedacted": "Geschützte Felder geschwärzt",
   "fullRecordShared": "Vollständiger Datensatz freigegeben",
   "removeFromEngagement": "Aus Auditauftrag entfernen",
-  "reporterAndDates": "Meldende Person und Daten",
+  "incidentDates": "Zeitpunkte",
   "event": "Ereignis",
   "activityDate": "· <date/>",
   "time": "Uhrzeit",
