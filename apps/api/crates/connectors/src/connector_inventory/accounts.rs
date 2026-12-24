@@ -231,25 +231,56 @@ impl Reader {
         {
             return None;
         }
-        Some(
-            [
-                ("alex", "Alex Example"),
-                ("sam", "Sam Example"),
-                ("ren", "Ren Example"),
-            ]
-            .into_iter()
-            .map(|(login, name)| ReviewIdentity {
-                account: format!("{login}@example.com"),
-                display_name: Some(name.into()),
-                email: Some(format!("{login}@example.com")),
-                ..Default::default()
-            })
-            .collect(),
-        )
+        // What these systems report about an account; the others state neither a role nor a second factor.
+        let (high, usual, states_mfa) = match self.source.provider {
+            Provider::Github => (Some("Owner"), Some("Member"), true),
+            Provider::GoogleWorkspace => (Some("Super admin"), Some("User"), true),
+            Provider::Slack => (Some("Owner"), Some("Member"), true),
+            Provider::Entra => (Some("Global Administrator"), Some("Member"), true),
+            Provider::Aws => (Some("platform"), Some("developers"), true),
+            _ => (None, None, false),
+        };
+        // The leaver of the example: blocked where the company's accounts come from, forgotten in two systems.
+        let leaver = match self.source.provider {
+            Provider::GoogleWorkspace | Provider::Okta | Provider::Entra => Some(true),
+            Provider::Aws | Provider::Slack => Some(false),
+            _ => None,
+        };
+        let account = |login: &str, name: &str, role: Option<&str>, mfa: bool| ReviewIdentity {
+            account: format!("{login}@example.com"),
+            display_name: Some(name.into()),
+            email: Some(format!("{login}@example.com")),
+            roles: role.map(str::to_owned).into_iter().collect(),
+            mfa: states_mfa.then_some(mfa),
+            ..Default::default()
+        };
+        let mut accounts = vec![
+            account("mara.lindqvist", "Mara Lindqvist", high, true),
+            account("rafael.okonkwo", "Rafael Okonkwo", usual, true),
+            account("aiko.tanabe", "Aiko Tanabe", usual, false),
+        ];
+        accounts.extend(leaver.map(|blocked| ReviewIdentity {
+            blocked,
+            ..account("tomasz.wierzba", "Tomasz Wierzba", usual, true)
+        }));
+        Some(accounts)
     }
 }
 
 impl Reader {
+    /// What tells this connection from an earlier one of the same system: the account it reads,
+    /// when it was connected or last changed, and which parts of the account are selected.
+    pub fn connection(&self) -> String {
+        let binding = self.binding.as_ref();
+        serde_json::json!([
+            self.target,
+            self.fence,
+            binding.map(|b| b.connected_at),
+            binding.map(|b| &b.selection),
+        ])
+        .to_string()
+    }
+
     pub fn recorded(&self) -> bool {
         !self.example && receipt::supported(self.source.provider)
     }

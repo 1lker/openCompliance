@@ -229,7 +229,9 @@ pub async fn review_accounts(
         .await
         .ok()?;
     let graph = Graph::new(client, token);
-    let url = format!("{GRAPH}/users?$select=id,displayName,mail,userPrincipalName,userType");
+    let url = format!(
+        "{GRAPH}/users?$select=id,displayName,mail,userPrincipalName,userType,accountEnabled"
+    );
     let mut users = list_all(&graph, format!("{url},signInActivity")).await;
     if users.gap.is_some() {
         users = list_all(&graph, url).await;
@@ -304,6 +306,7 @@ pub async fn review_accounts(
                 last_activity: v
                     .pointer("/signInActivity/lastSuccessfulSignInDateTime")
                     .and_then(|t| t.as_str()?.parse().ok()),
+                blocked: v["accountEnabled"].as_bool() == Some(false),
             })
         })
         .collect()

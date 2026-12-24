@@ -55,4 +55,7 @@ pub struct ReviewIdentity {
     pub roles: Vec<String>,
     pub mfa: Option<bool>,
     pub last_activity: Option<chrono::DateTime<chrono::Utc>>,
+    /// Whether the system says that the account cannot sign in. False also when it says nothing:
+    /// an account is taken to work until the system states otherwise.
+    pub blocked: bool,
 }

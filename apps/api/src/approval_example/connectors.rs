@@ -328,7 +328,7 @@ const GOOGLE_FAILURES: [(&str, &str); 2] = [
     ),
     (
         "google-workspace.all-users-2sv",
-        "1 of 3 active users is not enrolled in 2-Step Verification: ren@example.com, in the \
+        "1 of 3 active users is not enrolled in 2-Step Verification: aiko.tanabe@example.com, in the \
          organizational unit Contractors.",
     ),
 ];

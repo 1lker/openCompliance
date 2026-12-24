@@ -1,3 +1,4 @@
+use open_compliance_audit::system_accounts;
 use std::{
     os::unix::fs::PermissionsExt,
     path::Path,
@@ -2850,6 +2851,137 @@ async fn system_reviewers_decide_only_their_system(fixture: &Fixture, detail: &V
     }
 }
 
+/// The list of accounts under People reads the same systems. An account counts as closed only when a
+/// complete read of the same connection no longer lists it.
+async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
+    fixture: &Fixture,
+    state: &AppState,
+    outsider: &str,
+) {
+    const ACCOUNTS: &str = "/api/program/accounts";
+    let connections = super::live::Connections::of(
+        crate::router::account_readers::registry,
+        &axum::http::Extensions::new(),
+    );
+    let read = async |state: &AppState| {
+        sqlx::query(
+            "UPDATE system_account_sources SET next_read_at = statement_timestamp()
+             WHERE workspace_id = $1",
+        )
+        .bind(&fixture.workspace)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+        system_accounts::schedule::read_due(state, &connections, Some(&fixture.workspace))
+            .await
+            .unwrap();
+    };
+    let list = async |show: &str| {
+        let path = format!("{ACCOUNTS}?show={show}");
+        let (status, body) = call(&fixture.app, &path, Some(&fixture.priya), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    };
+    let names = |page: &Value| -> Vec<String> {
+        page["accounts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|account| account["account"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    // An account the last read listed, which the system does not list now.
+    let earlier = async |account: &str| {
+        sqlx::query(
+            "INSERT INTO system_accounts (workspace_id, provider, account_key, account, reach,
+                 first_listed_at, last_listed_at)
+             SELECT workspace_id, provider, $2, $2, 'unknown', read_at, read_at
+             FROM system_account_sources WHERE workspace_id = $1",
+        )
+        .bind(&fixture.workspace)
+        .bind(account)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+    };
+
+    read(state).await;
+    let first = list("open").await;
+    assert_eq!(first["total"], 5, "{first}");
+    let account = |name: &str| {
+        let accounts = first["accounts"].as_array().unwrap();
+        accounts.iter().find(|a| a["account"] == name).unwrap()
+    };
+    assert_eq!(account("priya-shah")["reach"], "high");
+    assert_eq!(account("lena-fischer")["mfa"], false);
+    assert_eq!(account("lena-fischer")["person"], Value::Null);
+    let (status, foreign) = call(&fixture.app, ACCOUNTS, Some(outsider), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        (&foreign["accounts"], &foreign["sources"]),
+        (&json!([]), &json!([]))
+    );
+    let (status, _) = call(&fixture.app, ACCOUNTS, Some(&fixture.dana), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // A failed read closes nothing and says as of when the list is.
+    earlier("gone").await;
+    let (unreachable, server) =
+        crate::github_tests::tests::review_connection(&fixture.workspace).await;
+    server.abort();
+    let _ = server.await;
+    let mut offline = state.clone();
+    offline.github = Some(std::sync::Arc::new(unreachable));
+    read(&offline).await;
+    let kept = list("open").await;
+    assert_eq!(
+        (&kept["total"], &kept["summary"]["ended"]),
+        (&json!(6), &json!(0))
+    );
+    assert_eq!(kept["sources"][0]["failed"], true);
+    assert_eq!(kept["sources"][0]["readAt"], first["sources"][0]["readAt"]);
+
+    // A complete one does, and an account still open for somebody who left is found by name.
+    sqlx::query(
+        "INSERT INTO policy_directory_people
+             (workspace_id, display_name, email, active, left_on, left_at)
+         VALUES ($1, 'Tomas Berg', 'tomas-berg', false, current_date, statement_timestamp())",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    read(state).await;
+    let ended = list("ended").await;
+    assert_eq!(names(&ended), ["gone"]);
+    assert_eq!(ended["accounts"][0]["state"], "closed");
+    assert_eq!(
+        ended["accounts"][0]["endedAt"],
+        ended["sources"][0]["readAt"]
+    );
+    let left = list("left").await;
+    assert_eq!(names(&left), ["tomas-berg"]);
+    assert_eq!(left["accounts"][0]["person"]["displayName"], "Tomas Berg");
+
+    // The list of an earlier connection is not shown, and what only it named did not lose access.
+    earlier("elsewhere").await;
+    sqlx::query(
+        "UPDATE system_account_sources
+         SET connection = repeat('0', 64), attempted_connection = repeat('0', 64)
+         WHERE workspace_id = $1",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    let hidden = list("open").await;
+    assert_eq!(hidden["accounts"], json!([]));
+    assert_eq!(hidden["sources"][0]["readAt"], Value::Null);
+    read(state).await;
+    assert_eq!(list("open").await["total"], 5);
+    assert_eq!(names(&list("ended").await), ["gone"]);
+}
+
 /// A due schedule starts one review, however often it is looked at; when the accounts cannot be
 /// read it starts none and tells program management once.
 async fn a_repeating_review_starts_again_with_the_same_systems_and_reviewers(
@@ -3020,6 +3152,8 @@ async fn connected_accounts_freeze_all_pages_and_retries_never_recollect() {
     let (status, foreign) = call(&fixture.app, path, Some(&other), None).await;
     assert_eq!(status, StatusCode::OK, "{foreign}");
     assert_eq!(foreign["systems"], json!([]));
+    the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(&fixture, &state, &other)
+        .await;
     let (status, failure) = fixture
         .start(
             "live",

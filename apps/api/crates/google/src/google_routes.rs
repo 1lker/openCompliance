@@ -1132,6 +1132,7 @@ async fn granted_accounts(
             .map(|u| open_compliance_connectors::ReviewIdentity {
                 subject: None,
                 roles: vec![u.role().to_owned()],
+                blocked: !u.active(),
                 account: u.user_id,
                 user_name: None,
                 display_name: u.name.and_then(|n| n.full_name),

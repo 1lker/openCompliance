@@ -1862,6 +1862,34 @@ async fn erase_person_details(
     .execute(&mut *connection)
     .await
     .map_err(database_unavailable)?;
+    // What the connected systems list of a leaver goes too: at once where the access ended, and an
+    // account a system still lists goes once it does not.
+    let accounts = "account.workspace_id = person.workspace_id
+         AND person.workspace_id = $1 AND person.id = $2 AND NOT person.active
+         AND (person.member_id = ANY(account.linked_members)
+              OR lower(btrim(person.email)) IN (lower(account.email), lower(account.account)))
+         AND NOT EXISTS (
+             SELECT 1 FROM policy_directory_people other
+             WHERE other.workspace_id = person.workspace_id AND other.id <> person.id
+               AND (other.member_id = ANY(account.linked_members)
+                    OR lower(btrim(other.email)) IN (lower(account.email), lower(account.account))))";
+    for statement in [
+        format!(
+            "DELETE FROM system_accounts account USING policy_directory_people person
+             WHERE {accounts} AND account.closed_at IS NOT NULL"
+        ),
+        format!(
+            "UPDATE system_accounts account SET forget_when_closed = true
+             FROM policy_directory_people person WHERE {accounts}"
+        ),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(statement))
+            .bind(workspace_id)
+            .bind(person_id)
+            .execute(&mut *connection)
+            .await
+            .map_err(database_unavailable)?;
+    }
     let name: Option<String> = sqlx::query_scalar(
         "UPDATE policy_directory_people person
          SET display_name = COALESCE(left(person.member_id, 160), 'Person ' || person.id),

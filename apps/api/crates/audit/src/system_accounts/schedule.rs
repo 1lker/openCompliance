@@ -1,0 +1,312 @@
+//! Reads the accounts of each connected system every day, through the same connections an access
+//! review reads, and keeps what changed: an account that is new, one the system blocked, and one it
+//! no longer lists. A system that cannot be read keeps its last list, and none of its accounts
+//! counts as closed.
+
+use std::time::Duration;
+
+use axum::http::Extensions;
+use open_compliance_connectors::{
+    connector_contract::{Provider, schedule::POLL_INTERVAL},
+    connector_inventory::accounts::{self, READERS},
+};
+use open_compliance_core::{canonical_json::sha256_hex, installation_identity};
+use sqlx::PgConnection;
+
+use super::reach::RoleReach;
+use crate::{
+    AppError, AppState,
+    access::DEMO_WORKSPACE,
+    access_reviews::live::{Connections, Snapshot, Source},
+    errors::{database_input, database_unavailable},
+};
+
+/// How long after a complete read a system is read again.
+const READ_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// How long after a failed read a system is tried again.
+const RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
+
+/// How long one server has a system to itself. Longer than an access review source may take.
+const LEASE: Duration = Duration::from_secs(10 * 60);
+
+/// Reads every system that is due, at each look. `extensions` holds the server's connector
+/// configurations.
+pub async fn run(state: AppState, registry: accounts::Registry, extensions: Extensions) {
+    let connections = Connections::of(registry, &extensions);
+    let mut tick = tokio::time::interval(POLL_INTERVAL);
+    loop {
+        tick.tick().await;
+        if let Err(error) = read_due(&state, &connections, None).await {
+            tracing::warn!(
+                ?error,
+                "The accounts of connected systems could not be read on schedule"
+            );
+        }
+    }
+}
+
+/// One pass of [`run`], in one workspace when it is given. One system that fails does not hold back
+/// the others.
+pub async fn read_due(
+    state: &AppState,
+    connections: &Connections,
+    workspace: Option<&str>,
+) -> Result<(), AppError> {
+    let workspaces: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM workspaces WHERE id <> $1 AND ($2::text IS NULL OR id = $2) ORDER BY id",
+    )
+    .bind(DEMO_WORKSPACE)
+    .bind(workspace)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(database_unavailable)?;
+    for workspace in &workspaces {
+        for &provider in READERS {
+            if let Err(error) = read_one(state, connections, workspace, provider).await {
+                tracing::warn!(
+                    ?error,
+                    source = provider.as_str(),
+                    "The accounts of a connected system could not be kept"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The digest of the connection a reader was opened for. AWS reads the accounts an administrator
+/// added beside its own, so they are part of it.
+pub(super) async fn connection(
+    db: &mut PgConnection,
+    state: &AppState,
+    connections: &Connections,
+    workspace: &str,
+    provider: Provider,
+    reader: &accounts::Reader,
+) -> Result<String, AppError> {
+    let added: Vec<String> = if provider == Provider::Aws {
+        sqlx::query_scalar(
+            "SELECT account_id FROM aws_accounts
+             WHERE workspace_id = $1 AND removed_at IS NULL ORDER BY account_id",
+        )
+        .bind(workspace)
+        .fetch_all(db)
+        .await
+        .map_err(database_unavailable)?
+    } else {
+        Vec::new()
+    };
+    let parts = serde_json::json!([
+        reader.connection(),
+        connections.account(state, provider),
+        added
+    ]);
+    Ok(sha256_hex(parts.to_string().as_bytes()))
+}
+
+async fn read_one(
+    state: &AppState,
+    connections: &Connections,
+    workspace: &str,
+    provider: Provider,
+) -> Result<(), AppError> {
+    let mut tx = state.pool.begin().await.map_err(database_unavailable)?;
+    if installation_identity::is_paused_held(&mut tx)
+        .await
+        .map_err(database_unavailable)?
+    {
+        return Ok(());
+    }
+    let reader = match connections
+        .source(&mut tx, state, workspace, provider)
+        .await
+        .map_err(database_unavailable)?
+    {
+        Source::Connected(reader) => reader,
+        Source::NotConnected => return Ok(()),
+        Source::Unreadable => {
+            fail(&mut tx, workspace, provider, None).await?;
+            return tx.commit().await.map_err(database_unavailable);
+        }
+    };
+    let connection = connection(&mut tx, state, connections, workspace, provider, &reader).await?;
+    let collected_at = reader
+        .recorded()
+        .then_some(reader.source.collected_at)
+        .flatten();
+    // A list a connector's own run collected is taken over as soon as there is a newer one.
+    let claimed: Option<bool> = sqlx::query_scalar(
+        "INSERT INTO system_account_sources AS source
+             (workspace_id, provider, attempted_connection, next_read_at)
+         VALUES ($1, $2, $3, statement_timestamp() + make_interval(secs => $4))
+         ON CONFLICT (workspace_id, provider) DO UPDATE
+         SET attempted_connection = $3, attempted_at = statement_timestamp(),
+             next_read_at = statement_timestamp() + make_interval(secs => $4)
+         WHERE source.next_read_at <= statement_timestamp()
+            OR source.attempted_connection <> $3
+            OR (NOT source.failed AND source.read_at < $5)
+         RETURNING true",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .bind(&connection)
+    .bind(LEASE.as_secs_f64())
+    .bind(collected_at)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(database_input)?;
+    tx.commit().await.map_err(database_unavailable)?;
+    if claimed.is_none() {
+        return Ok(());
+    }
+
+    // The accounts are read with no transaction open.
+    let keys = [provider.as_str().to_owned()];
+    let (mut read, mut failed) = connections.fetch(state, workspace, &keys).await?;
+    let mut tx = state.pool.begin().await.map_err(database_unavailable)?;
+    match read.pop() {
+        Some(snapshot) if failed.is_empty() => {
+            snapshot.check(&mut tx, workspace, &mut failed).await?;
+            if failed.is_empty() {
+                keep(&mut tx, workspace, provider, &connection, snapshot).await?;
+            } else {
+                fail(&mut tx, workspace, provider, Some(&connection)).await?;
+            }
+        }
+        _ => fail(&mut tx, workspace, provider, Some(&connection)).await?,
+    }
+    tx.commit().await.map_err(database_unavailable)
+}
+
+/// Records that a system could not be read, unless its connection changed in the meantime.
+async fn fail(
+    db: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    connection: Option<&str>,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "UPDATE system_account_sources
+         SET failed = true, next_read_at = statement_timestamp() + make_interval(secs => $4)
+         WHERE (workspace_id, provider) = ($1, $2)
+           AND attempted_connection = COALESCE($3, attempted_connection)",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .bind(connection)
+    .bind(RETRY_AFTER.as_secs_f64())
+    .execute(db)
+    .await
+    .map_err(database_unavailable)?;
+    Ok(())
+}
+
+/// Brings the kept list in line with a complete one. An account missing from it lost its access
+/// between the two reads, but only when both were read through the same connection: after a change
+/// of connection the new list says nothing about the accounts of the earlier one, and they go.
+async fn keep(
+    db: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    connection: &str,
+    snapshot: Snapshot,
+) -> Result<(), AppError> {
+    let current: Option<(bool, bool)> = sqlx::query_as(
+        "SELECT connection IS NOT DISTINCT FROM $3, COALESCE(read_at > $4, false)
+         FROM system_account_sources
+         WHERE (workspace_id, provider) = ($1, $2) AND attempted_connection = $3
+         FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .bind(connection)
+    .bind(snapshot.fetched_at)
+    .fetch_optional(&mut *db)
+    .await
+    .map_err(database_unavailable)?;
+    let Some((same_connection, false)) = current else {
+        return Ok(());
+    };
+    let linked = snapshot.linked(&mut *db, workspace).await?;
+    let reach: Vec<&str> = snapshot
+        .rows
+        .iter()
+        .map(|row| RoleReach::of(provider, &row.roles).as_str())
+        .collect();
+    sqlx::query(
+        "INSERT INTO system_accounts AS kept
+             (workspace_id, provider, account_key, account, display_name, email, roles, reach, mfa,
+              last_activity, linked_members, first_listed_at, last_listed_at, blocked)
+         SELECT DISTINCT ON (COALESCE(listed.subject, listed.account))
+                $1, $2, COALESCE(listed.subject, listed.account), listed.account,
+                listed.display_name, listed.email, COALESCE(listed.roles, '{}'), listed.reach,
+                listed.mfa, listed.last_activity,
+                ARRAY(SELECT jsonb_array_elements_text($5::jsonb -> listed.account)),
+                $3, $3, listed.blocked
+         FROM ROWS FROM (
+                  jsonb_to_recordset($4) AS (subject text, account text, display_name text,
+                      email text, roles text[], mfa boolean, last_activity timestamptz,
+                      blocked boolean),
+                  unnest($6::text[])
+              ) AS listed(subject, account, display_name, email, roles, mfa, last_activity,
+                          blocked, reach)
+         ORDER BY COALESCE(listed.subject, listed.account), listed.account
+         ON CONFLICT (workspace_id, provider, account_key) DO UPDATE
+         SET account = excluded.account, display_name = excluded.display_name,
+             email = excluded.email, roles = excluded.roles, reach = excluded.reach,
+             mfa = excluded.mfa, last_activity = excluded.last_activity,
+             linked_members = excluded.linked_members, last_listed_at = excluded.last_listed_at,
+             blocked = excluded.blocked,
+             blocked_at = CASE WHEN NOT excluded.blocked THEN NULL
+                               WHEN kept.blocked THEN kept.blocked_at
+                               ELSE excluded.last_listed_at END,
+             closed_at = NULL",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .bind(snapshot.fetched_at)
+    .bind(sqlx::types::Json(&snapshot.rows))
+    .bind(sqlx::types::Json(&linked))
+    .bind(&reach)
+    .execute(&mut *db)
+    .await
+    .map_err(database_input)?;
+    sqlx::query(
+        "DELETE FROM system_accounts
+         WHERE (workspace_id, provider) = ($1, $2) AND closed_at IS NULL AND last_listed_at < $3
+           AND (forget_when_closed OR NOT $4)",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .bind(snapshot.fetched_at)
+    .bind(same_connection)
+    .execute(&mut *db)
+    .await
+    .map_err(database_unavailable)?;
+    sqlx::query(
+        "UPDATE system_accounts SET closed_at = $3
+         WHERE (workspace_id, provider) = ($1, $2) AND closed_at IS NULL AND last_listed_at < $3",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .bind(snapshot.fetched_at)
+    .execute(&mut *db)
+    .await
+    .map_err(database_unavailable)?;
+    sqlx::query(
+        "UPDATE system_account_sources
+         SET connection = $3, read_at = $4, failed = false,
+             next_read_at = statement_timestamp() + make_interval(secs => $5)
+         WHERE (workspace_id, provider) = ($1, $2)",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .bind(connection)
+    .bind(snapshot.fetched_at)
+    .bind(READ_EVERY.as_secs_f64())
+    .execute(db)
+    .await
+    .map_err(database_unavailable)?;
+    Ok(())
+}

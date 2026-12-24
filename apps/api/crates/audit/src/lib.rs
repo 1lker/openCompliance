@@ -15,6 +15,7 @@ pub mod platform_migration;
 pub mod processing_activities;
 mod routes;
 pub mod soc2_documents;
+pub mod system_accounts;
 pub mod trust_center;
 pub mod vendors;
 pub mod workspace_export_jobs;
