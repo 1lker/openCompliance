@@ -7,6 +7,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Email sent from an address without a name now shows **Open Compliance** as its sender instead of the part before the @.
+  The email settings offer only the ports the chosen provider documents, and say which access a Resend key needs.
 - Administrators can add or change a member's email under Members. Replacing an address signs the member out and ends the
   links sent to the old one.
 - The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,

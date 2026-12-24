@@ -761,10 +761,10 @@
       "hostNeeded": "Enter the SMTP host.",
       "fromNeeded": "Enter the sender.",
       "passwordNeeded": "Enter the password or key.",
-      "fromHelp": "The address people see mail from. Use a domain you verified with the provider.",
+      "fromHelp": "The name and address people see mail from. Use a domain you verified with the provider.",
       "username": "User name",
       "passwordKept": "The saved password is kept. Type a new one to replace it.",
-      "hintResend": "Create an API key under API Keys in Resend and verify your sending domain there.",
+      "hintResend": "In Resend, verify your own domain, then create an API key with Sending access under API Keys.",
       "hintGoogle": "Use your full address as the user name and an app password (needs 2-Step Verification).",
       "hintMicrosoft": "Microsoft turns off password sign-in for SMTP by default from the end of December 2026; an administrator has to allow SMTP AUTH for this mailbox.",
       "hintSes": "Use the SMTP credentials from the SES console, not your AWS access keys."
