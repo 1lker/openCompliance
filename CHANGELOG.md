@@ -244,7 +244,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   when, and who had linked it and when. An audit that already includes it keeps its copy, and past days of the readiness
   history stay as they were. The document or check itself is not deleted, and it can be linked again. Members who may
   change the control may unlink. API: `DELETE /api/controls/{id}/document-pins/{pin}` and
-  `DELETE /api/controls/{id}/evidence-links/{link}`. Upgrade applies migration `0690_control_evidence_removal`.
+  `DELETE /api/controls/{id}/evidence-links/{link}`. Upgrade applies migration `0647_control_evidence_removal`.
 - A second pass over Home, My work, Controls, Policies, Frameworks and Audits: names of checks, evidence and people are
   no longer cut in panels, a list that failed to load says so and offers **Retry** instead of saying that it is
   loading, and a page no longer reloads again and again when it cannot read an answer from the server.
@@ -327,6 +327,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Message templates and the AI drafting settings: when a colleague changed them while your form was open, both changes are
   kept, and the form names what you both changed. A deleted template can be saved again as a new one. A typed API key is
   never sent to an address that a colleague changed meanwhile.
+- An approved policy counts as evidence without uploading it again. An evidence item that asks for a policy or for the
+  Statement of Applicability rests on the approved one, always in the version in force, and is missing again once it
+  is retired. A policy made from the template an item asks for is linked when it is published; for any other, press
+  **Use policy** on the item or choose **Link approved policy** in its menu. The link can be ended and stays in the
+  history. Migration `0651_evidence_item_records` links the published policies and approved statement you already have,
+  so some items turn from Missing to Current after the update. A control with recurring evidence still asks for the
+  record of each period.
+- A document already on a control can be linked to one of its evidence items without attaching it a second time.
 
 ## 0.3.1 (2026-12-24)
 
@@ -371,14 +379,6 @@ update".
 
 - Every file of a release is signed, and one lists the app's dependencies (`open-compliance-0.3.1-sbom.cdx.json`).
 - The image tags `latest` and `0.3` move only to a newer release, never back to an older one.
-- An approved policy counts as evidence without uploading it again. An evidence item that asks for a policy or for the
-  Statement of Applicability rests on the approved one, always in the version in force, and is missing again once it
-  is retired. A policy made from the template an item asks for is linked when it is published; for any other, press
-  **Use policy** on the item or choose **Link approved policy** in its menu. The link can be ended and stays in the
-  history. Migration `0716_evidence_item_records` links the published policies and approved statement you already have,
-  so some items turn from Missing to Current after the update. A control with recurring evidence still asks for the
-  record of each period.
-- A document already on a control can be linked to one of its evidence items without attaching it a second time.
 
 ## 0.3.0 (2026-12-24)
 
