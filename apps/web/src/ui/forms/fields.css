@@ -433,6 +433,15 @@
   max-block-size: min(24rem, 42dvh);
 }
 
+/*
+ * An actions menu shows all its actions where the window has room. Astryx stops it at 300 px, so the last action of a
+ * long menu, often the one that retires the record, stood cut in half.
+ */
+.astryx-dropdown-menu,
+:has(> .astryx-popover > .astryx-dropdown-menu) {
+  max-block-size: min(28rem, 60dvh) !important;
+}
+
 .astryx-selector-popup .astryx-selector-option :is(span, div) {
   overflow: visible;
   white-space: normal;
