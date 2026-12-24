@@ -534,6 +534,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   are closed to the internet, public servers have a firewall, servers have backups, public load balancers use HTTPS
   and certificates are valid. Hetzner does not show who can sign in or their two-factor authentication
   ([Hetzner setup](docs/connectors/hetzner-setup.md)). Migration `0661_hetzner_connector`.
+- Every email has a new look, on a computer and on a phone, light and dark: a drawing and a heading that say what it is
+  about, one button, and for failed checks and the digest a list with the source or the due date. The end says why it
+  came, from which workspace, and how to turn it off. An email about failed checks groups them by test. Pictures come with the
+  email, so nothing is loaded from a server, and the plain text for other mail programs stays
+  ([Notifications](docs/notifications.md#what-an-email-looks-like)).
 
 ## 0.3.1 (2026-12-24)
 

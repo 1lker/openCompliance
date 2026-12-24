@@ -9,6 +9,20 @@
     "body": "Os documentos que você solicitou nesta página estão disponíveis: {{site}}. Abra-os pelo link abaixo, válido até {{expires}}.",
     "replaced": "Este link substitui o anterior, que não funciona mais.",
     "terms": "Antes do primeiro download, você precisará aceitar o acordo de confidencialidade.",
-    "ignore": "Se você não solicitou estes documentos, pode ignorar este e-mail."
+    "ignore": "Se você não solicitou estes documentos, pode ignorar este e-mail.",
+    "page": {
+      "heading": "Seus documentos estão disponíveis",
+      "text": "Você já pode abrir os documentos que solicitou na página {{site}}.",
+      "button": "Abrir os documentos",
+      "note": "Seu acesso está aberto até {{expires}}.",
+      "why": "Você recebeu este e-mail porque documentos foram solicitados na página {{site}} com este endereço. Se não foi você, pode ignorá-lo."
+    }
+  },
+  "page": {
+    "confirmText": "Confirme que deseja receber por e-mail as atualizações da página {{site}}.",
+    "confirmButton": "Confirmar assinatura",
+    "confirmNote": "O link é válido por 24 horas.",
+    "updateButton": "Abrir a página",
+    "updateWhy": "Você recebeu este e-mail porque assinou as atualizações da página {{site}}."
   }
 }
