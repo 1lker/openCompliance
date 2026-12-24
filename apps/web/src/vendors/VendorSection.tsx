@@ -1,7 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { apiErrorCode } from "../shared/apiError";
@@ -15,6 +15,7 @@ import { DateText } from "../ui/DateText";
 import { WrittenText } from "../ui/WrittenText";
 import { useActionToast } from "../ui/feedback";
 import { InlineFacts, ListRow, PageFailure, Region, Rows, TextLink, TightStack } from "../ui/layout";
+import { goToSection } from "../ui/layout/OutcomePanel";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { EmptyState } from "../ui/states/EmptyState";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -55,6 +56,8 @@ type Props = {
   access: WorkspaceAccess;
   vendor: Vendor;
   section: SectionName;
+  /** The page was opened at this section. */
+  isLinked: boolean;
   onAccessChange: (error?: ApiError) => void;
 };
 
@@ -76,12 +79,18 @@ function placeIn(action: Action, saved: Section, item?: Item) {
   return { found, index, problem };
 }
 
-export function VendorSection({ access, vendor, section, onAccessChange }: Props) {
+/** One kind of record on the vendor's details tab, with the button that adds to it. */
+export function VendorSection({ access, vendor, section, isLinked, onAccessChange }: Props) {
   const { t } = useTranslation("vendors");
   const client = useQueryClient();
   const toast = useActionToast();
   const [action, setAction] = useState<Action>();
   const query = useQuery(vendorSectionQuery(access, vendor.id, section));
+  const headingId = useId();
+  const isRead = !query.isPending;
+  useEffect(() => {
+    if (isLinked && isRead) goToSection(headingId);
+  }, [isLinked, isRead, headingId]);
   const key = vendorKeys.section(access, vendor.id, section);
   const save = useMutation({
     mutationFn: ({ item, ...sent }: Action & { item?: Item }) => saveOverRead({
@@ -133,10 +142,12 @@ export function VendorSection({ access, vendor, section, onAccessChange }: Props
   });
   const title = t(`records.${section}.title`);
   const data = query.data;
-  if (query.isPending) return <RegionSkeleton label={title} rows={3} />;
+  if (query.isPending) return <Region title={title}><RegionSkeleton label={title} rows={1} /></Region>;
   const failure = <PageFailure kind={data ? "refresh" : "load"} title={t("records.failed")}
     onRetry={query.refetch} isRetrying={query.isFetching} />;
-  if (!data || (query.error instanceof ApiError && [401, 403, 404].includes(query.error.status))) return failure;
+  if (!data || (query.error instanceof ApiError && [401, 403, 404].includes(query.error.status))) {
+    return <Region title={title} headingId={headingId} isFocusTarget>{failure}</Region>;
+  }
   const editable = vendor.status !== "ended";
   const canAdd = editable && data.items.length < (section === "stakeholders" ? stakeholderRoles.length : 100);
   function open(base: Section, index: number, remove?: string) {
@@ -160,13 +171,13 @@ export function VendorSection({ access, vendor, section, onAccessChange }: Props
           : (code && reasonMessages[code]) || t("writeFailed");
   return (
     <>
-      {query.isError && failure}
-      {rows.length === 0 ? (
-        <EmptyState variant="first-use" hint={t(`records.${section}.hint`)} action={add}>
-          {t(`records.${section}.empty`)}
-        </EmptyState>
-      ) : (
-        <Region title={title} actions={add}>
+      <Region title={title} headingId={headingId} isFocusTarget actions={add}>
+        {query.isError && failure}
+        {rows.length === 0 ? (
+          <EmptyState variant="first-use" hint={t(`records.${section}.hint`)}>
+            {t(`records.${section}.empty`)}
+          </EmptyState>
+        ) : (
           <Rows aria-label={title}>
             {rows.map(({ row, index }) => (
               <ListRow key={index} title={name(row)} {...rowFacts(row, access, vendor)}
@@ -176,8 +187,8 @@ export function VendorSection({ access, vendor, section, onAccessChange }: Props
                 ]} /> : undefined} />
             ))}
           </Rows>
-        </Region>
-      )}
+        )}
+      </Region>
       {editable && action && (action.remove ? (
         <ConfirmDialog title={t("records.confirm", { name: action.remove })}
           description={t(section === "agreements" ? "records.removeAgreement" : "records.removeRow", { name: vendor.name })}

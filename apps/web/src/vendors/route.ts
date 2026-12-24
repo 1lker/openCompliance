@@ -5,9 +5,9 @@ import { isProgramRecordId } from "../program-scope/transport";
 import { hrefForViewSearch } from "../routes/paths";
 import type { VendorSort, VendorStatus, VendorTier, VendorView } from "./transport";
 
-import { sectionNames, type SectionName } from "./sections";
+import { isSection, type SectionName } from "./sections";
 
-export type VendorTab = SectionName | "reviews" | "details" | "signals" | "history" | "comments";
+export type VendorTab = "reviews" | "details" | "signals" | "history" | "comments";
 
 /** The tier filter value for vendors whose tier questions have not been answered yet. */
 export const NO_TIER = "none";
@@ -43,6 +43,8 @@ export interface VendorRoute extends ListDisplay {
   peekId: string | null;
   vendorId: string | null;
   tab: VendorTab;
+  /** The part of the details tab a link names (`tab=agreements`): the tab opens at it. */
+  section?: SectionName | null;
   /** True when viewing the vendor's full-page review questionnaire (`/vendors?vendor=<id>&tab=questionnaire`). */
   questionnaire: boolean;
   /** The remediation item of a finding to bring into view on the reviews tab. */
@@ -51,7 +53,7 @@ export interface VendorRoute extends ListDisplay {
   reviewId?: string | null;
 }
 
-const tabs: readonly VendorTab[] = ["reviews", "details", "signals", ...sectionNames, "history", "comments"];
+const tabs: readonly VendorTab[] = ["reviews", "details", "signals", "history", "comments"];
 const PEEK_PREFIX = "vendor:";
 
 function listOf(params: URLSearchParams, key: string): string[] {
@@ -84,6 +86,7 @@ export function parseVendorRoute(search: string): VendorRoute {
   const rawTab = params.get("tab");
   const vendorId = params.get("vendor");
   const reviewId = params.get("review");
+  const section = vendorId !== null && rawTab !== null && isSection(rawTab) ? rawTab : null;
   const questionnaire = vendorId !== null && rawTab === "questionnaire";
   const view = LIST_VIEWS.find((known) => known === params.get("list")) ?? "all";
   return {
@@ -99,7 +102,8 @@ export function parseVendorRoute(search: string): VendorRoute {
     page: parsePage(params.get("page")),
     peekId: vendorId === null ? parsePeek(params.get("peek")) : null,
     vendorId,
-    tab: tabs.includes(rawTab as VendorTab) ? rawTab as VendorTab : "reviews",
+    tab: section ? "details" : tabs.includes(rawTab as VendorTab) ? rawTab as VendorTab : "reviews",
+    section,
     questionnaire,
     reviewId: !questionnaire && !params.get("item") && isProgramRecordId(reviewId) ? reviewId : null,
     item: questionnaire ? null : params.get("item"),
@@ -119,6 +123,7 @@ export function buildVendorSearch(route: VendorRoute): string {
   if (route.vendorId !== null) {
     params.set("vendor", route.vendorId);
     if (route.questionnaire) params.set("tab", "questionnaire");
+    else if (route.section) params.set("tab", route.section);
     else if (route.tab !== "reviews") params.set("tab", route.tab);
     else if (route.item) params.set("item", route.item);
     else if (route.reviewId) params.set("review", route.reviewId);
@@ -140,7 +145,7 @@ export function vendorPeekHref(route: VendorRoute, id: string): string {
 
 /** URL of one vendor's full record page (optionally on a named tab), keeping list filters for the breadcrumb. */
 export function vendorRecordHref(route: VendorRoute, id: string, tab: VendorTab = "reviews"): string {
-  return hrefForViewSearch(buildVendorSearch({ ...route, peekId: null, vendorId: id, tab, questionnaire: false, item: null, reviewId: null }));
+  return hrefForViewSearch(buildVendorSearch({ ...route, peekId: null, vendorId: id, tab, section: null, questionnaire: false, item: null, reviewId: null }));
 }
 
 /** URL of one vendor's dedicated review questionnaire page, keeping list filters for the breadcrumb. */
@@ -148,10 +153,11 @@ export function vendorQuestionnaireHref(route: VendorRoute, id: string): string 
   return hrefForViewSearch(buildVendorSearch({ ...route, peekId: null, vendorId: id, tab: "reviews", questionnaire: true, item: null }));
 }
 
-/** URL of one vendor record, or of one remediation item of its findings. */
-export function vendorHref(id: string, item: string | null = null, tab: VendorTab = "reviews"): string {
+/** URL of one vendor record, of one remediation item of its findings, or of one tab or one section of its details. */
+export function vendorHref(id: string, item: string | null = null, place: VendorTab | SectionName = "reviews"): string {
+  const section = isSection(place) ? place : null;
   return hrefForViewSearch(buildVendorSearch({
     view: "all", search: "", status: [], tier: [], owner: [], sort: "newest", page: 1, peekId: null,
-    vendorId: id, tab, questionnaire: false, item,
+    vendorId: id, tab: isSection(place) ? "details" : place, section, questionnaire: false, item,
   }));
 }
