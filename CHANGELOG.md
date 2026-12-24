@@ -534,9 +534,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   connector. Until now it kept the tests of the day it was added, so a failed test could show on a framework's requirement
   while the control read as in order. Controls and framework readiness can drop after the update when such a test fails or
   lacks evidence, and rise when it passes. A test that a later version drops from the library stops counting from that
-  update. The page of a test lists the controls it counts for this way, instead of saying that no control names it. Texts, mappings and revisions of controls do not change, nor do earlier days in
-  Trends and audits whose period has ended. Migrations `0662_shipped_starter_control_tests`
-  and `0663_starter_control_tests_removed`.
+  update. The page of a test lists the controls it counts for this way, instead of saying that no control names it.
+  Texts, mappings and revisions of controls do not change, nor do earlier days in Trends and audits whose period has
+  ended. Migrations `0662_shipped_starter_control_tests` and `0663_starter_control_tests_removed`.
 - Every email has a new look, on a computer and on a phone, light and dark: a drawing and a heading that say what it is
   about, one button, and for failed checks and the digest a list with the connection or the due date. The end says why it
   came, from which workspace, and how to turn it off. An email about failed checks groups them by test. Pictures come with the
