@@ -403,7 +403,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   never sent to an address that a colleague changed meanwhile.
 - Access reviews can start from the accounts of Sentry, Notion, Zendesk, Anthropic and Doppler, with the list the
   connector already keeps. It must hold every member and be less than seven days old. A role or second factor the
-  system does not report shows as unknown. No connection needs a new permission
+  system does not report shows as unknown. A review names the accounts a list leaves out: Notion guests and Doppler
+  service accounts. No connection needs a new permission
   ([Access reviews](docs/access-reviews.md#choose-the-account-source)).
 - Vendor agreements, services, subprocessors and stakeholders: when a colleague changed the same section while your form
   was open, a change to another entry no longer stops you, and the form names what you both changed in yours. An entry
