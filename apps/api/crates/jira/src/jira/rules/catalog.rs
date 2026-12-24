@@ -22,10 +22,10 @@ pub const SCHEMA_VERSION: u32 = 1;
 pub const WORK_SCOPE: &str = "read:jira-work";
 /// Read Jira Service Management approval records on customer requests.
 pub const SERVICEDESK_SCOPE: &str = "read:servicedesk-request";
-/// Read requester and approver account identities (`accountId`, `displayName`).
-pub const USER_SCOPE: &str = "read:jira-user";
 /// Every Atlassian scope the connector uses; strictly read-only.
-pub const SCOPES: [&str; 3] = [WORK_SCOPE, SERVICEDESK_SCOPE, USER_SCOPE];
+pub const SCOPES: [&str; 2] = [WORK_SCOPE, SERVICEDESK_SCOPE];
+/// What the rules asked for before `read:jira-user`, which no call needs, was dropped.
+const LEGACY_SCOPES: [&str; 3] = [WORK_SCOPE, SERVICEDESK_SCOPE, "read:jira-user"];
 
 pub const RULE_ID: &str = "jira.change-and-access-approvals";
 pub const RULE_VERSION_V1: &str = "jira.change-and-access-approvals@1";
@@ -51,7 +51,7 @@ pub const RULE_V1: RuleIdentity = RuleIdentity {
     id: RULE_ID,
     version: RULE_VERSION_V1,
     provider: Provider::Jira,
-    permissions: &SCOPES,
+    permissions: &LEGACY_SCOPES,
     check_prefix: "jira-change-and-access-approvals",
     record_addressed: true,
     title: "Jira Cloud change and access request approvals",
@@ -73,10 +73,24 @@ pub const ACCESS_RULE: RuleIdentity = RuleIdentity {
 /// Current Jira Cloud rules evaluated by this connector.
 pub const RULES: [RuleIdentity; 2] = [RULE, ACCESS_RULE];
 
+/// The current rules as earlier checks recorded them. Registered in
+/// `test_catalog::replayable_rules()` so those checks still verify offline; no new check records
+/// them.
+pub const LEGACY_PERMISSION_RULES: [RuleIdentity; 2] = [
+    RuleIdentity {
+        permissions: &LEGACY_SCOPES,
+        ..RULE
+    },
+    RuleIdentity {
+        permissions: &LEGACY_SCOPES,
+        ..ACCESS_RULE
+    },
+];
+
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "Implemented change tickets in the operator-configured Jira Cloud projects within the audit period.",
-    how_to_fix: "For Jira Service Management (service_desk) projects, require every JSM approval gate to be independently approved before tickets transition to an implemented status. For other Jira project types (such as Jira Software or Business), configure approved_statuses and require an independent workflow transition into an approved status before implementation. For emergency changes approved afterwards, configure both emergency_label and retrospective_approval_days and ensure each labeled emergency ticket receives independent approval within that window. When evidence is insufficient, grant the read-only Jira scopes needed for your project types (read:jira-work and read:jira-user, plus read:servicedesk-request for service_desk projects), confirm Browse projects and issue security level access, configure this test's settings, and run the check again.",
+    how_to_fix: "For Jira Service Management (service_desk) projects, require every JSM approval gate to be independently approved before tickets transition to an implemented status. For other Jira project types (such as Jira Software or Business), configure approved_statuses and require an independent workflow transition into an approved status before implementation. For emergency changes approved afterwards, configure both emergency_label and retrospective_approval_days and ensure each labeled emergency ticket receives independent approval within that window. When evidence is insufficient, grant the read-only Jira scopes needed for your project types (read:jira-work, plus read:servicedesk-request for service_desk projects), confirm Browse projects and issue security level access, configure this test's settings, and run the check again.",
     versions: &[
         RuleVersion {
             version: RULE_VERSION,
@@ -100,7 +114,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
 pub const ACCESS_CATALOG: CatalogRule = CatalogRule {
     rule: ACCESS_RULE,
     resource_scope: "Granted access request tickets in the operator-configured Jira Cloud projects within the audit period.",
-    how_to_fix: "For Jira Service Management (service_desk) projects, require every JSM approval gate to be independently approved before access-request tickets transition to an access-granted status. For other Jira project types (such as Jira Software or Business), configure approved_statuses and require an independent workflow transition into an approved status before access is granted. When evidence is insufficient, grant the read-only Jira scopes needed for your project types (read:jira-work and read:jira-user, plus read:servicedesk-request for service_desk projects), confirm Browse projects and issue security level access, configure this test's settings with approved_statuses disjoint from granted_statuses, and run the check again.",
+    how_to_fix: "For Jira Service Management (service_desk) projects, require every JSM approval gate to be independently approved before access-request tickets transition to an access-granted status. For other Jira project types (such as Jira Software or Business), configure approved_statuses and require an independent workflow transition into an approved status before access is granted. When evidence is insufficient, grant the read-only Jira scopes needed for your project types (read:jira-work, plus read:servicedesk-request for service_desk projects), confirm Browse projects and issue security level access, configure this test's settings with approved_statuses disjoint from granted_statuses, and run the check again.",
     versions: &[RuleVersion {
         version: ACCESS_RULE_VERSION,
         checks: "Verifies that each sampled Jira access request received independent approval by someone other than the requester before reaching an access-granted status. Lists issues in configured Jira Cloud projects (GET /rest/api/3/search/jql), reads native status transitions (GET /rest/api/3/issue/{key}/changelog), reads Jira Service Management approval records for service_desk projects (GET /rest/servicedeskapi/request/{key}/approval), and evaluates workflow status transitions against approved_statuses for other project types.",

@@ -4550,7 +4550,6 @@
       "readJiraServiceManagementApprovalRecordsForService": "service_desk projelerinde Jira Service Management onay kayıtlarını okuyun. Diğer Jira proje türlerinde bu izin istenmez.",
       "readOnlyAtlassianCloudAPIScopesRequiredTo": "Jira projelerini, değişiklik günlüklerini ve onayları okumak için gereken salt okunur Atlassian Cloud API yetkileri.",
       "readOnlyAtlassianCloudAPIScopesUsedOn": "Her çalıştırmada kullanılan salt okunur Atlassian Cloud API yetkileri.",
-      "readRequesterAndApproverAccountIdentitiesOnIssues": "Görevler ayrılığını doğrulamak için kayıtlarda, değişiklik günlüklerinde ve onay kayıtlarında talep eden ve onaylayan hesapların kimliklerini okuyun.",
       "requester": "Talep eden: {{v0}}",
       "requester2": "Talep eden",
       "requesterMissing": "Talep eden eksik",

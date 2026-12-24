@@ -4550,7 +4550,6 @@
       "readJiraServiceManagementApprovalRecordsForService": "Read Jira Service Management approval records for service_desk projects; not requested for other Jira project types.",
       "readOnlyAtlassianCloudAPIScopesRequiredTo": "Read-only Atlassian Cloud API scopes required to read Jira projects, changelogs, and approvals.",
       "readOnlyAtlassianCloudAPIScopesUsedOn": "Read-only Atlassian Cloud API scopes used on each run.",
-      "readRequesterAndApproverAccountIdentitiesOnIssues": "Read requester and approver account identities on issues, changelogs, and approval records to verify separation of duties.",
       "requester": "Requester {{v0}}",
       "requester2": "Requester",
       "requesterMissing": "Requester missing",

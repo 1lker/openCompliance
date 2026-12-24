@@ -86,7 +86,7 @@
     "keyPair": "On your computer, create a key pair. The last line prints the public key on one line.",
     "access": "Sign in to Snowsight as a user with the ACCOUNTADMIN role.",
     "openSnowsight": "Open Snowsight",
-    "runSql": "Run this SQL with your warehouse in place of COMPUTE_WH and the printed public key in place of PUBLIC_KEY. Running it again sets the new key. SECURITY_VIEWER covers the three views. Open Compliance also checks membership in GOVERNANCE_VIEWER and OBJECT_VIEWER.",
+    "runSql": "Run this SQL with your warehouse in place of COMPUTE_WH and the printed public key in place of PUBLIC_KEY. Running it again sets the new key. SECURITY_VIEWER covers the three views.",
     "account": "In Snowsight, open the account selector and choose View account details. Copy the account identifier, such as myorg-myaccount.",
     "connect": "Choose Connect Snowflake. Enter the account identifier, user OPEN_COMPLIANCE_SVC, role OPEN_COMPLIANCE_READER and the warehouse, choose open-compliance-snowflake.p8 as the private key, and save. Then delete both key files."
   }

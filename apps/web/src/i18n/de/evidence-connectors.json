@@ -4550,7 +4550,6 @@
       "readJiraServiceManagementApprovalRecordsForService": "Genehmigungsdatensätze aus Jira Service Management für service_desk-Projekte lesen. Für andere Jira-Projekttypen wird diese Berechtigung nicht angefordert.",
       "readOnlyAtlassianCloudAPIScopesRequiredTo": "Erforderliche Leseberechtigungen der Atlassian Cloud API für Jira-Projekte, Änderungsprotokolle und Genehmigungen.",
       "readOnlyAtlassianCloudAPIScopesUsedOn": "Bei jedem Lauf verwendete Leseberechtigungen der Atlassian Cloud API.",
-      "readRequesterAndApproverAccountIdentitiesOnIssues": "Konten von Antragstellern und Genehmigenden in Vorgängen, Änderungsprotokollen und Genehmigungsdatensätzen auslesen, um die Funktionstrennung zu prüfen.",
       "requester": "Antragsteller {{v0}}",
       "requester2": "Antragsteller",
       "requesterMissing": "Antragsteller fehlt",

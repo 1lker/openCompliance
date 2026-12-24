@@ -1043,9 +1043,9 @@
     "serviceUser": "Hizmet kullanıcısı",
     "role": "Rol",
     "warehouse": "Veri ambarı",
-    "snowflakeSetup": "Aşağıdaki üç SNOWFLAKE veritabanı rolüne ve bir veri ambarında USAGE iznine sahip, salt okunur rolü olan bir hizmet kullanıcısı oluşturun. ACCOUNTADMIN rolünü, veri ambarında MODIFY veya OPERATE izinlerini ya da herhangi bir tabloda SELECT iznini vermeyin.",
+    "snowflakeSetup": "Aşağıdaki SNOWFLAKE veritabanı rolüne ve bir veri ambarında USAGE iznine sahip, salt okunur rolü olan bir hizmet kullanıcısı oluşturun. ACCOUNTADMIN rolünü, veri ambarında MODIFY veya OPERATE izinlerini ya da herhangi bir tabloda SELECT iznini vermeyin.",
     "snowflakeAccess": "Hizmet kullanıcısının rolünde bulunması gereken yetkiler ve son çalıştırmada her birinin bulunup bulunmadığı. Yalnızca hesap kullanım görünümleri okunur. Tablolarınız okunmaz.",
-    "snowflakeRefused": "Hizmet kullanıcısının rolü Erişim altında listelenen tüm veritabanı rollerini alana kadar her iki test de yetersiz kanıt kaydeder.",
+    "snowflakeRefused": "Hizmet kullanıcısının rolü Erişim altında listelenen veritabanı rolünü alana kadar her iki test de yetersiz kanıt kaydeder.",
     "snowflakeRequired": "Bir yönetici salt okunur ve anahtar çifti kullanan bir hizmet kullanıcısıyla Snowflake hesabı bağlayana kadar giriş koruması ve işten ayrılma doğrulamaları çalıştırılamaz.",
     "privateKey": "Özel anahtar dosyası okunamadı",
     "privateKeyHint": "Hiçbir veri okunamadı. Sunucudaki özel anahtar dosyasının okunabilir bir PEM dosyası olduğunu kontrol edip tekrar çalıştırın.",
@@ -1456,14 +1456,6 @@
     "snowflakeSecurity": {
       "label": "SNOWFLAKE.SECURITY_VIEWER",
       "purpose": "MFA’yı, hesabın devre dışı olup olmadığını, rolleri ve son oturum açma zamanını doğrulamak için SNOWFLAKE.ACCOUNT_USAGE.USERS, GRANTS_TO_USERS ve LOGIN_HISTORY görünümlerini okur."
-    },
-    "snowflakeGovernance": {
-      "label": "SNOWFLAKE.GOVERNANCE_VIEWER",
-      "purpose": "Müşteri tablolarına erişmeden ACCOUNT_USAGE güvenlik görünümleriyle birlikte Snowflake yönetişim görüntüleyicisi rolüne üyeliği doğrular."
-    },
-    "snowflakeObjects": {
-      "label": "SNOWFLAKE.OBJECT_VIEWER",
-      "purpose": "Müşteri tablolarında SELECT yetkisi vermeden Snowflake nesne meta verilerini görüntüleme rolüne üyeliği doğrular."
     },
     "snowflakeUsage": {
       "label": "Veri ambarında USAGE",

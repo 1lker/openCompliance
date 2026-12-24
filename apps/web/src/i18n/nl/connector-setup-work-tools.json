@@ -40,7 +40,7 @@
   "jira": {
     "cloudId": "Cloud ID: open dit adres met je sitenaam en kopieer cloudId.",
     "openTokens": "Gebruik een apart Atlassian-account met Browse spaces in elke relevante ruimte en toegang tot beveiligde tickets. Voor Jira Service Management (JSM) moet het account ook klantverzoeken kunnen bekijken.",
-    "create": "Selecteer Create API token with scopes. Geef het token een naam, stel een vervaltermijn in (1 tot 365 dagen) en kies Jira. Selecteer read:jira-work en read:jira-user. Voeg read:servicedesk-request alleen toe voor JSM. Kies Create en daarna Copy to clipboard.",
+    "create": "Selecteer Create API token with scopes. Geef het token een naam, stel een vervaltermijn in (1 tot 365 dagen) en kies Jira. Selecteer read:jira-work. Voeg read:servicedesk-request alleen toe voor JSM. Kies Create en daarna Copy to clipboard.",
     "plan": "JSM-controles gebruiken goedkeuringsrecords. Voor wijzigingsbeheer is Premium of Enterprise nodig. Bestaande Free- en Standard-ruimten behouden hun huidige verzoektypen. Ontbrekende goedkeuringen kunnen tot onvoldoende bewijs leiden. Andere projecten gebruiken bij elk abonnement de workflowstatussen.",
     "connect": "Kies „Verbinding maken met Jira Cloud” en vul het Cloud ID in. Vul het API-token met scopes en het bijbehorende e-mailadres in, of gebruik een OAuth 2.0-toegangstoken en laat het e-mailadres leeg. Het siteadres is optioneel. Kies „Opslaan en verbinden” en stel daarna in de instellingen van elke Jira-test de projecten en statussen in."
   },

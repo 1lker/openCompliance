@@ -4642,7 +4642,6 @@
       "readJiraServiceManagementApprovalRecordsForService": "Leer los registros de aprobación de Jira Service Management para proyectos service_desk. No se solicita para otros tipos de proyectos de Jira.",
       "readOnlyAtlassianCloudAPIScopesRequiredTo": "Permisos de solo lectura de la API de Atlassian Cloud necesarios para leer proyectos, registros de cambios y aprobaciones de Jira.",
       "readOnlyAtlassianCloudAPIScopesUsedOn": "Permisos de solo lectura de la API de Atlassian Cloud utilizados en cada ejecución.",
-      "readRequesterAndApproverAccountIdentitiesOnIssues": "Leer las identidades de las cuentas de solicitantes y aprobadores en incidencias, registros de cambios y aprobaciones para verificar la segregación de funciones.",
       "requester": "Solicitante {{v0}}",
       "requester2": "Solicitante",
       "requesterMissing": "Falta el solicitante",

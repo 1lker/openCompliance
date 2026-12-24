@@ -4642,7 +4642,6 @@
       "readJiraServiceManagementApprovalRecordsForService": "Lire les enregistrements d’approbation Jira Service Management pour les projets service_desk. Aucun accès demandé pour les autres types de projets Jira.",
       "readOnlyAtlassianCloudAPIScopesRequiredTo": "Autorisations de l’API Atlassian Cloud en lecture seule requises pour lire les projets, historiques de modifications et approbations Jira.",
       "readOnlyAtlassianCloudAPIScopesUsedOn": "Autorisations de l’API Atlassian Cloud en lecture seule utilisées à chaque exécution.",
-      "readRequesterAndApproverAccountIdentitiesOnIssues": "Lire l’identité des comptes des demandeurs et approbateurs dans les tickets, historiques de modifications et enregistrements d’approbation pour vérifier la séparation des tâches.",
       "requester": "Demandeur {{v0}}",
       "requester2": "Demandeur",
       "requesterMissing": "Demandeur manquant",

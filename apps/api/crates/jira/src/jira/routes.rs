@@ -32,7 +32,7 @@ use crate::{
 };
 
 /// What each read-only Atlassian scope allows the Jira Cloud connector to read.
-pub const SCOPE_PURPOSES: [(&str, &str); 3] = [
+pub const SCOPE_PURPOSES: [(&str, &str); 2] = [
     (
         rules::WORK_SCOPE,
         "Search issues in configured projects (GET /rest/api/3/search/jql), read status transition history (GET /rest/api/3/issue/{key}/changelog), and read remote pull request links (GET /rest/api/3/issue/{key}/remotelink).",
@@ -40,10 +40,6 @@ pub const SCOPE_PURPOSES: [(&str, &str); 3] = [
     (
         rules::SERVICEDESK_SCOPE,
         "Read Jira Service Management approval records for service_desk projects (GET /rest/servicedeskapi/request/{key}/approval: finalDecision, approvers, createdDate, and completedDate); not requested for other Jira project types.",
-    ),
-    (
-        rules::USER_SCOPE,
-        "Read requester and approver account identities (accountId and displayName) on issues, changelogs, and approval records so separation of duties can be verified without ambiguous display names.",
     ),
 ];
 
@@ -244,44 +240,6 @@ fn scope_statuses(receipt: &Receipt, failure: Option<Failure>) -> Vec<Scope> {
     scopes[1].granted = if saw_jsm_ok {
         Some(true)
     } else if missing(rules::SERVICEDESK_SCOPE) {
-        Some(false)
-    } else {
-        None
-    };
-
-    // 2: read:jira-user — include requester, changelog transition authors, and JSM approvers
-    // across both checks.
-    let saw_user_identity = inputs_list.iter().any(|inputs| {
-        inputs.tickets.iter().any(|ticket| {
-            ticket
-                .requester
-                .as_ref()
-                .is_some_and(|actor| !actor.account_id.trim().is_empty())
-                || match &ticket.changelog {
-                    ChangelogFetch::Ok { transitions } => transitions.iter().any(|transition| {
-                        transition
-                            .author
-                            .as_ref()
-                            .is_some_and(|actor| !actor.account_id.trim().is_empty())
-                    }),
-                    ChangelogFetch::Error { .. } => false,
-                }
-                || match &ticket.approvals {
-                    ApprovalFetch::Ok { records } => records.iter().any(|record| {
-                        record.approvers.iter().any(|entry| {
-                            entry
-                                .actor
-                                .as_ref()
-                                .is_some_and(|actor| !actor.account_id.trim().is_empty())
-                        })
-                    }),
-                    _ => false,
-                }
-        })
-    });
-    scopes[2].granted = if saw_user_identity {
-        Some(true)
-    } else if missing(rules::USER_SCOPE) {
         Some(false)
     } else {
         None

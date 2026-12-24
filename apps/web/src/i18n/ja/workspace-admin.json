@@ -1043,9 +1043,9 @@
     "serviceUser": "サービスユーザー",
     "role": "ロール",
     "warehouse": "ウェアハウス",
-    "snowflakeSetup": "下記の3つのSNOWFLAKEデータベースロールと1つのウェアハウスのUSAGEを持つ読み取り専用ロールでサービスユーザーを作成してください。ACCOUNTADMIN、ウェアハウスのMODIFYやOPERATE、どのテーブルのSELECTも付与しないでください。",
+    "snowflakeSetup": "下記のSNOWFLAKEデータベースロールと1つのウェアハウスのUSAGEを持つ読み取り専用ロールでサービスユーザーを作成してください。ACCOUNTADMIN、ウェアハウスのMODIFYやOPERATE、どのテーブルのSELECTも付与しないでください。",
     "snowflakeAccess": "サービスユーザーのロールに必要な権限と、直近の実行で各権限を確認できたかを示します。アカウント使用状況ビューのみを読み取り、テーブルは読み取りません。",
-    "snowflakeRefused": "サービスユーザーのロールが「アクセス」欄の全データベースロールを持つまで、両テストで証拠不足と記録されます。",
+    "snowflakeRefused": "サービスユーザーのロールが「アクセス」欄のデータベースロールを持つまで、両テストで証拠不足と記録されます。",
     "snowflakeRequired": "管理者が読み取り専用のキーペア認証サービスユーザーでSnowflakeアカウントを接続するまで、Snowflakeのサインイン保護と退職者のチェックは実行できません。",
     "privateKey": "秘密鍵ファイルを読み取れませんでした",
     "privateKeyHint": "読み取れませんでした。サーバーの秘密鍵が読み取り可能なPEMファイルであることを確認して再実行してください。",
@@ -1456,14 +1456,6 @@
     "snowflakeSecurity": {
       "label": "SNOWFLAKE.SECURITY_VIEWER",
       "purpose": "SNOWFLAKE.ACCOUNT_USAGE.USERS、GRANTS_TO_USERS、LOGIN_HISTORYを読み取り、MFA、無効化状態、ロール、最終ログインを確認します。"
-    },
-    "snowflakeGovernance": {
-      "label": "SNOWFLAKE.GOVERNANCE_VIEWER",
-      "purpose": "顧客のテーブルにアクセスせず、Snowflakeのガバナンス閲覧ロールへの所属とACCOUNT_USAGEのセキュリティビューを確認します。"
-    },
-    "snowflakeObjects": {
-      "label": "SNOWFLAKE.OBJECT_VIEWER",
-      "purpose": "顧客のテーブルにSELECT権限を付与せずにSnowflakeのオブジェクトメタデータ閲覧ロールへの所属を確認します。"
     },
     "snowflakeUsage": {
       "label": "ウェアハウスのUSAGE",
