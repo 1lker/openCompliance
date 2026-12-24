@@ -145,7 +145,7 @@ async function routeWorkspace(page: Page, access: WorkspaceAccess) {
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route("**/api/overview", (route) => route.fulfill({ json: overviewFor(access) }));
+  await page.route("**/api/overview*", (route) => route.fulfill({ json: overviewFor(access) }));
   await routeChecks(page, (route) => route.fulfill({ json: { access, checks } }));
   await page.route("**/api/my-work*", (route) => route.fulfill({ json: { ...myWork, access } }));
   await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access, packs: [soc2] } }));

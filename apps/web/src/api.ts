@@ -419,8 +419,6 @@ function decodeOverview(value: unknown): Overview {
     || !isNonNegativeSafeInteger(value.passed)
     || !isNonNegativeSafeInteger(value.failed)
     || !isNonNegativeSafeInteger(value.insufficientEvidence)
-    || !isNonNegativeSafeInteger(value.repositoryCount)
-    || (value.tenantCount !== undefined && !isNonNegativeSafeInteger(value.tenantCount))
     || (value.latestCheckedAt !== null && !isTimestamp(value.latestCheckedAt))
     || !Array.isArray(value.recentChecks)
     || value.recentChecks.length > 5
@@ -441,8 +439,6 @@ function decodeOverview(value: unknown): Overview {
     passed: value.passed,
     failed: value.failed,
     insufficientEvidence: value.insufficientEvidence,
-    repositoryCount: value.repositoryCount,
-    tenantCount: value.tenantCount ?? 0,
     latestCheckedAt: value.latestCheckedAt,
     recentChecks: value.recentChecks.map(decodeCheckSummary),
     ...(nextAuditMilestone !== undefined ? { nextAuditMilestone } : {}),
@@ -505,7 +501,8 @@ function decodeCheckDetail(value: unknown): CheckDetail {
 }
 
 export async function loadOverview(signal?: AbortSignal): Promise<Overview> {
-  const response = await fetch("/api/overview", { signal, cache: "no-store" });
+  // No screen shows the repository and tenant counts, and they read every recorded check.
+  const response = await fetch("/api/overview?sourceCounts=false", { signal, cache: "no-store" });
   if (!response.ok) {
     throw new ApiError(response.status);
   }

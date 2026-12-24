@@ -58,7 +58,7 @@ async function routeWorkspace(page: Page, access: WorkspaceAccess, options: { si
     await route.fulfill(signedIn ? { json: access } : { status: 401, json: { error: "sign_in_required" } });
   });
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: options.oidc === true } }));
-  await page.route("**/api/overview", (route) => {
+  await page.route("**/api/overview*", (route) => {
     reads.overview += 1;
     return route.fulfill(signedIn ? { json: overviewFor(access) } : { status: 401, json: { error: "sign_in_required" } });
   });

@@ -31,6 +31,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   together could leave no database connection for anyone else.
 - The log shortens a slow database statement to its first 1,000 characters. One could take 125 KB and push everything
   else out of a log with a size limit.
+- My work and Home's test totals stay fast as the history of test results grows. `GET /api/overview?sourceCounts=false`
+  leaves out `repositoryCount` and `tenantCount`, which read every recorded result; without it the answer is as before.
+  The API description lists the two counts as optional now.
 
 ## 0.3.0 (2026-12-24)
 
