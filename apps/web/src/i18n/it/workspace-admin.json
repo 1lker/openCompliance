@@ -1055,9 +1055,9 @@
     "serviceUser": "Utente di servizio",
     "role": "Ruolo",
     "warehouse": "Warehouse",
-    "snowflakeSetup": "Creare un utente di servizio con un ruolo in sola lettura che disponga dei tre ruoli di database SNOWFLAKE sotto indicati e di USAGE su un warehouse. Non concedere mai ACCOUNTADMIN, MODIFY o OPERATE sul warehouse né SELECT su alcuna tabella.",
+    "snowflakeSetup": "Creare un utente di servizio con un ruolo in sola lettura che disponga del ruolo di database SNOWFLAKE sotto indicato e di USAGE su un warehouse. Non concedere mai ACCOUNTADMIN, MODIFY o OPERATE sul warehouse né SELECT su alcuna tabella.",
     "snowflakeAccess": "Requisiti del ruolo dell’utente di servizio e relativo riscontro nell’ultima esecuzione. Legge solo le viste di utilizzo dell’account, mai le tabelle dell’utente.",
-    "snowflakeRefused": "Entrambi i test registrano evidenze insufficienti finché il ruolo dell’utente di servizio non dispone di tutti i ruoli di database elencati in Accesso.",
+    "snowflakeRefused": "Entrambi i test registrano evidenze insufficienti finché il ruolo dell’utente di servizio non dispone del ruolo di database elencato in Accesso.",
     "snowflakeRequired": "Le verifiche sulla protezione dell’accesso e sulle uscite in Snowflake richiedono che un amministratore connetta un account Snowflake con un utente di servizio in sola lettura autenticato tramite coppia di chiavi.",
     "privateKey": "Impossibile leggere il file della chiave privata",
     "privateKeyHint": "Nessun dato letto. Verificare che il file della chiave privata sul server sia un file PEM leggibile e ripetere l’esecuzione.",
@@ -1479,14 +1479,6 @@
     "snowflakeSecurity": {
       "label": "SNOWFLAKE.SECURITY_VIEWER",
       "purpose": "Leggere SNOWFLAKE.ACCOUNT_USAGE.USERS, GRANTS_TO_USERS e LOGIN_HISTORY per verificare MFA, disabilitazione, ruoli e ultimo accesso."
-    },
-    "snowflakeGovernance": {
-      "label": "SNOWFLAKE.GOVERNANCE_VIEWER",
-      "purpose": "Verificare l’appartenenza al ruolo di visualizzazione della governance di Snowflake e le viste di sicurezza ACCOUNT_USAGE senza accedere alle tabelle dei clienti."
-    },
-    "snowflakeObjects": {
-      "label": "SNOWFLAKE.OBJECT_VIEWER",
-      "purpose": "Verificare l’appartenenza al ruolo di visualizzazione dei metadati degli oggetti Snowflake senza concedere SELECT sulle tabelle dei clienti."
     },
     "snowflakeUsage": {
       "label": "USAGE sul warehouse",

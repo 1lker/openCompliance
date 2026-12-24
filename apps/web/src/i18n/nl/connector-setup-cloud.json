@@ -86,7 +86,7 @@
     "keyPair": "Maak op je computer een sleutelpaar. De laatste regel toont de openbare sleutel op één regel.",
     "access": "Meld je bij Snowsight aan met een gebruiker met de rol ACCOUNTADMIN.",
     "openSnowsight": "Snowsight openen",
-    "runSql": "Voer deze SQL uit met je eigen warehouse in plaats van COMPUTE_WH en de getoonde publieke sleutel in plaats van PUBLIC_KEY. Voer je de SQL opnieuw uit, dan wordt de nieuwe sleutel ingesteld. SECURITY_VIEWER dekt de drie weergaven. Open Compliance controleert ook het lidmaatschap van GOVERNANCE_VIEWER en OBJECT_VIEWER.",
+    "runSql": "Voer deze SQL uit met je eigen warehouse in plaats van COMPUTE_WH en de getoonde publieke sleutel in plaats van PUBLIC_KEY. Voer je de SQL opnieuw uit, dan wordt de nieuwe sleutel ingesteld. SECURITY_VIEWER dekt de drie weergaven.",
     "account": "Open in Snowsight de accountkiezer en kies View account details. Kopieer de account-ID, bijvoorbeeld myorg-myaccount.",
     "connect": "Kies „Verbinding maken met Snowflake”. Vul de account-ID, gebruiker OPEN_COMPLIANCE_SVC, rol OPEN_COMPLIANCE_READER en het warehouse in, kies open-compliance-snowflake.p8 als privésleutel en sla op. Wis daarna beide sleutelbestanden."
   }

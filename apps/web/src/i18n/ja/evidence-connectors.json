@@ -4551,7 +4551,6 @@
       "readJiraServiceManagementApprovalRecordsForService": "service_deskプロジェクトのJira Service Management承認記録を読み取ります。他の種類のJiraプロジェクトでは要求しません。",
       "readOnlyAtlassianCloudAPIScopesRequiredTo": "Jiraのプロジェクト、変更履歴、承認を読み取るために必要なAtlassian Cloud APIの読み取り専用スコープです。",
       "readOnlyAtlassianCloudAPIScopesUsedOn": "実行ごとに使用するAtlassian Cloud APIの読み取り専用スコープです。",
-      "readRequesterAndApproverAccountIdentitiesOnIssues": "職務の分離を検証するため、課題、変更履歴、承認記録から申請者と承認者のアカウント識別情報を読み取ります。",
       "requester": "申請者{{v0}}",
       "requester2": "申請者",
       "requesterMissing": "申請者不明",

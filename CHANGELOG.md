@@ -151,6 +151,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Three tests no longer fail for something that is in order: a PagerDuty incident merged into another judged one needs no
   acknowledgement or review of its own, DMARC reports may go to another subdomain of the same organisation without an
   authorisation record, and SPF terms after `all` no longer count toward the lookup limit.
+- The Rippling and Qualys setup guides say when a saved token or password can be changed in place and when the connection
+  has to be removed and set up again.
+- Two connectors ask for less access. Snowflake no longer needs the database roles `GOVERNANCE_VIEWER` and
+  `OBJECT_VIEWER`, and Jira no longer needs the scope `read:jira-user`. Existing connections keep working, and you can
+  take the extra access away ([Snowflake](docs/snowflake-setup.md), [Jira](docs/connectors/jira-cloud-setup.md)).
+- Azure DevOps keeps the rest of a run when the organization refuses only the optional question whether the account may
+  read the audit log. The whole run used to end as a refused sign-in.
 - Processing activities, privacy requests, the follow-ups of incidents, vulnerabilities and changes page by number, so
   **Previous** goes back one page after a reload too. `GET /api/processing-activities`, `/api/data-subject-requests` and
   `/api/incidents/follow-ups` also take `page`; the cursor keeps working.
@@ -158,6 +165,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **Erase contact details** on a Trust Center access request removes the person's name, email, stated purpose, your
   team's note on a decline and the signed agreement from every request of their address. Open access ends first. The
   organisation, the documents, and which agreement was accepted and when stay. Migration `0643_erase_trust_center_requester` erases nothing.
+- Evidence opens in about a second or less for an auditor or a task owner in a workspace with a million test
+  results, where a task owner waited ten seconds or more. For members who read every result, its connector,
+  repository and latest result filters are faster, and so is its search on a server with several processors.
 - In a workspace with a long history of test results, the coverage of Connectors opens several times as fast, and so
   does Evidence without a search or connector filter for members who read every result. Frameworks, ISO 27001 and
   Controls find the later failure that replaces an attached pass with fewer reads.
@@ -209,6 +219,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - An access review keeps the decisions that a later one replaced, each with its reason, who made it and when. They show
   on the account and in the exported evidence, whose CSV has a new column `earlier_decisions`. Decisions replaced
   before this update were not kept.
+- On phones the two buttons of a read-only panel, such as Return and Accept on an audit request, share one row, and the
+  Google Workspace administrator roster keeps its text off its frame.
 - Changing one item of a shared list keeps what a colleague added or removed meanwhile: the people and linked records of
   task sync, the sites that may embed the app, the areas in the menu, the repositories a connector reads, and a test's
   list settings. API clients can send what they read (`expectedUpdatedAt`, `expectedOrigins`, `expectedHidden`,

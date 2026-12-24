@@ -1227,6 +1227,23 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
             read["recentChecks"][0]["checkedAt"]
         );
         assert_eq!(recent_ids(&read), recent, "{member}");
+        let list = super::summaries(
+            &mut connection,
+            Some(&reader),
+            50,
+            None,
+            super::CheckSummaryFilters::default(),
+        )
+        .await
+        .unwrap();
+        let list = serde_json::to_value(list).unwrap();
+        let listed: Vec<_> = list["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|check| check["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(listed, recent, "{member}");
     }
     drop(connection);
 

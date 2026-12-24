@@ -42,7 +42,7 @@ use crate::{
 
 pub use self::rules::{
     ACCESS_CATALOG, ACCESS_JUDGE, ACCESS_PARAMETERS, ACCESS_RULE, CATALOG, JUDGE, JUDGE_V1,
-    PARAMETER_INPUTS, PARAMETERS, RULE, RULE_V1, RULES, RuleSettings,
+    LEGACY_PERMISSION_RULES, PARAMETER_INPUTS, PARAMETERS, RULE, RULE_V1, RULES, RuleSettings,
 };
 
 /// Connector provider identity for Jira Cloud + Jira Service Management.

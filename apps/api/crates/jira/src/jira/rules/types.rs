@@ -35,8 +35,8 @@ use crate::{
 pub enum SourceError {
     /// HTTP 401: invalid, expired, or revoked token. Never classified as `MissingPermission`.
     Authentication,
-    /// HTTP 403: token lacks a required read scope (`read:jira-work`, `read:servicedesk-request`,
-    /// or `read:jira-user`).
+    /// HTTP 403: token lacks a required read scope (`read:jira-work` or
+    /// `read:servicedesk-request`).
     ScopeDenied,
     /// HTTP 429 persisted beyond the retry budget or run deadline.
     RateLimited,
