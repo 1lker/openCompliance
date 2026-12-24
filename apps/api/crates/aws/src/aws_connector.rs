@@ -12,6 +12,7 @@ pub(crate) mod essential_eight_constants;
 pub mod essential_eight_settings;
 pub(crate) mod identity_center_constants;
 pub mod identity_center_settings;
+pub mod posture_settings;
 pub mod routes;
 pub mod rules;
 pub mod sdk;

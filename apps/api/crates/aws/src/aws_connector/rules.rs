@@ -272,6 +272,28 @@ pub(crate) const RDS_ENCRYPTED: RuleIdentity = identity(
     "Every DB instance and DB cluster the RDS API lists, of any engine, is encrypted at rest in every selected Region.",
 );
 
+pub(crate) const RDS_BACKUPS: RuleIdentity = identity(
+    "aws-rds-backups-enabled",
+    "aws-rds-backups-enabled@1",
+    "aws-rds-backups-enabled",
+    &[
+        "ec2:DescribeRegions",
+        "rds:DescribeDBInstances",
+        "rds:DescribeDBClusters",
+    ],
+    "RDS databases have automated backups",
+    "Every DB instance and DB cluster the RDS API lists, read replicas left out, keeps automated backups for at least the set number of days in every selected Region.",
+);
+
+pub(crate) const ACCESS_KEYS_ROTATED: RuleIdentity = identity(
+    "aws-iam-access-keys-rotated",
+    "aws-iam-access-keys-rotated@1",
+    "aws-iam-access-keys-rotated",
+    &["iam:GenerateCredentialReport", "iam:GetCredentialReport"],
+    "IAM access keys replaced on time",
+    "Every active access key of an IAM user was created or replaced within the set number of days.",
+);
+
 pub(crate) const RDS_SNAPSHOTS_NOT_PUBLIC: RuleIdentity = identity(
     "aws-rds-snapshots-not-public",
     "aws-rds-snapshots-not-public@1",
@@ -1211,7 +1233,7 @@ pub(crate) const SAGEMAKER_NOTEBOOK_NO_DIRECT_INTERNET: RuleIdentity = identity(
 );
 
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 78] = [
+pub const ALL: [RuleIdentity; 80] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -1290,6 +1312,8 @@ pub const ALL: [RuleIdentity; 78] = [
     OPENSEARCH_IN_VPC,
     MSK_NOT_PUBLIC,
     SAGEMAKER_NOTEBOOK_NO_DIRECT_INTERNET,
+    RDS_BACKUPS,
+    ACCESS_KEYS_ROTATED,
 ];
 
 /// Historical `@1` versions of the ten parameterized AWS Essential Eight rules, kept so older
@@ -1642,6 +1666,38 @@ pub const CATALOG_RDS_ENCRYPTED: CatalogRule = catalog(
         passes_when: "Every DB instance and DB cluster is encrypted at rest in every selected Region. Not applicable when there is none in any selected Region (earlier releases recorded this as a pass).",
         fails_when: "A DB instance or DB cluster is not encrypted at rest; the result names it and its engine.",
         insufficient_when: RDS_READ_FAILURE,
+    }],
+);
+
+pub const CATALOG_RDS_BACKUPS: CatalogRule = catalog(
+    RDS_BACKUPS,
+    REGION_SCOPE,
+    "In the RDS console open each database named here, choose Modify and set Backup retention period to at least the number of days in this test's Settings.",
+    &[RuleVersion {
+        version: RDS_BACKUPS.version,
+        why_it_matters: Some(
+            "Without automated backups, a deleted or damaged database cannot be brought back to an earlier moment.",
+        ),
+        checks: "The backup retention period of every DB instance and DB cluster the RDS API lists in each selected Region, Aurora, DocumentDB and Neptune included. A DB instance that belongs to a DB cluster is judged by its cluster, which holds the backups. Read replicas are left out and counted, as Security Hub CSPM RDS.11 does. The limit is Minimum backup retention, 7 days unless you change it.",
+        passes_when: "Every DB instance and DB cluster keeps automated backups for at least the set number of days in every selected Region. Not applicable when there is no database to judge in any selected Region.",
+        fails_when: "A database has automated backups off, or keeps them for fewer days than the set number; the result names it and its engine. Backups made only by AWS Backup do not count here.",
+        insufficient_when: "RDS did not state the retention period of a database, or did not list the DB cluster an instance belongs to. Also when a call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer.",
+    }],
+);
+
+pub const CATALOG_ACCESS_KEYS_ROTATED: CatalogRule = catalog(
+    ACCESS_KEYS_ROTATED,
+    "Every IAM user of the connected AWS account, root left out.",
+    "For each access key named here, create a second key, move the application to it, then turn off and delete the old one. Where possible, use an IAM role instead of a long-term key.",
+    &[RuleVersion {
+        version: ACCESS_KEYS_ROTATED.version,
+        why_it_matters: Some(
+            "The longer an access key stays the same, the longer a leaked copy of it keeps working.",
+        ),
+        checks: "The two access keys in every IAM user's row of the credential report: whether each is active and when it was created or last replaced, as Security Hub CSPM IAM.3 does. The limit is Maximum access key age, 90 days unless you change it. Root access keys have their own test.",
+        passes_when: "Every active access key was created or replaced within the set number of days. Not applicable when no IAM user has an active access key.",
+        fails_when: "An active access key is older than the set number of days; the result names the user, the key's place and its age.",
+        insufficient_when: "The credential report could not be read or parsed, for example because the role lacks a permission or a service control policy denies it, or IAM was still generating the report when the run's time ran out. Also when a user's row could not be read, or the report does not say whether a key is active or since when, unless another key already fails.",
     }],
 );
 

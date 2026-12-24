@@ -34,6 +34,7 @@ use aws_smithy_http_client::{
     Builder,
     tls::{Provider as TlsProvider, rustls_provider::CryptoMode},
 };
+use chrono::{DateTime, Utc};
 
 use super::{
     Config,
@@ -1039,6 +1040,10 @@ fn parse_report(content: &[u8]) -> Option<CredentialReport> {
         column("access_key_2_active")?,
     );
     let last_used = column("password_last_used");
+    let rotated = [
+        column("access_key_1_last_rotated"),
+        column("access_key_2_last_rotated"),
+    ];
     let mut root = None;
     let mut present = false;
     let mut unreadable = false;
@@ -1060,6 +1065,17 @@ fn parse_report(content: &[u8]) -> Option<CredentialReport> {
             Some(value) if value.eq_ignore_ascii_case(b"true") => Some(true),
             Some(value) if value.eq_ignore_ascii_case(b"false") => Some(false),
             _ => None,
+        };
+        let access_key = |active: usize, rotated: Option<usize>| match strict(active) {
+            Some(false) => AccessKey::NotActive,
+            Some(true) => rotated
+                .and_then(|index| record.get(index))
+                .and_then(|value| std::str::from_utf8(value).ok())
+                .and_then(|value| DateTime::parse_from_rfc3339(value).ok())
+                .map_or(AccessKey::Unread, |at| {
+                    AccessKey::Active(at.with_timezone(&Utc))
+                }),
+            None => AccessKey::Unread,
         };
         if record.get(user) == Some(b"<root_account>".as_slice()) {
             root = Some(CredentialRow {
@@ -1097,6 +1113,7 @@ fn parse_report(content: &[u8]) -> Option<CredentialReport> {
                     .and_then(|value| std::str::from_utf8(value).ok())
                     .unwrap_or("not reported")
                     .to_owned(),
+                access_keys: [access_key(key_1, rotated[0]), access_key(key_2, rotated[1])],
             });
         }
     }
@@ -1481,6 +1498,11 @@ fn reported(value: Option<&str>) -> Option<String> {
     value.filter(|value| !value.is_empty()).map(str::to_owned)
 }
 
+/// A backup retention period RDS reported; a negative one is no answer.
+fn retention(days: Option<i32>) -> Option<u32> {
+    days.and_then(|days| u32::try_from(days).ok())
+}
+
 /// A DB instance. One without its identifier is unreadable; a missing PubliclyAccessible,
 /// engine or encryption state is kept unknown, never false.
 fn listed_instance(instance: &aws_sdk_rds::types::DbInstance) -> Result<DbInstance, CallError> {
@@ -1489,6 +1511,11 @@ fn listed_instance(instance: &aws_sdk_rds::types::DbInstance) -> Result<DbInstan
         engine: reported(instance.engine()),
         cluster: reported(instance.db_cluster_identifier()),
         publicly_accessible: instance.publicly_accessible(),
+        backup_days: retention(instance.backup_retention_period()),
+        read_replica: instance
+            .read_replica_source_db_instance_identifier()
+            .or(instance.read_replica_source_db_cluster_identifier())
+            .is_some_and(|source| !source.is_empty()),
         at_rest: at_rest(
             instance.storage_encryption_type(),
             instance.storage_encrypted(),
@@ -1500,6 +1527,7 @@ fn listed_cluster(cluster: &aws_sdk_rds::types::DbCluster) -> Result<DbResource,
     Ok(DbResource {
         id: named(cluster.db_cluster_identifier())?,
         engine: reported(cluster.engine()),
+        backup_days: retention(cluster.backup_retention_period()),
         at_rest: at_rest(
             cluster.storage_encryption_type(),
             cluster.storage_encrypted(),
@@ -1511,6 +1539,7 @@ fn listed_snapshot(snapshot: &aws_sdk_rds::types::DbSnapshot) -> Result<DbResour
     Ok(DbResource {
         id: named(snapshot.db_snapshot_identifier())?,
         engine: reported(snapshot.engine()),
+        backup_days: None,
         at_rest: at_rest(snapshot.storage_encryption_type(), snapshot.encrypted()),
     })
 }
@@ -1521,6 +1550,7 @@ fn listed_cluster_snapshot(
     Ok(DbResource {
         id: named(snapshot.db_cluster_snapshot_identifier())?,
         engine: reported(snapshot.engine()),
+        backup_days: None,
         at_rest: at_rest(
             snapshot.storage_encryption_type(),
             snapshot.storage_encrypted(),
@@ -2956,14 +2986,16 @@ impl Source for Session {
 #[cfg(test)]
 mod tests {
 
-    use super::{ConsolePasswords, parse_report};
+    use chrono::{TimeZone, Utc};
+
+    use super::{AccessKey, ConsolePasswords, parse_report};
 
     #[test]
     fn the_credential_report_reads_the_root_row_and_password_users() {
         let report = parse_report(
-            b"user,arn,password_enabled,mfa_active,access_key_1_active,access_key_2_active\n\
-<root_account>,arn:aws:iam::111122223333:root,false,true,false,false\n\
-priya,arn:aws:iam::111122223333:user/priya,true,true,false,false\n",
+            b"user,arn,password_enabled,mfa_active,access_key_1_active,access_key_1_last_rotated,access_key_2_active,access_key_2_last_rotated\n\
+<root_account>,arn:aws:iam::111122223333:root,false,true,false,N/A,false,N/A\n\
+priya,arn:aws:iam::111122223333:user/priya,true,true,true,2026-09-01T08:30:00+00:00,true,no_information\n",
         )
         .unwrap();
         assert!(report.root.mfa_active);
@@ -2973,6 +3005,11 @@ priya,arn:aws:iam::111122223333:user/priya,true,true,false,false\n",
         assert_eq!(report.users[0].name, "priya");
         assert!(report.users[0].password_enabled && report.users[0].mfa_active);
         assert_eq!(report.users[0].password_last_used, "not reported");
+        let rotated = Utc.with_ymd_and_hms(2026, 9, 1, 8, 30, 0).unwrap();
+        assert_eq!(
+            report.users[0].access_keys,
+            [AccessKey::Active(rotated), AccessKey::Unread]
+        );
         assert!(!report.unread_rows);
         assert!(parse_report(b"user,arn\npriya,arn:aws:iam::111122223333:user/priya\n").is_none());
     }
