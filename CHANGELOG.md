@@ -436,6 +436,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Sign-in, first setup, sign-up and turning off emails: the picture beside the form stands in the middle of its panel
   with its words and grows with it, and the form keeps one gap above its first field, between fields and above the
   button.
+- Assets can be filtered by the connector that lists them, cloud account, region and type of resource, and the filtered
+  list downloads as CSV. Select rows to give up to 200 assets one owner or one scope entry at once; each keeps the
+  decision in its own history. For scripts: `source` of `GET /api/assets` now takes the name of any connector or
+  `manual`, no longer `other`. Migration `0657`.
+- Assets lists systems from Azure, Google Cloud, DigitalOcean, Cloudflare, Supabase, Vercel, Netlify, Render, Oracle
+  Cloud and Kubernetes, and EFS, ElastiCache, OpenSearch and Redshift from AWS, from what these connections already read.
+  No connection needs a new permission. Each new system starts without an owner, so **No owner** grows after the first
+  run ([What each connection lists](docs/connector-setup.md#cloud-systems-in-assets)). Migration `0658`.
 
 ## 0.3.1 (2026-12-24)
 

@@ -4,6 +4,7 @@
 //! `/secret-files`, `/connection-info`, or `/exports`), though Render bundles `View webhooks`
 //! (`webhook.secret`) under the required Workspaces Read scope.
 
+mod assets;
 pub(crate) mod client;
 pub mod routes;
 pub mod rules;
@@ -42,6 +43,7 @@ use self::{
 };
 use crate::{
     access,
+    asset_inventory::systems::{Account, keep_accounts, reconcile_systems},
     config::{Lookup, setting},
     connector_contract::{
         CheckResult, CoverageReason, CoverageState, LiveProbeOutcome, Provider,
@@ -1302,6 +1304,25 @@ pub(crate) async fn persist_run(
         });
     }
     health::record_change(connection, workspace, Provider::Render, collected.health).await?;
+    reconcile_systems(
+        connection,
+        workspace,
+        Provider::Render,
+        Account {
+            id: &collected.target_id,
+            name: collected.target_name.as_deref().map_or("", str::trim),
+        },
+        collected.started_at,
+        &assets::listings(&collected.receipt.inputs),
+    )
+    .await?;
+    keep_accounts(
+        connection,
+        workspace,
+        Provider::Render,
+        std::slice::from_ref(&collected.target_id),
+    )
+    .await?;
     let run_id = store::record_run(
         connection,
         workspace,

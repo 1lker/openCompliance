@@ -1,5 +1,6 @@
 //! Read-only Kubernetes connection.
 
+mod assets;
 pub mod client;
 pub mod routes;
 pub mod rules;
