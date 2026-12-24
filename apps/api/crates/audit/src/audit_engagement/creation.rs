@@ -114,6 +114,7 @@ pub async fn create(
     // Only a new engagement is held to today's date: a retry returns the one already saved.
     team::check_window(
         &mut tx,
+        &member.workspace_id,
         input.access_starts_on,
         input.access_ends_on,
         maximum.map(|Extension(window)| window),

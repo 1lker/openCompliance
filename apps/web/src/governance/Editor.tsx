@@ -9,6 +9,7 @@ import { i18n } from "../i18n";
 import { ApiError, apiErrorCode } from "../shared/apiError";
 import { isValidText, trimProgramText } from "../shared/decoders";
 import { LINKED_ITEMS_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
+import { formatMinutes } from "../shared/duration";
 import { createRequestId } from "../shared/requestId";
 import type { SavedField } from "../shared/savedChanges";
 import { DateField, toDateValue } from "../ui/DateField";
@@ -19,12 +20,13 @@ import { useNewerRecord } from "../ui/forms/useNewerRecord";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person } from "../ui/Person";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
-import { levels, records, safeSource, save, statuses, type Kind, type Revision } from "./api";
+import { impactLevels, levels, records, safeSource, save, statuses, type Kind, type Revision } from "./api";
+import { DurationField } from "./DurationField";
 import { initialLinks, RelatedFields } from "./RelatedFields";
 
 const short = ["title", "provider", "model", "source", "owedTo"];
 type TextKey = "title" | "source" | "requirement" | "provider" | "purpose" | "dataUsed"
-  | "owedTo" | "exclusionReason" | "model" | "affectedPeople" | "riskReason" | "oversight";
+  | "owedTo" | "exclusionReason" | "model" | "affectedPeople" | "riskReason" | "oversight" | "impact";
 
 /** The form's fields as the record has them, or as a new record starts. */
 function recordValues(existing: Revision | null, kind: Kind, access: WorkspaceAccess) {
@@ -39,6 +41,9 @@ function recordValues(existing: Revision | null, kind: Kind, access: WorkspaceAc
     personalData: d?.personalData == null ? "" : d.personalData ? "yes" : "no",
     affectedPeople: d?.affectedPeople ?? "", oversight: d?.oversight ?? "",
     riskCategory: existing?.riskCategory ?? "not_assessed",
+    impactLevel: d?.impactLevel ?? "", impact: d?.impact ?? "", workaround: d?.workaround ?? "",
+    tolerable: d?.tolerableMinutes ?? undefined, recoveryTime: d?.recoveryTimeMinutes ?? undefined,
+    recoveryPoint: d?.recoveryPointMinutes ?? undefined,
     riskReason: d?.riskReason ?? "", lastReviewed: d?.lastReviewed ?? "", nextReview: d?.nextReview ?? "",
   };
 }
@@ -51,7 +56,9 @@ export default function Editor({ access, kind, existing: opened, onSaved, onClos
   const { t } = useTranslation(undefined, { keyPrefix: "governance" });
   const { t: g } = useTranslation("policies-risks-checks", { keyPrefix: "registers" });
   const { t: c } = useTranslation("common");
+  const { t: p } = useTranslation("policies-risks-checks", { keyPrefix: "registers.process" });
   const ai = kind === "ai_system";
+  const process = kind === "process";
   // The record as the form opened it: a background refresh must not move the revision a save is made on.
   const [existing, setExisting] = useState(opened);
   const initial = recordValues(existing, kind, access);
@@ -70,10 +77,10 @@ export default function Editor({ access, kind, existing: opened, onSaved, onClos
         return await save(access, existing?.id, {
           workspaceId: access.workspaceId, memberId: access.memberId, kind, requestId,
           expectedRevision: existing?.revision, ownerMemberId: draft.owner, title: draft.title,
-          linkedIds: ids(ai ? draft.links.risks : draft.links.controls),
+          linkedIds: ids(process ? draft.links.assets : ai ? draft.links.risks : draft.links.controls),
           targets: {
             controls: ai ? ids(draft.links.controls) : [], risks: ai ? [] : ids(draft.links.risks),
-            policies: ai ? [] : ids(draft.links.policies), vendors: ai || contractual ? ids(draft.links.vendors) : [],
+            policies: ai || process ? [] : ids(draft.links.policies), vendors: ai || process || contractual ? ids(draft.links.vendors) : [],
             activities: ai && personal ? ids(draft.links.activities) : [],
           },
           details: {
@@ -81,13 +88,17 @@ export default function Editor({ access, kind, existing: opened, onSaved, onClos
             ...(ai ? {
               organisationRole: draft.organisationRole, model: draft.model, personalData: personal,
               affectedPeople: draft.affectedPeople, riskReason: draft.riskReason, oversight: draft.oversight,
+            } : process ? {
+              impactLevel: draft.impactLevel, impact: draft.impact, tolerableMinutes: draft.tolerable,
+              recoveryTimeMinutes: draft.recoveryTime, recoveryPointMinutes: draft.recoveryPoint,
+              workaround: trimProgramText(draft.workaround) || null,
             } : {
               obligationKind: draft.obligationKind, owedTo: draft.owedTo, sourceUrl: draft.sourceUrl || null,
               exclusionReason: excluded ? draft.exclusionReason : null,
             }),
           },
           ...(ai ? { provider: draft.provider, purpose: draft.purpose, riskCategory: draft.riskCategory, dataUsed: draft.dataUsed }
-            : { source: draft.source, requirement: draft.requirement }),
+            : process ? {} : { source: draft.source, requirement: draft.requirement }),
         });
       } catch (failure: unknown) {
         if (existing && apiErrorCode(failure) === "revision_changed") {
@@ -106,11 +117,24 @@ export default function Editor({ access, kind, existing: opened, onSaved, onClos
     ({ key, label: g(key), show: shown => (shown[key] ? g(shown[key], { defaultValue: shown[key] }) : c("status.notSet")) });
   const day = (key: "lastReviewed" | "nextReview"): SavedField<RecordValues> =>
     ({ key, label: g(key), show: shown => (shown[key] ? <DateText value={shown[key]} /> : c("status.notSet")) });
+  const length = (key: "tolerable" | "recoveryTime" | "recoveryPoint"): SavedField<RecordValues> => ({
+    key, label: p(key), show: shown => {
+      const minutes = shown[key];
+      return minutes === undefined ? c("status.notSet") : formatMinutes(minutes);
+    },
+  });
   const changedFields: SavedField<RecordValues>[] = [
     text("title", t("name_" + kind)), choice("status"),
     ...(ai ? [
       choice("organisationRole"), text("purpose"), text("provider", t("provider")), text("model"), text("dataUsed"),
       choice("personalData"), text("affectedPeople"), choice("riskCategory"), text("riskReason"), text("oversight"),
+    ] : process ? [
+      {
+        key: "impactLevel" as const, label: p("impactLevel"),
+        show: (shown: RecordValues) => (shown.impactLevel ? p(shown.impactLevel) : c("status.notSet")),
+      },
+      text("impact", p("impact")), { key: "workaround" as const, label: p("workaround"), show: (shown: RecordValues) => shown.workaround || c("status.notSet") },
+      length("tolerable"), length("recoveryTime"), length("recoveryPoint"),
     ] : [
       choice("obligationKind"), text("exclusionReason"), text("source", t("source")), text("sourceUrl"), text("owedTo"),
       text("requirement", t("requirement")),
@@ -144,16 +168,19 @@ export default function Editor({ access, kind, existing: opened, onSaved, onClos
     mutation.reset();
   }
   const required: TextKey[] = ai ? ["title", "provider", "model", "purpose", "dataUsed", "affectedPeople", "oversight", "riskReason"]
-    : ["title", "source", "requirement", "owedTo"];
+    : process ? ["title", "impact"] : ["title", "source", "requirement", "owedTo"];
   if (excluded) required.push("exclusionReason");
   const invalid = (key: TextKey) => !isValidText(trimProgramText(draft[key]), short.includes(key) ? TITLE_MAX : TEXT_MAX);
   const badLink = Boolean(draft.sourceUrl && !safeSource(draft.sourceUrl));
   const badDates = draft.lastReviewed > new Date().toISOString().slice(0, 10)
     || (!retired && Boolean(draft.nextReview) && draft.nextReview <= draft.lastReviewed);
+  const badWorkaround = Boolean(draft.workaround.trim()) && !isValidText(trimProgramText(draft.workaround), TEXT_MAX);
+  const badTargets = process && (!draft.tolerable || (draft.recoveryTime ?? 0) > draft.tolerable);
   function submit() {
     setSubmitted(true);
     if (busy || badLink || badDates || !draft.owner || (!retired && !draft.nextReview)
-      || (ai ? !draft.organisationRole || !draft.personalData : !draft.obligationKind) || required.some(invalid)
+      || badWorkaround || badTargets
+      || (ai ? !draft.organisationRole || !draft.personalData : process ? !draft.impactLevel : !draft.obligationKind) || required.some(invalid)
       || Object.values(draft.links).some(items => items.length > LINKED_ITEMS_MAX)) return;
     newer.onSave();
     mutation.mutate(undefined, { onSuccess: onSaved });
@@ -188,12 +215,20 @@ export default function Editor({ access, kind, existing: opened, onSaved, onClos
       <FormSection title={t("basics")}>
         {field("title", t("name_" + kind))}
         <FieldPair>
-          {ai ? select("organisationRole", ["provider", "deployer", "both"])
+          {process ? <Selector label={p("impactLevel")} value={draft.impactLevel || undefined} placeholder={p("chooseLevel")}
+            isDisabled={busy} isRequired options={impactLevels.map(value => ({ value, label: p(value) }))}
+            onChange={impactLevel => change({ impactLevel })} status={!draft.impactLevel ? error(t("required")) : undefined} />
+            : ai ? select("organisationRole", ["provider", "deployer", "both"])
             : select("obligationKind", ["legal", "regulatory", "contractual", "other"])}
           {select("status", statuses[kind])}
         </FieldPair>
         {excluded && field("exclusionReason")}
-        {ai ? <>
+        {process ? <>
+          {field("impact", p("impact"))}
+          <TextArea label={p("workaround")} rows={3} isOptional isDisabled={busy} value={draft.workaround}
+            onChange={workaround => change({ workaround })}
+            status={badWorkaround ? error(t("invalid", { max: TEXT_MAX })) : undefined} />
+        </> : ai ? <>
           {field("purpose")}
           <FieldPair>{field("provider", t("provider"))}{field("model")}</FieldPair>
         </> : <>
@@ -204,6 +239,16 @@ export default function Editor({ access, kind, existing: opened, onSaved, onClos
           {field("requirement", t("requirement"), g("requirementHelp"))}
         </>}
       </FormSection>
+      {process && <FormSection title={p("targets")}>
+        <FieldPair><DurationField label={p("tolerable")} labelTooltip={p("tolerableHelp")} value={draft.tolerable} min={1} isRequired
+          isDisabled={busy} onChange={tolerable => change({ tolerable })}
+          error={submitted && !draft.tolerable ? t("required") : undefined} /></FieldPair>
+        <FieldPair><DurationField label={p("recoveryTime")} labelTooltip={p("recoveryTimeHelp")} value={draft.recoveryTime}
+          isDisabled={busy} onChange={recoveryTime => change({ recoveryTime })}
+          error={submitted && draft.tolerable && badTargets ? p("overTolerable") : undefined} />
+        <DurationField label={p("recoveryPoint")} labelTooltip={p("recoveryPointHelp")} value={draft.recoveryPoint}
+          isDisabled={busy} onChange={recoveryPoint => change({ recoveryPoint })} /></FieldPair>
+      </FormSection>}
       {ai && <>
         <FormSection title={g("data")}>
           {field("dataUsed")}
@@ -228,7 +273,7 @@ export default function Editor({ access, kind, existing: opened, onSaved, onClos
         </FieldPair>
       </FormSection>
       <FormSection title={g("links")}>
-        <RelatedFields access={access} busy={busy} links={draft.links} ai={ai} personal={personal} contractual={contractual}
+        <RelatedFields access={access} busy={busy} links={draft.links} kind={kind} personal={personal} contractual={contractual}
           onChange={links => change({ links })} onAccessChange={onAccessChange} />
       </FormSection>
     </FormDrawer>

@@ -19,6 +19,7 @@ pub mod session_settings;
 pub mod website_profile;
 pub mod workspace_brand;
 pub mod workspace_name;
+pub mod workspace_period_settings;
 
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, capabilities, config, errors, limits,

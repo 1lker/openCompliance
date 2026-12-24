@@ -20,6 +20,7 @@ import { ApiError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
+import { useWorkspacePeriods, type WorkspacePeriods } from "../shared/workspacePeriods";
 import { DateField } from "../ui/DateField";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -39,12 +40,12 @@ function severityOptions() {
   }));
 }
 
-function buildInitialValues(discoveredOn: string, selectionLabel: string, message: string | null | undefined) {
+function buildInitialValues(discoveredOn: string, selectionLabel: string, message: string | null | undefined, periods: WorkspacePeriods) {
   return {
     title: translate("exceptionNotedSelectionLabel", { selectionLabel }).slice(0, GOVERNANCE_TITLE_MAX),
     description: message ?? "",
     severity: "high" as Severity,
-    dueOn: defaultDueDateForSeverity(discoveredOn, "high"),
+    dueOn: defaultDueDateForSeverity(discoveredOn, "high", periods),
   };
 }
 
@@ -74,7 +75,8 @@ export default function ExceptionToNonconformityDrawer({
   const { t: auditT } = useTranslation("audit-engagements");
   const recordedDate = entry.recordedAt.slice(0, 10);
   const discoveredOn = isValidIsoDate(recordedDate) ? recordedDate : todayUtcDate();
-  const [initial, setInitial] = useState(() => buildInitialValues(discoveredOn, selectionLabel, entry.message));
+  const periods = useWorkspacePeriods(access);
+  const [initial, setInitial] = useState(() => buildInitialValues(discoveredOn, selectionLabel, entry.message, periods));
 
   const [title, setTitle] = useState(initial.title);
   const [titleTouched, setTitleTouched] = useState(false);
@@ -99,7 +101,7 @@ export default function ExceptionToNonconformityDrawer({
   const drawerKey = `${engagementId}\0${entry.id}`;
   const [lastDrawerKey, setLastDrawerKey] = useState(drawerKey);
   if (drawerKey !== lastDrawerKey) {
-    const nextInitial = buildInitialValues(discoveredOn, selectionLabel, entry.message);
+    const nextInitial = buildInitialValues(discoveredOn, selectionLabel, entry.message, periods);
     setLastDrawerKey(drawerKey);
     setInitial(nextInitial);
     setTitle(nextInitial.title);
@@ -135,7 +137,13 @@ export default function ExceptionToNonconformityDrawer({
   }, [drawerKey]);
   useEffect(() => () => controllerRef.current?.abort(), []);
 
-  const defaultDue = defaultDueDateForSeverity(discoveredOn, severity);
+  const defaultDue = defaultDueDateForSeverity(discoveredOn, severity, periods);
+  // The periods arrived after the drawer opened: the suggested date follows them until someone picks another.
+  const [suggestedFrom, setSuggestedFrom] = useState(periods);
+  if (suggestedFrom !== periods) {
+    setSuggestedFrom(periods);
+    if (!dueCustomized) setDueOn(defaultDue);
+  }
   const needsDueReason = !dueDateRejected && isValidIsoDate(dueOn) && dueOn !== defaultDue;
   const [wasNeedingDueReason, setWasNeedingDueReason] = useState(needsDueReason);
   if (needsDueReason !== wasNeedingDueReason) {
@@ -146,7 +154,7 @@ export default function ExceptionToNonconformityDrawer({
   function handleSeverityChange(next: Severity) {
     setSeverity(next);
     if (!dueCustomized) {
-      setDueOn(defaultDueDateForSeverity(discoveredOn, next));
+      setDueOn(defaultDueDateForSeverity(discoveredOn, next, periods));
       setDueDateRejected(false);
       setDueTouched(false);
       setDueFieldEpoch((epoch) => epoch + 1);
@@ -199,7 +207,7 @@ export default function ExceptionToNonconformityDrawer({
     || description !== initial.description
     || severity !== initial.severity
     || ownerMemberId !== ""
-    || dueOn !== initial.dueOn
+    || (dueCustomized && dueOn !== initial.dueOn)
     || dueDateRejected
     || dueReason !== ""
     || correction !== ""

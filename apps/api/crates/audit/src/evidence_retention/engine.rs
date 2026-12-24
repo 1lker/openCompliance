@@ -1812,7 +1812,8 @@ async fn lock_people_source(
 /// number. An entry of somebody who works here now keeps its details. The accounts of the person that
 /// the people source no longer lists go, and one it still lists goes once it does not. A reference
 /// somebody typed goes too. Activity keeps which details were once corrected without their values, and
-/// so do the technical copies of replies kept for repeated calls.
+/// so do the technical copies of replies kept for repeated calls. Notices about their departures and
+/// first weeks stay without the name.
 async fn erase_person_details(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -1895,6 +1896,13 @@ async fn erase_person_details(
     .execute(&mut *connection)
     .await
     .map_err(database_unavailable)?;
+    sqlx::query("SELECT erase_person_in_notices($1, $2, $3)")
+        .bind(workspace_id)
+        .bind(person_id)
+        .bind(&name)
+        .execute(&mut *connection)
+        .await
+        .map_err(database_unavailable)?;
     Ok(())
 }
 
