@@ -6,16 +6,19 @@ Evidence bundles and audit handoff packages can be checked on a second machine w
 
 Open a captured check and choose **Download verification bundle**. The tar file contains a versioned manifest, the normalized capture, and the recorded check. The manifest holds SHA-256 digests for both evidence files, capture timestamps, and source scope. When the capture is linked to a date-window run, the manifest includes its earliest recorded window and coverage status.
 
-Build the verifier image on the second installation while package registries are reachable. Run the verification with networking disabled and the bundle mounted read-only.
+The published image holds the verifier. Pull it on the second machine while that machine has a network, then run the verification with networking disabled and the bundle mounted read-only. Use the release of the server that made the file, or a newer one. Every command here calls the image `open-compliance-verifier`.
 
 ```sh
-docker build -t open-compliance-verifier .
+docker pull ghcr.io/1lker/opencompliance:latest
+docker tag ghcr.io/1lker/opencompliance:latest open-compliance-verifier
 docker run --rm --network none --user "$(id -u):$(id -g)" \
   --mount "type=bind,source=$(pwd)/evidence-bundle.tar,target=/bundle.tar,readonly" \
   open-compliance-verifier verify-bundle /bundle.tar
 ```
 
 The verifier checks the files and reruns the recorded rule version. It reports the recorded and recomputed outcomes, including Insufficient evidence for valid captures with incomplete coverage. Use a trusted delivery channel when exporter identity matters.
+
+To check with a verifier you built yourself, run `docker build -t open-compliance-verifier .` in a copy of this repository instead of the pull. The build compiles the whole server, so allow up to an hour.
 
 Run `scripts/test-portable-evidence.sh` for the synthetic end-to-end verification in Docker.
 
@@ -34,7 +37,7 @@ Open an audit engagement and choose **Export handoff**. The panel exports a ZIP 
 
 Each workspace has its own signing keys. Set `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` to a file holding the server encryption secret: 32 random bytes encoded as text, for example the output of `openssl rand -base64 32`. The file is read as text, so a raw binary file is refused, and it must hold at least 32 characters, the output length of SHA-256. Make it readable only by the user the app runs as (for example mode `0400`); the server does not refuse wider permissions at start, because container secret mounts often default to wider modes. With Docker Compose, set it to the file's host path and add `compose.encryption-secret.yaml`, which mounts the file read-only as a Compose secret. Each use of the secret derives its own key with HKDF-SHA256 and its own info string; for handoff signing that AES-256-GCM key encrypts the private signing keys stored in PostgreSQL, and for Google Workspace another encrypts the refresh token that scheduled collection uses (see the [connector setup guide](connectors/google-workspace-setup.md#consent-and-the-encrypted-refresh-token)). Without the secret no package is exported (`409 handoff_signing_not_configured`). Back the file up with the database: a key encrypted under a lost or changed secret cannot sign (`409 handoff_signing_key_unreadable`) until an operator creates a new one. To rotate the secret itself, follow [Rotate the server encryption secret](encryption-rotation.md): one offline step re-encrypts everything it protects. The first export creates both keys. For an existing workspace, the next export adds ML-DSA-65 to the active key without replacing Ed25519. Operators can create or rotate both keys together in **Workspace settings → Audits**. Activity records each rotation. Retired keys stay listed for earlier packages. The package is not encrypted, so send it over a channel you trust.
 
-Give the auditor both fingerprints through an independent channel. Use the fingerprints for that export, especially after a rotation. Rebuild the offline verifier from a release that reads version 2. It includes aws-lc-rs and needs neither a database nor a network connection.
+Give the auditor both fingerprints through an independent channel. Use the fingerprints for that export, especially after a rotation. Take the verifier from a release that reads version 2. It needs neither a database nor a network connection.
 
 ```sh
 docker run --rm --network none --user "$(id -u):$(id -g)" \

@@ -51225,6 +51225,237 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/incidents/{id}/reporting/{law}": {
+      "put": {
+        "tags": [
+          "incidents::reporting::routes"
+        ],
+        "operationId": "decideIncidentReporting",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "law",
+            "in": "path",
+            "description": "The law whose reporting duty is decided",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReportingLaw"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideReportingDuty"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Decision saved with the deadline of every report the law asks for; also on a closed incident",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing awareness time (aware_at_required), missing DORA classification time, a time in the future or before awareness (invalid_timestamp_order), a field of the other law, or no version named (expected_updated_at_required)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or capability refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident not found in this workspace, or unknown law",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The incident changed since it was read (revision_changed), or the request ID conflicts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Decision could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/incidents/{id}/reporting/{law}/reports/{report}": {
+      "put": {
+        "tags": [
+          "incidents::reporting::routes"
+        ],
+        "operationId": "recordIncidentAuthorityReport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "law",
+            "in": "path",
+            "description": "The law that asks for the report",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReportingLaw"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "description": "The report that was sent",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AuthorityReport"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordAuthorityReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Report recorded, or taken back with a null submittedAt, and the deadlines that count from it worked out again; also on a closed incident",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A time in the future or before the report it follows (invalid_timestamp_order), a report it follows that is not recorded yet (earlier_report_required), a missing reason for a late report where the law asks for one (delay_reason_required), or no version named (expected_updated_at_required)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or capability refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident not found in this workspace, the law does not apply to it, or the law asks for no such report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The incident changed since it was read (revision_changed), or the request ID conflicts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Report could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/incidents/{id}/severity": {
       "post": {
         "tags": [
@@ -84037,7 +84268,7 @@
             "description": "Confirm an IdP launch"
           },
           "303": {
-            "description": "Verified assertion, or a sign-in that was cancelled at the provider or refused: back to the sign-in screen (`signIn=not_finished`), or to the workspace settings for an administrator's connection test"
+            "description": "Verified assertion, or a sign-in that was cancelled at the provider or refused: back to the sign-in screen (`signIn=not_finished`, or `signIn=provider_no_member` when the account belongs to no member), or to the workspace settings for an administrator's connection test"
           }
         },
         "x-required-capability": "public"
@@ -107685,6 +107916,7 @@
         "required": [
           "access",
           "offered",
+          "companySignIn",
           "canReplace",
           "passkeysOffered",
           "passkeys",
@@ -107701,6 +107933,10 @@
           "canReplace": {
             "type": "boolean",
             "description": "Whether this session may replace a password the member no longer knows: it was opened\nby an administrator's link a moment ago."
+          },
+          "companySignIn": {
+            "type": "boolean",
+            "description": "Whether the member can sign in through their company's SAML connection."
           },
           "email": {
             "type": [
@@ -108326,6 +108562,13 @@
             ],
             "description": "The reason the operator gave for the roster decision."
           },
+          "governanceRecordTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Current title of the governance record (an obligation or an AI system) an event is about."
+          },
           "id": {
             "type": "string"
           },
@@ -108545,6 +108788,13 @@
                 "type": "null"
               }
             ]
+          },
+          "processingActivityName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Current name of the processing activity an event is about."
           },
           "programRecord": {
             "oneOf": [
@@ -115667,6 +115917,17 @@
           }
         }
       },
+      "AuthorityReport": {
+        "type": "string",
+        "enum": [
+          "early_warning",
+          "incident_notification",
+          "progress_report",
+          "initial_notification",
+          "intermediate_report",
+          "final_report"
+        ]
+      },
       "AuthorizationAnswer": {
         "type": "object",
         "required": [
@@ -121810,6 +122071,13 @@
           },
           "check": {
             "$ref": "#/components/schemas/Check"
+          },
+          "howToFix": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The test's instructions for a failure, as on the test's page. Present on a failed check that a\nshipped test judged, for members of the workspace and not for external reviewers."
           },
           "outOfScope": {
             "oneOf": [
@@ -134383,6 +134651,73 @@
           }
         }
       },
+      "DecideReportingDuty": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedUpdatedAt",
+          "decision"
+        ],
+        "properties": {
+          "awareAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Required when the duty applies."
+          },
+          "classifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "DORA only, required when the duty applies: when the incident was classified as major."
+          },
+          "decision": {
+            "$ref": "#/components/schemas/ReportingDecision"
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The incident's `updatedAt` as the editor read it. The save is refused when the incident changed since."
+          },
+          "handledAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "NIS2 only: when handling of the incident ended."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "trustService": {
+            "type": "boolean",
+            "description": "NIS2 only: the incident affects a trust service the workspace provides."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "DecideRiskAcceptance": {
         "type": "object",
         "required": [
@@ -143569,6 +143904,7 @@
           "duplicate_control",
           "duplicate_csv_header",
           "duplicate_external_key",
+          "earlier_report_required",
           "effective_date_before_scheduled_revision",
           "effectiveness_review_required",
           "emergency_approval_required",
@@ -155786,6 +156122,93 @@
           }
         }
       },
+      "IncidentAuthorityReport": {
+        "type": "object",
+        "description": "One report of a law on an incident.",
+        "required": [
+          "report",
+          "citation",
+          "limits",
+          "lapsedLimits",
+          "dueAt",
+          "clockState",
+          "submittedAt",
+          "latestUpdateAt",
+          "reference",
+          "delayReason",
+          "recordedBy"
+        ],
+        "properties": {
+          "citation": {
+            "type": "string",
+            "description": "The provision of the duty's act that asks for the report."
+          },
+          "clockState": {
+            "$ref": "#/components/schemas/ReportClockState"
+          },
+          "delayReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lapsedLimits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportLimit"
+            },
+            "description": "Limits that no longer bind it, because the incident was classified only after they had ended."
+          },
+          "latestUpdateAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the latest updated intermediate report was sent."
+          },
+          "limits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportLimit"
+            },
+            "description": "The time limits that bind it; the earliest one counts."
+          },
+          "recordedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "report": {
+            "$ref": "#/components/schemas/AuthorityReport"
+          },
+          "submittedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "IncidentBreachSummary": {
         "type": "object",
         "required": [
@@ -155909,6 +156332,8 @@
           "followUpItems",
           "engagements",
           "breachAssessment",
+          "nextReport",
+          "reporting",
           "exercise",
           "timeline",
           "timelineNextBefore",
@@ -156052,6 +156477,17 @@
               "$ref": "#/components/schemas/IncidentRiskRef"
             }
           },
+          "nextReport": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IncidentNextReport",
+                "description": "The unsent NIS2 or DORA report that is due first; null when none is counted."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "openFollowUpCount": {
             "type": "integer",
             "format": "int64"
@@ -156077,6 +156513,13 @@
           },
           "reporterMemberId": {
             "type": "string"
+          },
+          "reporting": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentReportingDuty"
+            },
+            "description": "The reporting duties of NIS2 and DORA, each with a person's decision and its deadlines."
           },
           "resolvedAt": {
             "type": [
@@ -156346,6 +156789,31 @@
           "both"
         ]
       },
+      "IncidentNextReport": {
+        "type": "object",
+        "description": "The unsent report of an incident that is due first.",
+        "required": [
+          "law",
+          "report",
+          "dueAt",
+          "clockState"
+        ],
+        "properties": {
+          "clockState": {
+            "$ref": "#/components/schemas/ReportClockState"
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "law": {
+            "$ref": "#/components/schemas/ReportingLaw"
+          },
+          "report": {
+            "$ref": "#/components/schemas/AuthorityReport"
+          }
+        }
+      },
       "IncidentOwnerSkipReason": {
         "type": "string",
         "description": "Why a selected incident was left as it was.",
@@ -156458,6 +156926,116 @@
           }
         }
       },
+      "IncidentReportingDuty": {
+        "type": "object",
+        "description": "One law's reporting duty on an incident. Every law is listed, also while nobody has decided.",
+        "required": [
+          "law",
+          "act",
+          "sourceUrl",
+          "decision",
+          "needsDecision",
+          "reason",
+          "awareAt",
+          "classifiedAt",
+          "trustService",
+          "handledAt",
+          "decidedBy",
+          "decidedAt",
+          "delayReasonRequired",
+          "restrictedFieldsRedacted",
+          "reports"
+        ],
+        "properties": {
+          "act": {
+            "type": "string",
+            "description": "The act that sets the deadlines."
+          },
+          "awareAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "classifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportingDecision",
+                "description": "Null until a person decides whether the duty applies."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delayReasonRequired": {
+            "type": "boolean",
+            "description": "Whether the law asks for the reasons of a late report."
+          },
+          "handledAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "law": {
+            "$ref": "#/components/schemas/ReportingLaw"
+          },
+          "needsDecision": {
+            "type": "boolean",
+            "description": "The workspace uses this law's framework and nobody has decided yet on an open, real incident."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentAuthorityReport"
+            },
+            "description": "The law's reports, in the order it asks for them; empty unless the duty applies."
+          },
+          "restrictedFieldsRedacted": {
+            "type": "boolean",
+            "description": "Whether free text and references are left out for an external reviewer."
+          },
+          "sourceUrl": {
+            "type": "string"
+          },
+          "trustService": {
+            "type": "boolean"
+          }
+        }
+      },
       "IncidentRiskRef": {
         "type": "object",
         "required": [
@@ -156553,6 +157131,7 @@
           "openFollowUpCount",
           "engagementCount",
           "breach",
+          "nextReport",
           "exerciseType",
           "exerciseApproved",
           "createdAt",
@@ -156635,6 +157214,17 @@
           },
           "kind": {
             "$ref": "#/components/schemas/IncidentKind"
+          },
+          "nextReport": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IncidentNextReport",
+                "description": "The unsent NIS2 or DORA report that is due first; null when none is counted."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "openFollowUpCount": {
             "type": "integer",
@@ -164946,6 +165536,13 @@
             ]
           }
         }
+      },
+      "LimitUnit": {
+        "type": "string",
+        "enum": [
+          "hours",
+          "months"
+        ]
       },
       "LinearAccessParameters": {
         "type": "object",
@@ -193440,6 +194037,64 @@
         },
         "additionalProperties": false
       },
+      "RecordAuthorityReport": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedUpdatedAt",
+          "submittedAt"
+        ],
+        "properties": {
+          "delayReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The incident's `updatedAt` as the editor read it. The save is refused when the incident changed since."
+          },
+          "latestUpdateAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "DORA's intermediate report only: when its latest update was sent."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "submittedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the report was sent; null takes back a report recorded by mistake."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "RecordAutomationChange": {
         "type": "object",
         "required": [
@@ -198505,6 +199160,18 @@
           }
         }
       },
+      "ReportClockState": {
+        "type": "string",
+        "description": "Where a report stands against its deadline at the time of the response.",
+        "enum": [
+          "unstarted",
+          "pending",
+          "due_soon",
+          "past_deadline",
+          "sent_on_time",
+          "sent_late"
+        ]
+      },
       "ReportFile": {
         "type": "object",
         "description": "An original report file the server stored for a finding.",
@@ -198540,6 +199207,28 @@
           }
         }
       },
+      "ReportLimit": {
+        "type": "object",
+        "description": "One time limit a law sets for a report.",
+        "required": [
+          "from",
+          "amount",
+          "unit"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "from": {
+            "$ref": "#/components/schemas/ReportStart"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/LimitUnit"
+          }
+        }
+      },
       "ReportOutcome": {
         "type": "string",
         "enum": [
@@ -198547,6 +199236,18 @@
           "resolved",
           "still_open",
           "inconclusive"
+        ]
+      },
+      "ReportStart": {
+        "type": "string",
+        "description": "The moment a deadline counts from.",
+        "enum": [
+          "aware",
+          "classified",
+          "handled",
+          "incident_notification",
+          "initial_notification",
+          "intermediate_report"
         ]
       },
       "ReportedCoverage": {
@@ -198562,6 +199263,22 @@
         "enum": [
           "pass",
           "fail"
+        ]
+      },
+      "ReportingDecision": {
+        "type": "string",
+        "description": "Whether a law's reporting duty applies to an incident: a person's decision, never the\napplication's. No decision is a state of its own.",
+        "enum": [
+          "applies",
+          "not_applicable"
+        ]
+      },
+      "ReportingLaw": {
+        "type": "string",
+        "description": "A law whose reporting deadlines are counted on an incident.",
+        "enum": [
+          "nis2",
+          "dora"
         ]
       },
       "RepositoryOutOfScope": {
@@ -227760,6 +228477,7 @@
           "vulnerability",
           "change_record",
           "security_incident",
+          "incident_report",
           "incident_follow_up",
           "policy_acknowledgements_overdue",
           "policy_acknowledgement_renewal",

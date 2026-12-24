@@ -26,7 +26,9 @@ import {
   isManagementReviewEventKind,
   isNonconformityEventKind,
   isProcessingEventKind,
+  governanceRecordHref,
   newHireLink,
+  processingActivityLink,
   recordCommentLink,
   recordCommentNoun,
   recordLinkFor,
@@ -931,9 +933,9 @@ const trustCenterChangedFieldLabels = {
  * Events whose name is a record's own change ("change_record_created", "incident_state_changed"): their one named
  * record is that record, so its kind label repeats the event's name. Events about a part of a record
  * ("risk_treatment_item_created", "incident_timeline_recorded"), a setting, an import and a kind whose own record is not
- * among the named targets (an asset, a processing activity) stay out, since their one named record may be another.
+ * among the named targets (an asset) stay out, since their one named record may be another.
  */
-const RECORD_OWN_EVENT = /^(?:change_record|incident|vulnerability|policy_revision|risk|control|nonconformity|ad_hoc_task)_(?:created|recorded|updated|completed|closed|reopened|revised|retired|approved|rejected|implemented|submitted|published|reviewed|signed|fixed|returned_to_draft|state_changed)$/;
+const RECORD_OWN_EVENT = /^(?:governance|processing_activity|change_record|incident|vulnerability|policy_revision|risk|control|nonconformity|ad_hoc_task)_(?:created|recorded|updated|completed|closed|reopened|revised|retired|approved|rejected|implemented|submitted|published|reviewed|signed|fixed|returned_to_draft|state_changed)$/;
 
 /**
  * The event's records with the label of its one record marked as said when the event is that record's own change, so
@@ -1154,6 +1156,13 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
   if (event.newHireName !== null) {
     named.push({ label: translate("newHire"), value: event.newHireName, link: newHireLink(event) });
   }
+  if (event.processingActivityName !== null) {
+    named.push({ label: translate("processingActivity"), value: event.processingActivityName, link: processingActivityLink(event) });
+  }
+  if (event.governanceRecordTitle !== null) {
+    const href = governanceRecordHref(event);
+    named.push({ label: translate("governanceRecord"), value: event.governanceRecordTitle, link: href === null ? null : { href } });
+  }
   if (event.apiTokenName !== null) {
     named.push({
       label: translate("apiToken"),
@@ -1363,6 +1372,8 @@ export function idTargets(event: ActivityEvent): IdTarget[] {
     || event.riskTreatmentItemTitle !== null
     || event.ismsObjectiveTitle !== null
     || event.newHireName !== null
+    || event.processingActivityName !== null
+    || event.governanceRecordTitle !== null
     || event.responsibility !== null;
   return targets.flatMap(([label, field, isPrimaryRecord]): IdTarget[] => {
     const value = event[field];

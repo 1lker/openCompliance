@@ -16,7 +16,9 @@ export function SetPasswordNotice({ access }: { access: WorkspaceAccess }) {
   const account = useQuery({ ...accountSignInQuery(access), meta: { shellBackground: true } });
   const lacksOwnWay = account.data !== undefined && account.data.offered
     // A password belongs to an email: without one there is nothing to set.
-    && account.data.email !== null && account.data.password === null && account.data.passkeys.length === 0;
+    && account.data.email !== null && account.data.password === null && account.data.passkeys.length === 0
+    // A company that signs its members in with SAML gives them a way back in.
+    && !account.data.companySignIn;
   // A company that connected Google or another provider signs its members in there.
   const ways = useQuery({ ...ownSignInWaysQuery(access), enabled: lacksOwnWay, meta: { shellBackground: true } });
   if (!lacksOwnWay || !ways.isSuccess || ways.data.providers.length > 0) return null;

@@ -292,6 +292,7 @@ function DsrErasureDrawer({
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel={requiresLegalBasis ? t("dsr.recordBasisAndExecute") : t("dsr.executeErasure")}
+      submitVariant={requiresLegalBasis ? "primary" : "destructive"}
       isSubmitting={busy}
       isSubmitDisabled={waitingForTarget}
       isDirty={isDirty}

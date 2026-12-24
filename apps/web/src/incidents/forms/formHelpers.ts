@@ -109,6 +109,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   get reason_required() { return translate("enterAWrittenReasonForThisChange"); },
   get aware_at_required() { return translate("awarenessRequired"); },
   get invalid_timestamp_order() { return translate("notificationTimeCannotBeEarlierThanAwareness"); },
+  get earlier_report_required() { return translate("reporting.earlierReportRequired"); },
   get exercise_flag_immutable() { return translate("whetherARecordIsAnExerciseCannot"); },
   get exercise_results_required() { return translate("enterTheResultOrWhyItWasNotMeasuredBeforeClosing"); },
   get corrective_action_required() { return translate("aMissedTargetNeedsAtLeastOneFollowUpItem"); },
