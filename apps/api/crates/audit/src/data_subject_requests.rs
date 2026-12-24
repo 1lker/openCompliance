@@ -54,7 +54,8 @@ fn due_soon_extension(window: Option<Extension<DueSoonWindow>>) -> Option<DueSoo
     path = "/api/data-subject-requests",
     operation_id = "listDataSubjectRequests",
     params(
-        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page"),
+        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page; cannot be combined with page"),
+        ("page" = Option<String>, Query, description = "1-based page number; cannot be combined with before"),
         ("queueState" = Option<DsrQueueState>, Query, description = "Filter by queue or closure timeliness state"),
         ("requestType" = Option<DsrRightType>, Query, description = "Filter by GDPR right type"),
         ("verificationStatus" = Option<DsrVerificationStatus>, Query, description = "Filter by identity verification status"),

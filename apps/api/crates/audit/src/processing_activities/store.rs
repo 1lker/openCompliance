@@ -33,7 +33,7 @@ use crate::{
     limits::{TEXT_MAX, TITLE_MAX},
     people::{self, PersonRef, person_json, profile_display_name_sql},
     route_guard, valid_id,
-    validation::{positive_id, text},
+    validation::{page_start, positive_id, text},
 };
 
 /// Scope predicate shared with `audit_engagement.rs`: operators see every workspace engagement;
@@ -731,7 +731,6 @@ pub async fn list_activities(
     connection: &mut PgConnection,
     workspace_id: &str,
     query: &ListActivitiesQuery,
-    before: Option<i64>,
     due_soon_days: Option<i32>,
 ) -> Result<
     (
@@ -741,6 +740,7 @@ pub async fn list_activities(
     ),
     AppError,
 > {
+    let (before, offset) = page_start(query.before.as_deref(), query.page.as_deref())?;
     let summary = register_summary(&mut *connection, workspace_id, due_soon_days).await?;
     let search = query
         .q
@@ -776,7 +776,7 @@ pub async fn list_activities(
                 OR strpos(lower(r.name), lower($10)) > 0
                 OR strpos(lower(r.purpose), lower($10)) > 0
                 OR (r.controller_details IS NOT NULL AND strpos(lower(r.controller_details), lower($10)) > 0))
-         ORDER BY a.id DESC LIMIT $11"
+         ORDER BY a.id DESC LIMIT $11 OFFSET $12"
     )))
     .bind(workspace_id)
     .bind(due_soon_days)
@@ -789,6 +789,7 @@ pub async fn list_activities(
     .bind(query.missing_retention)
     .bind(search)
     .bind((PAGE_SIZE + 1) as i64)
+    .bind(offset)
     .fetch_all(connection)
     .await
     .map_err(errors::database_unavailable)?;

@@ -463,8 +463,7 @@ export async function listChanges(
   if (filters.systemId) params.set("systemId", filters.systemId);
   if (filters.source) params.set("source", filters.source);
   if (filters.sort && filters.sort !== "newest") params.set("sort", filters.sort);
-  if (filters.after) params.set("after", filters.after);
-  else if (filters.page && filters.page > 1) params.set("page", String(filters.page));
+  if (filters.page && filters.page > 1) params.set("page", String(filters.page));
   const url = params.size > 0 ? `${CHANGES_PATH}?${params}` : CHANGES_PATH;
   const payload = await requestChangeJson(url, access, { signal });
   if (!Array.isArray(payload.changes) || !isNonNegativeSafeInteger(payload.total)) {

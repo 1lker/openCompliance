@@ -24,7 +24,7 @@ export interface ProcessingActivitiesRoute {
   dpiaStatus: DpiaStatus | undefined;
   missingLegalBasis: boolean;
   missingRetention: boolean;
-  before: string | null;
+  /** Page number, from 1. */
   page: number;
   peekId: string | null;
   createOpen: boolean;
@@ -46,7 +46,6 @@ export function parseProcessingActivitiesRoute(search: string): ProcessingActivi
   const peekId = peek && peek.startsWith(PROCESSING_ACTIVITY_PEEK_PREFIX)
     ? peek.slice(PROCESSING_ACTIVITY_PEEK_PREFIX.length).trim() || null
     : null;
-  const before = params.get("before")?.trim() || null;
   return {
     q: params.get("q") ?? "",
     role: parseEnum(params.get("role"), PROCESSING_ROLES),
@@ -55,8 +54,7 @@ export function parseProcessingActivitiesRoute(search: string): ProcessingActivi
     dpiaStatus: parseEnum(params.get("dpiaStatus"), DPIA_STATUSES),
     missingLegalBasis: params.get("missingLegalBasis") === "true",
     missingRetention: params.get("missingRetention") === "true",
-    before,
-    page: before ? Math.max(2, parsePositiveInt(params.get("page"))) : 1,
+    page: parsePositiveInt(params.get("page")),
     peekId,
     createOpen: params.get("new") === "processing-activity",
   };
@@ -97,10 +95,7 @@ export function buildProcessingActivitiesSearch(route: Partial<ProcessingActivit
   if (route.dpiaStatus) params.set("dpiaStatus", route.dpiaStatus);
   if (route.missingLegalBasis) params.set("missingLegalBasis", "true");
   if (route.missingRetention) params.set("missingRetention", "true");
-  if (route.before) {
-    params.set("before", route.before);
-    if (route.page && route.page > 1) params.set("page", String(route.page));
-  }
+  if (route.page && route.page > 1) params.set("page", String(route.page));
   if (route.peekId) params.set("peek", `${PROCESSING_ACTIVITY_PEEK_PREFIX}${route.peekId}`);
   return `?${params}`;
 }
@@ -119,10 +114,7 @@ export function serializeRegisterReturnQuery(route: ProcessingActivitiesRoute): 
   if (route.dpiaStatus) params.set("dpiaStatus", route.dpiaStatus);
   if (route.missingLegalBasis) params.set("missingLegalBasis", "true");
   if (route.missingRetention) params.set("missingRetention", "true");
-  if (route.before) {
-    params.set("before", route.before);
-    if (route.page > 1) params.set("page", String(route.page));
-  }
+  if (route.page > 1) params.set("page", String(route.page));
   return params.toString();
 }
 

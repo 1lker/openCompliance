@@ -40011,7 +40011,16 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Use nextBefore from the preceding page",
+            "description": "Use nextBefore from the preceding page; cannot be combined with page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number; cannot be combined with before",
             "required": false,
             "schema": {
               "type": "string"
@@ -49750,7 +49759,16 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Cursor from nextBefore on the preceding page",
+            "description": "Cursor from nextBefore on the preceding page; cannot be combined with page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number; cannot be combined with before",
             "required": false,
             "schema": {
               "type": "string"
@@ -49796,7 +49814,7 @@
             }
           },
           "400": {
-            "description": "Invalid filter or cursor",
+            "description": "Invalid filter, cursor or page",
             "content": {
               "application/json": {
                 "schema": {
@@ -62708,7 +62726,16 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Use nextBefore from the preceding page.",
+            "description": "Use nextBefore from the preceding page; cannot be combined with page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number; cannot be combined with before.",
             "required": false,
             "schema": {
               "type": "string"
@@ -62815,7 +62842,7 @@
             }
           },
           "400": {
-            "description": "Invalid filter, search, or page cursor",
+            "description": "Invalid filter, search, page cursor, or page",
             "content": {
               "application/json": {
                 "schema": {

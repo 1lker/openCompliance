@@ -164,7 +164,8 @@ export type DsrListFilters = {
 export type DsrDetailTab = "overview" | "workflow" | "audit";
 
 export type DsrRoute = DsrListFilters & {
-  before: string | null;
+  /** Page number, from 1. */
+  page: number;
   peekId: string | null;
   requestId: string | null;
   tab: DsrDetailTab;
