@@ -126,6 +126,8 @@ export function useRestoreOverlayFocus(
   const staleOpenerRef = useRef<HTMLElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const openerModalRef = useRef<HTMLDialogElement | null>(null);
+  /** The page's control that first opened this overlay, for one that hides while a form opened from it is on screen. */
+  const pageOpenerRef = useRef<HTMLElement | null>(null);
   const fallbackRefLatest = useRef(fallbackRef);
   fallbackRefLatest.current = fallbackRef;
   const ownDialogRefLatest = useRef(ownDialogRef);
@@ -145,6 +147,7 @@ export function useRestoreOverlayFocus(
     }
     if (openerRef.current === null) {
       const active = document.activeElement;
+      if (!active?.closest("dialog")) pageOpenerRef.current = null;
       const ownDialog = ownDialogRefLatest.current?.current ?? null;
       if (
         active instanceof HTMLElement
@@ -155,6 +158,7 @@ export function useRestoreOverlayFocus(
       ) {
         openerRef.current = active;
         openerModalRef.current = active.closest<HTMLDialogElement>('dialog[aria-modal="true"]');
+        if (!active.closest("dialog")) pageOpenerRef.current = active;
       }
     }
   }
@@ -238,10 +242,8 @@ export function useRestoreOverlayFocus(
       focusRestoredTarget(opener);
       return;
     }
-    const fallback = fallbackRefLatest.current?.current;
-    if (isOpenerReachable(fallback)) {
-      focusRestoredTarget(fallback);
-    }
+    const fallback = [fallbackRefLatest.current?.current, pageOpenerRef.current].find(isOpenerReachable);
+    if (fallback) focusRestoredTarget(fallback);
   }, []);
 
   useEffect(() => {

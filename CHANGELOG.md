@@ -137,6 +137,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The starter library offers a control for each of the nine ISO/IEC 27001 sub-clauses that had none: 4.4, 6.1.1, 6.2, 6.3,
   7.1, 7.2, 8.1, 9.1 and 10.1. None is added until someone adds it with **Add starter controls**. There, for every
   framework, a starter control whose requirements your own controls already cover no longer starts selected and says so.
+- With the keyboard, Tab stays inside a side panel that lies over the page instead of moving to buttons hidden behind it,
+  and clearing filters or a selection keeps your place in the list instead of losing the focus.
 
 ## 0.3.0 (2026-12-24)
 
