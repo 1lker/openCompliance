@@ -1698,7 +1698,7 @@
     "itemsCount_many": "{{value}} itens",
     "itemsCount_other": "{{value}} itens",
     "strategyMissing": "Estratégia não definida",
-    "ownerSignedOff": "responsável assinou",
+    "ownerSignedOff": "Responsável assinou",
     "rare": "Raro",
     "unlikely": "Improvável",
     "possible": "Possível",

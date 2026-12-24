@@ -269,6 +269,8 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
         )}
       </PeekPanel>
     ) : null;
+  // Every earlier version belongs to a current one, so an empty register has none to include.
+  const nothingRecorded = Boolean(query.data) && !history && !engagement && page === 1 && rows.length === 0;
   return (
     <PageHostProvider areaTabs={<PrivacyListTabs view={view} />}>
       <Page
@@ -278,7 +280,7 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
         overlays={form ?? drawer}
         notice={failure}
         secondaryActions={
-          manager ? (
+          manager && !nothingRecorded ? (
             <Button
               variant="secondary"
               label={t(history ? "assessment.current" : "assessment.history")}

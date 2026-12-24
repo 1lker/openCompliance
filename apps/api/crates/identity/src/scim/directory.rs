@@ -10,6 +10,14 @@ use crate::{
 };
 use std::collections::BTreeSet;
 
+/// Profile attributes a directory sends that the workspace keeps no field for, by how their lower-case
+/// path starts: the enterprise extension (department, manager, employee number), addresses and phones.
+const UNSTORED_PREFIXES: [&str; 3] = [
+    "urn:ietf:params:scim:schemas:extension:enterprise:2.0:user",
+    "addresses",
+    "phonenumbers",
+];
+
 fn text(value: &Value, max: usize) -> Result<String, Failure> {
     validation::single_line_text(value.as_str().ok_or_else(invalid_value)?, max)
         .ok_or_else(invalid_value)
@@ -84,7 +92,20 @@ fn patch(kind: Kind, mut data: Value, body: Value) -> Result<Value, Failure> {
             }
             // Profile attributes not represented in the workspace are accepted without
             // persisting arbitrary directory data. Formatted names feed displayName.
+            if kind == Kind::Groups && lower == "id" {
+                // Okta names the group it renames beside the new name. An ID never changes.
+                if *val != data["id"] {
+                    return Err(invalid_value());
+                }
+                continue;
+            }
             if kind == Kind::Users {
+                if UNSTORED_PREFIXES
+                    .iter()
+                    .any(|prefix| lower.starts_with(prefix))
+                {
+                    continue;
+                }
                 match lower.as_str() {
                     "name" if val.is_object() => {
                         if let Some(formatted) = val.get("formatted") {
@@ -95,10 +116,15 @@ fn patch(kind: Kind, mut data: Value, body: Value) -> Result<Value, Failure> {
                     "name.givenname"
                     | "name.familyname"
                     | "name.middlename"
+                    | "name.honorificprefix"
+                    | "name.honorificsuffix"
                     | "title"
-                    | "preferredlanguage"
-                    | "phonenumbers"
-                    | "phonenumbers[type eq \"work\"].value" => continue,
+                    | "nickname"
+                    | "profileurl"
+                    | "usertype"
+                    | "locale"
+                    | "timezone"
+                    | "preferredlanguage" => continue,
                     _ => {}
                 }
             }

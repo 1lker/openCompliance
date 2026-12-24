@@ -1698,7 +1698,7 @@
     "itemsCount_many": "{{value}} elementos",
     "itemsCount_other": "{{value}} elementos",
     "strategyMissing": "Estrategia sin definir",
-    "ownerSignedOff": "visto bueno del responsable",
+    "ownerSignedOff": "Visto bueno del responsable",
     "rare": "Rara",
     "unlikely": "Improbable",
     "possible": "Posible",

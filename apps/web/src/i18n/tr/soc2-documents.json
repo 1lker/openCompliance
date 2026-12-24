@@ -105,7 +105,7 @@
     "done": "İmzalı kopya eklendi",
     "remove": "İmzalı kopyayı kaldır",
     "removeTitle": "{{name}} imzalı kopya olmaktan çıkarılsın mı?",
-    "removeHint": "Dosya kanıt belgelerinde kalır. Kimin kaldırdığı etkinlik günlüğünde görünür.",
+    "removeHint": "Dosya kanıt belgelerinde kalır. Kimin kaldırdığı etkinlik kaydında görünür.",
     "removed": "İmzalı kopya kaldırıldı",
     "more": "{{name}} için diğer işlemler",
     "empty": "İmzalı kopya yok",
