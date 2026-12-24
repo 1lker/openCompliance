@@ -58,6 +58,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   already did. The starter control for personal data accuracy also covers Articles 5 and 16 of UK GDPR.
 - On an audit engagement, the menu of an auditor who was never invited says "Create invitation", as Members does, and
   the page no longer says that they were invited.
+- Guide links in the app open the documentation on secoa.ai. The connector setup steps, the notice about a missing
+  encryption secret and the notice about a local address now also link the same guide on GitHub, as the others do.
 
 ## 0.3.0 (2026-12-24)
 
