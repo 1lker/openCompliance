@@ -9,8 +9,8 @@ use crate::{
     audit_engagement::team_open,
     control_register::{PAGE_SIZE, TODAY_UTC},
     errors::{self, not_found},
-    people::person_json,
-    route_guard::wrong_role_error,
+    people::{owner_json, person_json},
+    route_guard::{OPENS_VENDORS, wrong_role_error},
 };
 
 /// SQL selecting a `Vendor` from revision rows aliased `v`; `due` is the placeholder of the
@@ -46,7 +46,7 @@ pub(super) fn vendor_fields(due: &str, member: &Member) -> String {
          v.revised_by_member_id,{reviser} AS revised_by,v.revised_at,
          created.created_by_member_id,created.created_at,
          {public_signals} AS public_signals",
-        owner = person_json("v.workspace_id", "v.owner_member_id"),
+        owner = owner_json("v.workspace_id", "v.owner_member_id", &OPENS_VENDORS.holder_sql("v.workspace_id", "v.owner_member_id")),
         approver = person_json("v.workspace_id", "v.approved_by_member_id"),
         reviser = person_json("v.workspace_id", "v.revised_by_member_id"),
         review_state = attention::review_state("v", due),

@@ -35248,6 +35248,88 @@
         "x-required-capability": "contribution:own_controls"
       }
     },
+    "/api/controls/{id}/evidence-items/record-choices": {
+      "get": {
+        "tags": [
+          "control_register::evidence_items::records"
+        ],
+        "operationId": "listControlEvidenceRecordChoices",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The policies in force and the approved Statement of Applicability the member can link to an item of the control",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceRecordChoices"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The records could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
     "/api/controls/{id}/evidence-items/{item}/checks": {
       "post": {
         "tags": [
@@ -35407,7 +35489,7 @@
         },
         "responses": {
           "200": {
-            "description": "The link already recorded for this request ID",
+            "description": "The link already recorded for this request ID or this attached version",
             "content": {
               "application/json": {
                 "schema": {
@@ -35417,7 +35499,7 @@
             }
           },
           "201": {
-            "description": "The exact document version pinned to the control's current revision and linked to the item",
+            "description": "The exact document version linked to the item: the version already attached to the control's current revision for that date, or a new attachment",
             "content": {
               "application/json": {
                 "schema": {
@@ -35488,6 +35570,247 @@
           },
           "500": {
             "description": "The link could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
+    "/api/controls/{id}/evidence-items/{item}/records": {
+      "post": {
+        "tags": [
+          "control_register::evidence_items::records"
+        ],
+        "operationId": "linkControlEvidenceItemRecord",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "description": "Evidence item ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkItemRecord"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The record is already linked to the item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceItemResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The record linked to the item, which follows its version in force",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceItemResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control or item unavailable in this scope, or the record has no approved version in force",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The item was retired or the request ID was reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The link could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
+    "/api/controls/{id}/evidence-items/{item}/records/{link}/unlink": {
+      "post": {
+        "tags": [
+          "control_register::evidence_items::records"
+        ],
+        "operationId": "unlinkControlEvidenceItemRecord",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "description": "Evidence item ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "link",
+            "in": "path",
+            "description": "Record link ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnlinkItemRecord"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The link is ended and kept as history; the record itself does not change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceItemResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control, item or link unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The link was already ended or the request ID was reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The link could not be ended",
             "content": {
               "application/json": {
                 "schema": {
@@ -62768,6 +63091,18 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "language",
+            "in": "path",
+            "description": "Which of a policy's two texts to download; the prevailing one when left out.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           }
         ],
         "responses": {
@@ -80667,7 +81002,7 @@
             }
           },
           "400": {
-            "description": "Invalid name",
+            "description": "Invalid name or language",
             "content": {
               "application/json": {
                 "schema": {
@@ -93972,6 +94307,17 @@
           "ai_assistant::mcp"
         ],
         "operationId": "callMcpServer",
+        "parameters": [
+          {
+            "name": "tools",
+            "in": "query",
+            "description": "all lists every tool the connection may use in tools/list. Without it tools/list holds the everyday tools and find_tools, use_read_tool and use_change_tool, which reach the others",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "description": "One JSON-RPC 2.0 message of the Model Context Protocol (streamable HTTP transport): initialize, ping, tools/list, tools/call, or a notification",
           "content": {
@@ -108770,6 +109116,13 @@
           "id": {
             "type": "string"
           },
+          "readLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the text that was read, for a policy with two texts."
+          },
           "revisionDigest": {
             "type": "string"
           }
@@ -108843,6 +109196,13 @@
         "properties": {
           "memberId": {
             "type": "string"
+          },
+          "readLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the text that was read: required for a policy with two texts, and refused for\na policy with one."
           },
           "requestId": {
             "type": "string"
@@ -110023,7 +110383,6 @@
         "description": "Evidence a member took off a control.",
         "required": [
           "title",
-          "linkedBy",
           "linkedAt"
         ],
         "properties": {
@@ -110032,11 +110391,19 @@
             "format": "date-time"
           },
           "linkedBy": {
-            "$ref": "#/components/schemas/PersonRef"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Absent when no member linked it: the starter library matched the policy or statement."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": {
             "type": "string",
-            "description": "The document's or the check's title."
+            "description": "The title of the document, the check, or the approved policy or statement."
           },
           "version": {
             "type": [
@@ -110044,7 +110411,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "The document version; absent for a check."
+            "description": "The document version; absent for any other evidence."
           }
         }
       },
@@ -113939,6 +114306,17 @@
           },
           "revisionDigest": {
             "type": "string"
+          },
+          "secondText": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicySecondText",
+                "description": "The same policy in a second language; absent for a policy with one text."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": {
             "type": "string"
@@ -130901,6 +131279,17 @@
           "requestId": {
             "type": "string"
           },
+          "secondText": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicySecondText",
+                "description": "The same policy in a second language, when it has one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "template": {
             "oneOf": [
               {
@@ -145149,6 +145538,7 @@
           "original_report_required",
           "out_of_scope_reason_required",
           "out_of_scope_reason_too_long",
+          "owner_not_found",
           "pack_edition_exists",
           "pack_inactive",
           "pack_superseded",
@@ -146320,6 +146710,7 @@
               "dueOn",
               "latestDocument",
               "documentCount",
+              "records",
               "latestCheck",
               "checkCount",
               "revisedBy",
@@ -146406,6 +146797,13 @@
                   "null"
                 ],
                 "description": "Why the item does not apply, while it is not applicable."
+              },
+              "records": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/LinkedEvidenceRecord"
+                },
+                "description": "The approved policies and Statement of Applicability linked to the item. One with a version in\nforce is evidence for the item."
               },
               "revisedAt": {
                 "type": "string",
@@ -147206,6 +147604,91 @@
           },
           "policies": {
             "$ref": "#/components/schemas/EvidenceCount"
+          }
+        }
+      },
+      "EvidenceRecordChoice": {
+        "type": "object",
+        "description": "An approved record a member can link to an item of the control.",
+        "required": [
+          "kind",
+          "policyId",
+          "title",
+          "version",
+          "evidenceOn"
+        ],
+        "properties": {
+          "evidenceOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EvidenceRecordKind"
+          },
+          "policyId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The policy to link; absent for the statement."
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "EvidenceRecordChoices": {
+        "type": "object",
+        "required": [
+          "access",
+          "choices"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceRecordChoice"
+            },
+            "description": "Policies in force that support the control first, then the others and the approved\nStatement of Applicability, by title."
+          }
+        }
+      },
+      "EvidenceRecordKind": {
+        "type": "string",
+        "description": "What kind of record stands behind an item.",
+        "enum": [
+          "policy",
+          "statement"
+        ]
+      },
+      "EvidenceRecordVersion": {
+        "type": "object",
+        "description": "The approved version of a record that counts today.",
+        "required": [
+          "recordId",
+          "version",
+          "evidenceOn"
+        ],
+        "properties": {
+          "evidenceOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The day a policy's version took effect or was last reviewed, or a statement was approved."
+          },
+          "recordId": {
+            "type": "string",
+            "description": "The policy, or the approved version of the statement."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -167370,6 +167853,13 @@
           "proof": {
             "$ref": "#/components/schemas/LinkProof"
           },
+          "readLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the text that was read: required for a policy with two texts, and refused for\na policy with one."
+          },
           "typedName": {
             "type": "string"
           }
@@ -167435,6 +167925,31 @@
               "version": {
                 "type": "integer",
                 "format": "int32"
+              }
+            }
+          }
+        ]
+      },
+      "LinkItemRecord": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WriteBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "$ref": "#/components/schemas/EvidenceRecordKind"
+              },
+              "policyId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The policy to link; absent for the statement."
               }
             }
           }
@@ -167710,6 +168225,64 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "LinkedEvidenceRecord": {
+        "type": "object",
+        "description": "An approved record linked to an item.",
+        "required": [
+          "linkId",
+          "kind",
+          "policyId",
+          "title",
+          "inForce",
+          "linkedAt",
+          "linkedBy"
+        ],
+        "properties": {
+          "inForce": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceRecordVersion",
+                "description": "Absent while no approved version is in force, as for a retired policy: the record then\ndoes not count for the item."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EvidenceRecordKind"
+          },
+          "linkId": {
+            "type": "string"
+          },
+          "linkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "linkedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Absent when the shipped template made the match."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "policyId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The policy a policy link names; absent for the statement."
+          },
+          "title": {
+            "type": "string",
+            "description": "The title of the version in force, or of the newest version while none is."
           }
         }
       },
@@ -184291,6 +184864,10 @@
             "type": "boolean",
             "description": "Whether the member still belongs to this workspace, in any role. Whether they may still\nown or be assigned work is a separate field of the record. Sent to operators only."
           },
+          "canOpen": {
+            "type": "boolean",
+            "description": "Whether the member may open the record that names them, on the owners of vendors,\nvulnerabilities and incidents. Sent to operators only."
+          },
           "displayName": {
             "type": "string"
           },
@@ -185415,6 +185992,13 @@
             ],
             "format": "date-time"
           },
+          "acknowledgedLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language that was read; absent for a policy with one text and when it was not recorded."
+          },
           "active": {
             "type": "boolean"
           },
@@ -185431,6 +186015,17 @@
           },
           "id": {
             "type": "string"
+          },
+          "languages": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicyLanguages",
+                "description": "The languages of the revision; absent when it has one text."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "policyId": {
             "type": "string"
@@ -185898,6 +186493,16 @@
           },
           "from": {
             "$ref": "#/components/schemas/PolicyRevision"
+          },
+          "secondTextChanges": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PolicyTextChange"
+            },
+            "description": "Line changes of the text in the second language; absent when neither revision has one. When both revisions have\ntwo texts, each text of the later one is compared with the text in the same language."
           },
           "to": {
             "$ref": "#/components/schemas/PolicyRevision"
@@ -186728,6 +187333,13 @@
             ],
             "format": "date-time"
           },
+          "acknowledgedLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the text this person read; absent when the policy had one text and when no\nlanguage was recorded."
+          },
           "acknowledgedRevisionDigest": {
             "type": [
               "string",
@@ -187239,6 +187851,31 @@
           }
         }
       },
+      "PolicyLanguages": {
+        "type": "object",
+        "description": "The languages of a policy with two texts, without the texts.",
+        "required": [
+          "first",
+          "second",
+          "prevailing",
+          "secondTitle"
+        ],
+        "properties": {
+          "first": {
+            "type": "string"
+          },
+          "prevailing": {
+            "type": "string"
+          },
+          "second": {
+            "type": "string"
+          },
+          "secondTitle": {
+            "type": "string",
+            "description": "The title in the second language."
+          }
+        }
+      },
       "PolicyLifecycleState": {
         "type": "string",
         "description": "Computed by the server from reviews, publications and effective dates.",
@@ -187509,6 +188146,13 @@
             },
             "description": "In-place editors, including the viewer if their service account wrote or\nedited this revision. The app and approval guard use the same list."
           },
+          "outdatedLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language whose text may no longer match the other, because only the other was changed."
+          },
           "participants": {
             "type": "array",
             "items": {
@@ -187541,6 +188185,17 @@
           "revision": {
             "type": "integer",
             "format": "int32"
+          },
+          "secondText": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicySecondText",
+                "description": "The same policy in a second language; absent for a policy with one text."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "state": {
             "$ref": "#/components/schemas/PolicyLifecycleState"
@@ -187744,6 +188399,13 @@
             ],
             "format": "date-time"
           },
+          "acknowledgedLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the text this person read; absent when the policy had one text and when no\nlanguage was recorded."
+          },
           "addedAt": {
             "type": "string",
             "format": "date-time"
@@ -187835,6 +188497,41 @@
           "group",
           "direct"
         ]
+      },
+      "PolicySecondText": {
+        "type": "object",
+        "description": "A policy revision's text in a second language, with the language of the first one.",
+        "required": [
+          "firstLanguage",
+          "language",
+          "title",
+          "content",
+          "prevailingLanguage"
+        ],
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "Plain text, up to 16,000 Unicode characters.",
+            "maxLength": 16000
+          },
+          "firstLanguage": {
+            "type": "string",
+            "description": "The language of the revision's `title` and `content`."
+          },
+          "language": {
+            "type": "string",
+            "description": "The language of this text."
+          },
+          "prevailingLanguage": {
+            "type": "string",
+            "description": "The language whose text counts when the two differ."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "additionalProperties": false
       },
       "PolicyStanding": {
         "type": "object",
@@ -192614,6 +193311,17 @@
           "revision": {
             "type": "integer",
             "format": "int32"
+          },
+          "secondText": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicySecondText",
+                "description": "The same policy in a second language; absent for a policy with one text."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": {
             "type": "string"
@@ -203373,8 +204081,23 @@
           "memberId": {
             "type": "string"
           },
+          "removeSecondText": {
+            "type": "boolean",
+            "description": "Goes back to one text. Not together with `secondText`."
+          },
           "requestId": {
             "type": "string"
+          },
+          "secondText": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicySecondText",
+                "description": "The text in the second language. Left out, the policy keeps the one it has."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "startedFrom": {
             "oneOf": [
@@ -203386,6 +204109,13 @@
                 "type": "null"
               }
             ]
+          },
+          "textsMatch": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`true`: the author read both texts and they say the same, so neither is marked as possibly outdated.\n`false`: the texts were changed apart from each other, by two people at once, and nobody compared them, so\na changed pair stays marked. Left out: changing the marked text, or both, clears the mark."
           },
           "title": {
             "type": "string",
@@ -208735,6 +209465,17 @@
           "revisionDigest": {
             "type": "string"
           },
+          "secondText": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicySecondText",
+                "description": "The same policy in a second language; absent for a policy with one text and wherever `content` is."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "supersededOn": {
             "type": [
               "string",
@@ -208784,6 +209525,17 @@
           },
           "revisionDigest": {
             "type": "string"
+          },
+          "secondText": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicySecondText",
+                "description": "The same policy in a second language; absent for a policy with one text."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "supersededOn": {
             "type": [
@@ -214440,6 +215192,17 @@
           "content": {
             "type": "string",
             "maxLength": 16000
+          },
+          "secondText": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicySecondText",
+                "description": "The second text, when the draft had one."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": {
             "type": "string",
@@ -223188,6 +223951,13 @@
             }
           }
         }
+      },
+      "UnlinkItemRecord": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WriteBinding"
+          }
+        ]
       },
       "UnlinkPolicyControl": {
         "type": "object",

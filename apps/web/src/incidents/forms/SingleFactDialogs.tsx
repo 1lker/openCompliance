@@ -45,9 +45,11 @@ import {
   isValidIncidentText,
   MAX_TEXT_CHARS,
   severityOptions,
+  refusesOwner,
   trimText,
   useIncidentWrite,
 } from "./formHelpers";
+import { ownerRefusedLabel, shutOutOwnerNote } from "../../ui/Person";
 
 export type SingleFactAction = "owner" | "severity" | "state" | "engagement";
 
@@ -142,6 +144,13 @@ function ChangeOwnerDialog({
         syncSavedIncident(response.incident);
         onSaved(response.incident, t("ownerUpdated"));
       },
+      undefined,
+      (failure) => {
+        if (!refusesOwner(failure)) return false;
+        setProblem({ field: "owner", message: ownerRefusedLabel() });
+        setFocusCount((count) => count + 1);
+        return true;
+      },
     );
   }
 
@@ -161,6 +170,7 @@ function ChangeOwnerDialog({
         access={access}
         role="operator"
         label={t("owner")}
+        description={shutOutOwnerNote(incident.owner, ownerMemberId)}
         value={ownerMemberId}
         onChange={(value) => { setOwnerMemberId(value); setProblem(null); write.clearError(); }}
         onAuthFailure={onAccessChange}

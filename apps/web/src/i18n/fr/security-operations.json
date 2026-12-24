@@ -1165,7 +1165,6 @@
     "invalidDate": "Saisissez une date de découverte valide (AAAA-MM-JJ).",
     "invalidDueDate": "L’échéance calculée dépasserait l’année 9999. Réduisez le délai prévu par la politique de l’espace de travail ou choisissez une date de découverte antérieure.",
     "invalidDeadline": "Saisissez un nombre entier de jours strictement positif pour chaque niveau de gravité.",
-    "ownerMissing": "Choisissez un membre actif de cet espace de travail comme responsable.",
     "scopeMissing": "Choisissez une entrée existante de périmètre du programme dans cet espace de travail.",
     "scopeExcluded": "Choisissez une entrée active actuellement incluse dans le périmètre du programme.",
     "closedReopen": "Rouvrez cette vulnérabilité avant d’effectuer la modification.",

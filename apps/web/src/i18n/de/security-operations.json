@@ -1153,7 +1153,6 @@
     "invalidDate": "Geben Sie ein gültiges Funddatum ein (YYYY-MM-DD).",
     "invalidDueDate": "Das berechnete Fälligkeitsdatum läge nach dem Jahr 9999. Verkürzen Sie die Frist in der Arbeitsbereichsrichtlinie oder wählen Sie ein früheres Funddatum.",
     "invalidDeadline": "Geben Sie für jeden Schweregrad eine positive ganze Anzahl von Tagen ein.",
-    "ownerMissing": "Wählen Sie ein aktives Mitglied dieses Arbeitsbereichs als verantwortliche Person aus.",
     "scopeMissing": "Wählen Sie aus diesem Arbeitsbereich einen vorhandenen Eintrag im Geltungsbereich des Programms aus.",
     "scopeExcluded": "Wählen Sie einen aktiven Eintrag aus, der derzeit im Geltungsbereich des Programms liegt.",
     "closedReopen": "Öffnen Sie diese Schwachstelle vor der Änderung erneut.",

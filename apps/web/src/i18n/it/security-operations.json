@@ -1165,7 +1165,6 @@
     "invalidDate": "Inserire una data di rilevamento valida (YYYY-MM-DD).",
     "invalidDueDate": "La scadenza calcolata sarebbe successiva all’anno 9999. Ridurre il termine nella politica dell’area di lavoro o scegliere una data di rilevamento precedente.",
     "invalidDeadline": "Inserire un numero intero positivo di giorni per ogni livello di gravità.",
-    "ownerMissing": "Scegliere come responsabile un membro attivo dell’area di lavoro.",
     "scopeMissing": "Scegliere una voce esistente dell’ambito del programma di questa area di lavoro.",
     "scopeExcluded": "Scegliere una voce attiva dell’ambito del programma attualmente inclusa nell’ambito.",
     "closedReopen": "Riaprire la vulnerabilità prima di apportare la modifica.",

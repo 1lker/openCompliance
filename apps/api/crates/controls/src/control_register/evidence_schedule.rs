@@ -13,7 +13,7 @@ use utoipa::{
     },
 };
 
-use super::TODAY_UTC;
+use super::{TODAY_UTC, evidence_items::records::control_records_sql};
 use crate::{
     AppError, ErrorCode, access,
     checks::standing_failure,
@@ -825,7 +825,8 @@ fn period_answer_counting(
 /// freshness and the period list give one answer per period. That answer decides first: a
 /// current-revision record is only read when neither period gives one. A control without
 /// recurring manual evidence is also current today while its own tests ([`control_test_results`])
-/// pass and none fails; such a test never settles a recurring period. This is the one
+/// pass and none fails, or while an approved policy or statement in force stands behind one of its
+/// items; neither ever settles a recurring period. This is the one
 /// rule for whether a control counts as evidenced: readiness, its counts and Needs attention all
 /// read it.
 pub fn freshness_join(workspace: &str, control: &str, revision: &str, definition: &str) -> String {
@@ -874,6 +875,8 @@ pub(crate) fn freshness_join_on(
          FROM ({own_results}) own
          WHERE NOT schedule.periodic"
     );
+    // An approved policy says what is done, not that it was done in a period.
+    let records = control_records_sql(workspace, control, on.recorded_before);
     format!(
         "LEFT JOIN LATERAL (
             SELECT CASE
@@ -909,7 +912,11 @@ pub(crate) fn freshness_join_on(
                        bool_or(dated.valid) AS any_valid,
                        {covers_current}='covered' AS covers_current,
                        {covers_previous}='covered' AS covers_previous
-                FROM ({dated}) dated
+                FROM (
+                    SELECT dated_on,valid FROM ({dated}) attached
+                    UNION ALL
+                    SELECT record.evidence_on,TRUE FROM ({records}) record WHERE NOT period.scheduled
+                ) dated
             ) evidence
             CROSS JOIN LATERAL ({own_tests}) own
         ) freshness ON TRUE",

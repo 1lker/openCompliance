@@ -14,6 +14,8 @@ import {
 } from "../internal-audits/transport";
 import { decodeRiskSnapshotHeader, decodeSoaHeader } from "../iso27001-isms/transport";
 import { isPersonOf, optionalPersonOf, personOf } from "../people/personRecord";
+import { isOptionalSecondText } from "../policies/transport";
+import { isPolicyLanguage } from "../policies/secondText";
 import { sameAccess, sameMemberScope } from "../shared/access";
 import {
   isNonEmptyString,
@@ -258,6 +260,7 @@ function isSelectedPolicyDetail(value: unknown): value is SelectedPolicyDetail {
     && isPositiveSafeInteger(value.revision)
     && isNonEmptyString(value.title)
     && typeof value.content === "string"
+    && isOptionalSecondText(value.secondText)
     && isValidIsoDate(value.effectiveFrom)
     && (value.supersededOn === null || isValidIsoDate(value.supersededOn))
     && typeof value.revisionDigest === "string" && isValidSha256(value.revisionDigest)
@@ -288,6 +291,7 @@ function isPolicyRosterRow(value: unknown): value is PolicyRosterRow {
     && (value.dueOn === null || isValidIsoDate(value.dueOn))
     && typeof value.state === "string" && POLICY_RECIPIENT_STATES.has(value.state)
     && isNullableTimestamp(value.acknowledgedAt)
+    && (value.acknowledgedLanguage === undefined || value.acknowledgedLanguage === null || isPolicyLanguage(value.acknowledgedLanguage))
     && (value.revisionDigest === null || (typeof value.revisionDigest === "string" && isValidSha256(value.revisionDigest)))
     && isNullableString(value.reason);
 }

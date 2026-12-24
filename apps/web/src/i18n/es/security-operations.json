@@ -1165,7 +1165,6 @@
     "invalidDate": "Introduzca una fecha de detección válida (YYYY-MM-DD).",
     "invalidDueDate": "La fecha límite calculada sería posterior al año 9999. Acorte el plazo de la política del espacio de trabajo o elija una fecha de detección anterior.",
     "invalidDeadline": "Introduzca un número entero positivo de días para cada nivel de gravedad.",
-    "ownerMissing": "Elija como responsable a un miembro activo de este espacio de trabajo.",
     "scopeMissing": "Elija una entrada existente del alcance del programa de este espacio de trabajo.",
     "scopeExcluded": "Elija una entrada activa del alcance del programa que esté dentro del alcance actual.",
     "closedReopen": "Reabra esta vulnerabilidad antes de realizar ese cambio.",

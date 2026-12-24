@@ -1165,7 +1165,6 @@
     "invalidDate": "Informe uma data de detecção válida (YYYY-MM-DD).",
     "invalidDueDate": "O prazo calculado ultrapassa o ano 9999. Reduza o prazo na política do espaço de trabalho ou escolha uma data de detecção anterior.",
     "invalidDeadline": "Digite um número inteiro positivo de dias para cada gravidade.",
-    "ownerMissing": "Escolha um membro ativo deste espaço de trabalho como responsável.",
     "scopeMissing": "Escolha um item do escopo do programa deste espaço de trabalho.",
     "scopeExcluded": "Escolha um item ativo do escopo do programa que esteja no escopo atual.",
     "closedReopen": "Reabra esta vulnerabilidade antes de fazer essa alteração.",
