@@ -516,6 +516,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   same check is optional in the web API.
 - A check's page and side panel name the connection it was read through only when that connection is not
   working. One that needs attention says why. A working connection is no longer listed beside the result.
+- The search window opens with the work that waits for you and the records you opened last, above the commands.
 
 ## 0.3.1 (2026-12-24)
 
