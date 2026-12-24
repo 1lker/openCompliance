@@ -45,6 +45,17 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - On a new install the app's role in the bundled PostgreSQL is no superuser any more. An install you have already
   works as before; `scripts/restrict-database-role.sh` makes the same change there when you want it
   ([Rights of the app in the bundled database](docs/self-hosting.md#rights-of-the-app-in-the-bundled-database)).
+- KVKK lists the four principle decisions the Personal Data Protection Board published in 2026: loyalty cards
+  (2026/266, to be met by 28 February 2027), biometric time tracking (2026/921), personal data that public bodies
+  publish online (2026/1301) and monitoring work email and other work channels (2026/2035). In a workspace that already
+  uses KVKK they appear as four new requirements without a control, so its readiness can drop after the update.
+  Existing controls, evidence and answers do not change, and an audit whose period has ended keeps its figure, as do
+  earlier days in Trends.
+- FedRAMP requirements of the continuous monitoring, data sharing, package overview and security decision domains show
+  when they start to apply for 20x and for Rev5 certifications separately.
+- Backup coverage and restore tests of AWS, Azure, Google Cloud and Microsoft 365 now count for ISO/IEC 27001 A.8.13,
+  and their restore tests for measure 3.1.13.4 of Türkiye's information security guide, as the other providers' tests
+  already did. The starter control for personal data accuracy also covers Articles 5 and 16 of UK GDPR.
 
 ## 0.3.0 (2026-12-24)
 

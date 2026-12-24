@@ -1291,6 +1291,8 @@
   "entityScope": "Alcance de la entidad",
   "appliesFrom": "Aplicable desde",
   "annexIAppliesFrom": "Anexo I aplicable desde",
+  "applies20xFrom": "20x aplicable desde",
+  "rev5AppliesFrom": "Rev5 aplicable desde",
   "mandatoryFrom": "Obligatorio desde",
   "amendedBy": "Modificado por",
   "amendedFrom": "Modificado desde",
