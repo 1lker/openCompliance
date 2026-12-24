@@ -111,7 +111,7 @@ pub struct DecideVendorSuggestion {
 }
 
 /// The identity providers whose app list can be read.
-const APP_LISTS: [Provider; 2] = [Provider::Okta, Provider::Entra];
+const APP_LISTS: [Provider; 3] = [Provider::Okta, Provider::Entra, Provider::GoogleWorkspace];
 
 /// Every connector of the workspace that read its service and has not been disconnected since.
 /// One that only failed lately is still connected; one that never read says nothing yet.

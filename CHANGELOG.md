@@ -358,6 +358,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   added through the vendor form or dismissed, and a dismissed one is not suggested again. No permission is added to a
   connection you have, and no list says who uses a service
   ([Vendor suggestions](docs/vendor-register.md#vendor-suggestions)).
+- Vendors can also be suggested from the apps people sign in to with Google. An administrator turns it on under
+  **Vendor suggestions** on the **Google Workspace** page and allows one more read-only permission. It is off until
+  then, and nobody else is asked to approve anything again. Only app names are asked for, never who uses them
+  ([Vendor suggestions](docs/connectors/google-workspace-setup.md#vendor-suggestions)). Migration
+  `0659_google_vendor_apps`.
 - The three NIST frameworks show the automated tests that support them, instead of one test each: 345 tests for 23 of the
   106 subcategories of NIST CSF 2.0, 341 tests for 50 of the 1,014 controls of SP 800-53 Rev. 5, and 290 tests for 31 of
   the 97 requirements of SP 800-171 Rev. 3. The rest stay manual, among them policies, plans, risk assessments and
@@ -436,6 +441,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Sign-in, first setup, sign-up and turning off emails: the picture beside the form stands in the middle of its panel
   with its words and grows with it, and the form keeps one gap above its first field, between fields and above the
   button.
+- Assets can be filtered by the connector that lists them, cloud account, region and type of resource, and the filtered
+  list downloads as CSV. Select rows to give up to 200 assets one owner or one scope entry at once; each keeps the
+  decision in its own history. For scripts: `source` of `GET /api/assets` now takes the name of any connector or
+  `manual`, no longer `other`. Migration `0657`.
+- Assets lists systems from Azure, Google Cloud, DigitalOcean, Cloudflare, Supabase, Vercel, Netlify, Render, Oracle
+  Cloud and Kubernetes, and EFS, ElastiCache, OpenSearch and Redshift from AWS, from what these connections already read.
+  No connection needs a new permission. Each new system starts without an owner, so **No owner** grows after the first
+  run ([What each connection lists](docs/connector-setup.md#cloud-systems-in-assets)). Migration `0658`.
 - Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Netlify team,
   Supabase organization and Vercel team from Connectors.
 

@@ -8,6 +8,7 @@ import type {
   GoogleAdministrator,
   GoogleAdministratorRoles,
   GoogleAdminCoverageReason,
+  GoogleConsentRequest,
   GoogleConsentStartContract,
   GoogleDirectoryEvaluation,
   GoogleDirectoryExportContract,
@@ -42,6 +43,8 @@ export const GOOGLE_CHROME_POLICY_READ_SCOPE = "https://www.googleapis.com/auth/
 export const GOOGLE_CHROMEOS_DEVICES_READ_SCOPE = "https://www.googleapis.com/auth/admin.directory.device.chromeos.readonly";
 export const GOOGLE_MOBILE_DEVICES_READ_SCOPE = "https://www.googleapis.com/auth/admin.directory.device.mobile.readonly";
 export const GOOGLE_CHROME_REPORTS_READ_SCOPE = "https://www.googleapis.com/auth/chrome.management.reports.readonly";
+/** Optional: asked for only when an administrator turns vendor suggestions on, and no test reads it. */
+export const GOOGLE_AUDIT_REPORTS_READ_SCOPE = "https://www.googleapis.com/auth/admin.reports.audit.readonly";
 /** The read-only scopes consent asks for, in the order the server sends them. */
 export const GOOGLE_SCOPES = [
   GOOGLE_DIRECTORY_READ_SCOPE,
@@ -65,6 +68,7 @@ export const GOOGLE_SCOPE_NAMES: Readonly<Record<string, string>> = {
   get [GOOGLE_CHROMEOS_DEVICES_READ_SCOPE]() { return connectorText("providers.googleWorkspace.readChromeOSDevices"); },
   get [GOOGLE_MOBILE_DEVICES_READ_SCOPE]() { return connectorText("providers.googleWorkspace.readMobileDevices"); },
   get [GOOGLE_CHROME_REPORTS_READ_SCOPE]() { return connectorText("providers.googleWorkspace.readChromeBrowserAndExtensionReports"); },
+  get [GOOGLE_AUDIT_REPORTS_READ_SCOPE]() { return connectorText("providers.googleWorkspace.readAuditReports"); },
 };
 export const GOOGLE_DIRECTORY_EXPORT_FORMAT = "open-compliance.google-directory-run.v1";
 export const GOOGLE_DIRECTORY_EXPORT_FILENAME = "google-directory-run.json" as const;
@@ -113,7 +117,7 @@ const VALID_COVERAGE_REASONS = new Set<string>([
 ]);
 const VALID_DIFFERENCE_KINDS = new Set<string>(["new", "removed", "unexpected"]);
 const VALID_HEALTH = new Set<string>(["not_configured", "configured", "verified", "degraded", "revoked"]);
-const SCOPE_SET = new Set<string>(GOOGLE_SCOPES);
+const SCOPE_SET = new Set<string>([...GOOGLE_SCOPES, GOOGLE_AUDIT_REPORTS_READ_SCOPE]);
 
 export const SOURCE_ERROR_DESCRIPTIONS: Record<GoogleDirectorySourceError, string> = {
   get configuration() { return connectorText("providers.googleWorkspace.theCollectionSettingsOnTheServerDoNot"); },
@@ -647,6 +651,7 @@ export async function loadLatestGoogleWorkspaceRun(
 
 export async function startGoogleWorkspaceConsent(
   access: WorkspaceAccess,
+  choice: GoogleConsentRequest,
   signal: AbortSignal,
 ): Promise<GoogleConsentStartContract> {
   if (!isValidOperatorAccess(access)) {
@@ -654,6 +659,8 @@ export async function startGoogleWorkspaceConsent(
   }
   const response = await fetch(START_PATH, {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(choice),
     mode: "same-origin",
     credentials: "same-origin",
     redirect: "error",
@@ -878,12 +885,13 @@ function decodeDifferenceView(value: unknown): GoogleRosterDifferenceView {
 
 /** The connection, schedule and roster of the workspace's Google Workspace connector. */
 export function decodeGoogleWorkspaceStatus(value: unknown): GoogleWorkspaceStatus {
-  if (!isRecord(value) || Object.keys(value).length !== 8) {
+  if (!isRecord(value) || Object.keys(value).length !== 9) {
     throw new GooglePayloadError("Invalid Google Workspace status");
   }
-  const { unattended, requestedScopes, missingScopes, health, roster, runRequested } = value;
+  const { unattended, requestedScopes, missingScopes, health, roster, runRequested, suggestsVendors } = value;
   if (
     typeof runRequested !== "boolean"
+    || typeof suggestsVendors !== "boolean"
     || (unattended !== "available" && unattended !== "not_set_up")
     || !isScopeList(requestedScopes)
     || !isScopeList(missingScopes)
@@ -903,6 +911,7 @@ export function decodeGoogleWorkspaceStatus(value: unknown): GoogleWorkspaceStat
     requestedScopes: [...requestedScopes],
     grant: decodeGrant(value.grant),
     missingScopes: [...missingScopes],
+    suggestsVendors,
     health: health as GoogleWorkspaceStatus["health"],
     schedule: decodeSchedule(value.schedule),
     runRequested,

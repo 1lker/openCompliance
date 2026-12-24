@@ -14,7 +14,7 @@
   "googleWorkspace": {
     "apis": "組織のGoogle Cloudプロジェクトで、Admin SDK、Cloud Identity、Chrome Policy、Chrome ManagementのAPIを有効にします。リンクとコマンドでは、任意のAlert Center APIも有効になります。このAPIには別のサービスアカウントが必要です。Cloud Shellでは、先にPROJECT_IDを置き換えます。",
     "enableApis": "5つのAPIを有効にする",
-    "consentScreen": "Google Auth Platform > Brandingで、表示された場合はGet Startedを選びます。AudienceをInternalに設定します。Data Access > Add or Remove Scopesで、次の9つの読み取り専用スコープを追加します。",
+    "consentScreen": "Google Auth Platform > Brandingで、表示された場合はGet Startedを選びます。AudienceをInternalに設定します。Data Access > Add or Remove Scopesで、次の9つの読み取り専用スコープを追加します。admin.reports.audit.readonlyは任意で、Googleでサインインしているアプリからベンダーの候補を見つけるためだけに使います。",
     "openAuthPlatform": "Google Auth Platformを開く",
     "client": "Clients > Create Clientに進み、Web applicationを選びます。Authorized redirect URIsでAdd URIを選び、接続フォームのリダイレクト先アドレスを貼り付けます。Createを選び、すぐにクライアントIDとシークレットをコピーします。Googleがシークレットを表示するのは一度だけです。",
     "openClients": "Clientsを開く",

@@ -3,6 +3,7 @@
 //! on demand and on the operator's schedule. Every run records checks through the shared
 //! connector contract and keeps a receipt that replays offline.
 
+mod assets;
 pub mod client;
 pub mod routes;
 pub mod rules;
@@ -26,6 +27,7 @@ use self::{
 };
 use crate::{
     access,
+    asset_inventory::systems::{Account, keep_accounts, reconcile_systems},
     config::{invalid_setting, setting},
     connector_contract::{
         CoverageReason, CoverageState, Provider,
@@ -618,6 +620,30 @@ pub async fn store_run(
         &config.workspace,
         Provider::Netlify,
         collected.health,
+    )
+    .await?;
+    let inputs = &receipt.inputs;
+    reconcile_systems(
+        connection,
+        &config.workspace,
+        Provider::Netlify,
+        Account {
+            id: &config.account_slug,
+            name: inputs
+                .account
+                .as_ref()
+                .and_then(|account| account.name.as_deref())
+                .map_or("", str::trim),
+        },
+        collected.started_at,
+        &assets::listings(inputs),
+    )
+    .await?;
+    keep_accounts(
+        connection,
+        &config.workspace,
+        Provider::Netlify,
+        std::slice::from_ref(&config.account_slug),
     )
     .await?;
     let id = sqlx::query_scalar::<_, i64>(

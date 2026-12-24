@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgPool};
 
 use super::{
-    Config,
+    Config, assets,
     auth::{self, AuthError},
     collect::{self, GraphUserCache, Refusal, Snapshot, Subscription},
     groups::{GroupContext, GroupDirectory, GroupRun},
@@ -14,6 +14,9 @@ use super::{
     source::{Arm, Fetch, SourceError},
 };
 use crate::{
+    asset_inventory::systems::{
+        Account, SystemListing, keep_accounts, note_unread_accounts, reconcile_systems,
+    },
     checks,
     connector_contract::{
         CheckResult, CoverageReason, Provider,
@@ -82,6 +85,20 @@ pub struct Lease<'a> {
     pub claim: &'a Claim,
 }
 
+/// What one run read, before it is stored.
+#[derive(Default)]
+struct Collected {
+    results: Vec<CheckResult>,
+    systems: Vec<SubscriptionSystems>,
+}
+
+/// The systems of one subscription, for the asset inventory.
+struct SubscriptionSystems {
+    subscription: Subscription,
+    as_of: DateTime<Utc>,
+    listings: Vec<SystemListing>,
+}
+
 /// Every check of one run, before it is stored. With a lease, the run renews it after each
 /// subscription and stops once the run was closed. When the connector was disconnected during
 /// the run, it reads no further subscription and returns what it read; the run then records as
@@ -100,6 +117,7 @@ pub async fn collect(
         GroupContext::NotConfigured,
     )
     .await
+    .map(|collected| collected.results)
 }
 
 /// Every check of one run using supplied Essential Eight test settings, for tests that do not
@@ -119,6 +137,7 @@ pub async fn collect_with_settings(
         GroupContext::NotConfigured,
     )
     .await
+    .map(|collected| collected.results)
 }
 
 /// Resolves all 12 parameterized Azure Essential Eight rules' test settings once before network
@@ -131,16 +150,16 @@ async fn resolve_e8_settings(
     EssentialEightSettings::resolve(&mut connection, workspace).await
 }
 
-/// Every check of one run, with optional Microsoft Entra ID group membership resolution.
+/// Every check and every system of one run, with optional Microsoft Entra ID group membership resolution.
 async fn collect_with(
     fetch: &impl Fetch,
     config: &Config,
     e8_settings: &EssentialEightSettings,
     lease: Option<Lease<'_>>,
     groups: GroupContext<'_>,
-) -> Result<Vec<CheckResult>, RunError> {
+) -> Result<Collected, RunError> {
     let started_at = Utc::now();
-    let mut results = Vec::new();
+    let mut collected = Collected::default();
     let mut graph_cache = GraphUserCache::default();
     let mut group_run = GroupRun::new(groups);
     for id in &config.subscriptions {
@@ -155,7 +174,7 @@ async fn collect_with(
             &config.subscriptions,
         )
         .await;
-        results.extend(rules::results(
+        collected.results.extend(rules::results(
             &config.workspace,
             &snapshot,
             &config.parameters,
@@ -163,6 +182,11 @@ async fn collect_with(
             started_at,
             Utc::now(),
         ));
+        collected.systems.push(SubscriptionSystems {
+            listings: assets::listings(&snapshot),
+            subscription: snapshot.subscription,
+            as_of: started_at,
+        });
         if let Some(lease) = lease {
             match schedule::renew_lease(lease.pool, &config.workspace, lease.claim).await? {
                 Renewal::Renewed => fetch.renew_deadline(),
@@ -171,7 +195,7 @@ async fn collect_with(
             }
         }
     }
-    Ok(results)
+    Ok(collected)
 }
 
 /// Determines whether Microsoft Entra ID group resolution is available for `workspace`,
@@ -253,6 +277,46 @@ async fn record(connection: &mut PgConnection, workspace: &str, results: &[Check
     }
 }
 
+/// Brings the asset inventory up to date with the systems of the run, and ends the listings of a
+/// subscription the connector no longer reads.
+async fn record_systems(
+    connection: &mut PgConnection,
+    config: &Config,
+    systems: &[SubscriptionSystems],
+) -> Result<(), sqlx::Error> {
+    for read in systems {
+        reconcile_systems(
+            &mut *connection,
+            &config.workspace,
+            Provider::Azure,
+            Account {
+                id: &read.subscription.id,
+                name: &read.subscription.name,
+            },
+            read.as_of,
+            &read.listings,
+        )
+        .await?;
+    }
+    if systems.is_empty() {
+        note_unread_accounts(
+            &mut *connection,
+            &config.workspace,
+            Provider::Azure,
+            &[],
+            Utc::now(),
+        )
+        .await?;
+    }
+    keep_accounts(
+        connection,
+        &config.workspace,
+        Provider::Azure,
+        &config.subscriptions,
+    )
+    .await
+}
+
 /// Runs the tests once for the configured subscriptions and records the run, checks and
 /// health. A run that cannot read records insufficient evidence; it never stops the schedule.
 #[cfg(any(test, feature = "test-support"))]
@@ -276,36 +340,39 @@ pub(crate) async fn execute_with_groups(
 ) -> Result<Summary, RunError> {
     let lease = Lease { pool, claim };
     let e8_settings = resolve_e8_settings(pool, &config.workspace).await?;
-    let (results, refused) = match auth::token(client, &config.tenant_id, &config.credentials).await
-    {
-        Ok(arm_token) => {
-            let graph_token =
-                auth::graph_token(client, &config.tenant_id, &config.credentials).await;
-            let groups = if e8_settings.approved_backup_admins_configured()
-                || e8_settings.approved_log_admins_configured()
-            {
-                entra_group_context(pool, &config.workspace, entra_groups).await?
-            } else {
-                GroupContext::NotConfigured
-            };
-            (
-                collect_with(
-                    &Arm::with_graph(client.clone(), arm_token, graph_token),
-                    config,
-                    &e8_settings,
-                    Some(lease),
-                    groups,
+    let (collected, refused) =
+        match auth::token(client, &config.tenant_id, &config.credentials).await {
+            Ok(arm_token) => {
+                let graph_token =
+                    auth::graph_token(client, &config.tenant_id, &config.credentials).await;
+                let groups = if e8_settings.approved_backup_admins_configured()
+                    || e8_settings.approved_log_admins_configured()
+                {
+                    entra_group_context(pool, &config.workspace, entra_groups).await?
+                } else {
+                    GroupContext::NotConfigured
+                };
+                (
+                    collect_with(
+                        &Arm::with_graph(client.clone(), arm_token, graph_token),
+                        config,
+                        &e8_settings,
+                        Some(lease),
+                        groups,
+                    )
+                    .await?,
+                    false,
                 )
-                .await?,
-                false,
-            )
-        }
-        Err(error) => (
-            unread_with_settings(config, error, &e8_settings),
-            matches!(error, AuthError::Unreadable | AuthError::Refused),
-        ),
-    };
-    record_run(pool, config, claim, &results, refused).await
+            }
+            Err(error) => (
+                Collected {
+                    results: unread_with_settings(config, error, &e8_settings),
+                    systems: Vec::new(),
+                },
+                matches!(error, AuthError::Unreadable | AuthError::Refused),
+            ),
+        };
+    store(pool, config, claim, &collected, refused).await
 }
 
 /// Runs the tests once against a supplied [`Fetch`] (such as recorded responses in tests) using
@@ -327,20 +394,36 @@ pub async fn execute_with_fetch(
     } else {
         GroupContext::NotConfigured
     };
-    let results = collect_with(fetch, config, &e8_settings, Some(lease), groups).await?;
-    record_run(pool, config, claim, &results, false).await
+    let collected = collect_with(fetch, config, &e8_settings, Some(lease), groups).await?;
+    store(pool, config, claim, &collected, false).await
 }
 
-/// Stores the checks of a run, finishes the run and records health, in one transaction that
-/// first holds the connector's inventory row and then the run's own row. When the connector
-/// was disconnected since the run started, even if it was reconnected, the run finishes
-/// incomplete and stores no check and no health. A run that was closed meanwhile stores
-/// nothing at all.
+/// Stores the checks of a run that read no systems, as [`execute`] stores a whole run.
+#[cfg(any(test, feature = "test-support"))]
 pub async fn record_run(
     pool: &PgPool,
     config: &Config,
     claim: &Claim,
     results: &[CheckResult],
+    refused: bool,
+) -> Result<Summary, RunError> {
+    let collected = Collected {
+        results: results.to_vec(),
+        systems: Vec::new(),
+    };
+    store(pool, config, claim, &collected, refused).await
+}
+
+/// Stores the checks and systems of a run, finishes the run and records health, in one transaction that
+/// first holds the connector's inventory row and then the run's own row. When the connector
+/// was disconnected since the run started, even if it was reconnected, the run finishes
+/// incomplete and stores no check and no health. A run that was closed meanwhile stores
+/// nothing at all.
+async fn store(
+    pool: &PgPool,
+    config: &Config,
+    claim: &Claim,
+    Collected { results, systems }: &Collected,
     refused: bool,
 ) -> Result<Summary, RunError> {
     let mut tx = pool.begin().await?;
@@ -350,6 +433,7 @@ pub async fn record_run(
     }
     let summary = if connected {
         record(&mut tx, &config.workspace, results).await;
+        record_systems(&mut tx, config, systems).await?;
         Summary {
             subscriptions: config.subscriptions.len(),
             gap: rules::first_gap(results),
