@@ -8,13 +8,13 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sqlx::{FromRow, PgConnection, PgPool, types::Json as DbJson};
 
-use open_compliance_core::outcome::Outcome;
+use open_compliance_core::{email_page::RowIcon, outcome::Outcome};
 
 use super::{
     choices,
     config::Config,
     destinations, inbox,
-    message::{Message, NEW_HIRE_OVERDUE, OFFBOARDING_OVERDUE, format_date},
+    message::{Failures, Message, NEW_HIRE_OVERDUE, OFFBOARDING_OVERDUE, format_date},
     notice_mail::Said,
     store::{self, NewDelivery},
     transport::Failure,
@@ -397,6 +397,42 @@ fn is_undecided(event: &EventRow) -> bool {
     payload_text(event, "status") == Some(Outcome::InsufficientEvidence.as_str())
 }
 
+/// The failed or undecided checks by test and provider, in the order they came.
+fn failures(events: &[EventRow]) -> Vec<Failures> {
+    let mut failures: Vec<Failures> = Vec::new();
+    for event in events {
+        let title = event.target_title.trim();
+        let provider = payload_text(event, "providerName");
+        match failures
+            .iter_mut()
+            .find(|known| known.title == title && known.provider.as_deref() == provider)
+        {
+            Some(known) => known.count += 1,
+            None => failures.push(Failures {
+                title: title.to_owned(),
+                count: 1,
+                undecided: is_undecided(event),
+                provider: provider.map(str::to_owned),
+                icon: payload_text(event, "provider").map_or(RowIcon::Check, provider_icon),
+            }),
+        }
+    }
+    failures
+}
+
+/// The picture for what a provider's checks read: code, people or what runs in a cloud.
+fn provider_icon(provider: &str) -> RowIcon {
+    match provider {
+        "github" | "gitlab" | "bitbucket" | "azure_devops" => RowIcon::Branch,
+        "google_workspace" | "okta" | "entra" | "jumpcloud" | "auth0" | "clerk" | "onepassword" => {
+            RowIcon::Person
+        }
+        "aws" | "azure" | "google_cloud" | "oci" | "digitalocean" | "supabase"
+        | "mongodb_atlas" | "snowflake" => RowIcon::Storage,
+        _ => RowIcon::Check,
+    }
+}
+
 /// The words of one event's headline, which the web lists by the event's name.
 fn event_said(kind: NotificationEventKind, event: &EventRow) -> Option<Said> {
     use NotificationEventKind as K;
@@ -437,6 +473,13 @@ fn message_for(
         ..Said::new(key)
     };
     let mut items_said = Vec::new();
+    let mut failures = if kind == K::CheckFailed {
+        failures(events)
+    } else {
+        Vec::new()
+    };
+    let more_failures = failures.len().saturating_sub(BATCH_ITEMS_LISTED) as i64;
+    failures.truncate(BATCH_ITEMS_LISTED);
     let (headline, said, link_path, items, more) = if kind == K::CheckFailed && count > 1 {
         let names: Vec<String> = events
             .iter()
@@ -600,6 +643,9 @@ fn message_for(
         said,
         items,
         items_said,
+        failures,
+        more_failures,
+        at: Some(first.occurred_at),
         more,
         target_kind: first.target_kind.clone(),
         target_id: first.target_id.clone(),
