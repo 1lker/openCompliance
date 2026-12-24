@@ -214,8 +214,9 @@
 }
 
 .oc-panel-properties .oc-facts > dl > dt {
-  block-size: var(--spacing-6);
-  line-height: var(--spacing-6);
+  /* The first line keeps the 24 px line of its value; a label that wraps grows its row instead of spilling out. */
+  min-block-size: var(--spacing-6);
+  padding-block: calc((var(--spacing-6) - 1lh) / 2);
   margin: 0;
   color: var(--color-text-secondary);
 }
@@ -235,6 +236,18 @@
   }
 
   .oc-panel-properties .oc-facts > dl > dd:not(:last-child) {
+    margin-block-end: var(--spacing-3);
+  }
+}
+
+/* On a phone, so does a panel with a word or an identifier that would break beside its label (`Facts` measures it). */
+@container (inline-size < 30rem) {
+  .oc-panel-properties .oc-facts[data-oc-facts-labels-top="true"] > dl {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--spacing-1);
+  }
+
+  .oc-panel-properties .oc-facts[data-oc-facts-labels-top="true"] > dl > dd:not(:last-child) {
     margin-block-end: var(--spacing-3);
   }
 }
@@ -517,4 +530,31 @@
 
 dialog.astryx-dialog .astryx-layout-footer {
   border-block-start: 0;
+}
+
+/* The session ended while a form held typed input (SessionLock): nothing of the page shows until the member is back. */
+html[data-oc-session-locked] body,
+html[data-oc-session-locked] body :not(.oc-session-lock, .oc-session-lock *) {
+  visibility: hidden !important;
+}
+
+.oc-session-lock {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: var(--spacing-4);
+  overflow: auto;
+  border: 0;
+  background: var(--color-background-body);
+  color: inherit;
+  visibility: visible;
+}
+
+.oc-session-lock[open] {
+  display: grid;
+  place-items: center;
 }

@@ -33,9 +33,11 @@ use utoipa::ToSchema;
 
 use super::{
     config::{SMTP_SETTINGS, Smtp, SmtpSecurity, install_saved_smtp},
-    store,
+    notice_mail, store,
     transport::{self, Failure},
 };
+use open_compliance_core::{account_mail, outbound_mail::UNTRANSLATED};
+
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
@@ -461,7 +463,7 @@ pub async fn read(
         (status = 200, description = "Saved; the server sends email through this relay from now on", body = EmailSettings),
         (status = 400, description = "A value is missing or invalid, the relay is not TLS on 465, 587 or 2525 at a public address, or a password is needed", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
-        (status = 403, description = "Workspace administration access or request origin was refused", body = ApiError),
+        (status = 403, description = "The Administrator permissions are required, or the request origin was refused", body = ApiError),
         (status = 404, description = "Unavailable on a server that hosts several workspaces", body = ApiError),
         (status = 409, description = "The environment sets email, the server has no encryption secret, or this server cannot change it", body = ApiError)
     )
@@ -535,7 +537,7 @@ pub async fn save(
     responses(
         (status = 200, description = "Removed; the server sends no email until a relay is set up again", body = EmailSettings),
         (status = 401, description = "A session is required", body = ApiError),
-        (status = 403, description = "Workspace administration access or request origin was refused", body = ApiError),
+        (status = 403, description = "The Administrator permissions are required, or the request origin was refused", body = ApiError),
         (status = 404, description = "Unavailable on a server that hosts several workspaces", body = ApiError),
         (status = 409, description = "The environment sets email, or this server cannot change it", body = ApiError)
     )
@@ -623,7 +625,7 @@ fn sender_domain(from: &str) -> Option<String> {
         (status = 200, description = "Whether a test email reached the relay for the signed-in administrator's address, and the SPF, DMARC and DKIM records of the sender's domain. Nothing is saved", body = EmailTestResult),
         (status = 400, description = "A value is missing or invalid, or a password is needed", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
-        (status = 403, description = "Workspace administration access or request origin was refused", body = ApiError),
+        (status = 403, description = "The Administrator permissions are required, or the request origin was refused", body = ApiError),
         (status = 404, description = "Unavailable on a server that hosts several workspaces", body = ApiError),
         (status = 409, description = "The environment sets email, or this server cannot change it", body = ApiError),
         (status = 429, description = "Ten test emails were sent in the last hour", body = ApiError)
@@ -646,6 +648,10 @@ pub async fn test(
         .await
         .map_err(errors::database_unavailable)?
         .flatten();
+    let language = store::mail_language(&mut tx, &member.workspace_id, &member.member_id)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let language = account_mail::language(language.as_deref().unwrap_or(UNTRANSLATED));
     tx.rollback().await.map_err(errors::database_unavailable)?;
     let checked = check(input, saved.as_ref())?;
     let domain = sender_domain(&checked.from).ok_or_else(errors::invalid)?;
@@ -668,9 +674,9 @@ pub async fn test(
         transport::send_email(
             &smtp,
             to,
-            "Open Compliance test email".to_owned(),
-            "This test email shows that Open Compliance can send email through this relay."
-                .to_owned(),
+            language,
+            notice_mail::words(language).relay_subject.clone(),
+            notice_mail::words(language).relay_body.clone(),
             None,
             None,
         )

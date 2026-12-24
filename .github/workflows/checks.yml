@@ -11,6 +11,7 @@ permissions:
   contents: read
 
 concurrency:
+  # cancel-closed-pr-runs.yml takes the same group when the pull request closes.
   group: checks-${{ github.ref }}
   cancel-in-progress: true
 
@@ -19,11 +20,14 @@ concurrency:
 # repository is private every job is opt-in (workflow_dispatch) to save Actions minutes.
 #
 # A pull request runs what its diff can break:
-# - always: formatting, web lint and build, and in Chromium at 1440 px the core browser specs
+# - always: formatting and web lint, whose wording and translation checks also read the docs, the
+#   website and some API files;
+# - when it changes the web app: its build, and in Chromium at 1440 px the core browser specs
 #   plus the specs of the screens it changes (every spec when it changes shared code), against
-#   the built web app with mocked responses;
-# - when it changes the API, migrations or the API contract: clippy, every Rust test
-#   (database-backed included) and the contract check;
+#   the built web app with mocked responses. The policy templates are the only files
+#   outside apps/web they read;
+# - when it changes the API, the CLI, migrations, the API contract or a file they embed: clippy,
+#   every Rust test (database-backed included) and the contract check;
 # - when it changes the image or Compose files: the image build, the Compose smoke test and
 #   the evidence access test and the demo evidence browser test.
 # Main, the nightly run and a manual run do all of it, with every browser test in Chromium at
@@ -35,7 +39,9 @@ jobs:
     timeout-minutes: 5
     outputs:
       rust: ${{ steps.diff.outputs.rust }}
+      web: ${{ steps.diff.outputs.web }}
       image: ${{ steps.diff.outputs.image }}
+      api-clients: ${{ steps.diff.outputs.api-clients }}
       full: ${{ steps.diff.outputs.full }}
       e2e-args: ${{ steps.diff.outputs.e2e-args }}
     steps:
@@ -50,7 +56,9 @@ jobs:
           if [ "$EVENT" != pull_request ]; then
             {
               echo "rust=true"
+              echo "web=true"
               echo "image=true"
+              echo "api-clients=true"
               echo "full=true"
               echo "e2e-args="
             } >> "$GITHUB_OUTPUT"
@@ -58,14 +66,19 @@ jobs:
           fi
           git fetch --quiet --depth=1 origin "$BASE_SHA"
           # The checkout is the merge commit, so this is exactly the pull request's change.
-          files=$(git diff --name-only "$BASE_SHA" HEAD)
+          # A moved file counts at its old path too, and paths are printed unquoted.
+          files=$(git -c core.quotePath=false diff --no-renames --name-only "$BASE_SHA" HEAD)
           printf '%s\n' "$files"
           has() { grep -Eq "$1" <<< "$files" && echo true || echo false; }
-          rust=$(has '^(apps/api/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|scripts/test-database\.sh$|\.config/nextest\.toml$|apps/web/openapi\.json$|apps/web/src/generated/|\.github/workflows/checks\.yml$)')
+          rust=$(has '^(apps/api/|apps/cli/|deploy/(github|slack)/app-manifest\.json$|Cargo\.(toml|lock)$|rust-toolchain\.toml$|scripts/test-database\.sh$|scripts/build-api-clients\.sh$|\.config/nextest\.toml$|apps/web/openapi\.json$|apps/web/src/generated/|apps/web/src/i18n/[^/]+/(notices|test-titles|trust-mail)\.json$|apps/web/src/languages\.json$|apps/web/tests/fixtures/ciso-assistant-backup-full\.tar\.gz$|\.github/workflows/(checks|api-clients|release)\.yml$)')
+          web=$(has '^(apps/web/|apps/api/policy-templates/|\.github/workflows/checks\.yml$)')
           image=$(has '^(Dockerfile$|\.dockerignore$|compose[^/]*\.yaml$|deploy/docker/|scripts/test-evidence-access\.sh$|\.github/workflows/checks\.yml$)')
+          api_clients=$(has '^(apps/api/src/openapi/v1\.rs$|apps/web/openapi\.json$|scripts/build-api-clients\.sh$|\.github/workflows/(checks|api-clients|release)\.yml$)')
           {
             echo "rust=$rust"
+            echo "web=$web"
             echo "image=$image"
+            echo "api-clients=$api_clients"
             echo "full=false"
           } >> "$GITHUB_OUTPUT"
           specs=$(printf '%s\n' "$files" | node apps/web/scripts/pr-e2e-specs.mjs)
@@ -98,9 +111,14 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: pnpm --dir apps/web lint
       - run: pnpm --dir apps/web i18n:missing --check
-      - run: pnpm --dir apps/web build
+      - if: needs.changes.outputs.web == 'true'
+        run: pnpm --dir apps/web build
       - if: needs.changes.outputs.rust == 'true'
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      # The tests build the server with the crates' test-support features on. This compiles it as
+      # it ships, without them.
+      - if: needs.changes.outputs.rust == 'true'
+        run: cargo check --locked -p open-compliance-api
 
   # Test budget (TESTING.md): fails when the browser or Rust test count is above its ceiling in
   # tests-budget.json, unless the pull request carries the `tests-budget` label, which only the
@@ -208,11 +226,22 @@ jobs:
       # repeat it.
       - name: Test Rust, including database-backed permission boundaries
         run: scripts/test-database.sh postgres://postgres:postgres@127.0.0.1:5432/postgres
+      # The server the tests just built prints the contract, so nothing is compiled again. A field
+      # that exists only with a test-support feature carries #[schema(ignore)].
       - name: Check generated API contract
         run: |
-          cargo run --quiet --locked -p open-compliance-api -- --print-openapi > apps/web/openapi.json
+          target/debug/open-compliance-api --print-openapi > apps/web/openapi.json
           pnpm --dir apps/web generate:api
           git diff --exit-code -- apps/web/openapi.json apps/web/src/generated/
+      # The release publishes these packages (api-clients.yml).
+      - name: Generate and package the token API clients
+        if: needs.changes.outputs.api-clients == 'true'
+        run: |
+          target/debug/open-compliance-api --print-openapi-v1 > "$RUNNER_TEMP/v1.json"
+          scripts/build-api-clients.sh "$RUNNER_TEMP/v1.json" 0.0.0
+      # The image build runs it too; here a new library without a licence text fails its own pull request.
+      - name: Check the licence notices of the Rust libraries
+        run: deploy/docker/bundle-rust-licenses.sh "$RUNNER_TEMP/licenses"
 
   # Browser tests of the critical journeys against the built web app, with each test's mocked
   # responses. A pull request runs the specs its diff can reach in Chromium at 1440 px
@@ -220,6 +249,7 @@ jobs:
   # both projects (chromium-1440, and the @narrow smoke in chromium-360).
   e2e:
     needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

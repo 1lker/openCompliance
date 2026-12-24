@@ -1,5 +1,6 @@
 import { site } from "../site.config.mjs";
 import { facts, installCommands, namedFrameworks } from "../lib/facts.mjs";
+import { faqSchema, organization } from "../lib/layout.mjs";
 import { faq, homeScreen, icon, markup } from "../lib/html.mjs";
 import { mark, markNames } from "../lib/marks.mjs";
 import { tracedControl, tracedRequirements } from "../lib/trace.mjs";
@@ -88,11 +89,13 @@ export default {
       applicationCategory: "BusinessApplication",
       applicationSubCategory: "Governance, risk and compliance",
       operatingSystem: "Linux (Docker)",
+      softwareVersion: facts.release,
       license: "https://www.apache.org/licenses/LICENSE-2.0",
       offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
       image: `${site.url}/og.png`,
       screenshot: `${site.url}/assets/images/home-1440.webp`,
       sameAs: [site.repo],
+      publisher: { "@id": organization["@id"] },
     },
     {
       "@context": "https://schema.org",
@@ -107,7 +110,11 @@ export default {
       "@type": "WebSite",
       name: "Open Compliance",
       url: `${site.url}/`,
+      inLanguage: "en",
+      publisher: { "@id": organization["@id"] },
     },
+    { "@context": "https://schema.org", ...organization },
+    faqSchema(questions),
   ],
   body: markup`
 <section class="hero wrap">

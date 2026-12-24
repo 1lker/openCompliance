@@ -1,4 +1,5 @@
 import { formatCount } from "../ui/format";
+import { testTitle } from "../i18n/testTitles";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -200,7 +201,7 @@ function ActivityEventPeekBody({
           <Facts placement="peek">
             {event.testTitle && (
               <MetadataListItem label={t("test")}>
-                <Text>{event.testTitle}</Text>
+                <Text>{testTitle(event.testTitle)}</Text>
               </MetadataListItem>
             )}
             {event.testSettingLabel && (

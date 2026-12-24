@@ -1,4 +1,5 @@
 import type { UnprovenStatus } from "../trust-center/types";
+import { i18n } from "../i18n";
 import { translate } from "../i18n/activity-tokens";
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { assuranceTypes } from "../audit-engagements/assurance";
@@ -56,7 +57,9 @@ type RecordTitle =
   | "riskSnapshotTitle"
   | "riskTreatmentItemTitle"
   | "ismsObjectiveTitle"
-  | "newHireName";
+  | "newHireName"
+  | "processingActivityName"
+  | "governanceRecordTitle";
 type TestSettingDetail = "testRuleId" | "testTitle" | "testSetting" | "testSettingLabel" | "testSettingBefore" | "testSettingAfter";
 type DueDateChange = "previousDueOn" | "dueOn" | "dueChangeReason" | "evidenceRequestPrompt";
 type ScopeFirstDayChange =
@@ -85,6 +88,15 @@ export type ResponsibilityChangeDetail = {
   name: string;
   holder: PersonRef | null;
   previousHolder: PersonRef | null;
+};
+
+/** Evidence a member unlinked from a control, and who had linked it. */
+export type RemovedEvidenceDetail = {
+  title: string;
+  /** A document's version; null for a check. */
+  version: number | null;
+  linkedBy: PersonRef | null;
+  linkedAt: string;
 };
 
 export type RestoreDrillDetail = {
@@ -141,6 +153,7 @@ export type ActivityEvent = Omit<
   | "disclosureAcknowledgement"
   | "trustCenterDocumentUpdate"
   | "trustCenterUnprovenStatus"
+  | "trustCenterUnstamped"
   | "incidentId"
   | "incidentTitle"
   | "changeRecordId"
@@ -157,6 +170,7 @@ export type ActivityEvent = Omit<
   | "nameChange"
   | "taskTitle"
   | "controlReviewOutcome"
+  | "removedEvidence"
   | RecordTitle
   | TestSettingDetail
   | DueDateChange
@@ -180,6 +194,8 @@ export type ActivityEvent = Omit<
   taskTitle: string | null;
   /** What the review of a control found. */
   controlReviewOutcome: ControlReviewOutcome | null;
+  /** What `control_evidence_removed` unlinked. */
+  removedEvidence: RemovedEvidenceDetail | null;
   /** The people of the event by display name; null when the server sent only member IDs. */
   member: PersonRef | null;
   actor: PersonRef | null;
@@ -222,6 +238,8 @@ export type ActivityEvent = Omit<
   riskTreatmentItemTitle: string | null;
   ismsObjectiveTitle: string | null;
   newHireName: string | null;
+  processingActivityName: string | null;
+  governanceRecordTitle: string | null;
   /** The current `owner/name` of the GitHub repository a repository decision is about. */
   githubRepositoryName: string | null;
   serviceGrant?: string | null;
@@ -278,6 +296,8 @@ export type ActivityEvent = Omit<
   trustCenterDocumentUpdate: TrustCenterDocumentUpdateDetail | null;
   /** What visitors read about the frameworks a withdrawn Trust Center document proved. */
   trustCenterUnprovenStatus: UnprovenStatus | null;
+  /** The member accepted that an encrypted PDF is downloaded as uploaded, without its requester's name. */
+  trustCenterUnstamped: boolean;
   /** Incident, vulnerability, DSR, and governance targets resolved by the server. */
   incidentId: string | null;
   incidentTitle: string | null;
@@ -363,6 +383,8 @@ export const riskAcceptanceEventLabels = new Map([
 /** Risk events that name the risk but no acceptance. */
 export const riskRevisionEventLabels = new Map([
   ["risk_revised", () => translate("events.risk_revised")],
+  ["risk_reviewed", () => translate("events.risk_reviewed")],
+  ["risk_review_date_changed", () => translate("events.risk_review_date_changed")],
 ]);
 /** Risk close and reopen events carrying the risk and the recorded reason. */
 export const riskLifecycleEventLabels = new Map([
@@ -632,6 +654,8 @@ function decodeRecordTitles(
     riskTreatmentItemTitle,
     ismsObjectiveTitle,
     newHireName,
+    processingActivityName,
+    governanceRecordTitle,
   }: Record<string, unknown>,
 ) {
   return {
@@ -646,6 +670,8 @@ function decodeRecordTitles(
     riskTreatmentItemTitle: optionalText(riskTreatmentItemTitle),
     ismsObjectiveTitle: optionalText(ismsObjectiveTitle),
     newHireName: optionalText(newHireName),
+    processingActivityName: optionalText(processingActivityName),
+    governanceRecordTitle: optionalText(governanceRecordTitle),
   };
 }
 
@@ -679,6 +705,21 @@ function decodeResponsibility({ responsibility }: Record<string, unknown>): Resp
     return decodePerson(value, value.id);
   };
   return { name: responsibility.name, holder: person(responsibility.holder), previousHolder: person(responsibility.previousHolder) };
+}
+
+function decodeRemovedEvidence({ removedEvidence }: Record<string, unknown>): RemovedEvidenceDetail | null {
+  if (removedEvidence === undefined || removedEvidence === null) return null;
+  if (!isRecord(removedEvidence) || typeof removedEvidence.title !== "string" || !isTimestamp(removedEvidence.linkedAt)
+    || (removedEvidence.version !== undefined && !isPositiveSafeInteger(removedEvidence.version))
+    || !isRecord(removedEvidence.linkedBy) || !isValidId(removedEvidence.linkedBy.id)) {
+    throw new Error("Invalid activity removed evidence");
+  }
+  return {
+    title: removedEvidence.title,
+    version: removedEvidence.version ?? null,
+    linkedBy: decodePerson(removedEvidence.linkedBy, removedEvidence.linkedBy.id),
+    linkedAt: removedEvidence.linkedAt,
+  };
 }
 
 function isPersonDetails(value: unknown): value is components["schemas"]["PersonDetails"] {
@@ -978,9 +1019,11 @@ function decodeEvent(value: unknown): ActivityEvent {
     programRecord: decodeProgramRecord(value.programRecord),
     accessReviewId: optionalPositiveId(value.accessReviewId),
     responsibility: decodeResponsibility(value),
+    removedEvidence: decodeRemovedEvidence(value),
     disclosureAcknowledgement: decodeDisclosureAcknowledgement(kind, value),
     trustCenterDocumentUpdate: decodeTrustCenterDocumentUpdate(kind, value),
     trustCenterUnprovenStatus: decodeUnprovenStatus(value.trustCenterUnprovenStatus),
+    trustCenterUnstamped: value.trustCenterUnstamped === true,
     ...decodeExtendedTargets(value),
     recordComment: decodeRecordComment(kind, value),
   };
@@ -1379,7 +1422,10 @@ export async function listActivityRecords(
 ): Promise<{ records: ActivityRecord[]; hasMore: boolean }> {
   const params = new URLSearchParams({ recordType });
   if ("recordId" in wanted) params.set("recordId", wanted.recordId);
-  else if (wanted.search !== "") params.set("search", wanted.search);
+  else if (wanted.search !== "") {
+    params.set("search", wanted.search);
+    params.set("language", i18n.language);
+  }
   const { payload } = await readActivityPayload(`/api/workspace/activity/records?${params}`, access, signal);
   const { records, hasMore } = payload;
   if (!Array.isArray(records) || typeof hasMore !== "boolean") throw new Error("Invalid activity record list");

@@ -2510,7 +2510,7 @@ pub const CATALOG_IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED: CatalogRule = cata
 pub const CATALOG_IDENTITY_CENTER_LEAVERS_DEACTIVATED: CatalogRule = catalog(
     IDENTITY_CENTER_LEAVERS_DEACTIVATED,
     REGION_SCOPE,
-    "Disable or remove the AWS Identity Store user account for each listed leaver, or deprovision them from your identity provider, ensure an active HR connector has recorded a complete people roster, and set Leaver grace days in Settings.",
+    "Disable or remove the AWS Identity Store user account for each listed leaver, or deprovision them from your identity provider, choose a source of people (People, Source) that is read in full, and set Leaver grace days in Settings.",
     &[RuleVersion {
         version: "aws-identity-center-leavers-deactivated@1",
         why_it_matters: Some(

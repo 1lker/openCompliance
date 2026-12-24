@@ -192,6 +192,20 @@ fn invalid() -> io::Error {
 }
 
 impl Bundle {
+    /// This check as it was recorded when its rule still asked for `permissions`.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn recorded_with_permissions(mut self, permissions: &[&str]) -> Self {
+        let digest = |record: &serde_json::Value| {
+            let mut sorted = record.clone();
+            sorted.sort_all_objects();
+            hex_lower(Sha256::digest(serde_json::to_vec(&sorted).unwrap()))
+        };
+        let before = digest(&self.record);
+        self.record["rule"]["permissions"] = serde_json::json!(permissions);
+        self.check_id = self.check_id.replace(&before, &digest(&self.record));
+        self
+    }
+
     /// Confirms the check ID addresses this exact record, the rule is one of `rules`, and
     /// the outcome obeys the coverage rule.
     pub fn replay(
@@ -387,12 +401,16 @@ pub fn fits(workspace_id: &str, result: &CheckResult) -> bool {
 }
 
 /// `result` without its failing resources when its export would not fit within [`MAX_BYTES`]
-/// otherwise. Dropping the list fails closed: an exception that names resources then covers nothing.
+/// otherwise. The readable names go first, then the list. Dropping the list fails closed: an exception that names resources then covers nothing.
 pub fn without_unfit_resources(workspace_id: &str, result: CheckResult) -> CheckResult {
     if result.failing_resources().is_empty() || fits(workspace_id, &result) {
-        result
+        return result;
+    }
+    let by_id = result.with_failing_resources_by_id();
+    if fits(workspace_id, &by_id) {
+        by_id
     } else {
-        result.with_failing_resources(None)
+        by_id.with_failing_resources(None)
     }
 }
 

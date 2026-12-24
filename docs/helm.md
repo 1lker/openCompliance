@@ -130,8 +130,9 @@ extraEnv:
 Keep the quotes: without them YAML reads `off` as false. [Vendors' public signals](self-hosting.md#vendors-public-signals)
 lists what is contacted and what is sent.
 
-Each pod opens up to 20 database connections. To change that, set `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` in
-`extraEnv` ([Database connections](self-hosting.md#database-connections)).
+Each pod opens up to 5 database connections for each processor core it may use, and never more than 20. A CPU limit
+on the pod counts, and a node with less than 4 GB of memory lowers the number too. To change that, set
+`OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` in `extraEnv` ([Database connections](self-hosting.md#database-connections)).
 
 ## Try the bundled database locally
 
@@ -191,9 +192,14 @@ pending pod to check Secret names, image access and volume provisioning.
 
 ```sh
 helm template office "$CHART" -n compliance -f site.yaml
-helm upgrade office "$CHART" -n compliance -f site.yaml --wait --timeout 15m
+helm upgrade office "$CHART" -n compliance -f site.yaml --wait --timeout 35m
 kubectl -n compliance exec deployment/oc-office -c app -- open-compliance-api check-deployment
 ```
+
+The app answers once it has copied the database and applied the new migrations. That takes minutes on a
+large database, and Kubernetes gives it up to 30 before it restarts the container. If the upgrade fails or
+takes long, read `kubectl -n compliance logs deployment/oc-office -c app`.
+[Update by hand](updates.md#docker-compose-by-hand) says what the messages mean.
 
 To get each new release as a pull request in your deployment repository, see [Kubernetes with Helm and Renovate](updates.md#kubernetes-with-helm-and-renovate).
 

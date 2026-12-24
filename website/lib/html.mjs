@@ -96,7 +96,7 @@ export function homeScreen(alt) {
       <source media="${phone} and ${dark}" srcset="/assets/images/phone-home-dark-720.webp" width="720" height="1560">
       <source media="${phone}" srcset="/assets/images/phone-home-720.webp" width="720" height="1560">
       <source media="${dark}" srcset="${wide("home-dark")}" sizes="${sizes}">
-      <img src="/assets/images/home-1440.webp" srcset="${wide("home")}" sizes="${sizes}" width="1440" height="900" alt="${alt}" loading="lazy" decoding="async">
+      <img src="/assets/images/home-1440.webp" srcset="${wide("home")}" sizes="${sizes}" width="1440" height="766" alt="${alt}" loading="lazy" decoding="async">
     </picture>`;
 }
 
@@ -118,4 +118,15 @@ export function faq(items) {
   return markup`<div class="faq">${items.map(
     ([q, a]) => markup`<details><summary><h3>${q}</h3><span class="faq-sign" aria-hidden="true"></span></summary><div class="faq-body">${raw(a)}</div></details>`,
   )}</div>`;
+}
+
+/** Plain text of an answer for structured data: removes tags until none is left, so a tag split
+ * around another (`<<b>i>`) cannot survive one pass. */
+export function stripTags(text) {
+  let previous;
+  do {
+    previous = text;
+    text = text.replace(/<[^>]*>/g, "");
+  } while (text !== previous);
+  return text;
 }

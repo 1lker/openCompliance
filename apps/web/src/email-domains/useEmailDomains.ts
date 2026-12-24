@@ -8,6 +8,7 @@ import {
   addEmailDomain, clearEmailDomainSchedule, removeEmailDomain, runEmailDomains, setEmailDomainSchedule,
   updateEmailDomain, type EmailDomains,
 } from "./transport";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 
 export type EmailDomainsStatus = "loading" | "ready" | "error" | "unavailable";
 export type Failure = { failed: true; message: string };
@@ -37,9 +38,11 @@ export function useEmailDomains(access: WorkspaceAccess) {
 
   const rejectScope = useCallback((failure: unknown) => {
     if (!isAccessFailure(failure)) return false;
-    setUnavailable(true);
-    void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
-    queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
+    closeAfterRefusal(failure, () => {
+      setUnavailable(true);
+      void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
+      queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
+    });
     return true;
   }, [queryClient]);
 

@@ -243,6 +243,21 @@ async fn reviewer_sees_only_selected_records_at_pinned_revisions_and_cross_works
         put(&app, &edit, &op_a, system.clone()).await.0,
         StatusCode::OK
     );
+    // Due in 30 days: soon by default, and not once the workspace chose fewer days.
+    let soon = "/api/governance?kind=ai_system&due=upcoming";
+    let (_, live) = get(&app, soon, &op_a).await;
+    assert_eq!(live["records"][0]["reviewState"], "due_soon");
+    sqlx::query(
+        "INSERT INTO workspace_notification_settings
+             (workspace_id, digest_hour_utc, weekly_digest_day, due_soon_days, updated_by_member_id)
+         VALUES ($1, 8, 1, 7, 'op-a')",
+    )
+    .bind(&ws_a)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, live) = get(&app, soon, &op_a).await;
+    assert_eq!(live["records"], json!([]));
     assert_eq!(
         put(&app, &edit, &reviewer_a, system).await.0,
         StatusCode::FORBIDDEN

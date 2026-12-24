@@ -628,7 +628,7 @@ function DpiaTab({
               <EmptyState
                 isCompact
                 headingLevel={3}
-                title={t("processing.assessmentStatus.required")}
+                title={t("processing.noDpiaYet")}
                 description={t("processing.assessmentHint")}
               />
             ) : null}
@@ -1215,6 +1215,7 @@ export default function ProcessingActivityRecordPage({
           description={t("processing.reactivateHint")}
           error={statusError ? t(statusError) : undefined}
           actionLabel={t("processing.reactivate")}
+          actionVariant="primary"
           cancelLabel={t("actions.cancel")}
           isBusy={statusMutation.isPending}
           onConfirm={() => void confirmStatusChange(activity, "active")}

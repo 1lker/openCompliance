@@ -1467,13 +1467,17 @@ pub fn result(
             .hosts
             .iter()
             .filter(|h| h.standing.is_failing())
-            .map(|h| ("host", h.device_id.as_str()))
-            .chain(
-                assessment
-                    .unmatched_mdm_devices
-                    .iter()
-                    .map(|device| rule_support::roster_device(inputs, &device.device_id)),
-            ),
+            .map(|h| {
+                let name = h.hostname.as_deref().or(h.serial_number.as_deref());
+                (("host", h.device_id.as_str()), name)
+            })
+            .chain(assessment.unmatched_mdm_devices.iter().map(|device| {
+                let name = device
+                    .hostname
+                    .as_deref()
+                    .or(device.serial_number.as_deref());
+                (rule_support::roster_device(inputs, &device.device_id), name)
+            })),
     )
 }
 

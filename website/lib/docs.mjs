@@ -5,12 +5,13 @@ import MarkdownIt from "markdown-it";
 import { basePath, mount, outputFile, route } from "./paths.mjs";
 import { site } from "../site.config.mjs";
 import { icon, logo, markup, raw } from "./html.mjs";
+import { absolute, breadcrumbSchema, headMeta, organization } from "./layout.mjs";
 import { language, t } from "./docs-i18n.mjs";
 
 // Only public guides belong here. This order also drives previous and next.
 const groups = {
   start: [
-    "README", "install", "self-hosting", "helm",
+    "README", "install", "self-hosting", "hardening", "helm",
     "updates", "concepts", "glossary", "languages", "migrations",
   ],
   connectors: [
@@ -109,10 +110,39 @@ markdown.renderer.rules.link_open = (tokens, i, options, env, renderer) => {
 markdown.renderer.rules.table_open = () => '<div class="table-scroll" tabindex="0"><table>';
 markdown.renderer.rules.table_close = () => "</table></div>";
 
+// Search results show about this much of a description, and one shorter than the minimum says too little.
+const DESCRIPTION_MAX = 160;
+const DESCRIPTION_MIN = 70;
+
+// The guide's own opening sentences, as far as a search result shows them.
+function summary(page, paragraphs) {
+  let text = "";
+  for (const sentence of paragraphs.join(" ").replace(/\s*\([^()]*\)/g, "").split(/(?<=[.!?])\s+(?=\p{Lu}|\d)/u)) {
+    const longer = text ? `${text} ${sentence}` : sentence;
+    if (longer.length > DESCRIPTION_MAX) {
+      if (text.length >= DESCRIPTION_MIN) break;
+      return `${longer.slice(0, DESCRIPTION_MAX - 1).replace(/[\s,;:(]+\S*$/, "")}…`;
+    }
+    text = longer;
+  }
+  return text.length >= DESCRIPTION_MIN
+    ? text
+    : t("description").replace("{label}", page.label).replace("{topic}", page.group.toLocaleLowerCase(language));
+}
+
+// The Markdown a reader copies or an agent downloads, with links that work away from the repository.
+function portable(file, source, dist) {
+  return source.replace(/(\]\()([^)\s]+)(?=[)\s])/g, (_, open, href) => {
+    const target = resolveLink(file, href, dist);
+    return open + (target.startsWith("/") ? absolute(target) : target);
+  });
+}
+
 function render(page, source, index, dist) {
   const slugger = new GithubSlugger();
   const tokens = markdown.parse(source, {});
   const outline = [];
+  const paragraphs = [];
   let section;
   let title;
   for (const [i, token] of tokens.entries()) {
@@ -136,13 +166,17 @@ function render(page, source, index, dist) {
       index.push(section);
     } else {
       section.text += ` ${text}`;
+      if (previous.type === "paragraph_open" && previous.level === 0 && /[.!?:]$/.test(text)) {
+        // "The connector reads:" leads to a list, which the description leaves out with the asides in brackets.
+        paragraphs.push(text.replace(/:$/, "."));
+      }
     }
   }
-  return { title, outline, body: markdown.renderer.render(tokens, markdown.options, { overview: page.path === "/docs" }) };
+  return { title, outline, description: summary(page, paragraphs), body: markdown.renderer.render(tokens, markdown.options, { overview: page.path === "/docs" }) };
 }
 
 function sidebar(page) {
-  return Object.keys(groups).map(t).map((group) => markup`<section><h2>${group}</h2>
+  return Object.keys(groups).map(t).map((group) => markup`<section><p class="group">${group}</p>
     ${pages.filter((p) => p.group === group).map((p) =>
       markup`<a href="${p.path}"${page === p && raw(' aria-current="page"')}>${p.label}</a>`)}
   </section>`);
@@ -152,19 +186,36 @@ const clientMessages = Object.fromEntries(
   ["copy", "copied", "open", "prompt", "loading", "empty", "hint", "retry"].map((key) => [key, t(key)]),
 );
 
-function layout(page, { title, outline, body }, previous, next, assets) {
-  const description = t("description").replace("{label}", page.label).replace("{topic}", page.group.toLocaleLowerCase(language));
+function layout(page, { title, outline, description, body }, previous, next, assets) {
+  const meta = {
+    path: page.path,
+    type: "article",
+    title: `${title}${page.file.startsWith("docs/connectors/") ? ` · ${page.group}` : ""} · Open Compliance`,
+    description,
+  };
+  meta.schema = [
+    {
+      "@context": "https://schema.org",
+      "@type": "TechArticle",
+      headline: title,
+      description: meta.description,
+      url: absolute(page.path),
+      inLanguage: "en",
+      image: `${site.url}/og.png`,
+      publisher: organization,
+    },
+    breadcrumbSchema([
+      ["Home", "/"],
+      [t("docs"), "/docs"],
+      ...(page.path === "/docs" ? [] : [[title, page.path]]),
+    ]),
+  ];
   const toc = outline.map(({ id, text }) => markup`<a href="#${id}">${text}</a>`);
   return markup`<!doctype html>
 <html lang="${language}">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title}${page.file.startsWith("docs/connectors/") ? ` · ${page.group}` : ""} · Open Compliance</title>
-<meta name="description" content="${description}">
-<link rel="canonical" href="${site.url}${route(page.path)}">
-<meta property="og:image" content="${site.url}/og.png">
-<link rel="icon" href="/favicon.svg">
+${headMeta(meta)}
+<link rel="alternate" type="text/markdown" href="/assets/${page.file}">
 <link rel="stylesheet" href="${assets.css}">
 <script defer src="${assets.js}"></script>
 </head>
@@ -213,8 +264,12 @@ export function buildDocs(root, dist, assets) {
     const output = join(dist, outputFile(page.path));
     mkdirSync(dirname(download), { recursive: true });
     mkdirSync(dirname(output), { recursive: true });
-    copyFileSync(source, download);
-    const content = render(page, readFileSync(source, "utf8"), index, dist);
+    const text = readFileSync(source, "utf8");
+    page.markdown = portable(page.file, text, dist);
+    writeFileSync(download, page.markdown);
+    const content = render(page, text, index, dist);
+    page.title = content.title;
+    page.description = content.description;
     writeFileSync(output, mount(layout(page, content, pages[i - 1], pages[i + 1], assets)));
   }
   for (const section of index) section.text = section.text.replace(/\s+/g, " ").trim();

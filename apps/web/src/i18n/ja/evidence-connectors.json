@@ -37,8 +37,8 @@
     "answered_other": "回答済みの追加依頼{{total}}件",
     "waiting_one": "運用担当者の対応待ちの追加依頼{{total}}件",
     "waiting_other": "運用担当者の対応待ちの追加依頼{{total}}件",
-    "showing_one": "チェック{{total}}件を新しい順に表示",
-    "showing_other": "チェック{{total}}件を新しい順に表示",
+    "showing_one": "チェック{{total}}件を結果ごとに新しい順で表示",
+    "showing_other": "チェック{{total}}件を結果ごとに新しい順で表示",
     "unloaded_one": "監査案件1件を読み込めませんでした",
     "unloaded_other": "監査案件{{total}}件を読み込めませんでした",
     "updated_one": "初期ライブラリには、この管理策用に追加または更新された証拠項目が{{total}}件あります。",
@@ -176,7 +176,7 @@
     "boardMeetingMinutes": "取締役会議事録",
     "incidentResponseTabletopExercise": "インシデント対応の机上演習",
     "accessRequest": "アクセス申請",
-    "rBACAccessReviewMatrix": "RBAC／アクセスレビューマトリクス",
+    "rBACAccessReviewMatrix": "RBAC／アクセス権レビューマトリクス",
     "heldBy": "削除を保留する記録：",
     "version": "バージョン{{version}}",
     "uploadedBy": "アップロードした人",
@@ -273,12 +273,12 @@
     "uploadedLabel": "・アップロード日時",
     "downloadVersionLabel": "{{fileName}}のバージョン{{version}}をダウンロード",
     "checksPages": "チェック一覧のページ",
-    "newestChecks": "最新のチェック",
-    "olderChecks": "以前のチェック",
+    "newestChecks": "最初のページ",
+    "olderChecks": "次のページ",
     "searchChecks": "チェックを検索",
     "noChecksOnThisPage": "このページにチェックはありません",
     "noChecksMatch": "一致するチェックはありません",
-    "theChecksChangedSinceThisPageWas": "ページの読み込み後にチェックが変更されたため、最新のページから再表示します。",
+    "theChecksChangedSinceThisPageWas": "チェックが変更されました。最初のページに戻ると、更新された一覧を確認できます。",
     "tryAnotherSearchOrClearTheActive": "検索条件を変更するか、絞り込みをクリアしてください。",
     "clearFilters": "絞り込みをクリア",
     "result": "結果",
@@ -475,7 +475,7 @@
     "cancel": "キャンセル",
     "close": "閉じる",
     "chooseAtLeastOneItem": "項目を1つ以上選択してください。",
-    "updatedInTheLibraryApplyingItRecords": "ライブラリで更新されました。適用すると新しいテキストを新版として記録します。",
+    "applyingAnUpdatedItemRecordsItsNewText": "更新された項目を適用すると、新しいテキストを新版として記録します。",
     "updated": "更新済み",
     "allOfferedItemsHaveAlreadyBeenApplied": "すべての候補が適用済みまたは取り下げ済みです。このパネルを閉じると管理策の現在の項目を確認できます。",
     "noLibraryItemsLeftToReview": "レビューが必要なライブラリ項目はありません",
@@ -514,6 +514,7 @@
     "dueSoon": "期限間近",
     "overdue": "期限超過",
     "stale": "古いデータ",
+    "notAccepted": "未受理",
     "neverProvided": "提出履歴なし",
     "notAvailable": "利用不可",
     "dueLower": "期限",
@@ -740,11 +741,11 @@
     "rosterNotConfirmed": "名簿未確認",
     "aTestSettingIsNotSet": "テストの設定漏れ",
     "testSettingsOverlap": "テスト設定の重複",
-    "rosterConsequence": "人事システムを接続するまで、退職者のチェックは証拠不十分として記録されます。",
+    "rosterConsequence": "従業員の取得元を選択するまで、退職者のチェックは証拠不足として記録されます。",
     "settingsCount_one": "設定 {{count}} 件",
     "settingsCount_other": "設定 {{count}} 件",
     "unsetNames": "未設定の項目：{{names}}",
-    "noPeopleRoster": "人事システムの従業員名簿がありません",
+    "noPeopleRoster": "照合する人の一覧がありません",
     "notStated": "取得元の回答だけでは判定できませんでした",
     "notInUse": "このテストが読み取る機能は取得元で使われていません",
     "tooEarly": "判定するにはまだ早すぎます",
@@ -916,10 +917,10 @@
     "hostsAndDiskEncryption": "ホストとディスク暗号化",
     "managementConsole": "Management Console",
     "tailnet": "Tailnet",
-    "membersAndTwoFactor": "メンバーと二要素認証",
+    "membersAndTwoFactor": "メンバーと2要素認証",
     "membersAndEmailDomains": "メンバーとメールドメイン",
     "spacesAndAnonymousAccess": "スペースと匿名アクセス",
-    "teamMembersAndTwoFactor": "チームメンバーと二要素認証",
+    "teamMembersAndTwoFactor": "チームメンバーと2要素認証",
     "hrRosterScreeningAndTrainingImports": "人事名簿、審査と研修のインポート",
     "openPeopleJoins": "人員の照合を開く",
     "needsHRRosterAndImports": "人事名簿とインポートが必要",
@@ -1000,7 +1001,6 @@
     "secretChanged": "保存後にサーバーの暗号化用シークレットが変更されました。キーを再入力してください。",
     "keysAreEncryptedOnTheServerAnd": "キーはサーバーで暗号化され、再表示されません。",
     "accountStaysOnReplacement": "アカウントまたはそのアドレスを変更するには、先にこの接続を削除してください。",
-    "enterThe": "{{name}}を入力してください。",
     "fillInOneOf": "次のいずれかが必要です: {{names}}。",
     "turnOff": "無効にする",
     "enterEachRepositoryAsOwnerNameOne": "各リポジトリを「owner/name」の形式で1行に1つずつ入力してください。",
@@ -1114,6 +1114,7 @@
     "exampleDataThisConnectionReadsASynthetic": "サンプルデータ（この接続では架空のアカウントを読み取ります）",
     "everyRunAndResultBelowIsExample": "以下の実行記録と結果はすべてサンプルデータです。ご自身のアカウントはご自身のワークスペースで接続してください。",
     "couldNotLoadThisConnectorSTests": "このコネクタのテストを読み込めませんでした",
+    "couldNotLoadThisConnector": "このコネクタを読み込めませんでした",
     "schedule": "スケジュール",
     "onRequest": "リクエスト時",
     "latestRun": "直近の実行",
@@ -1362,7 +1363,7 @@
       },
       "ONEPASSWORD_CLIENT_ID": {
         "label": "クライアントID",
-        "hint": "Integrations > Directory > OAuth Application（付与タイプはClient credentials）"
+        "hint": "IntegrationsでDirectoryが表示される場合は開き、OAuth Application > Client credentialsに進みます"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
         "label": "クライアントシークレット",
@@ -1450,7 +1451,7 @@
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "アカウントAPIトークン",
-        "hint": "読み取り専用。Manage account > Account API tokens から"
+        "hint": "読み取り専用。Manage account > Settings > Account settings > Access management > Account API tokensで取得します"
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "APIアドレス",
@@ -1466,7 +1467,7 @@
       },
       "DATADOG_SITE": {
         "label": "サイト",
-        "hint": "Datadog のアドレスのドメイン。datadoghq.com や datadoghq.eu など"
+        "hint": "app.datadoghq.comならdatadoghq.com、app.datadoghq.euならdatadoghq.eu"
       },
       "DATADOG_API_KEY_FILE": {
         "label": "APIキー",
@@ -1474,7 +1475,7 @@
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "アプリケーションキー",
-        "hint": "サービスアカウントの Application Keys から。4 つの読み取り権限に限定"
+        "hint": "4つの読み取り権限を持つ、サービスアカウントのApplication Keyを使います。この欄ではサービスアクセストークンを使えません"
       },
       "DEEL_TOKEN_FILE": {
         "label": "組織APIトークン",
@@ -1490,7 +1491,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "チームID",
-        "hint": "チームページのアドレスの team_id= の後の数字。空欄なら全ホストをチェックします"
+        "hint": "Fleet 4のチーム番号です。Fleet 5では空欄のままにし、ユーザーのアクセスを対象のフリートに限定します。"
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "APIトークン",
@@ -1522,11 +1523,11 @@
       },
       "NOTION_NAME": {
         "label": "Notion ワークスペース名",
-        "hint": "インテグレーションが属するワークスペースの名前"
+        "hint": "内部接続を作成したワークスペース"
       },
       "NOTION_TOKEN_FILE": {
         "label": "インテグレーショントークン",
-        "hint": "メールアドレスを含むユーザー情報を読めるインテグレーションの Internal Integration Secret"
+        "hint": "User information with email addressesを選択してから、ConfigurationのAPIトークンをコピーします。"
       },
       "CONFLUENCE_SITE": {
         "label": "サイト",
@@ -1554,11 +1555,11 @@
       },
       "ZENDESK_EMAIL": {
         "label": "管理者のメール",
-        "hint": "API トークンが属する管理者のもの"
+        "hint": "既存のトークンを所有する管理者のメールアドレス"
       },
       "ZENDESK_API_TOKEN_FILE": {
         "label": "API トークン",
-        "hint": "Admin Center > Apps and integrations > APIs > Zendesk API から"
+        "hint": "既存のトークンは2027年4月30日より前に限り使えます"
       },
       "GITHUB_APP_ID": {
         "label": "アプリID",
@@ -1574,7 +1575,7 @@
       },
       "GITLAB_TOKEN_FILE": {
         "label": "アクセストークン",
-        "hint": "Settings > Access tokens から。read_api のみ"
+        "hint": "read_apiだけを使います。グループまたはプロジェクトの場合はSettings > Access tokensに進みます。個人用トークンの場合はGenerate tokenでLegacy tokenを選びます"
       },
       "GCP_ORGANIZATION_ID": {
         "label": "組織ID",
@@ -1590,7 +1591,7 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "顧客ID",
-        "hint": "Google管理コンソール > アカウント設定 > プロファイル。例: C01234567（my_customerではありません）"
+        "hint": "Google管理コンソール > Account > Account settings > Profile。例: C01234567（my_customerではありません）"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "OAuthクライアントID",
@@ -1606,7 +1607,7 @@
       },
       "JAMF_PRO_CLIENT_ID": {
         "label": "APIクライアントID",
-        "hint": "Jamf Pro の Settings > API roles and clients から"
+        "hint": "Jamf ProでSettings > System > API Roles and Clients > API Clientsを開きます"
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
         "label": "APIクライアントシークレット",
@@ -1617,16 +1618,16 @@
         "hint": "UUID です。https://<site>.atlassian.net/_edge/tenant_info を開くと確認できます"
       },
       "JIRA_TOKEN_FILE": {
-        "label": "APIトークン",
-        "hint": "id.atlassian.com > Security > API tokens のスコープ付き API トークン、または OAuth アクセストークン"
+        "label": "APIトークンまたはOAuthアクセストークン",
+        "hint": "スコープ付きのAtlassian APIトークン、またはOAuth 2.0（3LO）アクセストークン"
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "アカウントのメールアドレス",
-        "hint": "API トークンの持ち主である Atlassian アカウントのもの"
+        "hint": "スコープ付きAPIトークンでは必須です。トークン所有者のメールアドレスを入力します。OAuth 2.0では空欄のままにします"
       },
       "JIRA_SITE_URL": {
         "label": "サイトアドレス",
-        "hint": "「https://example.atlassian.net」など"
+        "hint": "表示専用です。例: https://example.atlassian.net（パス、クエリ、フラグメントは付けません）"
       },
       "JUMPCLOUD_API_KEY_FILE": {
         "label": "管理者APIキー",
@@ -1634,7 +1635,7 @@
       },
       "JUMPCLOUD_REGION": {
         "label": "リージョン",
-        "hint": "us（既定）またはeu"
+        "hint": "us（既定）、eu、in"
       },
       "KANDJI_URL": {
         "label": "APIアドレス",
@@ -1758,7 +1759,7 @@
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "読み取り専用APIキー",
-        "hint": "Integrations > API Access Keys から。読み取り専用。または下の OAuth アプリ"
+        "hint": "Integrations > Developer Tools > API Access Keysの読み取り専用キー、または下のOAuthアプリを使います"
       },
       "PAGERDUTY_SUBDOMAIN": {
         "label": "サブドメイン",
@@ -1774,7 +1775,7 @@
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "プラットフォーム",
-        "hint": "サインインするアドレスから: qualysguard.qualys.com は US1、qualysguard.qualys.eu は EU1"
+        "hint": "登録メールに記載されたプラットフォームのURLを確認します。qualysguard.qualys.comならUS1、qualysguard.qualys.euならEU1を入力します。"
       },
       "QUALYS_VMDR_USERNAME_FILE": {
         "label": "ユーザー名",
@@ -1814,11 +1815,11 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "ユーザーOAuthトークン",
-        "hint": "アプリの Install App ページから。xoxp- で始まる"
+        "hint": "OAuth & Permissions > OAuth Tokens。xoxp-で始まるユーザートークンを使います"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "アカウント識別子",
-        "hint": "myorg-myaccount など。Snowsight のアカウントメニュー > Account > View account details から"
+        "hint": "SnowsightのアカウントセレクターでView account detailsを選び、myorg-myaccountのような識別子をコピーします"
       },
       "SNOWFLAKE_USER": {
         "label": "ユーザー",
@@ -1850,7 +1851,7 @@
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
         "label": "APIクライアントID",
-        "hint": "Sophos Central の Global Settings > API Credentials Management から"
+        "hint": "Sophos Fusion AdminでGlobal Settings > Access Control > API Credentialsを開きます"
       },
       "SOPHOS_CENTRAL_CLIENT_SECRET_FILE": {
         "label": "APIクライアントシークレット",
@@ -1862,11 +1863,11 @@
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "スコープ付きアクセストークン",
-        "hint": "読み取り専用。sbp_ で始まります。Account Settings > Access Tokens から"
+        "hint": "読み取り専用。sbp_fcで始まります。Account Settings > Access Tokensで取得します"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
         "label": "アクセスキー",
-        "hint": "Tenable Vulnerability Management の Settings > My Account > API Keys から"
+        "hint": "Tenable VMでユーザーメニュー > My Profile > API Keysを開きます"
       },
       "TENABLE_VM_SECRET_KEY_FILE": {
         "label": "シークレットキー",
@@ -1986,7 +1987,7 @@
       },
       "KUBERNETES_AUTH_TOKEN_FILE": {
         "label": "ServiceAccountのトークン",
-        "hint": "view ClusterRoleと、バインディングを一覧する追加ルールに紐付いたもの"
+        "hint": "名前空間、Pod、NetworkPolicy、ClusterRoleBindingの一覧だけを許可するClusterRoleに紐付いたもの"
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "OAuthクライアントID",
@@ -2073,7 +2074,6 @@
       "githubUnavailable": "GitHubを利用できません。しばらくしてから再度お試しください。",
       "collectionFailed": "この期間を収集できませんでした。再度お試しください。",
       "dateCollection": "期間を指定して収集",
-      "windowHint": "選択した期間の GitHub プルリクエストを収集します。",
       "backfillHint": "再収集には現在のGitHub接続を使用します。",
       "cutoffBefore": "<date/>より前の終了日時を選択してください。",
       "midnight": "カレンダーの日付にはUTCの午前0時を使用します。",
@@ -2133,7 +2133,7 @@
       "noneApplies": "読み取ったデータに該当するテストはありません。",
       "noneNeeded": "お使いのフレームワークでは、これらのテストは不要です。",
       "noApplicableResults": "該当するテストの結果はまだありません。",
-      "noTests": "このコネクターには専用のテストがありません。",
+      "noTests": "このコネクタには専用のテストがありません。",
       "unavailable": "テスト結果を読み込めませんでした。",
       "loading": "テスト結果を読み込んでいます。",
       "running": "実行中です。",
@@ -2874,6 +2874,7 @@
       "notReported": "未報告",
       "notRequired": "不要",
       "notRunYet": "未実行",
+      "notApplicableCount": "適用外{{v0}}件",
       "notScheduled": "スケジュールなし",
       "notSet": "未設定",
       "notSet2": "{{v0}}が未設定",
@@ -3052,7 +3053,7 @@
       "couldNotLoadTheCrowdStrikeFalconConnection": "CrowdStrike Falconの接続情報を読み込めませんでした",
       "covered": "対象内",
       "crowdStrikeThresholds": "CrowdStrikeはしきい値の既定値を示していません。<part0/>でこれらのパラメータを設定し、もう一度実行してください。",
-      "crowdstrikeFalconAlertsAreTriagedWithinTheOperator": "CrowdStrike Falconのアラートを運用担当者のSLA内にトリアージ",
+      "crowdstrikeFalconAlertsAreTriagedWithinTheOperator": "CrowdStrike Falconのアラートを運用担当者のSLA内に確認している",
       "crowdstrikeFalconChecksCannotRunUntilAnAdministrator": "管理者が読み取り専用のAPIクライアントでテナントに接続するまで、CrowdStrike Falconのチェックは実行できません。",
       "crowdstrikeFalconConnectionActions": "CrowdStrike Falcon接続の操作",
       "crowdstrikeFalconConnectionDetailsAreShownBelowBut": "CrowdStrike Falconの接続詳細は以下のとおりですが、テストカタログへのリンクを取得できませんでした。もう一度お試しください。",
@@ -3658,12 +3659,9 @@
       "appName": "アプリ名",
       "archivedOnGitHub": "GitHubでアーカイブ済み",
       "asOf": "基準日時",
-      "branchProtectionRequiredReviewsAndStatusChecksCode": "選択した各リポジトリで、ブランチ保護、必須レビューとステータスチェック、コードオーナー、Dependabotアラート、シークレットスキャン、コードスキャンを定期収集のたびにチェックします。",
       "by": "判断者",
       "capturedPulls_one": "プルリクエスト{{amount}}件を取得",
       "capturedPulls_other": "プルリクエスト{{amount}}件を取得",
-      "changeDecisionFor": "判断を変更",
-      "checkLiveGitHubAppReachabilityAndInspectThe": "GitHub Appに現在アクセスできるかを確認し、直近に記録された収集期間を調べます。",
       "checkpoint": "チェックポイント",
       "chooseAScopeEntry": "適用範囲の項目を選択してください。",
       "chooseAnEntryThatIsInScopeToday": "本日時点で適用範囲内の項目を選択してください。",
@@ -3676,10 +3674,9 @@
       "collectionCadence": "収集間隔",
       "complete": "完了",
       "configureAGitHubAppInstallationOnThisServer": "リポジトリを一覧表示するには、GitHub Appのインストールを接続してください。",
-      "configureAGitHubAppInstallationOnThisServer2": "リポジトリをテストするには、GitHub Appのインストールを接続してください。",
       "connectionScope": "接続範囲",
-      "connectionVerification": "接続の検証",
       "connectionVerified": "接続を検証しました。",
+      "verifyingConnection": "接続を検証しています…",
       "contents": "Contents",
       "continueToGitHub": "GitHubに進む",
       "copiedPrivateKey": "秘密鍵をコピーしました",
@@ -3688,13 +3685,11 @@
       "couldNotListTheRepositoriesTryAgain": "リポジトリを一覧表示できませんでした。もう一度お試しください。",
       "couldNotLoadGitHubConnection": "GitHubの接続情報を読み込めませんでした",
       "couldNotLoadRepositories": "リポジトリを読み込めませんでした",
-      "couldNotLoadTheRecordedGitHubCoverage": "記録済みのGitHubの網羅範囲を読み込めませんでした",
       "couldNotLoadTheTestResults": "テスト結果を読み込めませんでした",
       "couldNotReadTheAppManifestTryAgain": "アプリのマニフェストを読み取れませんでした。もう一度お試しください。",
       "couldNotRecordThisPullRequestTryAgain": "このプルリクエストを記録できませんでした。もう一度お試しください。",
       "pullRequestNotFound": "このリポジトリにこの番号のプルリクエストは見つかりませんでした。番号を確認して、もう一度お試しください。",
       "couldNotRefreshGitHubConnection": "GitHubの接続情報を更新できませんでした",
-      "couldNotRefreshTheRecordedGitHubCoverage": "記録済みのGitHubの網羅範囲を更新できませんでした",
       "couldNotRunTheTestsTryAgain": "テストを実行できませんでした。もう一度お試しください。",
       "couldNotSaveTheScopeEntryTryAgain": "適用範囲の項目を保存できませんでした。もう一度お試しください。",
       "couldNotSaveThisDecisionTryAgain": "この判断を保存できませんでした。もう一度お試しください。",
@@ -3703,11 +3698,9 @@
       "current": "現在",
       "currentDecision": "現在の判断",
       "decide": "判断",
-      "decide2": "{{v0}}の扱いを決定",
       "degradedRateLimitedOrPartial": "低下（レート制限または一部のみ取得）",
       "dependabotAlerts": "Dependabotアラート",
       "disconnectGitHub": "GitHubとの接続を解除しますか？",
-      "disconnected": "接続解除済み",
       "doNotCollectItAndRecordWhy": "収集対象から除外し、理由を記録します。",
       "downloadKey": "鍵をダウンロード",
       "enterANameForTheApp": "アプリ名を入力してください。",
@@ -3716,7 +3709,6 @@
       "entriesThatAreInScopeToday": "本日時点で適用範囲内の項目です。",
       "everyHour_one": "{{amount}}時間ごと",
       "everyHour_other": "{{amount}}時間ごと",
-      "everyRepositoryTheInstallationReachesIsSelectedOr": "インストール先でアクセスできるリポジトリはすべて選択済みか適用範囲外です。",
       "exclusive": "（終了日時を含まない）",
       "failingAccessRefusedOrUnreachable": "失敗（アクセス拒否または接続不可）",
       "from": "開始",
@@ -3749,10 +3741,8 @@
       "githubReturnedIncompleteSourceData": "GitHubから取得した元データが不完全です。",
       "githubReturnedToADifferentBrowserSessionCreate": "GitHubから別のブラウザセッションに戻りました。このブラウザでアプリを作成し直してください。",
       "githubSchedule": "GitHubのスケジュール",
-      "health": "稼働状況",
       "incomplete2": "不完全",
       "installTheApp": "アプリをインストール",
-      "installationReachable": "インストール先にアクセス可能",
       "itIsArchivedOnGitHubSelectItAgain": "GitHubでアーカイブされています。収集を続けるには再選択してください。適用範囲外にすることもできます。",
       "itWasSelectedUnderAnotherAccountSelectIt": "別のアカウントで選択されました。再選択して現在の所有者を確認してください。",
       "itWasSelectedUnderAnotherNameSelectIt": "以前の名前で選択されました。再選択して現在の名前を確認してください。",
@@ -3760,18 +3750,14 @@
       "itsProgramScopeEntryIsNoLongerIn": "対応するプログラムの項目が適用範囲外になりました。範囲内の項目に関連付けるか、適用範囲外にしてください。",
       "keyCopied": "鍵をコピーしました",
       "keyEnvironment": "OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE=/run/secrets/{{file}}",
-      "lastChecked": "最終チェック",
-      "lastCompleteCheckpoint": "直近の完了チェックポイント",
       "lastCompleteHorizon": "直近の収集完了時点",
       "lastCompleteRun": "直近の完了した実行",
-      "lastRun": "最終実行",
       "lastVerified": "最終検証",
       "lastWindow": "前回の期間",
       "latestCollectionWindow": "直近の収集期間",
       "listingTimedOutTryAgain": "一覧の取得がタイムアウトしました。もう一度お試しください。",
       "loadingRecordedGitHubCoverage": "記録済みのGitHubの網羅範囲を読み込んでいます",
       "loadingRepositories": "リポジトリを読み込んでいます",
-      "loadingRepositorySettingsTests": "リポジトリ設定のテストを読み込んでいます",
       "members": "Members",
       "metadata": "Metadata",
       "metadataPullRequestsAdministrationContentsAndCodeScanning": "リポジトリではMetadata、Pull requests、Administration、Contents、Code scanning alerts、組織ではAdministrationとMembersを使用します。Webhookと書き込み権限は使用しません。",
@@ -3783,41 +3769,31 @@
       "appSavedToTheConnection": "アプリIDと秘密鍵をGitHub接続に保存しました。次にアプリをインストールしてください。",
       "connectStep1SaveTheAppIdAndKey": "1. アプリIDと秘密鍵をこのワークスペースのGitHub接続に保存します。サーバーは鍵を暗号化して保管します。",
       "connectStep2InstallTheApp": "2. 対象のリポジトリにアプリをインストールします。",
-      "connectStep3GitHubReturnsHere": "3. GitHub brings you back to this page and the connection finishes by itself. Then verify and select repositories.",
-      "appInstalledConnecting": "GitHub App installed. The server is connecting.",
-      "installTheAppToFinish": "Install the App on GitHub to finish",
-      "gitHubReturnsHereAndConnects": "After the install GitHub brings you back here and the connection finishes by itself. There is no number to copy.",
-      "iInstalledItConnect": "I installed it, connect",
+      "connectStep3GitHubReturnsHere": "3. GitHubからこのページに戻ると、接続は自動的に完了します。その後、リポジトリを検証して選択します。",
+      "appInstalledConnecting": "GitHub Appをインストールしました。サーバーが接続しています。",
+      "installTheAppToFinish": "GitHubでアプリをインストールして完了してください",
+      "gitHubReturnsHereAndConnects": "インストール後、GitHubからこのページに戻ると、接続は自動的に完了します。番号をコピーする必要はありません。",
+      "iInstalledItConnect": "インストール済み、接続する",
       "iStoredThisPrivateKey": "この秘密鍵を保管しました",
-      "theAppIsInstalledOnSeveralAccounts": "The App is installed on several accounts",
-      "chooseConnectGitHubAndEnterTheInstallation": "Choose Connect GitHub and enter the ID of the installation this workspace uses.",
-      "couldNotAskGitHubWhereTheAppIsInstalled": "Could not ask GitHub where the App is installed. Try again.",
-      "noCollectionWindowHasBeenRecorded": "収集期間はまだ記録されていません。",
+      "theAppIsInstalledOnSeveralAccounts": "アプリが複数のアカウントにインストールされています",
+      "chooseConnectGitHubAndEnterTheInstallation": "「GitHubに接続」を選び、このワークスペースで使うインストールのIDを入力します。",
+      "couldNotAskGitHubWhereTheAppIsInstalled": "アプリのインストール先をGitHubに問い合わせできませんでした。もう一度お試しください。",
       "noCollectionWindowRecorded": "収集期間はまだ記録されていません。",
-      "noCompleteCheckpointRecorded": "完了したチェックポイントはまだ記録されていません。",
       "noCompleteHorizonRecorded": "収集完了時点はまだ記録されていません。",
       "noEnabledScheduleForThisScope": "この範囲で有効なスケジュールはありません。",
       "noLongerListedByGitHub": "GitHubの一覧に掲載されなくなりました",
       "noRepositoriesListed": "リポジトリの一覧なし",
-      "noRepositorySelected": "リポジトリ未選択",
       "noScopeEntriesYet": "適用範囲の項目はまだありません",
       "noScopeEntry": "適用範囲の項目なし",
       "noVerificationRecorded": "検証記録はありません。",
-      "noWindowRecorded": "期間の記録なし",
       "noneSelected": "選択なし",
       "noneYet": "まだありません",
       "notConfigured": "未設定",
-      "notCovered": "未網羅",
-      "notCoveredRepositories": "網羅されていないリポジトリ",
-      "notRunYetOrganizationTestsRunForAn": "まだ実行していません。組織にインストールされたアプリでは、リポジトリのテストと同時に組織のテストも実行します。",
-      "notSelected": "未選択",
       "notVerifiedYet": "未検証",
-      "ofSelectedRepositoriesComplete": "選択したリポジトリ{{v1}}件中{{v0}}件が完了",
       "openComplianceDoesNotKeepItAndThis": "このパネルは一度だけ表示します。サーバーが暗号化して保管する接続に保存するか、ダウンロードしてください。GitHubではアプリの設定ページで新しい鍵を生成できます。",
       "openGitHub": "GitHubを開く",
       "openTheCheck": "{{v0}}のチェックを開く",
       "organizationAdministration": "組織の管理",
-      "organizationTests": "組織のテスト",
       "owner": "所有者",
       "permissionsNeeded": "{{tests}}に必要な権限は{{permission}}です。",
       "privateKey": "秘密鍵",
@@ -3834,17 +3810,12 @@
       "repositoryMarkedOutOfScope2": "リポジトリを適用範囲外にしました。",
       "repositorySelected2": "リポジトリを選択しました。",
       "repositorySettingsTests": "リポジトリ設定のテスト",
-      "repositoryTests": "リポジトリのテスト",
-      "results": "結果",
-      "runHistory": "実行履歴",
-      "runTests": "テストを実行",
       "saveScopeEntry": "適用範囲の項目を保存",
       "saveThePrivateKeyNow": "今すぐ秘密鍵を保存してください",
       "scopeEntries": "適用範囲の項目",
       "scopeEntrySavedAndSelected": "適用範囲の項目「{{v0}}」を保存し、選択しました。",
       "secretScanningAlerts": "Secret scanning alerts",
       "selectARepositoryToRunTheTests": "テストを実行するにはリポジトリを選択してください。",
-      "selectRepositoriesAboveTheirSettingsAreTestedOn": "上でリポジトリを選択してください。次の定期収集時またはテストの実行時に、リポジトリの設定をテストします。",
       "selectedCount_one": "{{amount}}件を選択",
       "selectedCount_other": "{{amount}}件を選択",
       "selectedWhenThisServerUpgraded": "サーバーのアップグレード時に選択",
@@ -3854,6 +3825,8 @@
       "startsInScopeTodayAndReturnsTo": "本日から適用範囲に含め、{{v0}}に戻ります。",
       "testSettingsOverlapMakeThemDisjointOnThis": "テスト設定に重複があります。このテストの設定ページで重複を解消してください。",
       "testsRan": "テストを実行しました。",
+      "testsNotRunYet": "テスト未実行",
+      "testResultsNotAvailable": "テスト結果は利用できません",
       "theCollectorDidNotRecordARecognizedReason": "収集時に認識可能な理由が記録されませんでした。",
       "theConfiguredConnectionIsNoLongerAvailable": "設定した接続は利用できなくなりました。",
       "theDecisionWasNotValidCheckWhatYou": "判断が無効です。入力内容を確認してもう一度お試しください。",
@@ -3882,10 +3855,6 @@
       "verifyRepositories": "リポジトリを検証",
       "verifyRepositoriesToListWhatTheGitHubApp": "リポジトリを検証すると、インストール済みのGitHub Appがアクセスできるリポジトリが一覧表示されます。",
       "viewTests": "テストを表示",
-      "viewTestsFor": "{{v0}}のテストを表示",
-      "was": "旧名",
-      "whatChanged": "変更内容",
-      "window": "期間",
       "windowRange": "対象期間",
       "windowStatus": "期間の状態",
       "workspaceID": "ワークスペースID"
@@ -3925,8 +3894,8 @@
       "disconnectGitLab": "GitLabとの接続を解除しますか？",
       "discoverAndSelectAGitLabProjectAboveBefore": "事後承認を記録するには、先に上でGitLabプロジェクトを検出して選択してください。",
       "emergencyMergeRequestAndProductionBranchApprovalParameters": "緊急マージリクエストと本番ブランチの承認パラメーターです。未設定の項目はそのまま保持され、既定値は適用されません。",
-      "emergencyMergeRequestAndProductionBranchApprovalParameters2": "緊急マージリクエストと本番ブランチの承認パラメーターです。テスト設定の権限を持つメンバーのみが変更できます。",
-      "emergencyMergeRequestsStayInsufficientEvidenceUntilThese": "以下の項目を明示的に設定するまで、緊急マージリクエストは証拠不足のままです。Open Complianceが既定値を適用することはありません。",
+      "emergencyMergeRequestAndProductionBranchApprovalParameters2": "緊急マージリクエストと本番ブランチの承認パラメーターです。未設定の項目はそのまま保持され、既定値は適用されません。テスト設定の権限を持つメンバーのみが変更できます。",
+      "emergencyMergeRequestsStayInsufficientEvidenceUntilThese": "以下の項目を明示的に設定するまで、緊急マージリクエストは証拠不足のままです。",
       "ensureTheTokenGrantsReadApiAndHas": "トークンにread_apiと、保護ブランチおよび承認ルールに必要なプロジェクトへのアクセス権があることを確認して再実行してください。",
       "enterALabel": "ラベルを入力してください。",
       "enterAPositiveWholeMergeRequestIID": "マージリクエストのIIDを正の整数で入力してください。",
@@ -4002,7 +3971,6 @@
       "mergeRequest": "マージリクエスト",
       "mergeRequestIID": "マージリクエストIID",
       "most": "最大",
-      "noDefaultSetExplicitlyBeforeChecksCanRely": "既定値はありません。この値でチェックするには明示的な設定が必要です。",
       "noExpiryReported": "有効期限の報告なし",
       "noGitLabInstanceConnected": "GitLabインスタンス未接続",
       "noProjectsDiscoveredYet": "プロジェクトはまだ検出されていません",
@@ -4044,8 +4012,6 @@
       "selectThisProject": "このプロジェクトを選択",
       "selectWhichProjectsAreInScopeAndWhich": "正しい本番ブランチを収集時にチェックできるよう、下でプロジェクトごとに適用範囲に含めるかどうかを選択してください。",
       "selected2": "選択済み",
-      "selectedGroups_one": "グループ{{amount}}件・{{total}}件中{{selected}}件を選択",
-      "selectedGroups_other": "グループ{{amount}}件・{{total}}件中{{selected}}件を選択",
       "skipThisProjectDuringCollectionAndRecordThe": "収集時にこのプロジェクトをスキップし、理由を記録します。",
       "someMergeRequestEvidenceCouldNotBeRead": "マージリクエストの証拠を一部読み取れませんでした。プロジェクトへのアクセス権を確認して再実行してください。",
       "somePagesOfGitLabResultsCouldNotBe": "GitLabの結果を一部のページで正確に読み取れませんでした。再実行してください。",
@@ -4066,7 +4032,7 @@
       "theRunStoppedBeforeCatchingUpEveryWindow": "すべての期間の収集を終える前に停止しました。次回の実行時に続きから収集します。",
       "theRunStoppedBeforeReadingEveryProjectWait": "全プロジェクトの読み取りが完了する前に停止しました。少し待ってから再実行してください。",
       "theSealedGitLabTokenIsDeletedAndScheduled": "暗号化済みのGitLabトークンを削除し、定期実行を停止します。過去の実行記録、チェック、受領証はすべて引き続き閲覧、エクスポートできます。後でこのページから再接続できます。",
-      "theNewAddressNeedsItsOwnToken": "アドレスが変更されました。「接続を削除」を選び、新しいアドレス用のトークンでGitLabをもう一度設定してください。サーバーの環境でトークンファイルを指定している場合は、代わりにそのファイルを書き直してください。",
+      "theNewAddressNeedsItsOwnToken": "アドレスが変更されました。「接続を削除」を選び、新しいアドレス用のトークンでGitLabをもう一度設定してください。サーバーの環境でトークンファイルを指定している場合は、代わりにそのファイルに新しいトークンを書き込んでください。",
       "theServerCouldNotReadTheGitLabToken": "サーバーがGitLabトークンファイルを読み取れませんでした。サーバー管理者にファイルのパス、権限、トークンの書式の確認を依頼してください。",
       "theServerGitLabTokenMustHaveOnlyThe": "サーバーのGitLabトークンにはread_apiスコープのみを付与してください。",
       "theServerStampsTheApprovalTimestampInUTC": "サーバーが承認日時をUTCで記録します。過去の日時にさかのぼって承認することはできません。",
@@ -4137,7 +4103,7 @@
       "theConnectionCouldNotBeReadTryAgain": "接続情報を読み取れませんでした。もう一度お試しください。"
     },
     "googleWorkspace": {
-      "aReadOnlyScopeWasNotGrantedOr": "読み取り専用スコープが付与されていないか、Googleが読み取りを拒否しました。",
+      "aReadOnlyScopeWasNotGrantedOr": "Googleが読み取りを拒否しました。以下のスコープがすべて付与されていること、OAuthクライアントのGoogle CloudプロジェクトでAdmin SDK、Cloud Identity、Chrome Policy、Chrome ManagementのAPIが有効になっていること、特権管理者が同意したことを確認してください。その後、もう一度実行します。",
       "googleApisAreNotEnabled": "Google APIが有効になっていません",
       "enableTheseApisInProjectThenRunAgain": "OAuthクライアントのあるGoogle Cloudプロジェクト{{project}}でこれらのAPIが有効になっていないため、Googleが読み取りを拒否しました。それぞれを有効にしてから、もう一度実行してください。",
       "enableTheseApisThenRunAgain": "OAuthクライアントのあるGoogle CloudプロジェクトでこれらのAPIが有効になっていないため、Googleが読み取りを拒否しました。それぞれを有効にしてから、もう一度実行してください。",
@@ -4180,7 +4146,7 @@
       "eachCollectionReadsRoleAssignmentsIncludingDelegatedRoles": "収集のたびに、委任されたロールやグループ経由のロールを含むロールの割り当てを読み取り、運用担当者が確認した名簿と照合します。",
       "earlierDecisions": "過去の判断",
       "enrolledIn2StepVerification": "2段階認証プロセスに登録済み",
-      "enterWhyAsActivityWillRecordIt": "理由を入力してください。アクティビティに記録されます。",
+      "enterWhyAsActivityWillRecordIt": "理由を入力してください。アクティビティログに記録されます。",
       "excludeFromTheCheckedPopulation": "チェック対象から除外",
       "excludedAs": "除外時の区分",
       "exportCollection": "収集記録をエクスポート",
@@ -4551,7 +4517,6 @@
       "readJiraServiceManagementApprovalRecordsForService": "service_deskプロジェクトのJira Service Management承認記録を読み取ります。他の種類のJiraプロジェクトでは要求しません。",
       "readOnlyAtlassianCloudAPIScopesRequiredTo": "Jiraのプロジェクト、変更履歴、承認を読み取るために必要なAtlassian Cloud APIの読み取り専用スコープです。",
       "readOnlyAtlassianCloudAPIScopesUsedOn": "実行ごとに使用するAtlassian Cloud APIの読み取り専用スコープです。",
-      "readRequesterAndApproverAccountIdentitiesOnIssues": "職務の分離を検証するため、課題、変更履歴、承認記録から申請者と承認者のアカウント識別情報を読み取ります。",
       "requester": "申請者{{v0}}",
       "requester2": "申請者",
       "requesterMissing": "申請者不明",
@@ -4799,9 +4764,9 @@
       "peopleEnrolments": "ユーザーと受講登録",
       "readOnlyGETEndpointsCalledOnTheRegional": "各リージョンのKnowBe4 Reporting APIで呼び出す読み取り専用GETエンドポイントです。書き込みが可能なUser Event APIは使用しません。",
       "replaceTheReadOnlyReportingAPIBearerToken": "Reporting APIの読み取り専用Bearerトークンをサーバーの",
-      "reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT": "Reporting APIへのアクセスにはKnowBe4 Platinum、Diamond、SAT Foundation、SAT Advancedのいずれかが必要です。Reporting APIへのアクセスが有効になるまで、研修の修了状況は証拠不足のままです。",
+      "reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT": "Reporting APIへのアクセスにはKnowBe4 Platinum、Diamond、SAT Foundations、SAT Advancedのいずれかが必要です。Reporting APIへのアクセスが有効になるまで、研修の修了状況は証拠不足のままです。",
       "scheduledRunsReadKnowBe4AtThisIntervalIn": "スケジュールを無効にするまで、UTC基準のこの間隔でKnowBe4を読み取ります。",
-      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "セキュリティ意識向上研修の修了状況をチェックするには、管理者がReporting APIの読み取り専用BearerトークンでKnowBe4アカウント（Platinum、Diamond、SAT Foundation、SAT Advancedプラン）に接続する必要があります。",
+      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "セキュリティ意識向上研修の修了状況をチェックするには、管理者がReporting APIの読み取り専用BearerトークンでKnowBe4アカウント（Platinum、Diamond、SAT Foundations、SAT Advancedプラン）に接続する必要があります。",
       "setBeforeDecidingTrainingCompletion": "研修の修了を判定する前に{{v0}}を設定してください",
       "startDateNotReported": "開始日の報告なし",
       "started": "開始済み",
@@ -5802,10 +5767,8 @@
       "freeProOrBusiness": "Free、ProまたはBusiness+",
       "install": "インストール",
       "installTheAppOnTheWholeOrganizationAs": "組織のオーナーまたは管理者として、組織全体にアプリをインストールしてください。各メンバーの2要素認証とSSOの状態も読み取るため、2要素認証テストで不合格も判定できます。",
-      "leaveEmptyOrEnterAWholeNumberOf": "空欄にするか、0以上の整数を入力してください。",
       "membersUseTwoFactorAuthentication": "メンバーが2要素認証を使用している",
       "membersWhoSignInThroughSSOThenCount": "この場合、SSOでサインインするメンバーは2要素認証を使用していると見なします。",
-      "mostOwnersAndAdmins": "オーナーと管理者の上限人数",
       "openComplianceReadsTheMemberListOnlyAnd": "Open Complianceはメンバー一覧のみを読み取り、Slackには何も書き込みません。",
       "noSSOInThisWorkspace": "このSlackワークスペースではSSOを使用していない",
       "noSSOThenTwoFactorOffFails": "この場合、2要素認証がオフのメンバーは2要素認証のテストに不合格となります。確認がない場合、SlackはSSOでサインインしているかを示せず、テストは未判定のままです。",
@@ -5844,14 +5807,13 @@
       "slackTestsDidNotRunTryAgain": "Slackのテストを実行できませんでした。もう一度お試しください。",
       "slackTestsRan": "Slackのテストを実行しました",
       "testsRead": "テストの読み取り対象",
-      "testsNotReadRecordInsufficientEvidence": "必要な情報を読み取れなかったテストは、証拠不十分として記録されます。テストをもう一度実行してください。",
+      "testsNotReadRecordInsufficientEvidence": "必要な情報を読み取れなかったテストは、証拠不足として記録されます。テストをもう一度実行してください。",
       "testsThatNeedMissingScopesRecordInsufficientEvidence": "Slackが不足しているスコープを付与するまで、そのスコープが必要なテストは「証拠不足」と記録されます。",
       "theConnectionCouldNotBeReadTryAgain": "接続情報を読み取れませんでした。もう一度お試しください。",
       "theConnectorSSlackTokenIsRevokedAnd": "コネクタのSlackトークンを取り消して削除します。Slackテストの定期実行は再接続まで停止します。記録済みの結果は保持されます。",
-      "theTestsReadTheMemberListOnlySlack": "テストはメンバー一覧のみを読み取ります。Slackではオーナーと管理者の人数が規定されていないため、許容する上限を設定してください。",
+      "theTestsReadTheMemberListOnlySlack": "テストはメンバー一覧のみを読み取ります。",
       "thisWorkspaceBelongsToAnEnterpriseOrganizationBut": "このワークスペースはEnterprise組織に属していますが、現在の接続では2要素認証とSSOの状態を読み取れません。実際の状態に基づいて2要素認証テストの不合格を判定できるよう、再接続してください。",
-      "twoFactorAndSSOStateCannotBeRead": "2要素認証とSSOの状態をまだ読み取れないため、実際の状態に基づいて2要素認証テストの不合格を判定できません。",
-      "withoutALimitTheCountTestRecordsInsufficient": "上限がない場合、人数のテストは「証拠不足」と記録されます。"
+      "twoFactorAndSSOStateCannotBeRead": "2要素認証とSSOの状態をまだ読み取れないため、実際の状態に基づいて2要素認証テストの不合格を判定できません。"
     },
     "snyk": {
       "aSnykRunIsAlreadyInProgress": "Snykはすでに実行中です。",
@@ -6047,7 +6009,7 @@
       "tickets": "チケット"
     },
     "connection": "接続",
-    "connect": "{{name}}を接続",
+    "connect": "{{name}}に接続",
     "editConnection": "{{name}}の接続を編集",
     "editConnectionAction": "接続を編集",
     "saveConnection": "接続を保存",
@@ -6073,7 +6035,6 @@
     },
     "savedLeaveEmptyToKeep": "保存済み。変更しない場合は空のままにします。",
     "secretTooShort": "16文字以上で入力してください。",
-    "enter": "{{name}}は必須です。",
     "workflowStates": "ワークフローの状態",
     "workflowStatesHint": "チームの未完了と完了の状態ID。それ以外の状態のIssueは同期されません。",
     "openState": "未完了の状態ID",
@@ -6099,12 +6060,14 @@
     },
     "remoteId": "{{name}}のレコードID",
     "remoteIdHint": "プロバイダー側のIssueまたはタスクのID(英数字とハイフン)。",
+    "enterRecordId": "{{name}}のIssueまたはタスクのIDを入力してください。",
     "remoteIdShape": "英数字とハイフンのみ使用できます。",
     "remoteAlreadyLinked": "このレコードは既にリンクされています。",
     "nothingToLink": "リンクできる未完了のタスクや是正処置はありません。",
     "setByTheServerFile": "タスク同期はサーバーのファイルで設定されています",
     "setByTheServerFileDetail": "OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILEが指すファイルで変更するか、その設定を外してここで管理します。",
     "aValueIsMissingOrAlreadyUsed": "値が未入力、長すぎる、または既に使われています。",
+    "settingChanged": "ほかの人が{{field}}を{{value}}に変更しました。あなたの変更は保存されていません。自分の値を使うには、もう一度保存してください。",
     "theChangeWasNotSaved": "変更を保存できませんでした。もう一度お試しください。",
     "couldNotBeLoaded": "タスク同期を読み込めませんでした",
     "enterTheSecretsAgain": "サーバーの暗号化シークレットが変更されました。接続を編集して{{name}}のシークレットを再入力してください。",
@@ -6115,8 +6078,8 @@
     "actions": "{{name}}の操作",
     "disconnect": "{{name}}の接続を解除",
     "disconnectAction": "接続を解除",
-    "disconnectConsequence": "リンクしたレコードの同期が止まり、{{name}}からの配信は拒否されます。ユーザーの割り当てとリンクは削除されます。履歴はアクティビティに残ります。",
-    "disconnectSlackConsequence": "/complianceコマンドが使えなくなります。ユーザーの割り当ては削除されます。履歴はアクティビティに残ります。",
+    "disconnectConsequence": "リンクしたレコードの同期が止まり、{{name}}からの配信は拒否されます。ユーザーの割り当てとリンクは削除されます。履歴はアクティビティログに残ります。",
+    "disconnectSlackConsequence": "/complianceコマンドが使えなくなります。ユーザーの割り当ては削除されます。履歴はアクティビティログに残ります。",
     "people": "ユーザー",
     "peopleCount_one": "{{amount}}人",
     "peopleCount_other": "{{amount}}人",
@@ -6147,7 +6110,7 @@
     "rowWritesOnly": "担当者と完了のみ書き込み"
   },
   "setupSteps": {
-    "intro": "{{name}} に接続すると、証跡の収集とテストの実行ができます。",
+    "intro": "{{name}} に接続すると、証拠の収集とテストの実行ができます。",
     "title": "接続方法",
     "openSetupGuide": "設定ガイドを開く"
   },
@@ -6196,7 +6159,7 @@
     "editConnection": "チケットの接続を編集",
     "connectionSaved": "チケットの接続を保存しました",
     "disconnected": "チケットの接続を削除しました",
-    "disconnectTitle": "チケット用の{{name}}の接続を解除",
+    "disconnectTitle": "チケット用の{{name}}の接続を解除しますか？",
     "disconnectConsequence": "不合格のテストから新しいチケットを作成できなくなり、キーは削除されます。",
     "disconnectWithOpen_one": "不合格のテストから新しいチケットを作成できなくなり、キーは削除されます。未完了のチケット{{amount}}件は課題管理ツールに残りますが、ステータスはここで更新されなくなります。",
     "disconnectWithOpen_other": "不合格のテストから新しいチケットを作成できなくなり、キーは削除されます。未完了のチケット{{amount}}件は課題管理ツールに残りますが、ステータスはここで更新されなくなります。",
@@ -6246,5 +6209,34 @@
     "findProjectHint": "このアカウントは、下の一覧より多くのプロジェクトにアクセスできます。",
     "find": "プロジェクトを検索",
     "noneFound": "一致するプロジェクトがありません。名前またはキーを確認してください。"
+  },
+  "serverText": {
+    "slackAdminsTwoFactor_one": "Slack {{team}}の有効なオーナーと管理者{{total}}人の2要素認証。",
+    "slackAdminsTwoFactor_other": "Slack {{team}}の有効なオーナーと管理者{{total}}人の2要素認証。",
+    "slackMembersTwoFactor_one": "Slack {{team}}の有効なメンバー{{total}}人の2要素認証。",
+    "slackMembersTwoFactor_other": "Slack {{team}}の有効なメンバー{{total}}人の2要素認証。",
+    "slackAdminsNoLimit_one": "Slack {{team}}の有効なオーナーと管理者は{{total}}人です（上限は未設定）。",
+    "slackAdminsNoLimit_other": "Slack {{team}}の有効なオーナーと管理者は{{total}}人です（上限は未設定）。",
+    "slackAdminsLimit_one": "Slack {{team}}の有効なオーナーと管理者は{{total}}人です（上限{{limit}}人）。",
+    "slackAdminsLimit_other": "Slack {{team}}の有効なオーナーと管理者は{{total}}人です（上限{{limit}}人）。",
+    "slackMembersUnread": "Slack {{team}}のメンバー一覧を読み取れなかったため、人数を数えていません。",
+    "slackLeavers_one": "{{source}}の人員一覧にある退職者{{total}}人のSlack {{team}}のアカウント。",
+    "slackLeavers_other": "{{source}}の人員一覧にある退職者{{total}}人のSlack {{team}}のアカウント。",
+    "slackLeaversScope": "Slack {{team}}の退職者のアカウントを判定できませんでした。メンバーをメールアドレスで照合するには{{scope}}が必要です。",
+    "slackLeaversNoRoster": "Slack {{team}}の退職者のアカウントを判定できませんでした。完全に読み取れた人員一覧がありません。",
+    "slackLeaversNotJudged": "Slack {{team}}の退職者のアカウントを判定できませんでした。",
+    "refusedInDemo": "{{name}}はデモのワークスペースでは利用できません",
+    "refusedWithoutSignIn": "{{name}}を有効にする前に共有のOIDCサインインを設定してください",
+    "refusedBothSet": "{{first}}と{{second}}の両方が設定されています。どちらか一方だけを設定してください",
+    "refusedWorkspace": "{{setting}}には接続を所有する非公開のワークスペースを指定してください",
+    "refusedFileUnfit": "{{setting}}には、空でなく大きすぎない、読み取り可能なファイルを指定してください",
+    "refusedFile": "{{setting}}にはサーバー上のファイルを指定してください",
+    "refusedUnread": "{{setting}}を読み取れませんでした",
+    "refusedCredential": "{{setting}}に有効な認証情報が含まれていません",
+    "refusedMissing": "{{setting}}がないか、無効です",
+    "refusedValue": "{{setting}}は無効です（{{detail}}）",
+    "slackLeaversManyRosters": "Slack {{team}}で退職者のSlackアカウントを判定できませんでした。複数の人事ソースに人員リストがあります（{{sources}}）。使わなくなったソースの接続を解除し、テストを再実行してください。",
+    "refusedOneOf": "{{first}}と{{second}}のどちらか一方だけを設定してください",
+    "refusedEitherFile": "{{first}}または{{second}}で認証情報ファイルを指定してください"
   }
 }

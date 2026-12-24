@@ -4,7 +4,7 @@ Thank you for helping. Open Compliance holds other teams' compliance evidence, s
 
 ## Before you start
 
-Read the [documentation](https://1lker.github.io/openCompliance/docs/) to see how the feature works today. The source guides are in [`docs/`](docs/README.md).
+Read the [documentation](https://secoa.ai/docs) to see how the feature works today. The source guides are in [`docs/`](docs/README.md).
 
 - **Bugs and small fixes:** open a pull request, or an issue first if you are not sure it is a bug.
 - **New features, connectors or larger changes:** open an issue first and describe the problem. A maintainer will say whether it fits before you spend time on it.
@@ -94,7 +94,7 @@ node scripts/record-demo.mjs --base http://127.0.0.1:3000
 
 Each scene of the tour is one function in the script's `SCENES` list.
 
-The README's screenshots, phone strip and banner come from `node scripts/capture-readme-images.mjs --base http://127.0.0.1:3000`; run `python3 website/scripts/images.py` afterwards for the website's copies.
+The README's other images come from `node scripts/capture-readme-images.mjs --base http://127.0.0.1:3000`; run `python3 website/scripts/images.py` afterwards for the website's copies.
 
 ## What reviewers look for
 

@@ -2,12 +2,13 @@ import { Link } from "@astryxdesign/core/Link";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DateText } from "../ui/DateText";
-import { InlineFacts } from "../ui/layout";
+import { InlineFacts, TightStack } from "../ui/layout";
 import { DecisionDone, DecisionFlags, DecisionLines, DecisionRow, DecisionValue, type DecisionSelection } from "../ui/layout/DecisionRows";
 import { Mark } from "../ui/marks/Mark";
 import { personFact } from "../ui/Person";
 import { accountRisk, lastActivityLabel, type SystemGaps } from "./accountRisk";
 import { memberRole, systemName } from "./accountText";
+import { EarlierDecisions } from "./EarlierDecisions";
 import { serviceResponsible } from "./serviceAccounts";
 import { systemLabel } from "./systems";
 import type { AccessReviewAccount, AccessReviewDetail } from "./transport";
@@ -17,7 +18,7 @@ import type { AccessReviewAccount, AccessReviewDetail } from "./transport";
  * the row's buttons (`end`) and opens the decision from the name (`onOpen`); its dialog holds the other facts, so only
  * a row that opens none keeps them behind its arrow.
  */
-export function AccountRow({ account, detail, gaps, end, likelyKept, selection, isBusy, rowId, openHref, onOpen }: {
+export function AccountRow({ account, detail, gaps, end, likelyKept, ownDecider, selection, isBusy, rowId, openHref, onOpen }: {
   account: AccessReviewAccount;
   detail: AccessReviewDetail;
   /** What the note over the row's group already says its system left out; without it the row names every gap itself. */
@@ -25,6 +26,8 @@ export function AccountRow({ account, detail, gaps, end, likelyKept, selection, 
   end?: ReactNode;
   /** Nothing speaks against keeping the access, so the last of the row's buttons, Keep, stands out. */
   likelyKept?: boolean;
+  /** Who decides on the reader's own account, when it still waits for that. */
+  ownDecider?: string;
   /** Lets the account join a decision on several. */
   selection?: DecisionSelection;
   isBusy?: boolean;
@@ -117,7 +120,7 @@ export function AccountRow({ account, detail, gaps, end, likelyKept, selection, 
           <DecisionFlags reasons={risk.isHighAccess && risk.flags.length > 0 ? [t("highAccess")] : []} />
           {account.mfa === false ? <DecisionFlags reasons={[t("noMfa")]} /> : <DecisionLines lines={[mfa]} />}
           {risk.isIdle ? <DecisionFlags reasons={risk.flags.slice(-1)} /> : <DecisionLines lines={[unknown("activity") ?? lastUse]} />}
-          <DecisionLines lines={[account.decidedBy && t("secondDecision", { person: personFact(account.decidedBy) }), unknown("role"), account.own && t(account.serviceAccount ? "ownService" : "own")]} />
+          <DecisionLines lines={[account.decidedBy && t("secondDecision", { person: personFact(account.decidedBy) }), unknown("role"), account.own && t(account.serviceAccount ? "ownService" : "own"), account.own && ownDecider]} />
         </>
       ) : (
         <>
@@ -131,16 +134,19 @@ export function AccountRow({ account, detail, gaps, end, likelyKept, selection, 
       end={end}
       choices={isUndecided && isOpenReview ? (likelyKept ? "last" : "even") : undefined}
       details={onOpen ? undefined : (
-        <InlineFacts items={[
-          !isDone && !isPending && account.decidedAt && <>{t("kept")} <DateText value={account.decidedAt} /></>,
-          account.decidedBy && t("decidedByPerson", { person: personFact(account.decidedBy) }),
-          recorder && t("recordedByPerson", { person: personFact(recorder) }),
-          isDone && risk.isHighAccess && t("highAccess"),
-          account.lastActivity && <>{lastActivityLabel(account)} <DateText value={account.lastActivity} withTime /></>,
-          account.mfa != null && (account.mfa ? t("enabledMfa") : t("disabledMfa")),
-          ...risk.missing.map(({ text }) => text),
-          system && !account.isMember && t("noMember"),
-        ]} />
+        <TightStack>
+          <InlineFacts items={[
+            !isDone && !isPending && account.decidedAt && <>{t("kept")} <DateText value={account.decidedAt} /></>,
+            account.decidedBy && t("decidedByPerson", { person: personFact(account.decidedBy) }),
+            recorder && t("recordedByPerson", { person: personFact(recorder) }),
+            isDone && risk.isHighAccess && t("highAccess"),
+            account.lastActivity && <>{lastActivityLabel(account)} <DateText value={account.lastActivity} withTime /></>,
+            account.mfa != null && (account.mfa ? t("enabledMfa") : t("disabledMfa")),
+            ...risk.missing.map(({ text }) => text),
+            system && !account.isMember && t("noMember"),
+          ]} />
+          <EarlierDecisions account={account} />
+        </TightStack>
       )}
     />
   );

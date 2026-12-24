@@ -217,8 +217,8 @@ pub fn is_answered_late(responded_on: NaiveDate, effective_due_on: NaiveDate) ->
     responded_on > effective_due_on
 }
 
-/// Computes the queue state for a DSR on `today` (UTC) given the optional server `due_soon_days`
-/// window (`OPEN_COMPLIANCE_DUE_SOON_DAYS`). When unset, open requests are either overdue or on track.
+/// Computes the queue state for a DSR on `today` (UTC) given the optional `due_soon_days`
+/// window of the workspace. Without one, open requests are either overdue or on track.
 pub fn compute_queue_state(
     closed: bool,
     answered_late: bool,

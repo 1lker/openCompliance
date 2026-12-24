@@ -1,4 +1,5 @@
 import { Trans, useTranslation } from "react-i18next";
+import { testTitle } from "../i18n/testTitles";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { Text } from "@astryxdesign/core/Text";
 import { useState, type ReactNode } from "react";
@@ -26,6 +27,7 @@ import {
   type WorkGroupKey,
   type WorkItem,
   type WorkKind,
+  opensOwnAction,
 } from "./transport";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { useConnectionReasons } from "../connectors/useConnectionReasons";
@@ -83,7 +85,7 @@ export function rowTitle(item: WorkItem): string {
     return translate(`myWork.scheduled.${item.kind}`);
   }
   if (item.kind === "setup_step") return setupTitle(item);
-  return item.title;
+  return item.checkId ? testTitle(item.title) : item.title;
 }
 
 /** The view a remediation task's record opens in: its check's, its DSR's, its control's (a control review names a revision), its vendor's or a finding's. */
@@ -101,7 +103,7 @@ function taskRecordView(item: WorkItem): "evidence" | "controls" | "vendors" | "
  * member cannot open it.
  */
 export function opensTaskInPlace(item: WorkItem, access: WorkspaceAccess): boolean {
-  if (opensFindingAssignment(item, access)) return true;
+  if (opensFindingAssignment(item, access) || opensOwnAction(item, access)) return true;
   if (item.kind !== "remediation_task" || isGroupedRow(item)) return false;
   const opensForFixFlow = Boolean(item.checkId) || !item.parentId || item.revision === null;
   if (opensForFixFlow && (item.primaryAction === "open_check" || item.primaryAction === "verify_fix")) return true;
@@ -328,12 +330,26 @@ function accountLabel(account: NonNullable<WorkItem["checkAccount"]>): string {
  * A check's source line as the row shows it. Where the source ends in an ARN after its account, Region and service
  * ("210987654321 · eu-central-1 · rds · arn:aws:rds:…:db:example-replica"), the row names the resource alone
  * ("example-replica") and its tooltip keeps the whole line. Any other line is an account's name and stays whole.
+ * Where another resource on the list has the same name (`alike`), its account and Region follow the name.
  */
-function resourceName(detail: string): string {
+function resourceName(detail: string, alike: ReadonlySet<string>): string {
   const parts = detail.split(" · ");
   const last = parts.at(-1)!.trim();
   if (parts.length < 2 || !last.startsWith("arn:")) return detail;
-  return last.split(/[:/]/).filter(Boolean).at(-1) ?? detail;
+  const name = last.split(/[:/]/).filter(Boolean).at(-1) ?? detail;
+  return alike.has(name) ? [name, ...parts.slice(0, -1)].join(" · ") : name;
+}
+
+/** The short names that stand for more than one resource among these source lines. */
+function alikeResources(details: Iterable<string>): ReadonlySet<string> {
+  const seen = new Set<string>();
+  const alike = new Set<string>();
+  for (const detail of new Set(details)) {
+    const name = resourceName(detail, alike);
+    if (seen.has(name)) alike.add(name);
+    seen.add(name);
+  }
+  return alike;
 }
 
 /** The selection a queue offers a member who may act on many items at once. */
@@ -381,6 +397,19 @@ export function WorkRows({
   const reasons = useConnectionReasons(access, isHome && rows.some((row) => row.kind === "connector_attention"));
   const narrow = useIsNarrow();
   const shared = sharedTitles(rows);
+  const isCheckRow = (item: QueueRow) => item.kind === "failed_check" || item.kind === "insufficient_evidence";
+  // Home lists each check on its own, so it names the check's source from the item itself.
+  const sourceOf = (item: QueueRow) => isCheckRow(item)
+    ? accounts.get(item.rowKey) ?? (isHome ? item.checkAccount ?? undefined : undefined) : undefined;
+  const detailOf = (item: QueueRow) => {
+    const source = sourceOf(item);
+    if (source) return accountLabel(source);
+    return item.detail && !isGroupedRow(item)
+      && (!WRITTEN_DETAIL_KINDS.has(item.kind) || shared.has(`${item.kind}:${item.title}`))
+      ? checkSubjectText({ repository: generatedDetail(item, item.detail), selfReported: item.selfReported })
+      : null;
+  };
+  const alike = alikeResources(rows.filter(isCheckRow).map((item) => detailOf(item) ?? ""));
   const List = isHome ? Rows : WorkList;
   const list = (
     <List aria-labelledby={headingId} aria-busy={isBusy}>
@@ -414,24 +443,21 @@ export function WorkRows({
         const title = rowTitle(item);
         const opensDirectTask = opensTaskInPlace(item, access);
         const peekable = isPeekableWorkItem(item, access, view === "my-work");
-        // Home lists each check on its own, so it names the check's source from the item itself.
-        const source = (item.kind === "failed_check" || item.kind === "insufficient_evidence")
-          ? account ?? (isHome ? item.checkAccount ?? undefined : undefined) : undefined;
-        const detailText = source ? accountLabel(source) : item.detail && !isGroupedRow(item)
-          && (!WRITTEN_DETAIL_KINDS.has(item.kind) || shared.has(`${item.kind}:${item.title}`))
-          ? checkSubjectText({ repository: generatedDetail(item, item.detail), selfReported: item.selfReported })
-          : null;
+        const source = sourceOf(item);
+        const detailText = detailOf(item);
         const href = workRowHref(item, item.group, access);
         const onActivate = opensDirectTask || peekable ? () => onOpen(item, opensDirectTask ? "action" : "peek") : undefined;
         const isCurrent = item.rowKey === activePeekKey;
         const step = item.kind === "finding" && findingSteps.has(item.primaryAction)
           ? t(`myWork.step.${item.primaryAction}`) : undefined;
         if (!isHome) {
-          const canComplete = (item.primaryAction === "complete_task" || item.primaryAction === "complete_training")
+          const canComplete = (item.primaryAction === "complete_task" || item.primaryAction === "complete_training"
+            || opensOwnAction(item, access))
             && item.owner?.id === access.memberId && item.ownerActive !== false && !isGroupedRow(item);
           const selectable = selection && isBulkSelectable(item);
           const selected = selection?.selectedKeys.has(item.rowKey) ?? false;
-          const kind = item.kind === "failed_check" || item.kind === "insufficient_evidence"
+          const isCheck = isCheckRow(item);
+          const kind = isCheck
             ? <CheckResultBadge result={item.kind === "failed_check" ? "failed" : "insufficient_evidence"} />
             : item.kind === "connector_attention" ? <ConnectorHealthText state="degraded" />
             : step ?? workKindLabel(item.kind);
@@ -440,7 +466,8 @@ export function WorkRows({
               key={item.rowKey}
               titleId={workTitleId(item.rowKey)}
               title={title}
-              detail={detailText}
+              detail={detailText && isCheck ? resourceName(detailText, alike) : detailText}
+              detailHint={detailText}
               mark={source?.provider ?? (item.kind === "connector_attention" ? item.id : undefined)}
               glyph={item.kind}
               lateness={item.group === "overdue" && item.dueOn ? formatLateness(item.dueOn, asOf) : null}
@@ -467,7 +494,7 @@ export function WorkRows({
         const kindLabel = source ? providerDisplay[source.provider].label : participantStep ?? workKindLabel(item.kind);
         // Home's group already names a connection, and a check or a connection belongs to the workspace, not a person.
         const isIssue = item.kind === "failed_check" || item.kind === "insufficient_evidence" || item.kind === "connector_attention";
-        const detail = source && detailText ? resourceName(detailText) : detailText;
+        const detail = source && detailText ? resourceName(detailText, alike) : detailText;
         // Keep the account name whole when it already names the provider (e.g. "AWS account …").
         const namesProvider = source && (detail === kindLabel || detail?.startsWith(`${kindLabel} `));
         const namesKind = item.kind !== "connector_attention" && !namesProvider;

@@ -88,7 +88,6 @@
     "leavers": "退職者",
     "leaverPages": "退職者のページ",
     "completed": "{{done}} / {{total}}件完了",
-    "noSystem": "確認対象のシステムなし",
     "removed_one": "{{done}} / {{total}}システムで解除済み",
     "removed_other": "{{done}} / {{total}}システムで解除済み"
   },
@@ -96,6 +95,13 @@
     "confirmCompletion": "完了を確認",
     "confirmRotation": "ローテーションを確認",
     "confirmRemoval": "解除を確認",
+    "confirmSeveral": "解除をまとめて確認",
+    "confirmRemovals": "{{value}}件の解除を確認",
+    "removalsConfirmed_one": "{{value}}件の解除を確認しました。",
+    "removalsConfirmed_other": "{{value}}件の解除を確認しました。",
+    "removalRefused": "{{name}}：{{reason}}",
+    "allSystems": "{{value}}件すべてのシステム",
+    "chooseSystems": "システムを1つ以上選択してください。",
     "itemName": "{{name}} · {{target}}",
     "noActiveAccountAt": "有効なアカウントがない場所",
     "noActiveAccount": "有効なアカウントなし",
@@ -123,6 +129,8 @@
     "responsible": "責任者: {{person}}",
     "handOverOrRevoke": "引き継ぎまたは失効",
     "invalidDate": "2000年から本日までの日付を入力してください。",
+    "beforeStart": "アクセス権の解除日を入社日より前にすることはできません。日付を確認してください。",
+    "beforeLastDay": "最終日（{{date}}）より前の日付です。",
     "ownDeparture": "退職者本人は自分の退職手続きを確認できません。他の人に依頼してください。",
     "ownRemoval": "退職者本人は自分のアクセス権の解除を確認できません。他の人に依頼してください。",
     "confirmedItem": "この項目は他の人が確認済みです。更新して確認してください。",
@@ -484,7 +492,8 @@
     "couldNotLoadTheOrganisationChart": "組織図を読み込めませんでした。",
     "firstPage": "最初のページ",
     "noPeopleOnThisPage": "このページに人員はいません。",
-    "emptyDirectory": "在籍者はまだいません。人事システムを同期するかディレクトリに追加してください。",
+    "emptyDirectory": "在籍者はまだいません",
+    "emptyDirectoryHint": "人事システムを同期するか、ディレクトリに人を追加してください。",
     "clearSearch": "検索をクリア",
     "noPeopleMatchYourSearch": "検索に一致する人員はいません。",
     "reports_one": "直属の部下{{value}}人",
@@ -710,7 +719,7 @@
     "couldNotLoadTrainings": "研修を読み込めませんでした。",
     "newTraining": "新規研修",
     "emptyTitle": "研修はまだありません",
-    "emptyTrainings": "研修をリンク、動画、ファイルとして追加し、全員またはグループに割り当てます。各人が「自分の作業」から受講して修了します。",
+    "emptyTrainings": "組み込みの研修を選ぶか、テキスト、リンク、動画、ファイルを追加し、個人、グループ、または全員に割り当てます。対象者は「自分の作業」で修了します。",
     "couldNotRefreshTrainings": "研修を更新できませんでした。",
     "trainings": "研修"
   },
@@ -867,7 +876,7 @@
     "trainingRecords": "研修記録",
     "importTrainingFile": "研修ファイルをインポート",
     "noTrainingFileImportedYet": "研修ファイルは未インポートです。",
-    "setup": "ベンダーが読み取り専用の認証情報を確認するまで、採用前審査の直接接続用コネクタはありません。人員名簿用に人事コネクタを1つ以上接続し、構造化された審査CSVまたはHRISの審査項目をアップロードしてください。研修修了CSVのアップロードまたはKnowBe4への接続も必要です。"
+    "setup": "人事システムを接続すると、在籍者を読み取れます。身元調査の結果はファイルでインポートし、トレーニングの修了記録はインポートするかKnowBe4から読み取ってください。"
   },
   "imports": {
     "fileLimit": "{{value}} MiB",
@@ -975,7 +984,7 @@
     "pciSuggestion": "決済カードデータを保存、処理、伝送しています。",
     "hipaaSuggestion": "米国で健康情報を取り扱っています。",
     "cyberEssentialsSuggestion": "英国の公共部門の調達ではCyber Essentialsが求められます。",
-    "nis2Suggestion": "EUの対象業種で従業員が50人を超える企業はNIS2の対象です。",
+    "nis2Suggestion": "EUの対象業種で従業員が50人以上の企業はNIS2の対象です。",
     "upTo10": "1–10",
     "upTo50": "11–50",
     "upTo200": "51–200",
@@ -1092,13 +1101,15 @@
       "on_time": "期限内に解除",
       "late": "期限後に解除",
       "open": "未完了",
-      "overdue": "期限超過"
+      "overdue": "期限超過",
+      "nothing_to_check": "確認対象なし"
     },
     "offboarding_checklist": {
       "on_time": "期限内",
       "late": "期限超過",
       "open": "未完了",
-      "overdue": "期限超過"
+      "overdue": "期限超過",
+      "nothing_to_check": "確認対象なし"
     },
     "new_hire": {
       "in_progress": "進行中",
@@ -1196,6 +1207,7 @@
     "clearSearch": "検索をクリア",
     "noMatch": "検索に一致するアカウントはありません。",
     "whereFrom": "ユーザー情報の取得元",
+    "chooseAnother": "変更するには別の取得元を選択してください。",
     "useThis": "この取得元を使う",
     "noHrSystem": "接続済みの人事システムはありません",
     "permission": "読み取り権限 {{permission}} を使います。接続にはすでにこの権限があります。",
@@ -1260,6 +1272,7 @@
     "emailTaken": "「従業員」で別の人がこのメールアドレスを使用しています。先にどちらかを修正してください。",
     "memberExists": "このメールアドレスは現在、別のメンバーが使用しています。先に「メンバー」で変更してください。",
     "administratorOnly": "この退職と同時にアプリのメンバーシップが終了しています。管理者が取り消せます。",
+    "permissionsBeyondYours": "このメンバーシップには、あなたが付与できる範囲を超える権限があります。その権限を持つ管理者が取り消せます。",
     "roleBeyondYours": "このカスタムロールには、あなたが付与できる範囲を超える権限があります。その権限を持つ管理者が取り消せます。",
     "directOnly": "この退職と同時にアプリのメンバーシップが終了しています。取り消すには、アプリに直接サインインしてください。",
     "failed": "退職を取り消せませんでした。もう一度お試しください。",

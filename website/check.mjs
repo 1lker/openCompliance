@@ -24,6 +24,19 @@ function exists(href) {
   return (existsSync(plain) && statSync(plain).isFile()) || (!directories && existsSync(`${plain}.html`));
 }
 
+// What search engines, link previews and browsers read; lib/layout.mjs writes them for every page.
+const headTags = [
+  ["og:title", 'property="og:title" content="'],
+  ["og:description", 'property="og:description" content="'],
+  ["og:url", 'property="og:url" content="https://'],
+  ["og:image", 'property="og:image" content="https://'],
+  ["twitter:card", 'name="twitter:card" content="'],
+  ["robots meta tag", 'name="robots" content="'],
+  ["theme colour", 'name="theme-color" content="'],
+  ["web manifest", 'rel="manifest" href="'],
+  ["touch icon", 'rel="apple-touch-icon" href="'],
+];
+
 const redirects = new Set();
 const pages = readdirSync(dist, { recursive: true }).filter((f) => f.endsWith(".html"));
 for (const file of pages) {
@@ -51,7 +64,9 @@ for (const file of pages) {
   const h1s = text.match(/<h1[\s>]/g) ?? [];
   if (h1s.length !== 1) say(`${h1s.length} h1 headings (a page needs exactly one)`);
   if (file !== "404.html" && !text.includes('<link rel="canonical" href="https://')) say("no canonical URL");
-  if (!text.includes('property="og:image"')) say("no og:image");
+  for (const [name, tag] of headTags) {
+    if (!text.includes(tag)) say(`no ${name}`);
+  }
 
   for (const [, img] of text.matchAll(/<img\b([^>]*)>/g)) {
     // An owner's logo beside its name is decorative (lib/marks.mjs); every other image needs words.
@@ -86,8 +101,22 @@ const sitemap = readFileSync(join(dist, "sitemap.xml"), "utf8");
 const listed = new Set([...sitemap.matchAll(/<loc>([^<]*)<\/loc>/g)].map(([, loc]) => new URL(unescape(loc)).pathname));
 for (const file of pages) {
   if (file === "404.html" || redirects.has(file)) continue;
-  const path = basePath + "/" + file.replace(/(^|\/)index\.html$/, "$1").replace(/\.html$/, "");
+  // The sitemap holds the public site's addresses in every build: "/soc-2", never "/soc-2/".
+  const path = "/" + file.replace(/(^|\/)index\.html$/, "").replace(/\.html$/, "");
   if (!listed.has(path)) problems.push(`sitemap.xml: missing ${path}`);
+}
+
+// robots.txt names the sitemap and llms.txt, and llms.txt leads to files and pages that exist.
+const siteUrl = new URL(sitemap.match(/<loc>([^<]*)<\/loc>/)[1]).origin;
+for (const [file, addresses] of [
+  ["robots.txt", /https:\/\/\S+/g],
+  ["llms.txt", /(?<=\]\()https:\/\/[^)]+/g],
+]) {
+  for (const [address] of readFileSync(join(dist, file), "utf8").matchAll(addresses)) {
+    if (!address.startsWith(siteUrl)) continue;
+    const path = address.slice(siteUrl.length);
+    if (!listed.has(path) && !existsSync(join(dist, path))) problems.push(`${file}: broken link ${address}`);
+  }
 }
 
 // The README's quick start and the install guide install the same release the site's install commands pin.

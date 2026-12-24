@@ -17,13 +17,14 @@ import { documentSearch } from "../evidence-documents/route";
 import { acceptedFiles, formatBytes, listDocuments, uploadDocument } from "../evidence-documents/transport";
 import { hrefForViewSearch } from "../routes/paths";
 import { apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
+import { documentName } from "../shared/documentName";
 import { TITLE_MAX, TRAINING_REFERENCE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Facts, InlineFacts, PageFailure, Rows, RowSummary } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, ListRow, PageFailure, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -47,6 +48,7 @@ import {
 } from "./transport";
 import { STALE_TIME } from "../shared/queryTiming";
 import { useMissingInput } from "../ui/forms/useMissingInput";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 
 type Opened =
   | { kind: "record"; person: TrainingPersonStatus }
@@ -69,7 +71,7 @@ function personFacts(person: TrainingPersonStatus) {
       completion.document ? (
         <Fragment key="proof">
           {translate("trainingPeek.proof")}{" "}
-          <Link href={hrefForViewSearch(documentSearch(completion.document.id))} color="inherit"><bdi>{completion.document.title}</bdi></Link>
+          <Link href={hrefForViewSearch(documentSearch(completion.document.id))} color="inherit"><bdi>{documentName(completion.document.title)}</bdi></Link>
         </Fragment>
       ) : null,
     ];
@@ -143,8 +145,8 @@ export default function TrainingPeek({
 
   const fail = (failure: unknown, fallback: string) => {
     if (failure instanceof ControlScopeError || isAuthError(failure)) {
-      setOpened(null);
       onScopeError(failure);
+      closeAfterRefusal(failure, () => setOpened(null));
       return;
     }
     const code = apiErrorCode(failure);
@@ -272,12 +274,12 @@ export default function TrainingPeek({
               ) : (
                 <Rows aria-label={t("trainingPeek.assignedPeople")}>
                   {detail.people.map((person) => (
-                    <RowSummary
+                    <ListRow
                       key={person.personId}
                       title={<Text><bdi>{person.displayName}</bdi></Text>}
                       status={<PeopleStatus kind="training" state={person.state} />}
                       meta={<InlineFacts items={personFacts(person)} />}
-                      wrapFacts={person.state !== "complete" && Boolean(person.completion)}
+                      wrapMeta={person.state !== "complete" && Boolean(person.completion)}
                       menu={person.state === "excluded" ? undefined : (
                         <MoreMenu
                           alignment="end"
@@ -306,7 +308,7 @@ export default function TrainingPeek({
               <PeekBlock title={t("trainingPeek.activity")}>
                 <Rows aria-label={t("trainingPeek.activity")}>
                   {detail.activity.map((event) => (
-                    <RowSummary
+                    <ListRow
                       key={event.id}
                       title={<Text><bdi>{eventText(event)}</bdi></Text>}
                       meta={<InlineFacts items={[personFact(event.by), <DateText key="at" value={event.occurredAt} withTime />]} />}

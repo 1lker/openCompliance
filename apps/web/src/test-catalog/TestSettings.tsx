@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
 import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
+import { RecordChangedError } from "../shared/savedChanges";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -28,14 +29,16 @@ import { Person } from "../ui/Person";
 import { meets, sectionRequirements } from "../workspace-session/capabilities";
 import CountSettingField, { parseCountValue } from "./CountSettingField";
 import {
-  changeSetting, invalidSettingError, MAX_HOURS, MAX_WHOLE_NUMBER, originText, parseSupportDateOverride, settingErrorText, stateValueText,
+  invalidSettingError, MAX_HOURS, MAX_WHOLE_NUMBER, originText, parseSupportDateOverride, settingErrorText, stateValueText,
   type ParameterBounds, type ParameterValue, type SettingChange, type TestSetting,
 } from "./settings";
+import { saveSetting, settingOnceTold } from "./saveSetting";
 import {
   initialOverrideRows, SupportDateOverridesEditor, validateOverrideRows,
   type SupportDateOverrideRow,
 } from "./SupportDateOverridesEditor";
 import { useMissingInput } from "../ui/forms/useMissingInput";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 /** The id of a setting's description, which its Change button names with `aria-describedby`. */
 function settingDescriptionId(setting: TestSetting): string {
@@ -469,7 +472,7 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
     setFieldError("");
     clearParameterError(setting.key);
     try {
-      const next = await changeSetting(access, ruleId, setting.key, change, withRequestTimeout(request.signal));
+      const next = await saveSetting(access, ruleId, setting, change, withRequestTimeout(request.signal));
       if (request.signal.aborted) return;
       onChanged(next);
       setEditing(null);
@@ -480,10 +483,12 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
     } catch (failure) {
       if (request.signal.aborted) return;
       if (isAuthError(failure)) {
-        setEditing(null);
-        setError("");
-        setFieldError("");
         onAccessChange(failure);
+        stopUnlessDeferred(() => {
+          setEditing(null);
+          setError("");
+          setFieldError("");
+        });
         return;
       }
       const invalid = invalidSettingError(failure);
@@ -514,6 +519,20 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
         const message = "tests.settingChanged";
         if (editing) setError(message);
         else toast.failed(translate(message), { retry: () => void apply(setting, change, done) });
+        return;
+      }
+      if (failure instanceof RecordChangedError) {
+        const saved = failure.saved as TestSetting;
+        onChanged(settings.map((item) => (item.key === saved.key ? saved : item)));
+        const message = "tests.settingChanged";
+        if (editing && change.state === "operator") {
+          setEditing(settingOnceTold(setting, change, saved));
+          setError(message);
+        } else {
+          // The row shows the list as it is now; replacing all of it is decided again from there.
+          setEditing(null);
+          toast.failed(translate(message));
+        }
         return;
       }
       const message = failure instanceof ApiError && failure.status === 400

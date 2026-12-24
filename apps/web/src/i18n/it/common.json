@@ -6,6 +6,10 @@
     "formerMember": "Ex membro",
     "inProgress": "In corso"
   },
+  "field": {
+    "changeToSave": "Apportare una modifica per salvare.",
+    "fillIn": "Compilare il campo «{{name}}»."
+  },
   "change": {
     "notConfirmed": "Operazione non confermata. Riprovare."
   },
@@ -19,7 +23,8 @@
   "record": {
     "properties": "Proprietà",
     "technicalDetails": "Dettagli tecnici",
-    "sections": "Sezioni del record"
+    "sections": "Sezioni del record",
+    "linkedDocument": "Documento collegato"
   },
   "timeline": {
     "showFull": "Mostra revisione completa",
@@ -452,7 +457,8 @@
       "on_time": "Nei tempi",
       "late": "Completata in ritardo",
       "open": "Aperta",
-      "overdue": "In ritardo"
+      "overdue": "In ritardo",
+      "nothing_to_check": "Nulla da verificare"
     },
     "new_hire": {
       "in_progress": "In corso",
@@ -474,7 +480,8 @@
       "on_time": "Rimosso nei tempi",
       "late": "Rimosso in ritardo",
       "open": "Aperta",
-      "overdue": "In ritardo"
+      "overdue": "In ritardo",
+      "nothing_to_check": "Nulla da verificare"
     },
     "training": {
       "complete": "Completato",

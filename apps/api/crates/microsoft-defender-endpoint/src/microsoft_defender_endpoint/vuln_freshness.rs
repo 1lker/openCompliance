@@ -107,13 +107,13 @@ pub const RULE: RuleIdentity = RuleIdentity {
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "Onboarded Microsoft Defender for Endpoint machines, per-machine software vulnerability assessment export, and the Microsoft Defender Vulnerability Management vulnerability database for one tenant. Partial coverage: covers MDE-onboarded endpoints (and configured authenticated SNMP targets); non-MDE servers, network devices, and external perimeter scans require a dedicated scanner (Tenable, Qualys, Rapid7, or Greenbone/OpenVAS).",
-    how_to_fix: "Repair or re-onboard any stale or unhealthy Defender machines (Inactive, ImpairedCommunication, NoSensorData, or NoSensorDataImpairedCommunication), confirm Microsoft Defender for Endpoint Plan 2 or Microsoft Defender Vulnerability Management (Standalone or Add-on) licensing, and verify vulnerability database updates in Microsoft Defender Vulnerability Management. When evidence is insufficient, grant the Entra app registration only the read-only WindowsDefenderATP application permissions Machine.Read.All and Vulnerability.Read.All (plus optional Microsoft Graph ThreatHunting.Read.All for DeviceTvmSoftwareVulnerabilitiesKB LastModifiedTime) with admin consent, authenticate Defender reads with scope https://api.securitycenter.microsoft.com/.default, ensure at least one endpoint is onboarded, and configure Vulnerability database freshness window (max_db_age_days) in this test's Settings section. Write permissions are never requested.",
+    how_to_fix: "Repair or re-onboard any stale or unhealthy Defender machines (Inactive, ImpairedCommunication, NoSensorData, or NoSensorDataImpairedCommunication), confirm Microsoft Defender for Endpoint Plan 2 or Microsoft Defender Vulnerability Management (Standalone or Add-on) licensing, and verify vulnerability database updates in Microsoft Defender Vulnerability Management. When evidence is insufficient, grant the Entra app registration only the read-only WindowsDefenderATP application permissions Machine.Read.All and Vulnerability.Read.All (plus optional Microsoft Graph ThreatHunting.Read.All for DeviceTvmSoftwareVulnerabilitiesKB LastModifiedTime) with admin consent, authenticate Defender reads with scope https://api.securitycenter.microsoft.com/.default, ensure at least one endpoint is onboarded, when the vulnerability export returns no records check in the Microsoft Defender portal under vulnerability management that the onboarded devices show a software inventory (if they do not, fix licensing or onboarding; if they do and there is no finding, record that as evidence on the control), and configure Vulnerability database freshness window (max_db_age_days) in this test's Settings section. Write permissions are never requested.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
         checks: "Reads onboarded machines from GET https://api.security.microsoft.com/api/machines, verifies per-machine vulnerability assessment export via GET https://api.security.microsoft.com/api/machines/SoftwareVulnerabilitiesByMachine (paged with pageSize up to 200,000 and @odata.nextLink without $top), and checks MDVM vulnerability database currency via GET https://api.security.microsoft.com/api/vulnerabilities?$filter=updatedOn ge <cutoff>&$top=10 (plus optional Microsoft Graph runHuntingQuery on DeviceTvmSoftwareVulnerabilitiesKB LastModifiedTime). Requires MDE Plan 2 or Microsoft Defender Vulnerability Management (Standalone or Add-on). Partial coverage: covers MDE-onboarded endpoints (and configured authenticated SNMP targets); non-MDE servers, network devices, and external perimeter scans require a dedicated scanner (Tenable, Qualys, Rapid7, or Greenbone/OpenVAS).",
-        passes_when: "At least one onboarded machine is present, zero machines carry missing/unrecognized/InsufficientInfo onboardingStatus, every onboarded machine reports healthStatus Active with non-future lastSeen within internetFacingMaxScanHours (for internet-facing tagged machines) or internalMaxScanDays (for internal machines), SoftwareVulnerabilitiesByMachine completes without truncation, maxDbAgeDays is configured, and at least one CVE entry (or optional DeviceTvmSoftwareVulnerabilitiesKB LastModifiedTime) reports a non-future update timestamp within maxDbAgeDays.",
+        passes_when: "At least one onboarded machine is present, zero machines carry missing/unrecognized/InsufficientInfo onboardingStatus, every onboarded machine reports healthStatus Active with non-future lastSeen within internetFacingMaxScanHours (for internet-facing tagged machines) or internalMaxScanDays (for internal machines), SoftwareVulnerabilitiesByMachine completes without truncation and holds at least one record, maxDbAgeDays is configured, and at least one CVE entry (or optional DeviceTvmSoftwareVulnerabilitiesKB LastModifiedTime) reports a non-future update timestamp within maxDbAgeDays.",
         fails_when: "Any onboarded machine reports an unhealthy healthStatus (Inactive, ImpairedCommunication, NoSensorData, or NoSensorDataImpairedCommunication) or lastSeen older than its configured scan cadence, or GET /api/vulnerabilities?$filter=updatedOn ge <cutoff>&$top=10 returns zero entries within maxDbAgeDays (with no fresher DeviceTvmSoftwareVulnerabilitiesKB LastModifiedTime).",
-        insufficient_when: "Machine.Read.All or Vulnerability.Read.All (or admin consent) is missing, the tenant lacks MDE Plan 2 or MDVM licensing, any required API fails, throttles (HTTP 429) beyond the retry budget, or stops mid-pagination (truncated @odata.nextLink), zero machines are onboarded, any machine reports missing/unrecognized/InsufficientInfo onboardingStatus, an onboarded machine has unknown healthStatus or missing/future lastSeen, any returned /api/vulnerabilities entry omits or has an unparseable/future updatedOn (or future KB LastModifiedTime) with no failing machine, or maxDbAgeDays is unset (or a replayed query window is narrower than maxDbAgeDays).",
+        insufficient_when: "Machine.Read.All or Vulnerability.Read.All (or admin consent) is missing, the tenant lacks MDE Plan 2 or MDVM licensing, any required API fails, throttles (HTTP 429) beyond the retry budget, or stops mid-pagination (truncated @odata.nextLink), zero machines are onboarded, SoftwareVulnerabilitiesByMachine returns no records at all, any machine reports missing/unrecognized/InsufficientInfo onboardingStatus, an onboarded machine has unknown healthStatus or missing/future lastSeen, any returned /api/vulnerabilities entry omits or has an unparseable/future updatedOn (or future KB LastModifiedTime) with no failing machine, or maxDbAgeDays is unset (or a replayed query window is narrower than maxDbAgeDays).",
         ..RuleVersion::BASE
     }],
 };
@@ -424,6 +424,10 @@ pub struct JudgedInputs {
     pub invalid_updated_on: u32,
     pub vulnerabilities_queried_since: Option<DateTime<Utc>>,
     pub newest_db_updated_on: Option<DateTime<Utc>>,
+    /// The export completed without a single record, which does not show that any machine was
+    /// assessed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub empty_export: bool,
 }
 
 impl JudgedInputs {
@@ -443,6 +447,7 @@ impl JudgedInputs {
             newest_db_updated_on: assessment
                 .newest_db_updated_on
                 .filter(|ts| !is_future_timestamp(*ts, inputs.observed_at)),
+            empty_export: has_empty_export(inputs),
             ..Self::default()
         };
         for machine in &assessment.machines {
@@ -501,7 +506,8 @@ impl JudgedInputs {
                 && self.undecided_machines == 0
                 && self.invalid_updated_on == 0
                 && self.vulnerabilities_queried_since.is_none()
-                && self.newest_db_updated_on.is_none();
+                && self.newest_db_updated_on.is_none()
+                && !self.empty_export;
         }
         if (self.internet_facing_active > 0) != self.oldest_internet_facing_last_seen.is_some()
             || (self.internal_active > 0) != self.oldest_internal_last_seen.is_some()
@@ -578,6 +584,7 @@ impl JudgedInputs {
         if self.undecided_machines > 0
             || self.unknown_onboarding_machines > 0
             || self.invalid_updated_on > 0
+            || self.empty_export
             || db_freshness != DatabaseFreshness::Fresh
         {
             return Some(ContractOutcome::InsufficientEvidence);
@@ -595,6 +602,14 @@ fn judge_vuln_freshness(judged: &Judged<'_>) -> Option<ContractOutcome> {
         .filter(|parsed| parsed.consistent(judged.finished_at))?;
     let settings = Settings::from_test_settings(&judged.settings)?;
     inputs.outcome(&settings, judged.finished_at)
+}
+
+/// Whether the per-machine export was read in full and held no record at all.
+fn has_empty_export(inputs: &Inputs) -> bool {
+    inputs
+        .software_vulnerabilities
+        .as_ref()
+        .is_some_and(|summary| summary.record_count == 0)
 }
 
 fn has_required_api_gap(inputs: &Inputs) -> bool {
@@ -1072,6 +1087,7 @@ pub fn assess(inputs: &Inputs, settings: &Settings) -> Assessment {
     } else if has_undecided_machine
         || unknown_onboarding_machines > 0
         || invalid_updated_on > 0
+        || has_empty_export(inputs)
         || database_freshness != DatabaseFreshness::Fresh
     {
         if database_freshness == DatabaseFreshness::SettingUnset {
@@ -1262,8 +1278,13 @@ fn summary_detail(inputs: &Inputs, assessment: &Assessment) -> String {
             "MDVM vulnerability database freshness could not be determined.".to_owned()
         }
     };
+    let export_summary = if has_empty_export(inputs) {
+        "returned no records, which does not show that any machine was assessed"
+    } else {
+        "read succeeded"
+    };
     format!(
-        "{} of {} onboarded machines ({} internet-facing, {} internal) are active within scan cadence; {} stale, {} unhealthy, {} undecided ({} non-onboarded excluded, {} unknown onboardingStatus). SoftwareVulnerabilitiesByMachine read succeeded. {db_summary} Partial coverage: covers MDE-onboarded endpoints (and configured authenticated SNMP targets); non-MDE servers, network devices, and external perimeter scans require a dedicated scanner (Tenable, Qualys, Rapid7, or Greenbone/OpenVAS).",
+        "{} of {} onboarded machines ({} internet-facing, {} internal) are active within scan cadence; {} stale, {} unhealthy, {} undecided ({} non-onboarded excluded, {} unknown onboardingStatus). SoftwareVulnerabilitiesByMachine {export_summary}. {db_summary} Partial coverage: covers MDE-onboarded endpoints (and configured authenticated SNMP targets); non-MDE servers, network devices, and external perimeter scans require a dedicated scanner (Tenable, Qualys, Rapid7, or Greenbone/OpenVAS).",
         assessment.active_machines,
         assessment.onboarded_machines,
         assessment.internet_facing_onboarded,
@@ -1287,6 +1308,9 @@ fn export_observation(
             VULNERABILITY_READ_ALL_PERMISSION,
             error,
         )
+    } else if has_empty_export(inputs) {
+        "GET /api/machines/SoftwareVulnerabilitiesByMachine returned no records. In the Microsoft Defender portal, under vulnerability management, check that the onboarded devices show a software inventory. If they do not, fix licensing or onboarding. If they do and there is no finding, record that as evidence on the control."
+            .to_owned()
     } else if let Some(summary) = &assessment.software_vulnerabilities {
         format!(
             "GET /api/machines/SoftwareVulnerabilitiesByMachine completed cleanly: {} page(s), {} vulnerability record(s) across {} distinct device(s); latest assessment timestamp {}.",
@@ -1566,12 +1590,18 @@ pub fn result(
             && assessment.unknown_onboarding_machines == 0
             && assessment.undecided_machines == 0
             && assessment.invalid_updated_on == 0
+            && !has_empty_export(inputs)
             && inputs.machines.iter().all(|m| m.id == sanitize_text(&m.id)),
         assessment
             .machines
             .iter()
             .filter(|m| m.standing.is_failing())
-            .map(|m| ("machine", m.machine_id.as_str())),
+            .map(|m| {
+                (
+                    ("machine", m.machine_id.as_str()),
+                    m.computer_dns_name.as_deref(),
+                )
+            }),
     )
 }
 
@@ -1733,6 +1763,17 @@ mod tests {
             ));
         }
         let ts = settings_with_db_days(7);
+        // An export without a single record does not show that any machine was assessed.
+        let mut unassessed = healthy_inputs(observed_at);
+        if let Some(export) = &mut unassessed.software_vulnerabilities {
+            export.record_count = 0;
+            export.distinct_device_count = 0;
+        }
+        let unassessed =
+            verify_portable_round_trip(&unassessed, &ts, Outcome::InsufficientEvidence);
+        assert!(unassessed.observations().iter().any(|fact| {
+            fact.key == "software-vulnerabilities-export" && fact.detail.contains("no records")
+        }));
         let check = verify_portable_round_trip(&inputs, &ts, Outcome::Failed);
 
         // Failing machine is preserved first and control characters are sanitized.

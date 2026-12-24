@@ -17,19 +17,23 @@ import { useHomeRead } from "./home/homeReads";
 import ScheduleDrawer, { DEFAULT_INTERVAL_HOURS, isInterval } from "./github-schedule/ScheduleDrawer";
 import { DateText } from "./ui/DateText";
 import { useActionToast } from "./ui/feedback";
-import { Actions, ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, PageFailure, Region, RowWithAction } from "./ui/layout";
+import { Actions, ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, MachineText, PageFailure, Region, RowWithAction } from "./ui/layout";
+import { ProofList, ProofRow } from "./ui/layout/ProofRows";
+import type { ConnectorActions } from "./connector-screen/ConnectorActions";
 import { focusAfterClosingModals, OverlayPresence } from "./ui/overlay/OverlayPresence";
 import { CellPendingSkeleton, ConnectionSkeletonBody, PendingBox } from "./ui/states/PageSkeleton";
 import ScheduleDialog, { intervalText } from "./connectors/ScheduleDialog";
 import "./ui/icons";
 import { evidenceHref } from "./WorkspaceOverview";
-import { CheckResultBadge } from "./ui/status/CheckResultBadge";
-import { CoverageText, type Coverage } from "./ui/status/CoverageText";
+import { CHECK_RESULT_FORMS, CheckResultBadge } from "./ui/status/CheckResultBadge";
+import { COVERAGE_FORMS, CoverageText, type Coverage } from "./ui/status/CoverageText";
+import { RESULT_TONES } from "./ui/status/resultTones";
 import { LifecycleText } from "./ui/status/LifecycleText";
 import { reachesSection } from "./workspace-session/capabilities";
 import { sameAccess } from "./shared/access";
 import { isAuthError } from "./shared/apiError";
 import { isRecord, isTimestamp } from "./shared/decoders";
+import { REVALIDATE_INTERVAL_MS } from "./shared/queryTiming";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
 import { TextLink } from "./ui/layout/TextLink";
 
@@ -67,7 +71,7 @@ function isRun(value: unknown): value is Run {
   );
 }
 
-async function readSummary(signal: AbortSignal, before?: string, update?: Update): Promise<Summary> {
+export async function readSummary(signal: AbortSignal, before?: string, update?: Update): Promise<Summary> {
   const path = before ? `${schedulePath}?${new URLSearchParams({ before })}` : schedulePath;
   const response = await fetch(path, {
     signal,
@@ -99,6 +103,7 @@ async function readSummary(signal: AbortSignal, before?: string, update?: Update
     memberId: payload.memberId,
     configured: payload.configured,
     requiresScopeRefresh: payload.requiresScopeRefresh,
+    running: payload.running === true,
     schedule: payload.schedule,
     coverage: payload.coverage ?? null,
     repositories: decodeRollUp(payload.repositories),
@@ -173,7 +178,12 @@ function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
  * The GitHub schedule's read and its writes, shared by Home's region (roles without the GitHub page) and the GitHub page,
  * where the schedule is a fact with its actions beside it and the runs are their own region.
  */
-export function useGitHubSchedule(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+export function useGitHubSchedule(
+  access: WorkspaceAccess,
+  onAccessChange: (error?: ApiError) => void,
+  /** A run that was under way has ended. */
+  onRunEnded?: () => void,
+) {
   const { t } = useTranslation("evidence-connectors");
   const { workspaceId, memberId } = access;
   // The session this schedule was opened with, presets included: a change of presets alone is a new session.
@@ -188,8 +198,15 @@ export function useGitHubSchedule(access: WorkspaceAccess, onAccessChange: (erro
   const toast = useActionToast();
   const [attempt, setAttempt] = useState(0);
   const [older, setOlder] = useState(false);
+  const olderRef = useRef(older);
+  const runEnded = useRef(onRunEnded);
+  useLayoutEffect(() => {
+    olderRef.current = older;
+    runEnded.current = onRunEnded;
+  });
   const [backfill, setBackfill] = useState<Run>();
   const pending = useRef(false);
+  const requests = useRef(0);
   const scheduleOpener = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);
   const revalidation = useRef<object | null>(null);
@@ -258,6 +275,7 @@ export function useGitHubSchedule(access: WorkspaceAccess, onAccessChange: (erro
       (next) => {
         if (controller.signal.aborted) return;
         if (!sameScope(next, workspaceId, memberId)) {
+          setInitialError(true);
           onAccessChange();
           return;
         }
@@ -276,6 +294,42 @@ export function useGitHubSchedule(access: WorkspaceAccess, onAccessChange: (erro
     return () => controller.abort();
   }, [attempt, memberId, onAccessChange, revalidateAccess, workspaceId]);
 
+  /** Reads the schedule again without a word, and says whether a run is under way. A failed read keeps what stands. */
+  const refresh = useCallback(async (): Promise<boolean> => {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted) return false;
+    const asked = requests.current;
+    try {
+      const next = await readSummary(withRequestTimeout(signal, SESSION_TIMEOUT_MS));
+      if (signal.aborted) return false;
+      if (!sameScope(next, workspaceId, memberId)) {
+        onAccessChange();
+        return false;
+      }
+      // A save or another page of runs that answered meanwhile is newer.
+      if (asked !== requests.current) return next.running;
+      // Older runs that someone is reading stay in place.
+      setSummary((current) => (current && olderRef.current ? { ...next, runs: current.runs, nextBefore: current.nextBefore } : next));
+      return next.running;
+    } catch (failure) {
+      if (!signal.aborted && isAuthError(failure)) void revalidateAccess(failure, signal, "action");
+      return false;
+    }
+  }, [memberId, onAccessChange, revalidateAccess, workspaceId]);
+
+  const running = summary?.running === true;
+  useEffect(() => {
+    if (!running) return;
+    const interval = window.setInterval(() => void refresh(), REVALIDATE_INTERVAL_MS);
+    return () => window.clearInterval(interval);
+  }, [refresh, running]);
+
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (wasRunning.current && !running) runEnded.current?.();
+    wasRunning.current = running;
+  }, [running]);
+
   async function run(action: Action, intervalHours?: number) {
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted || !summary || pending.current) return;
@@ -291,6 +345,7 @@ export function useGitHubSchedule(access: WorkspaceAccess, onAccessChange: (erro
           ? { workspaceId, memberId, intervalHours: summary.schedule.intervalHours, enabled: false }
           : undefined;
     pending.current = true;
+    requests.current += 1;
     setBusy(action);
     setError("");
     try {
@@ -339,9 +394,9 @@ export function useGitHubSchedule(access: WorkspaceAccess, onAccessChange: (erro
   }
 
   return {
-    workspaceId, memberId, summary, enabled, changesSchedule, editing, busy, initialError, error, older, backfill,
-    setBackfill, canBackfill, backfillSignal, scheduleOpener, lifetime, revalidateAccess, run, retryInitial, openEditor,
-    closeEditor,
+    workspaceId, memberId, summary, enabled, running, changesSchedule, editing, busy, initialError, error, older, backfill,
+    setBackfill, canBackfill, backfillSignal, scheduleOpener, lifetime, revalidateAccess, run, refresh, retryInitial,
+    openEditor, closeEditor,
   };
 }
 
@@ -569,60 +624,27 @@ export function scheduleNextRun({ summary, enabled }: GitHubScheduleState): stri
   return enabled && !summary.requiresScopeRefresh ? summary.schedule?.nextRunAt ?? null : null;
 }
 
-/**
- * The GitHub page's header action while the schedule is off (DESIGN.md "Connection page"): `Enable schedule`, visible.
- * Once it is on, its actions sit beside the Schedule fact.
- */
-export function EnableGitHubSchedule({ state }: { state: GitHubScheduleState }) {
-  const { t } = useTranslation("evidence-connectors");
-  const { summary, enabled, changesSchedule, busy, scheduleOpener, openEditor } = state;
-  if (!summary?.configured || enabled || !changesSchedule) return null;
-  return (
-    <Button
-      ref={scheduleOpener}
-      label={t("connectors.enableSchedule")}
-      variant="secondary"
-      isDisabled={busy !== undefined}
-      onClick={openEditor}
-    />
-  );
-}
-
-/**
- * The Schedule fact of the GitHub page: the interval, or Off, with its quiet Edit and Disable actions beside it while it
- * is on, for the roles that may change it.
- */
+/** The Schedule fact of the GitHub page: the interval, or Off. Its actions are in the page's menu, as on every connector. */
 export function GitHubScheduleFact({ state }: { state: GitHubScheduleState }) {
   const { t } = useTranslation("evidence-connectors");
-  const { summary, enabled, changesSchedule, busy, scheduleOpener, openEditor, run } = state;
+  const { summary, enabled } = state;
   if (!summary) {
     return state.initialError ? <Text color="secondary">{t("connectors.notAvailable")}</Text> : <CellPendingSkeleton />;
   }
   const interval = summary.schedule?.intervalHours;
-  if (!enabled || interval === undefined) return <Text>{t("connectors.githubSchedule.off")}</Text>;
-  return (
-    <InlineRow>
-      <Text>{intervalText(interval)}</Text>
-      {changesSchedule && summary.configured && (
-        <Button
-          ref={scheduleOpener}
-          label={t("connectors.editSchedule")}
-          variant="ghost"
-          isDisabled={busy !== undefined}
-          onClick={openEditor}
-        />
-      )}
-      {changesSchedule && (
-        <Button
-          label={t("connectors.githubSchedule.disableSchedule")}
-          variant="ghost"
-          isLoading={busy === "disable"}
-          isDisabled={busy !== undefined}
-          onClick={() => void run("disable")}
-        />
-      )}
-    </InlineRow>
-  );
+  return <Text>{enabled && interval !== undefined ? intervalText(interval) : t("connectors.githubSchedule.off")}</Text>;
+}
+
+/** The schedule's place in the page's actions, for the roles that may change it. */
+export function githubScheduleActions({ summary, enabled, changesSchedule, busy, openEditor, run }: GitHubScheduleState): ConnectorActions["schedule"] {
+  if (!summary || !changesSchedule || (!summary.configured && !enabled)) return undefined;
+  return {
+    enabled,
+    editDisabled: busy !== undefined || !summary.configured,
+    disableDisabled: busy !== undefined,
+    edit: openEditor,
+    disable: () => void run("disable"),
+  };
 }
 
 /** The schedule's interval form on the GitHub page: the shared connector `ScheduleDialog`. */
@@ -647,10 +669,43 @@ export function GitHubScheduleDialog({ state }: { state: GitHubScheduleState }) 
 }
 
 /**
- * The GitHub page's scheduled runs: what the schedule covered, each run with its result and window, and a shorter
- * backfill where a run hit the source's window limit. A failed first read says so here, with Retry.
+ * One repository's scheduled run in one row: when it was due, what it read, why it stopped short, and what it found. It
+ * opens the check it wrote.
  */
-export function GitHubRunHistory({ state }: { state: GitHubScheduleState }) {
+function RunLine({ run, repository, onBackfill }: { run: Run; repository?: string; onBackfill?: () => void }) {
+  const { t } = useTranslation("evidence-connectors");
+  const coverage = runCoverage(run);
+  const reason = run.reason && RUN_REASONS.get(run.reason);
+  const [first, ...others] = run.checkIds;
+  return (
+    <ProofRow
+      tone={RESULT_TONES[run.result]}
+      title={<DateText value={run.dueAt} withTime />}
+      href={first && evidenceHref(first)}
+      openHint={first && t("connectors.githubSchedule.checkLink", { id: first })}
+      detail={(repository || reason) && (
+        <InlineFacts items={[repository && <MachineText key="repository" type="inherit" color="inherit">{repository}</MachineText>, reason].filter(Boolean)} />
+      )}
+      body={others.length > 0 && (
+        <InlineFacts items={others.map((id) => (
+          <TextLink key={id} href={evidenceHref(id)}>{t("connectors.githubSchedule.checkLink", { id })}</TextLink>
+        ))} />
+      )}
+      state={[CHECK_RESULT_FORMS[run.result].label, !run.complete && COVERAGE_FORMS[coverage].label].filter(Boolean).join(" · ")}
+      action={onBackfill && { label: t("connectors.githubSchedule.backfill"), onClick: onBackfill }}
+    />
+  );
+}
+
+/**
+ * The GitHub page's scheduled runs, newest first, each with its result, the check it wrote and a shorter backfill where
+ * a run hit the source's window limit. A failed first read says so here, with Retry.
+ */
+export function GitHubRunHistory({ state, repositoryNames }: {
+  state: GitHubScheduleState;
+  /** Repository names by ID: a schedule writes one run per selected repository. */
+  repositoryNames: ReadonlyMap<string, string>;
+}) {
   const { t } = useTranslation("evidence-connectors");
   const {
     workspaceId, memberId, summary, initialError, busy, older, backfill, setBackfill, canBackfill, backfillSignal,
@@ -694,25 +749,6 @@ export function GitHubRunHistory({ state }: { state: GitHubScheduleState }) {
       ) : (
         <>
           <ScheduleWarnings summary={summary} />
-          {(summary.coverage || summary.repositories) && (
-            <Facts>
-              {summary.coverage && (
-                <MetadataListItem label={t("connectors.githubSchedule.coverage")}>
-                  <CollectionCoverageText coverage={summary.coverage} />
-                </MetadataListItem>
-              )}
-              {summary.repositories && (
-                <MetadataListItem label={t("connectors.repositories")}>
-                  <Text hasTabularNumbers>
-                    {t("connectors.githubSchedule.repositoriesComplete", {
-                      complete: connectorCount(summary.repositories.complete),
-                      selected: connectorCount(summary.repositories.selected),
-                    })}
-                  </Text>
-                </MetadataListItem>
-              )}
-            </Facts>
-          )}
           {canBackfill && backfill && backfillSignal && (
             <ContentStack>
               <GitHubWindow
@@ -739,19 +775,16 @@ export function GitHubRunHistory({ state }: { state: GitHubScheduleState }) {
             </ContentStack>
           )}
           {summary.runs.length ? (
-            <DividerRows kind="log">
+            <ProofList label={t("connectors.githubSchedule.history")}>
               {summary.runs.map((item) => (
-                <RunRow
+                <RunLine
                   key={item.id}
                   run={item}
-                  onBackfill={
-                    canBackfill && item.reason === "source_window_limit"
-                      ? () => setBackfill(item)
-                      : undefined
-                  }
+                  repository={(item.sourceScope && repositoryNames.get(item.sourceScope.repositoryId)) ?? item.checks?.[0]?.repository}
+                  onBackfill={canBackfill && item.reason === "source_window_limit" ? () => setBackfill(item) : undefined}
                 />
               ))}
-            </DividerRows>
+            </ProofList>
           ) : (
             <Text as="p" color="secondary">
               {t("connectors.githubSchedule.noRuns")}

@@ -1,5 +1,7 @@
 {
   "assessment": {
+    "riskRequired": "Onaydan önce en az bir risk ekleyin.",
+    "approveAloneRequired": "Değerlendirmeyi onaylamak için bunu işaretleyin.",
     "draft": "Taslak",
     "in_review": "İncelemede",
     "approved": "Onaylandı",
@@ -17,7 +19,6 @@
     "proposedApprover": "Onay için önerilen kişi",
     "stale": "Kaynak kayıt değişti. Kaydetmeden önce en son sürümü açın.",
     "screenFirst": "Onaydan önce ana faaliyetin ön incelemesinde etki değerlendirmesi gerektiği belirtilmelidir.",
-    "required": "Zorunlu alanları ve her riskin ayrıntılarını doldurun. Onay için risk değerlendirmesi, onaylayan kişi ve inceleme tarihleri de gerekir.",
     "denied": "Bu değerlendirmelere erişim izniniz yok",
     "missing": "Değerlendirme bulunamadı",
     "empty_dpia": "Henüz veri koruma etki değerlendirmesi yok",
@@ -228,7 +229,9 @@
     "error": "Çerez ayarları yüklenemedi.",
     "saveError": "Bildirim yayımlanamadı. Alanları kontrol edip tekrar deneyin.",
     "conflict": "Daha yeni bir sürüm yayımlandı. Düzenlemeden önce yenileyin.",
-    "invalid": "Bir HTTPS kaynağı girin, en az bir isteğe bağlı kategori seçin ve en az bir dilin alanlarını doldurun.",
+    "originInvalid": "https://example.com gibi tam HTTPS adresini girin.",
+    "categoryRequired": "En az bir isteğe bağlı kategoriyi açın.",
+    "languageRequired": "En az bir dili açın.",
     "republish": "Yeni bir sürüm yayımlandığında geri dönen ziyaretçilerden tekrar seçim yapmaları istenir."
   },
   "gdpr": {
@@ -614,6 +617,7 @@
       "completed": "DPIA tamamlandı"
     },
     "assessmentHint": "Etki değerlendirmesini, bağlı riskleri, risk azaltıcı önlemleri, veri koruma görevlisinin görüşünü ve onay kararını kaydedin.",
+    "noDpiaYet": "Henüz DPIA kaydı yok",
     "loadingEvents": "Etkinlikler yükleniyor",
     "eventsFailed": "Bazı etkinlikler yüklenemedi.",
     "loadingOlderEvents": "Eski etkinlikler yükleniyor",
@@ -1684,6 +1688,8 @@
     "ratingSaved": "Derecelendirme kaydedildi",
     "saveRatingFailed": "Derecelendirme kaydedilemedi. Tekrar deneyin.",
     "added": "Risk kayıtlara eklendi",
+    "alreadyAdded": "Derecelendirme kaydedildi. Bu tehdidin kayıtlarda zaten bir riski var.",
+    "alreadyLinked": "Başka biri bu tehdide daha önce bir risk bağladı. Sizin riskiniz de kayıtlara eklendi ancak tehdide bağlı değil.",
     "addFailed": "Risk eklenemedi. Tekrar deneyin.",
     "saveRating": "Derecelendirmeyi kaydet",
     "saveRisk": "Risk kayıtlarına ekle",
@@ -2327,7 +2333,7 @@
     "invalidAnswer": "Soruyu ve yanıtı kontrol edip yeniden kaydedin.",
     "editAnswer": "Yanıtı düzenle",
     "questionHint": "Soruyu müşterilerin genellikle sorduğu şekilde yazın. Aynı sözcükleri içeren sorular için bu yanıt önerilir.",
-    "fileUnreadable": "Bir CSV dosyası, Excel çalışma kitabı (.xlsx) veya PDF formu (.pdf) yükleyin.",
+    "fileUnreadable": "Bir CSV dosyası, Excel çalışma kitabı (.xlsx), Word belgesi (.docx) veya PDF formu (.pdf) yükleyin.",
     "fileEmpty": "Soru bulunamadı. Bir sayfanın soru sütununu seçin veya soruları “Soru” başlıklı bir sütuna yerleştirin.",
     "fileTooLong": "Bu dosyadaki bir soru veya bölüm kaydedilemeyecek kadar uzun.",
     "fileTooLarge": "Bu dosya yüklenemeyecek kadar büyük.",
@@ -2342,7 +2348,7 @@
     "uploadFailed": "Anket yüklenemedi. Tekrar deneyin.",
     "upload": "Yükle",
     "file": "Dosya",
-    "fileHint": "Bir CSV dosyası, Excel çalışma kitabı (.xlsx) veya PDF formu (.pdf). Uygulamanın sunduğu herhangi bir dilde “Soru” başlıklı sütunu olan her sayfa okunur; dosyayı seçtikten sonra sütunları değiştirebilirsiniz. PDF'lerde ne sorduğunu belirten her form alanı okunur.",
+    "fileHint": "Bir CSV dosyası, Excel çalışma kitabı (.xlsx), Word belgesi (.docx) veya PDF formu (.pdf). Uygulamanın sunduğu herhangi bir dilde “Soru” başlıklı sütunu olan her sayfa veya tablo okunur; dosyayı seçtikten sonra sütunları değiştirebilirsiniz. Belgelerde metin olarak yazılmış sorular da okunur. PDF'lerde ne sorduğunu belirten her form alanı okunur.",
     "name": "Ad",
     "senderHint": "Anketi talep eden müşteri veya potansiyel müşteri.",
     "dueDate": "Son tarih (UTC)",
@@ -2465,7 +2471,7 @@
       "accessibility": "Erişilebilirlik"
     },
     "fileProblem": {
-      "not_excel": "Doldurulamıyor: Excel çalışma kitabı (.xlsx) veya PDF formu değil.",
+      "not_excel": "Doldurulamıyor: Excel çalışma kitabı (.xlsx), Word belgesi (.docx) veya PDF formu değil.",
       "unsafe": "Doldurulamıyor: makro veya betik, dijital imza, başka dosyalara bağlantı ya da denetlenemeyen bölümler içeriyor.",
       "no_answer_cells": "Doldurulamıyor: yanıt sütunu seçilmedi veya dosyada yanıt yazılabilecek bir yer yok.",
       "no_storage": "Doldurulamıyor: bu kurulum dosya saklamıyor."
@@ -2483,8 +2489,16 @@
     "chooseChoice": "Bir seçenek belirleyin",
     "choiceRequired": "Onaylamadan önce bir seçenek belirleyin.",
     "replacesText": "Onaylanan yanıt, {{cell}} hücresindeki bu metnin yerine geçer",
+    "replacesDocumentText": "Onaylanan yanıt, belgedeki bu metnin yerine geçer",
     "choiceOnly": "Dosya yalnızca seçimi alıyor",
     "choiceOnlyHint": "Dosyada metniniz için yer yok. Metin burada ve CSV'de kalır.",
+    "goesIntoTable": "Yazılacağı yer: “{{table}}”, {{row}}. satır",
+    "textIntoComment": "Metin “{{comment}}” sütununa yazılır.",
+    "goesBelow": "Sorunun altına yazılacak",
+    "goesBelowUnder": "“{{heading}}” başlığı altındaki sorunun altına yazılacak",
+    "tableNumber": "{{number}}. tablo",
+    "writtenQuestions": "Metindeki sorular",
+    "readPart": "Bu soruları oku",
     "goesInto": "Yazılacağı yer: {{sheet}}, {{cell}} hücresi",
     "goesIntoBoth": "Yazılacağı yer: {{sheet}}; seçim {{cell}}, metin {{comment}} hücresine",
     "filePdfNoFields": "Bu PDF'te ne sorduğunu belirten form alanı yok. Form alanları olan bir PDF, Excel çalışma kitabı veya CSV dosyası yükleyin.",

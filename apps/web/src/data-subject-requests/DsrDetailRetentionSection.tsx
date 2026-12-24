@@ -292,6 +292,7 @@ function DsrErasureDrawer({
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel={requiresLegalBasis ? t("dsr.recordBasisAndExecute") : t("dsr.executeErasure")}
+      submitVariant={requiresLegalBasis ? "primary" : "destructive"}
       isSubmitting={busy}
       isSubmitDisabled={waitingForTarget}
       isDirty={isDirty}
@@ -335,7 +336,7 @@ function DsrErasureDrawer({
         value={recordId}
         onChange={(next) => handleTargetChange(activeEvidenceClass, next)}
         onWaitingChange={setWaitingForTarget}
-        status={submitted && recordIdError ? { type: "error", message: recordIdError } : undefined}
+        status={submitted && !waitingForTarget && recordIdError ? { type: "error", message: recordIdError } : undefined}
         isDisabled={busy}
         onAccessChange={onAccessChange}
       />

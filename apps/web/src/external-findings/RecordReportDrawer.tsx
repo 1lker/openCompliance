@@ -1,4 +1,3 @@
-import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { formatCount, formatDate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
@@ -72,7 +71,7 @@ export function RecordReportDrawer({
 }: RecordReportDrawerProps) {
   const { t } = useTranslation("incidents-actions-registers");
   const heading = isRetest ? t("recordRetest") : t("recordOriginalReport");
-  return withRegisterLocale(
+  return (
     <FormDrawer
       cancelLabel={t("cancel")}
       isOpen={isOpen}
@@ -130,12 +129,11 @@ export function RecordReportDrawer({
         />
       </FormSection>
 
-      <FormSection title={t("reportDocument")}>
+      <FormSection title={t("reportDocument")} isDescriptionShown
+        description={fileLimits === null ? t("fileStorageIsNotSetUpHere") : undefined}>
         <RadioList
           label={t("reportDocument")}
-          description={fileLimits === null
-            ? t("fileStorageIsNotSetUpHere")
-            : undefined}
+          isLabelHidden
           value={documentMode}
           onChange={(value) => onDocumentModeChange(value as ReportDocumentMode)}
           isDisabled={busy}

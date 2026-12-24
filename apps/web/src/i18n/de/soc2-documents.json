@@ -117,6 +117,7 @@
     "number": "Revision {{revision}}",
     "earlier": "Sie lesen Revision {{revision}}, eine frühere Fassung",
     "openCurrent": "Aktuelle Fassung öffnen",
+    "approvedMeanwhile": "Jemand aus Ihrem Team hat dieses Dokument inzwischen genehmigt. Es wurde noch nichts gespeichert, und Ihre Eingaben sind noch hier.",
     "newDraft": "Beim Speichern entsteht ein neuer Entwurf",
     "newDraftHint": "Die genehmigte Revision {{revision}} bleibt im Verlauf. Der neue Entwurf braucht eine eigene Genehmigung."
   },
@@ -151,7 +152,6 @@
     "sectionTooLong": "Verwenden Sie höchstens {{limit}} Zeichen."
   },
   "refusal": {
-    "changed": "Jemand hat das Dokument inzwischen geändert. Kopieren Sie Ihren Text, schließen Sie das Formular und laden Sie die Seite neu.",
     "invalid": "Die Angaben wurden nicht angenommen. Prüfen Sie Daten und Text und versuchen Sie es erneut.",
     "incomplete": "Das Dokument hat noch Lücken. Füllen Sie sie vor der Genehmigung.",
     "recordsChanged": "Ihre Aufzeichnungen haben sich seitdem geändert. Schließen Sie dies und laden Sie die Seite neu, um sie zu vergleichen.",

@@ -22,6 +22,8 @@ export const MEMBER_CHANGED = "member_changed";
 /** Why the server refused a member change, by error code. */
 export const memberRefusalKeys: Readonly<Record<string, string>> = {
   member_exists: "members.refusal.member_exists",
+  member_has_more_rights: "members.refusal.member_has_more_rights",
+  permissions_not_held: "members.refusal.permissions_not_held",
   last_operator: "members.refusal.last_operator",
   role_unchanged: "members.refusal.role_unchanged",
   identity_linked: "members.refusal.identity_linked",

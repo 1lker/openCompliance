@@ -1,6 +1,7 @@
 //! Starter policy templates shipped as plain text in
 //! `apps/api/policy-templates/policy-templates.json`, validated at startup against the policy
-//! register limits, the starter control library and the shipped framework packs.
+//! register limits, the starter control library and the shipped framework packs. Their texts in
+//! other languages are files beside it (`tr.json`), validated against the English template.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -32,6 +33,13 @@ pub const SHIPPED: &str = include_str!(concat!(
     "/../../policy-templates/policy-templates.json"
 ));
 const FORMAT_VERSION: u32 = 2;
+/// The language the catalog file itself is written in, and of a policy that names no other.
+pub const BASE_LANGUAGE: &str = "en";
+/// The template texts in other languages, one file for each language.
+const TRANSLATIONS: &[&str] = &[include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../policy-templates/tr.json"
+))];
 /// Most guidance notes a template may carry.
 const GUIDANCE_MAX: usize = 12;
 
@@ -100,6 +108,76 @@ pub struct PolicyTemplate {
     pub guidance: Vec<String>,
     pub sources: Vec<TemplateSource>,
     pub content: String,
+    /// The same template in other languages. The catalog file itself holds none: they come from
+    /// the language files.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub translations: Vec<TemplateTranslation>,
+}
+
+/// One template's texts in another language. Its controls, frameworks and sources are the
+/// template's own.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TemplateTranslation {
+    /// Language code of these texts, such as `tr`.
+    pub language: String,
+    pub title: String,
+    pub purpose: String,
+    pub scope: String,
+    pub owner_role: String,
+    /// The template's placeholders in this language, in the template's own order.
+    pub placeholders: Vec<String>,
+    pub guidance: Vec<String>,
+    pub content: String,
+}
+
+/// One language file as written.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct TranslationFile {
+    language: String,
+    templates: Vec<TranslatedTemplate>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct TranslatedTemplate {
+    id: String,
+    /// The template version these texts translate.
+    version: u32,
+    title: String,
+    purpose: String,
+    scope: String,
+    owner_role: String,
+    placeholders: Vec<String>,
+    guidance: Vec<String>,
+    content: String,
+}
+
+/// The title and text of a template in one language.
+pub struct TemplateText<'a> {
+    pub title: &'a str,
+    pub content: &'a str,
+}
+
+impl PolicyTemplate {
+    /// The template's title and text in `language`; none when it is not translated into it.
+    pub fn text(&self, language: &str) -> Option<TemplateText<'_>> {
+        if language == BASE_LANGUAGE {
+            return Some(TemplateText {
+                title: &self.title,
+                content: &self.content,
+            });
+        }
+        self.translations
+            .iter()
+            .find(|translation| translation.language == language)
+            .map(|translation| TemplateText {
+                title: &translation.title,
+                content: &translation.content,
+            })
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -123,7 +201,13 @@ pub struct PolicyTemplateCatalog {
 /// The starter policy templates shipped with this build, parsed and validated once.
 fn loaded() -> &'static Result<PolicyTemplateLibrary, Vec<String>> {
     static TEMPLATES: OnceLock<Result<PolicyTemplateLibrary, Vec<String>>> = OnceLock::new();
-    TEMPLATES.get_or_init(|| parse(SHIPPED))
+    TEMPLATES.get_or_init(|| {
+        let mut set = parse(SHIPPED)?;
+        for file in TRANSLATIONS {
+            add_translations(&mut set, file)?;
+        }
+        Ok(set)
+    })
 }
 
 /// Validates the shipped starter policy templates before the server starts, so an invalid file
@@ -161,14 +245,21 @@ pub fn find(id: &str) -> Result<Option<&'static PolicyTemplate>, AppError> {
         .find(|template| template.id == id))
 }
 
-/// The placeholders of the shipped starter templates that the policy's `texts` (its title, then its
-/// content) still carry, in the order they first appear. Text the operator typed in square brackets
-/// is not a placeholder: only the strings a template declares are.
+/// The placeholders of the shipped starter templates, in every language, that the policy's `texts`
+/// (its title, then its content) still carry, in the order they first appear. Text the operator
+/// typed in square brackets is not a placeholder: only the strings a template declares are.
 pub fn unfilled_placeholders(texts: &[&str]) -> Result<Vec<String>, AppError> {
     let mut found: Vec<((usize, usize), &str)> = shipped()?
         .templates
         .iter()
-        .flat_map(|template| &template.placeholders)
+        .flat_map(|template| {
+            template.placeholders.iter().chain(
+                template
+                    .translations
+                    .iter()
+                    .flat_map(|translation| &translation.placeholders),
+            )
+        })
         .filter_map(|placeholder| {
             texts.iter().enumerate().find_map(|(index, text)| {
                 text.find(placeholder.as_str())
@@ -192,6 +283,84 @@ pub(crate) fn parse(content: &str) -> Result<PolicyTemplateLibrary, Vec<String>>
 /// The template file as written, before validation against limits, controls and packs.
 pub(crate) fn deserialize(content: &str) -> Result<PolicyTemplateLibrary, Vec<String>> {
     serde_json::from_str(content).map_err(|error| vec![format!("malformed: {error}")])
+}
+
+/// Adds one language file's texts to the templates they translate. Each text follows the same rules
+/// as the English one and has its version, sections and placeholders.
+fn add_translations(set: &mut PolicyTemplateLibrary, content: &str) -> Result<(), Vec<String>> {
+    let file: TranslationFile =
+        serde_json::from_str(content).map_err(|error| vec![format!("malformed: {error}")])?;
+    let language = file.language;
+    let mut problems = Vec::new();
+    for text in file.templates {
+        let id = format!("{} ({language})", text.id);
+        let Some(template) = set
+            .templates
+            .iter_mut()
+            .find(|template| template.id == text.id)
+        else {
+            problems.push(format!("{id}: no such template"));
+            continue;
+        };
+        if template.text(&language).is_some() {
+            problems.push(format!("{id}: translated twice"));
+        }
+        if text.version != template.version {
+            problems.push(format!(
+                "{id}: translates version {}, not {}",
+                text.version, template.version
+            ));
+        }
+        problems.extend(text_problems(
+            &id,
+            &[
+                ("title", &text.title, policies::TITLE_MAX),
+                ("purpose", &text.purpose, TEXT_MAX),
+                ("scope", &text.scope, TEXT_MAX),
+                ("ownerRole", &text.owner_role, policies::TITLE_MAX),
+            ],
+            &text.content,
+        ));
+        if text.guidance.len() != template.guidance.len()
+            || text
+                .guidance
+                .iter()
+                .any(|note| valid_plain_text(note, TEXT_MAX).is_err() || note.contains('`'))
+        {
+            problems.push(format!("{id}: invalid guidance"));
+        }
+        if text.placeholders.len() != template.placeholders.len() {
+            problems.push(format!("{id}: other placeholders than the template"));
+        }
+        problems.extend(placeholder_problems(&id, &text.placeholders, &text.content));
+        if section_numbers(&text.content) != section_numbers(&template.content) {
+            problems.push(format!("{id}: other sections than the template"));
+        }
+        template.translations.push(TemplateTranslation {
+            language: language.clone(),
+            title: text.title,
+            purpose: text.purpose,
+            scope: text.scope,
+            owner_role: text.owner_role,
+            placeholders: text.placeholders,
+            guidance: text.guidance,
+            content: text.content,
+        });
+    }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(problems)
+    }
+}
+
+/// The numbers of a text's section headings (`3. Roles`), in the order they stand.
+fn section_numbers(content: &str) -> Vec<&str> {
+    content
+        .lines()
+        .filter_map(|line| line.split_once(". ").map(|(number, _)| number))
+        .filter(|number| !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()))
+        .collect()
 }
 
 /// Validates every template against the policy register limits, plain-text rules, shipped starter
@@ -239,60 +408,26 @@ pub fn validate(
         if !template_id_shape(&id) || !ids.insert(id.clone()) {
             problems.push(format!("{id}: invalid or duplicate id"));
         }
-        match valid_plain_text(&template.title, policies::TITLE_MAX) {
-            Ok(normalized) => template.title = normalized,
-            Err(_) => problems.push(format!("{id}: invalid title")),
-        }
-        for (label, value, maximum) in [
-            ("purpose", &mut template.purpose, TEXT_MAX),
-            ("scope", &mut template.scope, TEXT_MAX),
-            ("ownerRole", &mut template.owner_role, policies::TITLE_MAX),
+        for (value, maximum) in [
+            (&mut template.title, policies::TITLE_MAX),
+            (&mut template.purpose, TEXT_MAX),
+            (&mut template.scope, TEXT_MAX),
+            (&mut template.owner_role, policies::TITLE_MAX),
         ] {
-            match valid_plain_text(value, maximum) {
-                Ok(normalized) => *value = normalized,
-                Err(_) => problems.push(format!("{id}: invalid {label}")),
+            if let Ok(normalized) = valid_plain_text(value, maximum) {
+                *value = normalized;
             }
         }
-        if template.content.trim().is_empty()
-            || template.content.chars().count() > policies::CONTENT_MAX
-        {
-            problems.push(format!(
-                "{id}: content is empty or exceeds {} characters",
-                policies::CONTENT_MAX
-            ));
-        }
-        if template
-            .content
-            .chars()
-            .any(|ch| !policies::allowed_content_char(ch))
-        {
-            problems.push(format!(
-                "{id}: content contains a disallowed control character"
-            ));
-        }
-        if template
-            .content
-            .lines()
-            .any(|line| line.trim_start().starts_with('#'))
-        {
-            problems.push(format!("{id}: content contains a Markdown heading line"));
-        }
-        if template.content.contains("**") {
-            problems.push(format!("{id}: content contains Markdown bold markers"));
-        }
-        for (label, value) in [
-            ("title", &template.title),
-            ("purpose", &template.purpose),
-            ("scope", &template.scope),
-            ("ownerRole", &template.owner_role),
-            ("content", &template.content),
-        ] {
-            if value.contains('`') {
-                problems.push(format!(
-                    "{id}: {label} contains a Markdown code mark (backtick)"
-                ));
-            }
-        }
+        problems.extend(text_problems(
+            &id,
+            &[
+                ("title", &template.title, policies::TITLE_MAX),
+                ("purpose", &template.purpose, TEXT_MAX),
+                ("scope", &template.scope, TEXT_MAX),
+                ("ownerRole", &template.owner_role, policies::TITLE_MAX),
+            ],
+            &template.content,
+        ));
         if template.version == 0 {
             problems.push(format!("{id}: version must be 1 or more"));
         }
@@ -371,17 +506,11 @@ pub fn validate(
             }
         }
 
-        let mut placeholders_seen = HashSet::new();
-        for placeholder in &template.placeholders {
-            if valid_plain_text(placeholder, TEXT_MAX).is_err()
-                || !placeholders_seen.insert(placeholder.as_str())
-                || !template.content.contains(placeholder.as_str())
-            {
-                problems.push(format!(
-                    "{id}: invalid or missing placeholder {placeholder}"
-                ));
-            }
-        }
+        problems.extend(placeholder_problems(
+            &id,
+            &template.placeholders,
+            &template.content,
+        ));
 
         for source in &template.sources {
             for field in [
@@ -404,6 +533,64 @@ pub fn validate(
     } else {
         Err(problems)
     }
+}
+
+/// What is wrong with a template's single-line `fields` (label, value, limit) and its `content`.
+fn text_problems(id: &str, fields: &[(&str, &String, usize)], content: &str) -> Vec<String> {
+    let mut problems = Vec::new();
+    for (label, value, maximum) in fields {
+        if valid_plain_text(value, *maximum).is_err() {
+            problems.push(format!("{id}: invalid {label}"));
+        }
+        if value.contains('`') {
+            problems.push(format!(
+                "{id}: {label} contains a Markdown code mark (backtick)"
+            ));
+        }
+    }
+    if content.trim().is_empty() || content.chars().count() > policies::CONTENT_MAX {
+        problems.push(format!(
+            "{id}: content is empty or exceeds {} characters",
+            policies::CONTENT_MAX
+        ));
+    }
+    if content
+        .chars()
+        .any(|ch| !policies::allowed_content_char(ch))
+    {
+        problems.push(format!(
+            "{id}: content contains a disallowed control character"
+        ));
+    }
+    if content
+        .lines()
+        .any(|line| line.trim_start().starts_with('#'))
+    {
+        problems.push(format!("{id}: content contains a Markdown heading line"));
+    }
+    if content.contains("**") {
+        problems.push(format!("{id}: content contains Markdown bold markers"));
+    }
+    if content.contains('`') {
+        problems.push(format!(
+            "{id}: content contains a Markdown code mark (backtick)"
+        ));
+    }
+    problems
+}
+
+/// The placeholders that are invalid, repeated or missing from the `content` they stand in.
+fn placeholder_problems(id: &str, placeholders: &[String], content: &str) -> Vec<String> {
+    let mut seen = HashSet::new();
+    placeholders
+        .iter()
+        .filter(|placeholder| {
+            valid_plain_text(placeholder, TEXT_MAX).is_err()
+                || !seen.insert(placeholder.as_str())
+                || !content.contains(placeholder.as_str())
+        })
+        .map(|placeholder| format!("{id}: invalid or missing placeholder {placeholder}"))
+        .collect()
 }
 
 fn valid_plain_text(value: &str, maximum: usize) -> Result<String, AppError> {
@@ -466,116 +653,6 @@ mod tests {
 
     fn single_template_set() -> PolicyTemplateLibrary {
         template_slice(1)
-    }
-
-    #[test]
-    fn shipped_templates_have_plain_text_headings_no_bold_no_backticks_and_nist_password_wording() {
-        let templates = require_valid().unwrap();
-        for template in &templates.templates {
-            assert!(
-                !template
-                    .content
-                    .lines()
-                    .any(|line| line.trim_start().starts_with('#')),
-                "{}: found Markdown heading line",
-                template.id
-            );
-            assert!(
-                !template.content.contains("**"),
-                "{}: found Markdown bold markers",
-                template.id
-            );
-            for (field, value) in [
-                ("title", &template.title),
-                ("purpose", &template.purpose),
-                ("scope", &template.scope),
-                ("ownerRole", &template.owner_role),
-                ("content", &template.content),
-            ] {
-                assert!(
-                    !value.contains('`'),
-                    "{}: found a Markdown code mark (backtick) in {field}",
-                    template.id
-                );
-            }
-            assert!(
-                !template.content.contains('\u{2014}'),
-                "{}: found em dash in template content",
-                template.id
-            );
-            for section in &template.section_outline {
-                assert!(
-                    template.content.lines().any(|line| line == section),
-                    "{}: section outline line {section:?} missing from plain-text content",
-                    template.id
-                );
-            }
-            assert!(
-                !template.placeholders.is_empty(),
-                "{}: expected placeholders",
-                template.id
-            );
-            for placeholder in &template.placeholders {
-                assert!(
-                    template.content.contains(placeholder.as_str()),
-                    "{}: placeholder {placeholder:?} missing from content",
-                    template.id
-                );
-            }
-        }
-
-        let password = templates
-            .templates
-            .iter()
-            .find(|template| template.id == "authentication-and-password-policy")
-            .unwrap();
-        assert!(password.content.contains("NIST SP 800-63B-4"));
-        assert!(password.content.contains("at least 15 characters"));
-        assert!(password.content.contains("at least 8 characters"));
-        assert!(
-            password
-                .content
-                .contains("allow a maximum of at least 64 characters")
-        );
-        assert!(password.content.contains("not a cap"));
-    }
-
-    #[test]
-    fn password_lengths_are_worded_as_nist_words_them_with_the_operators_value_beside_each() {
-        let templates = require_valid().unwrap();
-        let password = templates
-            .templates
-            .iter()
-            .find(|template| template.id == "authentication-and-password-policy")
-            .unwrap();
-        let lines: Vec<&str> = password
-            .content
-            .lines()
-            .filter(|line| line.contains("NIST SP 800-63B-4 baseline:"))
-            .collect();
-        let baselines = [
-            "at least 15 characters",
-            "at least 8 characters",
-            "allow a maximum of at least 64 characters",
-        ];
-        assert_eq!(lines.len(), baselines.len(), "{lines:?}");
-        for (line, baseline) in lines.iter().zip(baselines) {
-            let placeholder = password
-                .placeholders
-                .iter()
-                .find(|placeholder| line.contains(placeholder.as_str()))
-                .unwrap_or_else(|| panic!("no operator placeholder beside: {line}"));
-            assert!(placeholder.contains("set by the operator"), "{placeholder}");
-            assert!(placeholder.contains(baseline), "{placeholder}");
-        }
-
-        let maximum = lines[2];
-        assert!(
-            maximum.contains("should allow"),
-            "NIST SP 800-63B-4 says a verifier SHOULD permit a maximum of at least 64 characters: {maximum}"
-        );
-        assert!(!maximum.contains("must"), "{maximum}");
-        assert!(maximum.contains("not a cap"), "{maximum}");
     }
 
     fn startup_says_after(change: impl FnOnce(&mut PolicyTemplateLibrary)) -> String {

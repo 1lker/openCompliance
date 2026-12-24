@@ -65,8 +65,8 @@ export default function RegisterSuggestions({ access, kind, onAdd, onAccessChang
       title={suggestion.title}
       activateHint={t("addToTheRegister")}
       onActivate={() => onAdd(suggestion)}
-      meta={<InlineFacts items={[mixed ? source(suggestion) : null, suggestion.details]} />}
-      metaTitle={suggestion.details}
+      meta={<InlineFacts items={[[mixed ? source(suggestion) : "", suggestion.details].filter(Boolean).join(" · ")]} />}
+      wrapMeta
       menu={(
         <Button variant="ghost" label={action === "dismiss" ? t("dismiss", { title: suggestion.title }) : t("restore", { title: suggestion.title })} isLoading={busy(suggestion)}
           onClick={() => mutation.mutate({ suggestion, dismissed: action === "dismiss" })}>

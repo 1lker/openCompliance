@@ -68,6 +68,8 @@ pub struct CompanyRequest {
     possible_duplicate: bool,
     confirmed_at: Option<DateTime<Utc>>,
     expires_at: DateTime<Utc>,
+    /// The language the registration page was read in.
+    language: String,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -326,7 +328,8 @@ pub async fn first_service(
     let (token_id,expires_at)=sqlx::query_as::<_,(i64,DateTime<Utc>)>(
         "INSERT INTO api_tokens(workspace_id,public_id,secret_digest,name,scopes,created_by_member_id,expires_at,request_id)
         SELECT $1,$2,$3,'Platform status',ARRAY['read_status','rotate_token'],'system',
-            ((statement_timestamp() AT TIME ZONE 'UTC')::date + $4::integer)::timestamp AT TIME ZONE 'UTC','platform-bootstrap'
+            ((statement_timestamp() AT TIME ZONE 'UTC')::date + LEAST($4::integer,
+                (SELECT api_access_max_days FROM workspace_periods WHERE workspace_id=$1)))::timestamp AT TIME ZONE 'UTC','platform-bootstrap'
         WHERE NOT EXISTS (SELECT 1 FROM service_accounts WHERE workspace_id=$1)
         RETURNING id,expires_at").bind(&id).bind(minted.public_id).bind(minted.secret_digest).bind(days)
         .fetch_optional(&mut *tx).await.map_err(db)?.ok_or_else(|| errors::conflict(ErrorCode::Conflict))?;
@@ -390,7 +393,7 @@ pub async fn pending(
         }
     };
     let mut rows = sqlx::query_as::<_, CompanyRequest>(
-        "SELECT id,company,administrator,email,expires_at,confirmed_at,possible_duplicate
+        "SELECT id,company,administrator,email,expires_at,confirmed_at,possible_duplicate,language
          FROM company_signup_requests WHERE confirmed_at IS NOT NULL
          AND ($1::timestamptz IS NULL OR (confirmed_at,id)>($1,$2))
          ORDER BY confirmed_at,id LIMIT $3",
@@ -420,7 +423,7 @@ pub async fn pending(
 
 async fn take(conn: &mut PgConnection, id: &str) -> Result<CompanyRequest, AppError> {
     sqlx::query_as("DELETE FROM company_signup_requests WHERE id=$1 AND confirmed_at IS NOT NULL AND expires_at>statement_timestamp()
-        RETURNING id,company,administrator,email,expires_at,confirmed_at,possible_duplicate").bind(id).fetch_optional(conn).await.map_err(db)?.ok_or_else(errors::not_found)
+        RETURNING id,company,administrator,email,expires_at,confirmed_at,possible_duplicate,language").bind(id).fetch_optional(conn).await.map_err(db)?.ok_or_else(errors::not_found)
 }
 
 async fn invite(
@@ -442,13 +445,16 @@ async fn invite(
     )
     .await?;
     // Written once, here: later directory edits never change who registered the company.
-    sqlx::query("UPDATE workspaces SET signup_email=$2,signup_member_id=$3 WHERE id=$1")
-        .bind(&invitation.id)
-        .bind(&email)
-        .bind(&member)
-        .execute(&mut *conn)
-        .await
-        .map_err(db)?;
+    sqlx::query(
+        "UPDATE workspaces SET signup_email=$2,signup_member_id=$3,default_language=$4 WHERE id=$1",
+    )
+    .bind(&invitation.id)
+    .bind(&email)
+    .bind(&member)
+    .bind(&request.language)
+    .execute(&mut *conn)
+    .await
+    .map_err(db)?;
     delivery::Delivery::enqueue(conn, invitation, &member, email, digest).await
 }
 

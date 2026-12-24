@@ -7,15 +7,16 @@ use sqlx::{FromRow, PgConnection};
 
 use super::{
     ActivePack, Assembled, ConnectorState, Coverage, Framework, Progress, RuleControls, ScopeKind,
-    UnreadScope, assemble, connector_states,
+    UnreadScope, assemble, connector_states, providers,
     scopes::{Configured, Scopes, kind_of},
 };
 use crate::{
     access::Member,
-    checks::CheckStatus,
+    checks::{CheckStatus, left_by_aws_account},
     connector_contract::{CoverageReason, CoverageState, Provider, health::HealthState},
     control_register::starter_controls::library::Library,
     framework_packs::{Origin, REQUIREMENT_IS_SECTION},
+    github_inventory::{current_organization_record, organization_rule_ids},
     test_catalog::{CatalogRule, DirectMappings},
     test_catalog_view::{self as view, ScopeState, Sources, Viewer},
 };
@@ -312,17 +313,25 @@ async fn resolve_unread_scope_names(
         .map(|(_, target_id)| target_id.as_str())
         .collect();
     let rows: Vec<TargetNameRow> = sqlx::query_as(
-        "SELECT DISTINCT ON (record.provider, wanted.target_id)
-                record.provider, wanted.target_id, record.target_name
-         FROM connector_check_records record
-         JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
-         JOIN UNNEST($2::text[], $3::text[]) AS wanted(provider, target_id)
-           ON record.provider = wanted.provider
-          AND (record.target_id = wanted.target_id
-               OR (record.rule_id = 'github.change-approval'
-                   AND split_part(record.target_id, '#', 1) = wanted.target_id))
-         WHERE record.workspace_id = $1 AND record.target_id NOT LIKE 'prowler:%'
-         ORDER BY record.provider, wanted.target_id, checks.checked_at DESC, record.check_id DESC",
+        // `live_connector_heads` holds the newest result of every test on every target, except those of
+        // retired custom tests and removed accounts, so the older ones are not read. The `split_part`
+        // condition follows from the one after it and lets the targets be hashed.
+        "SELECT newest.provider, newest.target_id, record.target_name
+         FROM (
+             SELECT DISTINCT ON (head.provider, wanted.target_id)
+                    head.provider, wanted.target_id, head.check_id
+             FROM live_connector_heads head
+             JOIN UNNEST($2::text[], $3::text[]) AS wanted(provider, target_id)
+               ON head.provider = wanted.provider
+              AND split_part(head.target_id, '#', 1) = split_part(wanted.target_id, '#', 1)
+              AND (head.target_id = wanted.target_id
+                   OR (head.rule_id = 'github.change-approval'
+                       AND split_part(head.target_id, '#', 1) = wanted.target_id))
+             WHERE head.workspace_id = $1 AND head.target_id NOT LIKE 'prowler:%'
+             ORDER BY head.provider, wanted.target_id, head.checked_at DESC, head.check_id DESC
+         ) newest
+         JOIN connector_check_records record
+           ON (record.workspace_id, record.check_id) = ($1, newest.check_id)",
     )
     .bind(workspace)
     .bind(&providers)
@@ -385,8 +394,112 @@ async fn controls(
     Ok(by_rule)
 }
 
+/// Targets read per test to show that its connector completed a run.
+const COMPLETED_TARGETS_PER_RULE: i64 = 20;
+
+#[derive(FromRow)]
+struct CompletedRow {
+    rule_id: String,
+    target_id: String,
+}
+
+/// The connectors of `rules` whose newest results alone show that they completed a run: a result in
+/// force that read its whole scope, in a scope the connector reads now. A connector this leaves out
+/// may still have completed one, in a target that came back or in an older run.
+async fn seen_complete(
+    connection: &mut PgConnection,
+    workspace: &str,
+    sources: &Sources,
+    configured: &Configured,
+    rules: &[&CatalogRule],
+) -> Result<BTreeSet<Provider>, sqlx::Error> {
+    // The scheduled GitHub test is read by its runs, not by its results.
+    let rule_ids: Vec<&str> = rules
+        .iter()
+        .filter(|rule| !rule.scheduled())
+        .map(|rule| rule.rule.id)
+        .collect();
+    let rows: Vec<CompletedRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT read.rule_id, read.target_id
+         FROM unnest($2::text[]) AS asked(rule_id)
+         CROSS JOIN LATERAL (
+             SELECT record.rule_id, record.target_id
+             FROM live_connector_heads head
+             JOIN connector_check_records record
+               ON (record.workspace_id, record.check_id) = (head.workspace_id, head.check_id)
+             WHERE (head.workspace_id, head.rule_id) = ($1, asked.rule_id)
+               AND record.coverage = 'complete' AND record.target_id NOT LIKE 'prowler:%'
+               AND NOT EXISTS (SELECT 1 FROM custom_rule_results custom
+                               WHERE (custom.workspace_id, custom.check_id)
+                                   = (record.workspace_id, record.check_id))
+               AND NOT EXISTS (SELECT 1 FROM connector_repositories_left known
+                               WHERE (known.workspace_id, known.provider, known.repository_id)
+                                   = ($1, record.provider, split_part(record.target_id, '#', 1)))
+               AND NOT {left}
+               AND {current}
+             LIMIT $5
+         ) read",
+        left = left_by_aws_account(
+            "record.workspace_id",
+            "record.provider",
+            "record.target_id",
+            "head.checked_at",
+        ),
+        current = current_organization_record("record", "$3", "$4"),
+    )))
+    .bind(workspace)
+    .bind(&rule_ids)
+    .bind(organization_rule_ids())
+    .bind(
+        sources
+            .github_installation
+            .map(|installation| installation.to_string()),
+    )
+    .bind(COMPLETED_TARGETS_PER_RULE)
+    .fetch_all(connection)
+    .await?;
+    Ok(rows
+        .iter()
+        .filter_map(|row| {
+            let rule = rules.iter().find(|rule| rule.rule.id == row.rule_id)?;
+            configured
+                .of(rule.provider(), rule.rule.id)
+                .holds(&row.target_id)
+                .then(|| rule.provider())
+        })
+        .collect())
+}
+
+/// Whether any run of `rules`, however old and in whatever target, read its whole scope.
+async fn ever_complete(
+    connection: &mut PgConnection,
+    workspace: &str,
+    rules: &[&CatalogRule],
+) -> Result<bool, sqlx::Error> {
+    let rule_ids: Vec<&str> = rules.iter().map(|rule| rule.rule.id).collect();
+    sqlx::query_scalar(
+        "SELECT EXISTS (
+                SELECT 1 FROM unnest($2::text[]) AS asked(rule_id)
+                CROSS JOIN LATERAL (
+                    SELECT 1 FROM connector_check_records record
+                    WHERE (record.workspace_id, record.rule_id) = ($1, asked.rule_id)
+                      AND record.coverage = 'complete'
+                    LIMIT 1
+                ) read)
+            OR ($3 AND EXISTS (SELECT 1 FROM github_scheduled_check_runs run
+                               WHERE run.workspace_id = $1 AND run.complete))",
+    )
+    .bind(workspace)
+    .bind(&rule_ids)
+    .bind(rules.iter().any(|rule| rule.scheduled()))
+    .fetch_one(connection)
+    .await
+}
+
 /// Where each connector stands for one workspace, read without the framework counts and controls
-/// the coverage view adds.
+/// the coverage view adds. The latest result of every test is read only when a connector that is set
+/// up and works completed a run once, and its newest results do not show whether that run still
+/// speaks for what it reads now ([`seen_complete`]).
 pub(crate) async fn states(
     connection: &mut PgConnection,
     workspace: &str,
@@ -394,6 +507,28 @@ pub(crate) async fn states(
     configured: &Configured,
     rules: &[CatalogRule],
 ) -> Result<Vec<(Provider, ConnectorState)>, sqlx::Error> {
+    // Only for these does the state depend on a completed run.
+    let asked: Vec<&CatalogRule> = rules
+        .iter()
+        .filter(|rule| {
+            ConnectorState::of(sources.health(rule.provider()), false) == ConnectorState::NeverRun
+        })
+        .collect();
+    let complete = seen_complete(connection, workspace, sources, configured, &asked).await?;
+    let unseen: Vec<&CatalogRule> = asked
+        .into_iter()
+        .filter(|rule| !complete.contains(&rule.provider()))
+        .collect();
+    if !ever_complete(connection, workspace, &unseen).await? {
+        return Ok(providers(rules)
+            .into_iter()
+            .map(|provider| {
+                let state =
+                    ConnectorState::of(sources.health(provider), complete.contains(&provider));
+                (provider, state)
+            })
+            .collect());
+    }
     let viewer = Viewer {
         workspace,
         reviewer: None,

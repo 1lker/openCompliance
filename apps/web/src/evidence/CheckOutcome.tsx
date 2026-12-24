@@ -6,7 +6,9 @@ import type { Check, WorkspaceAccess } from "../api";
 import { asSentence } from "../connectors/connectorText";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { viewForPath } from "../routes/paths";
+import { failureFix } from "../test-catalog/PeekGuidance";
 import { reasonText, rosterAction } from "../test-catalog/display";
+import { needsNoRepair } from "../test-catalog/gapSteps";
 import { formatCount, formatDate } from "../ui/format";
 import { ContentStack, TightStack } from "../ui/layout";
 import { OutcomeDetails, OutcomePanel } from "../ui/layout/OutcomePanel";
@@ -32,10 +34,11 @@ export function CheckOutcome({ check, access, opensWithSummary = false }: {
   opensWithSummary?: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
+  const howToFix = failureFix(check.howToFix);
   const date = formatDate(check.checkedAt);
   const reasons = check.status === "insufficient_evidence" ? check.source?.coverageReasons ?? [] : [];
   const gap = reasons.length > 0
-    ? reasonText(reasons, check.source?.unsetSettings, check.source?.overlappingSettings)
+    ? reasonText(reasons, check.source?.unsetSettings, check.source?.overlappingSettings, check.id)
     // A script gives its reason in its own words.
     : check.status === "insufficient_evidence" ? check.selfReported?.coverageReason?.trim() || undefined : undefined;
   const found = leadFinding(check);
@@ -66,7 +69,7 @@ export function CheckOutcome({ check, access, opensWithSummary = false }: {
   const setup = check.source ? providerDisplay[check.source.provider].setup : null;
   const view = setup?.href ? viewForPath(setup.href) : undefined;
   const roster = reasons.includes("no_people_roster") ? rosterAction(access) : undefined;
-  const fix = setup?.href && view && access?.role === "operator" && !lacksViewCapability(access, view)
+  const fix = setup?.href && view && !needsNoRepair(reasons, check.id) && access?.role === "operator" && !lacksViewCapability(access, view)
     && reasons.some((item) => item !== "setting_not_set" && item !== "overlapping_settings" && item !== "no_people_roster")
     ? { href: setup.href, label: setup.label } : undefined;
 
@@ -79,7 +82,7 @@ export function CheckOutcome({ check, access, opensWithSummary = false }: {
         t(`evidence.say.${check.status === "failed" ? "failedDate" : "undecidedDate"}`, { date }),
       ].join(" ")}
     >
-      {(hasFindings || !hidesSummary || roster || fix) && (
+      {(hasFindings || !hidesSummary || howToFix || roster || fix) && (
         <OutcomeDetails>
           <ContentStack>
             {hasFindings && (
@@ -101,6 +104,12 @@ export function CheckOutcome({ check, access, opensWithSummary = false }: {
               <TightStack>
                 <Text type="supporting" color="secondary">{t("evidence.peekDescription")}</Text>
                 <WrittenText as="p" color="secondary">{summary}</WrittenText>
+              </TightStack>
+            )}
+            {howToFix && (
+              <TightStack>
+                <Text type="supporting" color="secondary">{t("security-operations:tests.peekHowToFix")}</Text>
+                <WrittenText as="p">{howToFix}</WrittenText>
               </TightStack>
             )}
             {(roster || fix) && (

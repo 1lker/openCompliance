@@ -653,10 +653,7 @@ async fn observe(
         };
     }
 
-    let audit_start = as_of
-        .checked_sub_signed(Duration::days(i64::from(AUDIT_RETENTION_DAYS)))
-        .unwrap_or(default_window_from);
-    let auditing = match client.audit_log_sample(audit_start, as_of, deadline).await {
+    let auditing = match client.audit_log_sample(as_of, deadline).await {
         Err(SourceError::RateLimited { .. }) => {
             return empty_observed_run(ShortCircuit::RateLimited);
         }
@@ -679,6 +676,9 @@ async fn observe(
         Err(SourceError::AuditingUnavailable) => None,
         _ => match client.audit_log_read_permission(deadline).await {
             Ok(perm) => perm,
+            // A token that already read the projects is valid: here HTTP 401 means only that this
+            // optional lookup is not allowed.
+            Err(SourceError::Authentication) if projects.is_ok() => None,
             Err(err) => {
                 if let Some(sc) = short_circuit_for(&err) {
                     return empty_observed_run(sc);

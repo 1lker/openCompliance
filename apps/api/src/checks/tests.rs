@@ -20,6 +20,7 @@ use super::seed_demo;
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
+    capabilities::Preset,
 };
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
@@ -108,6 +109,28 @@ async fn read_from(pool: &PgPool, workspace: &str, provider: &str, target: &str)
     .unwrap();
 }
 
+/// Makes the tied runs those of another test, read a moment ago, and the control's own test that one.
+async fn set_rule(pool: &PgPool, workspace: &str, rule: &str) {
+    sqlx::query(
+        "WITH records AS (
+             UPDATE connector_check_records SET rule_id = $2
+             WHERE workspace_id = $1 AND check_id LIKE 'run-_'
+         ), heads AS (
+             UPDATE live_connector_heads SET rule_id = $2, checked_at = now()
+             WHERE workspace_id = $1 AND check_id LIKE 'run-_'
+         ), control AS (
+             UPDATE program_controls SET automated_rule = $2 || '@1'
+             WHERE workspace_id = $1 AND title = 'Tested control'
+         )
+         UPDATE checks SET checked_at = now() WHERE workspace_id = $1 AND id LIKE 'run-_'",
+    )
+    .bind(workspace)
+    .bind(rule)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 async fn get(app: &Router, path: &str, cookie: Option<&str>) -> (StatusCode, Value) {
     let mut request = Request::get(path);
     if let Some(cookie) = cookie {
@@ -186,6 +209,12 @@ async fn matches_checks(app: &Router, cookie: Option<&str>) -> Value {
         expected["access"] = access.clone();
     }
     assert_eq!(summary, expected);
+    let (status, totals) = get(app, "/api/overview?sourceCounts=false", cookie).await;
+    assert_eq!(status, StatusCode::OK, "{totals}");
+    let fields = expected.as_object_mut().unwrap();
+    fields.remove("repositoryCount");
+    fields.remove("tenantCount");
+    assert_eq!(totals, expected);
     summary
 }
 
@@ -364,6 +393,59 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
         assert_eq!(empty["total"], 0);
         assert!(empty["latestCheckedAt"].is_null());
         assert!(recent_ids(&empty).is_empty());
+    }
+
+    // A search in the reader's language finds a built-in test by its title there, in their own
+    // workspace only: typed with either Turkish i, a straight apostrophe or part of the number.
+    sqlx::query(
+        "UPDATE checks SET title = shown.title
+         FROM (VALUES ('fourth', 'Change approval #712'), ('third', 'MFA for IAM administrators'),
+                      ('fifth', 'Jira Cloud access request approvals')) AS shown(id, title)
+         WHERE checks.workspace_id = $1 AND checks.id = shown.id",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (cookie, language, search, found) in [
+        (
+            &operator,
+            "tr",
+            "DE\u{11e}\u{130}\u{15e}\u{130}KL\u{130}K ONAYI",
+            1,
+        ),
+        (&operator, "tr", "iam y\u{f6}netici", 1),
+        (&operator, "tr", "onay\u{131} #71", 1),
+        (&operator, "tr", "onay\u{131} #713", 0),
+        (&operator, "tr", "change approval", 1),
+        (&operator, "fr", "demandes d'acc\u{e8}s jira", 1),
+        (&operator, "de", "onay\u{131}", 0),
+        (&operator, "en", "onay\u{131}", 0),
+        (&foreign, "tr", "onay\u{131}", 0),
+    ] {
+        let typed = search
+            .bytes()
+            .map(|byte| format!("%{byte:02X}"))
+            .collect::<String>();
+        for (path, rows) in [
+            ("/api/check-summaries?search", "checks"),
+            ("/api/audit-engagements/evidence-candidates?search", "items"),
+            (
+                "/api/workspace/activity/records?recordType=check&search",
+                "records",
+            ),
+        ] {
+            let uri = format!("{path}={typed}&language={language}");
+            let (status, page) = get(&app, &uri, Some(cookie)).await;
+            assert_eq!(status, StatusCode::OK, "{page}");
+            assert_eq!(
+                page[rows].as_array().unwrap().len(),
+                found,
+                "{path} {language} {search}"
+            );
+        }
+        let uri = format!("/api/my-work?q={typed}&language={language}");
+        assert_eq!(get(&app, &uri, Some(cookie)).await.0, StatusCode::OK);
     }
 
     sqlx::query("DELETE FROM review_grants WHERE workspace_id = $1 AND member_id = 'auditor' AND check_id = 'recent-b'")
@@ -832,6 +914,43 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
                 .unwrap();
                 assert_eq!(closable, reads == "cloud-43");
             }
+            // One it is to read and never has holds back a pass on the others, until it is no longer
+            // to be read.
+            let rule = match provider {
+                Provider::Azure => crate::azure::rules::NSG_NO_SSH.id,
+                Provider::GoogleCloud => crate::google_cloud::rules::NO_PUBLIC_SSH.id,
+                _ => "",
+            };
+            if winner == "run-b" && !rule.is_empty() {
+                set_rule(&pool, &workspace, rule).await;
+                for (reads, waits_for) in [
+                    (vec!["cloud-42"], None),
+                    (vec!["cloud-42", "cloud-43"], Some("cloud-43")),
+                    (vec!["cloud-42"], None),
+                ] {
+                    let reads: Vec<String> = reads.into_iter().map(str::to_owned).collect();
+                    assert!(
+                        note_configured_targets(&pool, &workspace, provider, &reads)
+                            .await
+                            .unwrap()
+                    );
+                    let controls = get(&app, "/api/controls", Some(&operator)).await.1;
+                    let health = &controls["controls"][0]["health"];
+                    assert_eq!(health["passedChecks"] == 0, waits_for.is_some(), "{health}");
+                    let tests = get(&app, "/api/test-catalog", Some(&operator)).await.1;
+                    let unread = tests["entries"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .flat_map(|rule| rule["scopes"].as_array().unwrap())
+                        .find(|scope| scope["result"] == "insufficient_evidence")
+                        .map(|scope| scope["targetId"].as_str().unwrap());
+                    assert_eq!(unread, waits_for);
+                    let shared = get(&app, "/api/test-catalog", Some(&ungranted)).await.1;
+                    assert!(!shared.to_string().contains("cloud-43"), "{shared}");
+                }
+                set_rule(&pool, &workspace, "aws-s3-account-public-access-block").await;
+            }
             sqlx::query("DELETE FROM remediation_tasks WHERE workspace_id = $1")
                 .bind(&workspace)
                 .execute(&pool)
@@ -1030,6 +1149,103 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
         get(&app, list, Some(&operator)).await.1["checks"][0]["finding"],
         json!({"unit":"resource","failing":2,"itemLabels":["orders","archive"]})
     );
+
+    // Two members the route refuses read by a scope of their own: the owner of open tasks what these
+    // name, every run of a connector task's subject too, also once its account is removed and the
+    // subject has no head; an approver the checks with an exception proposal.
+    sqlx::query(
+        "INSERT INTO connector_check_records (workspace_id, check_id, provider, rule_id,
+             rule_version, target_id, target_name, coverage, coverage_reasons, record)
+         SELECT workspace_id, 'third', provider, rule_id, rule_version, target_id, target_name,
+                coverage, coverage_reasons, '{}'
+         FROM connector_check_records WHERE workspace_id = $1 AND check_id = 'recent-a'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (member, preset) in [
+        ("assignee", Preset::Contributor),
+        ("approver", Preset::Approver),
+    ] {
+        sign_in(&app, &pool, &workspace, member, Role::Operator, None).await;
+        sqlx::query(
+            "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+        )
+        .bind(&workspace)
+        .bind(member)
+        .bind([preset])
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    for statement in [
+        "INSERT INTO remediation_tasks
+             (workspace_id, source_kind, source_id, failure_check_id, first_failure_check_id,
+              owner_member_id, opened_by, assigned_by, severity, default_due_on, due_on)
+         VALUES ($1, 'connector_check', connector_check_subject($1, 'recent-a'), 'recent-a',
+                 'recent-a', 'assignee', 'operator', 'operator', 'high', current_date, current_date),
+                ($1, 'review_disposition', 'fourth', NULL, NULL,
+                 'assignee', 'operator', 'operator', 'high', current_date, current_date)",
+        "DELETE FROM live_connector_heads
+         WHERE workspace_id = $1 AND rule_id = 'aws-iam-console-users-mfa'",
+        "INSERT INTO review_evidence_receipts
+             (workspace_id, check_id, evidence_revision_digest, evidence)
+         VALUES ($1, 'oldest', 'sha256:' || repeat('b', 64), '{}')",
+        "INSERT INTO check_exception_proposals
+             (workspace_id, check_id, evidence_revision_digest, owner_member_id, reason, expires_at,
+              proposed_by_member_id, request_id)
+         VALUES ($1, 'oldest', 'sha256:' || repeat('b', 64), 'operator', 'Synthetic reason',
+                 now() + interval '30 days', 'operator', 'overview')",
+    ] {
+        sqlx::query(statement)
+            .bind(&workspace)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let mut connection = pool.acquire().await.unwrap();
+    for (member, preset, recent) in [
+        (
+            "assignee",
+            Preset::Contributor,
+            vec!["recent-a", "third", "fourth"],
+        ),
+        ("approver", Preset::Approver, vec!["oldest"]),
+    ] {
+        let reader = access::Member::new(&workspace, member, Role::Operator, &[preset]);
+        let read = super::overview(&mut connection, Some(&reader), true)
+            .await
+            .unwrap();
+        let read = serde_json::to_value(read).unwrap();
+        // The connector runs without a head are not current; the one check that stands alone is.
+        assert_eq!(read["total"], 1, "{member}: {read}");
+        assert_eq!(read["failed"], 1, "{member}: {read}");
+        assert_eq!(read["repositoryCount"], 1, "{member}: {read}");
+        assert_eq!(
+            read["latestCheckedAt"],
+            read["recentChecks"][0]["checkedAt"]
+        );
+        assert_eq!(recent_ids(&read), recent, "{member}");
+        let list = super::summaries(
+            &mut connection,
+            Some(&reader),
+            50,
+            None,
+            super::CheckSummaryFilters::default(),
+        )
+        .await
+        .unwrap();
+        let list = serde_json::to_value(list).unwrap();
+        let listed: Vec<_> = list["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|check| check["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(listed, recent, "{member}");
+    }
+    drop(connection);
 
     seed_demo(&pool).await.unwrap();
     let demo = crate::app(

@@ -10,11 +10,18 @@ use axum::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use sha2::{Digest, Sha256};
 
-use open_compliance_core::signin_throttle::{PeerAddr, SamlEndpoint, SignInThrottle};
+use open_compliance_core::{
+    server_page::{CSP, STYLE},
+    signin_throttle::{PeerAddr, SamlEndpoint, SignInThrottle},
+};
 const SKEW_SECONDS: i64 = 120;
 /// Where an administrator's connection test lands when it was cancelled at the provider or
 /// refused. The SAML row of the workspace settings says so.
 const TEST_NOT_FINISHED_REDIRECT: &str = "/settings/workspace#saml-test=not_finished";
+
+/// Where a sign-in lands when the account the company's service vouched for belongs to no member.
+/// The sign-in screen says to ask an administrator; no session starts.
+const NO_MEMBER_REDIRECT: &str = "/?signIn=provider_no_member";
 
 #[derive(Serialize, ToSchema)]
 pub struct SamlRedirect {
@@ -278,7 +285,7 @@ pub(crate) async fn throttle_acs(
 
 #[utoipa::path(post,path="/api/saml/{workspace}/acs",params(("workspace"=String,Path)),operation_id="consumeSaml",
     request_body(content=SamlPost,content_type="application/x-www-form-urlencoded"),
-    responses((status=303,description="Verified assertion, or a sign-in that was cancelled at the provider or refused: back to the sign-in screen (`signIn=not_finished`), or to the workspace settings for an administrator's connection test"),(status=200,description="Confirm an IdP launch")))]
+    responses((status=303,description="Verified assertion, or a sign-in that was cancelled at the provider or refused: back to the sign-in screen (`signIn=not_finished`, or `signIn=provider_no_member` when the account belongs to no member), or to the workspace settings for an administrator's connection test"),(status=200,description="Confirm an IdP launch")))]
 pub async fn consume(
     State(state): State<AppState>,
     Path(w): Path<String>,
@@ -415,20 +422,30 @@ async fn finish(
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Confirm sign-in</title>
+  <style>{STYLE}</style>
 </head>
 <body>
   <main>
+    <p class="product">Open Compliance</p>
     <h1>Confirm sign-in</h1>
+    <p>Your company's sign-in service sent you here as {label}.</p>
     <form method="post">
       <input type="hidden" name="SAMLResponse" value="{encoded}">
-      <button name="confirm" value="yes">Continue as {label}</button>
+      <button name="confirm" value="yes">Continue</button>
       <a href="/">Cancel</a>
     </form>
   </main>
 </body>
 </html>"#
             );
-            return Ok(([(header::CACHE_CONTROL, "no-store")], Html(page)).into_response());
+            return Ok((
+                [
+                    (header::CACHE_CONTROL, "no-store"),
+                    (header::CONTENT_SECURITY_POLICY, CSP),
+                ],
+                Html(page),
+            )
+                .into_response());
         }
         state.access.require_origin(&headers)?;
     }
@@ -477,6 +494,17 @@ async fn finish(
         WHERE m.workspace_id=$1 AND lower(btrim(p.contact_email))=$2 AND p.deactivated_at IS NULL LIMIT 2",
     )
         .bind(&w).bind(&email).fetch_all(&mut *tx).await.map_err(db_error)?;
+    if members.is_empty() && test_member.is_none() && c.tested_at.is_some() {
+        // The company's sign-in service vouched for this person, but nobody added them here.
+        // The attempt is used up, so its cookie goes too.
+        tx.commit().await.map_err(db_error)?;
+        tracing::info!("SAML sign-in not finished: the account belongs to no member");
+        return Ok((
+            [(header::SET_COOKIE, flow_cookie(&state, "", 0)?)],
+            Redirect::to(NO_MEMBER_REDIRECT),
+        )
+            .into_response());
+    }
     let [member] = members.as_slice() else {
         return Err(refused());
     };

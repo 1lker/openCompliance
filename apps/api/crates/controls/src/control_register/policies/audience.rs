@@ -79,6 +79,10 @@ pub struct PolicyDirectoryPerson {
     pub department: Option<String>,
     pub active: bool,
     pub joined_on: NaiveDate,
+    /// The person's first day where one is known. `joinedOn` falls back to the day they were added.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub first_day: Option<NaiveDate>,
     #[schema(required = true)]
     pub left_on: Option<NaiveDate>,
     #[schema(required = true)]
@@ -390,6 +394,7 @@ struct PersonRow {
     department: Option<String>,
     active: bool,
     joined_on: NaiveDate,
+    first_day: Option<NaiveDate>,
     left_on: Option<NaiveDate>,
     left_at: Option<DateTime<Utc>>,
     app_membership: Option<AppMembership>,
@@ -405,7 +410,7 @@ fn person_select() -> String {
     format!(
         "SELECT p.id, p.member_id, wm.role AS member_role, p.external_ref,
                 p.display_name, p.email, p.department, p.active,
-                p.joined_on, p.left_on, p.left_at, {} AS app_membership,
+                p.joined_on, {} AS first_day, p.left_on, p.left_at, {} AS app_membership,
                 {} AS app_account,
                 (SELECT profile.contact_email FROM workspace_member_profiles profile
                  WHERE (profile.workspace_id, profile.member_id)
@@ -415,6 +420,7 @@ fn person_select() -> String {
          LEFT JOIN workspace_members wm
            ON (wm.workspace_id, wm.member_id) = (p.workspace_id, p.member_id)
          LEFT JOIN LATERAL (SELECT {} AS member_id) account ON TRUE",
+        crate::new_hires::known_start_sql("p"),
         membership_sql("p"),
         person_sql!("p.workspace_id", "account.member_id"),
         closed_role_sql("p"),
@@ -964,6 +970,7 @@ async fn hydrate_people(
             department: row.department,
             active: row.active,
             joined_on: row.joined_on,
+            first_day: row.first_day,
             left_on: row.left_on,
             left_at: row.left_at,
             app_membership: row.app_membership,
@@ -976,7 +983,8 @@ async fn hydrate_people(
         .collect())
 }
 
-async fn load_person(
+/// One directory person with their app membership, or not found in this workspace.
+pub async fn load_person(
     connection: &mut PgConnection,
     workspace_id: &str,
     person_id: i64,
@@ -1449,7 +1457,7 @@ pub async fn create_person(
 
 /// The external references of people who came from a roster: the provider's name, a colon and its
 /// own ID of the person.
-pub(crate) const ROSTER_REF_PATTERN: &str =
+pub const ROSTER_REF_PATTERN: &str =
     "^(rippling|bamboohr|deel|personio|google_workspace|okta|entra):";
 
 /// What applying a people roster changed in the directory.
@@ -1613,8 +1621,21 @@ pub(crate) async fn apply_roster_people_in_tx(
             .and_then(|day| validate_calendar_date(day).ok());
         match hr_person.status {
             HrStatus::Active => {
-                if let Some((person_id, _was_active)) = matched {
-                    sqlx::query(
+                if let Some((person_id, was_active)) = matched {
+                    if !was_active {
+                        // Waits for an erasure of this person to finish, so that the update below
+                        // reads the profile as the erasure left it.
+                        sqlx::query(
+                            "SELECT 1 FROM policy_directory_people
+                             WHERE workspace_id = $1 AND id = $2 FOR NO KEY UPDATE",
+                        )
+                        .bind(workspace_id)
+                        .bind(person_id)
+                        .execute(&mut *connection)
+                        .await
+                        .map_err(errors::database_unavailable)?;
+                    }
+                    let updated = sqlx::query(
                         "UPDATE policy_directory_people
                          SET external_ref = CASE
                                                  WHEN external_ref IS NULL
@@ -1625,7 +1646,13 @@ pub(crate) async fn apply_roster_people_in_tx(
                                                  WHEN $8::text IS NOT NULL AND member_id IS NULL
                                                   AND (external_ref = $3
                                                        OR lower(display_name) = lower(email))
-                                                 THEN $8 ELSE display_name END,
+                                                 THEN $8
+                                                 -- Somebody whose details were erased came back.
+                                                 WHEN active AND member_id IS NULL
+                                                  AND details_erased_at IS NOT NULL
+                                                  AND email IS NULL
+                                                 THEN COALESCE($8, left($4, 160), display_name)
+                                                 ELSE display_name END,
                              email = COALESCE($4, email),
                              department = COALESCE($5, department),
                              -- What the source says stands beside the day recorded here, which it
@@ -1639,7 +1666,9 @@ pub(crate) async fn apply_roster_people_in_tx(
                              joined_on_known = joined_on_known OR COALESCE($9::date = joined_on, false)
                                  OR COALESCE($10::date = joined_on, false),
                              updated_at = statement_timestamp()
-                         WHERE workspace_id = $1 AND id = $2",
+                         -- Somebody who left and whose details were erased stays without them.
+                         WHERE workspace_id = $1 AND id = $2
+                           AND (active OR details_erased_at IS NULL OR details_erased_at < left_at)",
                     )
                     .bind(workspace_id)
                     .bind(person_id)
@@ -1654,7 +1683,7 @@ pub(crate) async fn apply_roster_people_in_tx(
                     .execute(&mut *connection)
                     .await
                     .map_err(errors::database_unavailable)?;
-                    applied.updated += 1;
+                    applied.updated += updated.rows_affected() as i64;
                 } else {
                     let display: String = listed_name
                         .as_deref()

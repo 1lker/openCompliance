@@ -1,7 +1,6 @@
 import { SignatureRequests } from "./SignatureRequests";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
@@ -17,7 +16,7 @@ import { readApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
-import { InlineRow, ListRow, Region, Rows, TightStack } from "../ui/layout";
+import { InlineRow, ListRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { saveBlob } from "../shared/download";
@@ -109,11 +108,13 @@ export function SignatureActions({ access, id, signed, onRefresh }: {
 
 export function SignatureInbox({ access, children, empty }: {
   access: WorkspaceAccess;
-  children: ReactNode;
+  /** The page's own list, told whether a section with a title of its own stands above it. */
+  children: (isBelowSection: boolean) => ReactNode;
   empty: boolean;
 }) {
   const { t } = useTranslation("policies-risks-checks");
   const [completed, setCompleted] = useState<Task>();
+  const [requestsShown, setRequestsShown] = useState(false);
   const tasks = useQuery({
     queryKey: ["document-signatures", ...sessionScopeKey(access)],
     queryFn: ({ signal }) => request<Task[]>(requests, { signal }),
@@ -121,8 +122,9 @@ export function SignatureInbox({ access, children, empty }: {
   const pending = tasks.data?.filter((task) => task.id !== completed?.id);
   return (
     <>
-      {tasks.isError && <Banner status="error" title={t("policies.couldNotLoadSignatureRequests")} />}
-      <SignatureRequests access={access} />
+      {tasks.isError && <PageFailure kind="load" title={t("policies.couldNotLoadSignatureRequests")}
+        onRetry={() => void tasks.refetch()} isRetrying={tasks.isFetching} />}
+      <SignatureRequests access={access} isFailureShown={!tasks.isError} onShownChange={setRequestsShown} />
       {pending?.length ? (
         <Region level={2} title={t("policies.awaitingYourSignature")}>
           <Rows kind="records" aria-label={t("policies.signatureRequests")}>
@@ -152,7 +154,7 @@ export function SignatureInbox({ access, children, empty }: {
           </InlineRow>
         </Region>
       )}
-      {(!empty || (!pending?.length && !completed)) && children}
+      {(!empty || (!pending?.length && !completed)) && children(Boolean(requestsShown || pending?.length || completed))}
     </>
   );
 }

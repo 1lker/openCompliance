@@ -1480,7 +1480,16 @@ async fn checklist_owners_evidence_and_incomplete_filter_follow_each_item() {
     }
     let path = format!("{OFFBOARDING}/{departure}/confirmations");
     let completion = |key: &str| json!({ "itemKey": key, "removedOn": today(), "reference": " " });
-    assert_eq!(f.record(departure).await["items"], json!([]));
+    // Nothing applies to the leaver, which is no proof of a removal on time.
+    let nothing = f.record(departure).await;
+    assert_eq!(nothing["items"], json!([]));
+    assert_eq!(nothing["state"], "nothing_to_check");
+    let (_, page) = f
+        .get(&format!("{OFFBOARDING}?state=nothing_to_check"), &f.priya)
+        .await;
+    assert_eq!(page["total"], 1);
+    assert_eq!(page["summary"]["nothingToCheck"], 1);
+    assert_eq!(page["summary"]["onTime"], 0);
     let (status, _) = f.post(&path, &f.priya, "priya", completion(&keys[0])).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
@@ -1537,6 +1546,19 @@ async fn checklist_owners_evidence_and_incomplete_filter_follow_each_item() {
 
     let (status, _) = f.post(&path, &f.priya, "priya", completion(&keys[1])).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+    // Access cannot end before the first day, once that day is known.
+    sqlx::query(
+        "UPDATE policy_directory_people SET joined_on_known = true WHERE workspace_id = $1",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let mut early = completion(&keys[0]);
+    early["removedOn"] = json!(left_on - Days::new(401));
+    let (status, body) = f.post(&path, &f.priya, "priya", early).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"], "offboarding_removal_before_start", "{body}");
     let (status, body) = f.post(&path, &f.priya, "priya", completion(&keys[0])).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(body["record"]["state"], "late");

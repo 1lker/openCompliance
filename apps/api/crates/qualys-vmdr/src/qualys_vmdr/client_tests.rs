@@ -232,7 +232,7 @@ async fn client_rejects_cross_origin_looping_and_page_cap_1980_pagination() {
             .iter()
             .map(|item| item.name.as_str())
             .collect::<Vec<_>>(),
-        [super::test_support::HOST_STALE_ID]
+        ["legacy-db-01.corp.example"]
     );
 
     fake.critical_and_high_past_deadline();

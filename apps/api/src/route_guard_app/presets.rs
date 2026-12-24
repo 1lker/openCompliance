@@ -3874,7 +3874,7 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
     let foreign_risk_id = foreign_risk_res["risk"]["id"].as_str().unwrap().to_owned();
 
     // My work shows all three approval queue items to Alex and asks for nothing outside approval
-    // (plus owned residual risk acceptance).
+    // (plus owned residual risk acceptance, follow-ups and treatment actions).
     let (status, queue) = call(&app, Method::GET, "/api/my-work", &alex, None).await;
     assert_eq!(status, StatusCode::OK, "{queue}");
     assert_eq!(
@@ -3885,11 +3885,13 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
             "policy_approval",
             "risk_acceptance_decision",
             "risk_owner_acceptance",
+            "incident_follow_up",
             "training",
             "mention",
             "access_review",
             "change_approval",
             "vulnerability_decision",
+            "risk_treatment_item",
             "policy_publication",
             "document_signature"
         ]),
@@ -5092,6 +5094,274 @@ async fn custom_roles_are_scoped_rechecked_on_assignment_and_logged() {
             "custom_role_deleted"
         ]
     );
+
+    // An administrator by a custom role manages the members who may do no more than they may, and
+    // gives nobody, themselves included, a role that may do more.
+    let desk = sign_in_as(
+        &pool,
+        &app,
+        &ws,
+        "desk",
+        Role::Operator,
+        &[Preset::Contributor],
+    )
+    .await;
+    sqlx::query(
+        "WITH added AS (
+            INSERT INTO workspace_custom_roles (workspace_id, name, grants)
+            VALUES ($1, 'Help desk', $2) RETURNING id
+         ), held AS (
+            INSERT INTO workspace_members (workspace_id, member_id, role, presets)
+            SELECT $1, member, 'operator', held::member_preset[] FROM (VALUES
+                ('lead', ARRAY['compliance_manager']), ('kay', ARRAY['contributor'])) m(member, held)
+         ), outside AS (
+            INSERT INTO workspace_members (workspace_id, member_id, role)
+            VALUES ($1, 'guest', 'participant')
+         )
+         UPDATE workspace_members SET custom_role_id = (SELECT id FROM added)
+         WHERE workspace_id=$1 AND member_id='desk'",
+    )
+    .bind(&ws)
+    // As much as the Administrator preset holds, and still not that preset, which gives out
+    // every role.
+    .bind(json!([
+        {"capability":"workspace_administration","reach":"workspace"},
+        {"capability":"test_settings","reach":"workspace"},
+        {"capability":"legal_hold","reach":"workspace"},
+        {"capability":"program_management","reach":"workspace"},
+    ]))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let person: i64 = sqlx::query_scalar(
+        "INSERT INTO policy_directory_people (workspace_id, external_ref, display_name, active, member_id)
+         VALUES ($1, 'lead', 'Lead', true, 'lead') RETURNING id",
+    )
+    .bind(&ws)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let group: i64 = sqlx::query_scalar(
+        "INSERT INTO scim_groups (workspace_id, display_name, preset)
+         VALUES ($1, 'Compliance', 'compliance_manager') RETURNING id",
+    )
+    .bind(&ws)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let by_desk = |path: &str, id: &str, extra: Value| {
+        let mut body = json!({"workspaceId":ws,"memberId":"desk","requestId":id});
+        body.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        let (app, desk, path) = (&app, &desk, format!("/api/{path}"));
+        let method = if path.ends_with("/scim") {
+            Method::PUT
+        } else {
+            Method::POST
+        };
+        async move { call(app, method, &path, desk, Some(body)).await }
+    };
+    let as_admin = json!({"role":"operator","presets":["administrator"]});
+    let lead_role: String = sqlx::query_scalar(
+        "WITH added AS (
+            INSERT INTO workspace_custom_roles (workspace_id, name, grants)
+            VALUES ($1, 'Reads work', '[{\"capability\":\"contribution\",\"reach\":\"assigned_work\"}]')
+            RETURNING id
+         )
+         UPDATE workspace_members SET custom_role_id = (SELECT id FROM added)
+         WHERE workspace_id = $1 AND member_id = 'lead' RETURNING custom_role_id",
+    )
+    .bind(&ws)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let leave = format!("program/policy-audience/people/{person}/leave");
+    let more_rights = "member_has_more_rights";
+    let not_held = "permissions_not_held";
+    let mut answers = Vec::new();
+    for (path, id, extra, refusal) in [
+        ("members/lead/access-code", "link", json!({}), more_rights),
+        ("members/owner/access-code", "owner", json!({}), more_rights),
+        ("members/kay/role", "raise", as_admin.clone(), not_held),
+        // Without presets the member would get every one.
+        (
+            "members/guest/role",
+            "unchosen",
+            json!({"role":"operator"}),
+            not_held,
+        ),
+        (
+            "members/lead/role",
+            "lower",
+            json!({"role":"operator","presets":["contributor"]}),
+            more_rights,
+        ),
+        (
+            "members/lead/handover",
+            "handover",
+            json!({"reason":"Left","assignments":[{"kind":"control","ownerMemberId":"kay"}],
+                "memberChange":{"action":"deactivate"}}),
+            more_rights,
+        ),
+        ("members/lead/deactivate", "close", json!({}), more_rights),
+        (
+            leave.as_str(),
+            "leave",
+            json!({"closeMembership":true,"accountMemberId":"lead"}),
+            more_rights,
+        ),
+        (
+            "members",
+            "add",
+            json!({"displayName":"New","role":"operator","presets":["administrator"]}),
+            not_held,
+        ),
+        ("members/desk/role", "own", as_admin, not_held),
+        (
+            "workspace/roles",
+            "unassign",
+            json!({"change":{"action":"remove","id":lead_role,"member":"lead"}}),
+            more_rights,
+        ),
+        (
+            "workspace/scim",
+            "map",
+            json!({"groupId":group.to_string(),"preset":null}),
+            not_held,
+        ),
+    ] {
+        let (status, answer) = by_desk(path, id, extra).await;
+        if (status, &answer["error"]) != (StatusCode::CONFLICT, &json!(refusal)) {
+            answers.push((id, status, answer));
+        }
+    }
+    assert!(answers.is_empty(), "{answers:#?}");
+    let (_, listed) = call(&app, Method::GET, "/api/members", &desk, None).await;
+    assert_eq!(listed["givablePresets"], json!(["contributor"]));
+    let beyond: Vec<_> = listed["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["hasMoreRights"] == true)
+        .map(|row| row["memberId"].as_str().unwrap())
+        .collect();
+    assert!(
+        beyond.contains(&"lead") && beyond.contains(&"owner"),
+        "{beyond:?}"
+    );
+    assert!(
+        !beyond.contains(&"kay") && !beyond.contains(&"desk"),
+        "{beyond:?}"
+    );
+    assert_eq!(
+        by_desk("members/kay/access-code", "kay-link", json!({}))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        by_desk("members/kay/deactivate", "kay-close", json!({}))
+            .await
+            .0,
+        StatusCode::OK
+    );
+
+    // How members sign in, and how they are provisioned, is for the Administrator preset itself.
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, contact_email)
+         VALUES ($1, 'owner', 'owner@example.org')
+         ON CONFLICT (workspace_id, member_id) DO UPDATE SET contact_email = excluded.contact_email",
+    )
+    .bind(&ws)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let idp = crate::oidc_store::tests::OidcIdpFixture::start_for(
+        "http://localhost:3000/api/sign-in/provider/callback",
+    )
+    .await;
+    let token = |id: &str| {
+        json!({"requestId":id,"name":"Directory","scopes":["scim"],
+            "expiresOn":(chrono::Utc::now() + chrono::Duration::days(20)).date_naive()})
+    };
+    let relay = json!({"host":"smtp.example.org","port":465,"from":"desk@example.org"});
+    let mut answers = Vec::new();
+    for (method, path, body) in [
+        (
+            Method::PUT,
+            "/api/workspace/saml",
+            json!({
+                "metadataXml": nornir_auth_saml::test_support::idp_metadata_xml("issuer", "https://idp.example.org/sso"),
+                "emailAttribute":"email","nameAttribute":"name","domains":["example.org"],
+                "recoveryMember":"owner","enforced":false,"allowIdpInitiated":false
+            }),
+        ),
+        (Method::POST, "/api/workspace/saml/test", json!({})),
+        (
+            Method::DELETE,
+            "/api/workspace/saml",
+            json!({"revision":"previous"}),
+        ),
+        (
+            Method::PUT,
+            "/api/workspace/sign-in-providers",
+            json!({"kind":"oidc","label":"Keycloak","issuer":idp.issuer,
+                "clientId":"fixture-client","clientSecret":"synthetic-client-secret-for-test-only"}),
+        ),
+        (
+            Method::DELETE,
+            "/api/workspace/sign-in-providers/oidc",
+            json!({}),
+        ),
+        (Method::POST, "/api/api-tokens", token("desk-scim")),
+        (Method::PUT, "/api/email-settings", relay.clone()),
+        (Method::POST, "/api/email-settings/test", relay),
+        (Method::DELETE, "/api/email-settings", json!({})),
+    ] {
+        let answer = call(&app, method.clone(), path, &desk, Some(body)).await;
+        if answer != wrong_role() {
+            answers.push((method, path, answer.0, answer.1["error"].clone()));
+        }
+    }
+    assert!(answers.is_empty(), "{answers:#?}");
+
+    // A token such an administrator made before keeps provisioning, and the holders of the
+    // preset are told which one it is.
+    let (status, made) = call(
+        &app,
+        Method::POST,
+        "/api/api-tokens",
+        &owner,
+        Some(token("owner-scim")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{made}");
+    let marked = async |cookie: &str| {
+        call(&app, Method::GET, "/api/workspace/scim", cookie, None)
+            .await
+            .1["tokens"][0]["replaceAdvised"]
+            .clone()
+    };
+    assert_eq!(marked(&owner).await, Value::Null);
+    sqlx::query("UPDATE api_tokens SET created_by_member_id = 'desk' WHERE workspace_id = $1")
+        .bind(&ws)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let users = Request::get(format!("/api/v1/scim/v2/{ws}/Users"))
+        .header(
+            header::AUTHORIZATION,
+            format!("Bearer {}", made["value"].as_str().unwrap()),
+        )
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(
+        app.clone().oneshot(users).await.unwrap().status(),
+        StatusCode::OK
+    );
+    assert_eq!(marked(&owner).await, true);
+    assert_eq!(marked(&desk).await, Value::Null);
 }
 
 #[tokio::test]

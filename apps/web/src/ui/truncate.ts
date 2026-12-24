@@ -19,6 +19,14 @@ export function truncateMiddle(value: string): string {
   return truncated.length < value.length ? truncated : value;
 }
 
+/** A SHA-256 digest written inside a sentence. */
+const DIGEST_IN_TEXT = /sha256:[0-9a-f]{64}/gi;
+
+/** Shortens every digest inside a longer text, for a panel whose full record keeps the whole value. */
+export function shortenDigests(text: string): string {
+  return text.replace(DIGEST_IN_TEXT, truncateMiddle);
+}
+
 /** Keep only the identifier ending, hiding at least the first character even on short IDs. */
 export function identifierEnding(value: string): string {
   return ELLIPSIS + value.slice(1).slice(-TAIL_LENGTH);

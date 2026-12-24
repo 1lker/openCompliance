@@ -535,6 +535,12 @@
 
   .oc-start-card-head > .oc-home-lead-end > * {
     inline-size: 100%;
+    min-block-size: var(--spacing-11);
+  }
+
+  /* The row's name starts under the row's own padding, so its tile does too. */
+  .oc-start-card .oc-list-row-leading:has(> .oc-kind-tile) {
+    margin-block-start: var(--spacing-1-5);
   }
 
   /* Home's first row keeps its button under everything the row says. */
@@ -992,6 +998,10 @@
 }
 
 /* ── Two columns of a member's own work (participant, public demo) ── */
+.oc-home-focus-frame {
+  container: home-focus / inline-size;
+}
+
 .oc-home-focus {
   display: flex;
   flex-direction: column;
@@ -1009,7 +1019,8 @@
   min-inline-size: 0;
 }
 
-@media (width >= 64rem) {
+/* The page's own width decides, not the window's: a side panel beside the page leaves no room for two columns. */
+@container home-focus (width >= 44rem) {
   .oc-home-focus[data-has-main] {
     display: grid;
     align-items: start;

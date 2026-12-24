@@ -190,7 +190,7 @@ fn text_redaction_handles_eight_mib_pathological_input_linearly() {
 
 #[test]
 fn csv_redaction_preserves_rfc4180_quoting_and_columns() {
-    let input = "name,notes,email\n\"Smith, \"\"Alice\"\"\",\"Contains \"\"secret\"\", kept\",alice@example.com\n";
+    let input = "\u{feff}name,notes,email\n\"Smith, \"\"Alice\"\"\",\"Contains \"\"secret\"\", kept\",alice@example.com\n";
     let (out, changed) = redact_csv_terms_bounded(
         input,
         &["\"secret\"".to_owned(), "alice@example.com".to_owned()],
@@ -198,6 +198,7 @@ fn csv_redaction_preserves_rfc4180_quoting_and_columns() {
     )
     .expect("RFC 4180 CSV redaction succeeds");
     assert!(changed);
+    assert!(out.starts_with("\u{feff}name,"));
 
     let mut reader = csv::ReaderBuilder::new()
         .has_headers(false)

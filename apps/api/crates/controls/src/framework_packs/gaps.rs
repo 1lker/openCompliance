@@ -20,6 +20,7 @@ use super::{
     format::RequirementDetails,
     packs,
     readiness::{self, ControlEvidence, PreloadedPack, RequirementReadiness},
+    section_sums_up,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -112,9 +113,12 @@ pub(crate) struct Requirement {
     #[schema(required = false)]
     details: RequirementDetails,
     state: RequirementState,
-    /// Where the requirement stands under the readiness rule; absent on a section.
+    /// Where the requirement stands under the readiness rule. A section has none, except an ISO/IEC
+    /// 27001 clause, which sums up the sub-clauses inside it.
     #[serde(skip_serializing_if = "Option::is_none")]
     readiness: Option<RequirementReadiness>,
+    /// The controls mapped to it. On a section, the ones mapped before a release divided it, which
+    /// count for none of the requirements inside it until the team maps them there.
     controls: Vec<MappedControl>,
     /// Number of retired controls still mapped to this requirement when no active control is mapped.
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -306,8 +310,13 @@ pub async fn requirements(
                AND c.retired_at IS NULL
                AND NOT EXISTS (
                    SELECT 1 FROM framework_requirement_mappings m
-                   WHERE (m.workspace_id, m.requirement_id, m.control_id) = (r.workspace_id, r.id, c.id)
-                     AND m.unmapped_at IS NULL
+                   JOIN framework_pack_requirements mapped
+                     ON (mapped.workspace_id, mapped.id) = (m.workspace_id, m.requirement_id)
+                   WHERE (mapped.workspace_id, mapped.pack_id) = (r.workspace_id, r.pack_id)
+                     AND m.control_id = c.id AND m.unmapped_at IS NULL
+                     AND (mapped.identifier = r.identifier
+                          -- A citation of a whole clause is answered by a mapping inside it.
+                          OR starts_with(mapped.identifier, r.identifier || '.'))
                )
              ORDER BY f.reference_code, control_id"
         )))
@@ -411,7 +420,16 @@ pub async fn requirements(
                 .map(|details| details.0.clone())
                 .unwrap_or_default(),
             state,
-            readiness: judged.requirements.get(&row.id).copied(),
+            readiness: if row.section && section_sums_up(&path, &row.identifier) {
+                subtree(&rows, &row.identifier).and_then(|inside| {
+                    RequirementReadiness::of_group(rows.iter().filter_map(|other| {
+                        let state = judged.requirements.get(&other.id).copied()?;
+                        inside.contains(other.identifier.as_str()).then_some(state)
+                    }))
+                })
+            } else {
+                judged.requirements.get(&row.id).copied()
+            },
             controls,
             retired_control_count,
             not_adopted: not_adopted.remove(&row.identifier).unwrap_or_default(),
@@ -707,7 +725,23 @@ pub async fn map(
     let Some((requirement_id, is_section)) = requirement else {
         return Err(not_found());
     };
-    if is_section {
+    // A section takes no new mapping. One made before a release divided it, which a member then
+    // removed, can be restored.
+    if is_section
+        && !sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (
+                 SELECT 1 FROM framework_requirement_mappings
+                 WHERE (workspace_id, requirement_id, control_id) = ($1, $2, $3)
+                   AND unmapped_by_member_id IS NOT NULL
+             )",
+        )
+        .bind(&member.workspace_id)
+        .bind(requirement_id)
+        .bind(control_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(database_unavailable)?
+    {
         return Err(conflict(ErrorCode::RequirementIsSection));
     }
     require_control(&mut tx, &member, control_id, true).await?;
@@ -796,7 +830,7 @@ pub struct MappingPath {
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or role refused", body = ApiError),
         (status = 404, description = "Pack, requirement, control or mapping unavailable in this scope", body = ApiError),
-        (status = 409, description = "Pack inactive or requirement is a section", body = ApiError),
+        (status = 409, description = "Pack inactive", body = ApiError),
         (status = 500, description = "The mapping could not be removed", body = ApiError)
     )
 )]
@@ -817,22 +851,18 @@ pub async fn unmap(
     if pack.superseded {
         return Err(conflict(ErrorCode::PackSuperseded));
     }
-    let requirement = sqlx::query_as::<_, (i64, bool)>(sqlx::AssertSqlSafe(format!(
-        "SELECT r.id, {REQUIREMENT_IS_SECTION} FROM framework_pack_requirements r
-         WHERE r.workspace_id = $1 AND r.pack_id = $2 AND r.identifier = $3"
-    )))
+    // A section can still hold a mapping made before a release divided it; that one may end too.
+    let requirement_id = sqlx::query_scalar::<_, i64>(
+        "SELECT r.id FROM framework_pack_requirements r
+         WHERE r.workspace_id = $1 AND r.pack_id = $2 AND r.identifier = $3",
+    )
     .bind(&member.workspace_id)
     .bind(pack.id)
     .bind(&path.requirement_identifier)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(database_unavailable)?;
-    let Some((requirement_id, is_section)) = requirement else {
-        return Err(not_found());
-    };
-    if is_section {
-        return Err(conflict(ErrorCode::RequirementIsSection));
-    }
+    .map_err(database_unavailable)?
+    .ok_or_else(not_found)?;
     require_control(&mut tx, &member, control_id, true).await?;
     require_not_retired(&mut tx, &member, control_id).await?;
     let mapping = sqlx::query_as::<_, Mapping>(sqlx::AssertSqlSafe(format!(

@@ -1,11 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
+import { saveOverRead } from "../shared/savedChanges";
+import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { SettingsGroup } from "../ui/layout";
 import { ToggleRow, ToggleRows } from "../ui/layout/SettingRow";
 import { HIDEABLE_AREAS, views } from "../workspace-nav";
-import { saveWorkspaceAreas, workspaceBrandKeys, type WorkspaceBrand } from "./workspaceBrand";
+import { readWorkspaceBrand, saveWorkspaceAreas, workspaceBrandKeys, type WorkspaceBrand } from "./workspaceBrand";
 
 type Area = (typeof HIDEABLE_AREAS)[number];
 
@@ -18,10 +20,17 @@ export function WorkspaceAreas({ access, brand }: { access: WorkspaceAccess; bra
   const client = useQueryClient();
   const toast = useActionToast();
   const save = useMutation({
-    mutationFn: (change: { area: Area; shown: boolean }) => saveWorkspaceAreas(
-      access,
-      HIDEABLE_AREAS.filter((area) => (area === change.area ? !change.shown : brand.hiddenAreas.includes(area))),
-    ),
+    // Only the switched area changes: when someone else changed another one since, it is read again and stays.
+    mutationFn: (change: { area: Area; shown: boolean }) => saveOverRead({
+      opened: brand,
+      save: ({ hiddenAreas }) => saveWorkspaceAreas(
+        access,
+        HIDEABLE_AREAS.filter((area) => (area === change.area ? !change.shown : hiddenAreas.includes(area))),
+        hiddenAreas,
+      ),
+      reload: () => readWorkspaceBrand(withRequestTimeout()),
+      changesForm: () => false,
+    }),
     onSuccess: (next, change) => {
       client.setQueryData(workspaceBrandKeys.read(access), next);
       toast.done(t(change.shown ? "areas.shown" : "areas.hidden", { area: views[change.area].label }));

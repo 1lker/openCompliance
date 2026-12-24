@@ -71,6 +71,8 @@ export const SCOPE_DESCRIPTION_MAX = 1000;
 export const LONG_CONTENT_MAX = 16_000;
 /** Maximum linked records in one register form or period preview batch (`PeriodPreviewRequest.records` / `AttachGitHubWindowSample.samples` `maxItems: 50`). */
 export const SELECTION_LIST_MAX = 50;
+/** Longest recovery target or result, in minutes: ten years (`apps/api/crates/core/src/limits.rs` `RECOVERY_MINUTES_MAX`). */
+export const RECOVERY_MINUTES_MAX = 5_256_000;
 /** Most records one audit engagement pins (`apps/api/crates/audit/src/audit_engagement.rs` `MAX_ENGAGEMENT_RECORDS`). */
 export const ENGAGEMENT_RECORDS_MAX = 300;
 /** Maximum linked items per record (scope entries, framework citations, vulnerability references; `openapi.json` `maxItems: 30`). */

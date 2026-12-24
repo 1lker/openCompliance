@@ -3,7 +3,6 @@ use super::*;
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn w2_356_12_code_host_identities_and_prowler_shared_scan_retention_erasure() {
-    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -303,6 +302,57 @@ async fn w2_356_12_code_host_identities_and_prowler_shared_scan_retention_erasur
         "{pr_preview}"
     );
 
+    // Privacy without these records reads how many are due, not whose they are. A compliance
+    // manager's preview stays the operator's.
+    let narrow = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "narrow",
+        Role::Operator,
+        &[Preset::Contributor],
+    )
+    .await;
+    sqlx::query(
+        "WITH added AS (
+            INSERT INTO workspace_custom_roles (workspace_id, name, grants)
+            VALUES ($1, 'Narrow', $2) RETURNING id
+         )
+         UPDATE workspace_members SET custom_role_id = (SELECT id FROM added)
+         WHERE workspace_id = $1 AND member_id = 'narrow'",
+    )
+    .bind(&workspace)
+    .bind(json!([{"capability":"privacy","reach":"workspace"}]))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let manager = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "manager",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    for (cookie, eligible, held) in [
+        (&narrow, &json!([]), &json!([])),
+        (&manager, &pr_preview["eligible"], &pr_preview["held"]),
+    ] {
+        let (st, seen) = send_json(
+            &app,
+            Method::GET,
+            "/api/retention/preview?evidenceClass=people_records",
+            cookie,
+            None,
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{seen}");
+        assert_eq!((&seen["eligible"], &seen["held"]), (eligible, held));
+        assert_eq!(seen["eligibleCount"], 4, "{seen}");
+        assert_eq!(seen["heldCount"], 1, "{seen}");
+    }
+
     let (st, run_id) = send_json(
         &app,
         Method::POST,
@@ -556,7 +606,6 @@ async fn w2_356_12_code_host_identities_and_prowler_shared_scan_retention_erasur
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn w2_356_14_and_16_cross_references_and_full_request_id_replay_matrix() {
-    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();

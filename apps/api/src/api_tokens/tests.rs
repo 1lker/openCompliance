@@ -1,7 +1,7 @@
 use std::{
     io,
     path::Path,
-    sync::{Arc, Mutex},
+    sync::{Arc, LazyLock, Mutex},
 };
 
 use axum::{
@@ -13,7 +13,7 @@ use axum::{
 use serde_json::{Value, json};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use tower::ServiceExt;
-use tracing::instrument::WithSubscriber;
+use tracing::{Dispatch, instrument::WithSubscriber, subscriber::NoSubscriber};
 use tracing_subscriber::fmt::MakeWriter;
 
 use crate::{
@@ -312,6 +312,22 @@ impl<'a> MakeWriter<'a> for Sink {
 }
 
 impl Sink {
+    /// A subscriber that receives every line of the future it is given to. While one subscriber
+    /// exists in the process, a log line first reached on a thread without it is switched off for
+    /// the whole process, so a test running beside this one could silence a line it waits for.
+    /// `SECOND` is never dropped, which keeps more than one in the process.
+    fn subscriber(&self) -> Dispatch {
+        static SECOND: LazyLock<Dispatch> =
+            LazyLock::new(|| Dispatch::new(NoSubscriber::default()));
+        LazyLock::force(&SECOND);
+        Dispatch::new(
+            tracing_subscriber::fmt()
+                .with_writer(self.clone())
+                .with_max_level(tracing::Level::TRACE)
+                .finish(),
+        )
+    }
+
     fn text(&self) -> String {
         String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
     }
@@ -327,10 +343,7 @@ async fn an_administrator_creates_a_token_that_reads_status_until_it_is_revoked(
     add_check(&pool, &workspace, "check-passed", "passed").await;
     add_check(&pool, &workspace, "check-failed", "failed").await;
     let logs = Sink::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(logs.clone())
-        .with_max_level(tracing::Level::TRACE)
-        .finish();
+    let subscriber = logs.subscriber();
     let (id, value, register_text, status_text) = async {
         let (id, value) = create(&app, &admin, "Dashboard").await;
 
@@ -442,10 +455,7 @@ async fn an_expired_or_unknown_token_is_refused_with_401_and_its_value_is_never_
     .await
     .unwrap();
     let logs = Sink::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(logs.clone())
-        .with_max_level(tracing::Level::TRACE)
-        .finish();
+    let subscriber = logs.subscriber();
     let public_part = value
         .strip_prefix("oct_")
         .unwrap()
@@ -781,10 +791,7 @@ async fn a_token_revoked_or_expired_after_it_reached_its_limit_has_its_first_ref
     .unwrap();
 
     let logs = Sink::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(logs.clone())
-        .with_max_level(tracing::Level::TRACE)
-        .finish();
+    let subscriber = logs.subscriber();
     async {
         for (value, error) in [
             (&revoked, "api_token_revoked"),
@@ -1869,6 +1876,87 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
 mod record_writes;
 mod scim;
 
+/// A list or connection saved over one that someone changed since it was read is refused, and what they saved stays.
+async fn newer_lists_stay(pool: &PgPool, app: &Router, w: &str, admin: &str, origin: &str) {
+    const ORIGINS: &str = "/api/workspace/frame-origins";
+    const AREAS: &str = "/api/workspace/areas";
+    const SLACK: &str = "/api/task-sync-settings/slack";
+    let read_at = "2026-01-05T09:00:00.123456Z";
+    sqlx::query(
+        "INSERT INTO task_sync_settings(workspace_id, provider, sealed_secret, team, users,
+                updated_by_member_id, updated_at)
+         VALUES ($1, 'slack', 'sealed', 'T1', '{}', 'admin', $2::timestamptz)",
+    )
+    .bind(w)
+    .bind(read_at)
+    .execute(pool)
+    .await
+    .unwrap();
+    let slack = |read: Value| json!({"team":"T2","users":[],"expectedUpdatedAt":read});
+    for (path, body, expected) in [
+        (
+            ORIGINS,
+            json!({"origins":["https://other.example.org"],"expectedOrigins":[]}),
+            StatusCode::CONFLICT,
+        ),
+        // Clearing the list blocks every site: never over a site that was added since it was read.
+        (
+            ORIGINS,
+            json!({"origins":[],"expectedOrigins":["https://other.example.org"]}),
+            StatusCode::CONFLICT,
+        ),
+        // A save that went through is repeated without a refusal.
+        (
+            ORIGINS,
+            json!({"origins":[origin],"expectedOrigins":[]}),
+            StatusCode::OK,
+        ),
+        (
+            AREAS,
+            json!({"hidden":["governance"],"expectedHidden":[]}),
+            StatusCode::OK,
+        ),
+        (
+            AREAS,
+            json!({"hidden":["privacy"],"expectedHidden":[]}),
+            StatusCode::CONFLICT,
+        ),
+        (SLACK, slack(Value::Null), StatusCode::CONFLICT),
+        (
+            SLACK,
+            slack(json!("2026-01-05T08:00:00Z")),
+            StatusCode::CONFLICT,
+        ),
+        // The time that was read passes this check; the seeded secret cannot be opened, so the save stops at the next.
+        (SLACK, slack(json!(read_at)), StatusCode::BAD_REQUEST),
+    ] {
+        let answer = send(
+            app,
+            Method::PUT,
+            path,
+            Credentials::Session(admin),
+            Some(body.clone()),
+        )
+        .await;
+        assert_eq!(answer.status, expected, "{path} {body}: {}", answer.body);
+        if expected == StatusCode::CONFLICT {
+            assert_eq!(answer.body["error"], "revision_changed", "{path} {body}");
+        }
+    }
+    let kept: (Vec<String>, Vec<String>, String) = sqlx::query_as(
+        "SELECT w.frame_origins, w.hidden_areas, s.team FROM workspaces w
+         JOIN task_sync_settings s ON s.workspace_id = w.id WHERE w.id = $1",
+    )
+    .bind(w)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        kept,
+        (vec![origin.into()], vec!["governance".into()], "T1".into())
+    );
+}
+
 async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
     const SETTINGS: &str = "/api/workspace/frame-origins";
     const ISSUE: &str = "/api/v1/embed-links";
@@ -1913,6 +2001,7 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
         .status,
         StatusCode::OK
     );
+    newer_lists_stay(pool, app, w, admin, origin).await;
     let expiry = register(app, admin).await.body["expiry"]["defaultExpiresOn"].clone();
     let created=send(app,Method::POST,TOKENS,Credentials::Session(admin),Some(json!({"serviceAccount":true,"requestId":"embed-token","name":"Portal","scopes":["embed_sign_in"],"expiresOn":expiry}))).await;
     assert_eq!(created.status, StatusCode::OK);
@@ -2274,6 +2363,28 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
         .execute(pool)
         .await
         .unwrap();
+    // A link signs nobody in who may do more than the administrator who made the key.
+    let limited = "WITH added AS (
+            INSERT INTO workspace_custom_roles (workspace_id, name, grants)
+            VALUES ($1, 'Help desk', '[{\"capability\":\"workspace_administration\",\"reach\":\"workspace\"}]')
+            RETURNING id
+         )
+         UPDATE workspace_members SET presets = '{contributor}', custom_role_id = (SELECT id FROM added)
+         WHERE workspace_id = $1 AND member_id = 'admin'";
+    let restored = "UPDATE workspace_members SET presets = '{administrator,compliance_manager}'
+         WHERE workspace_id = $1 AND member_id = 'admin'";
+    for (change, status) in [(limited, StatusCode::NOT_FOUND), (restored, StatusCode::OK)] {
+        sqlx::query(change).bind(w).execute(pool).await.unwrap();
+        let answer = send(
+            app,
+            Method::POST,
+            ISSUE,
+            Credentials::Token(token),
+            Some(json!({"memberId":manager,"challenge":access::random_token().unwrap(),"origin":origin})),
+        )
+        .await;
+        assert_eq!(answer.status, status, "{}", answer.text);
+    }
     for case in [
         "expired",
         "suspended",

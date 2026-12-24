@@ -5,4 +5,5 @@ After=opencompliance.service
 [Service]
 Type=oneshot
 ExecStart=/usr/local/bin/opencompliance update
-TimeoutStartSec=3600
+# The backup and the download, then up to START_WAIT_SECONDS in install.sh.
+TimeoutStartSec=5400

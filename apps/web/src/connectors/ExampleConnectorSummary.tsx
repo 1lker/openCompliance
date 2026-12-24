@@ -106,20 +106,22 @@ export function ExampleConnectorSummary({ provider, access }: {
   const settingsMissing = !connector?.disconnected && runNeedsSettings(entries.flatMap((entry) => entry.scopes));
   const header = (
     <>
-      {!inventory.isPending && <PageSlot name="status"><ExampleHealth connector={connector} settingsMissing={settingsMissing} /></PageSlot>}
+      {inventory.data && <PageSlot name="status"><ExampleHealth connector={connector} settingsMissing={settingsMissing} /></PageSlot>}
       <PageSlot name="notice"><ExampleNotice /></PageSlot>
     </>
   );
   if (inventory.isPending || catalog.isPending) return <>{header}<WorkspacePending /></>;
-  if (catalog.isError) {
+  // Without the inventory the page would say that no run is scheduled and name no resources: it says neither then.
+  const unread = [inventory, catalog].filter((query) => query.isError && !query.data);
+  if (unread.length > 0) {
     return (
       <>
         {header}
         <PageFailure
           kind="load"
-          title={t("connectors.couldNotLoadThisConnectorSTests")}
-          onRetry={() => void catalog.refetch()}
-          isRetrying={catalog.isFetching}
+          title={inventory.data ? t("connectors.couldNotLoadThisConnectorSTests") : t("connectors.couldNotLoadThisConnector")}
+          onRetry={() => unread.forEach((query) => void query.refetch())}
+          isRetrying={unread.some((query) => query.isFetching)}
         />
       </>
     );

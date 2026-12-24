@@ -41,7 +41,7 @@ export default function ManagerDialog({ access, person, onClose, onScopeError }:
   return (
     <FormDialog title={t("managerDialog.changeManager")} subtitle={personName(person)} onClose={onClose}
       onSubmit={() => save.mutate()} submitLabel={t("managerDialog.save")} isSubmitting={save.isPending}
-      isSubmitDisabled={manager?.id === person.manager?.id}
+      disabledReason={manager?.id === person.manager?.id ? t("common:field.changeToSave") : undefined}
       error={isNotFoundError(error) ? t("managerDialog.managerUnavailable")
         : error instanceof ApiError && error.status === 400 ? t("managerDialog.managerCycle")
           : error ? t("managerDialog.couldNotSaveTheManagerTryAgain") : undefined}>

@@ -1222,7 +1222,7 @@ async fn daily_digest_includes_all_five_registers_and_incident_follow_ups_withou
     let work = due_work(&mut conn, &member, Some(7), None).await.unwrap();
     let message = Message::digest(work, Vec::new(), 0)
         .expect("Priya has due and overdue items across registers");
-    let (subject, email_body) = message.email(ORIGIN);
+    let (subject, email_body) = message.email(ORIGIN, "en");
     let webhook_text =
         String::from_utf8(message.webhook(ORIGIN, &ws, 1, Some("priya-shah"))).unwrap();
 
@@ -1364,11 +1364,15 @@ async fn daily_digest_includes_all_five_registers_and_incident_follow_ups_withou
     let contrib_work = due_work(&mut conn, &contrib_member, Some(7), None)
         .await
         .unwrap();
-    assert!(
-        contrib_work.items.is_empty(),
-        "Contributor must not receive register items in due_work"
+    assert_eq!(
+        contrib_work
+            .items
+            .iter()
+            .map(|item| item.title.as_str())
+            .collect::<Vec<_>>(),
+        ["INC-2026-CONTRIB · Contributor overdue follow-up"],
+        "Contributor must receive their own follow-up and no register item in due_work"
     );
-    assert!(Message::digest(contrib_work, Vec::new(), 0).is_none());
 
     // A workspace with breach_due_soon_hours unset (NULL) keeps pre-deadline breaches out of the
     // digest even when due_soon_days = 7.
@@ -1432,7 +1436,6 @@ async fn members_lacking_register_view_permission_see_zero_register_items() {
                 "vulnerability",
                 "change_record",
                 "security_incident",
-                "incident_follow_up",
             ],
         ),
         (
@@ -1443,7 +1446,6 @@ async fn members_lacking_register_view_permission_see_zero_register_items() {
                 "vulnerability",
                 "change_record",
                 "security_incident",
-                "incident_follow_up",
             ],
         ),
         (
@@ -1455,7 +1457,6 @@ async fn members_lacking_register_view_permission_see_zero_register_items() {
                 "vulnerability",
                 "change_record",
                 "security_incident",
-                "incident_follow_up",
             ],
         ),
     ];
@@ -1574,9 +1575,14 @@ async fn members_lacking_register_view_permission_see_zero_register_items() {
 
         let member = Member::new(&ws, member_id, Role::Operator, &[*preset]);
         let work = due_work(&mut conn, &member, Some(7), None).await.unwrap();
-        assert!(
-            work.items.is_empty(),
-            "{member_id} ({preset:?}) must receive 0 register items in due_work"
+        // The follow-up is theirs to finish, whatever they may read of the register it belongs to.
+        assert_eq!(
+            work.items
+                .iter()
+                .map(|item| item.title.as_str())
+                .collect::<Vec<_>>(),
+            [format!("INC-NEG-F-{index} · Follow-up {member_id}")],
+            "{member_id} ({preset:?}) must receive only their own follow-up in due_work"
         );
     }
 

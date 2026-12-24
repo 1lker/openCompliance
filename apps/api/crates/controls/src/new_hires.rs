@@ -55,6 +55,10 @@ use sqlx::{FromRow, PgConnection, PgPool};
 use utoipa::{IntoParams, ToSchema};
 
 use open_compliance_connectors::hr_roster;
+use open_compliance_core::{
+    attachment::CSV_BOM,
+    csv_export::{CRLF, write_row},
+};
 use open_compliance_hr::people_joins::{
     parser::{ScreeningRecord, ScreeningStatus},
     rules::{
@@ -67,9 +71,10 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     capabilities::Capability,
-    control_register::policies::{audience::ROSTER_REF_PATTERN, roster::csv_safe_cell},
+    control_register::policies::audience::ROSTER_REF_PATTERN,
     devices::{self, DeviceStanding},
     errors,
+    evidence_documents::{NamesDocuments, names_as_seen_by},
     limits::TITLE_MAX,
     notification_events::{
         self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
@@ -486,6 +491,17 @@ pub struct NewHireRecord {
     pub date_changes: Vec<NewHireDateChange>,
 }
 
+impl NamesDocuments for NewHireRecord {
+    fn document_names(&mut self) -> Vec<&mut Option<String>> {
+        self.steps
+            .iter_mut()
+            .filter_map(|step| step.confirmation.as_mut())
+            .flat_map(|confirmation| &mut confirmation.documents)
+            .map(|document| &mut document.title)
+            .collect()
+    }
+}
+
 impl NamesPeople for NewHireRecord {
     fn people(&mut self) -> Vec<&mut PersonRef> {
         let mut people: Vec<&mut PersonRef> = self.added_by.iter_mut().collect();
@@ -717,7 +733,7 @@ fn left_between_sql(known: &str, start: &str) -> String {
 
 /// SQL: the first day of `person`: the one their source gives, else a day recorded here that is
 /// known. Null when neither is.
-fn known_start_sql(person: &str) -> String {
+pub(crate) fn known_start_sql(person: &str) -> String {
     format!(
         "COALESCE({person}.source_start_on,
                   CASE WHEN {person}.joined_on_known THEN {person}.joined_on END)"
@@ -2790,11 +2806,13 @@ pub async fn list(
     let start = usize::try_from(page - 1)
         .unwrap_or(usize::MAX)
         .saturating_mul(PAGE_SIZE);
+    let mut records: Vec<_> = matching.into_iter().skip(start).take(PAGE_SIZE).collect();
+    names_as_seen_by(&member, &mut records);
     Ok(Json(NewHirePage {
         access: member,
         team_steps: evidence.team.iter().map(TeamStepRow::view).collect(),
         recorded_steps: evidence.recorded,
-        records: matching.into_iter().skip(start).take(PAGE_SIZE).collect(),
+        records,
         total,
         page,
         page_size: PAGE_SIZE as i64,
@@ -2829,9 +2847,11 @@ pub async fn detail(
     let rows = [row];
     let evidence = evidence(&mut tx, &member.workspace_id, &rows).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    let mut record = build(&evidence, &rows[0]);
+    names_as_seen_by(&member, [&mut record]);
     Ok(Json(NewHireResponse {
         access: member,
-        record: build(&evidence, &rows[0]),
+        record,
     }))
 }
 
@@ -2911,7 +2931,8 @@ pub async fn add(
     let row = hire(&mut tx, &member.workspace_id, id)
         .await?
         .ok_or_else(errors::not_found)?;
-    let record = settle_one(&mut tx, &member.workspace_id, row).await?;
+    let mut record = settle_one(&mut tx, &member.workspace_id, row).await?;
+    names_as_seen_by(&member, [&mut record]);
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
@@ -3122,7 +3143,8 @@ pub async fn confirm(
         .map_err(errors::database_unavailable)?;
     }
     new_hire_event(&mut tx, &member, "new_hire_step_confirmed", id).await?;
-    let record = settle_one(&mut tx, &member.workspace_id, row).await?;
+    let mut record = settle_one(&mut tx, &member.workspace_id, row).await?;
+    names_as_seen_by(&member, [&mut record]);
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
@@ -3179,7 +3201,8 @@ pub async fn withdraw(
         return Err(errors::not_found());
     }
     new_hire_event(&mut tx, &member, "new_hire_step_withdrawn", id).await?;
-    let record = settle_one(&mut tx, &member.workspace_id, row).await?;
+    let mut record = settle_one(&mut tx, &member.workspace_id, row).await?;
+    names_as_seen_by(&member, [&mut record]);
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(NewHireResponse {
         access: member,
@@ -3854,14 +3877,13 @@ fn evidence_text(step: &NewHireStep) -> String {
 }
 
 /// The new hires of a period as CSV, one row per person and step (one row with no step for a
-/// person without any), with spreadsheet formula prefixes neutralized.
+/// person without any).
 fn render_csv(records: &[NewHireRecord]) -> Result<Vec<u8>, AppError> {
-    let mut writer = csv::WriterBuilder::new()
-        .terminator(csv::Terminator::CRLF)
-        .from_writer(Vec::new());
+    let mut out = CSV_BOM.as_bytes().to_vec();
     let fail = |_| AppError::internal(ErrorCode::AccessUnavailable);
-    writer
-        .write_record([
+    write_row(
+        &mut out,
+        [
             "New hire",
             "Email",
             "Department",
@@ -3874,13 +3896,15 @@ fn render_csv(records: &[NewHireRecord]) -> Result<Vec<u8>, AppError> {
             "Done on",
             "Evidence",
             "Owner",
-        ])
-        .map_err(fail)?;
+        ],
+        CRLF,
+    )
+    .map_err(fail)?;
     for record in records {
         let person = [
-            csv_safe_cell(&record.person.display_name),
-            csv_safe_cell(record.person.email.as_deref().unwrap_or("")),
-            csv_safe_cell(record.person.department.as_deref().unwrap_or("")),
+            record.person.display_name.clone(),
+            record.person.email.clone().unwrap_or_default(),
+            record.person.department.clone().unwrap_or_default(),
             record.start_on.to_string(),
             record
                 .left_on
@@ -3891,30 +3915,27 @@ fn render_csv(records: &[NewHireRecord]) -> Result<Vec<u8>, AppError> {
         if record.steps.is_empty() {
             let mut row = person.to_vec();
             row.extend(["No step applies", "", "", "", "", ""].map(str::to_owned));
-            writer.write_record(&row).map_err(fail)?;
+            write_row(&mut out, &row, CRLF).map_err(fail)?;
         }
         for step in &record.steps {
             let mut row = person.to_vec();
             row.extend([
-                csv_safe_cell(&step.name),
+                step.name.clone(),
                 step_state_label(step.state).to_owned(),
                 step.deadline_on.to_string(),
                 step.completed_on
                     .map(|day| day.to_string())
                     .unwrap_or_default(),
-                csv_safe_cell(&evidence_text(step)),
-                csv_safe_cell(
-                    step.owner
-                        .as_ref()
-                        .map_or("", |owner| owner.display_name.as_str()),
-                ),
+                evidence_text(step),
+                step.owner
+                    .as_ref()
+                    .map(|owner| owner.display_name.clone())
+                    .unwrap_or_default(),
             ]);
-            writer.write_record(&row).map_err(fail)?;
+            write_row(&mut out, &row, CRLF).map_err(fail)?;
         }
     }
-    writer
-        .into_inner()
-        .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))
+    Ok(out)
 }
 
 #[utoipa::path(

@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { formatCount } from "../i18n/incidents-actions-registers";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
-import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -100,7 +99,7 @@ export function FindingPeek({
       ? t("latestReports", { total: formatCount(details.reports.length) })
       : t("revisionCount", { count: details.reports.length, total: formatCount(details.reports.length) });
 
-  return withRegisterLocale(
+  return (
     <PeekPanel
       title={title}
       subtitle={t("externalFinding")}

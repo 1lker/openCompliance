@@ -17,7 +17,7 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         FailingResource, Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
-        format_when,
+        checked_count, format_when,
         portable::{self, Judge, Judged},
         rebuilt_coverage,
     },
@@ -884,16 +884,6 @@ fn coverage(inputs: &Inputs) -> Coverage {
     coverage
 }
 
-fn checked_count<T>(items: &[T], predicate: impl Fn(&T) -> bool) -> Option<u32> {
-    let mut count = 0u32;
-    for item in items {
-        if predicate(item) {
-            count = count.checked_add(1)?;
-        }
-    }
-    Some(count)
-}
-
 pub(crate) fn source_error_reason(error: SourceError) -> String {
     match error {
         SourceError::SecretUnreadable => {
@@ -1699,11 +1689,15 @@ pub fn filevault_result(
     };
     with_failed_computers(
         workspace,
-        fit_check(workspace, listed.len(), keeping),
+        portable::fit_check(workspace, listed.len(), keeping),
         assessment.coverage,
-        listed
-            .iter()
-            .map(|computer| (computer.computer_id.as_str(), computer.outcome)),
+        listed.iter().map(|computer| {
+            let name = computer
+                .name
+                .as_deref()
+                .or(computer.serial_number.as_deref());
+            (computer.computer_id.as_str(), name, computer.outcome)
+        }),
     )
 }
 
@@ -1799,11 +1793,15 @@ pub fn antimalware_result(
     };
     with_failed_computers(
         workspace,
-        fit_check(workspace, listed.len(), keeping),
+        portable::fit_check(workspace, listed.len(), keeping),
         assessment.coverage,
-        listed
-            .iter()
-            .map(|computer| (computer.computer_id.as_str(), computer.outcome)),
+        listed.iter().map(|computer| {
+            let name = computer
+                .name
+                .as_deref()
+                .or(computer.serial_number.as_deref());
+            (computer.computer_id.as_str(), name, computer.outcome)
+        }),
     )
 }
 
@@ -1812,39 +1810,26 @@ fn with_failed_computers<'a>(
     workspace: &str,
     result: CheckResult,
     coverage: CoverageState,
-    computers: impl Iterator<Item = (&'a str, Option<Outcome>)>,
+    computers: impl Iterator<Item = (&'a str, Option<&'a str>, Option<Outcome>)>,
 ) -> CheckResult {
     if coverage != CoverageState::Complete || result.outcome() != ContractOutcome::Failed {
         return result;
     }
     let mut resources = Vec::new();
-    for (id, outcome) in computers {
+    for (id, name, outcome) in computers {
         match outcome {
             Some(Outcome::Passed) => continue,
             Some(Outcome::Failed) if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) => {
-                resources.push(FailingResource::new(format!("computer/{id}"), id));
+                resources.push(FailingResource::named_or_id(
+                    format!("computer/{id}"),
+                    name,
+                    id,
+                ));
             }
             _ => return result,
         }
     }
     portable::without_unfit_resources(workspace, result.with_failing_resources(Some(resources)))
-}
-
-fn fit_check(workspace: &str, count: usize, keeping: impl Fn(usize) -> CheckResult) -> CheckResult {
-    let whole = keeping(count);
-    if count == 0 || portable::fits(workspace, &whole) {
-        return whole;
-    }
-    let (mut fitting, mut over) = (0, count);
-    while over - fitting > 1 {
-        let middle = fitting + (over - fitting) / 2;
-        if portable::fits(workspace, &keeping(middle)) {
-            fitting = middle;
-        } else {
-            over = middle;
-        }
-    }
-    keeping(fitting)
 }
 
 /// The stored receipt of one Jamf Pro run: all observed inputs (no secrets, tokens, or recovery

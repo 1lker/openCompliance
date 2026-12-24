@@ -17,7 +17,7 @@ use quick_xml::events::{BytesStart, Event};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::active::is_inert;
+use super::active::{Kind, is_inert};
 use super::parse::{ParsedQuestion, Spot};
 use crate::framework_packs::publisher::xlsx::{Cells, ROWS_MAX, Workbook, cell_position};
 use crate::framework_packs::publisher::xml::{attribute, reference};
@@ -76,6 +76,36 @@ pub enum AnswerPlace {
         #[schema(required = true)]
         replaces: Option<String>,
     },
+    /// A cell of a table in a Word document, or the content control in it.
+    TableCell {
+        /// The table's name: the line above it, or `#` and its number.
+        table: String,
+        /// The row, from 1.
+        row: u32,
+        /// The column, from 0.
+        column: u32,
+        #[serde(rename = "commentColumn")]
+        #[schema(required = true)]
+        comment_column: Option<u32>,
+        /// The header above the cell.
+        #[schema(required = true)]
+        header: Option<String>,
+        #[serde(rename = "commentHeader")]
+        #[schema(required = true)]
+        comment_header: Option<String>,
+        /// The start of the text the cell already has, which the answer replaces.
+        #[schema(required = true)]
+        replaces: Option<String>,
+    },
+    /// The empty paragraph below a question written as text in a Word document, or a new one.
+    Below {
+        /// The question among the written ones, from 1.
+        question: u32,
+        /// The heading the question stands under. Places stored before it was read have none.
+        #[serde(default)]
+        #[schema(required = true)]
+        heading: Option<String>,
+    },
     /// A form field of a PDF. It takes the text, or the choice when it offers any.
     Field {
         /// The field's full name in the form.
@@ -112,7 +142,7 @@ pub struct Filling {
 /// Whether the file is an Excel workbook that may be kept and given back: no macros, no active
 /// content and nothing that reaches out of the file.
 pub fn returnable(bytes: &[u8], visitor: bool) -> bool {
-    content_matches(XLSX, bytes) && is_inert(bytes, visitor)
+    content_matches(XLSX, bytes) && is_inert(bytes, visitor, Kind::Workbook)
 }
 
 /// Whether an answer in every place found leaves a file that reads back as it should.
@@ -921,7 +951,7 @@ pub fn fill(bytes: Vec<u8>, answers: Vec<Filling>) -> Option<Vec<u8>> {
 }
 
 /// The package with `parts` replaced and every other entry copied as it is stored.
-fn repack(bytes: &[u8], parts: &HashMap<String, String>) -> Option<Vec<u8>> {
+pub(super) fn repack(bytes: &[u8], parts: &HashMap<String, String>) -> Option<Vec<u8>> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).ok()?;
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::with_capacity(bytes.len())));
     let mut written = 0;
@@ -1360,7 +1390,11 @@ pub(super) mod tests {
             "IFERROR(__xludf.DUMMYFUNCTION(\"IF(A1,\"\"Don't\"\",IMPORTXML(B2))\"),0)",
         ] {
             let sheet = SHEET.replace("B4<", &format!("{formula}<"));
-            assert!(!is_inert(&zip(&[("xl/worksheets/a.dat", &sheet)]), true));
+            assert!(!is_inert(
+                &zip(&[("xl/worksheets/a.dat", &sheet)]),
+                true,
+                Kind::Workbook
+            ));
         }
         for sheet in [
             "<?xml version='1.0' encoding=\"UTF-7\"?><f>+AFc-EBSERVICE(A1)</f>",
@@ -1374,21 +1408,41 @@ pub(super) mod tests {
             "<f>\"<f>WEBSERVICE(A1)</f></f>",
             r#"<cfvo type="formula" val="WEBSERVICE(&quot;https://example.com&quot;)"/>"#,
         ] {
-            assert!(!is_inert(&zip(&[("xl/worksheets/a.xml", sheet)]), true));
+            assert!(!is_inert(
+                &zip(&[("xl/worksheets/a.xml", sheet)]),
+                true,
+                Kind::Workbook
+            ));
         }
         for kind in ["externalLink", "oleObject", "connections"] {
             let relations =
                 format!("<Relationships><Relationship Type=\"x/{kind}\"/></Relationships>");
-            assert!(!is_inert(&zip(&[("xl/_rels/a.rels", &relations)]), true));
+            assert!(!is_inert(
+                &zip(&[("xl/_rels/a.rels", &relations)]),
+                true,
+                Kind::Workbook
+            ));
         }
         // One that Google Sheets kept as a text may work with the workbook's own cells.
         let own = r#"<f>IFERROR(__xludf.DUMMYFUNCTION("JOIN(""|"",A1:A3)&amp;"&amp;"""Image (a)"""),"a|b")</f>"#;
-        assert!(is_inert(&zip(&[("xl/worksheets/a.xml", own)]), true));
+        assert!(is_inert(
+            &zip(&[("xl/worksheets/a.xml", own)]),
+            true,
+            Kind::Workbook
+        ));
         let line_ends = r#"<f>SUBSTITUTE('My_x0020_sheet'!A1,"_x000D_","")</f>"#;
-        assert!(is_inert(&zip(&[("xl/worksheets/a.xml", line_ends)]), true));
+        assert!(is_inert(
+            &zip(&[("xl/worksheets/a.xml", line_ends)]),
+            true,
+            Kind::Workbook
+        ));
         // Excel for Mac stores its page setup as a property list.
         let setup = r#"<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict/></plist>"#;
-        assert!(is_inert(&zip(&[("xl/printerSettings/a.bin", setup)]), true));
+        assert!(is_inert(
+            &zip(&[("xl/printerSettings/a.bin", setup)]),
+            true,
+            Kind::Workbook
+        ));
         // A place that turns out to hold a formula is refused.
         assert!(fill(book(), vec![filling(place("C4", None), None, "x")]).is_none());
     }

@@ -18,7 +18,7 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         FailingResource, Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
-        format_when,
+        checked_count, format_when,
         portable::{self, Judge, Judged},
         rebuilt_coverage,
     },
@@ -520,16 +520,6 @@ fn coverage(inputs: &Inputs) -> Coverage {
     coverage
 }
 
-fn checked_count<T>(items: &[T], predicate: impl Fn(&T) -> bool) -> Option<u32> {
-    let mut count = 0u32;
-    for item in items {
-        if predicate(item) {
-            count = count.checked_add(1)?;
-        }
-    }
-    Some(count)
-}
-
 pub(crate) fn source_error_reason(error: SourceError) -> String {
     match error {
         SourceError::SecretUnreadable => {
@@ -960,7 +950,7 @@ pub fn protection_result(
         .with_settings(settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())
     };
-    let result = fit_check(workspace, listed.len(), keeping);
+    let result = portable::fit_check(workspace, listed.len(), keeping);
     if result.outcome() != ContractOutcome::Failed
         || assessment.coverage != CoverageState::Complete
         || assessment.undecided != 0
@@ -980,27 +970,19 @@ pub fn protection_result(
                 && id
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)))
-            .then(|| FailingResource::new(format!("agent/{id}"), id))
+            .then(|| {
+                FailingResource::named_or_id(
+                    format!("agent/{id}"),
+                    agent
+                        .computer_name
+                        .as_deref()
+                        .or(agent.serial_number.as_deref()),
+                    id,
+                )
+            })
         })
         .collect();
     portable::without_unfit_resources(workspace, result.with_failing_resources(resources))
-}
-
-fn fit_check(workspace: &str, count: usize, keeping: impl Fn(usize) -> CheckResult) -> CheckResult {
-    let whole = keeping(count);
-    if count == 0 || portable::fits(workspace, &whole) {
-        return whole;
-    }
-    let (mut fitting, mut over) = (0, count);
-    while over - fitting > 1 {
-        let middle = fitting + (over - fitting) / 2;
-        if portable::fits(workspace, &keeping(middle)) {
-            fitting = middle;
-        } else {
-            over = middle;
-        }
-    }
-    keeping(fitting)
 }
 
 /// The stored receipt of one SentinelOne run: all observed inputs (no token) and the protection

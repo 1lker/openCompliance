@@ -19,8 +19,9 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { canReadReviewQuestions } from "./questionnaireRules";
-import { buildVendorSearch, parseVendorRoute, type VendorRoute, type VendorTab } from "./route";
-import { reassignVendorOwners, type Vendor } from "./transport";
+import { vendorKeys } from "./queries";
+import { buildVendorSearch, parseVendorRoute, vendorHref, type VendorRoute, type VendorTab } from "./route";
+import { reassignVendorOwners, type Vendor, type VendorSuggestion } from "./transport";
 import { useVendors } from "./useVendors";
 import {
   ApproveDrawer,
@@ -37,6 +38,8 @@ import { VendorList } from "./VendorList";
 import { VendorPeek } from "./VendorPeek";
 import { VendorQuestionnairePage } from "./VendorQuestionnairePage";
 import { VendorRecord } from "./VendorRecord";
+import { VendorSuggestions } from "./VendorSuggestions";
+import { VendorTabs } from "./VendorTabs";
 
 /** Bulk Reassign owner on the Vendors list: each moved vendor gets a new revision; ended vendors keep their owner. */
 const vendorOwnerBatch: OwnerBatchRegister<OwnerBatchOutcome<"unchanged" | "ended">> = {
@@ -71,11 +74,18 @@ export default function VendorRegister({
   // while keeping VendorList mounted across settled in-view filter and tab updates.
   const verifiedRef = useRef(!verifyingNavigation);
   if (!verifyingNavigation) verifiedRef.current = true;
-  const route = useMemo(() => parseVendorRoute(search), [search]);
+  const canManage = reachesSection(access, "manageVendors");
+  const route = useMemo(() => {
+    const parsed = parseVendorRoute(search);
+    // Suggestions are for whoever may add a vendor; anyone else's link to them opens the register.
+    return parsed.view === "suggested" && !canManage ? { ...parsed, view: "all" as const } : parsed;
+  }, [search, canManage]);
   const waitingForSession = !verifiedRef.current || (route.vendorId !== null && verifyingNavigation);
   const commentCounts = useCommentCounts(access, "vendor", !waitingForSession).data;
-  const vm = useVendors(waitingForSession ? null : route, onAccessChange);
+  const showsSuggestions = route.view === "suggested" && route.vendorId === null;
+  const vm = useVendors(waitingForSession || showsSuggestions ? null : route, onAccessChange);
   const [task, setTask] = useState<VendorTask | null>(null);
+  const [suggestion, setSuggestion] = useState<VendorSuggestion | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const savedRowScopeKey = JSON.stringify([
     route.view,
@@ -84,12 +94,10 @@ export default function VendorRegister({
     route.owner,
     route.search,
     route.sort,
-    route.before,
     route.page,
   ]);
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(savedRowScopeKey);
   const toast = useActionToast();
-  const canManage = reachesSection(access, "manageVendors");
   const canApprove = reachesSection(access, "approveVendor");
   const queryClient = useQueryClient();
   const tableRef = useRef<HTMLTableElement>(null);
@@ -123,13 +131,24 @@ export default function VendorRegister({
     onNavigateSearch(buildVendorSearch({ ...route, peekId }), { replace: true, settled: true });
   }
 
-  if (waitingForSession) return <WorkspacePending view="vendors" />;
+  if (waitingForSession) return <WorkspacePending view="vendors" record={route.vendorId !== null} />;
 
   const openId = route.vendorId ?? route.peekId;
   const detail = openId !== null && vm.detail.data?.vendor.id === openId ? vm.detail.data : null;
 
+  function registerImported() {
+    void queryClient.invalidateQueries({ queryKey: vendorKeys.suggestions(access), exact: true });
+    vm.reload();
+  }
+
   function saved(message: string, vendorId?: string, openIn: "peek" | "record" = "record") {
     setTask(null);
+    void queryClient.invalidateQueries({ queryKey: vendorKeys.suggestions(access), exact: true });
+    if (showsSuggestions && vendorId) {
+      // The rest of the suggestions stay in front of whoever works through them; the new vendor is one press away.
+      toast.done(message, { href: vendorHref(vendorId) });
+      return;
+    }
     toast.done(message);
     if (vendorId && vendorId !== route.vendorId && vendorId !== route.peekId) {
       if (openIn === "peek" && route.vendorId === null) {
@@ -156,7 +175,7 @@ export default function VendorRegister({
   const activeTask = !isTaskAllowed(task)
     ? null
     : task === "add"
-      ? { kind: "add" as const }
+      ? { kind: "add" as const, suggestion }
       : detail
         ? { kind: task, detail }
         : null;
@@ -167,7 +186,7 @@ export default function VendorRegister({
         const props = { access, onClose: () => setTask(null), onAccessChange };
         if (active.kind === "add") {
           return (
-            <VendorFormDrawer {...props} vendor={null} onSaved={(id, message) => saved(message, id, "peek")}
+            <VendorFormDrawer {...props} vendor={null} suggestion={active.suggestion} onSaved={(id, message) => saved(message, id, "peek")}
               onOpenExisting={(existing) => saved(tVendor("registered", { name: existing.name }), existing.id, "record")} />
           );
         }
@@ -277,25 +296,48 @@ export default function VendorRegister({
       {ownerBatch.dialog}
       {canManage && (
         <RegisterImportDrawer access={access} register="vendors" isOpen={importOpen}
-          onClose={() => setImportOpen(false)} onChanged={vm.reload} onAccessChange={onAccessChange} />
+          onClose={() => setImportOpen(false)} onChanged={registerImported} onAccessChange={onAccessChange} />
       )}
     </>
   );
 
+  const openAdd = (from: VendorSuggestion | null) => {
+    setSuggestion(from);
+    setTask("add");
+  };
+  const primaryAction = canManage
+    ? <Button data-create-action="true" id="add-vendor" data-command-id="create-vendor" label={tVendor("addVendor")} variant="primary" onClick={() => openAdd(null)} />
+    : undefined;
+
+  const secondaryActions = canManage
+    ? <PageHeaderMenu label={tVendor("register-import:more.vendors")}
+        items={[{ label: tVendor("register-import:open"), onClick: () => setImportOpen(true) }]} />
+    : undefined;
+
+  if (showsSuggestions) {
+    return (
+      <VendorSuggestions
+        access={access}
+        tabs={<VendorTabs access={access} route={route} onRoute={(next) => navigate(next, true)} />}
+        primaryAction={primaryAction}
+        secondaryActions={secondaryActions}
+        overlays={overlays}
+        onAdd={openAdd}
+        onAccessChange={onAccessChange}
+      />
+    );
+  }
+
   return (
     <VendorList
+      access={access}
       commentCounts={commentCounts}
       route={route}
       state={vm.page}
       canManage={canManage}
       isReviewer={access.role === "reviewer"}
-      primaryAction={canManage
-        ? <Button data-create-action="true" id="add-vendor" data-command-id="create-vendor" label={tVendor("addVendor")} variant="primary" onClick={() => setTask("add")} />
-        : undefined}
-      secondaryActions={canManage
-        ? <PageHeaderMenu label={tVendor("register-import:more.vendors")}
-            items={[{ label: tVendor("register-import:open"), onClick: () => setImportOpen(true) }]} />
-        : undefined}
+      primaryAction={primaryAction}
+      secondaryActions={secondaryActions}
       overlays={overlays}
       recentlySavedRowId={recentlySavedRowId}
       onRecentlySavedEnd={clearSaved}

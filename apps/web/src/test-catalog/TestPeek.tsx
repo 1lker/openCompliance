@@ -1,4 +1,5 @@
 import { formatInlineCount } from "../i18n/securityOperations";
+import { testTitle } from "../i18n/testTitles";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
@@ -7,6 +8,7 @@ import { Fragment, useCallback } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { connectorSettingsQueryOptions } from "../connectors/connectorSettings";
 import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
+import { useReadableCheck } from "../evidence/FailingFinding";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { setupGuide } from "../connector-coverage/display";
 import { peopleJoinsQuery } from "../people-joins/queries";
@@ -26,9 +28,11 @@ import { OwnerField } from "../ui/people/OwnerField";
 import { StatusMark } from "../ui/status/StatusMark";
 import { PeekNotFound } from "../ui/states";
 import { partitionRequirementGroups } from "./activeFrameworks";
-import { cadenceText, firstSentence, lastCompleteRun, setupActionLabel, testEntryResult, versionLabel, whyItMatters } from "./display";
+import { OpenTicketAction, TestTicketLine } from "../test-tickets/TestTicket";
+import { cadenceText, firstSentence, lastCompleteRun, namesTarget, ScopeTarget, setupActionLabel, testEntryResult, versionLabel, whyItMatters } from "./display";
 import { PeekGuidance } from "./PeekGuidance";
-import { ResultPeek } from "./ResultPeek";
+import { mayRunFromPeek } from "./runFromPeek";
+import { ResultPeek, saysFinding } from "./ResultPeek";
 import { testRecordHref, type CatalogFilters } from "./route";
 import { changesSettings } from "./TestSettings";
 import { changesTestOwner } from "./TestOwnerFact";
@@ -77,6 +81,9 @@ export default function TestPeek({
   );
   const detail = useFrameworkResource<TestRuleDetail>(read, onAccessChange);
   const loaded = detail.data?.value.entry.ruleId === entry.ruleId ? detail.data.value : undefined;
+  const test = loaded?.entry ?? entry;
+  const single = test.state === "run" && test.scopes.length === 1 ? test.scopes[0] : undefined;
+  const failedRun = useReadableCheck(access, single?.result === "failed" ? single.checkId ?? undefined : undefined);
   const peopleJoinsStatus = useQuery({
     ...peopleJoinsQuery(access),
     enabled: entry.provider === "people_joins"
@@ -94,7 +101,7 @@ export default function TestPeek({
   if (detail.status === "unavailable") {
     return (
       <PeekPanel
-        title={entry.title}
+        title={testTitle(entry.title)}
         mark={{ kind: "connector", id: entry.provider }}
         size="wide"
         isOpen
@@ -118,7 +125,6 @@ export default function TestPeek({
     );
   }
 
-  const test = loaded?.entry ?? entry;
   const result = testEntryResult(test);
   const { current } = test;
   const why = whyItMatters(current);
@@ -129,17 +135,20 @@ export default function TestPeek({
   const lastComplete = lastCompleteRun(test.scopes);
   const provider = providerDisplay[test.provider];
   const connects = canOpenProviderSetup(access, test.provider);
-  const single = test.state === "run" && test.scopes.length === 1 ? test.scopes[0] : undefined;
   const disabled = test.state === "disabled" && (!reviewer || test.scopes.length > 0);
   const settingsHref = changesSettings(access) && loaded?.settings.length
     ? testRecordHref(test.ruleId, "settings", filters) : undefined;
+  // The card above already gives a single target's result, what was found and its actions. A failure whose finding the
+  // card leaves out keeps its own row, and so does a rule version this release does not know.
+  const isResultSaid = single !== undefined && !single.lapsed && single.versionKnown && result === single.result
+    && (result === "passed" || (result === "failed" && !(failedRun.data && !saysFinding(failedRun.data, test))));
   function reload() {
     void detail.load();
     onReload();
   }
   return (
     <PeekPanel
-      title={test.title}
+      title={testTitle(test.title)}
       mark={{ kind: "connector", id: test.provider }}
       subtitle={t("tests.providerVersion", { provider: provider.label, version: versionLabel(test.version) })}
       status={disabled ? (
@@ -157,9 +166,12 @@ export default function TestPeek({
       focusKey={test.ruleId}
       footer={<Button label={t("tests.fullRecord")} variant="secondary" href={testRecordHref(test.ruleId, "runs", filters)} />}
     >
-      <ResultPeek access={access} entry={test} result={result ?? "not_run"} lastComplete={lastComplete} settingsHref={settingsHref} onReload={reload} />
+      <ResultPeek access={access} entry={test} result={result ?? "not_run"} lastComplete={lastComplete} settingsHref={settingsHref} onReload={reload}
+        target={isResultSaid && namesTarget(test) && <ScopeTarget scope={single} />}
+        ticketAction={isResultSaid && <OpenTicketAction access={access} ruleId={test.ruleId} failing={result === "failed"} />} />
+      {isResultSaid && <TestTicketLine access={access} ruleId={test.ruleId} failing={result === "failed"} />}
       {why && <PeekBand title={t("tests.peekWhy")}>{why}</PeekBand>}
-      <PeekGuidance entry={test} result={result} />
+      <PeekGuidance entry={test} result={result} mayRun={mayRunFromPeek(access, test)} />
       {current.passesWhen.trim() && (
         <PeekBand title={t("tests.passesWhen")} tip={test.resourceScope.trim() || current.checks.trim()}>
           {current.passesWhen}
@@ -216,7 +228,7 @@ export default function TestPeek({
           ),
         }] : []),
         // A reviewer keeps the results shared with them in view beside the lost connection.
-        ...(!disabled || reviewer ? [{
+        ...(!isResultSaid && (!disabled || reviewer) ? [{
           label: t("tests.latestResult"),
           status: single && result && <CheckResultBadge result={single.result} />,
           stacked: true,

@@ -6,7 +6,8 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     capabilities::{self, Capability, Grant, Preset, Reach},
-    errors,
+    config::DueSoonWindow,
+    due_soon, errors,
     route_guard::{self, Admission},
 };
 use ended::AccessEndedRefusal;
@@ -223,11 +224,49 @@ impl Member {
             })
     }
 
+    /// Whether the member has the Administrator preset itself, not a custom role that grants as much.
+    pub fn has_administrator_preset(&self) -> bool {
+        self.is_internal() && self.presets.contains(&Preset::Administrator)
+    }
+
+    /// Whether this administrator may manage `other`, or give somebody what `other` holds: only
+    /// what they hold themselves. The Administrator preset is free to give out every role, so
+    /// only its holders manage or make another holder, whatever a custom role adds up to.
+    pub fn may_manage(&self, other: &Member) -> bool {
+        if self.has_administrator_preset() {
+            return true;
+        }
+        let held = other.capabilities();
+        !other.has_administrator_preset() && (held.is_empty() || self.may_delegate(&held))
+    }
+
+    /// The presets this administrator may give, as [`Self::may_manage`] compares them.
+    pub fn givable_presets(&self) -> Vec<Preset> {
+        capabilities::PRESETS
+            .into_iter()
+            .filter(|preset| {
+                self.may_manage(&Member::new(
+                    &self.workspace_id,
+                    &self.member_id,
+                    Role::Operator,
+                    &[*preset],
+                ))
+            })
+            .collect()
+    }
+
     /// The member's own ID when their contribution reaches only their assigned work, or only
     /// the controls they own: the narrow scope of a contribution route. `None` when it reaches
     /// the whole workspace.
     pub fn contribution_scope(&self) -> Option<&str> {
         (self.reach(Capability::Contribution) != Some(Reach::Workspace))
+            .then_some(self.member_id.as_str())
+    }
+
+    /// The member's own ID when they do not manage the program: of its follow-ups and treatment plan
+    /// items they read and finish only the ones they own. `None` when they manage all of them.
+    pub fn program_work_scope(&self) -> Option<&str> {
+        (self.reach(Capability::ProgramManagement) != Some(Reach::Workspace))
             .then_some(self.member_id.as_str())
     }
 
@@ -315,6 +354,14 @@ impl Member {
     pub fn reads_uploaded_documents(&self) -> bool {
         self.reach(Capability::Contribution)
             .is_some_and(|reach| reach >= Reach::OwnControls)
+    }
+
+    /// Sees what a document linked to any record is called. Program management alone opens every
+    /// record that links documents, but no document. An approver also sees the names on the records
+    /// approval opens (`document_access::NamesDocuments::APPROVAL_OPENS`).
+    pub fn sees_document_names(&self) -> bool {
+        self.reads_uploaded_documents()
+            || self.reach(Capability::ProgramManagement) != Some(Reach::Workspace)
     }
 
     /// Reads all connector check receipts across the workspace.
@@ -494,12 +541,14 @@ fn undeclared() -> AppError {
 
 /// The check `route_guard` applies before a handler runs: private mode, the request origin of a
 /// write (an AI assistant's change has no browser and no origin), a current session under the
-/// sign-in policy, and the route's roles.
+/// sign-in policy, and the route's roles. Answers the due-soon window of the member's workspace,
+/// where `server_window` is the server's.
 pub(crate) async fn admit(
     state: &AppState,
     headers: &HeaderMap,
     admission: Admission,
-) -> Result<(), AppError> {
+    server_window: Option<DueSoonWindow>,
+) -> Result<Option<DueSoonWindow>, AppError> {
     state.access.require_private_mode()?;
     assistant::refuse_write(admission.write)?;
     if admission.write && !assistant::is_change() {
@@ -511,10 +560,12 @@ pub(crate) async fn admit(
     let member = session_member(&mut connection, &state.access, headers)
         .await?
         .ok_or_else(unauthorized)?;
-    if admission.record_refusal && member.workspace_id != DEMO_WORKSPACE {
-        return Ok(());
+    if !admission.record_refusal || member.workspace_id == DEMO_WORKSPACE {
+        admitted(&member, admission)?;
     }
-    admitted(&member, admission)
+    due_soon::window(&mut connection, &member.workspace_id, server_window)
+        .await
+        .map_err(errors::database_unavailable)
 }
 
 /// Resolve the tenant through the same live membership and sign-in checks as the API.

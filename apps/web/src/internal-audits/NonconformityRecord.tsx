@@ -1,4 +1,4 @@
-import { withRegisterLocale } from "../i18n/RegisterLocale";
+import { testTitle } from "../i18n/testTitles";
 import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
 import { TabCount } from "../ui/layout/TabCount";
@@ -244,7 +244,7 @@ export default function NonconformityRecord({
   );
 
   if (detailQuery.error instanceof ApiError && detailQuery.error.status === 404) {
-    return withRegisterLocale(
+    return (
       <Page type="record" title={t("correctiveAction")} breadcrumbs={crumbs} overlays={overlays}>
         <RecordNotFound title={t("correctiveActionNotFound")} back={{ href: listHref, label: t("backToCorrectiveActions") }} />
       </Page>
@@ -252,19 +252,19 @@ export default function NonconformityRecord({
   }
 
   if (!detail || !nc) {
-    return withRegisterLocale(
+    return detailQuery.isError ? (
+      <Page type="record" title={t("correctiveAction")} breadcrumbs={crumbs} overlays={overlays}>
+        <PageFailure
+          kind="load"
+          title={t("couldNotLoadCorrectiveAction")}
+          onRetry={() => void detailQuery.refetch()}
+        />
+      </Page>
+    ) : (
       <Page type="record" hideHeader overlays={overlays}>
         <ContentStack>
           {crumbs}
-          {detailQuery.isError ? (
-            <PageFailure
-              kind="load"
-              title={t("couldNotLoadCorrectiveAction")}
-              onRetry={() => void detailQuery.refetch()}
-            />
-          ) : (
-            <PageSkeleton kind="record" label={t("loadingCorrectiveAction")} />
-          )}
+          <PageSkeleton kind="record" label={t("loadingCorrectiveAction")} />
         </ContentStack>
       </Page>
     );
@@ -345,7 +345,7 @@ export default function NonconformityRecord({
     </Facts>
   );
 
-  return withRegisterLocale(
+  return (
     <Page
       type="record"
       arrivalBack={engagementBackLink(pinnedEngagementId)}
@@ -507,7 +507,7 @@ export default function NonconformityRecord({
                   {detail.checkSource && (
                     <MetadataListItem label={t("failedCheck")}>
                       <Link href={evidenceHref(detail.checkSource.checkId)}>
-                        {detail.checkSource.title ?? detail.checkSource.checkId}
+                        {detail.checkSource.title ? testTitle(detail.checkSource.title) : detail.checkSource.checkId}
                       </Link>
                     </MetadataListItem>
                   )}

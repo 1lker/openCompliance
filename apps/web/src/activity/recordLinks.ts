@@ -1,8 +1,9 @@
 import { translate } from "../i18n/activity-tokens";
+import { testTitle } from "../i18n/testTitles";
 import { recordCommentsHref } from "../comments/links";
 import type { RecordKind } from "./transport";
 import { policyRecordHref } from "../policies/policyRoute";
-import { viewPaths, vulnerabilityRecordHref, workspaceHref } from "../routes/paths";
+import { processingActivityRecordHref, viewPaths, vulnerabilityRecordHref, workspaceHref } from "../routes/paths";
 import { activityRecordTypeSingular, type ActivityRecordType } from "./filters";
 import type { ActivityEvent, ActivityRecordCommentDetail } from "./transport";
 import { vendorReadEventLabels } from "./vendorEventLabels";
@@ -134,6 +135,20 @@ export function recordCommentLink(comment: ActivityRecordCommentDetail): Activit
     recordType: commentedRecordType(comment.recordKind),
     recordId: isRequest ? comment.controlId : comment.recordId,
   };
+}
+
+/** The processing activity a change, a review or a DPIA event is about. */
+export function processingActivityLink(event: ActivityEvent): ActivityRecordLink | null {
+  return event.processingActivityName !== null && event.auditItemId !== null
+    ? { href: processingActivityRecordHref(event.auditItemId), recordType: "processing", recordId: null }
+    : null;
+}
+
+/** The obligation or AI system a governance event is about. */
+export function governanceRecordHref(event: ActivityEvent): string | null {
+  return event.governanceRecordTitle !== null && event.auditItemId !== null
+    ? workspaceHref("governance", { record: event.auditItemId })
+    : null;
 }
 
 /** A new hire's checklist. A person taken off the list has none to open there. */
@@ -304,7 +319,7 @@ export function primaryRecordFilterTarget(
     return {
       recordType: "check",
       recordId: event.checkId,
-      label: event.checkTitle ?? translate("recordId", { record: translate("check"), id: event.checkId }),
+      label: event.checkTitle ? testTitle(event.checkTitle) : translate("recordId", { record: translate("check"), id: event.checkId }),
     };
   }
   if (event.externalFindingId !== null) {
@@ -395,7 +410,7 @@ export function primaryRecordFilterTarget(
     return {
       recordType: "test",
       recordId: event.testRuleId,
-      label: event.testTitle ?? event.testRuleId,
+      label: event.testTitle ? testTitle(event.testTitle) : event.testRuleId,
     };
   }
   if (event.apiTokenName !== null) {
@@ -426,7 +441,7 @@ export function primaryRecordFilterTarget(
     return { recordType: "change", recordId: null, label: translate("changeRecord") };
   }
   if (isProcessingEventKind(event.kind)) {
-    return { recordType: "processing", recordId: null, label: translate("processingActivity") };
+    return { recordType: "processing", recordId: null, label: event.processingActivityName ?? translate("processingActivity") };
   }
   if (isConnectorEvent(event)) {
     return { recordType: "connector", recordId: null, label: event.githubRepositoryName ?? translate("connector") };
@@ -514,6 +529,14 @@ export function primaryRecordOpenLink(event: ActivityEvent): ActivityRecordOpenL
   if (event.newHireName !== null) {
     const link = newHireLink(event);
     return link === null ? null : { href: link.href, label: translate("openNewHire") };
+  }
+  const activityLink = processingActivityLink(event);
+  if (activityLink !== null) {
+    return { href: activityLink.href, label: translate("openProcessingActivity") };
+  }
+  const governanceHref = governanceRecordHref(event);
+  if (governanceHref !== null) {
+    return { href: governanceHref, label: translate("openGovernanceRecord") };
   }
   if (event.taskTitle !== null) {
     const link = taskLink(event);

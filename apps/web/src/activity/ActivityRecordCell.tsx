@@ -1,5 +1,6 @@
 import { formatCount } from "../ui/format";
 import { translate } from "../i18n/activity-tokens";
+import { testTitle } from "../i18n/testTitles";
 import { Trans, useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import { Fragment, type ReactNode } from "react";
@@ -25,6 +26,7 @@ import {
   oidcPolicySummary,
   restoreDrillSummary,
   personChangeLines,
+  removedEvidenceText,
   responsibilitySummary,
   riskDecisionRule,
   settingStateText,
@@ -223,10 +225,22 @@ function ActivityText({ label, value, supporting = false }: { label: string; val
   );
 }
 
+/** Who had linked the evidence that was unlinked, and when. */
+export function RemovedEvidenceLink({ event }: { event: ActivityEvent }) {
+  if (!event.removedEvidence) return null;
+  const { linkedAt, linkedBy } = event.removedEvidence;
+  return (
+    <Text type="supporting" color="secondary">
+      <Trans ns="controls-frameworks" i18nKey="evidenceLinkedOnBy"
+        components={{ date: <DateText value={linkedAt} />, person: <bdi>{linkedBy?.displayName.trim() || translate("unnamed")}</bdi> }} />
+    </Text>
+  );
+}
+
 function settingParts(event: ActivityEvent): string[] | null {
   if (event.testSettingBefore === null || event.testSettingAfter === null) return null;
   return [
-    event.testTitle,
+    event.testTitle === null ? null : testTitle(event.testTitle),
     event.testSettingLabel,
     translate("settingChange", { before: settingStateText(event.testSettingBefore), after: settingStateText(event.testSettingAfter) }),
   ].filter((part): part is string => part !== null);
@@ -242,7 +256,7 @@ function SettingChange({ event, omitLinkHref }: { event: ActivityEvent; omitLink
     <InlineFacts
       tone="body"
       items={parts.map((part, index) => (
-        index === 0 && showTestLink && part === event.testTitle
+        index === 0 && showTestLink && event.testTitle !== null
           ? <TextLink key={index} href={testLink.href}><bdi>{part}</bdi></TextLink>
           : <bdi key={index}>{part}</bdi>
       ))}
@@ -396,6 +410,7 @@ export function ActivityRecordDetails({
   const oidcText = oidcPolicySummary(event);
   const drillText = restoreDrillSummary(event);
   const responsibilityText = responsibilitySummary(event);
+  const removedText = removedEvidenceText(event);
   const personLines = personChangeLines(event);
   const changed = changedValue(event);
   const fallbackLink = named.length === 0 && ids.length === 0 && feedbackItemTitle === null ? registerFallbackLink(event) : null;
@@ -419,6 +434,7 @@ export function ActivityRecordDetails({
     || oidcText !== null
     || drillText !== null
     || responsibilityText !== null
+    || removedText !== null
     || namesAffectedMember(event)
     || personLines.length > 0
     || changed !== null
@@ -456,6 +472,8 @@ export function ActivityRecordDetails({
       {oidcText !== null && <WrittenText color="secondary"><bdi>{oidcText}</bdi></WrittenText>}
       {drillText !== null && <WrittenText><bdi>{drillText}</bdi></WrittenText>}
       {responsibilityText !== null && <WrittenText><bdi>{responsibilityText}</bdi></WrittenText>}
+      {removedText !== null && <WrittenText><bdi>{removedText}</bdi></WrittenText>}
+      <RemovedEvidenceLink event={event} />
       {changed !== null && <ActivityText label={changed.label} value={changed.value} />}
       {personLines.map((line) => <WrittenText key={line}><bdi>{line}</bdi></WrittenText>)}
       {fallbackLink && (

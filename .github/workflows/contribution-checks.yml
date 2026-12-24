@@ -8,6 +8,7 @@ permissions:
   contents: read
 
 concurrency:
+  # cancel-closed-pr-runs.yml takes the same group when the pull request closes.
   group: contribution-checks-${{ github.ref }}
   cancel-in-progress: true
 
@@ -64,6 +65,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          # All commits, but file contents only when the scan reads them: a full clone is over 2 GB.
+          # They are fetched without a token, which needs a public repository; otherwise the scan fails.
+          filter: blob:none
           persist-credentials: false
       - name: Install gitleaks
         env:
@@ -87,6 +91,10 @@ jobs:
           else
             range="$BASE..$HEAD"
           fi
+          # Reading the range first downloads its file contents and fails this step when that fails.
+          # gitleaks itself reports "no leaks found" when git cannot read a commit.
+          # shellcheck disable=SC2086 # range can be two arguments
+          git log -p -U0 --full-history $range > /dev/null
           "$RUNNER_TEMP/gitleaks" git --config .gitleaks.toml --log-opts="$range" --redact --no-banner .
 
   dependency-review:

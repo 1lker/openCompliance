@@ -1,9 +1,8 @@
 //! When a vendor needs attention: its review is due soon or overdue, or the certificate from its
 //! latest review is expiring or expired. Only an approved or in-use vendor needs attention:
 //! review dates start at approval and stop when the vendor ends. The rule is defined once here,
-//! against the database's UTC date and the deployment's due-soon window
-//! (`OPEN_COMPLIANCE_DUE_SOON_DAYS`), and used by the register, Overview and the vendor owner's
-//! My work, which feeds notifications.
+//! against the database's UTC date and the workspace's due-soon window, and used by the register,
+//! Overview and the vendor owner's My work, which feeds notifications.
 
 use crate::control_register::{TODAY_UTC, date_overdue};
 
@@ -20,7 +19,7 @@ pub const LATEST_CERTIFICATE: &str = "LEFT JOIN LATERAL (
 
 /// SQL predicate: vendor revision `vendor` is approved or in use, the states whose dates govern
 /// work.
-fn scheduled(vendor: &str) -> String {
+pub fn scheduled(vendor: &str) -> String {
     format!("{vendor}.status IN ('approved','in_use')")
 }
 

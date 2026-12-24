@@ -4,7 +4,6 @@ use super::*;
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn ac1_rules_start_unset_populate_existing_and_new_records_preview_and_preserve_check_digest()
 {
-    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -362,7 +361,6 @@ async fn ac1_rules_start_unset_populate_existing_and_new_records_preview_and_pre
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn activity_hygiene_all_9_kinds_no_leaks_and_cross_workspace_404s() {
-    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let ws_a = access::random_token().unwrap();
@@ -851,7 +849,6 @@ async fn paused_installation_skips_scheduled_retention_job_without_deleting_anyt
         assert!(installation_identity::is_paused(&pool).await.unwrap());
 
         // Scheduled retention job must skip completely and delete 0 records!
-        let _job_guard = job_run_once_turn(true).await;
         let deleted = job::run_once(&pool, Some(&store)).await.unwrap();
         assert_eq!(deleted, 0);
         assert!(store.read(&sha256_hex_bytes(doc_bytes)).await.is_ok());
@@ -876,7 +873,6 @@ async fn paused_installation_skips_scheduled_retention_job_without_deleting_anyt
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn challenger_p1_3_tombstoned_custom_rule_hidden_and_doc_rejected_on_publish_and_pin() {
-    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -1069,7 +1065,6 @@ async fn challenger_p1_3_tombstoned_custom_rule_hidden_and_doc_rejected_on_publi
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn scheduled_noop_run_preserves_last_run_and_delete_tombstoned_doc_returns_409_tombstoned() {
-    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -1176,7 +1171,7 @@ async fn scheduled_noop_run_preserves_last_run_and_delete_tombstoned_doc_returns
     );
 
     // Scheduled pass with deleted_count == 0 && held_count > 0 MUST ALSO skip inserting a row
-    // so 30s ticks do not flood evidence_retention_runs or overwrite overview.lastRun while
+    // so repeated passes do not flood evidence_retention_runs or overwrite overview.lastRun while
     // expired records remain held.
     let held_doc_bytes = format!("%PDF-1.7 held-356-36 {workspace}").into_bytes();
     let held_doc_id = upload_document(
@@ -1276,7 +1271,6 @@ async fn scheduled_noop_run_preserves_last_run_and_delete_tombstoned_doc_returns
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn w2_356_11_18_25_37_38_limits_body_size_pagination_csv_nested_id_and_download_audit() {
-    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -1291,7 +1285,7 @@ async fn w2_356_11_18_25_37_38_limits_body_size_pagination_csv_nested_id_and_dow
         .and_then(|e| e.get(super::super::EVIDENCE_RETENTION_LIMITS_EXTENSION))
         .expect("x-evidence-retention-limits must be published in OpenAPI");
     assert_eq!(ext["minRetentionDays"], 1);
-    assert_eq!(ext["pollIntervalSeconds"], 30);
+    assert_eq!(ext["pollIntervalSeconds"], 600);
     assert_eq!(
         ext["protectedCheckFields"],
         json!(["id", "status", "rule", "checkedAt"])
@@ -1559,7 +1553,6 @@ async fn w2_356_11_18_25_37_38_limits_body_size_pagination_csv_nested_id_and_dow
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn b75c_356_48_activity_filter_accepts_retention_scheduler_actor() {
-    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -1685,7 +1678,6 @@ async fn b75c_356_48_activity_filter_accepts_retention_scheduler_actor() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn compliance_manager_cannot_configure_or_run_retention_for_unreadable_classes() {
-    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();

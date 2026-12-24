@@ -16,6 +16,7 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         FailingResource, Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
+        checked_count,
         portable::{self, Judge, Judged},
         rebuilt_coverage,
     },
@@ -49,10 +50,10 @@ pub const CHECK_CATALOG: CatalogRule = CatalogRule {
     how_to_fix: "Open each space the check lists, go to Space settings > Permissions (or General > Space access), and remove anonymous access. A space that is public on purpose, such as product documentation, can be excluded by its key in this test's Settings section. When evidence is insufficient, give the Atlassian account permission to view every space and run the check again.",
     versions: &[RuleVersion {
         version: CHECK_RULE_VERSION,
-        checks: "Reads every current space from GET /wiki/api/v2/spaces, page by page, and each space's permission assignments from GET /wiki/api/v2/spaces/{id}/permissions, looking for an assignment to the anonymous access class. Reads no page, attachment or comment.",
-        passes_when: "At least one space is in scope, the space listing completed, the permission assignments of every space in scope were read, and none grants a permission to anonymous visitors.",
-        fails_when: "Any space in scope grants a permission to anonymous visitors.",
-        insufficient_when: "The API token file is unreadable, the email address and token were refused (401), the account may not use Confluence (403), the site was not found, requests were rate limited or a page failed, no space is in scope, or the permission assignments of a space in scope could not be read.",
+        checks: "Reads every current space from GET /wiki/api/v2/spaces, page by page, and each space's permission assignments from GET /wiki/api/v2/spaces/{id}/permissions and, unless GET /wiki/api/v2/space-role-mode says the site has no space roles, its role assignments from GET /wiki/api/v2/spaces/{id}/role-assignments, looking for an assignment to anonymous visitors. Reads no page, attachment or comment.",
+        passes_when: "At least one space is in scope, the space listing completed, the permission and role assignments of every space in scope were read, and none gives anonymous visitors access.",
+        fails_when: "Any space in scope grants a permission or a role to anonymous visitors.",
+        insufficient_when: "The API token file is unreadable, the email address and token were refused (401), the account may not use Confluence (403), the site was not found, requests were rate limited or a page failed, no space is in scope, or the permission or role assignments of a space in scope could not be read or named nobody.",
         ..RuleVersion::BASE
     }],
 };
@@ -342,7 +343,7 @@ fn standing(space: &Space, excluded_spaces: &[String]) -> (Standing, &'static st
         ),
         None => (
             Standing::NotRead,
-            "Undecided: the space's permission assignments could not be read.",
+            "Undecided: the space's permission or role assignments could not be read, or named nobody.",
         ),
     }
 }
@@ -353,16 +354,6 @@ fn coverage(inputs: &Inputs) -> Coverage {
         coverage = coverage.and(!inputs.spaces.is_empty(), coverage_reason(error));
     }
     coverage
-}
-
-fn checked_count<T>(items: &[T], predicate: impl Fn(&T) -> bool) -> Option<u32> {
-    let mut count = 0u32;
-    for item in items {
-        if predicate(item) {
-            count = count.checked_add(1)?;
-        }
-    }
-    Some(count)
 }
 
 pub(crate) fn source_error_reason(error: SourceError) -> String {
@@ -465,7 +456,7 @@ pub fn assess(inputs: &Inputs) -> Assessment {
         (
             Outcome::InsufficientEvidence,
             format!(
-                "The permission assignments of {undecided} of {in_scope} spaces in scope could not be read."
+                "The permission or role assignments of {undecided} of {in_scope} spaces in scope could not be read, or named nobody. Check that the Atlassian account can view every space. A site without space roles can also answer this way."
             ),
         )
     } else {
@@ -685,7 +676,7 @@ pub fn check_result(
         .with_judged(judged.clone())
         .with_settings(settings.clone())
     };
-    let result = fit_check(workspace, listed.len(), keeping);
+    let result = portable::fit_check(workspace, listed.len(), keeping);
     if assessment.coverage != CoverageState::Complete || assessment.undecided != 0 {
         return result;
     }
@@ -703,23 +694,6 @@ pub fn check_result(
         })
         .collect();
     portable::without_unfit_resources(workspace, result.with_failing_resources(resources))
-}
-
-fn fit_check(workspace: &str, count: usize, keeping: impl Fn(usize) -> CheckResult) -> CheckResult {
-    let whole = keeping(count);
-    if count == 0 || portable::fits(workspace, &whole) {
-        return whole;
-    }
-    let (mut fitting, mut over) = (0, count);
-    while over - fitting > 1 {
-        let middle = fitting + (over - fitting) / 2;
-        if portable::fits(workspace, &keeping(middle)) {
-            fitting = middle;
-        } else {
-            over = middle;
-        }
-    }
-    keeping(fitting)
 }
 
 /// The stored receipt of one Confluence run: all observed inputs (no token) and the assessment.

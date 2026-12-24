@@ -5,9 +5,8 @@
 //! [`Receipt::replay`] and `connector_contract::portable::verify` replay offline with no network
 //! or database access.
 
-use std::collections::BTreeMap;
-
 use chrono::{DateTime, NaiveDate, Utc};
+pub(crate) use open_compliance_connectors::connector_contract::latest_by_id;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -270,16 +269,6 @@ fn effective_end_date(
         (Status::Active, Some(hire), Some(term)) if term < hire => None,
         (_, _, term) => term,
     }
-}
-
-/// One record per ID, last occurrence winning (so a person served twice across cursor pages counts
-/// once). Returned deterministically ordered by ID.
-pub(crate) fn latest_by_id<T>(items: &[T], id: impl Fn(&T) -> &str) -> Vec<&T> {
-    let mut latest = BTreeMap::new();
-    for item in items {
-        latest.insert(id(item), item);
-    }
-    latest.into_values().collect()
 }
 
 fn checked_inc(counter: &mut u32) {
@@ -731,11 +720,11 @@ pub fn result(
     };
 
     let finish = |result| {
-        let ids = listed
+        let failures = listed
             .iter()
             .filter(|p| !p.missing_fields.is_empty())
-            .map(|p| p.id.as_str());
-        crate::with_failures(workspace, result, "employee", ids)
+            .map(|p| (p.id.as_str(), p.work_email.as_deref()));
+        crate::with_failures(workspace, result, "employee", failures)
     };
     let whole = keeping(listed.len());
     if listed.is_empty() || portable::fits(workspace, &whole) {

@@ -365,7 +365,7 @@ export function RowHoverActions({ isBusy = false, children }: { isBusy?: boolean
  */
 export type RowColumn = {
   key: string;
-  size: "short" | "person" | "owner" | "level" | "reference" | "rating" | "text" | "phrase" | "date" | "due" | "time" | "long-time" | "reason" | "content" | "detail";
+  size: "short" | "person" | "owner" | "level" | "reference" | "rating" | "text" | "phrase" | "date" | "due" | "deadline" | "time" | "long-time" | "reason" | "content" | "detail";
   /** The fact, worded so it reads without a header (`Review 17 Jan 2027`, a person, reference codes). Blank leaves the place empty. */
   content?: ReactNode;
   /** The fact already says its column's name, visibly or for a screen reader only, so the row does not add it. */
@@ -446,6 +446,8 @@ export type RowSummaryProps = {
   meta?: ReactNode;
   /** A fact with its own wrapping line below the title when the row's columns stack. */
   stackedDetail?: ReactNode;
+  /** With `columns`: a fact only a few rows have, on its own line below the title, so the list keeps no column for it. */
+  columnsDetail?: ReactNode;
   /** Plain-text string shown on hover over the truncated metadata line. */
   metaTitle?: string;
   /** Optional date in the end slot of the metadata line. */
@@ -478,14 +480,14 @@ export type RowSummaryProps = {
  * `note`, a third muted line a row shows only while a search is hitting text the row does not show.
  */
 export function RowSummary({
-  title, status, meta, metaTitle, date, note, stackedDetail, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize, keepsActionSlot, wrapFacts, statusOnTitleLine, factsUnderTitle,
+  title, status, meta, metaTitle, date, note, stackedDetail, columnsDetail, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize, keepsActionSlot, wrapFacts, statusOnTitleLine, factsUnderTitle,
 }: RowSummaryProps) {
   const narrow = useIsNarrow();
   const columnNames = useContext(RowColumnNamesContext);
   const inColumns = useRowColumns() && (keepsActionSlot || (columns !== undefined && columns.length > 0));
   if (inColumns) {
     return (
-      <div className="oc-list-row-summary" data-wrap-facts={wrapFacts || undefined}>
+      <div className="oc-list-row-summary" data-facts-under-title={(columnsDetail && factsUnderTitle) || undefined} data-wrap-facts={wrapFacts || undefined}>
         <div className="oc-list-row-head" data-oc-row-columns="true" data-oc-status-size={statusSize}>
           <div className="oc-list-row-title">{title}</div>
           {columns && <div className="oc-list-row-columns" id={metaId}>
@@ -512,6 +514,7 @@ export function RowSummary({
             </div>
           ) : keepsMenuSlot && <div className="oc-list-row-menu" data-empty="true" aria-hidden="true" />}
         </div>
+        {columnsDetail && <Text type="supporting" color="secondary">{columnsDetail}</Text>}
         {!columns && meta && (
           <div className="oc-list-row-meta-line">
             <div className="oc-list-row-meta" title={metaTitle} id={metaId}>{meta}</div>
@@ -577,6 +580,8 @@ export type ListRowProps = {
   date?: ReactNode;
   /** Full-width body content below the metadata line (written text, attachments, secondary links). */
   body?: ReactNode;
+  /** What the reader decides on the row, always visible after the status (`RowSummary`'s `action`): only on a list that exists to be decided. */
+  action?: ReactNode;
   /** Optional trailing control on the title line: a `MoreMenu` for several actions, or one quiet button for a single action; shown on hover and focus. Never a repeated text button on every row. */
   menu?: ReactNode;
   /** Click handler for the row's single main action. */
@@ -591,6 +596,8 @@ export type ListRowProps = {
   isCurrent?: boolean;
   /** Ref to the row's link trigger (with `href`), so a split inspector can return focus to the open row. */
   triggerRef?: Ref<HTMLAnchorElement>;
+  /** The title's button, for a row that opens with `onActivate` and has no address. */
+  buttonRef?: Ref<HTMLButtonElement>;
   /** Id of the region the row's trigger opens or updates (`aria-controls`), such as a split inspector's detail. */
   controls?: string;
   /** ID of the row's title trigger, for a page that moves focus to a row (after paging or a bulk change). */
@@ -633,6 +640,7 @@ export function ListRow({
   metaTitle,
   date,
   body,
+  action,
   menu,
   onActivate,
   href,
@@ -640,6 +648,7 @@ export function ListRow({
   activateHint,
   isCurrent,
   triggerRef,
+  buttonRef,
   controls,
   titleId,
   selection,
@@ -685,6 +694,7 @@ export function ListRow({
     </Link>
   ) : onActivate ? (
     <button
+      ref={buttonRef}
       type="button"
       id={titleId}
       className="oc-list-row-trigger"
@@ -716,7 +726,7 @@ export function ListRow({
       {leading && <span className="oc-list-row-leading">{leading}</span>}
       {selection !== undefined && <span className="oc-list-row-select">{selection}</span>}
       <div className="oc-list-row">
-        <RowSummary title={lead} status={status} meta={meta} metaTitle={metaTitle} date={date} menu={menu} keepsMenuSlot={keepsMenuSlot} />
+        <RowSummary title={lead} status={status} meta={meta} metaTitle={metaTitle} date={date} action={action} menu={menu} keepsMenuSlot={keepsMenuSlot} />
         {body && <div className="oc-list-row-body">{body}</div>}
       </div>
     </li>

@@ -28,6 +28,7 @@ use crate::{
     config::DueSoonWindow,
     control_register::{ControlQuery, PAGE_SIZE},
     errors::{conflict, database_input, database_unavailable, invalid, not_found},
+    file_turns,
     validation::positive_id,
 };
 
@@ -557,6 +558,21 @@ pub(crate) enum ImportSource {
 }
 
 impl ImportSource {
+    /// Reads the source off the async workers; a publisher's file waits for its turn. Call it with
+    /// no database connection held.
+    async fn read(self) -> Result<Result<ValidPack, Vec<PackProblem>>, AppError> {
+        let turn = match &self {
+            Self::Publisher { .. } => Some(file_turns::workbook().await?),
+            Self::Json { .. } | Self::Csv { .. } => None,
+        };
+        tokio::task::spawn_blocking(move || {
+            let _turn = turn;
+            self.parse()
+        })
+        .await
+        .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))
+    }
+
     fn parse(self) -> Result<ValidPack, Vec<PackProblem>> {
         let mut pack = match self {
             Self::Json { content } => format::parse_json(&content),
@@ -647,10 +663,13 @@ pub async fn preview(
     headers: HeaderMap,
     payload: Result<Json<ImportPack>, JsonRejection>,
 ) -> Result<Json<ImportPreview>, AppError> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+    let member = crate::access::current_member(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.binding.authorize(&member)?;
-    let preview = match input.source.parse() {
+    let read = input.source.read().await?;
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+    input.binding.authorize(&member)?;
+    let preview = match read {
         Err(problems) => ImportPreview {
             access: member.clone(),
             problems,
@@ -729,11 +748,14 @@ pub async fn import(
     payload: Result<Json<ImportPack>, JsonRejection>,
 ) -> Result<(StatusCode, Json<PackResponse>), AppError> {
     let window = window.map(|Extension(window)| window);
-    let (mut tx, member) = crate::access::guard_locking_workspace(&state, &headers).await?;
+    let member = crate::access::current_member(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.binding.authorize(&member)?;
+    let read = input.source.read().await?;
+    let (mut tx, member) = crate::access::guard_locking_workspace(&state, &headers).await?;
+    input.binding.authorize(&member)?;
     let request_id = input.binding.request_id;
-    let pack = match input.source.parse() {
+    let pack = match read {
         Ok(pack) => pack,
         Err(problems) => {
             return Err(AppError::with_payload(

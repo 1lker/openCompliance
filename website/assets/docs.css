@@ -45,7 +45,7 @@ kbd, #close { margin-left: auto; background: var(--card); border: 1px solid var(
   font-size: 13.5px;
 }
 #navigation { border-right: 1px solid var(--line); padding-right: 22px; }
-nav h2 { font-size: 13px; font-weight: 650; margin: 0 0 9px 10px; }
+nav h2, nav .group { font-size: 13px; font-weight: 650; margin: 0 0 9px 10px; }
 nav section + section { margin-top: 26px; }
 nav a, details a { display: block; padding: 6px 10px; line-height: 1.55; color: var(--muted); border-radius: 6px; }
 nav a:hover, #search:hover, details a:hover { background: var(--surface); color: var(--ink); }

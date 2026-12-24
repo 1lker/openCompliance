@@ -30,6 +30,7 @@ mod routes;
 pub mod setup_checklist;
 pub mod test_catalog_routes;
 pub mod test_catalog_view;
+mod test_exceptions;
 pub mod test_owners;
 pub mod test_selection_routes;
 pub mod test_settings_routes;
@@ -50,6 +51,7 @@ use open_compliance_cloudflare::cloudflare;
 use open_compliance_confluence::confluence;
 use open_compliance_connectors::{
     checks, connector_contract, connector_inventory, device_roster, test_settings,
+    test_title_search,
 };
 use open_compliance_controls::{
     check_review, check_review_store, control_register, evidence_documents, framework_packs,
@@ -117,6 +119,17 @@ async fn skip_query_compilation(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
 ) -> Result<(), AppError> {
     sqlx::query("SET LOCAL jit = off")
+        .execute(&mut **tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    Ok(())
+}
+
+// My work is one statement over every source, and PostgreSQL needs longer to plan it than to run it
+// in a small workspace. It keeps such a plan for the connection only when told to: the plan does not
+// depend on the parameters. The setting ends with the caller's transaction.
+async fn reuse_query_plans(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> Result<(), AppError> {
+    sqlx::query("SET LOCAL plan_cache_mode = force_generic_plan")
         .execute(&mut **tx)
         .await
         .map_err(errors::database_unavailable)?;

@@ -1027,7 +1027,7 @@ fn enforcement_resources(
                 || listed(settings, EXCLUDED_ACCOUNTS.key).is_some()),
     );
     for user in &evaluation.users_not_enforced {
-        failures.add("google-user", &user.user_id);
+        failures.add("google-user", &user.user_id, user.primary_email.as_deref());
     }
     for target in &evaluation.targets {
         match target.enforcement {
@@ -1038,14 +1038,14 @@ fn enforcement_resources(
         let unit = target.id.strip_prefix("orgUnits/").unwrap_or_default();
         let group = target.id.strip_prefix("groups/").unwrap_or_default();
         match (target.kind, &target.org_unit) {
-            (TargetKind::OrgUnit, _) => failures.add("orgUnits", unit),
-            (TargetKind::Group, None) => failures.add("groups", group),
+            (TargetKind::OrgUnit, _) => failures.add("orgUnits", unit, None),
+            (TargetKind::Group, None) => failures.add("groups", group, None),
             (TargetKind::Group, Some(scope)) => {
                 let id = scope.strip_prefix("orgUnits/").unwrap_or_default();
                 if !directory_user_id(id) {
                     return Failures::new(false);
                 }
-                failures.add(&format!("{scope}/groups"), group);
+                failures.add(&format!("{scope}/groups"), group, None);
             }
             (TargetKind::Query, _) => return Failures::new(false),
         }
@@ -1074,7 +1074,11 @@ pub fn user_list_results(
         if let Ok(users) = &reading.users {
             let evaluation = users::evaluate_enrollment(users, &parameters);
             for user in &evaluation.not_enrolled {
-                enrollment_failures.add("google-user", &user.user_id);
+                enrollment_failures.add(
+                    "google-user",
+                    &user.user_id,
+                    user.primary_email.as_deref(),
+                );
             }
             inputs = EnrollmentInputs {
                 listed: users.len(),

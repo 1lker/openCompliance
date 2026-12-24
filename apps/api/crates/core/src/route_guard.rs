@@ -36,6 +36,7 @@ use crate::{
     access::{self, Member, Role},
     api_tokens::{self, Scope},
     capabilities::{self, Capability, PRESETS, Reach},
+    config::DueSoonWindow,
     trust_center_site::{
         PageRenderer, PageRequest, Source, Surface, TrustCenterSite, app_page_without_slash,
         is_public_page, requested_host,
@@ -66,6 +67,8 @@ pub enum Internal {
     Nobody,
     /// Every internal member, whatever their presets: their own work list.
     Anyone,
+    /// An internal member with the Administrator preset itself, whatever a custom role adds up to.
+    Administrators,
     /// An internal member whose presets grant the capability at least this far.
     Holding(Capability, Reach),
     /// An internal member whose presets grant any of these capabilities at least this far.
@@ -112,6 +115,7 @@ impl Admits {
         match self.internal {
             Internal::Nobody => false,
             Internal::Anyone => true,
+            Internal::Administrators => member.has_administrator_preset(),
             Internal::Holding(capability, reach) => {
                 member.reach(capability).is_some_and(|held| held >= reach)
             }
@@ -178,6 +182,9 @@ impl Admits {
         let condition = match self.internal {
             Internal::Nobody | Internal::HoldingAny(&[]) | Internal::HoldingAll(&[]) => None,
             Internal::Anyone => Some("TRUE".to_owned()),
+            Internal::Administrators => Some(format!(
+                "'administrator'::member_preset = ANY({alias}.presets)"
+            )),
             Internal::Holding(capability, reach) => Some(holds(capability, reach)),
             Internal::HoldingAny(grants) | Internal::HoldingAll(grants) => {
                 let join = if matches!(self.internal, Internal::HoldingAll(_)) {
@@ -218,6 +225,12 @@ impl Admits {
 /// Workspace administration: members, connectors and deployment settings.
 pub const ADMINISTER: Admits =
     Admits::holding(Capability::WorkspaceAdministration, Reach::Workspace);
+/// Settings that decide how members sign in and how their accounts are kept: the Administrator
+/// preset itself, as [`Member::may_manage`] asks for its holders.
+pub const MANAGE_SIGN_IN: Admits = Admits {
+    internal: Internal::Administrators,
+    external: &[],
+};
 /// Program management: frameworks, scope, controls, risks, policies, vendors and engagements.
 pub const MANAGE_PROGRAM: Admits = Admits::holding(Capability::ProgramManagement, Reach::Workspace);
 /// Approval: publishing policies, approving vendors and deciding check exceptions.
@@ -437,6 +450,7 @@ impl Requirement {
         let internal = match admits.internal {
             Internal::Nobody => None,
             Internal::Anyone => Some("any_internal_member".to_owned()),
+            Internal::Administrators => Some("administrator_preset".to_owned()),
             Internal::Holding(capability, reach) => Some(grant_label(capability, reach)),
             Internal::HoldingAny(grants) => Some(
                 grants
@@ -566,7 +580,7 @@ async fn enforce(
 async fn guarded(
     requirement: Requirement,
     require_active_collection: bool,
-    request: Request,
+    mut request: Request,
     next: Next,
 ) -> Response {
     if refused_as_read_only(&request) {
@@ -588,8 +602,17 @@ async fn guarded(
     if matches!(requirement, Requirement::MembersOrPublicDemo(_)) && state.access.public_demo {
         return next.run(request).await;
     }
-    match access::admit(&state, request.headers(), admission).await {
-        Ok(()) => {
+    let server_window = request.extensions().get::<DueSoonWindow>().copied();
+    match access::admit(&state, request.headers(), admission, server_window).await {
+        Ok(window) => {
+            match window {
+                Some(window) => {
+                    request.extensions_mut().insert(window);
+                }
+                None => {
+                    request.extensions_mut().remove::<DueSoonWindow>();
+                }
+            }
             if require_active_collection {
                 match crate::installation_identity::is_paused(&state.pool).await {
                     Ok(true) => {
@@ -724,6 +747,18 @@ pub struct Endpoint {
     refusal_answer: RefusalAnswer,
 }
 
+/// Puts the guard in front of `router`. Not generic, so the guard's closure is one type for every
+/// handler and the compiler generates the layer's code once instead of once per handler.
+fn behind_guard(
+    router: MethodRouter<AppState>,
+    requirement: Requirement,
+    require_active_collection: bool,
+) -> MethodRouter<AppState> {
+    router.layer(middleware::from_fn(move |request: Request, next: Next| {
+        enforce(requirement, require_active_collection, request, next)
+    }))
+}
+
 fn method<H, T>(
     method: Method,
     requirement: Requirement,
@@ -736,20 +771,23 @@ where
 {
     // Apply the direct-session floor even to administrator writes registered by
     // other feature crates. Dispatch and the declared route matrix must agree.
-    let requirement = if writes(&method) && requirement == Requirement::Members(ADMINISTER) {
-        Requirement::DirectMembers(ADMINISTER)
-    } else {
-        requirement
+    let requirement = match requirement {
+        Requirement::Members(admits)
+            if writes(&method) && [ADMINISTER, MANAGE_SIGN_IN].contains(&admits) =>
+        {
+            Requirement::DirectMembers(admits)
+        }
+        requirement => requirement,
     };
     let filter = routing::MethodFilter::try_from(method.clone())
         .expect("Guarded routes use standard methods");
     let handler_name = std::any::type_name::<H>();
     Endpoint {
-        router: routing::on(filter, handler).layer(middleware::from_fn(
-            move |request: Request, next: Next| {
-                enforce(requirement, require_active_collection, request, next)
-            },
-        )),
+        router: behind_guard(
+            routing::on(filter, handler),
+            requirement,
+            require_active_collection,
+        ),
         methods: vec![(method, requirement, require_active_collection, handler_name)],
         refusal_answer: RefusalAnswer::Json,
     }

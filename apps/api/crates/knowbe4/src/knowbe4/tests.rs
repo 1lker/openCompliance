@@ -214,7 +214,10 @@ async fn secrets_never_appear_in_receipts_exports_debug_or_logs() {
             .iter()
             .map(|resource| (resource.id.as_str(), resource.name.as_str()))
             .collect::<Vec<_>>(),
-        [("user/101", "User 101"), ("user/104", "User 104")]
+        [
+            ("user/101", "alice@northwind.example"),
+            ("user/104", "dev@northwind.example")
+        ]
     );
     inputs.users.retain(|user| user.id != 104);
     assert!(failed_check(&inputs).failing_resources().is_empty());

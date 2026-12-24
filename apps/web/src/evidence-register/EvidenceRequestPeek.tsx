@@ -54,6 +54,7 @@ import { groupRequirements } from "./requirements";
 import type { RegisterPeekTarget } from "./route";
 import { changeDueDates, type RegisterRequest } from "./transport";
 import { PeekNotFound } from "../ui/states";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 type PeekAction =
   | { kind: "submit" }
@@ -151,7 +152,7 @@ export default function EvidenceRequestPeek({
   function handleScopeFailure(failure: unknown): boolean {
     if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
       onAccessChange(failure);
-      onClose();
+      stopUnlessDeferred(onClose);
       return true;
     }
     if (failure instanceof ControlScopeError) {

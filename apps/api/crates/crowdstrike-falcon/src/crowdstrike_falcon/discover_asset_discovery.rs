@@ -1395,7 +1395,7 @@ pub fn result(
                     NetworkScanStanding::Stale | NetworkScanStanding::NoCompletedRun
                 )
             })
-            .map(|s| ("network-scan", s.id.as_str())),
+            .map(|s| (("network-scan", s.id.as_str()), s.name.as_deref())),
     )
 }
 

@@ -18,9 +18,9 @@ use super::{
         UnexpandedGroup, UserEntitlement,
     },
     constants::{
-        MAX_REF_NAME_LEN, MIN_APPROVAL_COUNT_POLICY_TYPE_ID, PERM_ADVSEC_VIEW_ALERTS,
-        PERM_VIEW_AUDIT_LOG, SCOPE_ADVSEC, SCOPE_AUDIT_LOG, SCOPE_CODE, SCOPE_GRAPH,
-        SCOPE_MEMBER_ENTITLEMENT, SCOPE_PROJECT,
+        AUDIT_ACTIVITY_DAYS, MAX_REF_NAME_LEN, MIN_APPROVAL_COUNT_POLICY_TYPE_ID,
+        PERM_ADVSEC_VIEW_ALERTS, PERM_VIEW_AUDIT_LOG, SCOPE_ADVSEC, SCOPE_AUDIT_LOG, SCOPE_CODE,
+        SCOPE_GRAPH, SCOPE_MEMBER_ENTITLEMENT, SCOPE_PROJECT,
     },
 };
 use crate::{
@@ -644,9 +644,9 @@ pub const CATALOG: [CatalogRule; 12] = [
         versions: &[RuleVersion {
             version: AUDITING_ON.version,
             checks: "A read-only query of the organisation audit log (and optional AuditLog Read permission check) combined with any operator confirmation that auditing is off.",
-            passes_when: "The audit log API succeeds and returns at least one audit log entry.",
+            passes_when: "The audit log API succeeds and returns at least one audit log entry from the last 8 days.",
             fails_when: "The operator confirmed that organisation auditing is turned off (Microsoft's API cannot distinguish disabled auditing from an empty log on its own).",
-            insufficient_when: "The audit log returned zero entries, the identity lacks vso.auditlog or 'View audit log', the organisation is not backed by Microsoft Entra ID, or the API could not be reached.",
+            insufficient_when: "The audit log returned no entry from the last 8 days (older entries stay for 90 days and don't show that auditing is still on), the identity lacks vso.auditlog or 'View audit log', the organisation is not backed by Microsoft Entra ID, or the API could not be reached.",
             ..RuleVersion::BASE
         }],
     },
@@ -666,7 +666,7 @@ pub const CATALOG: [CatalogRule; 12] = [
     CatalogRule {
         rule: USERS_LINKED_TO_CURRENT_PEOPLE,
         resource_scope: "Every active user entitlement returned by /_apis/userentitlements in the connected Azure DevOps organisation (does not enumerate Microsoft Entra service principal entitlements under /_apis/serviceprincipalentitlements; PCA service principals are checked by ado-collection-admins-approved).",
-        how_to_fix: "Remove Azure DevOps user entitlements for leavers and unknown accounts, add legitimate non-human user accounts to approved_service_identities, or connect an HR connector to supply the current people roster.",
+        how_to_fix: "Remove Azure DevOps user entitlements for leavers and unknown accounts, add legitimate non-human user accounts to approved_service_identities, or choose a source of people (People, Source) to supply the current people roster.",
         versions: &[RuleVersion {
             version: USERS_LINKED_TO_CURRENT_PEOPLE.version,
             checks: "All active Azure DevOps user entitlements from /_apis/userentitlements (active, pending, expired, or unknown status; excluding disabled, deleted, pendingDisabled, and none) matched against the workspace's latest complete HR people roster and approved_service_identities. Does not check Microsoft Entra service principal entitlements (/_apis/serviceprincipalentitlements); PCA service principals are checked separately by ado-collection-admins-approved.",
@@ -1092,6 +1092,10 @@ pub struct JudgedAuditing {
     pub api_note: Option<String>,
 }
 
+/// What a person can do when the audit log holds no recent entry. Opening the log is an audited
+/// action, so it leaves an entry when auditing is on.
+pub(super) const CONFIRM_AUDITING_STEP: &str = "check that Log Audit Events is on under Organization settings > Security > Policies, open Organization settings > Auditing once and run this check again";
+
 pub fn evaluate_auditing(judged: &JudgedAuditing) -> (Outcome, String) {
     if judged
         .auditing_policy_confirmed
@@ -1123,8 +1127,9 @@ pub fn evaluate_auditing(judged: &JudgedAuditing) -> (Outcome, String) {
     }
     (
         Outcome::InsufficientEvidence,
-        "audit log returned no entries; Azure DevOps API cannot distinguish disabled auditing from an empty log"
-            .to_owned(),
+        format!(
+            "the audit log holds no entry from the last {AUDIT_ACTIVITY_DAYS} days, so auditing may be off; {CONFIRM_AUDITING_STEP}"
+        ),
     )
 }
 
@@ -1999,7 +2004,7 @@ pub fn evaluate_users_linked(
         return Some((
             Outcome::InsufficientEvidence,
             Vec::new(),
-            "no HR people connector is connected; connect an HR roster so Azure DevOps users can be linked to current people"
+            "this workspace has no people list; choose a source of people (People, Source) so Azure DevOps users can be linked to current people"
                 .to_owned(),
         ));
     }

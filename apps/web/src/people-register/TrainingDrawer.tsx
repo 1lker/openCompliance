@@ -26,6 +26,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast, useServerError } from "../ui/feedback";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
+import { MissingNote } from "../ui/forms/useMissingInput";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { materialLabels } from "./MyTrainingPeek";
 import type { Lesson } from "./TrainingCatalogue";
@@ -40,6 +41,7 @@ import {
   type TrainingMaterialFile,
   type TrainingMaterialKind,
 } from "./transport";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 type Field = "title" | "lesson" | "url" | "file" | "dueDays" | "audience";
 
@@ -174,7 +176,7 @@ export default function TrainingDrawer({
   );
   const refuse = (failure: unknown) => {
     onScopeError(failure);
-    onClose();
+    stopUnlessDeferred(onClose);
   };
   const groupsPicker = useAudienceGroupsPicker({ access, enabled: !everyone, seedGroups, onScopeError: refuse });
   const peoplePicker = useAudiencePeoplePicker({ access, enabled: !everyone, activeOnly: true, seedPeople, onScopeError: refuse });
@@ -344,6 +346,7 @@ export default function TrainingDrawer({
   }
 
   const status = (field: Field) => problems[field] ? { type: "error" as const, message: problems[field] } : undefined;
+  const audienceChanged = () => setProblems((current) => ({ ...current, audience: undefined }));
   const dirty = training
     ? title !== training.title || materialUrl !== (training.materialUrl ?? "") || materialFile !== null
       || description !== (training.description ?? "")
@@ -393,6 +396,7 @@ export default function TrainingDrawer({
       <FormSection title={t("panelSections.material")}>
       <RadioList
         label={t("trainingDrawer.material")}
+        isLabelHidden
         value={materialKind}
         isDisabled={busy}
         onChange={(value) => setMaterialKind(MATERIAL_KINDS.find((kind) => kind === value) ?? "video")}
@@ -460,7 +464,7 @@ export default function TrainingDrawer({
         label={t("trainingDrawer.assignToEveryone")}
         description={t("trainingDrawer.everyoneHint")}
         value={everyone}
-        onChange={setEveryone}
+        onChange={(next) => { setEveryone(next); audienceChanged(); }}
         isDisabled={busy}
         status={everyone ? status("audience") : undefined}
       />
@@ -472,12 +476,12 @@ export default function TrainingDrawer({
           knownPeopleById={peoplePicker.knownById}
           selectedGroupIds={groupIds}
           selectedPersonIds={personIds}
-          onGroupsChange={setGroupIds}
-          onPeopleChange={setPersonIds}
+          onGroupsChange={(next) => { setGroupIds(next); audienceChanged(); }}
+          onPeopleChange={(next) => { setPersonIds(next); audienceChanged(); }}
           groupsHasMore={groupsPicker.hasMore}
           groupsLoadingMore={groupsPicker.loadingMore}
           onLoadMoreGroups={groupsPicker.loadMore}
-          groupsError={problems.audience ?? (groupsPicker.error || undefined)}
+          groupsError={groupsPicker.error || undefined}
           onRetryGroups={groupsPicker.retry}
           peopleHasMore={peoplePicker.hasMore}
           peopleHasMultiplePages={peoplePicker.hasMultiplePages}
@@ -493,6 +497,7 @@ export default function TrainingDrawer({
           isDisabled={busy}
         />
       )}
+      {!everyone && <MissingNote status={status("audience")} />}
       </FormSection>
     </FormDrawer>
   );

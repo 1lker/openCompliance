@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
+import { testTitle } from "../i18n/testTitles";
 import { formatCount } from "../ui/format";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
@@ -15,18 +16,22 @@ import { ApiError } from "../shared/apiError";
 import { isValidText } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
+import type { SavedField } from "../shared/savedChanges";
 import { versionLabel } from "../test-catalog/display";
 import { readCatalog, testForRule } from "../test-catalog/transport";
 import { DateField } from "../ui/DateField";
+import { DateText } from "../ui/DateText";
 import { clearFieldProblem, fieldStatus, hasFieldProblems, type FieldProblems } from "../ui/feedback";
-import { PageFailure } from "../ui/layout";
+import { MachineText, PageFailure } from "../ui/layout";
+import { Person } from "../ui/Person";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
+import { useNewerRecord } from "../ui/forms/useNewerRecord";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import type { EvidenceInterval } from "./evidencePeriodsTransport";
-import { EVIDENCE_TYPES, INTERVAL_LABELS, isEvidenceType, NOT_SET, NOT_SET_OPTION, type EvidenceType } from "./evidenceType";
+import { EVIDENCE_TYPES, INTERVAL_LABELS, evidenceTypeLabel, isEvidenceType, NOT_SET, NOT_SET_OPTION, type EvidenceType } from "./evidenceType";
 import { isControlDate, type Control, type ControlDefinition, type ControlWriteResult } from "./transport";
-import { Notice } from "../ui/states";
 import { CONTROL_OWNER, TASK_OWNER } from "../shared/ownerEligibility";
 
 /** The API refuses a grace window as long as the shortest period of the chosen interval. */
@@ -104,10 +109,10 @@ function AutomatedRuleField({ access, value, onChange, onAccessChange, isDisable
   const named = value === null ? undefined : testForRule(entries, value);
   const options = entries.map((entry) => ({
     value: entry.version,
-    label: `${entry.title} · ${versionLabel(entry.version)}`,
+    label: `${testTitle(entry.title)} · ${versionLabel(entry.version)}`,
   }));
   if (named && value !== null && named.version !== value) {
-    options.push({ value, label: `${named.title} · ${versionLabel(value)}` });
+    options.push({ value, label: `${testTitle(named.title)} · ${versionLabel(value)}` });
   }
   if (catalog.status === "error" && !catalog.data) {
     return (
@@ -133,6 +138,25 @@ function AutomatedRuleField({ access, value, onChange, onAccessChange, isDisable
   );
 }
 
+/** The form's fields as the control has them, or as a new control starts. */
+function controlValues(control: Control | undefined, access: WorkspaceAccess) {
+  return {
+    title: control?.title ?? "",
+    objective: control?.objective ?? "",
+    scope: control?.scope ?? "",
+    ownerMemberId: control ? (control.ownerActive ? control.ownerMemberId : "") : access.memberId,
+    applicability: (control?.applicability ?? "applicable") as ControlDefinition["applicability"],
+    rationale: control?.applicabilityRationale ?? "",
+    reviewDate: (control?.nextReviewOn ?? null) as ISODateString | null,
+    cadence: control?.evidenceCadence ?? null as EvidenceType | null,
+    rule: control?.automatedRule ?? null as string | null,
+    interval: control?.evidenceInterval ?? null as EvidenceInterval | null,
+    graceDays: control?.evidenceGraceDays ?? null as number | null,
+    assigneeMemberId: control?.evidenceAssigneeMemberId ?? "",
+  };
+}
+type ControlValues = ReturnType<typeof controlValues>;
+
 export default function ControlDefinitionForm({
   access,
   initial,
@@ -154,6 +178,7 @@ export default function ControlDefinitionForm({
     signal: AbortSignal,
     reviewIntervalMonths?: number | null,
   ) => Promise<ControlWriteResult | undefined>;
+  /** Reads the control's newer revision after a refused save and passes it as `initial`; the form keeps what was typed. */
   onLoadLatest?: (signal: AbortSignal) => Promise<void>;
   onSaved: (result: ControlWriteResult) => void;
   onCancel: () => void;
@@ -181,11 +206,10 @@ export default function ControlDefinitionForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [problems, setProblems] = useState<FieldProblems<ControlField>>({});
-  const [conflict, setConflict] = useState(false);
   const pending = useRef(false);
   const lifetime = useRef<AbortController | null>(null);
   const prior = useRef<{ key: string; id: string } | undefined>(undefined);
-  const locked = busy || conflict;
+  const locked = busy;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -237,7 +261,7 @@ export default function ControlDefinitionForm({
 
   async function submit() {
     const signal = lifetime.current?.signal;
-    if (!signal || signal.aborted || pending.current || conflict) return;
+    if (!signal || signal.aborted || pending.current) return;
     const definition = {
       title: title.trim(),
       objective: objective.trim(),
@@ -294,6 +318,7 @@ export default function ControlDefinitionForm({
       prior.current = { key, id: createRequestId() };
     }
     pending.current = true;
+    newer.onSave();
     setBusy(true);
     setError("");
     try {
@@ -301,8 +326,10 @@ export default function ControlDefinitionForm({
       if (!signal.aborted && result) onSaved(result);
     } catch (failure) {
       if (signal.aborted) return;
-      if (initial && failure instanceof ApiError && failure.status === 409 && failure.code === "revision_changed") {
-        setConflict(true);
+      if (initial && failure instanceof ApiError && failure.status === 409 && failure.code === "revision_changed" && onLoadLatest) {
+        await onLoadLatest(signal).catch(() => {
+          if (!signal.aborted) setError(translate("couldNotSaveThisControlTryAgain"));
+        });
       } else if (failure instanceof ApiError && failure.code === GRACE_TOO_LONG) {
         setGraceTooLong(true);
       } else if (failure instanceof ApiError && failure.code === REVIEW_INTERVAL_TOO_LONG) {
@@ -333,21 +360,52 @@ export default function ControlDefinitionForm({
     }
   }
 
-  async function loadLatest() {
-    const signal = lifetime.current?.signal;
-    if (!signal || signal.aborted || !onLoadLatest || pending.current) return;
-    pending.current = true;
-    setBusy(true);
-    setError("");
-    try {
-      await onLoadLatest(signal);
-    } catch {
-      if (!signal.aborted) setError(t("couldNotLoadTheLatestRevisionTryAgain"));
-    } finally {
-      pending.current = false;
-      if (!signal.aborted) setBusy(false);
-    }
-  }
+  const notSet = (value: string | null) => value || t("notSet");
+  const person = (id: string) => {
+    const known = [initial?.owner, initial?.evidenceAssignee].find((candidate) => candidate?.id === id);
+    if (known) return <Person person={known} inline />;
+    return id === "" ? t("notSet") : null;
+  };
+  const changedFields: SavedField<ControlValues>[] = [
+    { key: "title", label: t("title"), show: (shown) => shown.title },
+    { key: "objective", label: t("objective"), show: (shown) => shown.objective },
+    { key: "scope", label: t("scope"), show: (shown) => shown.scope },
+    { key: "ownerMemberId", label: t("controlOwner"), show: (shown) => person(shown.ownerMemberId) },
+    { key: "applicability", label: t("applicability"), show: (shown) => t(shown.applicability === "excluded" ? "excluded" : "applicable") },
+    { key: "rationale", label: t("applicabilityRationale"), show: (shown) => notSet(shown.rationale) },
+    { key: "reviewDate", label: t("nextReviewDate"), show: (shown) => (shown.reviewDate ? <DateText value={shown.reviewDate} /> : t("notSet")) },
+    { key: "cadence", label: t("evidenceType"), show: (shown) => evidenceTypeLabel(shown.cadence) },
+    { key: "rule", label: t("automatedTest"), show: (shown) => (shown.rule ? <MachineText>{shown.rule}</MachineText> : t("notSet")) },
+    { key: "interval", label: t("collectionInterval"), show: (shown) => (shown.interval ? INTERVAL_LABELS[shown.interval] : t("notSet")) },
+    { key: "graceDays", label: t("graceWindow"), show: (shown) => (shown.graceDays === null ? t("notSet") : formatCount(shown.graceDays)) },
+    { key: "assigneeMemberId", label: t("evidenceAssignee"), show: (shown) => person(shown.assigneeMemberId) },
+  ];
+  const newer = useNewerRecord<ControlValues>({
+    record: initial,
+    valuesOf: () => controlValues(initial, access),
+    draft: {
+      title, objective, scope, ownerMemberId, applicability, rationale, reviewDate: reviewDate ?? null,
+      cadence, rule, interval, graceDays, assigneeMemberId,
+    },
+    fields: changedFields,
+    apply: (merged) => {
+      setTitle(merged.title);
+      setObjective(merged.objective);
+      setScope(merged.scope);
+      setOwnerMemberId(merged.ownerMemberId);
+      setApplicability(merged.applicability);
+      setRationale(merged.rationale);
+      setReviewDate(merged.reviewDate ?? undefined);
+      setCadence(merged.cadence);
+      setRule(merged.rule);
+      setEvidenceInterval(merged.interval);
+      setGraceDays(merged.graceDays);
+      setAssigneeMemberId(merged.assigneeMemberId);
+    },
+    isBusy: busy,
+    hasError: error !== "" || hasFieldProblems(problems),
+    resend: () => void submit(),
+  });
 
   const initialRationale = initial?.applicability === "excluded" ? (initial.applicabilityRationale ?? "") : "";
   const currentRationale = applicability === "excluded" ? rationale : "";
@@ -367,15 +425,16 @@ export default function ControlDefinitionForm({
     || assigneeMemberId !== (initial?.evidenceAssigneeMemberId ?? "");
   const heading = initial ? t("editControl") : t("newControl");
   const subtitle = initial ? initial.title : undefined;
-  const unchangedEdit = Boolean(initial) && !conflict && !isDirty;
+  const unchangedEdit = Boolean(initial) && !isDirty;
   return (
     <FormDrawer title={heading} subtitle={subtitle} size="wide"
       returnFocusFallbackRef={returnFocusFallbackRef} onClose={onCancel}
-      onSubmit={() => void (conflict ? loadLatest() : submit())}
-      submitLabel={conflict ? t("loadLatestRevision") : initial ? t("saveChanges") : t("saveControl")} isSubmitting={busy} isDirty={isDirty}
+      onSubmit={() => void submit()}
+      submitLabel={initial ? t("saveChanges") : t("saveControl")} isSubmitting={busy} isDirty={isDirty}
       isSubmitDisabled={unchangedEdit}
       disabledReason={unchangedEdit ? t("noChangesToSave") : undefined}
       error={error && !hasFieldProblems(problems) ? error : undefined} onFormChange={() => setError("")}>
+      {newer.changes.length > 0 && <SavedChangesNotice changes={newer.changes} />}
       <FormSection title={t("basics")}>
         <TextInput
           label={t("title")}
@@ -553,9 +612,6 @@ export default function ControlDefinitionForm({
           </>
         )}
       </FormSection>
-      {conflict && (
-        <Notice status="error" title={t("thisControlHasANewerRevisionLoadThe")} />
-      )}
     </FormDrawer>
   );
 }

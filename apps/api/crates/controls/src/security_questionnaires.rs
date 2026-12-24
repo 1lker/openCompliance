@@ -7,8 +7,8 @@
 //! source (`suggest`), or, where the workspace turned AI drafting on, from a model that was given
 //! the matching records (`draft`). A suggestion is never exported: the export carries
 //! approved answers only, and a questionnaire is completed only when every answer is approved.
-//! An Excel file or a PDF form is kept (`original`) and given back with the approved answers in its
-//! own cells (`workbook`) or fields (`form`).
+//! An Excel or Word file or a PDF form is kept (`original`) and given back with the approved answers
+//! in its own places (`workbook`, `document`, `form`).
 //! From then on the API refuses every change and the database refuses every write to it.
 
 use axum::{
@@ -31,17 +31,23 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     ai_drafting::DraftingSource,
-    control_register::{PAGE_SIZE, policies::CONTENT_MAX, policies::roster::csv_safe_cell},
+    control_register::{PAGE_SIZE, policies::CONTENT_MAX},
     errors,
     evidence_documents::validate_file_name,
     evidence_store::cleanup_unreferenced_blobs,
+    file_turns,
     limits::TITLE_MAX,
     pdf_process::Unstampable,
     people::{self, NamesPeople, PersonRef, person_sql},
     valid_id, validation,
 };
+use open_compliance_core::{
+    attachment::CSV_BOM,
+    csv_export::{LF, write_row},
+};
 
 mod active;
+mod document;
 pub mod draft;
 pub mod form;
 mod language;
@@ -129,7 +135,7 @@ pub struct SecurityQuestionnaire {
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum QuestionnaireFileProblem {
-    /// Neither an Excel workbook nor a PDF form.
+    /// Neither an Excel workbook, a Word document nor a PDF form.
     NotExcel,
     /// It holds macros, active content or links to other files, or is not a sound workbook.
     Unsafe,
@@ -261,8 +267,8 @@ pub struct CreateSecurityQuestionnaire {
     #[serde(default)]
     #[schema(required = false)]
     pub due_on: Option<NaiveDate>,
-    /// The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx), a PDF
-    /// with form fields or CSV text.
+    /// The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx), a Word document
+    /// (.docx), a PDF with form fields or CSV text.
     pub file: String,
     /// The file's name, which it keeps when it is given back with the answers. Absent names it
     /// after the title.
@@ -324,7 +330,8 @@ impl From<QuestionnaireSheetChoice> for parse::SheetChoice {
 pub struct PreviewSecurityQuestionnaire {
     pub workspace_id: String,
     pub member_id: String,
-    /// The file, base64-encoded: an Excel workbook (.xlsx), a PDF with form fields or CSV text.
+    /// The file, base64-encoded: an Excel workbook (.xlsx), a Word document (.docx), a PDF with
+    /// form fields or CSV text.
     pub file: String,
 }
 
@@ -356,8 +363,12 @@ pub struct QuestionnaireColumnPreview {
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct QuestionnaireSheetPreview {
-    /// The sheet's name; empty for CSV text.
+    /// The sheet's name; in a Word document the line above a table. Empty for CSV text, and for
+    /// the questions a document asks outside its tables.
     pub name: String,
+    /// The number of a Word document's table, when no line above names it.
+    #[schema(required = true)]
+    pub table_number: Option<u32>,
     /// The header row's number (from 1), found or suggested. Null reads every row.
     #[schema(required = true)]
     pub header_row: Option<u32>,
@@ -852,7 +863,9 @@ impl CreateSecurityQuestionnaire {
             original::Uploaded::from_form(bytes, name, form)
         } else {
             // A large workbook takes a while to read: off the async workers.
+            let turn = file_turns::workbook().await?;
             tokio::task::spawn_blocking(move || {
+                let _turn = turn;
                 let questions = match sheets {
                     None => parse::parse(bytes.clone()),
                     Some(sheets) => parse::parse_chosen(bytes.clone(), &sheets),
@@ -897,6 +910,7 @@ fn parse_error(failure: parse::ParseFailure) -> AppError {
             errors::invalid_code(ErrorCode::QuestionnaireTextTooLong)
         }
         parse::ParseFailure::UnknownChoice => errors::invalid(),
+        parse::ParseFailure::TooLarge => AppError::payload_too_large(ErrorCode::ImportTooLarge),
     }
 }
 
@@ -907,7 +921,7 @@ fn parse_error(failure: parse::ParseFailure) -> AppError {
     request_body = PreviewSecurityQuestionnaire,
     responses(
         (status = 200, description = "Every sheet of the file or the form of a PDF, where its questions were found and how many there are; nothing is stored", body = SecurityQuestionnairePreview),
-        (status = 400, description = "Invalid fields, or a file that is not an Excel workbook, a PDF or CSV (questionnaire_file_unreadable), or a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields)", body = ApiError),
+        (status = 400, description = "Invalid fields, or a file that is not an Excel workbook, a Word document, a PDF or CSV (questionnaire_file_unreadable), or a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or matching session required", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
@@ -947,15 +961,18 @@ pub async fn preview(
         }));
     }
     // A large workbook takes a while to read: off the async workers, like the other file imports.
-    let (sheets, file_problem) = tokio::task::spawn_blocking(move || {
+    let turn = file_turns::workbook().await?;
+    let (sheets, file_problem, is_document) = tokio::task::spawn_blocking(move || {
+        let _turn = turn;
         let problem = original::problem(&bytes, false, keeps_files);
+        let is_document = document::is_document(&bytes);
         let mut sheets = parse::preview(bytes.clone())?;
         let found: Vec<_> = sheets
             .iter_mut()
             .flat_map(|sheet| std::mem::take(&mut sheet.found))
             .collect();
         let mut asked = if problem.is_none() {
-            workbook::locate(bytes.clone(), false, &found)
+            original::locate(bytes.clone(), false, &found)
         } else {
             Vec::new()
         };
@@ -969,7 +986,7 @@ pub async fn preview(
             .filter(|(_, is_read)| *is_read)
             .map(|(asked, _)| asked.clone())
             .collect();
-        if problem.is_none() && !workbook::can_fill(bytes, &read) {
+        if problem.is_none() && !original::can_fill(bytes, &read) {
             asked.fill(workbook::Asked::default());
         }
         let mut asked = asked.into_iter();
@@ -984,7 +1001,7 @@ pub async fn preview(
                 (sheet, without_cell)
             })
             .collect();
-        Ok((sheets, problem))
+        Ok((sheets, problem, is_document))
     })
     .await
     .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?
@@ -1007,6 +1024,7 @@ pub async fn preview(
                     Err(_) => (0, Some(QuestionnaireSheetProblem::NoQuestions)),
                 };
                 QuestionnaireSheetPreview {
+                    table_number: document::table_number(&sheet.name).filter(|_| is_document),
                     name: sheet.name,
                     header_row: sheet.layout.header_row,
                     question_column: sheet.layout.question_column,
@@ -1041,7 +1059,7 @@ pub async fn preview(
     responses(
         (status = 200, description = "The questionnaire this requestId already created", body = SecurityQuestionnaireDetail),
         (status = 201, description = "Questionnaire created with its questions in file order", body = SecurityQuestionnaireDetail),
-        (status = 400, description = "Invalid fields or sheets, a file that is not an Excel workbook, a PDF or CSV (questionnaire_file_unreadable), a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long)", body = ApiError),
+        (status = 400, description = "Invalid fields or sheets, a file that is not an Excel workbook, a Word document, a PDF or CSV (questionnaire_file_unreadable), a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or matching session required", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
@@ -1395,32 +1413,31 @@ fn opens_with(answer: &str, choice: &str) -> bool {
 
 fn render_csv(questions: &[SecurityQuestion]) -> Result<Vec<u8>, AppError> {
     let fail = |_| AppError::internal(ErrorCode::AccessUnavailable);
-    let mut writer = csv::Writer::from_writer(Vec::new());
-    writer
-        .write_record(["Section", "Question", "Answer"])
-        .map_err(fail)?;
+    let mut out = CSV_BOM.as_bytes().to_vec();
+    write_row(&mut out, ["Section", "Question", "Answer"], LF).map_err(fail)?;
     for question in questions {
         let answer = match (question.state, question.answer.as_deref()) {
             (SecurityQuestionState::Approved, Some(answer)) => match question.choice.as_deref() {
                 // The choice for the customer's dropdown is part of the answer.
                 Some(choice) if !opens_with(answer, choice) => {
-                    csv_safe_cell(&format!("{choice}\n{answer}"))
+                    format!("{choice}\n{answer}")
                 }
-                _ => csv_safe_cell(answer),
+                _ => answer.to_owned(),
             },
             _ => String::new(),
         };
-        writer
-            .write_record([
-                csv_safe_cell(question.section.as_deref().unwrap_or_default()),
-                csv_safe_cell(&question.question),
-                answer,
-            ])
-            .map_err(fail)?;
+        write_row(
+            &mut out,
+            [
+                question.section.as_deref().unwrap_or_default(),
+                &question.question,
+                &answer,
+            ],
+            LF,
+        )
+        .map_err(fail)?;
     }
-    writer
-        .into_inner()
-        .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -1466,12 +1483,13 @@ mod tests {
         let text = String::from_utf8(bytes).unwrap();
         assert_eq!(
             text,
-            "Section,Question,Answer\n\
+            "\u{feff}Section,Question,Answer\n\
              Access,'=Do you enforce MFA?,\"Yes, for every account.\"\n\
              Access,'=Do you enforce MFA?,\n\
              Access,'=Do you enforce MFA?,\n"
         );
         workbook::tests::only_the_answer_cells_change_and_no_answer_becomes_a_formula();
+        document::tests::only_the_answer_places_change_and_a_tick_box_takes_no_answer();
         form::tests::only_the_answered_field_changes_and_a_script_is_never_given_back();
     }
 }

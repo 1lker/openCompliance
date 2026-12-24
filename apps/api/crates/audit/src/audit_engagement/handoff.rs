@@ -36,6 +36,7 @@ use crate::{
     access::{self, Member},
     check_review,
     check_review_store::{self as reviews, Receipt},
+    config::DueSoonWindow,
     control_register::{
         applicability_statements::export::ApplicabilityStatementExport,
         iso27001_soa::Iso27001SoaExport,
@@ -487,6 +488,7 @@ async fn collect_handoff(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     engagement: AuditEngagement,
+    due_soon_days: i32,
 ) -> Result<CollectedHandoff, AppError> {
     let mut selected = selections(
         tx,
@@ -526,7 +528,7 @@ async fn collect_handoff(
     let iso27001_soa = iso27001_soa::export_for_handoff(tx, &engagement).await?;
     let risk_snapshots = risk_snapshots::selected_for_handoff(tx, &engagement).await?;
     let populations = populations::released(tx, &engagement).await?;
-    let requests = requests::for_handoff(tx, &engagement).await?;
+    let requests = requests::for_handoff(tx, &engagement, due_soon_days).await?;
     let records = handoff_records::selected(tx, &engagement).await?;
     let not_included = not_included::count(tx, &engagement).await?;
     let scope_entry_count = engagement.scope_entries.as_ref().map_or(0, Vec::len);
@@ -1456,11 +1458,19 @@ async fn assemble(
 pub async fn preview(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
 ) -> Result<Json<HandoffPreview>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
-    let collected = collect_handoff(&state, &mut tx, &member, engagement).await?;
+    let collected = collect_handoff(
+        &state,
+        &mut tx,
+        &member,
+        engagement,
+        requests::due_soon_days(window),
+    )
+    .await?;
     let preview = HandoffPreview {
         access: member,
         restricted_export_classes: collected.restricted_export_classes.clone(),
@@ -1498,6 +1508,7 @@ pub async fn export(
     State(state): State<AppState>,
     secret: Option<Extension<Arc<SigningSecret>>>,
     Path(id): Path<String>,
+    window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     payload: Result<Json<EngagementActor>, JsonRejection>,
 ) -> Result<Response, AppError> {
@@ -1515,7 +1526,14 @@ pub async fn export(
     let Some(Extension(secret)) = secret else {
         return Err(not_configured());
     };
-    let mut collected = collect_handoff(&state, &mut tx, &member, engagement).await?;
+    let mut collected = collect_handoff(
+        &state,
+        &mut tx,
+        &member,
+        engagement,
+        requests::due_soon_days(window),
+    )
+    .await?;
     let missing = std::mem::take(&mut collected.missing_redactions);
     if !missing.is_empty() {
         return Err(AppError::with_payload(

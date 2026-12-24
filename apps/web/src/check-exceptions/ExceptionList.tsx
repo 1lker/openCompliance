@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/policiesRisksChecks";
+import { testTitle } from "../i18n/testTitles";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -34,6 +35,7 @@ function countFacts(scope: ExceptionListScope, counts: ExceptionCounts): string[
   const parts: [number, string][] = scope === "open"
     ? [[counts.pending, "exceptions.countPending"], [counts.approved, "exceptions.countApproved"]]
     : [
+      [counts.passed, "exceptions.countPassed"],
       [counts.expired, "exceptions.countExpired"],
       [counts.rejected, "exceptions.countRejected"],
       [counts.lapsed, "exceptions.countLapsed"],
@@ -57,7 +59,8 @@ function rowFacts(row: ExceptionListRow): string[] {
 /**
  * DESIGN.md pattern 1 (register list): every check exception of the workspace in one place, soonest date first, so an
  * approver sees what waits for a decision and what is about to expire. Open (pending and approved) and Closed are
- * tabs kept in the URL; each row opens the exception on the evidence revision it was proposed for.
+ * tabs kept in the URL; a row opens the exception on the evidence revision it was proposed for, or on its check while it
+ * waits for a decision.
  */
 export default function ExceptionList({ access, search, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
@@ -75,7 +78,8 @@ export default function ExceptionList({ access, search, onNavigateSearch, onAcce
   });
   const pages = useInfinitePageNumber(query);
   const rows = pages.shown?.exceptions ?? [];
-  const rowDateLabel = (row: ExceptionListRow) => row.state === "expired" ? null : expiryLabel(row.state);
+  const rowDateLabel = (row: ExceptionListRow) => row.passedAt ? t("exceptions.testPassed")
+    : row.state === "expired" ? null : expiryLabel(row.state);
   const showDate = rows.some(rowDateLabel);
   const columns: TableColumn<ExceptionListRow>[] = [{
     key: "exception",
@@ -83,11 +87,11 @@ export default function ExceptionList({ access, search, onNavigateSearch, onAcce
     width: proportional(1, { minWidth: 0 }),
     renderCell: (row) => {
       const dateLabel = rowDateLabel(row);
-      const date = dateLabel ? <>{dateLabel} <DateText value={row.expiresAt} withTime="whenSet" /></> : undefined;
+      const date = dateLabel ? <>{dateLabel} <DateText value={row.passedAt ?? row.expiresAt} withTime="whenSet" /></> : undefined;
       const facts = rowFacts(row);
       return (
         <RowSummary
-          title={<Link href={exceptionRecordHref(row)}><bdi>{row.checkTitle}</bdi></Link>}
+          title={<Link href={exceptionRecordHref(row)}><bdi>{testTitle(row.checkTitle)}</bdi></Link>}
           status={<ExceptionStateText state={row.state} expiresAt={row.expiresAt} />}
           meta={<InlineFacts items={facts} />}
           metaTitle={facts.join(", ")}

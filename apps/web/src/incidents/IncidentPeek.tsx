@@ -19,6 +19,8 @@ import {
 } from "./display";
 import type { SingleFactAction } from "./forms";
 import { incidentDetailHref } from "./route";
+import { ReportClockMark } from "./reporting/ReportClock";
+import { namedReport } from "./reporting/words";
 import {
   isBreachKind,
   type IncidentDetail,
@@ -111,7 +113,7 @@ export default function IncidentPeek({
       ...(detail && record.state !== "closed"
         ? [
           { type: "divider" as const },
-          { id: "close", label: t("closeIncident"), onClick: () => onCloseIncident(detail) },
+          { id: "close", label: record.isExercise ? t("closeExercise") : t("closeIncident"), onClick: () => onCloseIncident(detail) },
         ]
         : []),
     ]
@@ -120,7 +122,7 @@ export default function IncidentPeek({
   const fullHref = record ? incidentDetailHref(record.id, { from: returnQuery }) : null;
   const primaryAction = detail && canManage && detail.state !== "closed"
     ? detail.state === "resolved"
-      ? <Button label={t("closeIncident")} variant="primary" onClick={() => onCloseIncident(detail)} />
+      ? <Button label={detail.isExercise ? t("closeExercise") : t("closeIncident")} variant="primary" onClick={() => onCloseIncident(detail)} />
       : <Button label={t("addTimelineEntry")} variant="primary" onClick={() => onAddTimeline(detail)} />
     : null;
 
@@ -187,6 +189,10 @@ export default function IncidentPeek({
               ...(isBreachKind(record.kind) ? [{
                 label: t("label72HourDeadline"),
                 value: <BreachClockText breach={breach} />,
+              }] : []),
+              ...(record.nextReport ? [{
+                label: namedReport(record.nextReport.law, record.nextReport.report),
+                value: <ReportClockMark report={{ ...record.nextReport, submittedAt: null }} />,
               }] : []),
               ...(record.affectedSystemsCount > 0 ? [{
                 label: t("affectedSystems"),

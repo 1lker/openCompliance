@@ -26,8 +26,8 @@ export default function DataSubjectRequestsScreen() {
   );
 
   const handleBackToRegister = useCallback(() => {
-    onNavigateSearch(buildDsrSearch({ ...filters, before: route.before, peekId: null, requestId: null }));
-  }, [filters, onNavigateSearch, route.before]);
+    onNavigateSearch(buildDsrSearch({ ...filters, page: route.page, peekId: null, requestId: null }));
+  }, [filters, onNavigateSearch, route.page]);
 
   if (!admitted) {
     return <OverviewFallback overview={overview} />;
@@ -43,7 +43,7 @@ export default function DataSubjectRequestsScreen() {
         key={`${sessionKey}:${route.requestId}`}
         access={access}
         requestId={route.requestId}
-        backHref={dsrListHref(filters, route.before)}
+        backHref={dsrListHref(filters, route.page)}
         onBack={handleBackToRegister}
         onAccessChange={onAccessChange}
       />

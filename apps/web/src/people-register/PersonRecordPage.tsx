@@ -1,7 +1,7 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AccountStatus } from "../access-reviews/AccountStatus";
 import { memberRole, systemName } from "../access-reviews/accountText";
@@ -18,10 +18,12 @@ import { inlineCount } from "../i18n/people";
 import { ContentStack, Facts, InlineFacts, ListRow, Page, PageFailure, Rows } from "../ui/layout";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { OutcomeAttention, OutcomeBody, OutcomePanel, OutcomeSection } from "../ui/layout/OutcomePanel";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageHeaderMenu } from "../ui/PageHeader";
 import { Person } from "../ui/Person";
 import { RecordNotFound } from "../ui/states";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
+import MarkLeftDialog from "./MarkLeftDialog";
 import { NewHireChanges } from "./NewHireChanges";
 import NewHireChecklist from "./NewHireChecklist";
 import { PeopleStatus } from "./PeopleStatus";
@@ -32,6 +34,8 @@ import { isHeld, personSentence } from "./personSentence";
 import { newHirePeekQuery, personRecordQuery } from "./queries";
 import { peopleHref } from "./route";
 import type { PersonAccount, PersonRecord, PersonTask } from "./transport";
+import UndoDepartureDialog from "./UndoDepartureDialog";
+import { undoDepartureItem } from "./undoDepartureItem";
 
 const TASKS_SECTION = "person-tasks";
 const ACCOUNTS_SECTION = "person-accounts";
@@ -69,6 +73,12 @@ function accountSystem(account: PersonAccount): string {
   return account.provider ? systemName(account.provider) : account.systemName;
 }
 
+/** What the account may do, as its access review shows it: a connected system states its roles as groups. */
+function heldRole({ source, role, groups }: PersonAccount): ReactNode {
+  const held = source === "workspace_members" && role ? memberRole(role) : role ?? groups?.join(", ");
+  return held ? <bdi>{held}</bdi> : null;
+}
+
 /** The accounts the newest access review of each system lists, and why an account may be missing from them. */
 function Accounts({ record }: { record: PersonRecord }) {
   const { t } = useTranslation("people");
@@ -87,9 +97,7 @@ function Accounts({ record }: { record: PersonRecord }) {
               meta={<InlineFacts items={[
                 // A workspace member's account is their member ID, which no screen shows.
                 account.source !== "workspace_members" && <bdi>{account.account}</bdi>,
-                account.role
-                  ? <bdi>{account.source === "workspace_members" ? memberRole(account.role) : account.role}</bdi>
-                  : t("personRecord.roleUnknown"),
+                heldRole(account) ?? t("personRecord.roleUnknown"),
                 <>{t("personRecord.reviewedAsOf")} <DateText value={account.asOf} /></>,
               ]} />}
               status={<AccountStatus account={account} />}
@@ -134,8 +142,10 @@ export default function PersonRecordPage({ access, personId, onAccessChange }: {
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("people");
+  const { t: policyText } = useTranslation("policies-risks-checks");
   useOwnPageHeader(true);
   const [action, setAction] = useState<PersonAction | null>(null);
+  const [departure, setDeparture] = useState<"mark" | "undo" | null>(null);
   const isValidId = isProgramRecordId(personId);
   const query = useQuery({ ...personRecordQuery(access, personId), enabled: isValidId });
   const record = query.data;
@@ -170,8 +180,13 @@ export default function PersonRecordPage({ access, personId, onAccessChange }: {
     );
   }
 
-  const { person, accounts } = record;
-  const actions = personActionItems(person, setAction);
+  const { person, directoryPerson, accounts } = record;
+  const actions = [
+    ...personActionItems(person, setAction),
+    person.active
+      ? { label: policyText("ack.markLeft"), variant: "destructive" as const, onClick: () => setDeparture("mark") }
+      : undoDepartureItem(access, directoryPerson.appMembership, () => setDeparture("undo")),
+  ];
   const removals = accounts.filter((account) => account.state === "removal_open").length;
   const held = accounts.filter(isHeld).length;
   const open = [
@@ -189,7 +204,7 @@ export default function PersonRecordPage({ access, personId, onAccessChange }: {
       type="record"
       title={person.displayName}
       breadcrumbs={crumbs(person.displayName)}
-      secondaryActions={actions.length > 0 ? <PageHeaderMenu label={t("peopleList.personActions")} items={actions} /> : undefined}
+      secondaryActions={<PageHeaderMenu label={t("peopleList.personActions")} items={actions} />}
       notice={query.isRefetchError ? (
         <PageFailure kind="refresh" title={t("personRecord.couldNotRefresh")} loadedAt={query.dataUpdatedAt || undefined}
           isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />
@@ -211,7 +226,18 @@ export default function PersonRecordPage({ access, personId, onAccessChange }: {
           { label: t("peopleList.groups"), value: person.groups.length > 0 ? person.groups.map((group) => group.name).join(", ") : undefined },
         ]} />
       )}
-      overlays={<PersonActionDialogs access={access} person={person} action={action} onClose={() => setAction(null)} onScopeError={onScopeError} />}
+      overlays={(
+        <>
+          <PersonActionDialogs access={access} person={person} action={action} onClose={() => setAction(null)} onScopeError={onScopeError} />
+          <OverlayPresence value={departure}>
+            {(form) => form === "mark"
+              ? <MarkLeftDialog access={access} person={directoryPerson} onClose={() => setDeparture(null)}
+                  onStale={() => void query.refetch()} onScopeError={onScopeError} />
+              : <UndoDepartureDialog access={access} person={directoryPerson} membership={directoryPerson.appMembership}
+                  closedRole={directoryPerson.closedRole} onClose={() => setDeparture(null)} onScopeError={onScopeError} />}
+          </OverlayPresence>
+        </>
+      )}
     >
       <ContentStack>
         <OutcomePanel isSlim {...personSentence(record)}>

@@ -538,7 +538,7 @@ pub async fn read(
     let responsibilities_shared = responsibilities::shared(&mut tx, &engagement).await?;
     let mut reviewers = team::reviewers(&mut tx, &member, &engagement.id).await?;
     if member.is_operator() {
-        team::mark_provider_sign_ins(
+        team::mark_sign_in_links(
             &mut tx,
             &member.workspace_id,
             state.access.oidc.is_some(),

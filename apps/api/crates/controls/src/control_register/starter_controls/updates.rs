@@ -77,7 +77,9 @@ pub(crate) struct FieldChange {
 }
 
 /// A requirement of a shipped framework pack edition, by code.
-#[derive(Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
+#[derive(
+    Clone, Debug, Deserialize, Eq, FromRow, Hash, Ord, PartialEq, PartialOrd, Serialize, ToSchema,
+)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct RequirementRef {
     framework: String,

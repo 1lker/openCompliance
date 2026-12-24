@@ -1,7 +1,7 @@
 import { site } from "../site.config.mjs";
 import { facts } from "../lib/facts.mjs";
 import { faq, icon, markup } from "../lib/html.mjs";
-import { breadcrumbSchema, ctaBand } from "../lib/layout.mjs";
+import { breadcrumbSchema, ctaBand, faqSchema } from "../lib/layout.mjs";
 
 const rows = [
   ["Where it runs", "Your server or cloud account", "The vendor's cloud"],
@@ -31,6 +31,7 @@ export default {
       ["Home", "/"],
       ["Why open source", "/open-source-compliance-software"],
     ]),
+    faqSchema(questions),
   ],
   body: markup`
 <section class="page-head">

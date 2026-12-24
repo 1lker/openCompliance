@@ -6,7 +6,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
-import { fieldStatus, type FieldProblem } from "../../ui/feedback";
+import { clearFieldProblem, fieldStatus, hasFieldProblems, type FieldProblem, type FieldProblems } from "../../ui/feedback";
 import { REGISTER_PAGE_SIZE } from "../../shared/limits";
 import { PageFailure, TightStack } from "../../ui/layout";
 import { FormSection } from "../../ui/forms/FormSection";
@@ -31,6 +31,7 @@ import {
   MAX_TITLE_CHARS,
   trimText,
   useIncidentWrite,
+  withProblems,
 } from "./formHelpers";
 import {
   emptyDateTimeDraft,
@@ -39,6 +40,7 @@ import {
   DateTimeField,
   type UtcDateTimeDraft,
 } from "../../ui/DateTimeField";
+import { timelineText } from "../timelineText";
 
 type CorrectionCandidate = Pick<IncidentTimelineEntry, "id" | "summary" | "occurredAt">;
 
@@ -112,7 +114,7 @@ export function TimelineEntryDrawer({
   const [correctionCursors, setCorrectionCursors] = useState<string[]>([]);
   const [summary, setSummary] = useState("");
   const [body, setBody] = useState("");
-  const [problem, setProblem] = useState<FieldProblem<TimelineField> | null>(null);
+  const [problems, setProblems] = useState<FieldProblems<TimelineField>>({});
   const [dateProblem, setDateProblem] = useState<{ part: "date" | "time"; message: string } | null>(null);
   const [focusCount, setFocusCount] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
@@ -139,7 +141,7 @@ export function TimelineEntryDrawer({
     setCorrectionCursors([]);
     setSummary("");
     setBody("");
-    setProblem(null);
+    setProblems({});
     setDateProblem(null);
     write.clearError();
   }, [incident.id, isOpen]);
@@ -166,7 +168,7 @@ export function TimelineEntryDrawer({
   const correctionOptions = useMemo(
     () => visibleCorrectionEntries.map((entry) => ({
       value: entry.id,
-      label: entry.summary,
+      label: timelineText(entry.summary),
       description: formatDateTime(entry.occurredAt),
     })),
     [visibleCorrectionEntries],
@@ -189,7 +191,7 @@ export function TimelineEntryDrawer({
     || body !== "";
 
   function clearField(field: TimelineField) {
-    if (problem?.field === field) setProblem(null);
+    setProblems((current) => clearFieldProblem(current, field));
   }
 
   function validateSummary(): FieldProblem<TimelineField> | null {
@@ -219,11 +221,11 @@ export function TimelineEntryDrawer({
       ? { part: parsedTime.part, message: parsedTime.message }
       : null;
 
-    const firstProblem = summaryError ?? bodyError;
-    setProblem(firstProblem);
+    const nextProblems = withProblems({}, summaryError, bodyError);
+    setProblems(nextProblems);
     setDateProblem(nextDateProblem);
 
-    if (firstProblem || nextDateProblem) {
+    if (hasFieldProblems(nextProblems) || nextDateProblem) {
       setFocusCount((count) => count + 1);
       return;
     }
@@ -338,10 +340,10 @@ export function TimelineEntryDrawer({
         label={t("summary")}
         value={summary}
         onChange={(value) => { setSummary(value); clearField("summary"); }}
-        onBlur={() => { if (summary.trim()) setProblem((current) => current ?? validateSummary()); }}
+        onBlur={() => { if (summary.trim()) setProblems((current) => withProblems(current, validateSummary())); }}
         hasAutoFocus
         isDisabled={write.busy}
-        status={fieldStatus(problem, "summary")}
+        status={fieldStatus(problems, "summary")}
       />
 
       <TextArea
@@ -353,11 +355,11 @@ export function TimelineEntryDrawer({
         }
         value={body}
         onChange={(value) => { setBody(value); clearField("body"); }}
-        onBlur={() => { if (body.trim()) setProblem((current) => current ?? validateBody()); }}
+        onBlur={() => { if (body.trim()) setProblems((current) => withProblems(current, validateBody())); }}
         rows={4}
         maxLength={MAX_TEXT_CHARS}
         isDisabled={write.busy}
-        status={fieldStatus(problem, "body")}
+        status={fieldStatus(problems, "body")}
       />
       </FormSection>
 

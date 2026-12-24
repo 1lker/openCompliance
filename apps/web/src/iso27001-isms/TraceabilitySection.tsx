@@ -1,4 +1,5 @@
 import { overflowLabels, formatCount } from "../i18n/incidents-actions-registers";
+import { testTitle } from "../i18n/testTitles";
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
@@ -46,6 +47,7 @@ import { WrittenText } from "../ui/WrittenText";
 import { traceGapLabel } from "./labels";
 import { ISO27001_PACK_KEY, iso27001Href, type Iso27001NavigateOptions, type Iso27001Route } from "./route";
 import type { TraceabilityRow } from "./transport";
+import { documentName } from "../shared/documentName";
 
 function totalEvidenceNodes(row: TraceabilityRow): number {
   let count = 0;
@@ -579,7 +581,7 @@ export default function TraceabilitySection({
                                   key={chk.checkId}
                                   lead={(
                                     <Link href={workspaceHref("evidence", { check: chk.checkId })} color="inherit">
-                                      {chk.title}
+                                      {testTitle(chk.title)}
                                     </Link>
                                   )}
                                   supporting={(
@@ -609,7 +611,7 @@ export default function TraceabilitySection({
                                       href={workspaceHref("evidence", { section: "documents", document: doc.documentId })}
                                       color="inherit"
                                     >
-                                      {doc.title}
+                                      {documentName(doc.title)}
                                     </Link>
                                   )}
                                   supporting={(

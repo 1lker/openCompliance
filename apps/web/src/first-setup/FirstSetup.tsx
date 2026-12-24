@@ -7,6 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../shared/apiError";
+import { focusFirstInvalidNextFrame } from "../shared/formFocus";
 import { Actions, ContentStack } from "../ui/layout";
 import { createFirstAdministrator, type FirstAdministrator } from "./transport";
 
@@ -68,12 +69,12 @@ export default function FirstSetup({ setupCode, hostInstall, onCreated }: {
     if (submitting.current || !setupCode) return;
     if (!displayName.trim()) {
       setNameMissing(true);
-      const form = event.currentTarget;
-      requestAnimationFrame(() => form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+      focusFirstInvalidNextFrame(event.currentTarget);
       return;
     }
     if (!contactEmail.trim()) {
       setEmailMissing(true);
+      focusFirstInvalidNextFrame(event.currentTarget);
       return;
     }
     submitting.current = true;

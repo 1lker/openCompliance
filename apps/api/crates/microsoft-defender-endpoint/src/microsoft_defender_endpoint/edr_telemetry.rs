@@ -21,6 +21,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Duration, Utc};
+pub(crate) use open_compliance_connectors::connector_contract::latest_by_id;
 use serde::{Deserialize, Serialize};
 
 use super::rules::{
@@ -767,15 +768,6 @@ fn is_unhealthy_sensor_status(status: &str) -> bool {
         || status.eq_ignore_ascii_case("impairedcommunication")
         || status.eq_ignore_ascii_case("nosensordata")
         || status.eq_ignore_ascii_case("nosensordataimpairedcommunication")
-}
-
-/// Deduplicates records by ID, keeping the last occurrence (matching cursor pagination updates).
-fn latest_by_id<T>(items: &[T], id: impl Fn(&T) -> &str) -> Vec<&T> {
-    let mut latest = BTreeMap::new();
-    for item in items {
-        latest.insert(id(item), item);
-    }
-    latest.into_values().collect()
 }
 
 fn sanitize_optional(value: Option<&str>) -> Option<String> {
@@ -2080,14 +2072,16 @@ pub fn result(
             .iter()
             .filter(|m| m.standing.is_failing())
             .map(|m| {
-                if m.standing == Standing::Unmatched {
+                let resource = if m.standing == Standing::Unmatched {
                     super::rules::roster_device(
                         inputs.roster.as_ref(),
                         m.roster_device_id.as_deref().unwrap_or_default(),
                     )
                 } else {
                     ("machine", m.machine_id.as_deref().unwrap_or_default())
-                }
+                };
+                let name = m.computer_dns_name.as_deref().or(m.roster_name.as_deref());
+                (resource, name)
             }),
     )
 }

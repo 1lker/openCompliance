@@ -142,7 +142,7 @@ export function AttachDrillDrawer({
     return {
       key: control.id,
       title: control.title,
-      kind: t("recovery.picker.control"),
+      kind: "",
       reference: controlReference(control),
       result: <Text color="secondary">{control.applicability === "excluded" ? t("recovery.picker.excluded") : t("recovery.picker.applicable")}</Text>,
       date: reviewDate
@@ -222,11 +222,10 @@ export function AttachDrillDrawer({
       subtitle={drill ? t("recovery.picker.subtitle", { date: formatDateTime(drill.performedAt) }) : undefined}
       onClose={onClose}
       onSubmit={() => { void submit(); }}
-      submitLabel={t("recovery.attach")}
+      submitLabel={nothingToAttach ? undefined : t("recovery.attach")}
       isSubmitting={busy}
       isSubmitDisabled={(loading || retrying) && !selectedControl}
       onMissing={showMissing}
-      disabledReason={nothingToAttach ? emptyText : undefined}
       isDirty={Boolean(controlId)}
       error={error ? t(error) : undefined}
     >
@@ -260,9 +259,11 @@ export function AttachDrillDrawer({
         noMatchText={t("recovery.picker.noMatch")}
       />
       <MissingNote status={missingStatus("control")} />
-      <FormDrawerFooterContent>
-        <SelectionTray items={trayItems} count={selectedKeys.size} limit={ATTACH_CONTROL_LIMIT} isDisabled={busy} />
-      </FormDrawerFooterContent>
+      {!nothingToAttach && (
+        <FormDrawerFooterContent>
+          <SelectionTray items={trayItems} count={selectedKeys.size} limit={ATTACH_CONTROL_LIMIT} isDisabled={busy} />
+        </FormDrawerFooterContent>
+      )}
     </FormDrawer>
   );
 }

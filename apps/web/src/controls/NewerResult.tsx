@@ -20,3 +20,11 @@ export function newerResultFact(result: CheckResult, newer: components["schemas"
     </InlineRow>
   );
 }
+
+/**
+ * The later failure that counts in place of a linked pass, as the server counts it; null while the linked result
+ * counts itself.
+ */
+export function replacingFailure(result: CheckResult, newer: components["schemas"]["NewerResult"] | null | undefined) {
+  return result === "passed" && newer?.replacesPass ? newer : null;
+}

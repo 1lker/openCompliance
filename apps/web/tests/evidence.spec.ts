@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Check, Overview } from "../src/api";
 import { routeChecks } from "./support/checkRoutes";
 
-const overviewPath = "**/api/overview";
+const overviewPath = "**/api/overview*";
 const evidencePath = "/evidence";
 
 test.beforeEach(async ({ page }) => {

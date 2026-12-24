@@ -9,10 +9,10 @@ import { canConfigureEvidenceClass } from "./classScope";
 import {
   formatRetentionDays,
   type RetentionOverviewResponse,
-  type RetentionRuleSummary,
+  type RetentionSubject,
 } from "./types";
 
-function UpdatedBy({ person, access }: { person: NonNullable<RetentionRuleSummary["updatedBy"]>; access: WorkspaceAccess }) {
+function UpdatedBy({ person, access }: { person: NonNullable<RetentionSubject["updatedBy"]>; access: WorkspaceAccess }) {
   const { t } = useTranslation("workspace-admin");
   return <Person person={person} markers={person.id === access.memberId ? t("retention.you") : undefined} size="supporting" inline />;
 }
@@ -29,7 +29,7 @@ export function RetentionRulesTab({
   /** How many classes there are and how many have a rule. */
   countText?: string;
   isFetching: boolean;
-  onConfigure: (rule: RetentionRuleSummary) => void;
+  onConfigure: (rule: RetentionSubject) => void;
 }) {
   const { t } = useTranslation("workspace-admin");
   const lastRun = overview.lastRun;
@@ -46,9 +46,11 @@ export function RetentionRulesTab({
           : [t("retention.rules.never")]), countText]}
       />
       <Rows aria-label={t("retention.rules.classes")}>
-        {overview.rules.map((rule) => {
+        {[...overview.rules, overview.notices].map((rule) => {
           const label = t(`retention.classes.${rule.evidenceClass}`);
-          const canConfigure = canConfigureEvidenceClass(access, overview.canConfigureRetention, rule.evidenceClass);
+          const canConfigure = rule.evidenceClass === "notices"
+            ? overview.canConfigureRetention
+            : canConfigureEvidenceClass(access, overview.canConfigureRetention, rule.evidenceClass);
           return (
             <ListRow
               key={rule.evidenceClass}

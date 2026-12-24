@@ -1,3 +1,4 @@
+import { reportFromWork } from "../incidents/reporting/words";
 import { i18n } from "../i18n";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { vendorSignalSummary } from "../vendors/signalSummary";
@@ -62,6 +63,9 @@ export function generatedDetail(item: WorkItem, detail: string): string {
       return translate(key, { count, value: formatInlineCount(count) });
     }
   }
+  if (item.kind === "vendor_review" && detail === "Relationship to end") {
+    return translate("myWork.vendorRelationshipToEnd");
+  }
   if (item.kind === "vendor_signal_change") return vendorSignalSummary(detail);
   if (item.kind === "new_hire_step") {
     const steps = /^(\d+) steps$/.exec(detail);
@@ -91,6 +95,7 @@ export function generatedDetail(item: WorkItem, detail: string): string {
     const [prefix, key] = Object.entries(AUDIT_REQUEST_STATES).find(([known]) => detail.startsWith(known)) ?? [];
     return prefix && key ? translate(key, { engagement: detail.slice(prefix.length) }) : detail;
   }
+  if (item.kind === "incident_report") return reportFromWork(detail);
   if (item.kind === "vulnerability_decision") {
     return translate(item.primaryAction === "confirm_false_positive"
       ? "myWork.vulnerabilityFalsePositive"

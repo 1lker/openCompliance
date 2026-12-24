@@ -66,6 +66,8 @@ pub struct ScheduleResponse {
     member_id: String,
     configured: bool,
     requires_scope_refresh: bool,
+    /// Whether a scheduled or manual run is collecting pull requests now.
+    running: bool,
     schedule: Option<ScheduleSettings>,
     /// How far complete collection trails now, as its least current selected repository
     /// trails; null without an enabled schedule.
@@ -260,6 +262,7 @@ async fn read_response(
         member_id: member.member_id,
         configured,
         requires_scope_refresh,
+        running: history.running,
         schedule,
         coverage: history.coverage,
         repositories,
@@ -335,6 +338,62 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
     let repositories =
         github_repositories::selected(&mut claim_tx, &job.workspace, job.installation_id).await?;
     claim_tx.commit().await?;
+    collect_job(
+        state,
+        connection,
+        &job,
+        &repositories,
+        settings,
+        SettingsTests::Run,
+    )
+    .await
+}
+
+/// Whether a job also runs the settings tests, after the pull requests.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SettingsTests {
+    Run,
+    /// Run again runs them itself, and answers with their results while the job collects.
+    Skip,
+}
+
+/// Collects the pull requests of a job that Run again claimed, after its request has answered.
+pub(crate) async fn collect_claimed(
+    state: &AppState,
+    job: &Job,
+    repositories: &[github_repositories::SelectedRepository],
+) {
+    let Some(connection) = github_routes::connection(state) else {
+        return;
+    };
+    let collected = match settings() {
+        Ok(settings) => collect_job(
+            state,
+            connection,
+            job,
+            repositories,
+            &settings,
+            SettingsTests::Skip,
+        )
+        .await
+        .is_ok(),
+        Err(_) => false,
+    };
+    if !collected {
+        tracing::warn!("Could not complete a manual GitHub collection");
+    }
+}
+
+/// Collects every selected repository of a claimed job. False when the claim was lost.
+async fn collect_job(
+    state: &AppState,
+    connection: &Connection,
+    job: &Job,
+    repositories: &[github_repositories::SelectedRepository],
+    settings: &CatchUpSettings,
+    settings_tests: SettingsTests,
+) -> Result<bool, sqlx::Error> {
+    let generation = state.access.oidc.as_ref().map(|policy| policy.generation);
     // The key is read once per claimed run, from the reference the inventory holds now. The
     // run records that reference, so only a complete run that used it retires the previous one.
     let key = {
@@ -349,14 +408,14 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
     // record: one repository's failure never stops or fails another.
     let mut resume = Resume::Interval;
     let mut finished = Vec::with_capacity(repositories.len());
-    for repository in &repositories {
+    for repository in repositories {
         let mut tx = state.pool.begin().await?;
         if !policy_current(&mut tx, generation).await?
-            || !schedules::renew_lease(&mut tx, &job).await?
+            || !schedules::renew_lease(&mut tx, job).await?
         {
             return Ok(false);
         }
-        let done = schedules::recorded(&mut tx, &job, repository.id).await?;
+        let done = schedules::recorded(&mut tx, job, repository.id).await?;
         tx.commit().await?;
         if done {
             continue;
@@ -364,7 +423,7 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
         let Some(run) = collect_repository(
             state,
             connection,
-            &job,
+            job,
             repository,
             (readable, generation),
             settings,
@@ -376,13 +435,13 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
         let mut tx = state.pool.begin().await?;
         // Hold the current policy lock through the run write.
         if !policy_current(&mut tx, generation).await?
-            || !schedules::lock_claim(&mut tx, &job).await?
+            || !schedules::lock_claim(&mut tx, job).await?
         {
             return Ok(false);
         }
         schedules::record_run(
             &mut tx,
-            &job,
+            job,
             repository.id,
             run.completion,
             settings.incomplete_runs_alert,
@@ -396,13 +455,48 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
         }
     }
 
+    if settings_tests == SettingsTests::Run
+        && !run_settings_tests(state, connection, job, repositories, generation).await?
+    {
+        return Ok(false);
+    }
+
+    let mut tx = state.pool.begin().await?;
+    if !policy_current(&mut tx, generation).await? {
+        return Ok(false);
+    }
+    // The inventory row before the claim, the order a new claim takes them in (`gate`, then
+    // `claim`): a finishing job whose lease ran out waits for that claim, then finds its own
+    // claim gone, instead of deadlocking with it.
+    if !finished.is_empty() {
+        github_inventory::lock_for_finish(&mut tx, &job.workspace).await?;
+    }
+    if !schedules::lock_claim(&mut tx, job).await? {
+        return Ok(false);
+    }
+    if !finished.is_empty() {
+        github_inventory::finish_job(&mut tx, &job.workspace, &finished, used.as_deref()).await?;
+    }
+    schedules::advance(&mut tx, job, resume).await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+/// Runs and records a job's settings tests. False when the claim was lost.
+async fn run_settings_tests(
+    state: &AppState,
+    connection: &Connection,
+    job: &Job,
+    repositories: &[github_repositories::SelectedRepository],
+    generation: Option<i64>,
+) -> Result<bool, sqlx::Error> {
     // The settings tests run once per job for every selected repository; a source that
     // cannot be read is recorded as insufficient evidence and never stops the schedule. Their
     // write holds the current policy lock and the job's claim, as every other write of the run.
     let (settings, roster) = {
         let mut database = state.pool.begin().await?;
         // The last repository may have used up its lease, and an expired one waits an hour.
-        if !schedules::renew_lease(&mut database, &job).await? {
+        if !schedules::renew_lease(&mut database, job).await? {
             return Ok(false);
         }
         let settings =
@@ -413,7 +507,7 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
         (settings, roster)
     };
     let results =
-        github_tests::run::collect_latest(connection, &repositories, &settings, &roster).await;
+        github_tests::run::collect_latest(connection, repositories, &settings, &roster).await;
     // The inventory follows the schedule too, so a custom test judges what GitHub lists now. A
     // listing that fails is noted there, and never stops the schedule.
     let listed = tokio::time::timeout(PREPARE_TIMEOUT, connection.list_installation())
@@ -421,7 +515,7 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
         .ok()
         .and_then(Result::ok);
     let mut tx = state.pool.begin().await?;
-    if !policy_current(&mut tx, generation).await? || !schedules::lock_claim(&mut tx, &job).await? {
+    if !policy_current(&mut tx, generation).await? || !schedules::lock_claim(&mut tx, job).await? {
         return Ok(false);
     }
     let batch_key = job.alert_batch_key();
@@ -445,25 +539,6 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
         )
         .await?;
     }
-    tx.commit().await?;
-
-    let mut tx = state.pool.begin().await?;
-    if !policy_current(&mut tx, generation).await? {
-        return Ok(false);
-    }
-    // The inventory row before the claim, the order a new claim takes them in (`gate`, then
-    // `claim`): a finishing job whose lease ran out waits for that claim, then finds its own
-    // claim gone, instead of deadlocking with it.
-    if !finished.is_empty() {
-        github_inventory::lock_for_finish(&mut tx, &job.workspace).await?;
-    }
-    if !schedules::lock_claim(&mut tx, &job).await? {
-        return Ok(false);
-    }
-    if !finished.is_empty() {
-        github_inventory::finish_job(&mut tx, &job.workspace, &finished, used.as_deref()).await?;
-    }
-    schedules::advance(&mut tx, &job, resume).await?;
     tx.commit().await?;
     Ok(true)
 }

@@ -90,7 +90,6 @@
     "leavers": "Desligamentos",
     "leaverPages": "Páginas de desligamentos",
     "completed": "{{done}} de {{total}} concluídos",
-    "noSystem": "Nenhum sistema para verificar",
     "removed_one": "Acesso removido em {{done}} de {{total}} sistema",
     "removed_other": "Acesso removido em {{done}} de {{total}} sistemas",
     "removed_many": "Acesso removido em {{done}} de {{total}} sistemas"
@@ -99,6 +98,14 @@
     "confirmCompletion": "Confirmar conclusão",
     "confirmRotation": "Confirmar rotação",
     "confirmRemoval": "Confirmar remoção",
+    "confirmSeveral": "Confirmar remoções",
+    "confirmRemovals": "Confirmar {{value}} remoções",
+    "removalsConfirmed_one": "{{value}} remoção confirmada.",
+    "removalsConfirmed_other": "{{value}} remoções confirmadas.",
+    "removalRefused": "{{name}}: {{reason}}",
+    "removalsConfirmed_many": "{{value}} remoções confirmadas.",
+    "allSystems": "Todos os {{value}} sistemas",
+    "chooseSystems": "Escolha pelo menos um sistema.",
     "itemName": "{{name}} · {{target}}",
     "noActiveAccountAt": "Nenhuma conta ativa em",
     "noActiveAccount": "Nenhuma conta ativa",
@@ -127,6 +134,8 @@
     "responsible": "Responsável: {{person}}",
     "handOverOrRevoke": "Transferir ou revogar",
     "invalidDate": "Informe uma data de 2000 até hoje.",
+    "beforeStart": "O acesso não pode terminar antes do primeiro dia da pessoa. Verifique a data.",
+    "beforeLastDay": "É anterior ao último dia, {{date}}.",
     "ownDeparture": "A pessoa desligada não pode confirmar o próprio desligamento. Peça a outra pessoa.",
     "ownRemoval": "A pessoa desligada não pode confirmar a própria remoção. Peça a outra pessoa.",
     "confirmedItem": "Alguém já confirmou este item. Atualize para ver.",
@@ -494,7 +503,8 @@
     "couldNotLoadTheOrganisationChart": "Não foi possível carregar o organograma.",
     "firstPage": "Primeira página",
     "noPeopleOnThisPage": "Não há pessoas nesta página.",
-    "emptyDirectory": "Nenhuma pessoa ativa ainda. Sincronize um sistema de RH ou adicione pessoas ao diretório.",
+    "emptyDirectory": "Nenhuma pessoa ativa ainda",
+    "emptyDirectoryHint": "Sincronize um sistema de RH ou adicione pessoas ao diretório.",
     "clearSearch": "Limpar busca",
     "noPeopleMatchYourSearch": "Nenhuma pessoa corresponde à sua busca.",
     "reports_one": "{{value}} subordinado direto",
@@ -727,7 +737,7 @@
     "couldNotLoadTrainings": "Não foi possível carregar treinamentos.",
     "newTraining": "Novo treinamento",
     "emptyTitle": "Nenhum treinamento ainda",
-    "emptyTrainings": "Adicione um treinamento como link, vídeo ou arquivo e atribua a todos ou a grupos. Cada pessoa o conclui em Meu trabalho.",
+    "emptyTrainings": "Escolha um treinamento integrado ou adicione um texto, um link, um vídeo ou um arquivo e atribua-o a pessoas, a grupos ou a todos. A conclusão é feita em “Meu trabalho”.",
     "couldNotRefreshTrainings": "Não foi possível atualizar os treinamentos.",
     "trainings": "Treinamentos"
   },
@@ -885,7 +895,7 @@
     "trainingRecords": "Registros de treinamento",
     "importTrainingFile": "Importar arquivo de treinamento",
     "noTrainingFileImportedYet": "Nenhum arquivo de treinamento importado ainda.",
-    "setup": "Ainda não há conector direto para verificação de antecedentes pré-admissional. É preciso que um fornecedor confirme uma credencial somente leitura. Conecte uma ou mais fontes de RH para obter a lista de pessoas, envie um CSV estruturado de antecedentes ou campos do HRIS e envie um CSV de conclusões de treinamento ou conecte o KnowBe4."
+    "setup": "Conecte um sistema de RH para ler quem trabalha aqui. Importe os resultados de verificação de antecedentes como arquivo e importe os treinamentos concluídos ou leia-os do KnowBe4."
   },
   "imports": {
     "fileLimit": "{{value}} MiB",
@@ -996,7 +1006,7 @@
     "pciSuggestion": "Você armazena, processa ou transmite dados de cartões de pagamento.",
     "hipaaSuggestion": "Você trata informações de saúde nos EUA.",
     "cyberEssentialsSuggestion": "Os compradores do setor público do Reino Unido pedem Cyber Essentials.",
-    "nis2Suggestion": "A NIS2 se aplica às empresas com mais de 50 pessoas nos setores abrangidos na UE.",
+    "nis2Suggestion": "A NIS2 se aplica às empresas com 50 pessoas ou mais nos setores abrangidos na UE.",
     "upTo10": "1–10",
     "upTo50": "11–50",
     "upTo200": "51–200",
@@ -1118,13 +1128,15 @@
       "on_time": "Removido no prazo",
       "late": "Removido com atraso",
       "open": "Em aberto",
-      "overdue": "Em atraso"
+      "overdue": "Em atraso",
+      "nothing_to_check": "Nada para verificar"
     },
     "offboarding_checklist": {
       "on_time": "No prazo",
       "late": "Em atraso",
       "open": "Em aberto",
-      "overdue": "Em atraso"
+      "overdue": "Em atraso",
+      "nothing_to_check": "Nada para verificar"
     },
     "new_hire": {
       "in_progress": "Em andamento",
@@ -1222,6 +1234,7 @@
     "clearSearch": "Limpar busca",
     "noMatch": "Nenhuma conta corresponde à busca.",
     "whereFrom": "De onde vêm as pessoas",
+    "chooseAnother": "Escolha outra origem para alterá-la.",
     "useThis": "Usar esta origem",
     "noHrSystem": "Nenhum sistema de RH está conectado",
     "permission": "Usa a permissão de leitura {{permission}}, que a conexão já tem.",
@@ -1288,6 +1301,7 @@
     "emailTaken": "Outra pessoa usa este e-mail agora em Pessoas. Corrija um dos dois primeiro.",
     "memberExists": "Outro membro usa este e-mail agora. Altere-o primeiro em Membros.",
     "administratorOnly": "O acesso ao aplicativo foi encerrado com esta saída. Um administrador pode desfazê-la.",
+    "permissionsBeyondYours": "O acesso da pessoa permite mais do que você pode conceder. Um administrador com essas permissões pode desfazer a saída.",
     "roleBeyondYours": "A função personalizada da pessoa permite mais do que você pode conceder. Um administrador com essas permissões pode desfazer a saída.",
     "directOnly": "O acesso ao aplicativo foi encerrado com esta saída. Entre no próprio aplicativo para desfazê-la.",
     "failed": "Não foi possível desfazer a saída. Tente novamente.",
