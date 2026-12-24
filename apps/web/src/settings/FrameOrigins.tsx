@@ -7,7 +7,7 @@ import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import { sessionScopeKey } from "../shared/access";
 import { ApiError } from "../shared/apiError";
-import { applyListChanges, saveOverRead } from "../shared/savedChanges";
+import { applyListChanges, RecordChangedError, saveOverRead } from "../shared/savedChanges";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { SettingRow } from "../ui/layout";
@@ -42,18 +42,35 @@ export function FrameOrigins({ access }: { access: WorkspaceAccess }) {
     // Only the sites this person added or removed change: a site someone else added meanwhile stays.
     mutationFn: (origins: string[]) => saveOverRead({
       opened,
-      save: (read) => frameOrigins(access, withRequestTimeout(), {
-        origins: applyListChanges(opened, origins, read), expectedOrigins: read,
+      save: async (read) => ({
+        saved: await frameOrigins(access, withRequestTimeout(), {
+          origins: applyListChanges(opened, origins, read), expectedOrigins: read,
+        }),
+        isMerged: read !== opened,
       }),
       reload: () => frameOrigins(access, withRequestTimeout()),
-      changesForm: () => false,
+      // An empty list blocks every site, so it is only saved over the sites the person saw.
+      changesForm: (saved) => origins.length === 0 && saved.length > 0,
     }),
-    onSuccess: (origins) => {
-      client.setQueryData(queryKey, origins);
-      setDraft(undefined);
+    onSuccess: ({ saved, isMerged }) => {
+      client.setQueryData(queryKey, saved);
+      // After a merge the dialog stays open on the saved list, which also holds what someone else changed.
+      if (isMerged) show(saved);
+      else setDraft(undefined);
       toast.done(t("frames.saved"));
     },
+    onError: (failure) => {
+      if (!(failure instanceof RecordChangedError)) return;
+      const saved = failure.saved as string[];
+      client.setQueryData(queryKey, saved);
+      show(saved);
+    },
   });
+  function show(origins: string[]) {
+    setOpened(origins);
+    setDraft(origins.join("\n"));
+  }
+  const failed = save.error instanceof RecordChangedError ? t("frames.changed") : t("frames.saveFailed");
   const invalid = save.error instanceof ApiError && save.error.status === 400;
   const initial = opened.join("\n");
   return <>
@@ -61,10 +78,10 @@ export function FrameOrigins({ access }: { access: WorkspaceAccess }) {
       description={query.isError ? t("frames.failed") : query.data?.length ? t("frames.enabled") : t("frames.off")}
       value={query.isPending ? <InlineTextSkeleton label={t("frames.loading")} />
         : query.isError ? <Button variant="secondary" label={t("frames.retry")} onClick={() => void query.refetch()} />
-        : <Button variant="secondary" label={t("frames.edit")} onClick={() => { save.reset(); setOpened(query.data); setDraft(query.data.join("\n")); }} />} />
+        : <Button variant="secondary" label={t("frames.edit")} onClick={() => { save.reset(); show(query.data); }} />} />
     <FormDialog isOpen={draft !== undefined} title={t("frames.title")} cancelLabel={t("cancel")}
       submitLabel={t("frames.save")} isSubmitting={save.isPending} isDirty={draft !== initial}
-      onClose={() => setDraft(undefined)} error={save.isError && !invalid ? t("frames.saveFailed") : undefined}
+      onClose={() => setDraft(undefined)} error={save.isError && !invalid ? failed : undefined}
       onSubmit={() => save.mutate((draft ?? "").split("\n").map((line) => line.trim()).filter(Boolean))}>
       <TextArea label={t("frames.origins")} labelTooltip={t("frames.hint")} isOptional
         value={draft ?? ""} onChange={(value) => { save.reset(); setDraft(value ?? ""); }}

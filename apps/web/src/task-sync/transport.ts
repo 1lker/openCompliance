@@ -192,14 +192,26 @@ export function savedOf(settings: TaskSyncSettings, provider: TaskSyncProvider):
   };
 }
 
+/** The people without one pair: an ID that someone else gave to another member stays. */
+export function withoutUser(users: readonly TaskSyncUser[], user: TaskSyncUser): TaskSyncUser[] {
+  return users.filter((item) => item.remote !== user.remote || item.memberId !== user.memberId);
+}
+
 /** The people with one more; the same pair is not added twice when a save that went through is sent again. */
 export function withUser(users: readonly TaskSyncUser[], user: TaskSyncUser): TaskSyncUser[] {
-  return [...users.filter((item) => item.remote !== user.remote || item.memberId !== user.memberId), user];
+  return [...withoutUser(users, user), user];
+}
+
+type SavedLink = NonNullable<TaskSyncSave["links"]>[number];
+
+/** The linked records without one link: a remote record that someone else linked to another record stays. */
+export function withoutLink(links: readonly SavedLink[], link: SavedLink): SavedLink[] {
+  return links.filter((item) => item.remote !== link.remote || item.kind !== link.kind || item.id !== link.id);
 }
 
 /** The linked records with one more, never the same link twice. */
-export function withLink(links: NonNullable<TaskSyncSave["links"]>, link: NonNullable<TaskSyncSave["links"]>[number]) {
-  return [...links.filter((item) => item.remote !== link.remote || item.kind !== link.kind || item.id !== link.id), link];
+export function withLink(links: readonly SavedLink[], link: SavedLink): SavedLink[] {
+  return [...withoutLink(links, link), link];
 }
 
 /** The settings an administrator types in the connection form; people and links are changed one at a time. */

@@ -32,8 +32,8 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import { AddPersonDialog, ConnectionDrawer, LinkRecordDialog, type ConnectionValues } from "./TaskSyncOverlays";
 import {
   connectionConflict, connectionOver, readTaskSyncSettings, removeTaskSync, savedOf, saveTaskSync, TASK_SYNC_PROVIDERS,
-  taskSyncKeys, taskSyncSettingsQuery, withLink, withUser,
-  type ConnectionEdit, type TaskSyncMappedUser, type TaskSyncProvider, type TaskSyncSave, type TaskSyncSettings,
+  taskSyncKeys, taskSyncSettingsQuery, withLink, withoutLink, withoutUser, withUser,
+  type ConnectionEdit, type TaskSyncMappedUser, type TaskSyncProvider, type TaskSyncSave, type TaskSyncUser, type TaskSyncSettings,
 } from "./transport";
 
 /** The task sync guide: the tracker apps and Slack commands, set up in the app. */
@@ -83,7 +83,7 @@ function PeopleRows({ name, users, canChange, busy, onRemove }: {
   users: readonly TaskSyncMappedUser[];
   canChange: boolean;
   busy: boolean;
-  onRemove: (remote: string) => void;
+  onRemove: (user: TaskSyncUser) => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
   return (
@@ -99,7 +99,7 @@ function PeopleRows({ name, users, canChange, busy, onRemove }: {
                 label={t("providers.common.actionsFor", { v0: user.member.displayName || user.member.id })}
                 alignment="end"
                 isDisabled={busy}
-                items={[{ label: t("taskSync.removePerson"), variant: "destructive" as const, onClick: () => onRemove(user.remote) }]}
+                items={[{ label: t("taskSync.removePerson"), variant: "destructive" as const, onClick: () => onRemove({ remote: user.remote, memberId: user.member.id }) }]}
               />
             </RowHoverActions>
           ) : undefined}
@@ -435,8 +435,8 @@ function ProviderPage({ access, search, onNavigateSearch, onAccessChange }: Task
             users={users}
             canChange={canChange}
             busy={busy}
-            onRemove={(remote) => {
-              void change((now) => ({ ...now, users: (now?.users ?? []).filter((user) => user.remote !== remote) }), t("taskSync.personRemoved"), { closes: false });
+            onRemove={(user) => {
+              void change((now) => ({ ...now, users: withoutUser(now?.users ?? [], user) }), t("taskSync.personRemoved"), { closes: false });
             }}
           />
         )}
@@ -488,7 +488,7 @@ function ProviderPage({ access, search, onNavigateSearch, onAccessChange }: Task
                           variant: "destructive" as const,
                           onClick: () => {
                             void change((now) => ({
-                              ...now, users: now?.users ?? [], links: (now?.links ?? []).filter((item) => item.remote !== link.remote),
+                              ...now, users: now?.users ?? [], links: withoutLink(now?.links ?? [], link),
                             }), t("taskSync.linkRemoved"), { closes: false });
                           },
                         }]}

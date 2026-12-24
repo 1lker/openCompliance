@@ -1899,6 +1899,12 @@ async fn newer_lists_stay(pool: &PgPool, app: &Router, w: &str, admin: &str, ori
             json!({"origins":["https://other.example.org"],"expectedOrigins":[]}),
             StatusCode::CONFLICT,
         ),
+        // Clearing the list blocks every site: never over a site that was added since it was read.
+        (
+            ORIGINS,
+            json!({"origins":[],"expectedOrigins":["https://other.example.org"]}),
+            StatusCode::CONFLICT,
+        ),
         // A save that went through is repeated without a refusal.
         (
             ORIGINS,

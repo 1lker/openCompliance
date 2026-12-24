@@ -9,6 +9,7 @@
     "saved": "Sites autorisés enregistrés",
     "failed": "Impossible de charger les sites autorisés.",
     "retry": "Réessayer",
+    "changed": "Une autre personne a modifié cette liste, donc rien n’a été enregistré. Ces sites sont autorisés actuellement. Pour tous les bloquer, videz la liste et enregistrez à nouveau.",
     "saveFailed": "Impossible d’enregistrer les sites. Réessayez.",
     "origins": "Origines HTTPS autorisées",
     "hint": "Saisissez jusqu’à 16 origines, une par ligne, par exemple https://portal.example.org. Retirer un site met fin à ses sessions intégrées. Laissez vide pour bloquer tous les sites.",
