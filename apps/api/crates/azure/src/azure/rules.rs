@@ -104,6 +104,7 @@ use super::{
     source::{Listing, SourceError},
 };
 use crate::{
+    address_ranges,
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, FAILING_RESOURCES_MAX,
         FailingResource, Observation, Outcome, Provider, RuleIdentity, Target,
@@ -398,7 +399,7 @@ pub const CATALOG: [CatalogRule; 32] = [
         how_to_fix: "Remove or narrow the listed inbound rules and reach machines through Azure Bastion or just-in-time access. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Run now.",
         versions: &[version(
             NSG_NO_RDP,
-            "Evaluates every inbound Allow rule of every network security group, including the default rules, for a source in the Internet source prefixes (by default *, Internet and 0.0.0.0/0, case ignored) and a destination port range that covers a TCP port in the RDP ports (by default 3389). Both are operator parameters. Rule priority is not modelled: a matching Allow rule is reported even if a higher-priority Deny rule covers the same traffic.",
+            "Evaluates every inbound Allow rule of every network security group, including the default rules, for a source in the Internet source prefixes (by default *, Internet, 0.0.0.0/0 and ::/0, case ignored) and a destination port range that covers a TCP port in the RDP ports (by default 3389). Both are operator parameters. Rule priority is not modelled: a matching Allow rule is reported even if a higher-priority Deny rule covers the same traffic.",
             "No network security group has an inbound Allow rule from an Internet source that covers an RDP port.",
             "At least one network security group has such a rule; each group, rule and priority is listed.",
             "A subscription could not be read: the identity lacks Reader there, it belongs to another tenant, it is not Enabled, Azure limited requests, a listing ended before its last page, or Azure returned a group without its rules. The result does not pass.",
@@ -410,7 +411,7 @@ pub const CATALOG: [CatalogRule; 32] = [
         how_to_fix: "Remove or narrow the listed inbound rules and reach machines through Azure Bastion or just-in-time access. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Run now.",
         versions: &[version(
             NSG_NO_SSH,
-            "Evaluates every inbound Allow rule of every network security group, including the default rules, for a source in the Internet source prefixes (by default *, Internet and 0.0.0.0/0, case ignored) and a destination port range that covers a TCP port in the SSH ports (by default 22). Both are operator parameters. Rule priority is not modelled: a matching Allow rule is reported even if a higher-priority Deny rule covers the same traffic.",
+            "Evaluates every inbound Allow rule of every network security group, including the default rules, for a source in the Internet source prefixes (by default *, Internet, 0.0.0.0/0 and ::/0, case ignored) and a destination port range that covers a TCP port in the SSH ports (by default 22). Both are operator parameters. Rule priority is not modelled: a matching Allow rule is reported even if a higher-priority Deny rule covers the same traffic.",
             "No network security group has an inbound Allow rule from an Internet source that covers an SSH port.",
             "At least one network security group has such a rule; each group, rule and priority is listed.",
             "A subscription could not be read: the identity lacks Reader there, it belongs to another tenant, it is not Enabled, Azure limited requests, a listing ended before its last page, or Azure returned a group without its rules. The result does not pass.",
@@ -1033,12 +1034,8 @@ fn nsg_exposure(
                 &props["sourceAddressPrefix"],
                 &props["sourceAddressPrefixes"],
             );
-            let from_internet = sources.iter().any(|source| {
-                parameters
-                    .internet_sources
-                    .iter()
-                    .any(|internet| internet.eq_ignore_ascii_case(source))
-            });
+            let from_internet =
+                !address_ranges::public_sources(&sources, &parameters.internet_sources).is_empty();
             let ranges = strings(
                 &props["destinationPortRange"],
                 &props["destinationPortRanges"],

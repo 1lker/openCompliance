@@ -42,7 +42,7 @@ test("creates the GitHub App from the shipped manifest, shows its key once, and 
   expect(origin).toMatch(/^http:\/\/(127\.0\.0\.1|localhost):\d+$/);
   const setup = page.getByRole("group", { name: "GitHub" });
   await expect(page.getByText("Not connected", { exact: true })).toBeVisible();
-  await expect(setup.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", /\/docs\/connectors\/github-app-setup\//);
+  await expect(setup.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", /\/docs\/connectors\/github-app-setup#/);
   await expect(setup.getByRole("link", { name: "Open Workspace settings" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "GitHub", exact: true })).toHaveCount(1);
 

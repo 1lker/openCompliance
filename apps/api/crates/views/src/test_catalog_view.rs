@@ -25,6 +25,7 @@ use crate::{
     },
     github_tests::rules::ORGANIZATION_RULES,
     test_catalog::{CatalogRule, DirectMappings, LibraryRule, RuleVersion, find},
+    test_exceptions,
 };
 
 /// Since when a member has had `provider` stopped: disconnected, turned off or without the settings
@@ -372,7 +373,7 @@ pub(crate) struct ScopeState {
     /// The record behind the result: for a scheduled run, the pull request that
     /// decided it. Empty when the run found nothing to check.
     #[schema(required = true)]
-    check_id: Option<String>,
+    pub(crate) check_id: Option<String>,
     checked_at: DateTime<Utc>,
     pub(crate) coverage: CoverageState,
     pub(crate) coverage_reasons: Vec<CoverageReason>,
@@ -400,7 +401,12 @@ pub(crate) struct ScopeState {
     /// out of scope or its subscription, project, email domain or account is no
     /// longer read. It counts under no result.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    lapsed: bool,
+    pub(crate) lapsed: bool,
+    /// Until when an approved exception in force accepts everything the failed result found. The
+    /// result stays failed and keeps counting as such. Left out for a reviewer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub(crate) exception_until: Option<DateTime<Utc>>,
     /// Since when the scope's repository is back in scope without a run ([`hold_back_unread`]).
     #[serde(skip)]
     unread_since: Option<DateTime<Utc>>,
@@ -702,6 +708,7 @@ impl ResultRow {
             run_reason: None,
             last_complete_run_at: self.last_complete_run_at,
             lapsed: self.lapsed,
+            exception_until: None,
             unread_since: self.unread_since,
         }
     }
@@ -745,6 +752,7 @@ impl ScheduledRow {
             run_reason: self.reason,
             last_complete_run_at: self.last_complete_run_at,
             lapsed: self.lapsed,
+            exception_until: None,
             unread_since: self.unread_since,
         }
     }
@@ -1022,6 +1030,7 @@ fn unread_scope(
         run_reason: None,
         last_complete_run_at: None,
         lapsed: false,
+        exception_until: None,
         unread_since: None,
     }
 }
@@ -1449,6 +1458,12 @@ pub(crate) async fn results<'r>(
             scopes,
         });
     }
+    test_exceptions::note(
+        connection,
+        viewer,
+        entries.iter_mut().flat_map(|item| item.scopes.iter_mut()),
+    )
+    .await?;
     let unknown = by_rule
         .into_iter()
         .filter_map(|(rule_id, rows)| {
@@ -1715,6 +1730,7 @@ pub async fn rule(
     if let Some(missing) = missing.get(rule_id) {
         add_never_read(&mut scopes, missing, viewer, catalog_rule);
     }
+    test_exceptions::note(connection, viewer, scopes.iter_mut()).await?;
     if viewer.reviewer.is_some()
         && scopes.is_empty()
         && !any_visible(connection, viewer, rule_id).await?

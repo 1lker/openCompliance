@@ -1106,8 +1106,6 @@ async fn ado_client_audit_log_probe_and_audit_streams_parse_and_strip_secrets() 
     let client = fake.client(ORG).await;
     let deadline = test_deadline();
     let now = fixed_time();
-    let start = now - Duration::days(90);
-
     // 1. audit_log_sample sends batchSize=1 & api-version=7.1-preview.1 (validated by FakeAdo),
     //    accepts direct and value-wrapped payloads, reads the newest entry's time, and never
     //    stores raw audit event bodies.
@@ -1125,7 +1123,7 @@ async fn ado_client_audit_log_probe_and_audit_streams_parse_and_strip_secrets() 
         })),
     );
     let sample = client
-        .audit_log_sample(start, now, deadline)
+        .audit_log_sample(now, deadline)
         .await
         .expect("direct auditlog sample parses");
     assert_eq!(sample.entry_count, 1);
@@ -1151,11 +1149,25 @@ async fn ado_client_audit_log_probe_and_audit_streams_parse_and_strip_secrets() 
         })),
     );
     let wrapped = client
-        .audit_log_sample(start, now, deadline)
+        .audit_log_sample(now, deadline)
         .await
         .expect("value-wrapped auditlog sample parses");
     assert_eq!(wrapped.entry_count, 1);
     assert!(!wrapped.has_more);
+
+    // An entry from before the window was written while auditing was still on. It is not counted.
+    fake.enqueue_path(
+        "/northwind/_apis/audit/auditlog",
+        ScriptedResponse::ok_json(json!({
+            "decoratedAuditLogEntries": [{"timestamp": (now - Duration::days(9)).to_rfc3339()}],
+            "hasMore": true
+        })),
+    );
+    let stale = client
+        .audit_log_sample(now, deadline)
+        .await
+        .expect("an old entry still parses");
+    assert_eq!((stale.entry_count, stale.has_more), (0, false));
 
     // Empty object `{}` without expected fields is rejected as InvalidResponse.
     fake.enqueue_path(
@@ -1163,7 +1175,7 @@ async fn ado_client_audit_log_probe_and_audit_streams_parse_and_strip_secrets() 
         ScriptedResponse::ok_json(json!({})),
     );
     assert!(matches!(
-        client.audit_log_sample(start, now, deadline).await,
+        client.audit_log_sample(now, deadline).await,
         Err(SourceError::InvalidResponse { .. })
     ));
 
@@ -1176,7 +1188,7 @@ async fn ado_client_audit_log_probe_and_audit_streams_parse_and_strip_secrets() 
         ScriptedResponse::status_json(StatusCode::BAD_REQUEST, looks_like_off.clone()),
     );
     assert!(matches!(
-        client.audit_log_sample(start, now, deadline).await,
+        client.audit_log_sample(now, deadline).await,
         Err(SourceError::Unavailable { .. })
     ));
     fake.enqueue_path(
@@ -1184,7 +1196,7 @@ async fn ado_client_audit_log_probe_and_audit_streams_parse_and_strip_secrets() 
         ScriptedResponse::status_json(StatusCode::FORBIDDEN, looks_like_off.clone()),
     );
     assert!(matches!(
-        client.audit_log_sample(start, now, deadline).await,
+        client.audit_log_sample(now, deadline).await,
         Err(SourceError::MissingPermission { .. })
     ));
     fake.enqueue_path(
@@ -1192,10 +1204,7 @@ async fn ado_client_audit_log_probe_and_audit_streams_parse_and_strip_secrets() 
         ScriptedResponse::status_json(StatusCode::NOT_FOUND, looks_like_off),
     );
     assert_eq!(
-        client
-            .audit_log_sample(start, now, deadline)
-            .await
-            .unwrap_err(),
+        client.audit_log_sample(now, deadline).await.unwrap_err(),
         SourceError::AuditingUnavailable
     );
     fake.enqueue_path(
@@ -1203,10 +1212,7 @@ async fn ado_client_audit_log_probe_and_audit_streams_parse_and_strip_secrets() 
         ScriptedResponse::status_json(StatusCode::UNAUTHORIZED, json!({})),
     );
     assert_eq!(
-        client
-            .audit_log_sample(start, now, deadline)
-            .await
-            .unwrap_err(),
+        client.audit_log_sample(now, deadline).await.unwrap_err(),
         SourceError::Authentication
     );
 

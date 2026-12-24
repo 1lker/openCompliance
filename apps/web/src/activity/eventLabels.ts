@@ -1243,10 +1243,12 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
   } else if (event.kind === "retention_run_completed") {
     const deleted = isNonNegativeSafeInteger(metadata.deletedCount) ? metadata.deletedCount : null;
     const held = isNonNegativeSafeInteger(metadata.heldCount) ? metadata.heldCount : null;
-    if (deleted !== null && held !== null) {
+    if (deleted !== null) {
       supporting.push({
         label: translate("result"),
-        value: translate("retentionResult", { deleted: formatCount(deleted), held: formatCount(held) }),
+        value: held === null
+          ? translate("retentionDeleted", { value: formatCount(deleted) })
+          : translate("retentionResult", { deleted: formatCount(deleted), held: formatCount(held) }),
         supporting: true,
       });
     }

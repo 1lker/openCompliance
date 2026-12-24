@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
-import { ContentStack, InlineFacts, PageFailure, Rows, RowSummary } from "../ui/layout";
+import { ContentStack, InlineFacts, ListRow, PageFailure, Rows, RowSummary } from "../ui/layout";
 import { OutcomeSection } from "../ui/layout/OutcomePanel";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { ConnectorTrainingState } from "./ConnectorTrainingState";
@@ -21,6 +21,11 @@ function PersonBlock({ isPage, title, children }: { isPage: boolean; title: stri
   return isPage
     ? <OutcomeSection title={title}><ContentStack>{children}</ContentStack></OutcomeSection>
     : <PeekBlock title={title}>{children}</PeekBlock>;
+}
+
+/** The email address and department under a person's name; when the department wraps, no dot starts its line. */
+export function contactLine({ email, department }: Pick<RegisterPerson, "email" | "department">): ReactNode {
+  return email || department ? <InlineFacts items={[email, department]} /> : undefined;
 }
 
 /** Whether the person works here, since when or until when. */
@@ -66,8 +71,8 @@ export function PersonTrainingRecords({ isPage = false, access, personId, hasEma
       {data.records.length > 0 ? (
         <Rows aria-label={t("peopleList.trainingToolRecords")}>
           {data.records.map((record, index) => (
-            <RowSummary
-              wrapFacts
+            <ListRow
+              wrapMeta
               key={`${record.source}-${record.contentName ?? ""}-${record.completedOn ?? ""}-${index}`}
               title={<Text><bdi>{record.contentName ?? record.source}</bdi></Text>}
               status={<ConnectorTrainingState record={record} />}

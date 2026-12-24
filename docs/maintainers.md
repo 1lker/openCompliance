@@ -47,8 +47,8 @@ Set these under **Settings** once the repository is public:
    git push origin v0.4.0
    ```
 
-3. The [Release workflow](../.github/workflows/release.yml) refuses the tag unless it is annotated and points at a commit on `main` whose signature GitHub verified (every squash merge made on github.com is), then publishes the GitHub release with generated notes.
-4. The image workflow builds the tagged image, pushes it to GitHub Container Registry and attaches a signed build provenance attestation.
+3. The [Release workflow](../.github/workflows/release.yml) refuses the tag unless it is annotated and points at a commit whose signature GitHub verified (every squash merge made on github.com is), on `main` or on the branch of its own line, then publishes the GitHub release with generated notes, the installable files, a list of the app's dependencies (`open-compliance-X.Y.Z-sbom.cdx.json`, CycloneDX) and a signed build provenance attestation for every file.
+4. The image workflow makes the same check before it names an image, then pushes the tagged image to GitHub Container Registry and attaches its attestation. `latest` and `X.Y` move only when the tag is the newest release, or the newest of its line, so a fix for an older line never moves servers back. For a release that holds only fixes, branch `release-X.Y` from the last release tag of that line and bring the fixes there by pull request: `v0.3.1` may be tagged on `main` or `release-0.3`, and on no other branch. A tag runs the workflows of its own commit, so a branch made from `v0.3.0` or earlier first needs `scripts/check-release-tag.sh`, `release.yml` and `image.yml` from `main`, before any tag. Before you tag, check that every commit on the branch came in by a reviewed pull request. Images come only from `main` and release tags; a run started on another branch publishes nothing.
 
 ### Weekly cadence
 
@@ -73,7 +73,17 @@ The stage is decided by what is true, not by a date.
 Every image built by this repository's workflows carries a build provenance attestation signed through GitHub's Sigstore instance. It records the repository, workflow, commit and tag the image was built from. To check an image before you run it, with the [GitHub CLI](https://cli.github.com):
 
 ```sh
-gh attestation verify oci://ghcr.io/1lker/opencompliance:v0.4.0 --repo 1lker/openCompliance
+gh attestation verify oci://ghcr.io/1lker/opencompliance:0.4.0 --repo 1lker/openCompliance \
+  --cert-identity https://github.com/1lker/openCompliance/.github/workflows/image.yml@refs/tags/v0.4.0
 ```
 
-The command fails if the image was not built by a workflow of this repository. Pin the digest it prints (`ghcr.io/1lker/opencompliance@sha256:…`) in your Compose file to run exactly that image.
+Image tags have no `v`; the Git tag in the second line has one. The command fails if the image was not built by the image workflow for that release. Pin the digest it prints (`ghcr.io/1lker/opencompliance@sha256:…`) in your Compose file to run exactly that image.
+
+Files on the releases page after 0.3.0 are signed the same way. For example, to check the dependency list you downloaded:
+
+```sh
+gh attestation verify open-compliance-0.4.0-sbom.cdx.json --repo 1lker/openCompliance \
+  --cert-identity https://github.com/1lker/openCompliance/.github/workflows/release.yml@refs/tags/v0.4.0
+```
+
+That list names the server's Rust crates and the web app's packages, from the lockfiles the image is built from. For the Debian packages below them, scan the image itself, for example with `trivy image --format cyclonedx ghcr.io/1lker/opencompliance:0.4.0`.

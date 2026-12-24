@@ -44,8 +44,9 @@
 //!     `github_remediation_store::{assign,verify}`, and `check_review::exceptions::retest::link`
 //!   - `UD.0`: `evidence_document_versions` — `(document_id ASC, version ASC)`
 //!   - `PR.0`: `workspace_members` — `(member_id COLLATE "C" ASC)`
-//!   - `PR.1`: `workspace_member_profiles` — `(member_id COLLATE "C" ASC)`; erasing one then writes
-//!     its `policy_directory_people` row, before the member's `access_events`
+//!   - `PR.1`: `workspace_member_profiles` — `(member_id COLLATE "C" ASC)`; erasing one locks
+//!     the workspace's `people_sources` row before it, as `PR.17` does, and then writes its
+//!     `policy_directory_people` row, before the member's `access_events`
 //!   - `PR.2`: `google_admin_accounts` — `(user_id COLLATE "C" ASC)`
 //!   - `PR.3`: `hr_rosters` — `(provider COLLATE "C" ASC)`
 //!   - `PR.4`: `azure_devops_identities` — `(identity_key COLLATE "C" ASC)`
@@ -61,6 +62,9 @@
 //!   - `PR.14`: `assets` of kind `account` — `(id ASC)`; `asset_inventory::reconcile` takes
 //!     `L3(S, PR)` before it locks account rows, and the Google collections reconcile accounts
 //!     after their `google_admin_accounts` (`PR.2`) writes
+//!   - `PR.15`: `okta_admin_accounts` — `(user_id COLLATE "C" ASC)`
+//!   - `PR.16`: `entra_admin_accounts` — `(object_id COLLATE "C" ASC)`
+//!   - `PR.17`: `policy_directory_people` of people without a membership — `(id ASC)`
 //!   - `AL.0`: `access_events` — `(id ASC)` (numeric integer order)
 //! - **L5(digest)** — `pg_advisory_xact_lock[_shared](hashtextextended('evidence-object:' || digest, 0))`
 //!   in ascending `digest COLLATE "C" ASC` order. `L5(X)` runs only in standalone post-commit blob
@@ -101,6 +105,7 @@ use super::{
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access,
+    control_register::policies::audience::ROSTER_REF_PATTERN,
     errors::{conflict, database_unavailable, invalid, not_found},
     evidence_store::EvidenceStore,
     limits::TEXT_MAX,
@@ -339,6 +344,8 @@ pub struct RunTxOutcome {
     pub held_count: i32,
     pub tombstones: Vec<RetentionTombstone>,
     pub candidate_digests: Vec<String>,
+    /// The run stopped at its deletion limit, before it had looked at every due record.
+    pub unfinished: bool,
 }
 
 /// Whether a legal hold covers every record of the class.
@@ -926,6 +933,27 @@ struct GoogleAdminHashRow {
 }
 
 #[derive(FromRow)]
+struct OktaAdminHashRow {
+    login: Option<String>,
+    read_at: DateTime<Utc>,
+}
+
+#[derive(FromRow)]
+struct EntraAdminHashRow {
+    display_name: Option<String>,
+    user_principal_name: Option<String>,
+    read_at: DateTime<Utc>,
+}
+
+#[derive(FromRow)]
+struct PersonHashRow {
+    display_name: String,
+    email: Option<String>,
+    department: Option<String>,
+    recorded_at: DateTime<Utc>,
+}
+
+#[derive(FromRow)]
 struct HrRosterHashRow {
     as_of: DateTime<Utc>,
     complete: bool,
@@ -1174,6 +1202,73 @@ pub async fn compute_original_digest(
                     "readAt": row.read_at,
                 }));
                 Ok(Some((digest, row.read_at, row.retention_due_at)))
+            }
+            Some(PeopleRecordRef::OktaAdmin(user_id)) => {
+                let Some(row) = sqlx::query_as::<_, OktaAdminHashRow>(
+                    "SELECT login, read_at
+                     FROM okta_admin_accounts
+                     WHERE workspace_id = $1 AND user_id = $2",
+                )
+                .bind(workspace_id)
+                .bind(user_id)
+                .fetch_optional(connection)
+                .await?
+                else {
+                    return Ok(None);
+                };
+                let digest = canonical_sha256_prefixed(&json!({
+                    "workspaceId": workspace_id,
+                    "userId": user_id,
+                    "login": row.login,
+                    "readAt": row.read_at,
+                }));
+                Ok(Some((digest, row.read_at, None)))
+            }
+            Some(PeopleRecordRef::EntraAdmin(object_id)) => {
+                let Some(row) = sqlx::query_as::<_, EntraAdminHashRow>(
+                    "SELECT display_name, user_principal_name, read_at
+                     FROM entra_admin_accounts
+                     WHERE workspace_id = $1 AND object_id = $2",
+                )
+                .bind(workspace_id)
+                .bind(object_id)
+                .fetch_optional(connection)
+                .await?
+                else {
+                    return Ok(None);
+                };
+                let digest = canonical_sha256_prefixed(&json!({
+                    "workspaceId": workspace_id,
+                    "objectId": object_id,
+                    "displayName": row.display_name,
+                    "userPrincipalName": row.user_principal_name,
+                    "readAt": row.read_at,
+                }));
+                Ok(Some((digest, row.read_at, None)))
+            }
+            Some(PeopleRecordRef::Person(person_id)) => {
+                let Some(row) = sqlx::query_as::<_, PersonHashRow>(
+                    "SELECT display_name, email, department,
+                            COALESCE(left_at, created_at) AS recorded_at
+                     FROM policy_directory_people
+                     WHERE workspace_id = $1 AND id = $2",
+                )
+                .bind(workspace_id)
+                .bind(person_id)
+                .fetch_optional(connection)
+                .await?
+                else {
+                    return Ok(None);
+                };
+                let digest = canonical_sha256_prefixed(&json!({
+                    "workspaceId": workspace_id,
+                    "personId": person_id,
+                    "displayName": row.display_name,
+                    "email": row.email,
+                    "department": row.department,
+                    "recordedAt": row.recorded_at,
+                }));
+                Ok(Some((digest, row.recorded_at, None)))
             }
             Some(PeopleRecordRef::HrRoster(provider)) => {
                 let Some(row) = sqlx::query_as::<_, HrRosterHashRow>(
@@ -1683,6 +1778,124 @@ struct MemberRequestRow {
     actor_member_id: String,
     request_id: String,
     request: Value,
+}
+
+/// SQL: whether `account`, a row of `people_source_accounts`, is an account of `person`, a row of
+/// `policy_directory_people`: the entry names it, or has its email while neither the entry names another
+/// account of the provider nor anybody else in People has the account or the email.
+const PERSON_ACCOUNT: &str = "account.workspace_id = person.workspace_id
+    AND (person.external_ref = account.provider || ':' || account.account_id
+         OR (split_part(COALESCE(person.external_ref, ''), ':', 1) <> account.provider
+             AND lower(btrim(person.email)) = lower(btrim(account.email))
+             AND NOT EXISTS (
+                 SELECT 1 FROM policy_directory_people other
+                 WHERE other.workspace_id = person.workspace_id AND other.id <> person.id
+                   AND (other.external_ref = account.provider || ':' || account.account_id
+                        OR lower(btrim(other.email)) = lower(btrim(account.email))))))";
+
+/// Locks the people source before a person, as a read of that source does, so that an erasure and a
+/// read wait for each other in one order.
+async fn lock_people_source(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+) -> Result<(), AppError> {
+    sqlx::query("SELECT 1 FROM people_sources WHERE workspace_id = $1 FOR UPDATE")
+        .bind(workspace_id)
+        .execute(connection)
+        .await
+        .map_err(database_unavailable)?;
+    Ok(())
+}
+
+/// Clears what a person's entry in People says about them. The entry stays, because policy rounds,
+/// trainings and departures refer to it: under the member ID of a former member, otherwise under its
+/// number. An entry of somebody who works here now keeps its details. The accounts of the person that
+/// the people source no longer lists go, and one it still lists goes once it does not. A reference
+/// somebody typed goes too. Activity keeps which details were once corrected without their values, and
+/// so do the technical copies of replies kept for repeated calls.
+async fn erase_person_details(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    person_id: i64,
+) -> Result<(), AppError> {
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DELETE FROM people_source_accounts account
+         USING policy_directory_people person
+         WHERE person.workspace_id = $1 AND person.id = $2 AND NOT person.active
+           AND account.state = 'deleted' AND {PERSON_ACCOUNT}"
+    )))
+    .bind(workspace_id)
+    .bind(person_id)
+    .execute(&mut *connection)
+    .await
+    .map_err(database_unavailable)?;
+    // An address can belong to somebody new, so by email only the account of a leaver is theirs.
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE people_source_accounts account SET erased_person_id = person.id
+         FROM policy_directory_people person
+         WHERE person.workspace_id = $1 AND person.id = $2 AND NOT person.active
+           AND {PERSON_ACCOUNT}
+           AND (person.external_ref = account.provider || ':' || account.account_id
+                OR account.state = 'suspended')"
+    )))
+    .bind(workspace_id)
+    .bind(person_id)
+    .execute(&mut *connection)
+    .await
+    .map_err(database_unavailable)?;
+    let name: Option<String> = sqlx::query_scalar(
+        "UPDATE policy_directory_people person
+         SET display_name = COALESCE(left(person.member_id, 160), 'Person ' || person.id),
+             email = NULL, department = NULL,
+             external_ref = CASE WHEN person.external_ref ~ $3 THEN person.external_ref END,
+             details_erased_at = statement_timestamp(), erasure_unfinished = false, updated_at = statement_timestamp()
+         WHERE person.workspace_id = $1 AND person.id = $2 AND NOT person.active
+         RETURNING person.display_name",
+    )
+    .bind(workspace_id)
+    .bind(person_id)
+    .bind(ROSTER_REF_PATTERN)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(database_unavailable)?;
+    sqlx::query(
+        "UPDATE access_events SET person_change = person_change - 'previous' - 'new'
+         WHERE workspace_id = $1 AND kind = 'people_person_corrected'
+           AND person_change->>'personId' = $2::bigint::text",
+    )
+    .bind(workspace_id)
+    .bind(person_id)
+    .execute(&mut *connection)
+    .await
+    .map_err(database_unavailable)?;
+    let Some(name) = name else {
+        return Ok(());
+    };
+    sqlx::query(
+        "UPDATE policy_directory_person_departures SET roster_ref = NULL
+         WHERE workspace_id = $1 AND person_id = $2 AND roster_ref !~ $3",
+    )
+    .bind(workspace_id)
+    .bind(person_id)
+    .bind(ROSTER_REF_PATTERN)
+    .execute(&mut *connection)
+    .await
+    .map_err(database_unavailable)?;
+    sqlx::query(
+        "UPDATE policy_distribution_requests
+         SET response_json = erase_person_in_reply(response_json, $2::bigint::text, $3)
+         WHERE workspace_id = $1
+           -- A quick look for the ID; the function then finds the person exactly.
+           AND strpos(response_json::text, '\"' || $2::bigint || '\"') > 0
+           AND response_json IS DISTINCT FROM erase_person_in_reply(response_json, $2::bigint::text, $3)",
+    )
+    .bind(workspace_id)
+    .bind(person_id)
+    .bind(&name)
+    .execute(&mut *connection)
+    .await
+    .map_err(database_unavailable)?;
+    Ok(())
 }
 
 /// Shared transactional deletion path used by BOTH retention runs and DSR erasure.
@@ -2253,6 +2466,7 @@ pub async fn delete_record_to_tombstone(
         }
         EvidenceRetentionClass::PeopleRecords => match parse_people_record_id(params.record_id) {
             Some(PeopleRecordRef::Member(member_id)) => {
+                lock_people_source(tx, params.workspace_id).await?;
                 let Some(row) = sqlx::query_as::<_, LockStateRow>(
                     "SELECT tombstoned_at, retention_due_at, statement_timestamp() AS now_ts
                      FROM workspace_member_profiles
@@ -2319,40 +2533,26 @@ pub async fn delete_record_to_tombstone(
                 .map_err(database_unavailable)?;
 
                 // Their entry in People keeps its place in policy rounds and trainings under the member
-                // ID, without their name, address or department. Somebody who works here again without
-                // an account keeps the entry they have now.
-                sqlx::query(
-                    "UPDATE policy_directory_people
-                     SET display_name = left(member_id, 160), email = NULL, department = NULL,
-                         updated_at = statement_timestamp()
-                     WHERE workspace_id = $1 AND member_id = $2 AND NOT active",
+                // ID, without their details. Somebody who works here again without an account keeps the
+                // entry they have now, and only the old corrections go.
+                let entry: Option<i64> = sqlx::query_scalar(
+                    "SELECT id FROM policy_directory_people
+                     WHERE workspace_id = $1 AND member_id = $2",
                 )
                 .bind(params.workspace_id)
                 .bind(member_id)
-                .execute(&mut *tx)
+                .fetch_optional(&mut *tx)
                 .await
                 .map_err(database_unavailable)?;
+                if let Some(person_id) = entry {
+                    erase_person_details(tx, params.workspace_id, person_id).await?;
+                }
 
                 // Their name-change events keep the names they had: the event stays, the names go.
                 sqlx::query(
                     "UPDATE access_events SET member_name_change = NULL
                      WHERE workspace_id = $1 AND member_id = $2
                        AND member_name_change IS NOT NULL",
-                )
-                .bind(params.workspace_id)
-                .bind(member_id)
-                .execute(&mut *tx)
-                .await
-                .map_err(database_unavailable)?;
-
-                // So do corrections made to them in People before they were a member: which details
-                // were corrected stays, their old and new values go.
-                sqlx::query(
-                    "UPDATE access_events SET person_change = person_change - 'previous' - 'new'
-                     WHERE workspace_id = $1 AND kind = 'people_person_corrected'
-                       AND person_change->>'personId' IN (
-                           SELECT id::text FROM policy_directory_people
-                           WHERE workspace_id = $1 AND member_id = $2)",
                 )
                 .bind(params.workspace_id)
                 .bind(member_id)
@@ -3283,6 +3483,199 @@ pub async fn delete_record_to_tombstone(
                     },
                 )))
             }
+            Some(PeopleRecordRef::OktaAdmin(user_id)) => {
+                let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
+                    "SELECT NULL::timestamptz AS retention_due_at, statement_timestamp() AS now_ts
+                     FROM okta_admin_accounts
+                     WHERE workspace_id = $1 AND user_id = $2
+                     FOR UPDATE",
+                )
+                .bind(params.workspace_id)
+                .bind(user_id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                if params.verify_due && row.retention_due_at.is_none_or(|due| due > row.now_ts) {
+                    return Ok(DeleteRecordOutcome::NoLongerDue);
+                }
+                if params.check_blockers {
+                    let blockers = evaluate_blockers(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?;
+                    if !blockers.is_empty() {
+                        return Ok(DeleteRecordOutcome::Held(blockers));
+                    }
+                }
+                let Some((original_digest, recorded_at, retention_due_at)) =
+                    compute_original_digest(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                let tombstone =
+                    insert_tombstone(tx, &params, &original_digest, recorded_at, retention_due_at)
+                        .await
+                        .map_err(database_unavailable)?;
+                sqlx::query(
+                    "DELETE FROM okta_admin_accounts WHERE workspace_id = $1 AND user_id = $2",
+                )
+                .bind(params.workspace_id)
+                .bind(user_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
+                Ok(DeleteRecordOutcome::Deleted(Box::new(
+                    DeletedRecordOutcome {
+                        tombstone,
+                        candidate_digests,
+                    },
+                )))
+            }
+            Some(PeopleRecordRef::EntraAdmin(object_id)) => {
+                let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
+                    "SELECT NULL::timestamptz AS retention_due_at, statement_timestamp() AS now_ts
+                     FROM entra_admin_accounts
+                     WHERE workspace_id = $1 AND object_id = $2
+                     FOR UPDATE",
+                )
+                .bind(params.workspace_id)
+                .bind(object_id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                if params.verify_due && row.retention_due_at.is_none_or(|due| due > row.now_ts) {
+                    return Ok(DeleteRecordOutcome::NoLongerDue);
+                }
+                if params.check_blockers {
+                    let blockers = evaluate_blockers(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?;
+                    if !blockers.is_empty() {
+                        return Ok(DeleteRecordOutcome::Held(blockers));
+                    }
+                }
+                let Some((original_digest, recorded_at, retention_due_at)) =
+                    compute_original_digest(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                let tombstone =
+                    insert_tombstone(tx, &params, &original_digest, recorded_at, retention_due_at)
+                        .await
+                        .map_err(database_unavailable)?;
+                sqlx::query(
+                    "DELETE FROM entra_admin_accounts WHERE workspace_id = $1 AND object_id = $2",
+                )
+                .bind(params.workspace_id)
+                .bind(object_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
+                Ok(DeleteRecordOutcome::Deleted(Box::new(
+                    DeletedRecordOutcome {
+                        tombstone,
+                        candidate_digests,
+                    },
+                )))
+            }
+            Some(PeopleRecordRef::Person(person_id)) => {
+                lock_people_source(tx, params.workspace_id).await?;
+                let Some(row) = sqlx::query_as::<_, LockStateRow>(
+                    "SELECT CASE WHEN NOT person.active AND NOT person.erasure_unfinished
+                                  AND person.details_erased_at >= person.left_at
+                                 THEN person.details_erased_at END AS tombstoned_at,
+                            NULL::timestamptz AS retention_due_at,
+                            statement_timestamp() AS now_ts
+                     FROM policy_directory_people person
+                     WHERE person.workspace_id = $1 AND person.id = $2
+                       AND (person.member_id IS NULL OR EXISTS (
+                           SELECT 1 FROM workspace_member_profiles profile
+                           WHERE (profile.workspace_id, profile.member_id)
+                                 = (person.workspace_id, person.member_id)
+                             AND profile.tombstoned_at IS NOT NULL
+                       ))
+                     FOR UPDATE OF person",
+                )
+                .bind(params.workspace_id)
+                .bind(person_id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                if row.tombstoned_at.is_some() {
+                    return Ok(DeleteRecordOutcome::AlreadyTombstoned);
+                }
+                if params.verify_due && row.retention_due_at.is_none_or(|due| due > row.now_ts) {
+                    return Ok(DeleteRecordOutcome::NoLongerDue);
+                }
+                if params.check_blockers {
+                    let blockers = evaluate_blockers(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?;
+                    if !blockers.is_empty() {
+                        return Ok(DeleteRecordOutcome::Held(blockers));
+                    }
+                }
+                let Some((original_digest, recorded_at, retention_due_at)) =
+                    compute_original_digest(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                let tombstone =
+                    insert_tombstone(tx, &params, &original_digest, recorded_at, retention_due_at)
+                        .await
+                        .map_err(database_unavailable)?;
+                erase_person_details(tx, params.workspace_id, person_id).await?;
+                Ok(DeleteRecordOutcome::Deleted(Box::new(
+                    DeletedRecordOutcome {
+                        tombstone,
+                        candidate_digests,
+                    },
+                )))
+            }
             None => Err(not_found()),
         },
         EvidenceRetentionClass::ActivityLog => {
@@ -3461,6 +3854,16 @@ pub async fn execute_retention_run_in_tx(
     tx: &mut PgConnection,
     params: ExecuteRunParams<'_>,
 ) -> Result<RunTxOutcome, AppError> {
+    execute_step_in_tx(tx, params, None).await
+}
+
+/// One transaction of a run. `earlier` is the run as its previous steps left it: this step then adds
+/// to that run instead of recording another, so the last run shows what all its steps deleted.
+async fn execute_step_in_tx(
+    tx: &mut PgConnection,
+    params: ExecuteRunParams<'_>,
+    earlier: Option<&RetentionRunSummary>,
+) -> Result<RunTxOutcome, AppError> {
     let locked: bool = sqlx::query_scalar(
         "SELECT pg_try_advisory_xact_lock(hashtextextended('evidence-retention:' || $1, 0))",
     )
@@ -3493,6 +3896,7 @@ pub async fn execute_retention_run_in_tx(
             held_count,
             tombstones,
             candidate_digests: Vec::new(),
+            unfinished: false,
         });
     }
 
@@ -3532,6 +3936,7 @@ pub async fn execute_retention_run_in_tx(
         DeletionTrigger::Schedule => SCHEDULED_DELETIONS_PER_RUN,
         DeletionTrigger::Manual | DeletionTrigger::DsrErasure => usize::MAX,
     };
+    let mut unfinished = false;
     'classes: for class in ordered {
         lock_rule_shared(tx, params.workspace_id, &[class])
             .await
@@ -3558,6 +3963,7 @@ pub async fn execute_retention_run_in_tx(
 
         for candidate in candidates {
             if tombstones.len() >= deletion_limit {
+                unfinished = true;
                 break 'classes;
             }
             match delete_record_to_tombstone(
@@ -3607,19 +4013,27 @@ pub async fn execute_retention_run_in_tx(
     // Skip inserting scheduled rows when nothing was deleted so scheduled passes never overwrite
     // overview.lastRun or accumulate unbounded rows in evidence_retention_runs while expired
     // records remain held.
-    if params.trigger == DeletionTrigger::Schedule && deleted_count == 0 {
+    if params.trigger == DeletionTrigger::Schedule && deleted_count == 0 && earlier.is_none() {
         return Ok(RunTxOutcome {
             run: None,
             deleted_count: 0,
             held_count,
             tombstones,
             candidate_digests,
+            unfinished,
         });
     }
 
+    let mut run_deleted_by_class: BTreeMap<String, i32> = earlier
+        .and_then(|run| serde_json::from_value(run.summary["deletedByClass"].clone()).ok())
+        .unwrap_or_default();
+    for (class, deleted) in &deleted_by_class {
+        let entry = run_deleted_by_class.entry((*class).to_owned()).or_insert(0);
+        *entry = entry.saturating_add(*deleted);
+    }
     let summary = json!({
         "evidenceClass": params.evidence_class.map(EvidenceRetentionClass::as_str),
-        "deletedByClass": deleted_by_class,
+        "deletedByClass": run_deleted_by_class,
         "heldByClass": held_by_class,
     });
 
@@ -3628,34 +4042,58 @@ pub async fn execute_retention_run_in_tx(
         .filter_map(|t| t.id.parse::<i64>().ok())
         .collect();
 
-    let run_row: RunRow = sqlx::query_as(concat!(
-        "INSERT INTO evidence_retention_runs (
+    let recorded = if let Some(run) = earlier {
+        // What is held comes from this step alone: it looked again at all that the earlier ones left.
+        sqlx::query_as::<_, RunRow>(concat!(
+            "UPDATE evidence_retention_runs
+             SET completed_at = statement_timestamp(), deleted_count = deleted_count + $3,
+                 held_count = $4, summary = $5, tombstone_ids = tombstone_ids || $6
+             WHERE workspace_id = $1 AND id = $2::bigint
+             RETURNING id::text AS id, trigger, ",
+            person_sql!(
+                "evidence_retention_runs.workspace_id",
+                "evidence_retention_runs.actor_member_id"
+            ),
+            " AS actor, reason, started_at, completed_at, deleted_count, held_count, summary"
+        ))
+        .bind(params.workspace_id)
+        .bind(&run.id)
+        .bind(deleted_count)
+        .bind(held_count)
+        .bind(&summary)
+        .bind(&tombstone_ids)
+        .fetch_one(&mut *tx)
+        .await
+    } else {
+        sqlx::query_as::<_, RunRow>(concat!(
+            "INSERT INTO evidence_retention_runs (
              workspace_id, trigger, actor_member_id, reason,
              started_at, completed_at, deleted_count, held_count, summary,
              request_id, request_digest, tombstone_ids
          )
          VALUES ($1, $2, $3, $4, $5, statement_timestamp(), $6, $7, $8, $9, $10, $11)
          RETURNING id::text AS id, trigger, ",
-        person_sql!(
-            "evidence_retention_runs.workspace_id",
-            "evidence_retention_runs.actor_member_id"
-        ),
-        " AS actor, reason, started_at, completed_at, deleted_count, held_count, summary"
-    ))
-    .bind(params.workspace_id)
-    .bind(params.trigger.as_str())
-    .bind(params.actor_member_id)
-    .bind(params.reason)
-    .bind(started_at)
-    .bind(deleted_count)
-    .bind(held_count)
-    .bind(&summary)
-    .bind(params.request_id)
-    .bind(params.request_digest)
-    .bind(&tombstone_ids)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(|error| {
+            person_sql!(
+                "evidence_retention_runs.workspace_id",
+                "evidence_retention_runs.actor_member_id"
+            ),
+            " AS actor, reason, started_at, completed_at, deleted_count, held_count, summary"
+        ))
+        .bind(params.workspace_id)
+        .bind(params.trigger.as_str())
+        .bind(params.actor_member_id)
+        .bind(params.reason)
+        .bind(started_at)
+        .bind(deleted_count)
+        .bind(held_count)
+        .bind(&summary)
+        .bind(params.request_id)
+        .bind(params.request_digest)
+        .bind(&tombstone_ids)
+        .fetch_one(&mut *tx)
+        .await
+    };
+    let run_row = recorded.map_err(|error| {
         if matches!(
             &error,
             sqlx::Error::Database(db) if db.code().as_deref() == Some("23505")
@@ -3670,6 +4108,16 @@ pub async fn execute_retention_run_in_tx(
 
     // Always log Activity on manual runs; log on scheduled runs whenever at least 1 record was deleted.
     if params.trigger == DeletionTrigger::Manual || deleted_count > 0 {
+        let mut metadata = json!({
+            "trigger": params.trigger.as_str(),
+            "deletedCount": deleted_count,
+            "deletedByClass": deleted_by_class,
+        });
+        // A step that stopped early does not know how many records are held.
+        if !unfinished {
+            metadata["heldCount"] = json!(held_count);
+            metadata["heldByClass"] = json!(held_by_class);
+        }
         record_lifecycle_event(
             tx,
             LifecycleEvent {
@@ -3681,13 +4129,7 @@ pub async fn execute_retention_run_in_tx(
                 target_ref: Some(&run.id),
                 reason: Some(deletion_reason),
                 audit_engagement_id: None,
-                metadata: json!({
-                    "trigger": params.trigger.as_str(),
-                    "deletedCount": deleted_count,
-                    "heldCount": held_count,
-                    "deletedByClass": deleted_by_class,
-                    "heldByClass": held_by_class,
-                }),
+                metadata,
             },
         )
         .await
@@ -3700,6 +4142,7 @@ pub async fn execute_retention_run_in_tx(
         held_count,
         tombstones,
         candidate_digests,
+        unfinished,
     })
 }
 
@@ -3710,8 +4153,18 @@ pub async fn execute_retention_run(
     store: Option<&EvidenceStore>,
     params: ExecuteRunParams<'_>,
 ) -> Result<RunTxOutcome, AppError> {
+    execute_retention_step(pool, store, params, None).await
+}
+
+/// Runs one step of a run, see [`execute_step_in_tx`].
+pub(super) async fn execute_retention_step(
+    pool: &PgPool,
+    store: Option<&EvidenceStore>,
+    params: ExecuteRunParams<'_>,
+    earlier: Option<&RetentionRunSummary>,
+) -> Result<RunTxOutcome, AppError> {
     let mut tx = pool.begin().await.map_err(database_unavailable)?;
-    let outcome = execute_retention_run_in_tx(&mut tx, params).await?;
+    let outcome = execute_step_in_tx(&mut tx, params, earlier).await?;
     tx.commit().await.map_err(database_unavailable)?;
     cleanup_unreferenced_blobs(pool, store, &outcome.candidate_digests).await;
     Ok(outcome)

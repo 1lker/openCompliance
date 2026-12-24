@@ -98,6 +98,7 @@
   "noChecksAvailableToLink": "No hay comprobaciones para vincular.",
   "noChecksMatch": "No hay comprobaciones que coincidan",
   "searchChecks": "Buscar comprobaciones",
+  "linkedResultPassed": "Resultado vinculado: superado, <date/>",
   "newerResult": "Resultado más reciente, <date/>",
   "waitingForReview": "Pendiente de revisión",
   "loadOlderChecks": "Cargar comprobaciones anteriores",
@@ -1290,6 +1291,8 @@
   "entityScope": "Alcance de la entidad",
   "appliesFrom": "Aplicable desde",
   "annexIAppliesFrom": "Anexo I aplicable desde",
+  "applies20xFrom": "20x aplicable desde",
+  "rev5AppliesFrom": "Rev5 aplicable desde",
   "mandatoryFrom": "Obligatorio desde",
   "amendedBy": "Modificado por",
   "amendedFrom": "Modificado desde",
@@ -2002,6 +2005,7 @@
   "sayReviewLate": "La revisión está vencida.",
   "sayReviewSoon": "La revisión vence pronto.",
   "sayNoReview": "No hay fecha de revisión.",
+  "sayMissingOnly": "La única evidencia requerida falta o está desactualizada.",
   "sayMissing_one": "{{formattedCount}} de {{total}} evidencias requeridas falta o está desactualizada.",
   "sayMissing_other": "{{formattedCount}} de {{total}} evidencias requeridas faltan o están desactualizadas.",
   "sayMissing_many": "{{formattedCount}} de {{total}} evidencias requeridas faltan o están desactualizadas.",
@@ -2052,5 +2056,12 @@
   "sayNotReported_other": "{{value}} de {{total}} comprobaciones no informaron.",
   "sayNotReported_many": "{{value}} de {{total}} comprobaciones no informaron.",
   "requestEvidenceFromAnOperatorOrParticipantWith": "Solicite evidencia a un operador o participante e indique una fecha límite.",
-  "sayTestsUnread": "No se pudieron leer las pruebas de este control."
+  "sayTestsUnread": "No se pudieron leer las pruebas de este control.",
+  "controlsToPlace_one": "{{value}} control por ubicar",
+  "controlsToPlace_many": "{{value}} controles por ubicar",
+  "controlsToPlace_other": "{{value}} controles por ubicar",
+  "controlsLinkedToTheWholeSection": "Estos controles no cuentan para ningún apartado hasta que elija los que cubre cada uno.",
+  "chooseSubClauses": "Elegir apartados",
+  "chooseAtLeastOneSubClause": "Elija al menos un apartado.",
+  "coveredByOwnControl": "Cubierto por su propio control"
 }

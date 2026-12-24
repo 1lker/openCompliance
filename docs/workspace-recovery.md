@@ -125,7 +125,7 @@ Use a separate Compose project and a new empty database (and new evidence volume
 For a server installed with `scripts/setup.sh`, as the [quick start](install.md#start-a-local-server) does, clone the release that server ran, or a newer one, into a new folder. The folder's name becomes the project's name. `/secure/encryption-secret` stands for your copy of the original server's `secrets/encryption-secret`:
 
 ```sh
-git clone --depth 1 --branch v0.2.0 https://github.com/1lker/openCompliance.git open-compliance-recovered
+git clone --depth 1 --branch v0.3.0 https://github.com/1lker/openCompliance.git open-compliance-recovered
 cd open-compliance-recovered
 scripts/setup.sh --new
 echo 'OPEN_COMPLIANCE_PORT=3001' >> .env
@@ -172,6 +172,7 @@ Migrations only go forward. Before an update applies new migrations, the app cop
 - **`<database>_before_partial` is the app's own working name** while it makes a copy. A database left under that name is unfinished, safe to drop, and dropped by the next update.
 - **Sign-in state is left out,** as in a backup: the copy holds no sessions, sign-in codes, password resets, passkey challenges, embed links or unused invitations, and other roles cannot connect to it. After an undo, everyone signs in again.
 - **It is not a backup.** It lives on the same server, holds no evidence files and uses as much disk as the database. Keep taking [backups](#take-a-backup). Records erased after the update, for example for a privacy request, stay in the copy until the next update replaces it or you drop it.
+- **It keeps values as they were stored.** On a server that got its [encryption secret](sign-in-and-access.md#a-server-without-an-encryption-secret) only later, the copy can still hold sign-in secrets without encryption. Drop it once you are sure you will not go back: `DROP DATABASE portable_before_576`.
 - **When it cannot be made, nothing is migrated.** The app waits about a minute for other connections to the database to close (a `psql` session, a backup, a connection pooler) and then stops, as it does when the disk is full or another database already has the copy's name. The message says which. Fix that and start again, or take a backup and set `OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS=off`.
 - **More than one server** of the app on one database: a copy needs every connection closed, so set `OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS=off` and take a backup before updates.
 - **Your own PostgreSQL:** the role needs `CREATEDB` and the rights of the database's owner, which managed services (Amazon RDS, Cloud SQL, Azure) usually give their administrator role. A role without them gets no copy: the app logs a warning and updates, so take a snapshot first. A copy does not carry database-level `GRANT`s or `ALTER DATABASE … SET` settings.

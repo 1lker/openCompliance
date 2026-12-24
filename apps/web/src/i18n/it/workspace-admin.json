@@ -956,7 +956,7 @@
     "kubernetesPods": "Container privilegiati",
     "kubernetesLabels": "Etichette di applicazione Pod Security",
     "kubernetesSecrets": "Cifratura dei Secret a riposo",
-    "kubernetesSetup": "Usare un ServiceAccount dedicato con view e il permesso di elencare i ClusterRoleBinding.",
+    "kubernetesSetup": "Usare un ServiceAccount dedicato che possa solo elencare namespace, pod, NetworkPolicy e ClusterRoleBinding.",
     "kubernetesRefused": "Verificare i permessi list per le risorse interessate.",
     "kubernetesRequired": "Connettere un cluster per raccogliere evidenze Kubernetes.",
     "kubernetesUnknown": "L’API non può verificare la cifratura dello storage. Nessun Secret viene letto.",
@@ -1701,6 +1701,7 @@
       "connector_attention": "Connessione",
       "risk_acceptance_decision": "Accettazione del rischio",
       "risk_acceptance_review": "Riesame dell’accettazione del rischio",
+      "risk_review": "Riesame del rischio",
       "risk_owner_acceptance": "Accettazione del rischio residuo",
       "management_review": "Riesame di direzione",
       "internal_audit": "Audit interno",
@@ -2707,6 +2708,7 @@
     "form": {
       "digestMissing": "Inserire il digest SHA-256 del backup.",
       "digestInvalid": "Inserire un digest SHA-256 esadecimale di 64 caratteri (con o senza sha256:).",
+      "checkMissing": "Scegliere il risultato di questa verifica.",
       "durationMissing": "Inserire la durata in secondi interi.",
       "durationInvalid": "Inserire un numero intero di secondi.",
       "notesLimit": "Inserire fino a {{limit}} caratteri.",
@@ -2947,6 +2949,9 @@
       "heldHint": "Qui appaiono i record scaduti protetti da un blocco attivo.",
       "noHeld": "Nessun record bloccato",
       "expectedAdmin": "Amministratore Google Workspace previsto",
+      "expectedOktaAdmin": "Amministratore Okta previsto",
+      "expectedEntraAdmin": "Amministratore Microsoft Entra ID previsto",
+      "worksHere": "Persona che lavora qui",
       "remediation": "Intervento correttivo: {{title}}",
       "remediationId": "Attività di intervento correttivo n. {{id}}",
       "roster": "Elenco del personale ({{provider}})",
@@ -3050,6 +3055,12 @@
     },
     "source": {
       "googleAdmin": "Amministratore Google Workspace",
+      "oktaAdmin": "Amministratore Okta",
+      "entraAdmin": "Amministratore Microsoft Entra ID",
+      "objectId": "ID oggetto",
+      "person": "Persona senza account",
+      "personId": "ID persona",
+      "personNone": "Non c’è nessuno i cui dati possano essere cancellati qui.",
       "userId": "ID utente",
       "userExample": "user-1",
       "hrRoster": "Elenco del personale",
@@ -3096,7 +3107,8 @@
       "remediation": "Citato in un’attività di intervento correttivo aperta",
       "member": "Il membro appartiene attualmente all’area di lavoro",
       "reviewer": "Revisore assegnato a un incarico di audit aperto",
-      "expected": "Account presente tra quelli previsti nell’elenco degli amministratori"
+      "expected": "Account presente tra quelli previsti nell’elenco degli amministratori",
+      "worksHere": "La persona risulta in Persone come attualmente al lavoro qui"
     }
   },
   "confirmation": "Conferma",

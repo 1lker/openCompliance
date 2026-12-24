@@ -156,13 +156,20 @@ function isFilled(field: ConnectorSettingField, draft: Draft, removed: ReadonlyS
 }
 
 /**
- * The fields still empty after this submit: each required one, and every alternative when none of them is filled
- * (an API key or an OAuth app, a client secret or a certificate: the connector needs one).
+ * The fields of which the connector needs one (an API key or an OAuth app, a client secret or a certificate). A form
+ * that names neither a required field nor alternatives needs one of its secrets, as the server counts it.
  */
+function alternativesOf(fields: readonly ConnectorSettingField[]): ConnectorSettingField[] {
+  const named = fields.filter((field) => field.alternative);
+  if (named.length > 0 || fields.some((field) => !field.optional)) return named;
+  return fields.filter((field) => field.secret);
+}
+
+/** The fields still empty after this submit: each required one, and every alternative when none of them is filled. */
 function missingOf(fields: readonly ConnectorSettingField[], draft: Draft, removed: ReadonlySet<string>): ConnectorSettingField[] {
-  const alternatives = fields.filter((field) => field.alternative);
+  const alternatives = alternativesOf(fields);
   const needsAlternative = alternatives.length > 0 && !alternatives.some((field) => isFilled(field, draft, removed));
-  return fields.filter((field) => field.alternative
+  return fields.filter((field) => alternatives.includes(field)
     ? needsAlternative
     : !field.optional && field.source === "unset" && (draft[field.key] ?? "").trim() === "");
 }
@@ -375,8 +382,9 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
     </>
   );
 
+  const alternatives = alternativesOf(current.fields);
   const alternativeNames = new Intl.ListFormat(i18n.language, { type: "disjunction" }).format(
-    current.fields.filter((field) => field.alternative).map((field) => t(`connectors.fields.${field.key.slice("OPEN_COMPLIANCE_".length)}.label`, { defaultValue: field.label })),
+    alternatives.map((field) => t(`connectors.fields.${field.key.slice("OPEN_COMPLIANCE_".length)}.label`, { defaultValue: field.label })),
   );
 
   const drawer = (
@@ -427,16 +435,19 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
           const name = field.key.slice("OPEN_COMPLIANCE_".length);
           const label = t(`connectors.fields.${name}.label`, { defaultValue: field.label });
           const isRemoved = removed.has(field.key);
+          const isAlternative = alternatives.includes(field);
+          // The message names every alternative, so only the first one carries it.
+          const namesAlternatives = alternatives.find((other) => missing.has(other.key)) === field;
           const shared = {
             label,
             description: fieldDescription(field, name, isRemoved),
             value: isRemoved ? "" : draft[field.key] ?? "",
             onChange: (value: string) => setDraft((before) => ({ ...before, [field.key]: value })),
             // One of the alternatives is needed, so none of them reads "Optional".
-            isOptional: (field.optional && !field.alternative) || (field.secret && field.source === "app"),
+            isOptional: (field.optional && !isAlternative) || (field.secret && field.source === "app"),
             isDisabled: save.isPending || field.source === "environment" || isRemoved,
-            status: missing.has(field.key)
-              ? { type: "error" as const, message: field.alternative ? t("connectors.fillInOneOf", { names: alternativeNames }) : t("connectors.enterThe", { name: i18n.language === "en" ? label.toLowerCase() : label }) }
+            status: missing.has(field.key) && (!isAlternative || namesAlternatives)
+              ? { type: "error" as const, message: isAlternative ? t("connectors.fillInOneOf", { names: alternativeNames }) : t("common:field.fillIn", { name: label }) }
               : undefined,
           };
           // A connector that takes one of two credentials refuses both: the saved one must be removable here.

@@ -348,11 +348,21 @@ export function PublicDownload({ href, fileName, label, "aria-label": ariaLabel 
 }
 
 /** Terms to accept before the documents open: the text on the soft surface, then the fields that sign it at a form's width. */
-export function PublicAgreement({ text, children }: { text: ReactNode; children: ReactNode }) {
+export function PublicAgreement({ text, children, onSubmit }: {
+  text: ReactNode;
+  children: ReactNode;
+  onSubmit: (form: HTMLFormElement) => void;
+}) {
   return (
     <>
       <div className="oc-portal-terms">{text}</div>
-      <div className="oc-portal-sign">{children}</div>
+      <form
+        noValidate
+        className="oc-portal-sign"
+        onSubmit={(event) => { event.preventDefault(); onSubmit(event.currentTarget); }}
+      >
+        {children}
+      </form>
     </>
   );
 }

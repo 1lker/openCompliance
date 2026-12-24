@@ -50,7 +50,12 @@ export type WorkGroups = { [Key in keyof Schemas["WorkGroups"]]: WorkGroup };
 export type WorkGroupKey = keyof WorkGroups;
 export type WorkState = Schemas["WorkState"];
 export type WorkItem = Schemas["WorkItem"];
-export type MyWork = Omit<Schemas["MyWork"], "groups"> & { groups: WorkGroups };
+/**
+ * `waitingKinds` counts the waiting group by kind and `waitingMore` holds each kind's first items past the group's
+ * first page; an API that does not send them yet leaves both out.
+ */
+export type MyWork = Omit<Schemas["MyWork"], "groups" | "waitingKinds" | "waitingMore">
+  & { groups: WorkGroups; waitingKinds?: Schemas["WaitingKind"][]; waitingMore?: WorkItem[] };
 export type MyWorkPage = Omit<Schemas["MyWorkPage"], "group"> & { group: WorkGroup };
 export type MyWorkFilter = {
   q?: string;
@@ -85,6 +90,7 @@ const workActions: readonly WorkAction[] = [
   "verify_fix",
   "decide_risk_acceptance",
   "review_risk_acceptance",
+  "review_risk",
   "accept_residual_risk",
   "open_management_review",
   "open_internal_audit",
@@ -162,6 +168,7 @@ export const allWorkKinds: readonly WorkKind[] = [
   "connector_attention",
   "risk_acceptance_decision",
   "risk_acceptance_review",
+  "risk_review",
   "risk_owner_acceptance",
   "management_review",
   "internal_audit",
@@ -357,6 +364,13 @@ function decodeGroup(value: unknown, group: WorkGroupKey, firstPage: boolean): W
   return value.records === undefined ? { total, items, nextCursor } : { total, records: value.records, items, nextCursor };
 }
 
+function decodeWaitingKind(value: unknown): Schemas["WaitingKind"] {
+  if (!isRecord(value) || !workKinds.includes(value.kind as WorkKind) || !isNonNegativeSafeInteger(value.records)) {
+    throw new MyWorkScopeError();
+  }
+  return { kind: value.kind as WorkKind, records: value.records };
+}
+
 function decodeMemberAccess(payload: Record<string, unknown>, access: WorkspaceAccess): WorkspaceAccess {
   const received = decodeWorkspaceAccess(payload.access);
   if (!sameMemberScope(received, access)) {
@@ -373,7 +387,10 @@ export function decodeMyWork(payload: unknown, access: WorkspaceAccess, expected
   if (days !== null && (!isNonNegativeSafeInteger(days) || days === 0)) throw new MyWorkScopeError();
   const asked = payload.asked;
   if (!Array.isArray(asked) || !asked.every((kind) => workKinds.includes(kind as WorkKind))) throw new MyWorkScopeError();
-  const groups = payload.groups;
+  const { groups, waitingKinds, waitingMore } = payload;
+  if ((waitingKinds !== undefined && !Array.isArray(waitingKinds)) || (waitingMore !== undefined && !Array.isArray(waitingMore))) {
+    throw new MyWorkScopeError();
+  }
   // A server that predates the Due today group sends none, and its due-today work sits in the other groups.
   const decoded = Object.fromEntries(workGroupKeys.map((key) => [
     key,
@@ -385,6 +402,8 @@ export function decodeMyWork(payload: unknown, access: WorkspaceAccess, expected
     dueSoonDays: days,
     asked: asked as WorkKind[],
     groups: decoded as WorkGroups,
+    ...(waitingKinds !== undefined ? { waitingKinds: waitingKinds.map(decodeWaitingKind) } : {}),
+    ...(waitingMore !== undefined ? { waitingMore: waitingMore.map((item) => decodeItem(item, "waiting")) } : {}),
     ...(scope !== undefined ? { scope } : {}),
   };
 }
@@ -708,6 +727,9 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       return scopedControlHref(item.id, item.revision ?? 1);
     // The item is the risk that has no owner who may own it; its record shows the owner whichever tab is open.
     case "risk_owner":
+      return riskRecordHref(item.id);
+    // A periodic review is recorded from the risk's own page.
+    case "risk_review":
       return riskRecordHref(item.id);
     // A review opens its risk, where the risk's owner can also be named when it has none.
     case "risk_acceptance_review":

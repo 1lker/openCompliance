@@ -585,7 +585,7 @@ export function RecordFindingDrawer({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("audit-review");
-  const [grade, setGrade] = useState<FindingGrade>("minor_nonconformity");
+  const [grade, setGrade] = useState<FindingGrade | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [controlId, setControlId] = useState("");
@@ -603,24 +603,26 @@ export function RecordFindingDrawer({
 
   const titleTooLong = title.trim().length > GOVERNANCE_TITLE_MAX;
   const clauseRefTooLong = clauseRef.trim().length > GOVERNANCE_CLAUSE_REF_MAX;
-  const missing: MissingInput<string> | null = !title.trim()
-    ? ["title", t("enterAFindingTitle")]
-    : titleTooLong
-      ? ["title", t("findingTitleLimit", { limit: GOVERNANCE_TITLE_MAX })]
-      : clauseRefTooLong
-        ? ["clause", t("clauseLimit", { limit: GOVERNANCE_CLAUSE_REF_MAX })]
-        : !description.trim()
-          ? ["description", t("describeTheFinding")]
-          : null;
+  const missing: MissingInput<string> | null = !grade
+    ? ["grade", t("common:field.fillIn", { name: t("grade") })]
+    : !title.trim()
+      ? ["title", t("enterAFindingTitle")]
+      : titleTooLong
+        ? ["title", t("findingTitleLimit", { limit: GOVERNANCE_TITLE_MAX })]
+        : clauseRefTooLong
+          ? ["clause", t("clauseLimit", { limit: GOVERNANCE_CLAUSE_REF_MAX })]
+          : !description.trim()
+            ? ["description", t("describeTheFinding")]
+            : null;
 
-  const isDirty = grade !== "minor_nonconformity"
+  const isDirty = grade !== null
     || title !== ""
     || description !== ""
     || controlId !== ""
     || clauseRef !== "";
 
   async function submit() {
-    if (missing || busy) return;
+    if (!grade || missing || busy) return;
     const controller = new AbortController();
     controllerRef.current = controller;
     setBusy(true);
@@ -672,7 +674,8 @@ export function RecordFindingDrawer({
       <Selector
         label={t("grade")}
         options={FINDING_GRADE_OPTIONS}
-        value={grade}
+        value={grade ?? ""}
+        status={missingStatus("grade")}
         onChange={(value) => {
           if (
             value === "major_nonconformity"

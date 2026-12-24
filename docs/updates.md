@@ -9,11 +9,11 @@ The image `ghcr.io/1lker/opencompliance` is published with these tags:
 | Tag | What it follows |
 | --- | --- |
 | `latest` | The newest release |
-| `0.2` | The newest release of 0.2, so only fixes within that line |
-| `0.2.0` | That release only. It never changes |
+| `0.3` | The newest release of 0.3, so only fixes within that line |
+| `0.3.0` | That release only. It never changes |
 | `main` | Every change to the main branch. Not for a workspace your company relies on |
 
-Pin a release such as `0.2.0` when you want to choose when to update, and `latest` or `0.2` when an automatic update may move you on its own.
+Pin a release such as `0.3.0` when you want to choose when to update, and `latest` or `0.3` when an automatic update may move you on its own.
 
 ## Before an update
 
@@ -26,23 +26,23 @@ Pin a release such as `0.2.0` when you want to choose when to update, and `lates
 
 | Install | Command |
 | --- | --- |
-| [Cloud install](../deploy/cloud/README.md#updates) | `sudo opencompliance update`. It takes a backup first. `sudo opencompliance update 0.2.1` moves to another release |
+| [Cloud install](../deploy/cloud/README.md#updates) | `sudo opencompliance update`. It takes a backup first. `sudo opencompliance update 0.3.1` moves to another release |
 | Docker Compose with the published image | [Three steps](#docker-compose-by-hand): the files of the new release, its number, and a new start |
 | Docker Compose built from source | `git pull` and then `docker compose up --build -d` |
 | [Kubernetes with Helm](helm.md#upgrade) | Download the new chart and run `helm upgrade` |
 
 ### Docker Compose by hand
 
-An install from the quick start stays on the release it was installed with until you name another one. For example, to move to 0.2.0:
+An install from the quick start stays on the release it was installed with until you name another one. For example, to move to 0.3.0:
 
 1. Get the Compose files of that release. New settings only work with the files that know them.
 
    ```sh
-   git fetch --depth 1 origin tag v0.2.0
-   git checkout v0.2.0
+   git fetch --depth 1 origin tag v0.3.0
+   git checkout v0.3.0
    ```
 
-2. Set the number in `.env`: `OPEN_COMPLIANCE_VERSION=0.2.0`.
+2. Set the number in `.env`: `OPEN_COMPLIANCE_VERSION=0.3.0`.
 3. Download the image and start it:
 
    ```sh
@@ -70,9 +70,29 @@ docker compose logs app
 
 If you installed 0.1.5 or earlier from the README, the password and the version are not in `.env`, and the commands need `-f compose.yaml -f compose.image.yaml`. After step 1, with the server still running, [`scripts/setup.sh`](install.md#add-storage-to-a-server-you-already-have) saves them for you, and also turns on document uploads and saved connector credentials. Then go on with step 3.
 
-In step 2 name a release, `latest` or `0.2`, whichever you want to follow. With `latest` or `0.2`, step 3 alone moves you to the newest image, but do step 1 too from time to time.
+In step 2 name a release, `latest` or `0.3`, whichever you want to follow. With `latest` or `0.3`, step 3 alone moves you to the newest image, but do step 1 too from time to time.
 
 The database image is not part of an update. `compose.yaml` pins PostgreSQL 16, which gets fixes [until November 2028](https://www.postgresql.org/support/versioning/). Do not change its major version there: PostgreSQL 17 or 18 cannot read the data files of 16 and will not start. To use a newer one, restore a backup into [your own PostgreSQL](self-hosting.md#use-external-postgresql).
+
+### Check who built the image
+
+Each published image is signed by the workflow that built it. The [cloud install](../deploy/cloud/README.md#updates) can check that signature on every update. Docker Compose, Watchtower and Helm don't check it, so do it yourself when your policy asks for it. You need `jq` and the [GitHub CLI](https://cli.github.com), but no GitHub account. In the checkout of the release:
+
+```sh
+scripts/verify-image.sh 0.4.0
+```
+
+It prints the version with the exact image behind it, `0.4.0@sha256:…`, or says why it refuses.
+
+- **Docker Compose:** `scripts/verify-image.sh --update 0.4.0` checks the image, then writes that line to `.env` and starts it. It takes the place of steps 2 and 3 [above](#docker-compose-by-hand). A refused image changes nothing.
+- **Helm:** use the printed line as `image.tag`, and upgrade only when the check passed. Add your release's other [options](helm.md#upgrade):
+
+  ```sh
+  tag=$(scripts/verify-image.sh 0.4.0) && helm upgrade office "$CHART" -n compliance -f site.yaml \
+    --set-string image.tag="$tag" --wait --timeout 35m
+  ```
+
+- **On a schedule, instead of Watchtower:** Watchtower can't check signatures, and a version with `@sha256:…` never moves. Remove `deploy/compose/auto-update.yaml` from `COMPOSE_FILE` and let `cron` run `scripts/verify-image.sh --update latest` after your backup.
 
 ## Update automatically
 
@@ -90,7 +110,7 @@ Add `:deploy/compose/auto-update.yaml` to the end of the `COMPOSE_FILE` line in 
 docker compose -f compose.yaml -f compose.image.yaml -f deploy/compose/auto-update.yaml up -d
 ```
 
-- Choose the tag with `OPEN_COMPLIANCE_VERSION`: `latest` for every release, or `0.2` for fixes only. A full release number such as `0.2.0` never changes, so Watchtower has nothing to update.
+- Choose the tag with `OPEN_COMPLIANCE_VERSION`: `latest` for every release, or `0.3` for fixes only. A full release number such as `0.3.0` never changes, so Watchtower has nothing to update.
 - Watchtower reads the Docker socket, which gives it full control of Docker on the host. Leave the file out if that is not acceptable, and use a notification instead.
 - To change the time, edit the `--schedule` line. It is a cron expression with seconds first.
 - The original `containrrr/watchtower` was archived in December 2025. The file uses its maintained fork, `nickfedor/watchtower`, pinned to one version.
@@ -105,7 +125,7 @@ To be told about a new release without changing anything, run [Diun](https://cra
 # deploy/open-compliance/values.yaml
 image:
   repository: ghcr.io/1lker/opencompliance
-  tag: "0.2.0"
+  tag: "0.3.0"
 ```
 
 Add `renovate.json` at the repository root:
@@ -129,7 +149,7 @@ When the pull request merges, your pipeline installs the chart of the same relea
 version=$(yq '.image.tag' deploy/open-compliance/values.yaml)
 curl -fsSLO "https://github.com/1lker/openCompliance/releases/download/v$version/open-compliance-$version.tgz"
 helm upgrade office "open-compliance-$version.tgz" -n compliance \
-  -f deploy/open-compliance/values.yaml --wait --timeout 15m
+  -f deploy/open-compliance/values.yaml --wait --timeout 35m
 ```
 
 Follow the steps in [Upgrade](helm.md#upgrade) for the backup before the upgrade. Leave Renovate's automerge off for this package, so a person reads the release notes first.

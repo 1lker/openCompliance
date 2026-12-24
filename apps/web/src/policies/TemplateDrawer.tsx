@@ -1,6 +1,7 @@
 import { TipTextInput } from "../ui/forms/TipTextInput";
 import DraftAction, { useDraftingAction } from "../ai-drafting/DraftAction";
 import { useTranslation } from "react-i18next";
+import { languageNames, loadLanguage, resolveLanguage, type Language } from "../i18n";
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { ListItem } from "@astryxdesign/core/List";
@@ -20,6 +21,7 @@ import { isRoleRestricted } from "../workspace-session/selectors";
 import { useSessionNames } from "../workspace-session/sessionNames";
 import { profileFill, retainProfileFields } from "./templateProfile";
 import { useIsNarrow } from "../ui/breakpoints";
+import { useActionToast } from "../ui/feedback";
 import { ActionLink, ContentStack, Facts, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { MarkdownEditor } from "../ui/forms/MarkdownEditor";
@@ -29,12 +31,13 @@ import { linkPolicyControls } from "./linksTransport";
 import { invalidateLinkReads, invalidatePolicyData } from "./queries";
 import {
   applyManualTemplateEdit,
+  carryPlaceholderValues,
   parsePlaceholderFields,
   renderTemplateText,
   type PlaceholderField,
 } from "./templatePlaceholders";
 import { planTemplate, type SkippedControl } from "./templatePlan";
-import type { PolicyTemplate } from "./templatesTransport";
+import { BASE_TEMPLATE_LANGUAGE, templateIn, templateLanguages, type PolicyTemplate } from "./templatesTransport";
 import { normalizePolicyDraft, writePolicy, type PolicyDraft, type PolicyRevision, type TemplateStart } from "./transport";
 import { MissingNote, useMissingInput } from "../ui/forms/useMissingInput";
 
@@ -44,6 +47,7 @@ export type TemplateRead<T> = { data: T | undefined; status: string; refetch: ()
 /** The draft a template created, and the controls it names that the draft is not linked to. */
 export type TemplateDraft = {
   revision: PolicyRevision;
+  /** The template with its texts in the language the draft was started in. */
   template: PolicyTemplate;
   notLinked: SkippedControl[];
 };
@@ -79,10 +83,14 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
   onScopeFailure: (failure: unknown) => boolean;
 }) {
   const drafting = useDraftingAction(access);
-  const { t } = useTranslation("policies-risks-checks");
+  const { t, i18n } = useTranslation("policies-risks-checks");
+  const toast = useActionToast();
   const queryClient = useQueryClient();
   const [reviewing, setReviewing] = useState(false);
   const [chosen, setChosen] = useState<string>();
+  // The language of the policy text: the reader's own when the drawer opens, then the one they pick. A change of the
+  // interface language must never rewrite an open draft.
+  const [picked, setPicked] = useState<Language>();
   const { workspaceName } = useSessionNames(access);
   const narrow = useIsNarrow();
   const canReadProfile = !isRoleRestricted(access, "program-profile");
@@ -95,13 +103,16 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
       setProfile({ answers: read.isError ? undefined : read.data?.answers, name: workspaceName, failed: read.isError });
     }
   }, [isOpen, canReadProfile, profile, read.isFetching, read.isPending, read.isError, read.data, workspaceName]);
-  const loadingProfile = canReadProfile && !profile;
   const [edits, setPlaceholderValues] = useState<Record<string, string>>({});
   const [baseTitle, setBaseTitle] = useState<string | null>(null);
   const [baseContent, setBaseContent] = useState<string | null>(null);
   const [error, setError] = useState("");
+  // The templates whose draft is saved but not linked yet, with the language it was saved in.
+  const [savedIn, setSavedIn] = useState<Record<string, Language>>({});
   const attempts = useRef(new Map<string, Attempt>());
   const lifetime = useRef<AbortController | null>(null);
+
+  const readerLanguage = resolveLanguage(i18n.language, BASE_TEMPLATE_LANGUAGE);
 
   const create = useMutation({
     mutationFn: async ({ draft, template, controlIds, attempt, signal }: {
@@ -124,26 +135,59 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
     lifetime.current = controller;
     setReviewing(false);
     setChosen(initialId);
+    setPicked(readerLanguage);
     setPlaceholderValues({});
     setBaseTitle(null);
     setBaseContent(null);
     setError("");
+    setSavedIn({});
     attempts.current = new Map();
     create.reset();
     return () => controller.abort();
   }, [isOpen]);
 
   const failed = (read: TemplateRead<unknown>) => read.status === "error" || read.status === "unavailable";
-  const template = templates.data?.find(({ id }) => id === chosen);
+  const offered = templateLanguages(templates.data);
+  const wanted = (chosen ? savedIn[chosen] : undefined) ?? picked ?? readerLanguage;
+  const listed = offered.includes(wanted) ? wanted : BASE_TEMPLATE_LANGUAGE;
+  const shipped = templates.data?.find(({ id }) => id === chosen);
+  const { template, language } = useMemo(
+    () => (shipped ? templateIn(shipped, listed) : { template: undefined, language: listed }),
+    [shipped, listed],
+  );
+  // The profile's facts are written into the text in the text's language, so they wait for that language's words. The
+  // English ones are always here, and stand in when the others cannot be read.
+  const [wordsRead, setWordsRead] = useState<Language>(BASE_TEMPLATE_LANGUAGE);
+  useEffect(() => {
+    if (!isOpen) {
+      // The next opening waits for the words again: these may have been the English stand-ins.
+      setWordsRead(BASE_TEMPLATE_LANGUAGE);
+      return;
+    }
+    if (language === BASE_TEMPLATE_LANGUAGE) {
+      setWordsRead(language);
+      return;
+    }
+    let current = true;
+    const read = () => { if (current) setWordsRead(language); };
+    loadLanguage(language).then(read, () => {
+      if (current) toast.failed(t("shell-home:languageFailed", { language: languageNames[language] }));
+      read();
+    });
+    return () => { current = false; };
+  }, [isOpen, language]);
+  const loadingProfile = (canReadProfile && !profile) || wordsRead !== language;
   const plan = template && library.data ? planTemplate(template, library.data) : undefined;
-  const options = (templates.data ?? []).map(({ id, title }) => ({ value: id, label: title }));
+  const options = (templates.data ?? []).map((item) => ({ value: item.id, label: templateIn(item, listed).template.title }));
 
   const placeholderFields = useMemo(
     () => (template ? parsePlaceholderFields(template.placeholders) : []),
     [template],
   );
 
-  const fill = useMemo(() => template && profileFill(template, profile?.answers, profile?.name), [template, profile]);
+  const fill = useMemo(() => template && shipped && wordsRead === language ? profileFill({
+    template, shipped, language, answers: profile?.answers, workspaceName: profile?.name,
+  }) : undefined, [template, shipped, language, wordsRead, profile]);
   const placeholderValues = useMemo(() => ({ ...fill?.values, ...edits }), [fill, edits]);
   const initialContent = fill?.content ?? template?.content ?? "";
   const effectiveBaseTitle = baseTitle ?? template?.title ?? "";
@@ -190,9 +234,9 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
       : undefined;
   const canRetry = failedReads.length > 0 && failedReads.every(({ read }) => read.status === "error");
 
-  const hasEdits = Object.entries(edits).some(([token, value]) => value.trim() !== (fill?.values[token] ?? ""))
-    || (baseTitle !== null && baseTitle !== template?.title)
-    || (baseContent !== null && baseContent !== initialContent);
+  const isSaved = chosen !== undefined && savedIn[chosen] !== undefined;
+  const hasTextEdits = (baseTitle !== null && baseTitle !== template?.title) || (baseContent !== null && baseContent !== initialContent);
+  const hasEdits = hasTextEdits || Object.entries(edits).some(([token, value]) => value.trim() !== (fill?.values[token] ?? ""));
 
   function selectTemplate(nextId: string | undefined) {
     setReviewing(false);
@@ -200,6 +244,17 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
     setPlaceholderValues({});
     setBaseTitle(null);
     setBaseContent(null);
+    setError("");
+  }
+
+  /** Shows the templates in another language, with the placeholder values already typed. */
+  function selectLanguage(next: Language) {
+    if (shipped && template) {
+      setPlaceholderValues((current) => carryPlaceholderValues(current, template.placeholders, templateIn(shipped, next).template.placeholders));
+    }
+    setBaseTitle(null);
+    setBaseContent(null);
+    setPicked(next);
     setError("");
   }
 
@@ -247,7 +302,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
     setError("");
     try {
       const { revision } = await create.mutateAsync({
-        draft: normalizedDraft, template: { id: template.id, version: template.version }, controlIds, attempt, signal: withRequestTimeout(signal),
+        draft: normalizedDraft, template: { id: template.id, version: template.version, language }, controlIds, attempt, signal: withRequestTimeout(signal),
       });
       attempts.current.delete(template.id);
       onCreated({ revision, template, notLinked: plan.skipped });
@@ -256,6 +311,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
       const code = apiErrorCode(failure);
       if (code === "request_id_reused") {
         attempts.current.delete(template.id);
+        setSavedIn(({ [template.id]: _, ...rest }) => rest);
         setError(t("policies.templateConflict"));
       } else if (attempt.saved) {
         if (!attempt.reported) {
@@ -263,6 +319,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
           invalidatePolicyData(queryClient, access, { keepMountedList: true });
           onSaved();
         }
+        setSavedIn((current) => ({ ...current, [template.id]: language }));
         setError(t("policies.couldNotLinkSavedDraft"));
       } else {
         setError(t("policies.couldNotCreateTheDraftTryAgain"));
@@ -290,6 +347,10 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
         hasSearch searchPlaceholder={t("policies.searchTemplatesByTitle")} isDisabled={create.isPending || !templates.data}
         isLoading={!templates.data && !failed(templates)}
         placeholder={templates.data ? t("policies.chooseATemplate") : failed(templates) ? t("policies.templateLoadFailed") : t("policies.loadingTemplates")} emptyText={t("policies.noTemplatesMatch")} />
+      <Selector label={t("policies.templateLanguage")} options={offered.map((code) => ({ value: code, label: languageNames[code] }))} value={language}
+        onChange={(value) => selectLanguage(offered.find((code) => code === value) ?? language)}
+        isDisabled={create.isPending || !templates.data || hasTextEdits || isSaved}
+        disabledMessage={isSaved ? t("policies.templateLanguageSaved") : hasTextEdits ? t("policies.templateLanguageLocked") : undefined} />
       {template && plan && (
         <TemplateFacts template={template} plan={plan} remainingCount={remainingFieldCount} />
       )}
@@ -321,7 +382,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
           content={resolvedContent}
           reviewing={reviewing}
           onReview={setReviewing}
-          draftAction={drafting.visible && <DraftAction drafting={drafting} key={template.id} access={access} input={{ templateId: template.id }}
+          draftAction={drafting.visible && <DraftAction drafting={drafting} key={`${template.id}:${language}`} access={access} input={{ templateId: template.id, language }}
             onScopeFailure={onScopeFailure}
             prepare={(text) => {
               const base = retainProfileFields(text, fill, placeholderValues);

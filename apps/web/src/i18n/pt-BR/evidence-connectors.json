@@ -524,6 +524,7 @@
     "dueSoon": "Vence em breve",
     "overdue": "Em atraso",
     "stale": "Desatualizado",
+    "notAccepted": "Ainda não aceito",
     "neverProvided": "Nunca fornecido",
     "notAvailable": "Indisponível",
     "dueLower": "prazo",
@@ -1015,7 +1016,6 @@
     "secretChanged": "O segredo de criptografia do servidor mudou desde que a chave foi salva. Informe a chave novamente.",
     "keysAreEncryptedOnTheServerAnd": "O servidor criptografa as chaves e não volta a exibi-las.",
     "accountStaysOnReplacement": "Para alterar a conta ou o endereço dela, remova esta conexão primeiro.",
-    "enterThe": "Preencha o campo “{{name}}”.",
     "fillInOneOf": "Um destes é necessário: {{names}}.",
     "turnOff": "Desativar",
     "enterEachRepositoryAsOwnerNameOne": "Informe os repositórios no formato owner/name, um por linha.",
@@ -2020,7 +2020,7 @@
       },
       "KUBERNETES_AUTH_TOKEN_FILE": {
         "label": "Token da ServiceAccount",
-        "hint": "Vinculado à ClusterRole view e à regra list adicional de vinculações"
+        "hint": "Vinculado a uma ClusterRole que só lista namespaces, pods, NetworkPolicies e ClusterRoleBindings"
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "ID do cliente OAuth",
@@ -6193,7 +6193,7 @@
     },
     "savedLeaveEmptyToKeep": "Salvo. Deixe em branco para manter.",
     "secretTooShort": "Digite pelo menos 16 caracteres.",
-    "enter": "{{name}} é obrigatório.",
+    "enter": "Preencha este campo.",
     "workflowStates": "Estados do fluxo de trabalho",
     "workflowStatesHint": "Os IDs dos estados da equipe para trabalho aberto e concluído. Uma issue em outro estado não é sincronizada.",
     "openState": "ID do estado aberto",

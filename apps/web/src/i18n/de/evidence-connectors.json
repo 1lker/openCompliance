@@ -514,6 +514,7 @@
     "dueSoon": "Bald fällig",
     "overdue": "Überfällig",
     "stale": "Veraltet",
+    "notAccepted": "Noch nicht angenommen",
     "neverProvided": "Nie bereitgestellt",
     "notAvailable": "Nicht verfügbar",
     "dueLower": "fällig am",
@@ -1000,7 +1001,6 @@
     "secretChanged": "Das Verschlüsselungsgeheimnis des Servers hat sich seit dem Speichern geändert. Geben Sie den Schlüssel erneut ein.",
     "keysAreEncryptedOnTheServerAnd": "Schlüssel werden auf dem Server verschlüsselt und danach nicht mehr angezeigt.",
     "accountStaysOnReplacement": "Um das Konto oder seine Adresse zu ändern, entfernen Sie zuerst diese Verbindung.",
-    "enterThe": "Füllen Sie das Feld „{{name}}“ aus.",
     "fillInOneOf": "Eines davon wird benötigt: {{names}}.",
     "turnOff": "Deaktivieren",
     "enterEachRepositoryAsOwnerNameOne": "Geben Sie pro Zeile ein Repository im Format owner/name an.",
@@ -1986,7 +1986,7 @@
       },
       "KUBERNETES_AUTH_TOKEN_FILE": {
         "label": "ServiceAccount-Token",
-        "hint": "An die ClusterRole view und die zusätzliche list-Regel für Bindungen gebunden"
+        "hint": "An eine ClusterRole gebunden, die nur Namespaces, Pods, NetworkPolicies und ClusterRoleBindings auflistet"
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "OAuth-Client-ID",
@@ -3051,7 +3051,7 @@
       "couldNotLoadTheCrowdStrikeFalconConnection": "Verbindung zu CrowdStrike Falcon konnte nicht geladen werden",
       "covered": "Abgedeckt",
       "crowdStrikeThresholds": "CrowdStrike gibt keine Standardschwellenwerte vor. Legen Sie die Parameter unter <part0/> fest und starten Sie den Lauf erneut.",
-      "crowdstrikeFalconAlertsAreTriagedWithinTheOperator": "Warnungen von CrowdStrike Falcon werden innerhalb der SLA-Frist des Operators priorisiert",
+      "crowdstrikeFalconAlertsAreTriagedWithinTheOperator": "Warnungen von CrowdStrike Falcon werden innerhalb der SLA des Operators gesichtet",
       "crowdstrikeFalconChecksCannotRunUntilAnAdministrator": "Prüfungen für CrowdStrike Falcon sind erst möglich, wenn ein Administrator einen Mandanten über einen API-Client mit reinem Lesezugriff verbindet.",
       "crowdstrikeFalconConnectionActions": "Aktionen für die Verbindung zu CrowdStrike Falcon",
       "crowdstrikeFalconConnectionDetailsAreShownBelowBut": "Die Verbindungsdetails für CrowdStrike Falcon sehen Sie unten. Die Links zum Testkatalog konnten nicht gelesen werden. Versuchen Sie es erneut.",
@@ -6072,7 +6072,7 @@
     },
     "savedLeaveEmptyToKeep": "Gespeichert. Leer lassen, um es zu behalten.",
     "secretTooShort": "Geben Sie mindestens 16 Zeichen ein.",
-    "enter": "{{name}} ist erforderlich.",
+    "enter": "Füllen Sie dieses Feld aus.",
     "workflowStates": "Workflow-Status",
     "workflowStatesHint": "Die IDs der Team-Status für offene und abgeschlossene Arbeit. Ein Issue in einem anderen Status wird nicht abgeglichen.",
     "openState": "ID des offenen Status",

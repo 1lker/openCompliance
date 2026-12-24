@@ -113,8 +113,15 @@ fn load() -> Result<Vec<CrosswalkFile>, String> {
         let source = catalogue::find(&file.source.framework, &file.source.edition)
             .map(|pack| pack.mappable())
             .unwrap_or_default();
-        let target = catalogue::find(&file.target.framework, &file.target.edition)
-            .map(|pack| pack.mappable())
+        // A publisher may link to a whole clause, which this project ships as a section.
+        let target: HashSet<&str> = catalogue::find(&file.target.framework, &file.target.edition)
+            .map(|pack| {
+                pack.file
+                    .requirements
+                    .iter()
+                    .map(|requirement| requirement.identifier.as_str())
+                    .collect()
+            })
             .unwrap_or_default();
         let mut seen = HashSet::new();
         for mapping in &file.mappings {
@@ -372,25 +379,39 @@ pub async fn read(
             let frameworks: Vec<&str> = wanted.iter().map(|l| l.pack.framework.as_str()).collect();
             let editions: Vec<&str> = wanted.iter().map(|l| l.pack.edition.as_str()).collect();
             let identifiers: Vec<&str> = wanted.iter().map(|l| l.identifier.as_str()).collect();
+            // A link to a section stands for the requirements inside it, which hold the controls.
+            let sections: Vec<bool> = wanted
+                .iter()
+                .map(|link| {
+                    catalogue::find(&link.pack.framework, &link.pack.edition)
+                        .is_some_and(|pack| !pack.mappable().contains(link.identifier.as_str()))
+                })
+                .collect();
             controls = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                "SELECT p.framework, p.edition, req.identifier, c.id::text AS control_id,
+                "SELECT p.framework, p.edition, wanted.identifier, c.id::text AS control_id,
                         COALESCE(latest.definition, {ORIGINAL_DEFINITION})->>'title' AS title
                  FROM framework_requirement_mappings m
                  JOIN framework_pack_requirements req
                    ON (req.workspace_id, req.id) = (m.workspace_id, m.requirement_id)
                  JOIN framework_packs p ON (p.workspace_id, p.id) = (req.workspace_id, req.pack_id)
                  JOIN program_controls c ON (c.workspace_id, c.id) = (m.workspace_id, m.control_id)
+                 JOIN UNNEST($2::text[], $3::text[], $4::text[], $5::boolean[])
+                          AS wanted(framework, edition, identifier, section)
+                   ON (wanted.framework, wanted.edition) = (p.framework, p.edition)
+                  AND (req.identifier = wanted.identifier
+                       OR (wanted.section AND starts_with(req.identifier, wanted.identifier || '.')))
                  {LATEST_CONTROL_REVISION}
                  WHERE m.workspace_id = $1 AND p.origin = 'shipped'
                    AND m.unmapped_at IS NULL AND c.retired_at IS NULL
-                   AND (p.framework, p.edition, req.identifier) IN (
-                       SELECT * FROM UNNEST($2::text[], $3::text[], $4::text[]))
-                 ORDER BY m.id"
+                 GROUP BY p.framework, p.edition, wanted.identifier, c.workspace_id, c.id,
+                          latest.definition
+                 ORDER BY min(m.id)"
             )))
             .bind(&member.workspace_id)
             .bind(&frameworks)
             .bind(&editions)
             .bind(&identifiers)
+            .bind(&sections)
             .fetch_all(&mut *tx)
             .await
             .map_err(database_unavailable)?;

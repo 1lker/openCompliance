@@ -87,6 +87,7 @@
   "noChecksAvailableToLink": "No checks available to link.",
   "noChecksMatch": "No checks match",
   "searchChecks": "Search checks",
+  "linkedResultPassed": "Linked result: passed, <date/>",
   "newerResult": "Newer result, <date/>",
   "waitingForReview": "Waiting for review",
   "loadOlderChecks": "Load older checks",
@@ -1279,6 +1280,8 @@
   "entityScope": "Entity scope",
   "appliesFrom": "Applies from",
   "annexIAppliesFrom": "Annex I applies from",
+  "applies20xFrom": "20x applies from",
+  "rev5AppliesFrom": "Rev5 applies from",
   "mandatoryFrom": "Mandatory from",
   "amendedBy": "Amended by",
   "amendedFrom": "Amended from",
@@ -1962,6 +1965,7 @@
   "sayReviewLate": "The review is overdue.",
   "sayReviewSoon": "The review is due soon.",
   "sayNoReview": "No review date is set.",
+  "sayMissingOnly": "The one required piece of evidence is missing or out of date.",
   "sayMissing_one": "{{formattedCount}} of {{total}} required pieces of evidence is missing or out of date.",
   "sayMissing_other": "{{formattedCount}} of {{total}} required pieces of evidence are missing or out of date.",
   "sayNeedsWork_one": "{{formattedCount}} corrective task is still open.",
@@ -2003,5 +2007,11 @@
   "sayNotReported_one": "{{value}} of {{total}} checks did not report.",
   "sayNotReported_other": "{{value}} of {{total}} checks did not report.",
   "requestEvidenceFromAnOperatorOrParticipantWith": "Request evidence from an operator or participant with a due date.",
-  "sayTestsUnread": "The tests of this control could not be read."
+  "sayTestsUnread": "The tests of this control could not be read.",
+  "controlsToPlace_one": "{{value}} control to place",
+  "controlsToPlace_other": "{{value}} controls to place",
+  "controlsLinkedToTheWholeSection": "These controls count toward no sub-clause until you choose the ones each covers.",
+  "chooseSubClauses": "Choose sub-clauses",
+  "chooseAtLeastOneSubClause": "Choose at least one sub-clause.",
+  "coveredByOwnControl": "Covered by your own control"
 }

@@ -4,7 +4,7 @@
 //! (holding the sign-in policy lock on every write). Handlers never compare roles directly.
 
 use axum::{
-    Json,
+    Extension, Json,
     extract::{
         Path, Query, State,
         rejection::{JsonRejection, QueryRejection},
@@ -18,6 +18,7 @@ use sqlx::{Postgres, Transaction};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
+    config::DueSoonWindow,
     errors::{self, conflict, invalid, invalid_code, not_found},
     notices::{self, Change},
     people, valid_id,
@@ -142,6 +143,7 @@ pub struct FollowUpListQuery {
 )]
 pub async fn list(
     State(state): State<AppState>,
+    window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     query: Result<Query<ListIncidentsQuery>, QueryRejection>,
 ) -> Result<Json<IncidentPage>, AppError> {
@@ -229,6 +231,7 @@ pub async fn list(
             &member.workspace_id,
             &settings.exercise_schedule,
             now,
+            window.map(|Extension(window)| window),
         )
         .await?
     } else {

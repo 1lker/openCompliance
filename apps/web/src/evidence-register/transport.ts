@@ -78,12 +78,12 @@ function text(value: unknown, max: number): string {
 }
 
 function decodeCounts(value: unknown): RegisterCounts {
-  const { collected, dueSoon, overdue, stale, neverProvided, total } = record(value);
+  const { collected, dueSoon, overdue, stale, notAccepted, neverProvided, total } = record(value);
   const counts = {
     collected: count(collected), dueSoon: count(dueSoon), overdue: count(overdue),
-    stale: count(stale), neverProvided: count(neverProvided), total: count(total),
+    stale: count(stale), notAccepted: count(notAccepted), neverProvided: count(neverProvided), total: count(total),
   };
-  if (counts.collected + counts.dueSoon + counts.overdue + counts.stale + counts.neverProvided !== counts.total) {
+  if (counts.collected + counts.dueSoon + counts.overdue + counts.stale + counts.notAccepted + counts.neverProvided !== counts.total) {
     throw new ControlScopeError();
   }
   return counts;

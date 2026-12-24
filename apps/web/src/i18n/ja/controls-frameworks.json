@@ -87,6 +87,7 @@
   "noChecksAvailableToLink": "関連付けできるチェックはありません。",
   "noChecksMatch": "一致するチェックはありません",
   "searchChecks": "チェックを検索",
+  "linkedResultPassed": "関連付けた結果: 合格（<date/>）",
   "newerResult": "より新しい結果（<date/>）",
   "waitingForReview": "レビュー待ち",
   "loadOlderChecks": "以前のチェックを読み込む",
@@ -1279,6 +1280,8 @@
   "entityScope": "対象組織の範囲",
   "appliesFrom": "適用開始日",
   "annexIAppliesFrom": "附属書Iの適用開始日",
+  "applies20xFrom": "20xの適用開始日",
+  "rev5AppliesFrom": "Rev5の適用開始日",
   "mandatoryFrom": "義務化日",
   "amendedBy": "改正法令",
   "amendedFrom": "改正日",
@@ -1962,6 +1965,7 @@
   "sayReviewLate": "レビューが遅れています。",
   "sayReviewSoon": "レビュー期限が近づいています。",
   "sayNoReview": "レビュー日が設定されていません。",
+  "sayMissingOnly": "必須の証拠1件が不足または期限切れです。",
   "sayMissing_one": "必須の証拠{{total}}件中{{formattedCount}}件が不足または期限切れです。",
   "sayMissing_other": "必須の証拠{{total}}件中{{formattedCount}}件が不足または期限切れです。",
   "sayNeedsWork_one": "是正タスク{{formattedCount}}件が未完了です。",
@@ -2003,5 +2007,11 @@
   "sayNotReported_one": "チェック{{total}}件中{{value}}件は未報告です。",
   "sayNotReported_other": "チェック{{total}}件中{{value}}件は未報告です。",
   "requestEvidenceFromAnOperatorOrParticipantWith": "期限を指定して運用担当者または参加者に証拠の提出を依頼してください。",
-  "sayTestsUnread": "この管理策のテストを読み取れませんでした。"
+  "sayTestsUnread": "この管理策のテストを読み取れませんでした。",
+  "controlsToPlace_one": "割り当て待ちの管理策{{value}}件",
+  "controlsToPlace_other": "割り当て待ちの管理策{{value}}件",
+  "controlsLinkedToTheWholeSection": "これらの管理策は、それぞれが満たす細分箇条を選択するまで、どの細分箇条にも算入されません。",
+  "chooseSubClauses": "細分箇条を選択",
+  "chooseAtLeastOneSubClause": "細分箇条を1つ以上選択してください。",
+  "coveredByOwnControl": "自社の管理策で対応済み"
 }

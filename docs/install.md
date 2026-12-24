@@ -4,14 +4,14 @@
 
 Use a private local install to start a program. To explore with sample records instead, run the [change approval example](approval-example.md) on port 3002. Anyone who can reach that port can enter as an operator. Keep it on loopback.
 
-For a team deployment, follow the [cloud installer](../deploy/cloud/README.md) or configure [HTTPS](self-hosting.md#run-shared-deployments-over-https) and [shared sign-in](sign-in-and-access.md#shared-sign-in-with-oidc) before inviting people.
+For a team deployment, follow the [cloud installer](../deploy/cloud/README.md) or configure [HTTPS](self-hosting.md#run-shared-deployments-over-https) and [shared sign-in](sign-in-and-access.md#shared-sign-in-with-oidc) before inviting people. Then go through the [hardening checklist](hardening.md).
 
 ## Start a local server
 
 Install Git, OpenSSL and Docker Engine 28 or later with Compose. Then run:
 
 ```sh
-git clone --depth 1 --branch v0.2.0 https://github.com/1lker/openCompliance.git
+git clone --depth 1 --branch v0.3.0 https://github.com/1lker/openCompliance.git
 cd openCompliance
 scripts/setup.sh
 docker compose up -d --wait
@@ -79,7 +79,7 @@ The script completes only a server that the quick start made in the same folder.
    ```sh
    COMPOSE_PROJECT_NAME=open-compliance-shared
    OPEN_COMPLIANCE_POSTGRES_PASSWORD='...'
-   OPEN_COMPLIANCE_VERSION=0.2.0
+   OPEN_COMPLIANCE_VERSION=0.3.0
    OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE=/etc/open-compliance/encryption-secret
    COMPOSE_FILE=compose.yaml:compose.image.yaml:compose.https.yaml:compose.evidence-store.yaml:compose.encryption-secret.yaml
    ```

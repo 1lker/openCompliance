@@ -173,7 +173,8 @@
     "actions": "Actions pour {{question}}",
     "up": "Monter",
     "down": "Descendre",
-    "empty": "Aucune question pour le moment. Répondez aux questions fréquentes des acheteurs pour qu’ils trouvent les réponses avant de vous écrire."
+    "empty": "Aucune question pour le moment",
+    "emptyHint": "Répondez aux questions fréquentes des acheteurs pour qu’ils trouvent les réponses avant de vous écrire."
   },
   "framework": {
     "unset": "Non précisé",
@@ -436,7 +437,7 @@
     "removeHint": "« {{question}} » sera retirée de la page publique.",
     "removeAction": "Retirer la question",
     "withdraw": "Retirer {{title}} ?",
-    "withdrawHint": "Les visiteurs anonymes perdent immédiatement l’accès à ce document. Le document de preuve reste dans Preuves.",
+    "withdrawHint": "Tous les visiteurs perdent immédiatement l’accès à ce document. Le document de preuve reste dans Preuves.",
     "proofQuestion": "Que doivent lire les visiteurs à la place ?",
     "proofHint": "{{names}} : « Conformité déclarée » s’appuie sur ce document.",
     "proof_in_progress": "En cours",
@@ -613,7 +614,8 @@
     "missingDescription": "Saisissez une description.",
     "editItem": "Modifier {{title}}",
     "actions": "Actions pour {{title}}",
-    "empty": "Aucun engagement pour le moment. Expliquez en quelques cartes courtes comment vous protégez les données, afin que les visiteurs le lisent avant d’ouvrir un document.",
+    "empty": "Aucun engagement pour le moment",
+    "emptyHint": "Expliquez en quelques cartes courtes comment vous protégez les données, afin que les visiteurs le lisent avant d’ouvrir un document.",
     "remove": "Retirer cet engagement ?",
     "removeHint": "« {{title}} » disparaît de la page publique.",
     "removeAction": "Retirer l’engagement",

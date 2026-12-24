@@ -946,7 +946,7 @@
     "kubernetesPods": "Privileged containers",
     "kubernetesLabels": "Pod Security enforcement labels",
     "kubernetesSecrets": "Secrets encryption at rest",
-    "kubernetesSetup": "Use a dedicated ServiceAccount with view and permission to list ClusterRoleBindings.",
+    "kubernetesSetup": "Use a dedicated ServiceAccount that can only list namespaces, pods, NetworkPolicies and ClusterRoleBindings.",
     "kubernetesRefused": "Check the list permissions for the affected resources.",
     "kubernetesRequired": "Connect a cluster to collect Kubernetes evidence.",
     "kubernetesUnknown": "The API cannot verify storage encryption. No Secrets are read.",
@@ -1669,6 +1669,7 @@
       "connector_attention": "Connection",
       "risk_acceptance_decision": "Risk acceptance",
       "risk_acceptance_review": "Risk acceptance review",
+      "risk_review": "Risk review",
       "risk_owner_acceptance": "Residual risk acceptance",
       "management_review": "Management review",
       "internal_audit": "Internal audit",
@@ -2632,6 +2633,7 @@
     "form": {
       "digestMissing": "Enter the SHA-256 backup digest.",
       "digestInvalid": "Enter a 64-character SHA-256 hex digest (with or without sha256:).",
+      "checkMissing": "Choose the result of this check.",
       "durationMissing": "Enter the time taken in whole seconds.",
       "durationInvalid": "Enter a whole number of seconds.",
       "notesLimit": "Enter up to {{limit}} characters.",
@@ -2866,6 +2868,9 @@
       "heldHint": "Expired records protected by an active hold appear here.",
       "noHeld": "No held records",
       "expectedAdmin": "Expected Google Workspace administrator",
+      "expectedOktaAdmin": "Expected Okta administrator",
+      "expectedEntraAdmin": "Expected Microsoft Entra ID administrator",
+      "worksHere": "Person who works here",
       "remediation": "Remediation: {{title}}",
       "remediationId": "Remediation task #{{id}}",
       "roster": "HR roster ({{provider}})",
@@ -2967,6 +2972,12 @@
     },
     "source": {
       "googleAdmin": "Google Workspace admin",
+      "oktaAdmin": "Okta admin",
+      "entraAdmin": "Microsoft Entra ID admin",
+      "objectId": "Object ID",
+      "person": "Person without an account",
+      "personId": "Person ID",
+      "personNone": "There is nobody whose details can be erased here.",
       "userId": "User ID",
       "userExample": "user-1",
       "hrRoster": "HR roster",
@@ -3013,7 +3024,8 @@
       "remediation": "Referenced by an open remediation task",
       "member": "Member currently belongs to the workspace",
       "reviewer": "Assigned reviewer on an open audit engagement",
-      "expected": "Account is listed as expected in the administrator roster"
+      "expected": "Account is listed as expected in the administrator roster",
+      "worksHere": "Person is recorded in People as working here"
     }
   },
   "confirmation": "Confirmation",

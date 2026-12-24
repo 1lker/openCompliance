@@ -13,6 +13,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
+import { useIncompletePdf } from "../pdf-characters/useIncompletePdf";
 import { workspaceHref } from "../routes/paths";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
@@ -55,6 +56,7 @@ import {
   type Iso27001RiskSummary,
   type RiskAssessmentSnapshot,
   type RiskAssessmentSnapshotHeader,
+  type RiskSnapshotFormat,
 } from "./transport";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { saveBlob } from "../shared/download";
@@ -222,6 +224,8 @@ export default function RisksSection({
     };
   }, [scopeKey]);
 
+  const incompletePdf = useIncompletePdf();
+  const reportFormats: [RiskSnapshotFormat, string][] = [["pdf", t("pdf")], ["docx", t("docx")]];
   const methodQuery = useQuery(riskAssessmentMethodQuery(access, true));
   const snapshotsQuery = useQuery(riskAssessmentSnapshotsQuery(access, true));
 
@@ -259,24 +263,28 @@ export default function RisksSection({
     };
   }
 
-  async function handleExportSnapshot(id: string) {
+  async function handleExportSnapshot(id: string, format: RiskSnapshotFormat, allowMissingCharacters = false) {
     if (exportingId) return;
     exportControllerRef.current?.abort();
     const controller = new AbortController();
     exportControllerRef.current = controller;
     setExportingId(id);
     try {
-      const downloaded = await exportRiskAssessmentSnapshot(access, id, controller.signal);
+      const downloaded = await exportRiskAssessmentSnapshot(access, id, format, controller.signal, allowMissingCharacters);
       if (controller.signal.aborted) return;
       saveBlob(downloaded.blob, downloaded.filename);
-      toast.done(t("riskAssessmentSnapshotExported"));
+      toast.done(format === "json"
+        ? t("riskAssessmentSnapshotExported")
+        : t("downloaded", { filename: downloaded.filename }));
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
       }
-      toast.failed(t("couldNotExportTheRiskAssessmentSnapshot"));
+      if (!incompletePdf.offer(failure, () => void handleExportSnapshot(id, format, true))) {
+        toast.failed(t("couldNotExportTheRiskAssessmentSnapshot"));
+      }
     } finally {
       if (exportControllerRef.current === controller) {
         exportControllerRef.current = null;
@@ -346,10 +354,15 @@ export default function RisksSection({
               icon={isExporting ? <Spinner size="sm" aria-label={t("exporting")} /> : undefined}
               items={[
                 { label: t("inspect"), onClick: () => onNavigate({ snapshot: snap.id }, { replace: route.snapshot !== null }) },
+                ...reportFormats.map(([format, name]) => ({
+                  label: t("downloadFormat", { name }),
+                  isDisabled: exportingId !== null,
+                  onClick: () => void handleExportSnapshot(snap.id, format),
+                })),
                 {
                   label: isExporting ? t("exportProgress") : t("exportJSON"),
                   isDisabled: exportingId !== null,
-                  onClick: () => void handleExportSnapshot(snap.id),
+                  onClick: () => void handleExportSnapshot(snap.id, "json"),
                 },
               ]}
             />
@@ -640,11 +653,12 @@ export default function RisksSection({
             snapshotId={activeSnapshotId}
             exporting={exportingId === activeSnapshotId}
             returnFocusFallbackRef={snapshotFocusFallbackRef}
-            onExport={(id) => void handleExportSnapshot(id)}
+            onExport={(id, format) => void handleExportSnapshot(id, format)}
             onClose={() => onNavigate({ snapshot: null }, { unwindPeek: true })}
           />
         )}
       </OverlayPresence>
+      {incompletePdf.dialog}
     </>
   );
 }

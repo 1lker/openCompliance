@@ -946,7 +946,7 @@
     "kubernetesPods": "特権コンテナー",
     "kubernetesLabels": "Pod Securityの適用ラベル",
     "kubernetesSecrets": "保存時のSecretの暗号化",
-    "kubernetesSetup": "viewロールとClusterRoleBindingを一覧する権限を持つ専用のServiceAccountを使用してください。",
+    "kubernetesSetup": "名前空間、Pod、NetworkPolicy、ClusterRoleBindingの一覧だけができる専用のServiceAccountを使用してください。",
     "kubernetesRefused": "対象リソースのlist権限を確認してください。",
     "kubernetesRequired": "クラスターを接続すると、Kubernetesの証拠を収集できます。",
     "kubernetesUnknown": "APIではストレージの暗号化を確認できません。Secretは読み取りません。",
@@ -1669,6 +1669,7 @@
       "connector_attention": "接続",
       "risk_acceptance_decision": "リスク受容",
       "risk_acceptance_review": "リスク受容のレビュー",
+      "risk_review": "リスクのレビュー",
       "risk_owner_acceptance": "残留リスクの受容",
       "management_review": "マネジメントレビュー",
       "internal_audit": "内部監査",
@@ -2632,6 +2633,7 @@
     "form": {
       "digestMissing": "バックアップのSHA-256ダイジェストを入力してください。",
       "digestInvalid": "64文字の16進数のSHA-256ダイジェストを入力してください（sha256: は任意）。",
+      "checkMissing": "このチェックの結果を選択してください。",
       "durationMissing": "所要時間を整数の秒数で入力してください。",
       "durationInvalid": "秒数を整数で入力してください。",
       "notesLimit": "{{limit}}文字以内で入力してください。",
@@ -2866,6 +2868,9 @@
       "heldHint": "有効な保留で保護されている期限切れの記録をここに表示します。",
       "noHeld": "保留中の記録なし",
       "expectedAdmin": "想定されるGoogle Workspace管理者",
+      "expectedOktaAdmin": "想定されるOkta管理者",
+      "expectedEntraAdmin": "想定されるMicrosoft Entra ID管理者",
+      "worksHere": "在籍中の人",
       "remediation": "是正：{{title}}",
       "remediationId": "是正タスク #{{id}}",
       "roster": "人事名簿（{{provider}}）",
@@ -2967,6 +2972,12 @@
     },
     "source": {
       "googleAdmin": "Google Workspace管理者",
+      "oktaAdmin": "Okta管理者",
+      "entraAdmin": "Microsoft Entra ID管理者",
+      "objectId": "オブジェクトID",
+      "person": "アカウントのない人",
+      "personId": "人物ID",
+      "personNone": "ここで情報を消去できる人はいません。",
       "userId": "ユーザーID",
       "userExample": "user-1",
       "hrRoster": "人事名簿",
@@ -3013,7 +3024,8 @@
       "remediation": "未完了の是正タスクが参照中",
       "member": "現在ワークスペースに所属するメンバー",
       "reviewer": "進行中の監査案件のレビュー担当者",
-      "expected": "アカウントは想定どおり管理者名簿に記載されています"
+      "expected": "アカウントは想定どおり管理者名簿に記載されています",
+      "worksHere": "この人は在籍中として記録されています"
     }
   },
   "confirmation": "確認",

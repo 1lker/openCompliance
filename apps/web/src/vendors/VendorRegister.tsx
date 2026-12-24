@@ -84,7 +84,6 @@ export default function VendorRegister({
     route.owner,
     route.search,
     route.sort,
-    route.before,
     route.page,
   ]);
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(savedRowScopeKey);
@@ -123,7 +122,7 @@ export default function VendorRegister({
     onNavigateSearch(buildVendorSearch({ ...route, peekId }), { replace: true, settled: true });
   }
 
-  if (waitingForSession) return <WorkspacePending view="vendors" />;
+  if (waitingForSession) return <WorkspacePending view="vendors" record={route.vendorId !== null} />;
 
   const openId = route.vendorId ?? route.peekId;
   const detail = openId !== null && vm.detail.data?.vendor.id === openId ? vm.detail.data : null;

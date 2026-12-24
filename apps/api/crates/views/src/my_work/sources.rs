@@ -4,7 +4,7 @@ use crate::route_guard::{ANY_INTERNAL_MEMBER, MANAGE_PROGRAM};
 mod access_reviews;
 mod ad_hoc_tasks;
 mod audit_requests;
-mod check_results;
+pub(super) mod check_results;
 mod connector_attention;
 mod control_reviews;
 mod dated_registers;
@@ -30,6 +30,7 @@ mod privacy_approvals;
 mod remediation_tasks;
 pub(super) mod review_follow_ups;
 mod risk_acceptances;
+mod risk_reviews;
 pub(super) mod setup;
 mod trainings;
 mod treatment_items;
@@ -110,6 +111,7 @@ pub const SOURCES: &[&Source] = &[
     &vulnerabilities::ACCEPTANCE_DECISIONS,
     &vulnerabilities::FALSE_POSITIVE_DECISIONS,
     &treatment_items::SOURCE,
+    &risk_reviews::SOURCE,
     &policy_reviews::SOURCE,
     &policy_steps::PUBLICATIONS,
     &policy_steps::CHANGES,
