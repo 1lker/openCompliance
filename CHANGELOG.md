@@ -106,7 +106,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - An erasure also clears the person's details from the technical copies of replies kept for repeated calls, a reference
   somebody typed for them, and their account in the source of people as soon as that source no longer lists it and no
   legal hold is open. People erased before whose details are still in such copies are listed under **Person without an
-  account**, so that a manager can finish the erasure. Migration `0641_erase_people_without_account` deletes nothing.
+  account**, so that a manager can finish the erasure. Migration `0642_erase_people_without_account` deletes nothing.
 
 ## 0.3.0 (2026-12-24)
 
