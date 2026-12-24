@@ -871,6 +871,7 @@
     "hibobNoLeaversHint": "No se publicó ninguna lista de personas, así que las pruebas que buscan cuentas de quienes se fueron no pueden decidir. En el grupo de permisos del usuario de servicio, abra Access data for y quite la condición Lifecycle status equals Employed. Esa condición también oculta a las personas de permiso. Cuando ya no esté, si nadie se ha ido todavía, confírmelo en la configuración de la prueba.",
     "hibobNoLongerShown": "HiBob ya no muestra a personas que leyó una ejecución anterior",
     "hibobNoLongerShownHint": "Es posible que se hayan ido. No se publicó ninguna lista de personas, así que las pruebas que buscan cuentas de quienes se fueron no pueden decidir. En el grupo de permisos del usuario de servicio, abra Access data for y quite la condición Lifecycle status equals Employed. Esa condición también oculta a las personas de permiso. Si se eliminó un registro en HiBob, esto sigue así hasta que HiBob muestre a alguien que se fue.",
+    "hibobStatusOpenHint": "Es posible que se hayan ido. La lista de personas las incluye con un estado desconocido, así que las pruebas que buscan cuentas de quienes se fueron no pueden decidir. En HiBob, compruebe en Access data for que el usuario de servicio puede ver a todos. Si se eliminó un registro, esto sigue así.",
     "members": "Miembros",
     "spaces": "Espacios",
     "space": "Espacio",

@@ -871,6 +871,7 @@
     "hibobNoLeaversHint": "Aucune liste du personnel n’a été publiée. Les tests qui cherchent les comptes des personnes parties ne peuvent donc pas conclure. Dans le groupe d’autorisations de l’utilisateur de service, ouvrez Access data for et retirez la condition Lifecycle status equals Employed. Cette condition masque aussi les personnes en congé. Une fois qu’elle est retirée, si personne n’est encore parti, confirmez-le dans les paramètres du test.",
     "hibobNoLongerShown": "HiBob ne montre plus des personnes lues lors d’une exécution précédente",
     "hibobNoLongerShownHint": "Elles sont peut-être parties. Aucune liste du personnel n’a été publiée. Les tests qui cherchent les comptes des personnes parties ne peuvent donc pas conclure. Dans le groupe d’autorisations de l’utilisateur de service, ouvrez Access data for et retirez la condition Lifecycle status equals Employed. Cette condition masque aussi les personnes en congé. Si une fiche a été supprimée dans HiBob, cela reste ainsi jusqu’à ce que HiBob montre une personne partie.",
+    "hibobStatusOpenHint": "Elles sont peut-être parties. La liste du personnel les indique avec un statut inconnu. Les tests qui cherchent les comptes des personnes parties ne peuvent donc pas conclure. Dans HiBob, vérifiez sous Access data for que l’utilisateur de service peut voir tout le monde. Si une fiche a été supprimée, cela reste ainsi.",
     "members": "Membres",
     "spaces": "Espaces",
     "space": "Espace",

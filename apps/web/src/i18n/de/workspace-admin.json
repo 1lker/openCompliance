@@ -862,6 +862,7 @@
     "hibobNoLeaversHint": "Es wurde keine Personalliste veröffentlicht. Tests, die nach Konten ausgeschiedener Personen suchen, können daher nicht entscheiden. Öffnen Sie in der Berechtigungsgruppe des Dienstbenutzers Access data for und entfernen Sie die Bedingung Lifecycle status equals Employed. Diese Bedingung blendet auch Personen aus, die beurlaubt sind. Ist sie entfernt und bisher niemand ausgeschieden, bestätigen Sie das in den Testeinstellungen.",
     "hibobNoLongerShown": "HiBob zeigt Personen nicht mehr, die ein früherer Lauf gelesen hat",
     "hibobNoLongerShownHint": "Sie sind möglicherweise ausgeschieden. Es wurde keine Personalliste veröffentlicht. Tests, die nach Konten ausgeschiedener Personen suchen, können daher nicht entscheiden. Öffnen Sie in der Berechtigungsgruppe des Dienstbenutzers Access data for und entfernen Sie die Bedingung Lifecycle status equals Employed. Diese Bedingung blendet auch Personen aus, die beurlaubt sind. Wurde ein Datensatz in HiBob gelöscht, bleibt es dabei, bis HiBob jemanden zeigt, der ausgeschieden ist.",
+    "hibobStatusOpenHint": "Sie sind möglicherweise ausgeschieden. Die Personalliste führt sie mit unbekanntem Status. Tests, die nach Konten ausgeschiedener Personen suchen, können daher nicht entscheiden. Prüfen Sie in HiBob unter Access data for, ob der Dienstbenutzer alle sehen darf. Wurde ein Datensatz gelöscht, bleibt es dabei.",
     "members": "Mitglieder",
     "spaces": "Bereiche",
     "space": "Bereich",

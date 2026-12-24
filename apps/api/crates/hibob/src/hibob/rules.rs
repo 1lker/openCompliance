@@ -202,11 +202,6 @@ impl RosterParameters {
             no_one_left: test_settings::parse_bool_setting(settings, NO_ONE_LEFT.key) == Some(true),
         }
     }
-
-    /// The check has no required parameter.
-    pub fn decided(&self) -> bool {
-        true
-    }
 }
 
 /// One person captured from the people search: the ID and the four fields the roster needs.
@@ -290,21 +285,20 @@ pub struct Inputs {
     pub people: Vec<Person>,
     #[schema(required = true)]
     pub people_error: Option<SourceError>,
-    /// The IDs of people an earlier run read who no longer come back ([`no_longer_shown`]). They
-    /// decide the result only while nobody who left is read: a leaver who is shown proves that the
-    /// condition that hides leavers is gone, and what is then still missing is a deleted record.
-    pub no_longer_shown: Vec<String>,
+    /// The people an earlier run read who no longer come back, as they were last read
+    /// ([`no_longer_shown`]).
+    pub no_longer_shown: Vec<Person>,
 }
 
-/// The IDs in `expected` that `people` lacks. HiBob drops a person its permission group hides
-/// without an error, so each of them may have left. An ID leaves the list only when that person is
+/// The people in `expected` that `people` lacks. HiBob drops a person its permission group hides
+/// without an error, so each of them may have left. Someone leaves the list only when they are
 /// read again.
-pub(crate) fn no_longer_shown(expected: Vec<String>, people: &[Person]) -> Vec<String> {
-    let shown: BTreeSet<&str> = people.iter().map(|person| person.id.as_str()).collect();
-    let expected: BTreeSet<String> = expected.into_iter().collect();
-    expected
+pub(crate) fn no_longer_shown(expected: &[Person], people: &[Person]) -> Vec<Person> {
+    let shown = latest_people_by_id(people);
+    latest_people_by_id(expected)
         .into_iter()
-        .filter(|id| !shown.contains(id.as_str()))
+        .filter(|(id, _)| !shown.contains_key(id))
+        .map(|(_, person)| person.clone())
         .collect()
 }
 
@@ -408,8 +402,9 @@ pub struct RosterAssessment {
     /// Whether every person was read and none of them had left, and no confirmation that this is
     /// right counts. No people roster was published then.
     pub leavers_unconfirmed: bool,
-    /// How many people an earlier run read no longer come back. While this is above zero and nobody
-    /// who left was read, a confirmation that nobody has left does not count.
+    /// How many people an earlier run read no longer come back and may have left. While nobody who
+    /// left is read, a confirmation that nobody has left does not count and no people roster is
+    /// published. Otherwise the roster lists them with an unknown status.
     pub no_longer_shown: u32,
     /// Active people and people whose status is unknown.
     pub in_scope: u32,
@@ -557,11 +552,7 @@ const NO_LEAVERS_REASON: &str = "HiBob showed no one who left. It hides people w
 
 /// The reason a run gives when people an earlier run read no longer come back.
 fn no_longer_shown_reason(count: usize) -> String {
-    let people = if count == 1 {
-        "1 person".to_owned()
-    } else {
-        format!("{count} people")
-    };
+    let people = people_count(count);
     format!(
         "HiBob no longer shows {people} an earlier run read, and showed no one who left, so they may have left. In the service user's permission group, open Access data for and remove the condition Lifecycle status equals Employed, which hides people on leave too. If a record was deleted in HiBob, the result stays like this until HiBob shows someone who left. No people roster was published."
     )
@@ -604,48 +595,115 @@ pub(crate) fn connection_gap(inputs: &Inputs) -> Option<(CoverageReason, String)
     })
 }
 
+fn work_email(person: &Person) -> Option<String> {
+    person
+        .email
+        .as_deref()
+        .map(|email| email.trim().to_ascii_lowercase())
+        .filter(|email| !email.is_empty())
+}
+
+/// The people no longer shown whose account can still be theirs. A work email somebody who is
+/// shown has now is that person's, as after a duplicate record was deleted.
+fn missing_with_account(inputs: &Inputs) -> impl Iterator<Item = &Person> {
+    let taken: BTreeSet<String> = inputs.people.iter().filter_map(work_email).collect();
+    inputs
+        .no_longer_shown
+        .iter()
+        .filter(move |person| work_email(person).is_none_or(|email| !taken.contains(&email)))
+}
+
+/// The people no longer shown who may have left without HiBob saying so. While nobody who left is
+/// read, that is each of them. A leaver who is shown proves that the default condition is gone;
+/// then someone last read as having left is settled, because only their record is gone.
+fn may_have_left(inputs: &Inputs) -> Vec<&Person> {
+    let shows_leavers = inputs
+        .people
+        .iter()
+        .any(|person| person.lifecycle() == Lifecycle::Terminated);
+    if shows_leavers {
+        missing_with_account(inputs)
+            .filter(|person| person.lifecycle() != Lifecycle::Terminated)
+            .collect()
+    } else {
+        inputs.no_longer_shown.iter().collect()
+    }
+}
+
+/// `1 person` or `<count> people`.
+fn people_count(count: usize) -> String {
+    if count == 1 {
+        "1 person".to_owned()
+    } else {
+        format!("{count} people")
+    }
+}
+
+fn roster_person(
+    person: &Person,
+    status: hr_roster::Status,
+    source_status: String,
+) -> hr_roster::Person {
+    // A rehired person can carry the end of an earlier employment; it is not theirs now.
+    let end_date = match (status, person.start_date, person.end_date) {
+        (hr_roster::Status::Active | hr_roster::Status::NotStarted, Some(start), Some(end))
+            if end < start =>
+        {
+            None
+        }
+        (_, _, end) => end,
+    };
+    hr_roster::Person {
+        id: person.id.clone(),
+        status,
+        source_status,
+        start_date: person.start_date,
+        end_date,
+        work_email: person.email.clone(),
+        manager_id: None,
+        department: None,
+        title: None,
+        sources: Vec::new(),
+        country: None,
+        candidate_id: None,
+        screening: None,
+    }
+}
+
 /// Projects `inputs` into the shared people roster the leaver and account-linking tests of
 /// other connectors read. Complete only when every person was read with every field the roster
 /// needs and people who left are visible; otherwise it holds no people, because a roster without
-/// its leavers would let an account of someone who left pass.
+/// its leavers would let an account of someone who left pass. For the same reason a person HiBob
+/// no longer shows stays on it: as a leaver when last read as one, and otherwise with a status
+/// nobody can map, so that those tests cannot pass over their account.
 pub fn roster(inputs: &Inputs) -> hr_roster::Roster {
     let complete = connection_gap(inputs).is_none() && !leavers_unconfirmed(inputs);
     let people = if complete {
-        latest_people_by_id(&inputs.people)
-            .values()
-            .map(|person| {
-                let status = match person.lifecycle() {
-                    Lifecycle::Hired => hr_roster::Status::NotStarted,
-                    Lifecycle::Active => hr_roster::Status::Active,
-                    Lifecycle::Terminated => hr_roster::Status::Leaver,
-                    Lifecycle::Unknown => hr_roster::Status::Other,
-                };
-                // A rehired person can carry the end of an earlier employment; it is not theirs now.
-                let end_date = match (status, person.start_date, person.end_date) {
-                    (
-                        hr_roster::Status::Active | hr_roster::Status::NotStarted,
-                        Some(start),
-                        Some(end),
-                    ) if end < start => None,
-                    (_, _, end) => end,
-                };
-                hr_roster::Person {
-                    id: person.id.clone(),
-                    status,
-                    source_status: person.lifecycle_status.clone().unwrap_or_default(),
-                    start_date: person.start_date,
-                    end_date,
-                    work_email: person.email.clone(),
-                    manager_id: None,
-                    department: None,
-                    title: None,
-                    sources: Vec::new(),
-                    country: None,
-                    candidate_id: None,
-                    screening: None,
+        let shown = latest_people_by_id(&inputs.people);
+        let shown = shown.values().map(|person| {
+            let status = match person.lifecycle() {
+                Lifecycle::Hired => hr_roster::Status::NotStarted,
+                Lifecycle::Active => hr_roster::Status::Active,
+                Lifecycle::Terminated => hr_roster::Status::Leaver,
+                Lifecycle::Unknown => hr_roster::Status::Other,
+            };
+            let source_status = person.lifecycle_status.clone().unwrap_or_default();
+            roster_person(person, status, source_status)
+        });
+        let missing = missing_with_account(inputs).map(|person| {
+            let status = match person.lifecycle() {
+                Lifecycle::Terminated => hr_roster::Status::Leaver,
+                Lifecycle::Hired | Lifecycle::Active | Lifecycle::Unknown => {
+                    hr_roster::Status::Other
                 }
-            })
-            .collect()
+            };
+            let source_status = format!(
+                "no longer shown, last {}",
+                person.lifecycle_status.as_deref().unwrap_or("not reported")
+            );
+            roster_person(person, status, source_status)
+        });
+        shown.chain(missing).collect()
     } else {
         Vec::new()
     };
@@ -662,6 +720,7 @@ pub fn assess(inputs: &Inputs) -> RosterAssessment {
     let coverage = coverage(inputs);
     let hidden_fields = hidden_fields(inputs);
     let leavers_unconfirmed = leavers_unconfirmed(inputs);
+    let may_have_left = may_have_left(inputs);
 
     let mut people: Vec<PersonResult> = latest_people_by_id(&inputs.people)
         .values()
@@ -740,7 +799,14 @@ pub fn assess(inputs: &Inputs) -> RosterAssessment {
     } else {
         (
             Outcome::Passed,
-            format!("All {complete} active people have a work email recorded."),
+            if may_have_left.is_empty() {
+                format!("All {complete} active people have a work email recorded.")
+            } else {
+                format!(
+                    "All {complete} active people HiBob showed have a work email recorded. HiBob no longer shows {} an earlier run read, so the people roster lists them with an unknown status.",
+                    people_count(may_have_left.len())
+                )
+            },
         )
     };
 
@@ -751,7 +817,7 @@ pub fn assess(inputs: &Inputs) -> RosterAssessment {
         coverage_reasons: coverage.reasons().to_vec(),
         hidden_fields,
         leavers_unconfirmed,
-        no_longer_shown: u32::try_from(inputs.no_longer_shown.len()).unwrap_or(u32::MAX),
+        no_longer_shown: u32::try_from(may_have_left.len()).unwrap_or(u32::MAX),
         in_scope,
         complete,
         missing_email,
@@ -807,14 +873,14 @@ struct RosterJudged {
     undecided: u32,
     /// People who left.
     left: u32,
-    /// People an earlier run read who no longer come back.
+    /// People an earlier run read who no longer come back and may have left.
     no_longer_shown: u32,
 }
 
 impl RosterJudged {
     fn of(inputs: &Inputs) -> Option<Self> {
         let mut judged = Self {
-            no_longer_shown: u32::try_from(inputs.no_longer_shown.len()).ok()?,
+            no_longer_shown: u32::try_from(may_have_left(inputs).len()).ok()?,
             ..Self::default()
         };
         for person in latest_people_by_id(&inputs.people).values() {
@@ -898,11 +964,25 @@ fn error_observations(inputs: &Inputs, finished_at: DateTime<Utc>) -> Vec<Observ
             observed_at: finished_at,
         });
     }
-    for id in inputs.no_longer_shown.iter().take(NO_LONGER_SHOWN_LISTED) {
+    let missing = may_have_left(inputs);
+    for person in missing.iter().take(NO_LONGER_SHOWN_LISTED) {
         facts.push(Observation {
-            key: format!("no-longer-shown-{id}"),
-            label: format!("Person {id}"),
+            key: format!("no-longer-shown-{}", person.id),
+            label: format!("Person {}", person.email.as_deref().unwrap_or(&person.id)),
             detail: "An earlier run read this person, and HiBob no longer shows them.".to_owned(),
+            source: format!("{SOURCE} (POST {PEOPLE_PATH})"),
+            observed_at: finished_at,
+        });
+    }
+    if missing.len() > NO_LONGER_SHOWN_LISTED {
+        facts.push(Observation {
+            key: "no-longer-shown-not-listed".to_owned(),
+            label: "Not listed".to_owned(),
+            detail: format!(
+                "HiBob no longer shows {} an earlier run read. {} of them are not listed here; the run's receipt holds each of them.",
+                people_count(missing.len()),
+                missing.len() - NO_LONGER_SHOWN_LISTED
+            ),
             source: format!("{SOURCE} (POST {PEOPLE_PATH})"),
             observed_at: finished_at,
         });

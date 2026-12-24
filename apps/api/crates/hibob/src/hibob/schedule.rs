@@ -50,7 +50,7 @@ pub async fn run(
             test_settings::resolve(&mut connection, config.workspace(), &ROSTER_PARAMETERS).await?;
         let expected = expected_people(&mut connection, config.workspace()).await?;
         drop(connection);
-        let collected = observe(config, &settings, expected, deadline).await;
+        let collected = observe(config, &settings, &expected, deadline).await;
         let mut tx = pool.begin().await?;
         if !hr_roster::lock_connected_since(
             &mut tx,

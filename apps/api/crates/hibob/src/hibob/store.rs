@@ -7,12 +7,12 @@ use sqlx::{PgConnection, PgPool, types::Json};
 
 use super::{
     COLLECTED, Collected, Config, Failure, Trigger,
-    rules::{self, ROSTER_PARAMETERS, ROSTER_RULE, RosterParameters},
+    rules::{self, Person, ROSTER_RULE},
 };
 use crate::{
     access,
     connector_contract::{CheckResult, Provider, health, schedule::LEASE_SECONDS, store},
-    connector_inventory, hr_roster, test_settings,
+    connector_inventory, hr_roster,
 };
 
 #[derive(Debug)]
@@ -49,20 +49,21 @@ pub(crate) fn run_complete(collected: &Collected, check: &CheckResult) -> bool {
     collected.failure.is_none() && check.collection().coverage.complete_for_connection()
 }
 
-/// The IDs of the people the next run should still see: those the workspace's latest run that read
-/// everyone saw, and those it already missed. The service user of that run does not matter, because
-/// the confirmation that nobody has left holds for the workspace, not for one service user. A run
-/// that stopped early or missed a field is passed over, so it cannot make the next one forget
-/// anyone.
+/// The people the next run should still see, as they were last read: those of the workspace's
+/// latest run that read everyone, and those it already missed. The service user of that run does
+/// not matter, because the confirmation that nobody has left holds for the workspace, not for one
+/// service user. A run that stopped early or was shown nobody is passed over, as
+/// [`super::observe`] does not compare one, so it cannot make the next one forget anyone.
 pub(crate) async fn expected_people(
     connection: &mut PgConnection,
     workspace: &str,
-) -> Result<Vec<String>, sqlx::Error> {
-    let expected = sqlx::query_scalar::<_, Json<Vec<String>>>(
-        "SELECT jsonb_path_query_array(receipt, '$.inputs.people[*].id')
-                || (receipt #> '{inputs,noLongerShown}')
+) -> Result<Vec<Person>, sqlx::Error> {
+    let expected = sqlx::query_scalar::<_, Json<Vec<Person>>>(
+        "SELECT (receipt #> '{inputs,people}') || (receipt #> '{inputs,noLongerShown}')
          FROM hibob_runs
-         WHERE id = (SELECT max(id) FROM hibob_runs WHERE workspace_id = $1 AND complete)",
+         WHERE workspace_id = $1 AND receipt #>> '{inputs,peopleError}' IS NULL
+           AND receipt #> '{inputs,people}' <> '[]'
+         ORDER BY id DESC LIMIT 1",
     )
     .bind(workspace)
     .fetch_optional(connection)
@@ -138,28 +139,8 @@ pub(crate) async fn write_run(
     Ok(id)
 }
 
-/// Stores a run in the caller's transaction: the roster check through the connector
-/// contract, connection health, the receipt, the shared people roster, and (for manual runs) an
-/// Activity event. Refused when
-/// the connector was disconnected while the run read.
-pub async fn store_run(
-    connection: &mut PgConnection,
-    config: &Config,
-    trigger: Trigger,
-    member: Option<&str>,
-    collected: Collected,
-) -> Result<i64, RunError> {
-    hr_roster::lock(connection, config.workspace(), Provider::Hibob).await?;
-    if connector_inventory::disconnected_held(connection, config.workspace(), Provider::Hibob)
-        .await?
-    {
-        return Err(RunError::Disconnected);
-    }
-    write_run(connection, config, trigger, member, collected).await
-}
-
-/// Whether both the current test settings and the latest recorded run for `(workspace, scope_id)`
-/// had the required parameters decided for `rule_id`, so the rule counts toward connector coverage.
+/// Whether a run of `(workspace, scope_id)` was recorded, so the rule counts toward connector
+/// coverage. The rule has no required setting.
 pub async fn rule_scope_decided(
     connection: &mut PgConnection,
     workspace: &str,
@@ -169,21 +150,13 @@ pub async fn rule_scope_decided(
     if rule_id != ROSTER_RULE.id {
         return Ok(false);
     }
-    let settings = test_settings::resolve(connection, workspace, &ROSTER_PARAMETERS).await?;
-    if !RosterParameters::from_settings(&settings).decided() {
-        return Ok(false);
-    }
-    let latest = sqlx::query_scalar::<_, Option<Json<RosterParameters>>>(
-        "SELECT receipt #> '{inputs,parameters}' FROM hibob_runs
-         WHERE workspace_id = $1 AND scope_id = $2 ORDER BY id DESC LIMIT 1",
+    sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM hibob_runs WHERE workspace_id = $1 AND scope_id = $2)",
     )
     .bind(workspace)
     .bind(scope_id)
-    .fetch_optional(connection)
-    .await?;
-    Ok(latest
-        .flatten()
-        .is_some_and(|Json(parameters)| parameters.decided()))
+    .fetch_one(connection)
+    .await
 }
 
 /// Takes the claim and a fresh lease; `$1` is the lease in seconds.

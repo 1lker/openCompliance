@@ -52,6 +52,8 @@ CREATE TABLE hibob_runs (
     CHECK (failure IS NULL OR NOT complete)
 );
 CREATE INDEX hibob_runs_latest ON hibob_runs (workspace_id, scope_id, id DESC);
+-- Every run is compared with the workspace's latest full one, whichever service user it used.
+CREATE INDEX hibob_runs_latest_of_workspace ON hibob_runs (workspace_id, id DESC);
 
 -- The HiBob run and schedule events join the Activity kinds already allowed.
 DO $$

@@ -21,7 +21,7 @@ use self::{
 };
 pub use self::{
     schedule::{deadline, run, run_logged, schedule},
-    store::{Claim, RunError, claim_due, rule_scope_decided, store_run},
+    store::{Claim, RunError, claim_due, rule_scope_decided},
 };
 use crate::{
     access,
@@ -239,7 +239,7 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
 pub async fn observe(
     config: &Config,
     settings: &Settings,
-    expected: Vec<String>,
+    expected: &[rules::Person],
     deadline: tokio::time::Instant,
 ) -> Collected {
     let started_at = Utc::now();

@@ -871,6 +871,7 @@
     "hibobNoLeaversHint": "Non è stato pubblicato alcun elenco del personale, quindi i test che cercano gli account delle persone uscite non possono decidere. Nel gruppo di autorizzazioni dell’utente di servizio, aprire Access data for e rimuovere la condizione Lifecycle status equals Employed. Quella condizione nasconde anche le persone in congedo. Una volta rimossa, se nessuno è ancora uscito, confermarlo nelle impostazioni del test.",
     "hibobNoLongerShown": "HiBob non mostra più persone lette in un’esecuzione precedente",
     "hibobNoLongerShownHint": "Potrebbero essere uscite. Non è stato pubblicato alcun elenco del personale, quindi i test che cercano gli account delle persone uscite non possono decidere. Nel gruppo di autorizzazioni dell’utente di servizio, aprire Access data for e rimuovere la condizione Lifecycle status equals Employed. Quella condizione nasconde anche le persone in congedo. Se una scheda è stata eliminata in HiBob, resta così finché HiBob non mostra una persona uscita.",
+    "hibobStatusOpenHint": "Potrebbero essere uscite. L’elenco del personale le riporta con uno stato sconosciuto, quindi i test che cercano gli account delle persone uscite non possono decidere. In HiBob, verificare in Access data for che l’utente di servizio possa vedere tutti. Se una scheda è stata eliminata, resta così.",
     "members": "Membri",
     "spaces": "Spazi",
     "space": "Spazio",

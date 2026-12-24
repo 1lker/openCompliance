@@ -862,6 +862,7 @@
     "hibobNoLeaversHint": "Er is geen personeelslijst gepubliceerd. Tests die zoeken naar accounts van mensen die uit dienst zijn, kunnen daarom niet beslissen. Open in de rechtengroep van de servicegebruiker Access data for en verwijder de voorwaarde Lifecycle status equals Employed. Die voorwaarde verbergt ook mensen die met verlof zijn. Is die verwijderd en is er nog niemand uit dienst, bevestig dat dan in de testinstellingen.",
     "hibobNoLongerShown": "HiBob toont mensen niet meer die een eerdere uitvoering las",
     "hibobNoLongerShownHint": "Ze zijn mogelijk uit dienst. Er is geen personeelslijst gepubliceerd. Tests die zoeken naar accounts van mensen die uit dienst zijn, kunnen daarom niet beslissen. Open in de rechtengroep van de servicegebruiker Access data for en verwijder de voorwaarde Lifecycle status equals Employed. Die voorwaarde verbergt ook mensen die met verlof zijn. Is er in HiBob een record verwijderd, dan blijft dit zo totdat HiBob iemand toont die uit dienst is.",
+    "hibobStatusOpenHint": "Ze zijn mogelijk uit dienst. De personeelslijst vermeldt ze met een onbekende status. Tests die zoeken naar accounts van mensen die uit dienst zijn, kunnen daarom niet beslissen. Controleer in HiBob onder Access data for of de servicegebruiker iedereen mag zien. Is er een record verwijderd, dan blijft dit zo.",
     "members": "Leden",
     "spaces": "Spaces",
     "space": "Space",

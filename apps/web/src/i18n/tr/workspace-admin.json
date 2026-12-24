@@ -862,6 +862,7 @@
     "hibobNoLeaversHint": "Kişi listesi yayımlanmadı. Bu yüzden ayrılan kişilerin hesaplarını arayan testler karar veremez. Hizmet kullanıcısının izin grubunda Access data for bölümünü açıp Lifecycle status equals Employed koşulunu kaldırın. Bu koşul izindeki kişileri de gizler. Koşul kalktıktan sonra, henüz kimse ayrılmadıysa bunu test ayarlarında onaylayın.",
     "hibobNoLongerShown": "HiBob önceki bir çalıştırmada okunan kişileri artık göstermiyor",
     "hibobNoLongerShownHint": "Bu kişiler ayrılmış olabilir. Kişi listesi yayımlanmadı. Bu yüzden ayrılan kişilerin hesaplarını arayan testler karar veremez. Hizmet kullanıcısının izin grubunda Access data for bölümünü açıp Lifecycle status equals Employed koşulunu kaldırın. Bu koşul izindeki kişileri de gizler. HiBob'da bir kayıt silindiyse, HiBob ayrılan birini gösterene kadar bu durum sürer.",
+    "hibobStatusOpenHint": "Bu kişiler ayrılmış olabilir. Kişi listesinde durumları bilinmiyor olarak yer alıyorlar. Bu yüzden ayrılan kişilerin hesaplarını arayan testler karar veremez. HiBob'da Access data for bölümünde hizmet kullanıcısının herkesi görebildiğini kontrol edin. Bir kayıt silindiyse bu durum sürer.",
     "members": "Üyeler",
     "spaces": "Alanlar",
     "space": "Alan",

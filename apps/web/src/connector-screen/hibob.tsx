@@ -155,14 +155,17 @@ export const hibobScreen: ConnectorScreenDefinition<Connection> = {
   },
   advisory: (connection) => {
     const assessment = connection.latestRun?.assessment;
-    if (!assessment?.leaversUnconfirmed) return null;
-    return assessment.noLongerShown > 0 ? {
-      title: translate("connections.hibobNoLongerShown", { count: assessment.noLongerShown }),
-      description: translate("connections.hibobNoLongerShownHint"),
-    } : {
+    if (!assessment) return null;
+    if (assessment.noLongerShown > 0 && assessment.coverage === "complete") {
+      return {
+        title: translate("connections.hibobNoLongerShown"),
+        description: translate(assessment.leaversUnconfirmed ? "connections.hibobNoLongerShownHint" : "connections.hibobStatusOpenHint"),
+      };
+    }
+    return assessment.leaversUnconfirmed ? {
       title: translate("connections.hibobNoLeavers"),
       description: translate("connections.hibobNoLeaversHint"),
-    };
+    } : null;
   },
   secretSetting: TOKEN_FILE,
   parameterNames: {
