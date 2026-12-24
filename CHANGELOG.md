@@ -7,9 +7,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- On a new install the app's role in the bundled PostgreSQL is no superuser any more. An install you have already
-  works as before; `scripts/restrict-database-role.sh` makes the same change there when you want it
-  ([Rights of the app in the bundled database](docs/self-hosting.md#rights-of-the-app-in-the-bundled-database)).
 - Every risk can have a date for its next review, not only an accepted one. A review that is due shows on the risk, in
   the register and, from 30 days before, in the My work of the risk's owner. **Mark reviewed** records who looked at
   the risk, when and what they noted, without a new revision, so an approved acceptance stays in force. While a risk
@@ -34,6 +31,20 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   together could leave no database connection for anyone else.
 - The log shortens a slow database statement to its first 1,000 characters. One could take 125 KB and push everything
   else out of a log with a size limit.
+- When you add checks while creating an audit engagement, the form says that unredacted checks can show names and email
+  addresses of people, as the Add evidence panel does. It does not when you limit the engagement to redacted check copies.
+- A server installed with a cloud template checks who built the image before it runs it and before every update.
+  An update that fails the check leaves the running server as it is, also after a restart. A server you have
+  already keeps its setting: add `OC_VERIFY_IMAGE='true'` to `/etc/opencompliance/deploy.env` to turn it on.
+  The check now also requires the release tag or branch that belongs to the image's version.
+- On Kubernetes an update of a large database has 30 minutes for its migrations, as with Docker Compose, instead of 10.
+  Until now a single step that took longer was stopped and started over each time. Give `helm upgrade` a `--timeout`
+  of 35 minutes.
+- Every file of a release is signed, and one lists the app's dependencies (`open-compliance-X.Y.Z-sbom.cdx.json`).
+  The image tags `latest` and `X.Y` only move to the newest release, never back to an older one.
+- On a new install the app's role in the bundled PostgreSQL is no superuser any more. An install you have already
+  works as before; `scripts/restrict-database-role.sh` makes the same change there when you want it
+  ([Rights of the app in the bundled database](docs/self-hosting.md#rights-of-the-app-in-the-bundled-database)).
 
 ## 0.3.0 (2026-12-24)
 

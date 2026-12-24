@@ -682,6 +682,8 @@ function CreateEngagementForm({
     () => [...restrictedExportClasses].sort(),
     [restrictedExportClasses],
   );
+  const addsUnredactedChecks = canonicalSelections.some((selection) => selection.kind === "check")
+    && !restrictedExportClasses.includes("check_receipts");
   const isDirty = title !== "" || leadMemberId !== undefined || firm !== "" || assurance.type !== undefined
     || assurance.pack !== undefined || assurance.scopeEntries.length > 0 || asOfOn !== "" || periodDates.from !== ""
     || periodDates.until !== "" || accessStartsOn !== "" || accessEndsOn !== "" || restrictedExportClasses.length > 0
@@ -958,6 +960,7 @@ function CreateEngagementForm({
                 committedCount={committedCount}
                 refusals={refusals}
                 extraTrayItems={extraTrayItems}
+                trayExtraNote={addsUnredactedChecks ? auditT("unredactedChecksCanNamePeople") : undefined}
                 policyVersionsSlot={(
                   <PolicyRosterPicker
                     access={access}
