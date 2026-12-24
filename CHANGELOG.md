@@ -105,6 +105,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Audit requests (7 days), incident exercises, obligations and AI systems (30 days) are the exception: without a number
   they stay due soon that many days ahead. Where the server sets a number and the workspace saved nothing, they move
   to the server's number.
+- In Task sync, the Asana, Slack commands and Tickets tabs open their own page; they opened Home.
+- More forms in the registers, Settings and the connectors' setup name the field they still need. Two of them
+  answered an empty form as if it had saved: adding a Trust Center domain said that the domain was removed, and
+  connecting Azure DevOps closed the form.
+- These results are no longer chosen in advance: the four checks of a restore drill, the grade of a new audit finding and the
+  ratings of a DPIA risk start empty, and saving names the one still to choose.
+- A vendor that was approved without a recorded review says so, instead of "has not been reviewed yet" above "Approved".
 
 ## 0.3.0 (2026-12-24)
 

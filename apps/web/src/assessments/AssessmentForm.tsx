@@ -21,6 +21,7 @@ import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { DateField, toDateValue } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
+import { MissingNote, useMissingInput, type MissingInput } from "../ui/forms/useMissingInput";
 import { FormSection } from "../ui/forms/FormSection";
 import { ActionLink, PageFailure } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -30,10 +31,17 @@ import { type Fields, type Harm, type Kind, type Version, useOptions, useSaveAss
 export const mechanisms = ["adequacy", "scc", "bcr", "derogation"];
 const ratings = ["low", "medium", "high"];
 const workflows = ["draft", "in_review", "approved", "needs_update"];
-const blankHarm = (): Harm => ({
+/** A harm as it is filled in: its ratings start empty, so that no rating is saved that nobody chose. */
+type DraftHarm = Omit<Harm, "likelihood" | "severity"> & {
+  likelihood: Harm["likelihood"] | null;
+  severity: Harm["severity"] | null;
+};
+type DraftFields = Omit<Fields, "harms"> & { harms?: DraftHarm[] };
+const isRated = (harm: DraftHarm): harm is Harm => harm.likelihood !== null && harm.severity !== null;
+const blankHarm = (): DraftHarm => ({
   harm: "",
-  likelihood: "medium",
-  severity: "medium",
+  likelihood: null,
+  severity: null,
   measures: "",
   riskIds: [],
   controlIds: [],
@@ -54,7 +62,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
   const save = useSaveAssessment(access, kind);
   const toast = useActionToast();
   const transfer = kind === "transfer";
-  const [draft, setDraft] = useState<Fields>(() => ({
+  const [draft, setDraft] = useState<DraftFields>(() => ({
     description: "",
     ownerId: access.memberId,
     ...previous?.fields,
@@ -83,14 +91,50 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
   const choices = (values: string[]) => values.map((value) => ({ value, label: t(`assessment.${value}`) }));
   const names = (values: { id: string; name: string }[]) =>
     values.map(({ id, name }) => ({ value: id, label: name }));
-  const patch = (change: Partial<Fields>) => {
+  const patch = (change: Partial<DraftFields>) => {
     setDraft({ ...draft, ...change });
     setDirty(true);
     setError("");
   };
-  const update = (index: number, change: Partial<Harm>) =>
+  const update = (index: number, change: Partial<DraftHarm>) =>
     patch({ harms: harms.map((item, i) => (index === i ? { ...item, ...change } : item)) });
   const picker = { access, onAuthFailure: onAccessChange };
+  /** The first field, in the order the form shows them, that this version still needs. */
+  function missingField(): MissingInput<string> | null {
+    const fillIn = (key: string, label = key): MissingInput<string> =>
+      [key, t("common:field.fillIn", { name: t(`assessment.${label}`) })];
+    const blank = (key: keyof Fields) => !String(draft[key] ?? "").trim();
+    // Only a version somebody approves needs the rest of its fields.
+    const incomplete = (...keys: (keyof Fields)[]) => (isComplete ? keys.find(blank) : undefined);
+    if (blank("description")) return fillIn("description");
+    if (!activities.length) return fillIn("activity");
+    if (transfer && !vendor) return fillIn("vendor");
+    if (!draft.ownerId) return fillIn("owner");
+    if (transfer) {
+      const party = incomplete("exporter", "importer") ?? (["destination", "mechanism"] as const).find(blank)
+        ?? incomplete("categories", "law", "measures", "conclusion");
+      if (party) return fillIn(party);
+    } else {
+      const purpose = incomplete("purposes", "necessity");
+      if (purpose) return fillIn(purpose);
+      for (const [index, item] of harms.entries()) {
+        if (!item.harm.trim()) return fillIn(`harm${index}`, "harm");
+        if (!item.likelihood) return fillIn(`likelihood${index}`, "likelihood");
+        if (!item.severity) return fillIn(`severity${index}`, "severity");
+        if (!item.measures.trim()) return fillIn(`response${index}`, "response");
+      }
+      if (isComplete && !harms.length) return ["harms", t("assessment.riskRequired")];
+      if (incomplete("measures")) return fillIn("measures");
+      if (isComplete && draft.priorConsultation == null) return fillIn("priorConsultation");
+    }
+    const review = incomplete("residualRisk", "outcome");
+    if (review) return fillIn(review);
+    if (signed && !draft.singleOperator) return ["singleOperator", t("assessment.approveAloneRequired")];
+    if (signed && blank("approvalDate")) return fillIn("approvalDate");
+    return incomplete("reviewDate") ? fillIn("reviewDate") : null;
+  }
+  const missing = data && !existingDpia ? missingField() : null;
+  const { showMissing, missingStatus } = useMissingInput(missing);
   const field = (key: keyof Fields, optional = false, help = false) => {
     const value = String(draft[key] ?? "");
     const props = {
@@ -99,44 +143,21 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
       description: help ? t(`assessment.${key}Help`) : undefined,
       value,
       onChange: (v: string) => patch({ [key]: v || null }),
+      status: missingStatus(key),
     };
     return key === "exporter" || key === "importer" ? <TextInput {...props} /> : <TextArea {...props} rows={3} />;
   };
 
   async function submit() {
-    if (save.isPending || !data || existingDpia) return;
+    if (save.isPending || !data || existingDpia || missing) return;
     const fields = {
       ...draft,
+      harms: draft.harms?.filter(isRated),
       approverId: signed ? access.memberId : draft.approverId || null,
       approvalDate: signed ? draft.approvalDate || null : null,
       reviewDate: draft.reviewDate || null,
       singleOperator: signed && Boolean(draft.singleOperator),
     };
-    const required = transfer
-      ? [fields.exporter, fields.importer, fields.categories, fields.law, fields.conclusion]
-      : [fields.purposes, fields.necessity];
-    if (
-      !fields.description?.trim() ||
-      !fields.ownerId ||
-      !activities.length ||
-      (transfer && (!vendor || !fields.destination || !fields.mechanism)) ||
-      harms.some((h) => !h.harm.trim() || !h.measures.trim()) ||
-      (isComplete &&
-        ([
-          ...required,
-          fields.outcome,
-          fields.measures,
-          fields.residualRisk,
-          fields.approverId,
-          fields.reviewDate,
-          ...(signed ? [fields.approvalDate] : []),
-        ].some((v) => !v?.trim()) ||
-          (!transfer && (!harms.length || fields.priorConsultation == null)) ||
-          (signed && !fields.singleOperator)))
-    ) {
-      setError(t("assessment.required"));
-      return;
-    }
     const input = {
       fields,
       activityIds: activities,
@@ -180,6 +201,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
       isSubmitting={save.isPending}
       isSubmitDisabled={!data || options.isError || Boolean(existingDpia)}
       onClose={close}
+      onMissing={showMissing}
       onSubmit={() => void submit()}
       error={existingDpia ? undefined : error || undefined}
       cancelLabel={t("actions.cancel")}
@@ -201,7 +223,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
               hasClear
               label={t("assessment.activity")}
               labelTooltip={transfer ? undefined : t("assessment.primaryHelp")}
-              status={existingDpia ? { type: "error", message: t("assessment.exists") } : undefined}
+              status={existingDpia ? { type: "error", message: t("assessment.exists") } : missingStatus("activity")}
               hasSearch
               options={names(data.activities)}
               value={activities[0] ?? null}
@@ -241,6 +263,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
                 options={names(data.vendors)}
                 hasSearch
                 isDisabled={Boolean(previous)}
+                status={missingStatus("vendor")}
                 onChange={(v) => {
                   setVendor(v ?? "");
                   patch({ importer: data.vendors.find((row) => row.id === v)?.name });
@@ -251,6 +274,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
               {...picker}
               label={t("assessment.owner")}
               isRequired
+              status={missingStatus("owner")}
               value={draft.ownerId}
               onChange={(ownerId) => patch({ ownerId })}
             />
@@ -272,6 +296,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
                   label={t("assessment.destination")}
                   hasSearch
                   value={draft.destination ?? null}
+                  status={missingStatus("destination")}
                   options={data.destinations.map((value) => ({ value, label: countryNames.of(value) ?? value }))}
                   onChange={(destination) => patch({ destination })}
                 />
@@ -280,6 +305,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
                   label={t("assessment.mechanism")}
                   options={choices(mechanisms)}
                   value={draft.mechanism ?? null}
+                  status={missingStatus("mechanism")}
                   labelTooltip={previous?.legacy ? (previous.fields.mechanism ?? undefined) : undefined}
                   onChange={(mechanism) => patch({ mechanism })}
                 />
@@ -311,6 +337,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
                   <TextArea
                     label={t("assessment.harm")}
                     value={h.harm}
+                    status={missingStatus(`harm${index}`)}
                     onChange={(harm) => update(index, { harm })}
                   />
                   {(["likelihood", "severity"] as const).map((key) => (
@@ -318,13 +345,15 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
                       key={key}
                       label={t(`assessment.${key}`)}
                       options={choices(ratings)}
-                      value={h[key]}
+                      value={h[key] ?? ""}
+                      status={missingStatus(`${key}${index}`)}
                       onChange={(value) => update(index, { [key]: value })}
                     />
                   ))}
                   <TextArea
                     label={t("assessment.response")}
                     value={h.measures}
+                    status={missingStatus(`response${index}`)}
                     onChange={(measures) => update(index, { measures })}
                   />
                   <DpiaRisksPicker
@@ -352,6 +381,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
                   label={t("assessment.add")}
                   onClick={() => patch({ harms: [...harms, blankHarm()] })}
                 />
+                <MissingNote status={missingStatus("harms")} />
                 {field("measures")}
               </FormSection>
               <FormSection title={t("assessment.consultation")}>
@@ -361,6 +391,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
                   hasClear
                   label={t("assessment.priorConsultation")}
                   isOptional={!isComplete}
+                  status={missingStatus("priorConsultation")}
                   options={choices(["yes", "no"])}
                   value={draft.priorConsultation == null ? null : draft.priorConsultation ? "yes" : "no"}
                   onChange={(v) => patch({ priorConsultation: v == null ? null : v === "yes" })}
@@ -375,6 +406,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
               label={t("assessment.outcome")}
               isOptional={!isComplete}
               value={draft.outcome ?? null}
+              status={missingStatus("outcome")}
               options={choices(
                 transfer
                   ? ["proceed", "suspend"]
@@ -387,6 +419,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
                 label={t("processing.approveAlone")}
                 description={t("processing.approveAloneHint")}
                 value={draft.singleOperator ?? false}
+                status={missingStatus("singleOperator")}
                 onChange={(singleOperator) => patch({ singleOperator })}
               />
             ) : (
@@ -403,6 +436,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
               <DateField
                 label={t("assessment.approvalDate")}
                 value={toDateValue(draft.approvalDate ?? "")}
+                status={missingStatus("approvalDate")}
                 onChange={(approvalDate) => patch({ approvalDate })}
               />
             )}
@@ -410,6 +444,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
               label={t("assessment.reviewDate")}
               isOptional={!isComplete}
               value={toDateValue(draft.reviewDate ?? "")}
+              status={missingStatus("reviewDate")}
               onChange={(reviewDate) => patch({ reviewDate })}
             />
           </FormSection>

@@ -721,6 +721,7 @@ export default function ProcessingActivitiesPage({
             description={t("processing.reactivateHint")}
             error={statusError ? t(statusError) : undefined}
             actionLabel={t("processing.reactivate")}
+            actionVariant="primary"
             cancelLabel={t("actions.cancel")}
             isBusy={statusMutation.isPending}
             onConfirm={() => void confirmStatusChange(activeActivity, "active")}

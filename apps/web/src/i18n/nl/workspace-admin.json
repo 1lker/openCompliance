@@ -2633,6 +2633,7 @@
     "form": {
       "digestMissing": "Voer de SHA-256-hash van de back-up in.",
       "digestInvalid": "Voer een SHA-256-hash van 64 hexadecimale tekens in (met of zonder sha256:).",
+      "checkMissing": "Kies het resultaat van deze controle.",
       "durationMissing": "Voer de duur in hele seconden in.",
       "durationInvalid": "Voer een geheel aantal seconden in.",
       "notesLimit": "Voer maximaal {{limit}} tekens in.",

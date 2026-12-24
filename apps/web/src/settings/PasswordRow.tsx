@@ -86,6 +86,8 @@ function SetPasswordDialog({ access, isOpen, onClose, replaces, onCodes }: Dialo
   const [password, setPassword] = useState("");
   const [setup, setSetup] = useState<AuthenticatorSetup>();
   const [code, setCode] = useState("");
+  const [isWrongCode, setIsWrongCode] = useState(false);
+  const codeInput = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
   // The step outlives the setup it showed until the dialog has closed, so its title does not change under the reader.
   const [step, setStep] = useState<"password" | "app">("password");
@@ -114,6 +116,11 @@ function SetPasswordDialog({ access, isOpen, onClose, replaces, onCodes }: Dialo
     },
     onError: (failure) => {
       setCode("");
+      // The message goes on the code, not above the setup key, where it would push the code out of view.
+      if (failure instanceof ApiError && failure.code === "credentials_invalid" && failure.status !== 429) {
+        setIsWrongCode(true);
+        return;
+      }
       setError(failure instanceof ApiError && failure.status === 404
         ? t("account.passwordStartAgain")
         : refusalText(t, failure, t("account.wrongAppCode")));
@@ -123,6 +130,7 @@ function SetPasswordDialog({ access, isOpen, onClose, replaces, onCodes }: Dialo
     setPassword("");
     setSetup(undefined);
     setCode("");
+    setIsWrongCode(false);
     setError("");
     setStep("password");
     start.reset();
@@ -132,9 +140,18 @@ function SetPasswordDialog({ access, isOpen, onClose, replaces, onCodes }: Dialo
   const tooShort = [...password].length < PASSWORD_MIN_LENGTH;
   const app = step === "app";
 
+  // The code is disabled while it is checked, so it lost the keyboard; the next code is typed straight away.
+  useEffect(() => {
+    if (!isWrongCode || busy) return;
+    codeInput.current?.focus();
+    // Focus alone stops at the field's edge and leaves the message under it out of view on a phone.
+    codeInput.current?.scrollIntoView({ block: "center" });
+  }, [isWrongCode, busy]);
+
   function submit() {
     if (busy) return;
     setError("");
+    setIsWrongCode(false);
     if (setup) confirm.mutate();
     else if (!app) start.mutate();
   }
@@ -170,7 +187,9 @@ function SetPasswordDialog({ access, isOpen, onClose, replaces, onCodes }: Dialo
             />
           </SecretCard>
           <TextInput
-            label={t("account.appCode")} status={missingStatus("code")}
+            ref={codeInput}
+            label={t("account.appCode")}
+            status={missingStatus("code") ?? (isWrongCode ? { type: "error", message: t("account.wrongAppCode") } : undefined)}
             type="text"
             autoComplete="one-time-code"
             hasSpellCheck={false}
@@ -178,7 +197,7 @@ function SetPasswordDialog({ access, isOpen, onClose, replaces, onCodes }: Dialo
             isRequired
             isDisabled={busy}
             value={code}
-            onChange={setCode}
+            onChange={(value) => { setCode(value); setIsWrongCode(false); }}
           />
         </>
       ) : (

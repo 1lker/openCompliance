@@ -1,5 +1,7 @@
 {
   "assessment": {
+    "riskRequired": "Voeg vóór de goedkeuring minstens één risico toe.",
+    "approveAloneRequired": "Bevestig dit om de beoordeling goed te keuren.",
     "draft": "Concept",
     "in_review": "In beoordeling",
     "approved": "Goedgekeurd",
@@ -17,7 +19,6 @@
     "proposedApprover": "Voorgestelde goedkeurder",
     "stale": "Het bronrecord is gewijzigd. Open de nieuwste versie opnieuw voordat je opslaat.",
     "screenFirst": "De hoofdactiviteit heeft vóór het aftekenen een voortoets nodig die een DPIA vereist.",
-    "required": "Vul de verplichte velden en elk risico in. Voor goedkeuring zijn ook een risicobeoordeling, een goedkeurder en beoordelingsdata nodig.",
     "denied": "Je hebt geen toegang tot deze beoordelingen",
     "missing": "Beoordeling niet gevonden",
     "empty_dpia": "Nog geen gegevensbeschermingseffectbeoordelingen",
@@ -228,7 +229,9 @@
     "error": "Kan de cookie-instellingen niet laden.",
     "saveError": "Kan de banner niet publiceren. Controleer de ingevoerde gegevens en probeer het opnieuw.",
     "conflict": "Iemand heeft een nieuwere versie gepubliceerd. Vernieuw de pagina voordat je verdergaat met bewerken.",
-    "invalid": "Vul een HTTPS-herkomst in, kies minstens één optionele categorie en vul de tekst in voor minstens één taal.",
+    "originInvalid": "Vul het exacte HTTPS-adres in, bijvoorbeeld https://example.com.",
+    "categoryRequired": "Zet minstens één optionele categorie aan.",
+    "languageRequired": "Zet minstens één taal aan.",
     "republish": "Als je een nieuwe versie publiceert, moeten terugkerende bezoekers opnieuw kiezen."
   },
   "gdpr": {
