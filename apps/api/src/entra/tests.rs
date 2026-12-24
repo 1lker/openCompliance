@@ -777,8 +777,10 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
     )
     .await
     .unwrap();
+    kofi_and_mei_left(&mut tx, &workspace).await;
     tx.commit().await.unwrap();
     let sink = microsoft::Sink::default();
+    let mut leavers = Vec::new();
     for credentials in [
         Credentials::ClientSecret {
             client_id: CLIENT.into(),
@@ -821,7 +823,16 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
             "{view}"
         );
         assert_eq!(view["health"], "degraded");
+        leavers.push(leaver_record(&pool, &workspace).await);
+        // The second run cannot read the last page of the user list, which holds Mei.
+        *microsoft.last_users_page.lock().unwrap() = (503, serde_json::json!({}));
     }
+    // Kofi's account is disabled and Mei's is open. A list that was not read in full judges nobody.
+    assert_eq!(leavers[0].0, "failed");
+    let named = &leavers[0].1["failingResources"];
+    assert_eq!(named.as_array().map(Vec::len), Some(1), "{named}");
+    assert!(named.to_string().contains(microsoft::MEI), "{named}");
+    assert_eq!(leavers[1].0, "insufficient_evidence", "{}", leavers[1].1);
     // Of the tenant's apps, only another company's that is in use is kept.
     let apps: Vec<String> =
         sqlx::query_scalar("SELECT name FROM vendor_app_sightings WHERE workspace_id = $1")
@@ -995,6 +1006,62 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
         },
     );
     the_people_list_holds_every_page_or_nobody(&pool, &microsoft, &settings).await;
+}
+
+/// Records a people list on which Kofi and Mei left long ago, and no grace days for leavers.
+async fn kofi_and_mei_left(connection: &mut sqlx::PgConnection, workspace: &str) {
+    use open_compliance_connectors::{
+        hr_roster,
+        test_settings::{self, Change, Value},
+    };
+
+    let left = |name: &str| {
+        serde_json::from_value(serde_json::json!({
+            "id": name, "status": "leaver", "sourceStatus": "TERMINATED", "startDate": null,
+            "endDate": "2020-01-31", "workEmail": format!("{name}@northwind.example"),
+            "managerId": null, "department": null, "title": null,
+        }))
+        .unwrap()
+    };
+    let roster = hr_roster::Roster {
+        as_of: Utc::now(),
+        complete: true,
+        people: vec![left("kofi"), left("mei")],
+        sources: Vec::new(),
+        conflicts: Vec::new(),
+    };
+    hr_roster::record(&mut *connection, workspace, Provider::Rippling, &roster)
+        .await
+        .unwrap();
+    test_settings::change(
+        connection,
+        workspace,
+        entra_rules::LEAVERS_DISABLED.id,
+        &entra_rules::LEAVERS_PARAMETERS.parameters[0],
+        Change::Operator {
+            value: Value::Days { days: 0 },
+        },
+        "priya",
+    )
+    .await
+    .unwrap()
+    .unwrap();
+}
+
+/// The outcome and the record of the newest check on people who left.
+async fn leaver_record(pool: &PgPool, workspace: &str) -> (String, serde_json::Value) {
+    sqlx::query_as(
+        "SELECT item.status::text, record.record
+         FROM connector_check_records record
+         JOIN checks item ON item.workspace_id = record.workspace_id AND item.id = record.check_id
+         WHERE record.workspace_id = $1 AND record.rule_id = $2
+         ORDER BY item.checked_at DESC LIMIT 1",
+    )
+    .bind(workspace)
+    .bind(entra_rules::LEAVERS_DISABLED.id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
 }
 
 /// Reads the people list from [`microsoft`] and keeps it as the scheduler does: nobody is added

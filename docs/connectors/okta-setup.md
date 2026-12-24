@@ -1,6 +1,6 @@
 # Okta setup
 
-The Okta connector collects administrator multi-factor evidence for the administrator roster an operator confirms: for each administrator, whether a factor that proves possession of a device or key is enrolled, and whether the Okta Admin Console authentication policy requires two factors for them. Enrollment and enforcement are reported as separate results and never merged. The same run also checks the org's password policies, session limits, the second factor for every user, unused accounts and the number of super administrators. It reads one Okta org through an API service app that signs in with a private key; it uses no user token and writes nothing to Okta.
+The Okta connector collects administrator multi-factor evidence for the administrator roster an operator confirms: for each administrator, whether a factor that proves possession of a device or key is enrolled, and whether the Okta Admin Console authentication policy requires two factors for them. Enrollment and enforcement are reported as separate results and never merged. The same run also checks the org's password policies, session limits, the second factor for every user, unused accounts, the number of super administrators and the accounts of people who left. It reads one Okta org through an API service app that signs in with a private key; it uses no user token and writes nothing to Okta.
 
 ## Connect Okta step by step
 
@@ -26,7 +26,7 @@ A super administrator does these steps once. Okta allows only a super administra
 
    | Scope | What it lets the check read |
    | --- | --- |
-   | `okta.users.read` | Every account's status, login and last sign-in (`/api/v1/users`), and each administrator's enrolled factors, authenticator enrollments (Identity Engine only) and groups (`/api/v1/users/{id}`, `/factors`, `/authenticator-enrollments`, `/groups`). |
+   | `okta.users.read` | Every account's status, login, email and last sign-in (`/api/v1/users`), and each administrator's enrolled factors, authenticator enrollments (Identity Engine only) and groups (`/api/v1/users/{id}`, `/factors`, `/authenticator-enrollments`, `/groups`). |
    | `okta.users.read` (people) | Every account's name, email, department, title and status (`/api/v1/users`), only while Okta is chosen as the [source of people](people-joins-setup.md#people-from-an-identity-provider). |
    | `okta.roles.read` | Who holds an admin role, and the roles each user and group holds (`/api/v1/iam/assignees/users`, `/api/v1/users/{id}/roles`, `/api/v1/groups/{id}/roles`). |
    | `okta.groups.read` | Every group and its members, to find roles held through a group, and the built-in Everyone group, to tell which policies cover everyone (`/api/v1/groups`, `/api/v1/groups/{id}/users`). |
@@ -101,7 +101,7 @@ Each run also records the optional **Okta Log Streaming** check (`okta.log-strea
 
 ### Checks on the whole org
 
-Every run records five more checks with the same four scopes. Each reads its own part of the org, so a part that was refused or stopped early leaves only the checks that need it as insufficient evidence. They do not change connection health or the result of `okta.admin-mfa`. Change a limit on the test's page under **Settings**.
+Every run records six more checks with the same four scopes. Each reads its own part of the org, so a part that was refused or stopped early leaves only the checks that need it as insufficient evidence. They do not change connection health or the result of `okta.admin-mfa`. Change a limit on the test's page under **Settings**.
 
 | Check | Passes when | Settings and their defaults |
 | --- | --- | --- |
@@ -110,6 +110,14 @@ Every run records five more checks with the same four scopes. Each reads its own
 | Multi-factor authentication required for every Okta user (`okta.users-mfa-required`) | Every global session rule that lets a user in requires multi-factor authentication or, on Identity Engine, every rule of the app sign-in policies in use requires two factors. | None. |
 | No unused Okta accounts (`okta.inactive-accounts`) | Every account that can sign in has signed in to Okta within the set number of days. An account that never signed in, or was activated again since, counts from its activation. | 45 days (CIS Controls v8, Safeguard 5.3). |
 | Number of Okta super administrators (`okta.super-admin-count`) | The number of people who hold the super administrator role, directly or through a group, is within the range. An account that cannot sign in now, such as a locked one or one waiting for a password reset, counts towards the most allowed, not towards the fewest. | No default, because Okta publishes no number. The check is insufficient evidence until you set a range. |
+| Okta accounts of people who left are closed (`okta.leavers-deactivated`) | Every person your [people list](people-joins-setup.md) records as having left has no Okta account, or a deactivated or suspended one, once the grace days after their end date have passed. | Leaver grace days: no default. While it is not set, a person whose account is still open is not judged. |
+
+How the check on people who left decides:
+
+- It matches a person's work email with the email and the username of every account Okta lists, without regard to case. Okta leaves deactivated accounts out of that list, so a deactivated account reads as **No account**.
+- An account that is locked, waits for a password or was never activated is still open, because it can be used again. Deactivate it.
+- A person with no work email, with conflicting records, or with an open account that someone else on the list also reaches is not decided. Neither is anyone while the people list is missing, incomplete or too old. None of these ever passes.
+- The result is also shown per person under **People** > **Offboarding**.
 
 How they read policies:
 

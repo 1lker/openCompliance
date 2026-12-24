@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Two new tests check that people who left no longer have an open account in Okta or Microsoft Entra ID, with the
+  permissions both connectors already ask for. Set **Leaver grace days** on each test's page: until then, a person whose
+  account is still open is not judged. The results also show under **People**, **Offboarding**
+  ([Okta](docs/connectors/okta-setup.md#checks-on-the-whole-org),
+  [Microsoft Entra ID](docs/connectors/microsoft-entra-id-setup.md#people-who-left)).
 - Administrators can add or change a member's email under Members. Replacing an address signs the member out and ends the
   links sent to the old one. Both addresses are told by email, in the member's language, and neither email names the other.
 - The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,
