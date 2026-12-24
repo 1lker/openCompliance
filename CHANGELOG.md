@@ -8,7 +8,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 ## Unreleased
 
 - Digests, notification emails and the test email come in the reader's language, in all nine languages of the app.
-  Slack, Teams and webhook messages stay in English. Migration `0638` keeps the parts of an update that waits for a
+  Slack, Teams and webhook messages stay in English. Migration `0639` keeps the parts of an update that waits for a
   digest; one that was already waiting goes out as it was written. Invitation emails name the month of their
   expiry in every language.
 - Every risk can have a date for its next review, not only an accepted one. A review that is due shows on the risk, in
