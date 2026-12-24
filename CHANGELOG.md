@@ -339,6 +339,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Message templates and the AI drafting settings: when a colleague changed them while your form was open, both changes are
   kept, and the form names what you both changed. A deleted template can be saved again as a new one. A typed API key is
   never sent to an address that a colleague changed meanwhile.
+- Vendor agreements, services, subprocessors and stakeholders: when a colleague changed the same section while your form
+  was open, a change to another entry no longer stops you, and the form names what you both changed in yours. An entry
+  they removed stays in your form and can be saved again as a new one.
 
 ## 0.3.1 (2026-12-24)
 
