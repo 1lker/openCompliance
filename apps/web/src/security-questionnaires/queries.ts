@@ -28,7 +28,10 @@ export function questionnaireQuery(access: WorkspaceAccess, id: string) {
  * lists whose rows show its progress or may gain or lose it.
  */
 export function rememberQuestionnaire(queryClient: QueryClient, access: WorkspaceAccess, detail: QuestionnaireDetail) {
-  queryClient.setQueryData(questionnaireKeys.detail(access, detail.questionnaire.id), detail);
+  const key = questionnaireKeys.detail(access, detail.questionnaire.id);
+  // A read that started before the change would put the earlier answers back when it arrives.
+  void queryClient.cancelQueries({ queryKey: key, exact: true });
+  queryClient.setQueryData(key, detail);
   void queryClient.invalidateQueries({ queryKey: questionnaireKeys.list(access, "open"), exact: true });
   void queryClient.invalidateQueries({ queryKey: questionnaireKeys.list(access, "completed"), exact: true });
 }

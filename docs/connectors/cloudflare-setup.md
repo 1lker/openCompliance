@@ -12,7 +12,7 @@ The **Connect Cloudflare** form asks for **Account ID** and **Account API token*
 4. Copy the token now. It appears only once (it starts with `cfat_`). Copy the token itself, not the `curl` command that the same page shows for testing it.
 5. In Open Compliance, open **Connectors** > **Cloudflare**, choose **Connect Cloudflare**, fill both values and choose **Save and connect**.
 
-On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own account with its own token, and no other workspace can see or use them. To connect another account, remove the settings and connect again.
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own account with its own token, and no other workspace can see or use them. To read another account, change it under **Edit connection**.
 
 Connected looks like this: the **Cloudflare** row on **Connectors** reads **Connected** and the checks show results.
 

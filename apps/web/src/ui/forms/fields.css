@@ -98,6 +98,11 @@
     border-radius: var(--oc-textarea-radius);
   }
 
+  /* A saved secret stands in its field as an entered value does; the lighter placeholder ink reads as an empty field. */
+  .oc-saved-secret :is(input, textarea)::placeholder {
+    color: var(--color-text-primary) !important;
+  }
+
   /* A text longer than its field scrolls behind the counter, which stands on the field's own surface to stay readable. */
   .astryx-text-area-counter {
     padding-inline-start: var(--spacing-1);

@@ -176,6 +176,7 @@ test("uploads a document, pins it to a control on upload and from the peek, retr
           pinnedAt: "2026-12-10T10:00:00Z",
           latestVersion: history[0]!.version,
           newerVersionExists: false,
+          newestOnItem: false,
         } satisfies components["schemas"]["DocumentPin"],
       },
     });

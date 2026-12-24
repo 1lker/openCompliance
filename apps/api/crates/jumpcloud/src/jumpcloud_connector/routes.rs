@@ -95,8 +95,8 @@ pub async fn configured_for(
 
 /// Verify the proposed credentials against the existing target. Drop the pool lease
 /// before calling the provider and leave all writes to the guarded settings transaction.
-/// Where workspaces save their own settings the region may come with the key: the key is then
-/// checked there, and it has to open the same organisation.
+/// The region may come with the key: the key is then checked there, and it has to open the same
+/// organisation. It never comes alone, because the connected key would go to another address.
 pub async fn prepare_replacement(
     pool: &sqlx::PgPool,
     workspace: &str,
@@ -113,11 +113,10 @@ pub async fn prepare_replacement(
         };
         let unavailable = || errors::conflict(ErrorCode::ConnectorUnavailable);
         let Extension(config) = ext.as_ref().ok_or_else(unavailable)?;
-        let allowed: &[&str] = match config.workspace() {
-            Some(_) => &[API_KEY_FILE],
-            None => &[API_KEY_FILE, REGION],
-        };
-        if !candidate.only(allowed) || candidate.get(API_KEY_FILE).is_none() {
+        if candidate.get(API_KEY_FILE).is_none() {
+            return Err(errors::invalid_code(ErrorCode::ConnectorSecretRequired));
+        }
+        if !candidate.only(&[API_KEY_FILE, REGION]) {
             return Err(errors::invalid());
         }
         let config = config

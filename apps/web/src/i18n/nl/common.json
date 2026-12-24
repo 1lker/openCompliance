@@ -8,7 +8,9 @@
   },
   "field": {
     "changeToSave": "Wijzig iets om op te slaan.",
-    "fillIn": "Vul “{{name}}” in."
+    "fillIn": "Vul “{{name}}” in.",
+    "savedSecret": "Opgeslagen. Vul een nieuwe waarde in om deze te vervangen.",
+    "secretAgain": "Het adres of de gebruikersnaam is gewijzigd. Vul de waarde opnieuw in."
   },
   "change": {
     "notConfirmed": "Niet bevestigd. Probeer het opnieuw."

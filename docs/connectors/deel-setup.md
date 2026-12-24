@@ -39,7 +39,7 @@ Create an **Organization API token** in Deel Developer Center using the **`Read-
 - **Privacy toggles:** Enable **Hide compensation data** when generating the token. Do **not** enable **Hide personally identifiable information** — hiding work emails causes the connector to detect redacted or omitted work emails and mark the roster incomplete (`insufficient_evidence`).
 - **Token expiry:** Check the expiry shown in Deel and rotate the token before that date. The server reads the token file on each run.
 
-The optional [`organizations:read` lookup](https://developer.deel.com/api/stable/endpoints/organizations/get-organizations) verifies the organization so you can replace the credential later without removing the connection, and is not required for collection or any check.
+The optional [`organizations:read` lookup](https://developer.deel.com/api/stable/endpoints/organizations/get-organizations) verifies the organization when you replace the credential later. Collection and the checks don't need it. Without it a new credential is saved unchecked, and earlier results stop counting until the next run has read the account.
 
 ## Connect the server
 
