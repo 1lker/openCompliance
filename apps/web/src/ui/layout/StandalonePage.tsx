@@ -42,16 +42,20 @@ export function EntryPendingFrame({ children }: { children: ReactNode }) {
 const SIGN_IN_SOURCES = ["github", "aws", "google_workspace", "okta", "slack"] as const;
 const SIGN_IN_FRAMEWORKS = ["aicpa-soc2-security", "iso-iec-27001", "eu-gdpr"] as const;
 
-/** Where the picture's lines meet its tiles, in CSS px: tile centres in a 328 px wide row of five 56 px tiles. */
-const PICTURE_WIDTH = 328;
-const PICTURE_CENTRE = PICTURE_WIDTH / 2;
-const PICTURE_LINES_HEIGHT = 44;
-const SOURCE_CENTRES = [28, 96, 164, 232, 300] as const;
-const FRAMEWORK_CENTRES = [96, 164, 232] as const;
+/**
+ * Where the picture's lines meet its tiles, in percent of the way from the first source's centre to the last one's: the
+ * five sources stand at equal steps, the product under the middle one, the three frameworks under the inner three.
+ */
+const PICTURE_CENTRE = 50;
+const PICTURE_LINES_HEIGHT = 100;
+const SOURCE_CENTRES = [0, 25, 50, 75, 100] as const;
+const FRAMEWORK_CENTRES = [25, 50, 75] as const;
 
+/** Stretches to the picture's width; the stroke keeps its own (`vector-effect` in ui.css). */
 function PictureLines({ paths }: { paths: readonly string[] }) {
   return (
-    <svg className="oc-sign-in-lines" width={PICTURE_WIDTH} height={PICTURE_LINES_HEIGHT} fill="none">
+    <svg className="oc-sign-in-lines" viewBox={`0 0 100 ${PICTURE_LINES_HEIGHT}`}
+      preserveAspectRatio="none" fill="none">
       {paths.map((d) => <path key={d} d={d} />)}
     </svg>
   );
@@ -76,7 +80,7 @@ function SourcesToFrameworks() {
       <PictureLines paths={SOURCE_CENTRES.map((x) => pictureLine(x, PICTURE_CENTRE))} />
       <span className="oc-mark-emblem oc-sign-in-product"><ProductGlyph size={32} /></span>
       <PictureLines paths={FRAMEWORK_CENTRES.map((x) => pictureLine(PICTURE_CENTRE, x))} />
-      <div className="oc-sign-in-marks">
+      <div className="oc-sign-in-marks oc-sign-in-frameworks">
         {SIGN_IN_FRAMEWORKS.map((id) => <MarkEmblem key={id} kind="framework" id={id} lazy />)}
       </div>
     </div>

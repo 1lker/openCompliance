@@ -90,6 +90,7 @@ type ApproveIso27001SoaBody = components["schemas"]["ApproveIso27001Soa"];
 type ExportIso27001SoaRequestBody = components["schemas"]["ExportIso27001SoaRequest"];
 type UpsertRiskAssessmentMethodBody = components["schemas"]["UpsertRiskAssessmentMethod"];
 type CreateRiskAssessmentSnapshotBody = components["schemas"]["CreateRiskAssessmentSnapshot"];
+export type Iso27001SoaFormat = components["schemas"]["Iso27001SoaExportFormat"];
 export type RiskSnapshotFormat = components["schemas"]["RiskSnapshotExportFormat"];
 type ExportRiskSnapshotRequestBody = components["schemas"]["ExportRiskSnapshotRequest"];
 type CreateIsmsObjectiveBody = components["schemas"]["CreateIsmsObjective"];
@@ -1197,11 +1198,18 @@ export async function exportIso27001SoaVersion(
   access: WorkspaceAccess,
   id: string,
   versionNumber: number,
+  format: Iso27001SoaFormat,
+  /** The language of the document's own words. */
+  language: string,
   signal: AbortSignal,
+  allowMissingCharacters = false,
 ): Promise<DownloadedExport> {
   const body: ExportIso27001SoaRequestBody = {
     workspaceId: access.workspaceId,
     memberId: access.memberId,
+    format,
+    language,
+    allowMissingCharacters,
   };
   const response = await fetch(`${SOA_PATH}/${encodeURIComponent(id)}/export`, {
     method: "POST",
@@ -1216,7 +1224,7 @@ export async function exportIso27001SoaVersion(
   signal.throwIfAborted();
   const filename = parseAttachmentFilename(
     response.headers.get("content-disposition"),
-    `iso-27001-soa-v${versionNumber}.json`,
+    `iso-27001-soa-v${versionNumber}.${format}`,
   );
   const digest = response.headers.get("x-content-digest");
   return { blob, filename, digest };

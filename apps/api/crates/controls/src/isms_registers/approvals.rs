@@ -1059,6 +1059,7 @@ fn register_document(
         title: labels.register.to_owned(),
         blocks,
         footer: None,
+        language: document_files::words::ENGLISH,
     }
 }
 

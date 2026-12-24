@@ -429,6 +429,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   **Source**): tests about people judge by it for 90 days. A test that cannot give an answer, for example because the
   product is not in use, can be marked as not applicable; it never counts as passed, and it counts again when a run
   passes or fails. Both can be undone. Upgrade applies migration `0656_reasoned_ways_out`.
+- An approved Statement of Applicability downloads as PDF or Word as well as JSON, from **Export** on **ISO 27001**,
+  **Statement of Applicability**. It is in the language you read the app in, headings included. A table for each part of
+  Annex A lists every control with whether it applies, the reason, its status and the controls that cover it. Records
+  you wrote and the Annex A titles stay as they are. Tables in the Word files of the risk report keep a row on one page.
+- Sign-in, first setup, sign-up and turning off emails: the picture beside the form stands in the middle of its panel
+  with its words and grows with it, and the form keeps one gap above its first field, between fields and above the
+  button.
 - Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Netlify team,
   Supabase organization and Vercel team from Connectors.
 
