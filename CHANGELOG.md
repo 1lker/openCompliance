@@ -31,6 +31,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   together could leave no database connection for anyone else.
 - The log shortens a slow database statement to its first 1,000 characters. One could take 125 KB and push everything
   else out of a log with a size limit.
+- The public example's passed tests keep counting. A pass counts for 8 days, so on a public demo that had run for longer
+  no test showed as passed. A start now records a new run of each example test when the last ones are over three days old.
 
 ## 0.3.0 (2026-12-24)
 
