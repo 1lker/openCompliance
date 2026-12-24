@@ -1,6 +1,8 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::Serialize;
 use sqlx::{FromRow, PgConnection, types::Json as DbJson};
+
+use open_compliance_core::mail_language_sql;
 use utoipa::ToSchema;
 
 use super::{
@@ -8,6 +10,7 @@ use super::{
     config::DEFAULT_WEEKLY_DIGEST_DAY,
     destinations::{EVENT_DELIVERY_RETRIED, EVENT_SETTINGS_UPDATED},
     message::{Message, UpdateLine},
+    notice_mail::Said,
     still_open::still_open,
     transport::{AttemptOutcome, Failure},
 };
@@ -85,13 +88,12 @@ pub(crate) async fn add_digest_item(
     member: &str,
     category: &str,
     key: &str,
-    text: &str,
-    link_path: &str,
+    message: &Message,
 ) -> Result<bool, sqlx::Error> {
     let inserted: Option<i64> = sqlx::query_scalar(
         "INSERT INTO notification_digest_items
-             (workspace_id, member_id, category, dedupe_key, title, link_path)
-         VALUES ($1, $2, $3, $4, $5, $6)
+             (workspace_id, member_id, category, dedupe_key, title, link_path, said)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (workspace_id, member_id, dedupe_key) DO NOTHING
          RETURNING id",
     )
@@ -99,8 +101,9 @@ pub(crate) async fn add_digest_item(
     .bind(member)
     .bind(category)
     .bind(key)
-    .bind(text)
-    .bind(link_path)
+    .bind(message.digest_line())
+    .bind(message.link_path())
+    .bind(message.said().map(DbJson))
     .fetch_optional(connection)
     .await?;
     Ok(inserted.is_some())
@@ -112,6 +115,7 @@ struct DigestItem {
     category: String,
     title: String,
     link_path: String,
+    said: Option<DbJson<Said>>,
 }
 
 /// Takes every update waiting for a member's digest, oldest first: up to `limit` lines and the
@@ -127,8 +131,8 @@ pub(crate) async fn take_digest_items(
              UPDATE notification_digest_items
              SET digested_at = statement_timestamp()
              WHERE workspace_id = $1 AND member_id = $2 AND digested_at IS NULL
-             RETURNING id, category, title, link_path)
-         SELECT category, title, link_path FROM taken ORDER BY id",
+             RETURNING id, category, title, link_path, said)
+         SELECT category, title, link_path, said FROM taken ORDER BY id",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
@@ -149,6 +153,7 @@ pub(crate) async fn take_digest_items(
         .map(|(category, item)| UpdateLine {
             category: Some(category),
             text: item.title,
+            said: item.said.map(|said| said.0),
             link_path: super::message::notification_path(&item.link_path).to_owned(),
         })
         .collect();
@@ -252,6 +257,23 @@ pub(crate) async fn contact(
     .bind(workspace)
     .bind(member)
     .fetch_optional(connection)
+    .await
+}
+
+/// The language of the emails to a member.
+pub(crate) async fn mail_language(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar(concat!(
+        "SELECT ",
+        mail_language_sql!(),
+        " FROM workspace_members m WHERE m.workspace_id = $1 AND m.member_id = $2"
+    ))
+    .bind(workspace)
+    .bind(member)
+    .fetch_one(connection)
     .await
 }
 

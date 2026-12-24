@@ -16,7 +16,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use open_compliance_core::{account_mail, mail_language_sql, outbound_mail::UNTRANSLATED};
+use open_compliance_core::{account_mail, mail_language_sql};
 
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access, errors,
@@ -181,17 +181,7 @@ fn message(recipient: &Recipient, link: &str) -> (String, String) {
     let words = account_mail::words(&recipient.language);
     let sender = recipient.sender_name.as_deref().unwrap_or(&words.someone);
     let place = words.place(recipient.workspace_name.as_deref());
-    // English names the month; the other languages read a date they all write alike.
-    let expires = recipient
-        .expires_at
-        .format(
-            if account_mail::language(&recipient.language) == UNTRANSLATED {
-                "%-d %B %Y at %H:%M UTC"
-            } else {
-                "%Y-%m-%d %H:%M UTC"
-            },
-        )
-        .to_string();
+    let expires = words.moment(recipient.expires_at);
     let (subject, body) = if recipient.signed_in_before {
         (&words.sign_in_subject, &words.sign_in_body)
     } else {

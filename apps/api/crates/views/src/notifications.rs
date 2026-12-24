@@ -11,6 +11,7 @@ mod fanout;
 pub mod inbox;
 pub mod mailer;
 pub mod message;
+mod notice_mail;
 pub mod preferences;
 pub mod routes;
 mod still_open;

@@ -1222,7 +1222,7 @@ async fn daily_digest_includes_all_five_registers_and_incident_follow_ups_withou
     let work = due_work(&mut conn, &member, Some(7), None).await.unwrap();
     let message = Message::digest(work, Vec::new(), 0)
         .expect("Priya has due and overdue items across registers");
-    let (subject, email_body) = message.email(ORIGIN);
+    let (subject, email_body) = message.email(ORIGIN, "en");
     let webhook_text =
         String::from_utf8(message.webhook(ORIGIN, &ws, 1, Some("priya-shah"))).unwrap();
 

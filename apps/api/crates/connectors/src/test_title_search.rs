@@ -1,4 +1,4 @@
-//! Finding a shipped test by the title the reader sees.
+//! A shipped test's title in the reader's language, and finding a test by it.
 //!
 //! Checks are stored under their English title, and the web app shows it in the reader's language.
 //! A search therefore also has to match the wording on screen: this reads the same catalogues the
@@ -73,6 +73,24 @@ pub fn english_titles(search: Option<&str>, language: Option<&str>) -> Vec<Strin
                 .then(|| format!("{english} #{number}"))
         })
         .collect()
+}
+
+/// The shipped test title `english` in `language`, also with a pull request's number after it. `None` for English, a
+/// language without a catalogue and a title that is not a shipped test's.
+pub fn translated(english: &str, language: &str) -> Option<String> {
+    static KEYS: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
+        ENGLISH
+            .iter()
+            .map(|(key, title)| (title.as_str(), key.as_str()))
+            .collect()
+    });
+    let titles = TRANSLATED.get(language)?;
+    let find = |title: &str| titles.get(*KEYS.get(title)?);
+    find(english).cloned().or_else(|| {
+        let (base, number) = english.rsplit_once(" #")?;
+        number.parse::<u64>().ok()?;
+        Some(format!("{} #{number}", find(base)?))
+    })
 }
 
 /// SQL condition: the check title `title` starts with one of the [`english_titles`] bound at

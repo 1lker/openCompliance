@@ -3,6 +3,7 @@
 
 use std::{collections::HashMap, sync::LazyLock};
 
+use chrono::{DateTime, Datelike, Utc};
 use serde::Deserialize;
 
 use crate::outbound_mail::UNTRANSLATED;
@@ -23,6 +24,8 @@ macro_rules! mail_language_sql {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AccountMail {
+    moment: String,
+    months: [String; 12],
     /// Stands for a sender whose name is not recorded.
     pub someone: String,
     place: String,
@@ -65,6 +68,19 @@ impl AccountMail {
         workspace.map_or_else(
             || PRODUCT.to_owned(),
             |workspace| fill(&self.place, &[("workspace", workspace)]),
+        )
+    }
+
+    /// A day and a time with the month's name, as the language writes them.
+    pub fn moment(&self, at: DateTime<Utc>) -> String {
+        fill(
+            &self.moment,
+            &[
+                ("day", &at.day().to_string()),
+                ("month", &self.months[at.month0() as usize]),
+                ("year", &at.year().to_string()),
+                ("time", &at.format("%H:%M").to_string()),
+            ],
         )
     }
 

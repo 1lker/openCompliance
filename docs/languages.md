@@ -29,6 +29,10 @@ A workspace administrator sets **Default language** in **Settings** under the wo
 
 Invitation, sign-in link and password reset emails come in the language the member picked, and in the workspace default while the member keeps **Auto**. A company that registers gets its emails in the language of the registration page, and that becomes the default language of its new workspace.
 
+## The language of notification emails
+
+Digests, notifications as they happen and the test email come in the same language as the emails about an account. What people wrote, such as titles and names, stays as it is. An update that waited for a digest before the server was updated goes out in English. Slack, Microsoft Teams and webhook messages are always in English, because everyone in a channel reads the same message.
+
 ## Add or improve a translation
 
 Translations live in `apps/web/src/i18n`:
@@ -39,6 +43,8 @@ Translations live in `apps/web/src/i18n`:
 | `<code>.json` and `<code>/*.json` | One language's translations, under the same file names and keys. |
 | `apps/web/src/languages.json` | The language codes and the names the picker shows. The server reads the same file to accept a saved language. |
 | `apps/api/crates/core/src/account-mail.json` | The words of those emails, one entry per language code. A language without an entry gets them in English. |
+| `apps/web/src/i18n/<code>/notices.json` | How each event is told, in the inbox and in emails. The server reads the same files. |
+| `apps/api/crates/views/src/notifications/notice-mail.json` | The rest of the notification and digest emails, one entry per language code. |
 | `docs/translation/<code>.md` | The glossary for one language: tone, and the agreed word for each compliance term. |
 
 To improve a language, edit its files and keep the keys as they are. Follow its glossary, so a control, a check and an evidence request have the same name on every screen. Keep product, connector, framework and standard names, API identifiers and paths unchanged. Plural forms use the `_one` and `_other` key endings; French, Spanish, Italian and Brazilian Portuguese also keep a `_many` copy of `_other`.

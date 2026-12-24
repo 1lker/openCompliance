@@ -67,7 +67,7 @@ function runPath(entry: InboxEntry) {
 
 function runTitle(entry: InboxEntry) {
   const count = entry.items.reduce((sum, item) => sum + checkCount(item), 0);
-  return t(isUndecided(entry.newest) ? "inbox.undecided" : "inbox.failed", { count, value: formatCount(count) });
+  return t(isUndecided(entry.newest) ? "notices:batch.undecided" : "notices:batch.failed", { count, value: formatCount(count) });
 }
 
 /** The oldest loaded member anchors a run in the address, even when the run spans two pages. */

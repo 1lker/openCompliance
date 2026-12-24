@@ -1,0 +1,650 @@
+{
+  "en": {
+    "date": "{{day}} {{month}} {{year}}",
+    "months": [
+      "Jan",
+      "Feb",
+      "Mar",
+      "Apr",
+      "May",
+      "Jun",
+      "Jul",
+      "Aug",
+      "Sep",
+      "Oct",
+      "Nov",
+      "Dec"
+    ],
+    "digestItems": {
+      "one": "{{count}} item due or overdue",
+      "other": "{{count}} items due or overdue"
+    },
+    "digestUpdates": {
+      "one": "{{count}} update",
+      "other": "{{count}} updates"
+    },
+    "join": ", ",
+    "work": "Work assigned to you that is due soon or overdue:",
+    "updates": "Updates since your last digest:",
+    "lineOverdue": "{{title}} (Overdue, due {{date}})",
+    "lineDueSoon": "{{title}} (Due soon, due {{date}})",
+    "sourceGone": "Its source is no longer read, so it can be closed without proof",
+    "more": "and {{count}} more",
+    "workCount": {
+      "one": "{{count}} item assigned to you due soon or overdue.",
+      "other": "{{count}} items assigned to you due soon or overdue."
+    },
+    "updateCount": {
+      "one": "{{count}} update since your last digest.",
+      "other": "{{count}} updates since your last digest."
+    },
+    "collectionSubject": "scheduled collection incomplete {{count}} times in a row",
+    "collection": "The scheduled GitHub collection was incomplete {{count}} times in a row, most recently on {{date}}.",
+    "reminderSubject": "policy acknowledgement reminder ({{title}})",
+    "reminderOverdueSubject": "overdue policy acknowledgement ({{title}})",
+    "reminder": "Please review and acknowledge {{title}} (version {{revision}}), which is due on {{date}}.",
+    "reminderOverdue": "Please review and acknowledge {{title}} (version {{revision}}), which is overdue on {{date}}.",
+    "mentionSubject": "{{author}} mentioned you on {{title}}",
+    "replySubject": "{{author}} replied to you on {{title}}",
+    "proofExpiring": "Trust Center proof valid until {{date}}: {{title}}",
+    "proofExpired": "Trust Center proof was valid until {{date}}: {{title}}",
+    "signal": "{{title}}: {{signal}}",
+    "signalLine": "{{title}}: {{signal}} ({{domain}}, {{date}})",
+    "signalsMany": {
+      "one": "{{count}} public signal changed",
+      "other": "{{count}} public signals changed"
+    },
+    "signals": {
+      "breach_listed": "New breach notice on Have I Been Pwned",
+      "certificate_expired": "Website certificate expired",
+      "tls_lost": "Website TLS no longer met",
+      "email_lost": "SPF or DMARC test no longer passes",
+      "security_txt_lost": "security.txt no longer met",
+      "security_page_gone": "Security page not found"
+    },
+    "stop": ".",
+    "testSubject": "test message",
+    "testBody": "Notifications from this workspace reach you.",
+    "relaySubject": "Open Compliance test email",
+    "relayBody": "This test email shows that Open Compliance can send email through this relay.",
+    "open": "Open Open Compliance to see the details (sign-in required):",
+    "choose": "Choose which emails you get:",
+    "turnOff": "Turn off these emails:"
+  },
+  "tr": {
+    "date": "{{day}} {{month}} {{year}}",
+    "months": [
+      "Oca",
+      "Şub",
+      "Mar",
+      "Nis",
+      "May",
+      "Haz",
+      "Tem",
+      "Ağu",
+      "Eyl",
+      "Eki",
+      "Kas",
+      "Ara"
+    ],
+    "digestItems": {
+      "one": "Son tarihi yaklaşan veya geçen {{count}} iş",
+      "other": "Son tarihi yaklaşan veya geçen {{count}} iş"
+    },
+    "digestUpdates": {
+      "one": "{{count}} güncelleme",
+      "other": "{{count}} güncelleme"
+    },
+    "join": ", ",
+    "work": "Size atanan, son tarihi yaklaşan veya geçen işler:",
+    "updates": "Son özetinizden bu yana güncellemeler:",
+    "lineOverdue": "{{title}} (Gecikti, son tarih {{date}})",
+    "lineDueSoon": "{{title}} (Son tarihi yakın: {{date}})",
+    "sourceGone": "Kaynağı artık okunmuyor, bu yüzden kanıt göstermeden kapatılabilir",
+    "more": "ve {{count}} tane daha",
+    "workCount": {
+      "one": "Size atanan, son tarihi yaklaşan veya geçen {{count}} iş var.",
+      "other": "Size atanan, son tarihi yaklaşan veya geçen {{count}} iş var."
+    },
+    "updateCount": {
+      "one": "Son özetinizden bu yana {{count}} güncelleme var.",
+      "other": "Son özetinizden bu yana {{count}} güncelleme var."
+    },
+    "collectionSubject": "Zamanlanmış toplama art arda {{count}} kez tamamlanmadı",
+    "collection": "Zamanlanmış GitHub toplaması art arda {{count}} kez tamamlanmadı. En son: {{date}}.",
+    "reminderSubject": "Politikayı okuyup onaylama hatırlatması ({{title}})",
+    "reminderOverdueSubject": "Politikayı okuyup onaylama gecikti ({{title}})",
+    "reminder": "Lütfen şu politikayı okuyup onaylayın: {{title}} (sürüm {{revision}}). Son tarih: {{date}}.",
+    "reminderOverdue": "Lütfen şu politikayı okuyup onaylayın: {{title}} (sürüm {{revision}}). Son tarihi geçti: {{date}}.",
+    "mentionSubject": "{{author}} sizden bahsetti: {{title}}",
+    "replySubject": "{{author}} size yanıt yazdı: {{title}}",
+    "proofExpiring": "Güven Merkezi kanıtının son geçerlilik günü {{date}}: {{title}}",
+    "proofExpired": "Güven Merkezi kanıtının son geçerlilik günü {{date}} idi: {{title}}",
+    "signal": "{{title}}: {{signal}}",
+    "signalLine": "{{title}}: {{signal}} ({{domain}}, {{date}})",
+    "signalsMany": {
+      "one": "{{count}} kamuya açık sinyal değişti",
+      "other": "{{count}} kamuya açık sinyal değişti"
+    },
+    "signals": {
+      "breach_listed": "Have I Been Pwned sitesinde yeni ihlal bildirimi",
+      "certificate_expired": "Web sitesi sertifikasının süresi doldu",
+      "tls_lost": "Web sitesi TLS'i artık karşılanmıyor",
+      "email_lost": "SPF veya DMARC testi artık geçmiyor",
+      "security_txt_lost": "security.txt artık karşılanmıyor",
+      "security_page_gone": "Güvenlik sayfası bulunamadı"
+    },
+    "stop": ".",
+    "testSubject": "Deneme mesajı",
+    "testBody": "Bu çalışma alanının bildirimleri size ulaşıyor.",
+    "relaySubject": "Open Compliance deneme e-postası",
+    "relayBody": "Bu deneme e-postası, Open Compliance'ın bu sunucu üzerinden e-posta gönderebildiğini gösterir.",
+    "open": "Ayrıntıları görmek için Open Compliance'ı açın (giriş gerekir):",
+    "choose": "Hangi e-postaları alacağınızı seçin:",
+    "turnOff": "Bu e-postaları kapatın:"
+  },
+  "de": {
+    "date": "{{day}}. {{month}} {{year}}",
+    "months": [
+      "Jan.",
+      "Feb.",
+      "März",
+      "Apr.",
+      "Mai",
+      "Juni",
+      "Juli",
+      "Aug.",
+      "Sept.",
+      "Okt.",
+      "Nov.",
+      "Dez."
+    ],
+    "digestItems": {
+      "one": "{{count}} fällige oder überfällige Aufgabe",
+      "other": "{{count}} fällige oder überfällige Aufgaben"
+    },
+    "digestUpdates": {
+      "one": "{{count}} Mitteilung",
+      "other": "{{count}} Mitteilungen"
+    },
+    "join": ", ",
+    "work": "Ihnen zugewiesene Aufgaben, die bald fällig oder überfällig sind:",
+    "updates": "Mitteilungen seit Ihrer letzten Übersicht:",
+    "lineOverdue": "{{title}} (Überfällig, fällig am {{date}})",
+    "lineDueSoon": "{{title}} (Bald fällig, am {{date}})",
+    "sourceGone": "Die Quelle wird nicht mehr gelesen, daher ist ein Abschluss ohne Nachweis möglich",
+    "more": "und {{count}} weitere",
+    "workCount": {
+      "one": "{{count}} Ihnen zugewiesene Aufgabe ist bald fällig oder überfällig.",
+      "other": "{{count}} Ihnen zugewiesene Aufgaben sind bald fällig oder überfällig."
+    },
+    "updateCount": {
+      "one": "{{count}} Mitteilung seit Ihrer letzten Übersicht.",
+      "other": "{{count}} Mitteilungen seit Ihrer letzten Übersicht."
+    },
+    "collectionSubject": "Geplante Erfassung {{count}}-mal in Folge unvollständig",
+    "collection": "Die geplante GitHub-Erfassung war {{count}}-mal in Folge unvollständig, zuletzt am {{date}}.",
+    "reminderSubject": "Erinnerung: Richtlinie bestätigen ({{title}})",
+    "reminderOverdueSubject": "Bestätigung der Richtlinie überfällig ({{title}})",
+    "reminder": "Bitte lesen und bestätigen Sie {{title}} (Version {{revision}}), fällig am {{date}}.",
+    "reminderOverdue": "Bitte lesen und bestätigen Sie {{title}} (Version {{revision}}). Die Bestätigung war am {{date}} fällig.",
+    "mentionSubject": "{{author}} hat Sie erwähnt: {{title}}",
+    "replySubject": "{{author}} hat Ihnen geantwortet: {{title}}",
+    "proofExpiring": "Nachweis im Trust Center gültig bis {{date}}: {{title}}",
+    "proofExpired": "Nachweis im Trust Center war gültig bis {{date}}: {{title}}",
+    "signal": "{{title}}: {{signal}}",
+    "signalLine": "{{title}}: {{signal}} ({{domain}}, {{date}})",
+    "signalsMany": {
+      "one": "{{count}} öffentliches Signal geändert",
+      "other": "{{count}} öffentliche Signale geändert"
+    },
+    "signals": {
+      "breach_listed": "Neue Meldung zu einem Datenleck bei Have I Been Pwned",
+      "certificate_expired": "Website-Zertifikat abgelaufen",
+      "tls_lost": "TLS der Website nicht mehr erfüllt",
+      "email_lost": "SPF- oder DMARC-Test nicht mehr bestanden",
+      "security_txt_lost": "security.txt nicht mehr erfüllt",
+      "security_page_gone": "Sicherheitsseite nicht gefunden"
+    },
+    "stop": ".",
+    "testSubject": "Testnachricht",
+    "testBody": "Benachrichtigungen aus diesem Arbeitsbereich erreichen Sie.",
+    "relaySubject": "Test-E-Mail von Open Compliance",
+    "relayBody": "Diese Test-E-Mail zeigt, dass Open Compliance über diesen Server E-Mails senden kann.",
+    "open": "Öffnen Sie Open Compliance, um die Details zu sehen (Anmeldung erforderlich):",
+    "choose": "Wählen Sie, welche E-Mails Sie erhalten:",
+    "turnOff": "Diese E-Mails abschalten:"
+  },
+  "fr": {
+    "date": "{{day}} {{month}} {{year}}",
+    "months": [
+      "janv.",
+      "févr.",
+      "mars",
+      "avr.",
+      "mai",
+      "juin",
+      "juil.",
+      "août",
+      "sept.",
+      "oct.",
+      "nov.",
+      "déc."
+    ],
+    "digestItems": {
+      "one": "{{count}} échéance proche ou dépassée",
+      "other": "{{count}} échéances proches ou dépassées"
+    },
+    "digestUpdates": {
+      "one": "{{count}} mise à jour",
+      "other": "{{count}} mises à jour"
+    },
+    "join": ", ",
+    "work": "Tâches qui vous sont attribuées, à échéance proche ou dépassée :",
+    "updates": "Mises à jour depuis votre dernier récapitulatif :",
+    "lineOverdue": "{{title}} (En retard, échéance le {{date}})",
+    "lineDueSoon": "{{title}} (Échéance proche, le {{date}})",
+    "sourceGone": "Sa source n’est plus lue, la tâche peut donc être clôturée sans preuve",
+    "more": "et {{count}} de plus",
+    "workCount": {
+      "one": "{{count}} tâche qui vous est attribuée arrive à échéance ou est en retard.",
+      "other": "{{count}} tâches qui vous sont attribuées arrivent à échéance ou sont en retard."
+    },
+    "updateCount": {
+      "one": "{{count}} mise à jour depuis votre dernier récapitulatif.",
+      "other": "{{count}} mises à jour depuis votre dernier récapitulatif."
+    },
+    "collectionSubject": "collecte planifiée incomplète {{count}} fois de suite",
+    "collection": "La collecte GitHub planifiée a été incomplète {{count}} fois de suite, la dernière fois le {{date}}.",
+    "reminderSubject": "rappel de confirmation de lecture d’une politique ({{title}})",
+    "reminderOverdueSubject": "confirmation de lecture d’une politique en retard ({{title}})",
+    "reminder": "Veuillez lire {{title}} (version {{revision}}) et en confirmer la lecture au plus tard le {{date}}.",
+    "reminderOverdue": "Veuillez lire {{title}} (version {{revision}}) et en confirmer la lecture. L’échéance était le {{date}}.",
+    "mentionSubject": "{{author}} vous a mentionné : {{title}}",
+    "replySubject": "{{author}} vous a répondu : {{title}}",
+    "proofExpiring": "Preuve du Trust Center valable jusqu’au {{date}} : {{title}}",
+    "proofExpired": "Preuve du Trust Center valable jusqu’au {{date}}, désormais expirée : {{title}}",
+    "signal": "{{title}} : {{signal}}",
+    "signalLine": "{{title}} : {{signal}} ({{domain}}, {{date}})",
+    "signalsMany": {
+      "one": "{{count}} signal public a changé",
+      "other": "{{count}} signaux publics ont changé"
+    },
+    "signals": {
+      "breach_listed": "Nouvel avis de violation sur Have I Been Pwned",
+      "certificate_expired": "Certificat du site web expiré",
+      "tls_lost": "TLS du site web désormais non satisfait",
+      "email_lost": "Un test SPF ou DMARC ne réussit plus",
+      "security_txt_lost": "security.txt désormais non satisfait",
+      "security_page_gone": "Page de sécurité introuvable"
+    },
+    "stop": ".",
+    "testSubject": "message de test",
+    "testBody": "Les notifications de cet espace de travail vous parviennent.",
+    "relaySubject": "E-mail de test d’Open Compliance",
+    "relayBody": "Cet e-mail de test montre qu’Open Compliance peut envoyer des e-mails par ce serveur.",
+    "open": "Ouvrez Open Compliance pour voir les détails (connexion requise) :",
+    "choose": "Choisissez les e-mails que vous recevez :",
+    "turnOff": "Désactiver ces e-mails :"
+  },
+  "es": {
+    "date": "{{day}} {{month}} {{year}}",
+    "months": [
+      "ene",
+      "feb",
+      "mar",
+      "abr",
+      "may",
+      "jun",
+      "jul",
+      "ago",
+      "sept",
+      "oct",
+      "nov",
+      "dic"
+    ],
+    "digestItems": {
+      "one": "{{count}} elemento próximo a vencer o vencido",
+      "other": "{{count}} elementos próximos a vencer o vencidos"
+    },
+    "digestUpdates": {
+      "one": "{{count}} novedad",
+      "other": "{{count}} novedades"
+    },
+    "join": ", ",
+    "work": "Trabajo que tiene asignado, próximo a vencer o vencido:",
+    "updates": "Novedades desde su último resumen:",
+    "lineOverdue": "{{title}} (Vencido, fecha límite: {{date}})",
+    "lineDueSoon": "{{title}} (Próximo a vencer, fecha límite: {{date}})",
+    "sourceGone": "Su origen ya no se lee, por lo que se puede cerrar sin evidencia",
+    "more": "y {{count}} más",
+    "workCount": {
+      "one": "Tiene asignado {{count}} elemento próximo a vencer o vencido.",
+      "other": "Tiene asignados {{count}} elementos próximos a vencer o vencidos."
+    },
+    "updateCount": {
+      "one": "{{count}} novedad desde su último resumen.",
+      "other": "{{count}} novedades desde su último resumen."
+    },
+    "collectionSubject": "recopilación programada incompleta {{count}} veces seguidas",
+    "collection": "La recopilación programada de GitHub quedó incompleta {{count}} veces seguidas; la última, el {{date}}.",
+    "reminderSubject": "recordatorio para confirmar una política ({{title}})",
+    "reminderOverdueSubject": "confirmación de política vencida ({{title}})",
+    "reminder": "Lea {{title}} (versión {{revision}}) y confirme su lectura a más tardar el {{date}}.",
+    "reminderOverdue": "Lea {{title}} (versión {{revision}}) y confirme su lectura. El plazo venció el {{date}}.",
+    "mentionSubject": "{{author}} le mencionó: {{title}}",
+    "replySubject": "{{author}} le respondió: {{title}}",
+    "proofExpiring": "Prueba del Centro de confianza válida hasta el {{date}}: {{title}}",
+    "proofExpired": "La prueba del Centro de confianza fue válida hasta el {{date}}: {{title}}",
+    "signal": "{{title}}: {{signal}}",
+    "signalLine": "{{title}}: {{signal}} ({{domain}}, {{date}})",
+    "signalsMany": {
+      "one": "{{count}} señal pública ha cambiado",
+      "other": "{{count}} señales públicas han cambiado"
+    },
+    "signals": {
+      "breach_listed": "Nuevo aviso de brecha en Have I Been Pwned",
+      "certificate_expired": "Certificado del sitio web caducado",
+      "tls_lost": "El TLS del sitio web ya no se cumple",
+      "email_lost": "Una prueba de SPF o DMARC ya no se supera",
+      "security_txt_lost": "security.txt ya no se cumple",
+      "security_page_gone": "Página de seguridad no encontrada"
+    },
+    "stop": ".",
+    "testSubject": "mensaje de prueba",
+    "testBody": "Las notificaciones de este espacio de trabajo le llegan.",
+    "relaySubject": "Correo de prueba de Open Compliance",
+    "relayBody": "Este correo de prueba muestra que Open Compliance puede enviar correos a través de este servidor.",
+    "open": "Abra Open Compliance para ver los detalles (requiere iniciar sesión):",
+    "choose": "Elija qué correos recibe:",
+    "turnOff": "Desactivar estos correos:"
+  },
+  "it": {
+    "date": "{{day}} {{month}} {{year}}",
+    "months": [
+      "gen",
+      "feb",
+      "mar",
+      "apr",
+      "mag",
+      "giu",
+      "lug",
+      "ago",
+      "set",
+      "ott",
+      "nov",
+      "dic"
+    ],
+    "digestItems": {
+      "one": "{{count}} elemento in scadenza o in ritardo",
+      "other": "{{count}} elementi in scadenza o in ritardo"
+    },
+    "digestUpdates": {
+      "one": "{{count}} aggiornamento",
+      "other": "{{count}} aggiornamenti"
+    },
+    "join": ", ",
+    "work": "Lavoro assegnato, in scadenza o in ritardo:",
+    "updates": "Aggiornamenti dall’ultimo riepilogo:",
+    "lineOverdue": "{{title}} (In ritardo, scadenza {{date}})",
+    "lineDueSoon": "{{title}} (In scadenza il {{date}})",
+    "sourceGone": "La fonte non viene più letta, quindi è possibile chiudere l’attività senza evidenze",
+    "more": "e altri {{count}}",
+    "workCount": {
+      "one": "{{count}} elemento assegnato è in scadenza o in ritardo.",
+      "other": "{{count}} elementi assegnati sono in scadenza o in ritardo."
+    },
+    "updateCount": {
+      "one": "{{count}} aggiornamento dall’ultimo riepilogo.",
+      "other": "{{count}} aggiornamenti dall’ultimo riepilogo."
+    },
+    "collectionSubject": "raccolta pianificata incompleta {{count}} volte di seguito",
+    "collection": "La raccolta GitHub pianificata è risultata incompleta {{count}} volte di seguito, l’ultima il {{date}}.",
+    "reminderSubject": "promemoria per la presa visione di una politica ({{title}})",
+    "reminderOverdueSubject": "presa visione di una politica in ritardo ({{title}})",
+    "reminder": "Leggere {{title}} (versione {{revision}}) e confermarne la presa visione entro il {{date}}.",
+    "reminderOverdue": "Leggere {{title}} (versione {{revision}}) e confermarne la presa visione. La scadenza era il {{date}}.",
+    "mentionSubject": "Menzione da {{author}}: {{title}}",
+    "replySubject": "Risposta da {{author}}: {{title}}",
+    "proofExpiring": "Prova del Trust Center valida fino al {{date}}: {{title}}",
+    "proofExpired": "La prova del Trust Center era valida fino al {{date}}: {{title}}",
+    "signal": "{{title}}: {{signal}}",
+    "signalLine": "{{title}}: {{signal}} ({{domain}}, {{date}})",
+    "signalsMany": {
+      "one": "{{count}} segnale pubblico cambiato",
+      "other": "{{count}} segnali pubblici cambiati"
+    },
+    "signals": {
+      "breach_listed": "Nuovo avviso di violazione su Have I Been Pwned",
+      "certificate_expired": "Certificato del sito web scaduto",
+      "tls_lost": "TLS del sito web non più soddisfatto",
+      "email_lost": "Un test SPF o DMARC non è più superato",
+      "security_txt_lost": "security.txt non più soddisfatto",
+      "security_page_gone": "Pagina sulla sicurezza non trovata"
+    },
+    "stop": ".",
+    "testSubject": "messaggio di prova",
+    "testBody": "Le notifiche di quest’area di lavoro arrivano a questo indirizzo.",
+    "relaySubject": "Email di prova di Open Compliance",
+    "relayBody": "Questa email di prova mostra che Open Compliance può inviare email tramite questo server.",
+    "open": "Aprire Open Compliance per vedere i dettagli (accesso richiesto):",
+    "choose": "Scegliere quali email ricevere:",
+    "turnOff": "Disattivare queste email:"
+  },
+  "pt-BR": {
+    "date": "{{day}} de {{month}} de {{year}}",
+    "months": [
+      "jan.",
+      "fev.",
+      "mar.",
+      "abr.",
+      "mai.",
+      "jun.",
+      "jul.",
+      "ago.",
+      "set.",
+      "out.",
+      "nov.",
+      "dez."
+    ],
+    "digestItems": {
+      "one": "{{count}} item com prazo próximo ou em atraso",
+      "other": "{{count}} itens com prazo próximo ou em atraso"
+    },
+    "digestUpdates": {
+      "one": "{{count}} atualização",
+      "other": "{{count}} atualizações"
+    },
+    "join": ", ",
+    "work": "Trabalho atribuído a você, com prazo próximo ou em atraso:",
+    "updates": "Atualizações desde o seu último resumo:",
+    "lineOverdue": "{{title}} (Em atraso, prazo: {{date}})",
+    "lineDueSoon": "{{title}} (Prazo próximo: {{date}})",
+    "sourceGone": "A origem não é mais lida, então é possível encerrar sem evidência",
+    "more": "e mais {{count}}",
+    "workCount": {
+      "one": "{{count}} item atribuído a você está com prazo próximo ou em atraso.",
+      "other": "{{count}} itens atribuídos a você estão com prazo próximo ou em atraso."
+    },
+    "updateCount": {
+      "one": "{{count}} atualização desde o seu último resumo.",
+      "other": "{{count}} atualizações desde o seu último resumo."
+    },
+    "collectionSubject": "coleta agendada incompleta {{count}} vezes seguidas",
+    "collection": "A coleta agendada do GitHub ficou incompleta {{count}} vezes seguidas, a última em {{date}}.",
+    "reminderSubject": "lembrete para confirmar ciência de uma política ({{title}})",
+    "reminderOverdueSubject": "ciência de uma política em atraso ({{title}})",
+    "reminder": "Leia {{title}} (versão {{revision}}) e confirme ciência até {{date}}.",
+    "reminderOverdue": "Leia {{title}} (versão {{revision}}) e confirme ciência. O prazo era {{date}}.",
+    "mentionSubject": "{{author}} mencionou você: {{title}}",
+    "replySubject": "{{author}} respondeu a você: {{title}}",
+    "proofExpiring": "Comprovante da Central de Confiança válido até {{date}}: {{title}}",
+    "proofExpired": "O comprovante da Central de Confiança foi válido até {{date}}: {{title}}",
+    "signal": "{{title}}: {{signal}}",
+    "signalLine": "{{title}}: {{signal}} ({{domain}}, {{date}})",
+    "signalsMany": {
+      "one": "{{count}} sinal público mudou",
+      "other": "{{count}} sinais públicos mudaram"
+    },
+    "signals": {
+      "breach_listed": "Novo aviso de vazamento no Have I Been Pwned",
+      "certificate_expired": "Certificado do site expirado",
+      "tls_lost": "TLS do site deixou de ser atendido",
+      "email_lost": "Um teste de SPF ou DMARC deixou de passar",
+      "security_txt_lost": "security.txt deixou de ser atendido",
+      "security_page_gone": "Página de segurança não encontrada"
+    },
+    "stop": ".",
+    "testSubject": "mensagem de teste",
+    "testBody": "As notificações deste espaço de trabalho chegam até você.",
+    "relaySubject": "E-mail de teste do Open Compliance",
+    "relayBody": "Este e-mail de teste mostra que o Open Compliance consegue enviar e-mails por este servidor.",
+    "open": "Abra o Open Compliance para ver os detalhes (é preciso fazer login):",
+    "choose": "Escolha quais e-mails você recebe:",
+    "turnOff": "Desativar estes e-mails:"
+  },
+  "nl": {
+    "date": "{{day}} {{month}} {{year}}",
+    "months": [
+      "jan",
+      "feb",
+      "mrt",
+      "apr",
+      "mei",
+      "jun",
+      "jul",
+      "aug",
+      "sep",
+      "okt",
+      "nov",
+      "dec"
+    ],
+    "digestItems": {
+      "one": "{{count}} item met een naderende of verstreken deadline",
+      "other": "{{count}} items met een naderende of verstreken deadline"
+    },
+    "digestUpdates": {
+      "one": "{{count}} update",
+      "other": "{{count}} updates"
+    },
+    "join": ", ",
+    "work": "Werk dat aan je is toegewezen, met een naderende of verstreken deadline:",
+    "updates": "Updates sinds je vorige overzicht:",
+    "lineOverdue": "{{title}} (Te laat, deadline {{date}})",
+    "lineDueSoon": "{{title}} (Deadline nadert: {{date}})",
+    "sourceGone": "De bron wordt niet meer gelezen, dus je kunt dit zonder bewijs afsluiten",
+    "more": "en nog {{count}}",
+    "workCount": {
+      "one": "{{count}} item dat aan je is toegewezen heeft een naderende of verstreken deadline.",
+      "other": "{{count}} items die aan je zijn toegewezen hebben een naderende of verstreken deadline."
+    },
+    "updateCount": {
+      "one": "{{count}} update sinds je vorige overzicht.",
+      "other": "{{count}} updates sinds je vorige overzicht."
+    },
+    "collectionSubject": "geplande verzameling {{count}} keer op rij onvolledig",
+    "collection": "De geplande GitHub-verzameling was {{count}} keer op rij onvolledig, voor het laatst op {{date}}.",
+    "reminderSubject": "herinnering om een beleidsdocument te bevestigen ({{title}})",
+    "reminderOverdueSubject": "bevestiging van een beleidsdocument is te laat ({{title}})",
+    "reminder": "Lees en bevestig {{title}} (versie {{revision}}) uiterlijk op {{date}}.",
+    "reminderOverdue": "Lees en bevestig {{title}} (versie {{revision}}). De deadline was {{date}}.",
+    "mentionSubject": "{{author}} noemde je: {{title}}",
+    "replySubject": "{{author}} reageerde op je: {{title}}",
+    "proofExpiring": "Bewijs in het Trust Center geldig tot en met {{date}}: {{title}}",
+    "proofExpired": "Bewijs in het Trust Center was geldig tot en met {{date}}: {{title}}",
+    "signal": "{{title}}: {{signal}}",
+    "signalLine": "{{title}}: {{signal}} ({{domain}}, {{date}})",
+    "signalsMany": {
+      "one": "{{count}} openbaar signaal gewijzigd",
+      "other": "{{count}} openbare signalen gewijzigd"
+    },
+    "signals": {
+      "breach_listed": "Nieuwe melding van een datalek op Have I Been Pwned",
+      "certificate_expired": "Websitecertificaat verlopen",
+      "tls_lost": "TLS van de website niet meer voldaan",
+      "email_lost": "SPF- of DMARC-test niet meer geslaagd",
+      "security_txt_lost": "security.txt niet meer voldaan",
+      "security_page_gone": "Beveiligingspagina niet gevonden"
+    },
+    "stop": ".",
+    "testSubject": "testbericht",
+    "testBody": "Meldingen uit deze werkruimte komen bij je aan.",
+    "relaySubject": "Testmail van Open Compliance",
+    "relayBody": "Deze testmail laat zien dat Open Compliance via deze server e-mail kan versturen.",
+    "open": "Open Open Compliance om de details te bekijken (aanmelden vereist):",
+    "choose": "Kies welke e-mails je krijgt:",
+    "turnOff": "Deze e-mails uitzetten:"
+  },
+  "ja": {
+    "date": "{{year}}年{{month}}月{{day}}日",
+    "months": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9",
+      "10",
+      "11",
+      "12"
+    ],
+    "digestItems": {
+      "one": "期限間近または期限超過の項目{{count}}件",
+      "other": "期限間近または期限超過の項目{{count}}件"
+    },
+    "digestUpdates": {
+      "one": "更新{{count}}件",
+      "other": "更新{{count}}件"
+    },
+    "join": "、",
+    "work": "あなたに割り当てられた、期限間近または期限超過の作業：",
+    "updates": "前回のダイジェスト以降の更新：",
+    "lineOverdue": "{{title}}（期限超過、期限：{{date}}）",
+    "lineDueSoon": "{{title}}（期限間近、期限：{{date}}）",
+    "sourceGone": "情報源の読み取りが終了しているため、証拠なしで完了できます",
+    "more": "ほか{{count}}件",
+    "workCount": {
+      "one": "あなたに割り当てられた期限間近または期限超過の項目が{{count}}件あります。",
+      "other": "あなたに割り当てられた期限間近または期限超過の項目が{{count}}件あります。"
+    },
+    "updateCount": {
+      "one": "前回のダイジェスト以降の更新が{{count}}件あります。",
+      "other": "前回のダイジェスト以降の更新が{{count}}件あります。"
+    },
+    "collectionSubject": "定期収集が{{count}}回連続で未完了",
+    "collection": "GitHubの定期収集が{{count}}回連続で未完了です。直近は{{date}}です。",
+    "reminderSubject": "方針の確認のお願い（{{title}}）",
+    "reminderOverdueSubject": "方針の確認が期限を過ぎています（{{title}}）",
+    "reminder": "{{title}}（バージョン{{revision}}）を読み、{{date}}までに確認してください。",
+    "reminderOverdue": "{{title}}（バージョン{{revision}}）を読み、確認してください。期限は{{date}}でした。",
+    "mentionSubject": "{{author}}さんがあなたに言及しました：{{title}}",
+    "replySubject": "{{author}}さんが返信しました：{{title}}",
+    "proofExpiring": "トラストセンターの証明の有効期限は{{date}}です：{{title}}",
+    "proofExpired": "トラストセンターの証明の有効期限は{{date}}でした：{{title}}",
+    "signal": "{{title}}：{{signal}}",
+    "signalLine": "{{title}}：{{signal}}（{{domain}}、{{date}}）",
+    "signalsMany": {
+      "one": "公開情報{{count}}件に変更",
+      "other": "公開情報{{count}}件に変更"
+    },
+    "signals": {
+      "breach_listed": "Have I Been Pwnedに新しい漏えい情報",
+      "certificate_expired": "Webサイトの証明書が期限切れ",
+      "tls_lost": "WebサイトのTLSが未充足に変化",
+      "email_lost": "SPFまたはDMARCのテストが不合格に変化",
+      "security_txt_lost": "security.txtが未充足に変化",
+      "security_page_gone": "セキュリティページが見つかりません"
+    },
+    "stop": "。",
+    "testSubject": "テストメッセージ",
+    "testBody": "このワークスペースの通知は正しく届いています。",
+    "relaySubject": "Open Complianceのテストメール",
+    "relayBody": "このテストメールは、Open Complianceがこのサーバーからメールを送信できることを示します。",
+    "open": "詳細はOpen Complianceでご確認ください（サインインが必要です）：",
+    "choose": "受け取るメールを選ぶ：",
+    "turnOff": "これらのメールを停止する："
+  }
+}
