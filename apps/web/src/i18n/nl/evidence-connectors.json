@@ -5770,10 +5770,8 @@
       "freeProOrBusiness": "Free, Pro of Business+",
       "install": "Installatie",
       "installTheAppOnTheWholeOrganizationAs": "Installeer de app voor de hele organisatie als Org Owner of Admin. De app leest dan ook de status van tweefactorauthenticatie en SSO voor elk lid. Daardoor kunnen de tweefactortests ook mislukken.",
-      "leaveEmptyOrEnterAWholeNumberOf": "Laat leeg of voer een geheel getal van 0 of hoger in.",
       "membersUseTwoFactorAuthentication": "Leden gebruiken tweefactorauthenticatie",
       "membersWhoSignInThroughSSOThenCount": "Leden die via SSO inloggen tellen dan mee als gebruikers van tweefactorauthenticatie.",
-      "mostOwnersAndAdmins": "Maximumaantal eigenaren en beheerders",
       "openComplianceReadsTheMemberListOnlyAnd": "Open Compliance leest alleen de ledenlijst en schrijft niets naar Slack.",
       "noSSOInThisWorkspace": "We gebruiken geen SSO in deze Slack-workspace",
       "noSSOThenTwoFactorOffFails": "Een lid met tweefactorauthenticatie uit slaagt dan niet voor de tweefactortests. Zonder deze bevestiging kan Slack niet tonen of het lid via SSO inlogt en blijven de tests onbeslist.",
@@ -5816,10 +5814,9 @@
       "testsThatNeedMissingScopesRecordInsufficientEvidence": "Tests waarvoor machtigingen ontbreken, registreren onvoldoende bewijs totdat Slack de machtigingen toekent.",
       "theConnectionCouldNotBeReadTryAgain": "Kan de verbinding niet lezen. Probeer het opnieuw.",
       "theConnectorSSlackTokenIsRevokedAnd": "Het Slack-token van de connector wordt ingetrokken en gewist. Geplande Slack-tests stoppen totdat je opnieuw verbinding maakt. Vastgelegde resultaten blijven behouden.",
-      "theTestsReadTheMemberListOnlySlack": "De tests lezen alleen de ledenlijst. Slack geeft geen limiet aan voor het aantal eigenaren en beheerders. Stel zelf het maximum in dat je accepteert.",
+      "theTestsReadTheMemberListOnlySlack": "De tests lezen alleen de ledenlijst.",
       "thisWorkspaceBelongsToAnEnterpriseOrganizationBut": "Deze werkruimte hoort bij een Enterprise-organisatie, maar de verbinding kan de status van tweefactorauthenticatie en SSO niet lezen. Maak opnieuw verbinding zodat de tweefactortests op basis van feitelijke gegevens kunnen mislukken.",
-      "twoFactorAndSSOStateCannotBeRead": "De status van tweefactorauthenticatie en SSO is nog niet leesbaar. Daardoor kunnen de tweefactortests niet op basis van feitelijke gegevens mislukken.",
-      "withoutALimitTheCountTestRecordsInsufficient": "Zonder limiet registreert de test voor het aantal eigenaren en beheerders onvoldoende bewijs."
+      "twoFactorAndSSOStateCannotBeRead": "De status van tweefactorauthenticatie en SSO is nog niet leesbaar. Daardoor kunnen de tweefactortests niet op basis van feitelijke gegevens mislukken."
     },
     "snyk": {
       "aSnykRunIsAlreadyInProgress": "Er loopt al een uitvoering voor Snyk.",

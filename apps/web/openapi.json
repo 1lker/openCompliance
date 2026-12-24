@@ -143403,11 +143403,14 @@
           "extension_notice_outside_initial_month",
           "extension_notification_date_required",
           "extension_reason_required",
+          "test_gave_answer",
           "false_positive_already_decided",
           "false_positive_pending",
           "fleet_run_in_progress",
           "pdf_characters_missing",
+          "people_list_empty",
           "people_source_changed",
+          "people_source_in_use",
           "people_source_not_connected",
           "person_changed",
           "person_account_changed",
@@ -209260,7 +209263,6 @@
           "ssoEnforcesMfa",
           "ssoNotUsed",
           "intervalHours",
-          "maxOwnersAndAdmins",
           "nextRunAt",
           "connectedAt",
           "connectedBy"
@@ -209289,13 +209291,6 @@
           },
           "intervalHours": {
             "type": "integer",
-            "format": "int32"
-          },
-          "maxOwnersAndAdmins": {
-            "type": [
-              "integer",
-              "null"
-            ],
             "format": "int32"
           },
           "missingScopes": {
@@ -209403,7 +209398,7 @@
       },
       "SlackScheduleRequest": {
         "type": "object",
-        "description": "The schedule and limit an operator sets when connecting or later.",
+        "description": "The schedule an operator sets when connecting or later.",
         "required": [
           "intervalHours"
         ],
@@ -209415,14 +209410,6 @@
           "intervalHours": {
             "type": "integer",
             "format": "int32"
-          },
-          "maxOwnersAndAdmins": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "Largest number of active owners plus admins accepted; Slack states no number."
           },
           "ssoEnforcesMfa": {
             "type": "boolean",

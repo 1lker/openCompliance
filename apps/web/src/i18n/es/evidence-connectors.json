@@ -5884,10 +5884,8 @@
       "freeProOrBusiness": "Free, Pro o Business+",
       "install": "Instalación",
       "installTheAppOnTheWholeOrganizationAs": "Instale la aplicación en toda la organización con el rol Org Owner o Admin. También se lee el estado de la autenticación de dos factores y del SSO de cada miembro, lo que permite detectar fallos en las pruebas de dos factores.",
-      "leaveEmptyOrEnterAWholeNumberOf": "Deje el campo en blanco o introduzca un número entero igual o superior a 0.",
       "membersUseTwoFactorAuthentication": "Los miembros usan autenticación de dos factores",
       "membersWhoSignInThroughSSOThenCount": "En ese caso, se considera que los miembros que inician sesión mediante SSO usan autenticación de dos factores.",
-      "mostOwnersAndAdmins": "Máximo de responsables y administradores",
       "openComplianceReadsTheMemberListOnlyAnd": "Open Compliance solo lee la lista de miembros y no escribe nada en Slack.",
       "noSSOInThisWorkspace": "No usamos SSO en este espacio de trabajo de Slack",
       "noSSOThenTwoFactorOffFails": "En ese caso, un miembro con la autenticación de dos factores desactivada no supera las pruebas de dos factores. Sin esto, Slack no puede mostrar si inicia sesión mediante SSO y las pruebas quedan sin decidir.",
@@ -5930,10 +5928,9 @@
       "testsThatNeedMissingScopesRecordInsufficientEvidence": "Las pruebas que requieren permisos pendientes registran evidencia insuficiente hasta que Slack los conceda.",
       "theConnectionCouldNotBeReadTryAgain": "No se pudo leer la conexión. Inténtelo de nuevo.",
       "theConnectorSSlackTokenIsRevokedAnd": "Se revoca y elimina el token de Slack del conector. Las pruebas programadas de Slack se detienen hasta que vuelva a conectar. Se conservan los resultados registrados.",
-      "theTestsReadTheMemberListOnlySlack": "Las pruebas solo leen la lista de miembros. Slack no especifica un número de responsables y administradores. Defina el límite que acepta.",
+      "theTestsReadTheMemberListOnlySlack": "Las pruebas solo leen la lista de miembros.",
       "thisWorkspaceBelongsToAnEnterpriseOrganizationBut": "Este espacio de trabajo pertenece a una organización Enterprise, pero la conexión no puede leer el estado de la autenticación de dos factores y del SSO. Vuelva a conectar para que las pruebas de dos factores puedan detectar fallos a partir de datos reales.",
-      "twoFactorAndSSOStateCannotBeRead": "Aún no se puede leer el estado de la autenticación de dos factores y del SSO, por lo que las pruebas de dos factores no pueden detectar fallos a partir de datos reales.",
-      "withoutALimitTheCountTestRecordsInsufficient": "Sin límite, la prueba de recuento registra evidencia insuficiente."
+      "twoFactorAndSSOStateCannotBeRead": "Aún no se puede leer el estado de la autenticación de dos factores y del SSO, por lo que las pruebas de dos factores no pueden detectar fallos a partir de datos reales."
     },
     "snyk": {
       "aSnykRunIsAlreadyInProgress": "Ya hay una ejecución de Snyk en curso.",

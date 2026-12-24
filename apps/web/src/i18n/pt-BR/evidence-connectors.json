@@ -5884,10 +5884,8 @@
       "freeProOrBusiness": "Free, Pro ou Business+",
       "install": "Instalar",
       "installTheAppOnTheWholeOrganizationAs": "Instale o aplicativo em toda a organização como Org Owner ou Admin. Ele também lê o estado da autenticação de dois fatores e do SSO de cada membro, o que permite detectar falhas nos testes de dois fatores.",
-      "leaveEmptyOrEnterAWholeNumberOf": "Deixe em branco ou informe um número inteiro igual ou superior a 0.",
       "membersUseTwoFactorAuthentication": "Os membros usam autenticação de dois fatores",
       "membersWhoSignInThroughSSOThenCount": "Nesse caso, os membros que entram via SSO contam como usuários de autenticação de dois fatores.",
-      "mostOwnersAndAdmins": "Máximo de responsáveis e administradores",
       "openComplianceReadsTheMemberListOnlyAnd": "O Open Compliance lê apenas a lista de membros e não grava nada no Slack.",
       "noSSOInThisWorkspace": "Não usamos SSO neste workspace do Slack",
       "noSSOThenTwoFactorOffFails": "Nesse caso, um membro com a autenticação de dois fatores desativada é reprovado nos testes de dois fatores. Sem isso, o Slack não mostra se ele entra via SSO e os testes ficam indefinidos.",
@@ -5930,10 +5928,9 @@
       "testsThatNeedMissingScopesRecordInsufficientEvidence": "Os testes que dependem dos escopos ausentes registram evidência insuficiente até que o Slack os conceda.",
       "theConnectionCouldNotBeReadTryAgain": "Não foi possível ler a conexão. Tente novamente.",
       "theConnectorSSlackTokenIsRevokedAnd": "O token do Slack usado pelo conector será revogado e excluído. Os testes agendados do Slack serão interrompidos até você conectar novamente. Os resultados registrados serão mantidos.",
-      "theTestsReadTheMemberListOnlySlack": "Os testes leem apenas a lista de membros. O Slack não define um número de responsáveis e administradores. Defina o limite que você aceita.",
+      "theTestsReadTheMemberListOnlySlack": "Os testes leem apenas a lista de membros.",
       "thisWorkspaceBelongsToAnEnterpriseOrganizationBut": "Este espaço de trabalho pertence a uma organização Enterprise, mas a conexão não consegue ler o estado da autenticação de dois fatores e do SSO. Reconecte para que os testes de dois fatores possam detectar falhas com base em dados reais.",
-      "twoFactorAndSSOStateCannotBeRead": "Ainda não é possível ler o estado da autenticação de dois fatores e do SSO. Os testes de dois fatores não podem detectar falhas com base em dados reais.",
-      "withoutALimitTheCountTestRecordsInsufficient": "Sem um limite, o teste de contagem registra evidência insuficiente."
+      "twoFactorAndSSOStateCannotBeRead": "Ainda não é possível ler o estado da autenticação de dois fatores e do SSO. Os testes de dois fatores não podem detectar falhas com base em dados reais."
     },
     "snyk": {
       "aSnykRunIsAlreadyInProgress": "Já há uma execução do Snyk em andamento.",

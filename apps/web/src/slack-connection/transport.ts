@@ -90,7 +90,6 @@ function decodeSlackConnectionDetails(value: unknown): SlackConnectionDetails {
     || typeof value.ssoEnforcesMfa !== "boolean"
     || typeof value.ssoNotUsed !== "boolean"
     || !isNonNegativeSafeInteger(value.intervalHours)
-    || (value.maxOwnersAndAdmins !== null && !isNonNegativeSafeInteger(value.maxOwnersAndAdmins))
     || !isTimestamp(value.nextRunAt)
     || !isTimestamp(value.connectedAt)
   ) {
@@ -107,7 +106,6 @@ function decodeSlackConnectionDetails(value: unknown): SlackConnectionDetails {
     ssoEnforcesMfa: value.ssoEnforcesMfa,
     ssoNotUsed: value.ssoNotUsed,
     intervalHours: value.intervalHours,
-    maxOwnersAndAdmins: value.maxOwnersAndAdmins,
     nextRunAt: value.nextRunAt,
     connectedAt: value.connectedAt,
     connectedBy: decodePersonRef(value.connectedBy),
