@@ -6194,6 +6194,7 @@
     "setByTheServerFile": "Il file del server definisce la sincronizzazione attività",
     "setByTheServerFileDetail": "Modificala nel file indicato da OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE oppure rimuovi quell'impostazione per gestirla qui.",
     "aValueIsMissingOrAlreadyUsed": "Un valore manca, è troppo lungo o è già in uso.",
+    "settingChanged": "Un'altra persona ha cambiato {{field}} in {{value}}. La tua modifica non è stata salvata. Salva di nuovo per usare la tua.",
     "theChangeWasNotSaved": "La modifica non è stata salvata. Riprova.",
     "couldNotBeLoaded": "Impossibile caricare la sincronizzazione attività",
     "enterTheSecretsAgain": "Il segreto di cifratura del server è cambiato. Modifica la connessione e inserisci di nuovo i segreti di {{name}}.",

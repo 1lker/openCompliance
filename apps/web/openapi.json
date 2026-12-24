@@ -25060,7 +25060,7 @@
             }
           },
           "409": {
-            "description": "The connector is disconnected or its scope is set by the deployment",
+            "description": "The connector is disconnected, its scope is set by the deployment, or the scope changed since expectedResources (revision_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -88726,7 +88726,7 @@
             }
           },
           "409": {
-            "description": "The server's file sets task sync, the server has no encryption secret, or this server cannot change it",
+            "description": "The server's file sets task sync, the server has no encryption secret, this server cannot change it, or somebody saved it since expectedUpdatedAt (revision_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -89327,6 +89327,16 @@
           },
           "404": {
             "description": "No such test, or the test has no such setting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The list changed since `expectedNames` (`revision_changed`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -103955,6 +103965,16 @@
               }
             }
           },
+          "409": {
+            "description": "The hidden areas changed since expectedHidden (revision_changed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "The areas could not be saved",
             "content": {
@@ -104601,6 +104621,16 @@
           },
           "403": {
             "description": "Administrator required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The origins changed since expectedOrigins (revision_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -125579,6 +125609,16 @@
           "resources"
         ],
         "properties": {
+          "expectedResources": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The repositories as they were read. If someone changed the selection since, nothing is saved and the answer is\n`revision_changed`."
+          },
           "resources": {
             "type": "array",
             "items": {
@@ -149294,6 +149334,16 @@
           "origins"
         ],
         "properties": {
+          "expectedOrigins": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The origins as they were read. If someone changed them since, nothing is saved and the answer is\n`revision_changed`."
+          },
           "origins": {
             "type": "array",
             "items": {
@@ -214594,6 +214644,14 @@
               "null"
             ]
           },
+          "expectedUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The provider's `updatedAt` as it was read, null when it was not set up. If someone saved it since, nothing is\nsaved and the answer is `revision_changed`."
+          },
           "links": {
             "type": "array",
             "items": {
@@ -214718,6 +214776,13 @@
           "team": {
             "type": "string"
           },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
           "users": {
             "type": "array",
             "items": {
@@ -214766,6 +214831,14 @@
           "readable": {
             "type": "boolean",
             "description": "False when the server could not open the saved secrets (another encryption secret)."
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was last saved in the app; absent when the server's file sets it."
           },
           "users": {
             "type": "array",
@@ -216904,6 +216977,16 @@
               "state"
             ],
             "properties": {
+              "expectedNames": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "For a list: its names as they were read, empty when none were set. If someone changed them since, nothing\nis saved and the answer is `revision_changed`."
+              },
               "state": {
                 "type": "string",
                 "enum": [
@@ -216921,6 +217004,16 @@
               "state"
             ],
             "properties": {
+              "expectedNames": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "The names as they were read, as for `operator`."
+              },
               "state": {
                 "type": "string",
                 "enum": [
@@ -216935,6 +217028,16 @@
               "state"
             ],
             "properties": {
+              "expectedNames": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "The names as they were read, as for `operator`."
+              },
               "state": {
                 "type": "string",
                 "enum": [
@@ -227872,6 +227975,16 @@
           "hidden"
         ],
         "properties": {
+          "expectedHidden": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The hidden areas as they were read. If someone changed them since, nothing is saved and the answer is\n`revision_changed`."
+          },
           "hidden": {
             "type": "array",
             "items": {

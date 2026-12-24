@@ -22047,6 +22047,11 @@ export interface components {
         /** @enum {string} */
         ConnectorRunCoverage: "complete" | "incomplete";
         ConnectorScopeRequest: {
+            /**
+             * @description The repositories as they were read. If someone changed the selection since, nothing is saved and the answer is
+             *     `revision_changed`.
+             */
+            expectedResources?: string[] | null;
             /** @description GitHub repositories as `owner/name`. */
             resources: string[];
         };
@@ -28883,6 +28888,11 @@ export interface components {
             evidenceOn: string;
         };
         FrameSettings: {
+            /**
+             * @description The origins as they were read. If someone changed them since, nothing is saved and the answer is
+             *     `revision_changed`.
+             */
+            expectedOrigins?: string[] | null;
             origins: string[];
         };
         FrameSettingsView: {
@@ -47794,6 +47804,12 @@ export interface components {
         /** @description One provider's set-up. Omit `token` or `secret` to keep the saved one. */
         TaskSyncSave: {
             doneState?: string | null;
+            /**
+             * Format: date-time
+             * @description The provider's `updatedAt` as it was read, null when it was not set up. If someone saved it since, nothing is
+             *     saved and the answer is `revision_changed`.
+             */
+            expectedUpdatedAt?: string | null;
             links?: components["schemas"]["TaskSyncLinkInput"][];
             openState?: string | null;
             /** @description The webhook or app signing secret. */
@@ -47824,6 +47840,8 @@ export interface components {
         TaskSyncSlack: {
             readable: boolean;
             team: string;
+            /** Format: date-time */
+            updatedAt?: string | null;
             users: components["schemas"]["TaskSyncMappedUser"][];
         };
         /**
@@ -47840,6 +47858,11 @@ export interface components {
             openState?: string | null;
             /** @description False when the server could not open the saved secrets (another encryption secret). */
             readable: boolean;
+            /**
+             * Format: date-time
+             * @description When it was last saved in the app; absent when the server's file sets it.
+             */
+            updatedAt?: string | null;
             users: components["schemas"]["TaskSyncMappedUser"][];
         };
         /** @description One provider user mapped to one member. */
@@ -48530,13 +48553,22 @@ export interface components {
         TestSettingBadRequest: components["schemas"]["TestSettingInvalidError"] | components["schemas"]["ApiError"];
         /** @description What a change asks for: a value, "none" for a list, or back to the default (or unset). */
         TestSettingChange: {
+            /**
+             * @description For a list: its names as they were read, empty when none were set. If someone changed them since, nothing
+             *     is saved and the answer is `revision_changed`.
+             */
+            expectedNames?: string[] | null;
             /** @enum {string} */
             state: "operator";
             value: components["schemas"]["TestParameterValue"];
         } | {
+            /** @description The names as they were read, as for `operator`. */
+            expectedNames?: string[] | null;
             /** @enum {string} */
             state: "none";
         } | {
+            /** @description The names as they were read, as for `operator`. */
+            expectedNames?: string[] | null;
             /** @enum {string} */
             state: "cleared";
         };
@@ -51648,6 +51680,11 @@ export interface components {
         /** @enum {string} */
         Workflow: "draft" | "in_review" | "approved" | "needs_update";
         WorkspaceAreas: {
+            /**
+             * @description The hidden areas as they were read. If someone changed them since, nothing is saved and the answer is
+             *     `revision_changed`.
+             */
+            expectedHidden?: string[] | null;
             /** @description The areas to leave out of the navigation; an empty list shows every area. */
             hidden: string[];
         };
@@ -72260,7 +72297,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The connector is disconnected or its scope is set by the deployment */
+            /** @description The connector is disconnected, its scope is set by the deployment, or the scope changed since expectedResources (revision_changed) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -123017,7 +123054,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The server's file sets task sync, the server has no encryption secret, or this server cannot change it */
+            /** @description The server's file sets task sync, the server has no encryption secret, this server cannot change it, or somebody saved it since expectedUpdatedAt (revision_changed) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -123512,6 +123549,15 @@ export interface operations {
             };
             /** @description No such test, or the test has no such setting */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The list changed since `expectedNames` (`revision_changed`) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -134897,6 +134943,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description The hidden areas changed since expectedHidden (revision_changed) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description The areas could not be saved */
             500: {
                 headers: {
@@ -135409,6 +135464,15 @@ export interface operations {
             };
             /** @description Administrator required; or the route does not admit the member's role */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The origins changed since expectedOrigins (revision_changed) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

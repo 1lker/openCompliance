@@ -6073,6 +6073,7 @@
     "setByTheServerFile": "The server's file sets task sync",
     "setByTheServerFileDetail": "Change it in the file named by OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE, or remove that setting to manage task sync here.",
     "aValueIsMissingOrAlreadyUsed": "A value is missing, too long or already used.",
+    "settingChanged": "Someone else changed {{field}} to {{value}}. Your change was not saved. Save again to use yours.",
     "theChangeWasNotSaved": "The change was not saved. Try again.",
     "couldNotBeLoaded": "Task sync could not be loaded",
     "enterTheSecretsAgain": "The server's encryption secret changed. Edit the connection and enter the {{name}} secrets again.",
