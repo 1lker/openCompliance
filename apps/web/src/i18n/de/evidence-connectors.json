@@ -6163,7 +6163,7 @@
     "editConnection": "Ticketverbindung bearbeiten",
     "connectionSaved": "Ticketverbindung gespeichert",
     "disconnected": "Ticketverbindung entfernt",
-    "disconnectTitle": "{{name}} für Tickets trennen",
+    "disconnectTitle": "Verbindung zu {{name}} für Tickets trennen?",
     "disconnectConsequence": "Aus fehlgeschlagenen Tests können keine neuen Tickets geöffnet werden, und der Schlüssel wird gelöscht.",
     "disconnectWithOpen_one": "Aus fehlgeschlagenen Tests können keine neuen Tickets geöffnet werden, und der Schlüssel wird gelöscht. {{amount}} offenes Ticket bleibt im Tracker, sein Status wird hier nicht mehr gelesen.",
     "disconnectWithOpen_other": "Aus fehlgeschlagenen Tests können keine neuen Tickets geöffnet werden, und der Schlüssel wird gelöscht. {{amount}} offene Tickets bleiben im Tracker, ihr Status wird hier nicht mehr gelesen.",

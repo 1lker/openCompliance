@@ -6163,7 +6163,7 @@
     "editConnection": "Edit ticket connection",
     "connectionSaved": "Ticket connection saved",
     "disconnected": "Ticket connection removed",
-    "disconnectTitle": "Disconnect {{name}} for tickets",
+    "disconnectTitle": "Disconnect {{name}} for tickets?",
     "disconnectConsequence": "No new tickets can be opened from failed tests, and the key is deleted.",
     "disconnectWithOpen_one": "No new tickets can be opened from failed tests, and the key is deleted. {{amount}} open ticket stays in the tracker, and its status is no longer read here.",
     "disconnectWithOpen_other": "No new tickets can be opened from failed tests, and the key is deleted. {{amount}} open tickets stay in the tracker, and their status is no longer read here.",

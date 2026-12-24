@@ -6288,7 +6288,7 @@
     "editConnection": "Modifier la connexion des tickets",
     "connectionSaved": "Connexion des tickets enregistrée",
     "disconnected": "Connexion des tickets supprimée",
-    "disconnectTitle": "Déconnecter {{name}} pour les tickets",
+    "disconnectTitle": "Déconnecter {{name}} pour les tickets ?",
     "disconnectConsequence": "Aucun nouveau ticket ne pourra être ouvert depuis un test en échec, et la clé est supprimée.",
     "disconnectWithOpen_one": "Aucun nouveau ticket ne pourra être ouvert depuis un test en échec, et la clé est supprimée. {{amount}} ticket ouvert reste dans l'outil de suivi, son statut n'est plus lu ici.",
     "disconnectWithOpen_other": "Aucun nouveau ticket ne pourra être ouvert depuis un test en échec, et la clé est supprimée. {{amount}} tickets ouverts restent dans l'outil de suivi, leur statut n'est plus lu ici.",

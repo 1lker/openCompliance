@@ -6288,7 +6288,7 @@
     "editConnection": "Modifica la connessione dei ticket",
     "connectionSaved": "Connessione dei ticket salvata",
     "disconnected": "Connessione dei ticket rimossa",
-    "disconnectTitle": "Scollega {{name}} per i ticket",
+    "disconnectTitle": "Disconnettere {{name}} per i ticket?",
     "disconnectConsequence": "Non si potranno aprire nuovi ticket dai test non superati e la chiave viene eliminata.",
     "disconnectWithOpen_one": "Non si potranno aprire nuovi ticket dai test non superati e la chiave viene eliminata. {{amount}} ticket aperto resta nello strumento e il suo stato non viene più letto qui.",
     "disconnectWithOpen_other": "Non si potranno aprire nuovi ticket dai test non superati e la chiave viene eliminata. {{amount}} ticket aperti restano nello strumento e il loro stato non viene più letto qui.",

@@ -6163,7 +6163,7 @@
     "editConnection": "チケットの接続を編集",
     "connectionSaved": "チケットの接続を保存しました",
     "disconnected": "チケットの接続を削除しました",
-    "disconnectTitle": "チケット用の{{name}}の接続を解除",
+    "disconnectTitle": "チケット用の{{name}}の接続を解除しますか？",
     "disconnectConsequence": "不合格のテストから新しいチケットを作成できなくなり、キーは削除されます。",
     "disconnectWithOpen_one": "不合格のテストから新しいチケットを作成できなくなり、キーは削除されます。未完了のチケット{{amount}}件は課題管理ツールに残りますが、ステータスはここで更新されなくなります。",
     "disconnectWithOpen_other": "不合格のテストから新しいチケットを作成できなくなり、キーは削除されます。未完了のチケット{{amount}}件は課題管理ツールに残りますが、ステータスはここで更新されなくなります。",

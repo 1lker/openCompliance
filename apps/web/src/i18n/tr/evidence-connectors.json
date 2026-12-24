@@ -6163,7 +6163,7 @@
     "editConnection": "İş kaydı bağlantısını düzenle",
     "connectionSaved": "İş kaydı bağlantısı kaydedildi",
     "disconnected": "İş kaydı bağlantısı kaldırıldı",
-    "disconnectTitle": "İş kayıtları için {{name}} bağlantısını kes",
+    "disconnectTitle": "İş kayıtları için {{name}} bağlantısı kesilsin mi?",
     "disconnectConsequence": "Başarısız testlerden yeni iş kaydı açılamaz ve anahtar silinir.",
     "disconnectWithOpen_one": "Başarısız testlerden yeni iş kaydı açılamaz ve anahtar silinir. {{amount}} açık iş kaydı izleme aracında kalır, durumu artık burada okunmaz.",
     "disconnectWithOpen_other": "Başarısız testlerden yeni iş kaydı açılamaz ve anahtar silinir. {{amount}} açık iş kaydı izleme aracında kalır, durumları artık burada okunmaz.",

@@ -6288,7 +6288,7 @@
     "editConnection": "Editar la conexión de tickets",
     "connectionSaved": "Conexión de tickets guardada",
     "disconnected": "Conexión de tickets eliminada",
-    "disconnectTitle": "Desconectar {{name}} para tickets",
+    "disconnectTitle": "¿Desconectar {{name}} para tickets?",
     "disconnectConsequence": "No se podrán abrir tickets desde pruebas fallidas y la clave se elimina.",
     "disconnectWithOpen_one": "No se podrán abrir tickets desde pruebas fallidas y la clave se elimina. {{amount}} ticket abierto permanece en el gestor y su estado ya no se lee aquí.",
     "disconnectWithOpen_other": "No se podrán abrir tickets desde pruebas fallidas y la clave se elimina. {{amount}} tickets abiertos permanecen en el gestor y su estado ya no se lee aquí.",

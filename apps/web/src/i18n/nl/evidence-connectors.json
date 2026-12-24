@@ -6163,7 +6163,7 @@
     "editConnection": "Ticketverbinding bewerken",
     "connectionSaved": "Ticketverbinding opgeslagen",
     "disconnected": "Ticketverbinding verwijderd",
-    "disconnectTitle": "{{name}} loskoppelen voor tickets",
+    "disconnectTitle": "Verbinding met {{name}} verbreken voor tickets?",
     "disconnectConsequence": "Er kunnen geen nieuwe tickets worden geopend vanuit mislukte tests en de sleutel wordt verwijderd.",
     "disconnectWithOpen_one": "Er kunnen geen nieuwe tickets worden geopend vanuit mislukte tests en de sleutel wordt verwijderd. {{amount}} open ticket blijft in de tracker en de status wordt hier niet meer gelezen.",
     "disconnectWithOpen_other": "Er kunnen geen nieuwe tickets worden geopend vanuit mislukte tests en de sleutel wordt verwijderd. {{amount}} open tickets blijven in de tracker en hun status wordt hier niet meer gelezen.",
