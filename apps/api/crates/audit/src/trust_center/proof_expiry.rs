@@ -14,6 +14,7 @@ use crate::{
     notification_events::{
         self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
     },
+    workspace_periods::DEFAULT_PROOF_NOTICE_DAYS,
 };
 
 /// SQL: publication `t` passed its last valid day.
@@ -22,8 +23,6 @@ pub(crate) const EXPIRED: &str =
 
 /// How often ending proofs are looked for.
 const SWEEP_INTERVAL: Duration = Duration::from_secs(600);
-/// How many days before its last valid day a proof is announced, so a renewal can still be published in time.
-const LEAD_DAYS: i32 = 30;
 
 /// Tells program management about proofs that soon end or have ended, every ten minutes.
 pub async fn run_sweep(pool: PgPool) {
@@ -48,7 +47,9 @@ pub async fn sweep(pool: &PgPool, workspace: Option<&str>) -> Result<(), sqlx::E
              CROSS JOIN LATERAL (SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date AS day) today
              WHERE t.withdrawn_at IS NULL
                AND ($1::text IS NULL OR t.workspace_id = $1)
-               AND t.valid_until BETWEEN today.day - $2::int AND today.day + $3::int
+               AND t.valid_until BETWEEN today.day - $2::int AND today.day + COALESCE(
+                       (SELECT own.proof_notice_days FROM workspace_periods own
+                        WHERE own.workspace_id = t.workspace_id), $3::int)
                AND EXISTS (
                    SELECT 1 FROM trust_center_settings s
                    WHERE s.workspace_id = t.workspace_id AND s.public_visible AND s.frameworks_enabled
@@ -62,7 +63,7 @@ pub async fn sweep(pool: &PgPool, workspace: Option<&str>) -> Result<(), sqlx::E
         )))
         .bind(workspace)
         .bind(ANNOUNCE_WITHIN_DAYS as i32)
-        .bind(LEAD_DAYS)
+        .bind(DEFAULT_PROOF_NOTICE_DAYS)
         .fetch_all(&mut *connection)
         .await?;
     for (workspace, id, title, valid_until, expired) in ending {

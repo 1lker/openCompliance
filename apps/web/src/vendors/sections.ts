@@ -65,3 +65,40 @@ export function knownMembers(access: WorkspaceAccess, vendor: Vendor) {
   if (vendor.owner.id !== access.memberId) people.push({ id: access.memberId, displayName: access.displayName ?? "" });
   return people;
 }
+
+/** Two rows hold the same values; rows have no IDs. */
+const sameItem = (left: Item, right: Item) => JSON.stringify(left) === JSON.stringify(right);
+
+/** What tells one row of a section from another: a stakeholder's role, an agreement's title, any other row's name. */
+export const itemKey = (item: Item): string => "role" in item ? item.role : "title" in item ? item.title : item.name;
+
+/** The rows of `items` that `other` does not hold, counting equal rows. */
+function rowsMissingFrom(items: readonly Item[], other: readonly Item[]): Item[] {
+  const left = [...other];
+  return items.filter((item) => {
+    const match = left.findIndex((candidate) => sameItem(candidate, item));
+    if (match >= 0) left.splice(match, 1);
+    return match < 0;
+  });
+}
+
+/**
+ * Where the row that a form was opened on stands in the section as it is saved now. A row counts as `changed` only when
+ * exactly one replaced row and one new row share its role, title or name; one that was renamed cannot be told from a new
+ * one, so it is `gone`. `isRemoved` is false for a `gone` row when the section holds new rows, one of which may be it.
+ */
+export function findSavedItem(opened: Section, index: number, saved: Section):
+  { state: "same" | "changed"; index: number } | { state: "gone"; isRemoved: boolean } {
+  const item = opened.items[index];
+  if (!item) return { state: "gone", isRemoved: true };
+  const rows: readonly Item[] = saved.items;
+  const isEqual = (candidate: Item) => sameItem(candidate, item);
+  // Equal rows are allowed: with fewer of them left, a colleague took one, and the rest are not this form's row.
+  if (rows.filter(isEqual).length >= opened.items.filter(isEqual).length) return { state: "same", index: rows.findIndex(isEqual) };
+  const replaced = rowsMissingFrom(opened.items, saved.items);
+  const added = rowsMissingFrom(saved.items, opened.items);
+  const named = (list: Item[]) => list.filter((row) => itemKey(row) === itemKey(item));
+  const [match, ...others] = named(added);
+  if (match && others.length === 0 && named(replaced).length === 1) return { state: "changed", index: rows.indexOf(match) };
+  return { state: "gone", isRemoved: added.length === 0 };
+}

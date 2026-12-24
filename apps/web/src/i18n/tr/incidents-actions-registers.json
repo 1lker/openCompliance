@@ -473,6 +473,8 @@
   "recoveryObjectives": "Kurtarma hedefleri",
   "recoveryTimeRto": "Kurtarma süresi (RTO)",
   "recoveryPointRpo": "Kurtarma noktası (RPO)",
+  "rehearsedProcess": "Denenen süreç",
+  "rehearsedProcessHelp": "Süreç için belirlenen kurtarma hedeflerini doldurur.",
   "recoveryTimeNotMeasured": "Kurtarma süresi neden ölçülmedi",
   "recoveryPointNotMeasured": "Kurtarma noktası neden ölçülmedi",
   "aTargetHasNoMeasuredResult": "Bir hedefin ölçülen sonucu yok",

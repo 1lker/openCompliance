@@ -17,6 +17,7 @@ use crate::{
     config::DueSoonWindow,
     control_register::{ControlQuery, PAGE_SIZE},
     errors::{self, invalid},
+    evidence_documents::names_as_seen_by,
     people::{self, PersonRef, person_json},
     validation::{page_start, positive_id},
 };
@@ -283,6 +284,7 @@ pub async fn detail(
     people::as_seen_by(member.role, [&mut vendor]);
     people::as_seen_by(member.role, &mut revisions);
     people::as_seen_by(member.role, &mut reviews);
+    names_as_seen_by(&member, &mut reviews);
     Ok(Json(VendorDetail {
         access: member,
         tiering: tiering::rule()?.clone(),

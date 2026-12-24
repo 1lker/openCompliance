@@ -30,10 +30,10 @@ import {
   GOVERNANCE_TITLE_MAX,
   NONCONFORMITY_SOURCE_LABELS,
   NONCONFORMITY_STATUS_LABELS,
-  REMEDIATION_DEFAULT_DAYS,
   SEVERITY_LABELS,
   todayUtcDate,
 } from "./constants";
+import { severityDays, useWorkspacePeriods, type WorkspacePeriods } from "../shared/workspacePeriods";
 import { governanceKeys, useEveryGovernanceRecord } from "./queries";
 import { createNonconformity, readNonconformity, recordEffectivenessReview, reviseNonconformity } from "./transport";
 import {
@@ -92,10 +92,14 @@ export function seedFromAuditFinding(audit: InternalAuditDetail, finding: Intern
 }
 
 /** The form's fields as the corrective action has them, or as a new one starts. */
-function nonconformityValues(nc: NonconformityDetail["nonconformity"] | undefined, seed: NonconformitySeed | null | undefined) {
+function nonconformityValues(
+  nc: NonconformityDetail["nonconformity"] | undefined,
+  seed: NonconformitySeed | null | undefined,
+  periods: WorkspacePeriods,
+) {
   const discovered = nc?.discoveredOn ?? todayUtcDate();
   const initialSev: Severity = nc?.severity ?? "medium";
-  const defaultDue = nc?.defaultDueOn || defaultDueDateForSeverity(discovered, initialSev);
+  const defaultDue = nc?.defaultDueOn || defaultDueDateForSeverity(discovered, initialSev, periods);
   return {
     sourceKind: (nc?.sourceKind ?? seed?.sourceKind ?? "internal_audit") as NonconformitySourceKind,
     title: nc?.title ?? seed?.title ?? "",
@@ -116,7 +120,7 @@ type NonconformityValues = ReturnType<typeof nonconformityValues>;
 
 /**
  * Create or revise a nonconformity and corrective action (DESIGN.md pattern 2).
- * Uses product remediation defaults (30/30/90/180 days by severity) for due dates;
+ * Suggests a due date from the periods the company chose for each severity;
  * cannot close directly (closing requires an independent effectiveness review).
  */
 export function NonconformityFormDrawer({
@@ -142,7 +146,8 @@ export function NonconformityFormDrawer({
   // The record as the form opened it: a background refresh must not move the revision a save is made on.
   const [existing, setExisting] = useState(opened);
   const nc = existing?.nonconformity;
-  const initial = nonconformityValues(nc, seed);
+  const periods = useWorkspacePeriods(access);
+  const initial = nonconformityValues(nc, seed, periods);
 
   const [sourceKind, setSourceKind] = useState<NonconformitySourceKind>(initial.sourceKind);
   const [title, setTitle] = useState(initial.title);
@@ -177,20 +182,26 @@ export function NonconformityFormDrawer({
 
   const computedDefaultDue = existing && nc?.defaultDueOn
     ? nc.defaultDueOn
-    : defaultDueDateForSeverity(discoveredOn, severity);
+    : defaultDueDateForSeverity(discoveredOn, severity, periods);
+  // The periods arrived after the drawer opened: the suggested date follows them until someone picks another.
+  const [suggestedFrom, setSuggestedFrom] = useState(periods);
+  if (suggestedFrom !== periods) {
+    setSuggestedFrom(periods);
+    if (!existing && !dueCustomized && ISO_DATE.test(discoveredOn)) setDueOn(computedDefaultDue);
+  }
   const needsDueReason = ISO_DATE.test(dueOn) && dueOn !== computedDefaultDue;
 
   function handleSeverityChange(next: Severity) {
     setSeverity(next);
     if (!existing && !dueCustomized) {
-      setDueOn(defaultDueDateForSeverity(discoveredOn, next));
+      setDueOn(defaultDueDateForSeverity(discoveredOn, next, periods));
     }
   }
 
   function handleDiscoveredChange(next: string) {
     setDiscoveredOn(next);
     if (!existing && !dueCustomized && ISO_DATE.test(next)) {
-      setDueOn(defaultDueDateForSeverity(next, severity));
+      setDueOn(defaultDueDateForSeverity(next, severity, periods));
     }
   }
 
@@ -230,7 +241,7 @@ export function NonconformityFormDrawer({
     || severity !== initial.severity
     || discoveredOn !== initial.discoveredOn
     || ownerMemberId !== initial.ownerMemberId
-    || dueOn !== initial.dueOn
+    || ((existing !== null || dueCustomized) && dueOn !== initial.dueOn)
     || dueReason !== initial.dueReason
     || status !== initial.status
     || controlId !== initial.controlId
@@ -469,7 +480,7 @@ export function NonconformityFormDrawer({
             />
             <DateField
               label={t("dueDateUTC")} status={missingStatus("due")}
-              labelTooltip={t("defaultForSeverityDays", { value: SEVERITY_LABELS[severity].toLowerCase(), value2: formatDate(computedDefaultDue), value3: formatCount(REMEDIATION_DEFAULT_DAYS[severity]) })}
+              labelTooltip={t("defaultForSeverityDays", { value: SEVERITY_LABELS[severity].toLowerCase(), value2: formatDate(computedDefaultDue), value3: formatCount(severityDays(periods, severity)) })}
               value={toDateValue(dueOn)}
               onChange={(value) => {
                 setDueCustomized(true);

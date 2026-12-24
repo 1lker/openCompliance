@@ -918,7 +918,7 @@ pub(super) async fn governing(
         return Ok(None);
     };
     Ok(sqlx::query_scalar::<_, NaiveDate>(
-        "SELECT evidence_on FROM control_document_pins WHERE workspace_id = $1 AND control_id = $2 AND id = $3",
+        "SELECT evidence_on FROM control_document_pins WHERE workspace_id = $1 AND control_id = $2 AND id = $3 AND removed_at IS NULL",
     )
     .bind(workspace_id)
     .bind(control)
@@ -945,7 +945,7 @@ pub(super) async fn attach(
          JOIN evidence_document_versions v
            ON (v.workspace_id, v.document_id, v.version, v.content_digest)
             = (p.workspace_id, p.document_id, p.document_version, p.content_digest)
-         WHERE p.workspace_id = $1 AND p.control_id = $2 AND p.id = $3
+         WHERE p.workspace_id = $1 AND p.control_id = $2 AND p.id = $3 AND p.removed_at IS NULL
          FOR SHARE OF p, v",
     )
     .bind(&engagement.workspace_id)

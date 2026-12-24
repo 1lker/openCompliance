@@ -6,6 +6,7 @@ import { codePointLength, isValidText, trimProgramText } from "../../shared/deco
 import { SELECTION_LIST_MAX, TEXT_MAX, TITLE_MAX } from "../../shared/limits";
 import { createRequestId } from "../../shared/requestId";
 import { RecordChangedError, saveOverRead } from "../../shared/savedChanges";
+import type { FieldProblem, FieldProblems } from "../../ui/feedback";
 import { DEFAULT_SEVERITY_TIERS, severityLabel } from "../display";
 import { loadIncidentDetail } from "../transport";
 import type { CsfFunction, IncidentDetail, IncidentDetailResponse, IncidentSettings, IncidentState, SeverityTierSetting, TimelineEntryKind } from "../types";
@@ -90,6 +91,16 @@ export function severityOptions(settings?: IncidentSettings): Array<{ value: str
     label: translate("severityOption", { label: severityLabel(tier.severity, settings), code: tier.code.toUpperCase() }),
     description: tier.criteria === translate(`criteria_${tier.severity}`, { lng: "en" }) ? translate(`criteria_${tier.severity}`) : tier.criteria,
   }));
+}
+
+/** `problems` with every problem `found` added, so a form names all its fields that need input at once. */
+export function withProblems<Field extends string>(
+  problems: FieldProblems<Field>,
+  ...found: (FieldProblem<Field> | null)[]
+): FieldProblems<Field> {
+  const next = { ...problems };
+  for (const problem of found) if (problem) next[problem.field] = problem.message;
+  return next;
 }
 
 export function focusFirstInvalid(formRef: RefObject<HTMLFormElement | null>): void {

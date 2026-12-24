@@ -1,4 +1,4 @@
-import { formatCount, translate } from "../i18n/incidents-actions-registers";
+import { translate } from "../i18n/incidents-actions-registers";
 import type { ExerciseRecord, ExerciseScheduleState, ExerciseType, RecoveryResult } from "./types";
 
 /** Display names of the exercise types, read at the point of use so they follow the language. */
@@ -16,18 +16,6 @@ export const SCHEDULE_STATE_LABELS: Record<ExerciseScheduleState, string> = {
   get due_soon() { return translate("dueSoon"); },
   get overdue() { return translate("scheduleOverdue"); },
 };
-
-/** Whole minutes as the largest two units that fit: `45 min`, `4 h`, `1 d 2 h`. */
-export function formatMinutes(minutes: number): string {
-  const days = Math.floor(minutes / 1440);
-  const hours = Math.floor((minutes % 1440) / 60);
-  const rest = minutes % 60;
-  const parts: string[] = [];
-  if (days > 0) parts.push(translate("durationDays", { total: formatCount(days) }));
-  if (hours > 0) parts.push(translate("durationHours", { total: formatCount(hours) }));
-  if (rest > 0 && days === 0) parts.push(translate("durationMinutes", { total: formatCount(rest) }));
-  return parts.length > 0 ? parts.join(" ") : translate("durationMinutes", { total: formatCount(0) });
-}
 
 /** A target with neither a measured result nor a reason it was not measured: the exercise cannot close on it. */
 export function isUnanswered(result: RecoveryResult): boolean {

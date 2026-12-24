@@ -12,6 +12,7 @@ import type { PersonRecord } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { FixDocumentRef, TaskHistoryKind } from "./remediationTransport";
+import { documentName } from "../shared/documentName";
 
 export type HistoryDisplayEntry = {
   kind: TaskHistoryKind;
@@ -117,10 +118,10 @@ export function RemediationHistoryList({
                   <Text type="supporting" color="secondary">
                     {opensDocuments ? (
                       <Link href={hrefForViewSearch(documentSearch(entry.fixDocument.id))} color="inherit">
-                        {entry.fixDocument.title}
+                        {documentName(entry.fixDocument.title)}
                       </Link>
                     ) : (
-                      entry.fixDocument.title
+                      documentName(entry.fixDocument.title)
                     )}
                     {t("remediation.shortVersion", { version: formatInlineCount(entry.fixDocument.version) })}
                   </Text>

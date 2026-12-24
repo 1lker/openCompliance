@@ -23,7 +23,8 @@
   "record": {
     "properties": "Özellikler",
     "technicalDetails": "Teknik ayrıntılar",
-    "sections": "Kayıt bölümleri"
+    "sections": "Kayıt bölümleri",
+    "linkedDocument": "Bağlantılı belge"
   },
   "timeline": {
     "showFull": "Revizyonun tamamını göster",

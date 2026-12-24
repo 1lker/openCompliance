@@ -17,12 +17,30 @@ pub struct GovernanceDetails {
     affected_people: Option<String>,
     risk_reason: Option<String>,
     oversight: Option<String>,
+    /// How badly a stopped process hurts: critical, high, medium or low. Processes only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    impact_level: Option<String>,
+    /// What happens when the process stops.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    impact: Option<String>,
+    /// The longest the process may be down before the harm is unacceptable, in minutes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tolerable_minutes: Option<i32>,
+    /// Recovery time objective (RTO), in minutes; never longer than the tolerable downtime.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    recovery_time_minutes: Option<i32>,
+    /// Recovery point objective (RPO): how much data may be lost, in minutes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    recovery_point_minutes: Option<i32>,
+    /// How the work goes on until the process is back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    workaround: Option<String>,
 }
 
 #[derive(Default, Deserialize, Serialize, ToSchema)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 pub struct GovernanceTargets {
-    // The original linkedIds still holds controls for obligations and risks for AI systems.
+    // The original linkedIds still holds controls for obligations, risks for AI systems and assets for processes.
     pub(super) controls: Vec<String>,
     pub(super) risks: Vec<String>,
     pub(super) policies: Vec<String>,
@@ -40,23 +58,27 @@ pub struct GovernanceRelations {
     activities: Vec<GovernanceLink>,
 }
 
-pub(super) fn valid_status(ai: bool, status: &str) -> bool {
-    if ai {
-        matches!(status, "planned" | "in_development" | "in_use" | "retired")
-    } else {
-        matches!(status, "active" | "not_applicable" | "retired")
+pub(super) fn valid_status(kind: GovernanceKind, status: &str) -> bool {
+    match kind {
+        GovernanceKind::Obligation => matches!(status, "active" | "not_applicable" | "retired"),
+        GovernanceKind::AiSystem => {
+            matches!(status, "planned" | "in_development" | "in_use" | "retired")
+        }
+        GovernanceKind::Process => matches!(status, "active" | "retired"),
     }
 }
 
 impl GovernanceDetails {
     pub(super) fn validate(
         &self,
-        ai: bool,
+        kind: GovernanceKind,
         category: Option<&str>,
         previous_category: Option<&str>,
         targets: &GovernanceTargets,
     ) -> Result<(), AppError> {
-        if !valid_status(ai, &self.status)
+        let ai = kind == GovernanceKind::AiSystem;
+        let process = kind == GovernanceKind::Process;
+        if !valid_status(kind, &self.status)
             || (self.status != "retired" && self.next_review.is_none())
             || self.last_reviewed.is_some_and(|last| {
                 last > Utc::now().date_naive() || self.next_review.is_some_and(|next| next <= last)
@@ -71,7 +93,11 @@ impl GovernanceDetails {
             return Err(invalid());
         }
         for (value, required, max) in [
-            (&self.owed_to, !ai, limits::TITLE_MAX),
+            (
+                &self.owed_to,
+                kind == GovernanceKind::Obligation,
+                limits::TITLE_MAX,
+            ),
             (
                 &self.exclusion_reason,
                 self.status == "not_applicable",
@@ -81,6 +107,7 @@ impl GovernanceDetails {
             (&self.affected_people, ai, limits::TEXT_MAX),
             (&self.oversight, ai, limits::TEXT_MAX),
             (&self.risk_reason, ai, limits::TEXT_MAX),
+            (&self.impact, process, limits::TEXT_MAX),
         ] {
             if required != value.is_some() {
                 return Err(invalid());
@@ -89,50 +116,105 @@ impl GovernanceDetails {
                 text(s, max)?;
             }
         }
-        if ai {
-            let on_scale = matches!(
-                category,
-                Some("unacceptable" | "high" | "limited" | "minimal" | "not_assessed")
-            );
-            if (!on_scale && category != previous_category)
-                || !matches!(
-                    self.organisation_role.as_deref(),
-                    Some("provider" | "deployer" | "both")
-                )
-                || self.personal_data.is_none()
-                || self.obligation_kind.is_some()
-                || self.source_url.is_some()
-                || !targets.policies.is_empty()
-                || !targets.risks.is_empty()
-                || targets.vendors.len() > 1
-                || (self.personal_data != Some(true) && !targets.activities.is_empty())
+        match kind {
+            GovernanceKind::Obligation => self.validate_obligation(targets)?,
+            GovernanceKind::AiSystem => {
+                self.validate_ai_system(category, previous_category, targets)?;
+            }
+            GovernanceKind::Process => return self.validate_process(targets),
+        }
+        if self.impact_level.is_some()
+            || self.tolerable_minutes.is_some()
+            || self.recovery_time_minutes.is_some()
+            || self.recovery_point_minutes.is_some()
+            || self.workaround.is_some()
+        {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+
+    fn validate_process(&self, targets: &GovernanceTargets) -> Result<(), AppError> {
+        let tolerable = self
+            .tolerable_minutes
+            .filter(|minutes| (1..=limits::RECOVERY_MINUTES_MAX).contains(minutes))
+            .ok_or_else(invalid)?;
+        if !matches!(
+            self.impact_level.as_deref(),
+            Some("critical" | "high" | "medium" | "low")
+        ) || self
+            .recovery_time_minutes
+            .is_some_and(|minutes| !(0..=tolerable).contains(&minutes))
+            || self
+                .recovery_point_minutes
+                .is_some_and(|minutes| !(0..=limits::RECOVERY_MINUTES_MAX).contains(&minutes))
+            || self.obligation_kind.is_some()
+            || self.source_url.is_some()
+            || self.organisation_role.is_some()
+            || self.personal_data.is_some()
+            || !targets.controls.is_empty()
+            || !targets.policies.is_empty()
+            || !targets.activities.is_empty()
+        {
+            return Err(invalid());
+        }
+        if let Some(value) = &self.workaround {
+            text(value, limits::TEXT_MAX)?;
+        }
+        Ok(())
+    }
+
+    fn validate_ai_system(
+        &self,
+        category: Option<&str>,
+        previous_category: Option<&str>,
+        targets: &GovernanceTargets,
+    ) -> Result<(), AppError> {
+        let on_scale = matches!(
+            category,
+            Some("unacceptable" | "high" | "limited" | "minimal" | "not_assessed")
+        );
+        if (!on_scale && category != previous_category)
+            || !matches!(
+                self.organisation_role.as_deref(),
+                Some("provider" | "deployer" | "both")
+            )
+            || self.personal_data.is_none()
+            || self.obligation_kind.is_some()
+            || self.source_url.is_some()
+            || !targets.policies.is_empty()
+            || !targets.risks.is_empty()
+            || targets.vendors.len() > 1
+            || (self.personal_data != Some(true) && !targets.activities.is_empty())
+        {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+
+    fn validate_obligation(&self, targets: &GovernanceTargets) -> Result<(), AppError> {
+        if !matches!(
+            self.obligation_kind.as_deref(),
+            Some("legal" | "regulatory" | "contractual" | "other")
+        ) || self.organisation_role.is_some()
+            || self.personal_data.is_some()
+            || !targets.controls.is_empty()
+            || !targets.activities.is_empty()
+            || (!targets.vendors.is_empty()
+                && self.obligation_kind.as_deref() != Some("contractual"))
+        {
+            return Err(invalid());
+        }
+        if let Some(value) = &self.source_url {
+            let url = url::Url::parse(value).map_err(|_| invalid())?;
+            if value.len() > 2000
+                || !matches!(url.scheme(), "https" | "http")
+                || !url.has_host()
+                || !url.username().is_empty()
+                || url.password().is_some()
+                || value.chars().any(char::is_whitespace)
             {
                 return Err(invalid());
-            }
-        } else {
-            if !matches!(
-                self.obligation_kind.as_deref(),
-                Some("legal" | "regulatory" | "contractual" | "other")
-            ) || self.organisation_role.is_some()
-                || self.personal_data.is_some()
-                || !targets.controls.is_empty()
-                || !targets.activities.is_empty()
-                || (!targets.vendors.is_empty()
-                    && self.obligation_kind.as_deref() != Some("contractual"))
-            {
-                return Err(invalid());
-            }
-            if let Some(value) = &self.source_url {
-                let url = url::Url::parse(value).map_err(|_| invalid())?;
-                if value.len() > 2000
-                    || !matches!(url.scheme(), "https" | "http")
-                    || !url.has_host()
-                    || !url.username().is_empty()
-                    || url.password().is_some()
-                    || value.chars().any(char::is_whitespace)
-                {
-                    return Err(invalid());
-                }
             }
         }
         Ok(())
@@ -145,6 +227,7 @@ pub(super) enum Target {
     Policy,
     Vendor,
     Activity,
+    Asset,
 }
 impl Target {
     pub(super) async fn resolve(
@@ -189,6 +272,12 @@ impl Target {
                 ORDER BY activity_id, revision DESC"
                     .to_owned()
             }
+            // An asset's name may be longer than a link's title.
+            Self::Asset => format!(
+                "SELECT id::text AS id, left(name, {}) AS title
+                 FROM assets WHERE workspace_id = $1 AND id = ANY($2) ORDER BY id",
+                limits::TITLE_MAX
+            ),
         };
         let links = sqlx::query_as::<_, GovernanceLink>(sqlx::AssertSqlSafe(sql))
             .bind(workspace)

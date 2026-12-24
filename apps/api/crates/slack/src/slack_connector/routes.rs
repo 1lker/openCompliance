@@ -67,8 +67,6 @@ pub struct ConnectionDetails {
     /// Enterprise install, a member with two-factor authentication off then fails the test.
     sso_not_used: bool,
     interval_hours: i32,
-    #[schema(required = true)]
-    max_owners_and_admins: Option<i32>,
     next_run_at: DateTime<Utc>,
     connected_at: DateTime<Utc>,
     connected_by: PersonRef,
@@ -156,7 +154,6 @@ async fn view(
                 team_name: stored.team_name,
                 granted_scopes: stored.granted_scopes,
                 interval_hours: stored.interval_hours,
-                max_owners_and_admins: stored.max_owners_and_admins,
                 next_run_at: stored.next_due_at,
                 connected_at: stored.connected_at,
                 connected_by: stored.connected_by.0,
@@ -264,14 +261,12 @@ pub async fn read(
     Ok(Json(response))
 }
 
-/// The schedule and limit an operator sets when connecting or later.
+/// The schedule an operator sets when connecting or later.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = SlackScheduleRequest)]
 pub struct ChoiceRequest {
     interval_hours: i32,
-    /// Largest number of active owners plus admins accepted; Slack states no number.
-    max_owners_and_admins: Option<i32>,
     /// When connecting: the workspace belongs to a Slack Enterprise organization, so the app is
     /// installed on the whole organization and also asks for `admin.users:read`. Accepted only
     /// where `enterpriseInstallOffered` is true. A schedule change keeps the install as it is.
@@ -292,14 +287,12 @@ impl ChoiceRequest {
     fn choice(&self) -> Result<Choice, AppError> {
         // The same interval bounds as the GitHub schedule.
         if !INTERVAL_HOURS.contains(&self.interval_hours)
-            || self.max_owners_and_admins.is_some_and(|limit| limit < 0)
             || (self.sso_not_used && self.sso_enforces_mfa)
         {
             return Err(errors::invalid_code(ErrorCode::InvalidSlackSchedule));
         }
         Ok(Choice {
             interval_hours: self.interval_hours,
-            max_owners_and_admins: self.max_owners_and_admins,
             enterprise_install: self.enterprise_install,
             sso_enforces_mfa: self.sso_enforces_mfa,
             sso_not_used: self.sso_not_used,

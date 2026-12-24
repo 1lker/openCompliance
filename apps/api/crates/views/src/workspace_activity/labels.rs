@@ -83,6 +83,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("workspace_areas_changed", "Optional areas changed"),
     ("test_selection_changed", "Which tests count changed"),
     ("session_settings_changed", "Session length changed"),
+    ("workspace_periods_changed", "Workspace periods changed"),
     ("password_set", "Password and authenticator app set"),
     ("password_changed", "Password changed"),
     ("password_removed", "Password removed"),
@@ -324,6 +325,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Scope assignment removed from control",
     ),
     ("control_evidence_attached", "Evidence linked to control"),
+    ("control_evidence_removed", "Evidence unlinked from control"),
     (
         "control_manual_evidence_recorded",
         "Manual evidence recorded for control",
