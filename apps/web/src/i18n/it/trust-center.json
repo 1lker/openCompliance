@@ -15,7 +15,10 @@
     "subject": "{{title}}: documenti richiesti",
     "body": "Buongiorno {{name}},\n\npuò consultare i documenti richiesti al seguente link:\n{{link}}\n",
     "title": "Link di accesso per {{name}}",
-    "once": "Questo link viene mostrato una sola volta",
+    "sent": "Il link è stato inviato via email",
+    "failedEmail": "Impossibile inviare l’email. Copiare il link ora.",
+    "noEmail": "Questo server non può ancora inviare email. Copiare il link ora.",
+    "pausedEmail": "Questa copia ripristinata non invia ancora email. Copiare il link ora.",
     "replace": "Non sarà possibile visualizzarlo di nuovo. Un nuovo link lo sostituirà.",
     "label": "Link di accesso",
     "copy": "Copia link",
@@ -23,7 +26,8 @@
     "failed": "Impossibile copiare il link. Selezionarlo e copiarlo manualmente.",
     "write": "Scrivi email",
     "confirm": "Ho copiato o inviato il link",
-    "instructions": "Valido fino al <date/>. Inviarlo a {{name}} tramite un canale privato."
+    "instructions": "Valido fino al <date/>. Inviarlo a {{name}} tramite un canale privato.",
+    "works": "Valido fino al <date/>."
   },
   "done": "Fine",
   "requests": {
@@ -59,6 +63,7 @@
     "decline": "Rifiuta",
     "actions": "Azioni per {{name}}",
     "newLink": "Nuovo link",
+    "newLinkEmail": "Invia un nuovo link via email",
     "revoke": "Revoca accesso",
     "erase": "Cancella dati di contatto",
     "erased": "Dati di contatto cancellati"
@@ -68,6 +73,7 @@
     "approve": "Approvare l’accesso per {{name}}?",
     "contact": "{{organisation}}, {{email}}",
     "create": "Approva e crea link",
+    "createEmail": "Approva e invia link",
     "days": "Giorni di validità del link",
     "invalidExempt": "Inserire indirizzi o domini completi, come legal@example.com o example.com. Verificare {{invalid}}.",
     "invalidDomains": "Inserire domini completi, come example.com. Verificare {{invalid}}.",
@@ -217,7 +223,7 @@
     "request": "Su richiesta",
     "existing": "I visitatori lo richiedono. I link già inviati restano validi fino alla scadenza.",
     "validUntil": "Valido fino al",
-    "validUntilHint": "Per un certificato o un report con scadenza. Dopo questo giorno, i framework che si basano su questo documento non mostrano più “Conforme”. Riceverà un avviso 30 giorni prima.",
+    "validUntilHint": "Per un certificato o un report con scadenza. Dopo questo giorno, i framework che si basano su questo documento non mostrano più “Conforme”. Riceverà un avviso in anticipo.",
     "validUntilPassed": "Questo giorno è passato. I framework che si basano su questo documento non mostrano «Conforme» finché non lo modifica.",
     "name": "Documento",
     "version": "Versione",

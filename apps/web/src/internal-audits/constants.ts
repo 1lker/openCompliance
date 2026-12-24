@@ -1,3 +1,4 @@
+import { severityDays, type WorkspacePeriods } from "../shared/workspacePeriods";
 import { auditText } from "../i18n/audit-review";
 import { translate } from "../i18n/incidents-actions-registers";
 import type {
@@ -63,14 +64,6 @@ export const SEVERITY_LABELS: Record<Severity, string> = {
   get high() { return translate("high"); },
   get medium() { return translate("medium"); },
   get low() { return translate("low"); },
-};
-
-/** Product remediation defaults (FedRAMP POA&M days from remediation_tasks/constants.rs). */
-export const REMEDIATION_DEFAULT_DAYS: Record<Severity, number> = {
-  critical: 30,
-  high: 30,
-  medium: 90,
-  low: 180,
 };
 
 /** Canonical 8 ISO/IEC 27001:2022 clause 9.3.2 governance review inputs (written in Open Compliance's own words). */
@@ -151,8 +144,8 @@ export function isReadyForEffectivenessReview(
     && Boolean(nc.correctiveAction?.trim());
 }
 
-export function defaultDueDateForSeverity(discoveredOn: string, severity: Severity): string {
-  const days = REMEDIATION_DEFAULT_DAYS[severity];
+export function defaultDueDateForSeverity(discoveredOn: string, severity: Severity, periods: WorkspacePeriods): string {
+  const days = severityDays(periods, severity);
   const parsed = new Date(`${discoveredOn}T00:00:00Z`);
   if (!Number.isFinite(parsed.getTime())) return discoveredOn;
   parsed.setUTCDate(parsed.getUTCDate() + days);

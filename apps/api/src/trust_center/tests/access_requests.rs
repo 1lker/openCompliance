@@ -350,9 +350,10 @@ async fn request_approve_accept_terms_download_reissue_and_revoke() {
     assert_eq!(list["requests"][0]["downloadCount"], 1);
     assert_eq!(list["requests"][0]["ndaAcceptedName"], "Ana Lopez");
 
-    // A new link replaces the old one.
+    // A new link replaces the old one. This server has no email, and says so.
     let (status, reissued) = decide(&fx, &id, "link", json!({})).await;
     assert_eq!(status, StatusCode::OK, "{reissued}");
+    assert_eq!(reissued["linkEmail"], "not_set_up");
     let new_token = token_of(reissued["accessUrl"].as_str().unwrap());
     assert_ne!(new_token, token);
     let (status, _) = call_json(&fx.app, Method::GET, &grant_uri, None, None).await;
@@ -1584,22 +1585,104 @@ async fn a_pdf_shared_on_request_is_checked_with_no_transaction_open() {
     assert_eq!(body["document"]["documentVersion"], 2);
 }
 
-/// Counts what would be mailed and sends nothing.
+/// Keeps what would be mailed, as address, language and text, and sends nothing. While `down` it
+/// refuses every message.
 #[derive(Default)]
-struct Outbox(std::sync::Mutex<Vec<String>>);
+struct Outbox {
+    sent: std::sync::Mutex<Vec<(String, String, String)>>,
+    down: std::sync::atomic::AtomicBool,
+}
+
+impl Outbox {
+    fn recipients(&self) -> Vec<String> {
+        let sent = self.sent.lock().unwrap();
+        sent.iter().map(|(to, ..)| to.clone()).collect()
+    }
+}
 
 impl open_compliance_core::outbound_mail::OutboundMail for Outbox {
     fn send<'a>(
         &'a self,
         to: &'a str,
-        _language: &'a str,
+        language: &'a str,
         _subject: String,
-        _body: String,
+        body: String,
         _logo: Option<open_compliance_core::workspace_logo::PrintLogo>,
     ) -> open_compliance_core::outbound_mail::MailFuture<'a> {
-        self.0.lock().unwrap().push(to.to_owned());
+        if self.down.load(std::sync::atomic::Ordering::Relaxed) {
+            return Box::pin(async {
+                Err(open_compliance_core::outbound_mail::MailFailure::NotSent)
+            });
+        }
+        let message = (to.to_owned(), language.to_owned(), body);
+        self.sent.lock().unwrap().push(message);
         Box::pin(async { Ok(()) })
     }
+}
+
+/// The requester alone gets the working link, in their language; a mail server that is down undoes
+/// nothing, and no link stays in Activity.
+async fn a_member_approval_mails_the_link_to_the_requester_only(
+    fx: &Fixture,
+    outbox: &Outbox,
+    shared: &str,
+) {
+    let (status, body) = call_json(
+        &fx.app,
+        Method::POST,
+        &format!("/api/public/trust-center/{}/access-requests", fx.workspace),
+        None,
+        Some(json!({
+            "name": "Ece Demir", "email": "ece@elsewhere.example", "organisation": "Example Ltd",
+            "documentIds": [shared], "language": "tr",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    outbox.sent.lock().unwrap().clear();
+    let id = pending_id(fx, "ece@elsewhere.example").await;
+    outbox
+        .down
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    let (status, approved) = decide(fx, &id, "approve", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+    assert_eq!(approved["linkEmail"], "failed");
+    assert_eq!(approved["request"]["status"], "approved");
+    let first = token_of(approved["accessUrl"].as_str().unwrap());
+    let grant = |token: &str| format!("/api/public/trust-center/{}/access/{token}", fx.workspace);
+    let (status, _) = call_json(&fx.app, Method::GET, &grant(&first), None, None).await;
+    assert_eq!(status, StatusCode::OK);
+
+    outbox
+        .down
+        .store(false, std::sync::atomic::Ordering::Relaxed);
+    let (status, reissued) = decide(fx, &id, "link", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{reissued}");
+    assert_eq!(reissued["linkEmail"], "sent");
+    let link = reissued["accessUrl"].as_str().unwrap();
+    {
+        let sent = outbox.sent.lock().unwrap();
+        let [(to, language, text)] = sent.as_slice() else {
+            panic!("one message, not {}", sent.len());
+        };
+        assert_eq!(
+            (to.as_str(), language.as_str()),
+            ("ece@elsewhere.example", "tr")
+        );
+        assert!(text.contains(link) && !text.contains(&first));
+    }
+    let (status, _) = call_json(&fx.app, Method::GET, &grant(&token_of(link)), None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let kept: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM access_events e WHERE workspace_id = $1
+             AND strpos(to_jsonb(e)::text, $2) > 0)",
+    )
+    .bind(&fx.workspace)
+    .bind(token_of(link))
+    .fetch_one(&fx.pool)
+    .await
+    .unwrap();
+    assert!(!kept);
 }
 
 /// The identity of the installation is one row for the whole database, so this has its own.
@@ -1651,7 +1734,13 @@ async fn a_paused_copy_approves_nothing_by_domain() {
                 assert_eq!(status, StatusCode::ACCEPTED, "{body}");
                 pending_id(&fx, email).await;
             }
-            assert!(outbox.0.lock().unwrap().is_empty());
+            // A member's approval stands on the copy, and mails nobody either.
+            let id = pending_id(&fx, "bo@buyer.example").await;
+            let (status, approved) = decide(&fx, &id, "approve", json!({})).await;
+            assert_eq!(status, StatusCode::OK, "{approved}");
+            assert_eq!(approved["linkEmail"], "paused");
+            assert!(approved["accessUrl"].is_string());
+            assert!(outbox.recipients().is_empty());
             sqlx::query("DELETE FROM installation_identity")
                 .execute(pool)
                 .await
@@ -1660,7 +1749,8 @@ async fn a_paused_copy_approves_nothing_by_domain() {
                 let (status, body) = ask(&fx, &fx.workspace, email, &[&shared]).await;
                 assert_eq!(status, StatusCode::ACCEPTED, "{body}");
             }
-            assert_eq!(*outbox.0.lock().unwrap(), ["cy@buyer.example"]);
+            assert_eq!(outbox.recipients(), ["cy@buyer.example"]);
+            a_member_approval_mails_the_link_to_the_requester_only(&fx, &outbox, &shared).await;
         },
     )
     .await;

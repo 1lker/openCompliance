@@ -348,22 +348,26 @@ pub(crate) struct ExpiryAt {
 /// takes that instant as its creation time, so the date it was checked against is the date it is
 /// created on. The settings were checked at startup against the server's date; the dates here come
 /// from the database's, later, so neither the default nor the latest passes `LAST_EXPIRY`, the last
-/// date the API can write.
+/// date the API can write. The longest life the workspace chose lowers both, never the earliest date.
 pub(crate) async fn expiry_choice(
     connection: &mut PgConnection,
+    workspace: &str,
     settings: Settings,
 ) -> Result<ExpiryAt, sqlx::Error> {
     sqlx::query_as(
-        "SELECT at, today + LEAST($1, last_day - today) AS default_expires_on,
+        "SELECT at, today + LEAST($1, last_day - today, own_days) AS default_expires_on,
                 today + 1 AS earliest_expires_on,
-                today + LEAST($2, last_day - today) AS latest_expires_on
+                today + LEAST($2, last_day - today, own_days) AS latest_expires_on
          FROM (SELECT statement_timestamp() AS at,
                       (statement_timestamp() AT TIME ZONE 'UTC')::date AS today,
-                      $3::date AS last_day) clock",
+                      $3::date AS last_day,
+                      (SELECT api_access_max_days FROM workspace_periods
+                       WHERE workspace_id = $4) AS own_days) clock",
     )
     .bind(settings.default_days)
     .bind(settings.max_days)
     .bind(api_tokens::LAST_EXPIRY)
+    .bind(workspace)
     .fetch_one(connection)
     .await
 }
@@ -423,7 +427,7 @@ pub async fn list(
     } else {
         None
     };
-    let expiry = expiry_choice(&mut tx, settings)
+    let expiry = expiry_choice(&mut tx, &actor.workspace_id, settings)
         .await
         .map_err(errors::database_unavailable)?
         .choice;
@@ -542,9 +546,10 @@ pub async fn create(
     let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     let input = input.validate()?;
-    let ExpiryAt { at, choice: expiry } = expiry_choice(&mut tx, settings(extension))
-        .await
-        .map_err(errors::database_unavailable)?;
+    let ExpiryAt { at, choice: expiry } =
+        expiry_choice(&mut tx, &actor.workspace_id, settings(extension))
+            .await
+            .map_err(errors::database_unavailable)?;
     if input.expires_on < expiry.earliest_expires_on {
         return Err(errors::invalid_code(ErrorCode::InvalidExpiry));
     }

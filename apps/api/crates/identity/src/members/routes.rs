@@ -13,7 +13,7 @@ use super::{
     replay::{self, Request},
     store,
     types::{
-        AddMember, ChangeRole, MemberChange, MemberDirectory, MemberError, MemberRow,
+        AddMember, ChangeEmail, ChangeRole, MemberChange, MemberDirectory, MemberError, MemberRow,
         MemberStanding, NewMember, OneTimeCode, OperatorRequest, SignInMethod, SignInSetup,
     },
 };
@@ -22,7 +22,7 @@ use crate::{
     access::{self, AccessPolicy, Member},
     assignment_members, errors, limits,
     members::example_roster as roster,
-    valid_id,
+    valid_id, validation,
 };
 
 #[derive(Deserialize)]
@@ -243,7 +243,7 @@ pub async fn add(
         // One live membership per address: a second one would send a second invitation, and two
         // open identity invitations for one email match neither.
         if let Some(email) = valid.contact_email.as_deref()
-            && store::email_taken(&mut tx, &actor.workspace_id, email)
+            && store::email_taken(&mut tx, &actor.workspace_id, email, None)
                 .await
                 .map_err(errors::database_unavailable)?
         {
@@ -386,6 +386,66 @@ pub async fn change_role(
     };
     if !replay::is_replay(&mut tx, &actor, &request_id, &request).await? {
         store::change_role_as(&mut tx, &actor, member, role, &presets).await?;
+        replay::record(&mut tx, &actor, &request_id, &request).await?;
+    }
+    finish(&state, tx, actor, member, None).await
+}
+
+#[utoipa::path(
+    post, path = "/api/members/{memberId}/email", operation_id = "changeMemberEmail",
+    params(("memberId" = String, Path, description = "Member in the operator workspace")),
+    request_body = ChangeEmail,
+    responses(
+        (status = 200, description = "Email saved. When it replaced another address, the member's unused sign-in links, invitation, password reset link and sessions ended, except the session that made the change, and so did the link to their account of a provider connected in the workspace; their password, second step and passkeys stay. Saving the email they already have changes nothing. Repeating a request ID with the same request returns the member.", body = MemberChange),
+        (status = 400, description = "Invalid email or request", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Only operators manage members, or the request origin or session binding is wrong", body = ApiError),
+        (status = 404, description = "Member unavailable in this scope", body = ApiError),
+        (status = 409, description = "`member_exists`: another member who is not deactivated has this email. `person_managed_elsewhere`: the identity provider provisions this member and sets their email. `member_email_unavailable`: this member cannot have this email. `member_has_more_rights`: the member has permissions the administrator's custom role lacks. Or the member belongs to the example roster, or the request ID was used for a different request", body = ApiError),
+        (status = 500, description = "Email could not be saved", body = ApiError)
+    )
+)]
+pub async fn change_email(
+    State(state): State<AppState>,
+    Path(member_id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<ChangeEmail>, JsonRejection>,
+) -> Result<Json<MemberChange>, AppError> {
+    let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
+    let ChangeEmail {
+        workspace_id,
+        member_id: actor_id,
+        request_id,
+        contact_email,
+    } = body(payload)?;
+    let request_id = OperatorRequest {
+        workspace_id,
+        member_id: actor_id,
+        request_id,
+    }
+    .check(&actor)?;
+    let email = validation::valid_email(&contact_email).ok_or_else(errors::invalid)?;
+    let member = changeable(&state.access, &actor, target(&member_id)?)?;
+    let request = Request::ChangeEmail {
+        member_id: member,
+        contact_email: &email,
+    };
+    if !replay::is_replay(&mut tx, &actor, &request_id, &request).await? {
+        let change = store::change_email(
+            &mut tx,
+            &actor.workspace_id,
+            member,
+            &email,
+            &actor,
+            state.access.oidc.is_none(),
+        )
+        .await?;
+        if change == store::EmailChange::Replaced {
+            // Administrators who change their own keep the session they do it in: one without a
+            // password would otherwise need the server's console to get back in.
+            access::end_other_sessions(&mut tx, &state, &headers, &actor.workspace_id, member)
+                .await?;
+        }
         replay::record(&mut tx, &actor, &request_id, &request).await?;
     }
     finish(&state, tx, actor, member, None).await

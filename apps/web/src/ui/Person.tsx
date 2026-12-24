@@ -16,25 +16,44 @@ export { personName };
 
 /**
  * A person as the API returns them: always with a display name. `active` (still a member of the
- * workspace) is sent to operators only; other roles never learn whether someone left.
+ * workspace) is sent to operators only; other roles never learn whether someone left. `canOpen`, sent to
+ * operators for the owner of a vendor, a vulnerability or an incident, is whether they may open that record.
  */
-export type PersonRecord = { id: string; displayName: string; active?: boolean };
+export type PersonRecord = { id: string; displayName: string; active?: boolean; canOpen?: boolean };
 
 export const noOwnerLabel = (): string => commonText("person.noOwner");
 /** A member ID with no person in the response: a gap to close on the server, never shown as the ID. */
 export const unknownMemberLabel = (): string => commonText("status.unknownMember");
 export const inactivePersonLabel = (): string => commonText("person.left");
+const cannotOpenLabel = (): string => commonText("person.cannotOpen");
 export const formerOperatorLabel = (): string => commonText("person.formerOperator");
 
 /**
  * Why a named person can no longer act here: they left the workspace, or (when the record says
- * whether they may still own or be assigned work) they are a member but no longer an operator.
+ * whether they may still own or be assigned work) they are a member but no longer an operator, or
+ * they are one who cannot open the record.
  */
 export function personStatus(person: PersonRecord | null | undefined, operator?: boolean): string | null {
   if (person?.active === false) return inactivePersonLabel();
   if (operator === false) return formerOperatorLabel();
+  if (person?.canOpen === false) return cannotOpenLabel();
   return null;
 }
+
+/** Whether the only thing to say about a person is that they cannot open the record they own. */
+export function isShutOutOwner(person: PersonRecord | null | undefined): boolean {
+  return personStatus(person) === cannotOpenLabel();
+}
+
+/** Under an owner field that still holds the record's owner: "Nora Ellis can't open this record.", when that is so. */
+export function shutOutOwnerNote(owner: PersonRecord | undefined, chosenId: string): string | undefined {
+  return owner && owner.id === chosenId && isShutOutOwner(owner)
+    ? commonText("person.cannotOpenNamed", { name: personName(owner) })
+    : undefined;
+}
+
+/** What an owner field says when the server refuses the person chosen in it. */
+export const ownerRefusedLabel = (): string => commonText("person.ownerRefused");
 
 /**
  * A person as one plain fact on a meta line: "Lena Fischer (tester, you, left the workspace)". `notes` say how the person
@@ -42,7 +61,8 @@ export function personStatus(person: PersonRecord | null | undefined, operator?:
  */
 export function personFact(person: PersonRecord, notes: readonly string[] = [], operator?: boolean): string {
   const status = personStatus(person, operator);
-  const all = status ? [...notes, status.toLowerCase()] : notes;
+  // Only the first letter: a German noun keeps its capital inside the sentence.
+  const all = status ? [...notes, status.charAt(0).toLowerCase() + status.slice(1)] : notes;
   return all.length > 0 ? `${personName(person)} (${all.join(", ")})` : personName(person);
 }
 

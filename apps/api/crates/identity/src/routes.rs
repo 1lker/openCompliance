@@ -5,14 +5,14 @@ use open_compliance_core::api_tokens::Scope;
 use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::{DirectMembers, Members, Public, Token};
 use open_compliance_core::route_guard::{
-    self, ADMINISTER, ANY_MEMBER, ApiRoutes, MANAGE_SIGN_IN, OWN_CONTROLS,
+    self, ADMINISTER, ANY_INTERNAL_MEMBER, ANY_MEMBER, ApiRoutes, MANAGE_SIGN_IN, OWN_CONTROLS,
 };
 
 use crate::{
     ai_assistant, api_tokens, assignment_members, first_setup, language_settings, members, my_name,
     oidc_routes, saml, website_profile, workspace_brand, workspace_name,
 };
-use crate::{embedding, password_sign_in, scim, session_settings};
+use crate::{embedding, password_sign_in, scim, session_settings, workspace_period_settings};
 
 pub fn routes() -> ApiRoutes {
     ApiRoutes::new()
@@ -128,6 +128,15 @@ pub fn routes() -> ApiRoutes {
             "/workspace/session-settings",
             route_guard::get(Members(ADMINISTER), session_settings::show)
                 .put(DirectMembers(ADMINISTER), session_settings::change)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/workspace/periods",
+            route_guard::get(Members(ANY_INTERNAL_MEMBER), workspace_period_settings::show)
+                .put(
+                    DirectMembers(ADMINISTER),
+                    workspace_period_settings::change,
+                )
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
@@ -317,6 +326,11 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/members/{member_id}/role",
             route_guard::post(DirectMembers(ADMINISTER), members::routes::change_role)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/members/{member_id}/email",
+            route_guard::post(DirectMembers(ADMINISTER), members::routes::change_email)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(

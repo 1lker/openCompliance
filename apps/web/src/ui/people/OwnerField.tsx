@@ -6,7 +6,7 @@ import type { AssignmentRole } from "../../assignment-members/transport";
 import { ApiError, isAuthError } from "../../shared/apiError";
 import { createRequestId } from "../../shared/requestId";
 import { useActionToast } from "../feedback";
-import { Person, personName, type PersonRecord } from "../Person";
+import { isShutOutOwner, Person, personFact, personName, type PersonRecord } from "../Person";
 import { PersonPicker, type ReadRoleLabels } from "../pickers/PersonPicker";
 import "./owner-field.css";
 import type { CONTROL_OWNER, TASK_OWNER } from "../../shared/ownerEligibility";
@@ -47,6 +47,8 @@ export type OwnerFieldProps = {
   emptyAction?: string;
   /** The owner's text step: `"supporting"` where the field leads a stacked row's supporting line. */
   size?: "body" | "supporting";
+  /** In a list's column: that the owner cannot open the record shows on hover, not beside the name. */
+  isInColumn?: boolean;
   onAuthFailure?: (error?: ApiError) => void;
 };
 
@@ -81,6 +83,7 @@ export function OwnerField({
   emptyLabel: empty,
   emptyAction,
   size = "body",
+  isInColumn = false,
   onAuthFailure,
 }: OwnerFieldProps) {
   const { t, i18n } = useTranslation("security-operations");
@@ -124,7 +127,10 @@ export function OwnerField({
     }
   }
 
-  const name = owner ? personName(owner) : emptyAction ?? emptyLabel;
+  const isShutOut = operator !== false && isShutOutOwner(owner);
+  // The selector's name is all a screen reader gets of the trigger, so it carries the note too.
+  const name = owner ? (isShutOut ? personFact(owner) : personName(owner)) : emptyAction ?? emptyLabel;
+  const shownOwner = owner && isInColumn && isShutOut ? { ...owner, canOpen: undefined } : owner;
 
   return (
     <ComplexSelector<string>
@@ -139,7 +145,11 @@ export function OwnerField({
       isDisabled={busy}
       triggerLabel={!owner && emptyAction
         ? <span className="oc-owner-action">{emptyAction}</span>
-        : <Person person={owner} operator={operator} size={size} emptyLabel={emptyLabel} inline />}
+        : (
+          <span title={shownOwner === owner ? undefined : name}>
+            <Person person={shownOwner} operator={operator} size={size} emptyLabel={emptyLabel} inline />
+          </span>
+        )}
       controlClassName={isBoundedToCell ? "oc-owner-field oc-owner-field-bounded" : "oc-owner-field"}
     >
       {(_value, _commit, close) => (

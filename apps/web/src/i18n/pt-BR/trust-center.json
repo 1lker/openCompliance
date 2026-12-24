@@ -15,7 +15,10 @@
     "subject": "{{title}}: documentos solicitados",
     "body": "Olá, {{name}}!\n\nAcesse os documentos que você solicitou pelo link abaixo:\n{{link}}\n",
     "title": "Link de acesso para {{name}}",
-    "once": "Este link só aparece uma vez",
+    "sent": "O link foi enviado por e-mail",
+    "failedEmail": "Não foi possível enviar o e-mail. Copie o link agora.",
+    "noEmail": "Este servidor ainda não pode enviar e-mails. Copie o link agora.",
+    "pausedEmail": "Esta cópia restaurada ainda não envia e-mails. Copie o link agora.",
     "replace": "Você não poderá vê-lo novamente. Um novo link substitui o anterior.",
     "label": "Link de acesso",
     "copy": "Copiar link",
@@ -23,7 +26,8 @@
     "failed": "Não foi possível copiar o link. Selecione-o e copie manualmente.",
     "write": "Escrever e-mail",
     "confirm": "Copiei ou enviei este link",
-    "instructions": "Válido até <date/>. Envie para {{name}} por um canal privado."
+    "instructions": "Válido até <date/>. Envie para {{name}} por um canal privado.",
+    "works": "Válido até <date/>."
   },
   "done": "Concluir",
   "requests": {
@@ -59,6 +63,7 @@
     "decline": "Recusar",
     "actions": "Ações de {{name}}",
     "newLink": "Novo link",
+    "newLinkEmail": "Enviar novo link por e-mail",
     "revoke": "Revogar acesso",
     "erase": "Apagar dados de contato",
     "erased": "Dados de contato apagados"
@@ -68,6 +73,7 @@
     "approve": "Aprovar acesso de {{name}}?",
     "contact": "{{organisation}}, {{email}}",
     "create": "Aprovar e criar link",
+    "createEmail": "Aprovar e enviar link",
     "days": "Validade do link em dias",
     "invalidExempt": "Informe endereços ou domínios completos, como legal@example.com ou example.com. Confira {{invalid}}.",
     "invalidDomains": "Informe domínios completos, como example.com. Confira {{invalid}}.",
@@ -217,7 +223,7 @@
     "request": "Sob solicitação",
     "existing": "Os visitantes solicitam o documento. Os links já enviados continuam válidos até expirar.",
     "validUntil": "Válido até",
-    "validUntilHint": "Para um certificado ou relatório com vencimento. Depois desse dia, os referenciais que se apoiam neste documento deixam de mostrar “Conformidade declarada”. Você recebe um aviso 30 dias antes.",
+    "validUntilHint": "Para um certificado ou relatório com vencimento. Depois desse dia, os referenciais que se apoiam neste documento deixam de mostrar “Conformidade declarada”. Você recebe um aviso com antecedência.",
     "validUntilPassed": "Esse dia já passou. Os referenciais que se apoiam neste documento não mostram “Conformidade declarada” até você alterá-lo.",
     "name": "Documento",
     "version": "Versão",

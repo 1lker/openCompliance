@@ -29,6 +29,8 @@ mod details;
 /// Days before its date a review is due soon when neither the workspace nor the server sets a
 /// window.
 const DEFAULT_DUE_SOON_DAYS: i32 = 30;
+/// The latest exercises a process is read with; older ones stay on the Incidents page.
+const EXERCISES_SHOWN: i64 = 5;
 
 // Apply the same revision boundary to owner names, searches, and record reads.
 macro_rules! visible_revisions {
@@ -61,12 +63,29 @@ macro_rules! visible_revisions {
 pub enum GovernanceKind {
     Obligation,
     AiSystem,
+    /// A business process with what stops with it and how soon it must be back.
+    Process,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema, FromRow)]
 pub struct GovernanceLink {
     id: String,
     title: String,
+}
+
+/// An incident response or recovery exercise that rehearsed a process, with what it measured.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcessExercise {
+    /// The incident record of the exercise.
+    id: String,
+    title: String,
+    started_at: DateTime<Utc>,
+    closed: bool,
+    #[schema(required = true)]
+    recovery_time_minutes: Option<i32>,
+    #[schema(required = true)]
+    recovery_point_minutes: Option<i32>,
 }
 
 #[derive(Serialize, ToSchema, FromRow)]
@@ -90,6 +109,11 @@ pub struct GovernanceRevision {
     details: Option<GovernanceDetails>,
     #[sqlx(json)]
     related: GovernanceRelations,
+    /// The latest exercises of a process, newest first. Absent for other kinds and in a shared revision.
+    #[sqlx(json)]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    exercises: Vec<ProcessExercise>,
     review_state: String,
     #[sqlx(json)]
     actor: PersonRef,
@@ -168,7 +192,7 @@ pub async fn list(
     if query
         .status
         .as_deref()
-        .is_some_and(|v| !valid_status(query.kind == GovernanceKind::AiSystem, v))
+        .is_some_and(|v| !valid_status(query.kind, v))
         || query.owner.as_deref().is_some_and(|v| !valid_id(v))
         || !matches!(
             query.due.as_deref(),
@@ -247,6 +271,7 @@ pub struct WriteGovernance {
     kind: GovernanceKind,
     title: String,
     /// Obligations require source and requirement. AI systems require provider, purpose, risk category and data used.
+    /// Processes take none of these: their impact and recovery targets are in `details`.
     source: Option<String>,
     requirement: Option<String>,
     provider: Option<String>,
@@ -254,6 +279,7 @@ pub struct WriteGovernance {
     risk_category: Option<String>,
     data_used: Option<String>,
     owner_member_id: String,
+    /// Controls of an obligation, risks of an AI system, assets a process runs on.
     linked_ids: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     details: Option<GovernanceDetails>,
@@ -371,8 +397,9 @@ async fn append(
         _ => Err(invalid()),
     };
     let ai = input.kind == GovernanceKind::AiSystem;
-    let source = field(&input.source, !ai, limits::TITLE_MAX)?;
-    let requirement = field(&input.requirement, !ai, limits::TEXT_MAX)?;
+    let obligation = input.kind == GovernanceKind::Obligation;
+    let source = field(&input.source, obligation, limits::TITLE_MAX)?;
+    let requirement = field(&input.requirement, obligation, limits::TEXT_MAX)?;
     let provider = field(&input.provider, ai, limits::TITLE_MAX)?;
     let purpose = field(&input.purpose, ai, limits::TEXT_MAX)?;
     let category = field(&input.risk_category, ai, limits::TITLE_MAX)?;
@@ -416,13 +443,17 @@ async fn append(
     let details = input.details.ok_or_else(invalid)?;
     let targets = input.targets.unwrap_or_default();
     details.validate(
-        ai,
+        input.kind,
         category.as_deref(),
         previous_category.as_deref(),
         &targets,
     )?;
     let related = targets.resolve(db, &member.workspace_id).await?;
-    let primary = if ai { Target::Risk } else { Target::Control };
+    let primary = match input.kind {
+        GovernanceKind::Obligation => Target::Control,
+        GovernanceKind::AiSystem => Target::Risk,
+        GovernanceKind::Process => Target::Asset,
+    };
     let links = primary
         .resolve(db, &member.workspace_id, &input.linked_ids)
         .await?;
@@ -557,18 +588,28 @@ async fn load(
         "SELECT r.record_id::text AS id,r.revision,r.kind,r.title,r.source,r.requirement,r.details,
           r.provider,r.purpose,r.risk_category,r.data_used,r.links,r.related,r.recorded_at,
           CASE WHEN due_on<today THEN 'overdue' WHEN due_on=today THEN 'due_today'
-               WHEN due_on<=today+$12::integer THEN 'due_soon' ELSE 'none' END AS review_state, ",
+               WHEN due_on<=today+$12::integer THEN 'due_soon' ELSE 'none' END AS review_state,
+          CASE WHEN r.kind='process' THEN (
+            SELECT COALESCE(jsonb_agg(jsonb_build_object('id',x.id::text,'title',x.title,'startedAt',x.started_at,
+                     'closed',x.closed,'recoveryTimeMinutes',x.rto_measured_minutes,
+                     'recoveryPointMinutes',x.rpo_measured_minutes) ORDER BY x.started_at DESC,x.id DESC),'[]')
+            FROM (SELECT i.id,i.title,i.state='closed' AS closed,e.started_at,e.rto_measured_minutes,e.rpo_measured_minutes
+                  FROM incident_exercises e
+                  JOIN incidents i ON (i.workspace_id,i.id)=(e.workspace_id,e.incident_id)
+                  WHERE (e.workspace_id,e.process_record_id)=(r.workspace_id,r.record_id) AND i.is_exercise
+                  ORDER BY e.started_at DESC,i.id DESC LIMIT $13) x) ELSE '[]' END AS exercises, ",
         person_sql!("r.workspace_id","r.owner_member_id")," AS owner,",
         person_sql!("r.workspace_id","r.actor_member_id")," AS actor
         FROM latest r
         WHERE ($6::text IS NULL OR strpos(lower(concat_ws(' ',title,source,requirement,provider,purpose,risk_category,data_used,
-                details->>'model',details->>'owedTo')),lower($6))>0)
+                details->>'model',details->>'owedTo',details->>'impact')),lower($6))>0)
           AND ($7::text IS NULL OR owner_member_id=$7)
           AND ($8::text IS NULL OR details->>'status'=$8)
           AND ($9::text IS NULL OR ($4 IS NULL AND $5 IS NULL AND (
             ($9='overdue' AND due_on<today) OR ($9='upcoming' AND due_on BETWEEN today AND today+$12::integer)
             OR ($9='unscheduled' AND due_on IS NULL AND details->>'status' IS DISTINCT FROM 'retired'))))
-        ORDER BY record_id DESC LIMIT $10 OFFSET $11"
+        ORDER BY (kind='process' AND details->>'status'='retired') IS TRUE,
+          (details->>'tolerableMinutes')::int NULLS LAST,record_id DESC LIMIT $10 OFFSET $11"
     ))
     .bind(workspace)
     .bind(filter.kind)
@@ -582,6 +623,7 @@ async fn load(
     .bind(filter.limit)
     .bind(filter.offset)
     .bind(filter.due_soon_days)
+    .bind(EXERCISES_SHOWN)
     .fetch_all(db)
     .await
     .map_err(database_unavailable)?;
@@ -589,6 +631,7 @@ async fn load(
         for row in &mut rows {
             row.links.clear();
             row.related = GovernanceRelations::default();
+            row.exercises.clear();
             // The pinned date is historical. A later private revision may have satisfied it.
             row.review_state = "none".into();
         }

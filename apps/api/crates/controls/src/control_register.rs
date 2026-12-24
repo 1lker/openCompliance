@@ -1228,6 +1228,8 @@ pub(crate) enum ControlActivity {
     EvidenceAttached,
     /// Evidence was taken off the control; what it was.
     EvidenceRemoved(RemovedEvidence),
+    /// An approved policy or statement was unlinked from an evidence item; the link by its ID.
+    RecordUnlinked(i64),
     ManualEvidenceRecorded,
     EvidenceRequested,
     EvidenceSubmitted,
@@ -1264,7 +1266,9 @@ async fn record_activity_through(
         ControlActivity::ScopeUnlinked => "control_scope_unlinked",
         ControlActivity::FrameworkRequirementUnmapped => "framework_requirement_unmapped",
         ControlActivity::EvidenceAttached => "control_evidence_attached",
-        ControlActivity::EvidenceRemoved(_) => "control_evidence_removed",
+        ControlActivity::EvidenceRemoved(_) | ControlActivity::RecordUnlinked(_) => {
+            "control_evidence_removed"
+        }
         ControlActivity::ManualEvidenceRecorded => "control_manual_evidence_recorded",
         ControlActivity::EvidenceRequested => "control_evidence_requested",
         ControlActivity::EvidenceSubmitted => "control_evidence_submitted",
@@ -1285,6 +1289,7 @@ async fn record_activity_through(
         ControlActivity::EvidenceRemoved(RemovedEvidence::Check(link)) => {
             Some(format!("check:{link}"))
         }
+        ControlActivity::RecordUnlinked(link) => Some(format!("record:{link}")),
         _ => None,
     };
     sqlx::query(
