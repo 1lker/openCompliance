@@ -21474,12 +21474,16 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
             id: string;
+            /** @description The language the registration page was read in. */
+            language: string;
             /** @description Another pending request or a signed-in administrator uses this address. */
             possibleDuplicate: boolean;
         };
         CompanySignup: {
             company: string;
             email: string;
+            /** @description The language the page is read in, such as `pt-BR`. English when it is missing or has no emails. */
+            language?: string | null;
             name: string;
         };
         CompanySignupPolicy: {

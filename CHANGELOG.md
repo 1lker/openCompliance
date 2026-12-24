@@ -17,6 +17,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   treatment work, and each risk in detail, in English.
 - Trust Center update emails and their confirmation come in the language the visitor read the page in, in all nine
   languages of the app. Migration `0634` widens the stored language; subscriptions made before keep theirs.
+- Invitation, sign-in link, password reset and company registration emails come in the reader's language, in all nine
+  languages of the app: the one they chose in Settings, or else the workspace's default. A company that registers
+  gets its emails, and its new workspace, in the language it read the registration page in. Migration `0635`.
 
 ## 0.3.0 (2026-12-24)
 
