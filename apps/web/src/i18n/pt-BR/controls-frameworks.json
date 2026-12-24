@@ -2060,7 +2060,7 @@
   "controlsToPlace_one": "{{value}} controle a distribuir",
   "controlsToPlace_many": "{{value}} controles a distribuir",
   "controlsToPlace_other": "{{value}} controles a distribuir",
-  "controlsLinkedToTheWholeSection": "Mapeado para a seção inteira. Escolha as subseções que cada controle atende. Até lá, ele não conta para nenhuma.",
+  "controlsLinkedToTheWholeSection": "Estes controles não contam para nenhuma subseção até que você escolha as que cada um atende.",
   "chooseSubClauses": "Escolher subseções",
   "chooseAtLeastOneSubClause": "Escolha pelo menos uma subseção."
 }

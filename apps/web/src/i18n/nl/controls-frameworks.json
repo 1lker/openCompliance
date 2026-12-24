@@ -2010,7 +2010,7 @@
   "sayTestsUnread": "De tests van deze maatregel konden niet worden gelezen.",
   "controlsToPlace_one": "{{value}} maatregel te plaatsen",
   "controlsToPlace_other": "{{value}} maatregelen te plaatsen",
-  "controlsLinkedToTheWholeSection": "Gekoppeld aan het hele hoofdstuk. Kies de paragrafen die elke maatregel dekt. Tot die tijd telt de maatregel voor geen enkele mee.",
+  "controlsLinkedToTheWholeSection": "Deze maatregelen tellen voor geen enkele paragraaf mee totdat je kiest welke elke maatregel dekt.",
   "chooseSubClauses": "Paragrafen kiezen",
   "chooseAtLeastOneSubClause": "Kies minstens één paragraaf."
 }

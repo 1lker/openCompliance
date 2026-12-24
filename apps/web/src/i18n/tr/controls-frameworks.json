@@ -2010,7 +2010,7 @@
   "sayTestsUnread": "Bu kontrolün testleri okunamadı.",
   "controlsToPlace_one": "{{value}} kontrol yerleştirilecek",
   "controlsToPlace_other": "{{value}} kontrol yerleştirilecek",
-  "controlsLinkedToTheWholeSection": "Maddenin tamamına bağlı. Her kontrolün karşıladığı alt maddeleri seçin. O zamana kadar hiçbirine sayılmaz.",
+  "controlsLinkedToTheWholeSection": "Siz karşıladıkları alt maddeleri seçene kadar bu kontroller hiçbirine sayılmaz.",
   "chooseSubClauses": "Alt madde seç",
   "chooseAtLeastOneSubClause": "En az bir alt madde seçin."
 }

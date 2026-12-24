@@ -2010,7 +2010,7 @@
   "sayTestsUnread": "Die Tests dieser Maßnahme konnten nicht gelesen werden.",
   "controlsToPlace_one": "{{value}} Maßnahme zuzuordnen",
   "controlsToPlace_other": "{{value}} Maßnahmen zuzuordnen",
-  "controlsLinkedToTheWholeSection": "Mit dem gesamten Abschnitt verknüpft. Wählen Sie die Unterabschnitte aus, die jede Maßnahme abdeckt. Bis dahin zählt sie für keinen davon.",
+  "controlsLinkedToTheWholeSection": "Diese Maßnahmen zählen für keinen Unterabschnitt, bis Sie für jede die abgedeckten auswählen.",
   "chooseSubClauses": "Unterabschnitte auswählen",
   "chooseAtLeastOneSubClause": "Wählen Sie mindestens einen Unterabschnitt aus."
 }

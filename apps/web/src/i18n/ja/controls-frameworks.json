@@ -2010,7 +2010,7 @@
   "sayTestsUnread": "この管理策のテストを読み取れませんでした。",
   "controlsToPlace_one": "割り当て待ちの管理策{{value}}件",
   "controlsToPlace_other": "割り当て待ちの管理策{{value}}件",
-  "controlsLinkedToTheWholeSection": "箇条全体に対応付けられています。各管理策が満たす細分箇条を選択してください。選択するまで、どの細分箇条にも算入されません。",
+  "controlsLinkedToTheWholeSection": "これらの管理策は、それぞれが満たす細分箇条を選択するまで、どの細分箇条にも算入されません。",
   "chooseSubClauses": "細分箇条を選択",
   "chooseAtLeastOneSubClause": "細分箇条を1つ以上選択してください。"
 }

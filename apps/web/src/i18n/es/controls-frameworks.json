@@ -2060,7 +2060,7 @@
   "controlsToPlace_one": "{{value}} control por ubicar",
   "controlsToPlace_many": "{{value}} controles por ubicar",
   "controlsToPlace_other": "{{value}} controles por ubicar",
-  "controlsLinkedToTheWholeSection": "Asociado a la cláusula completa. Elija los apartados que cubre cada control. Hasta entonces no cuenta para ninguno.",
+  "controlsLinkedToTheWholeSection": "Estos controles no cuentan para ningún apartado hasta que elija los que cubre cada uno.",
   "chooseSubClauses": "Elegir apartados",
   "chooseAtLeastOneSubClause": "Elija al menos un apartado."
 }
