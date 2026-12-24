@@ -5,8 +5,8 @@ import {
   ListChecks,
   MessageCircleQuestion, MessageCircleReply, Plug, ShieldQuestion, Stamp, UserMinus, UserPlus, UserRoundCheck, type LucideIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
-import { ListRow, Rows, RowGoEnd } from "./layout";
+import type { ReactNode, Ref } from "react";
+import { Actions, ActionLink, ListRow, Rows, RowGoEnd } from "./layout";
 import { MarkEmblem } from "./marks/Mark";
 import { PersonAvatar } from "./PersonAvatar";
 import { WrittenText } from "./WrittenText";
@@ -88,7 +88,7 @@ export function InboxList({ children, ...label }: { "aria-label": string; childr
  * words under it. An unread row has an accent dot before the tile and a stronger title. A row that stands for several
  * events (`more`) carries the button that lists them; a row listed that way (`isNested`) is one line under its parent.
  */
-export function InboxRow({ tile, title, isUnread, unreadLabel, kind, time, href, isCurrent, onActivate, more, isNested }: {
+export function InboxRow({ tile, title, isUnread, unreadLabel, kind, time, href, isCurrent, onActivate, more, isNested, linkRef }: {
   tile: InboxTileProps;
   title: string;
   isUnread: boolean;
@@ -101,9 +101,11 @@ export function InboxRow({ tile, title, isUnread, unreadLabel, kind, time, href,
   onActivate: () => void;
   more?: { label: string; isOpen: boolean; onToggle: () => void };
   isNested?: boolean;
+  linkRef?: Ref<HTMLAnchorElement>;
 }) {
   return (
     <ListRow
+      triggerRef={linkRef}
       href={href}
       isCurrent={isCurrent}
       onActivate={onActivate}
@@ -158,15 +160,33 @@ export function InboxReading({ labelledBy, tile, title, facts, action, children 
 }
 
 /** One event of the several the reading pane's notification stands for: a link to its record. */
-export function InboxReadingRow({ tile, title, href }: { tile: InboxTileProps; title: string; href: string }) {
+export function InboxReadingRow({ tile, title, href, linkRef }: {
+  tile: InboxTileProps;
+  title: string;
+  href: string;
+  linkRef?: Ref<HTMLAnchorElement>;
+}) {
   return (
     <ListRow
+      triggerRef={linkRef}
       href={href}
       leading={<span className="inbox-lead" data-nested="true"><InboxTile {...tile} /></span>}
       title={title}
       status={<RowGoEnd />}
     />
   );
+}
+
+/** Under the first events of a notification that stands for many: the button that lists the rest. `isRow` inside a list. */
+export function InboxShowAll({ label, name, isRow, onClick }: {
+  label: string;
+  /** What it lists, for a screen reader. */
+  name: string;
+  isRow?: boolean;
+  onClick: () => void;
+}) {
+  const button = <ActionLink label={label} aria-label={`${label}: ${name}`} onClick={onClick} />;
+  return isRow ? <li className="inbox-show-all">{button}</li> : <Actions isFlush>{button}</Actions>;
 }
 
 /** What people wrote about the notification's record, oldest first. */

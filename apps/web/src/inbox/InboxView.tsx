@@ -6,7 +6,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import type { WorkspaceAccess } from "../api";
 import { InboxPreview } from "./InboxPreview";
 import { checkCount, inboxConnector, inboxTitle, isUndecided, runCheckName } from "./inboxTitle";
@@ -19,7 +19,7 @@ import { useIsCompact } from "../ui/breakpoints";
 import { DateText, RelativeTime } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatCount } from "../ui/format";
-import { InboxList, InboxReading, InboxReadingRow, InboxRow } from "../ui/InboxLayout";
+import { InboxList, InboxReading, InboxReadingRow, InboxRow, InboxShowAll } from "../ui/InboxLayout";
 import { Actions, EmptyState, FilterBar, InlineFacts, Page, PageFailure, Rows, SplitView } from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
 import { InboxScopeError, inboxKeys, markRead, readInbox, type InboxItem, type InboxPage } from "./transport";
@@ -34,6 +34,12 @@ function categoryLabel(category: string): string {
 
 /** The event one collection run records once per check that failed or could not be decided. */
 const RUN_EVENT = "check_failed";
+
+/** How many checks of one run are listed before `Show all`. */
+const RUN_PREVIEW_CHECKS = 10;
+
+/** Where a run's checks are listed: under its row, or in the reading pane. */
+type RunPlace = "list" | "pane";
 
 /** One row of the list: a single event, or the checks of one collection run that came to the same result. */
 type InboxEntry = { key: string; newest: InboxItem; items: InboxItem[] };
@@ -70,6 +76,11 @@ function runTitle(entry: InboxEntry) {
   return t(isUndecided(entry.newest) ? "notices:batch.undecided" : "notices:batch.failed", { count, value: formatCount(count) });
 }
 
+/** The kind under a run's title. "114 checks failed" says "Failed checks" itself; the undecided ones need the word. */
+function runKind(entry: InboxEntry) {
+  return isUndecided(entry.newest) ? categoryLabel(entry.newest.category) : undefined;
+}
+
 /** The oldest loaded member anchors a run in the address, even when the run spans two pages. */
 function runKey(entry: InboxEntry): string {
   return `run:${entry.items.at(-1)?.id}`;
@@ -89,6 +100,8 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
   const router = useRouter();
   const toast = useActionToast();
   const [shownRuns, setShownRuns] = useState<ReadonlySet<string>>(new Set());
+  const [wholeRuns, setWholeRuns] = useState<ReadonlySet<string>>(new Set());
+  const focusAfterShowAll = useRef<string | null>(null);
   const inbox = useInfiniteQuery({
     queryKey: inboxKeys.page(access, null),
     queryFn: ({ pageParam, signal }) => readInbox(access, pageParam, signal),
@@ -165,7 +178,37 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
     });
   }
 
-  function itemRow(item: InboxItem, isNested = false) {
+  /** The checks of a run to list: the first ones, or all once asked for, or when a later one is open or was searched for. */
+  function runChecks(entry: InboxEntry, place: RunPlace) {
+    const key = `${place}:${entry.key}`;
+    const rest = entry.items.slice(RUN_PREVIEW_CHECKS);
+    const isWhole = rest.length === 0 || wholeRuns.has(key)
+      || (!isRun && selected !== undefined && rest.includes(selected))
+      || (search.q !== "" && rest.some((item) => search.matches(inboxTitle(item))));
+    return {
+      items: isWhole ? entry.items : entry.items.slice(0, RUN_PREVIEW_CHECKS),
+      // `Show all` goes away with the click; the first check it added takes focus.
+      linkRef: (index: number) => index !== RUN_PREVIEW_CHECKS ? undefined : (link: HTMLAnchorElement | null) => {
+        if (!link || focusAfterShowAll.current !== key) return;
+        focusAfterShowAll.current = null;
+        link.focus();
+      },
+      showAll: isWhole ? undefined : (
+        <InboxShowAll
+          key={`${key}:all`}
+          label={t("notifications.showAll")}
+          name={runTitle(entry)}
+          isRow={place === "list"}
+          onClick={() => {
+            focusAfterShowAll.current = key;
+            setWholeRuns((whole) => new Set(whole).add(key));
+          }}
+        />
+      ),
+    };
+  }
+
+  function itemRow(item: InboxItem, isNested = false, linkRef?: Ref<HTMLAnchorElement>) {
     const nextSearch = itemSearch(String(item.id));
     return (
       <InboxRow
@@ -181,6 +224,7 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
         kind={isNested ? undefined : categoryLabel(item.category)}
         time={<RelativeTime value={item.createdAt} now={now} isCompact />}
         isNested={isNested}
+        linkRef={linkRef}
       />
     );
   }
@@ -189,6 +233,7 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
     const { newest } = entry;
     const nextSearch = itemSearch(runKey(entry));
     const isShown = shownRuns.has(entry.key);
+    const checks = runChecks(entry, "list");
     return [
       <InboxRow
         key={entry.key}
@@ -199,7 +244,7 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
         title={runTitle(entry)}
         isUnread={entry.items.some((item) => item.readAt === null)}
         unreadLabel={t("inbox.new")}
-        kind={categoryLabel(newest.category)}
+        kind={runKind(entry)}
         time={<RelativeTime value={newest.createdAt} now={now} isCompact />}
         more={{
           label: isShown ? t("inbox.hideChecks") : t("inbox.showChecks"),
@@ -207,7 +252,7 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
           onToggle: () => toggleRun(entry.key),
         }}
       />,
-      ...(isShown ? entry.items.map((item) => itemRow(item, true)) : []),
+      ...(isShown ? [...checks.items.map((item, index) => itemRow(item, true, checks.linkRef(index))), checks.showAll] : []),
     ];
   }
 
@@ -278,6 +323,7 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
 
   // A search that leaves out the notification shown on its own takes it out of the pane too.
   const isListed = chosen !== null || (selectedEntry !== undefined && entries.includes(selectedEntry));
+  const paneChecks = isRun && selectedEntry ? runChecks(selectedEntry, "pane") : undefined;
   const detail = isListed && selected && selectedEntry && (!isRun || selectedEntry.items.length > 1) ? (
     <InboxReading
       labelledBy="inbox-title"
@@ -285,7 +331,7 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
       title={<Heading level={2} id="inbox-title">{isRun ? runTitle(selectedEntry) : inboxTitle(selected)}</Heading>}
       facts={(
         <InlineFacts>
-          {categoryLabel(selected.category)}
+          {isRun ? runKind(selectedEntry) : categoryLabel(selected.category)}
           <DateText value={isRun ? selectedEntry.newest.createdAt : selected.createdAt} withTime />
         </InlineFacts>
       )}
@@ -298,12 +344,15 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
         />
       )}
     >
-      {!isRun ? <InboxPreview access={access} item={selected} /> : (
-        <Rows aria-label={categoryLabel(selected.category)}>
-          {selectedEntry.items.map((item) => (
-            <InboxReadingRow key={item.id} tile={tileOf(item)} title={runCheckName(item)} href={item.linkPath} />
-          ))}
-        </Rows>
+      {!paneChecks ? <InboxPreview access={access} item={selected} /> : (
+        <>
+          <Rows aria-label={categoryLabel(selected.category)}>
+            {paneChecks.items.map((item, index) => (
+              <InboxReadingRow key={item.id} tile={tileOf(item)} title={runCheckName(item)} href={item.linkPath} linkRef={paneChecks.linkRef(index)} />
+            ))}
+          </Rows>
+          {paneChecks.showAll}
+        </>
       )}
     </InboxReading>
   ) : needsOlder && !isError ? (
