@@ -436,6 +436,8 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
           const label = t(`connectors.fields.${name}.label`, { defaultValue: field.label });
           const isRemoved = removed.has(field.key);
           const isAlternative = alternatives.includes(field);
+          // The message names every alternative, so only the first one carries it.
+          const namesAlternatives = alternatives.find((other) => missing.has(other.key)) === field;
           const shared = {
             label,
             description: fieldDescription(field, name, isRemoved),
@@ -444,7 +446,7 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
             // One of the alternatives is needed, so none of them reads "Optional".
             isOptional: (field.optional && !isAlternative) || (field.secret && field.source === "app"),
             isDisabled: save.isPending || field.source === "environment" || isRemoved,
-            status: missing.has(field.key)
+            status: missing.has(field.key) && (!isAlternative || namesAlternatives)
               ? { type: "error" as const, message: isAlternative ? t("connectors.fillInOneOf", { names: alternativeNames }) : t("common:field.fillIn", { name: label }) }
               : undefined,
           };
