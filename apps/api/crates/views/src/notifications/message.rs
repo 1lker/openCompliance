@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::Sha256;
 
+use open_compliance_core::account_mail::fill;
+
 use crate::{
     my_work::DueWork,
     notification_events::{NotificationCategory, NotificationEventKind},
@@ -37,23 +39,6 @@ static POLICY_MAIL: std::sync::LazyLock<std::collections::HashMap<String, Policy
         serde_json::from_str(include_str!("policy-link.json")).expect("policy email catalogue")
     });
 
-/// Fills the `{{name}}` places of a policy mail text. Only the original template is
-/// substituted: a title containing a placeholder is literal.
-fn fill_policy_mail(template: &str, values: &[(&str, &str)]) -> String {
-    let mut parts = template.split("{{");
-    let mut text = parts.next().unwrap_or_default().to_owned();
-    for part in parts {
-        let (key, rest) = part.split_once("}}").expect("checked mail placeholder");
-        let (_, value) = values
-            .iter()
-            .find(|(name, _)| *name == key)
-            .expect("checked mail placeholder");
-        text.push_str(value);
-        text.push_str(rest);
-    }
-    text
-}
-
 /// The workspace supplies the language for a reader without an account. One mail names every
 /// policy that waits for its reader, each with its own link.
 pub(super) fn policy_links_email(
@@ -78,7 +63,7 @@ pub(super) fn policy_links_email(
         let policy = sanitize_single_line(&delivery.title);
         let revision = delivery.revision.to_string();
         let render = |template: &str, workspace: &str, policy: &str| {
-            fill_policy_mail(
+            fill(
                 template,
                 &[
                     ("workspace", workspace),
@@ -106,7 +91,7 @@ pub(super) fn policy_links_email(
     }
     let count = deliveries.len().to_string();
     let render = |template: &str, workspace: &str| {
-        fill_policy_mail(
+        fill(
             template,
             &[
                 ("workspace", workspace),
@@ -120,7 +105,7 @@ pub(super) fn policy_links_email(
     let subject = render(&copy.subject_many, &clamp_chars(&workspace, budget));
     let mut body = render(&copy.body_many, &workspace);
     for delivery in deliveries {
-        let item = fill_policy_mail(
+        let item = fill(
             &copy.item_many,
             &[
                 ("policy", &sanitize_single_line(&delivery.title)),
@@ -1097,6 +1082,7 @@ mod tests {
         // an address the server wrote becomes a link.
         let page = super::super::email_html::html(
             "<img src=x onerror=alert(1)> \"quoted\" & javascript:alert(1)\n\nhttps://app.example/a?b=1&c=\"2\".",
+            "en",
             "Acme\"><script>",
             400,
             100,

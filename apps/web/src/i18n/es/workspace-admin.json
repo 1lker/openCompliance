@@ -1701,6 +1701,7 @@
       "connector_attention": "Conexión",
       "risk_acceptance_decision": "Aceptación del riesgo",
       "risk_acceptance_review": "Revisión de aceptación del riesgo",
+      "risk_review": "Revisión del riesgo",
       "risk_owner_acceptance": "Aceptación del riesgo residual",
       "management_review": "Revisión por la dirección",
       "internal_audit": "Auditoría interna",

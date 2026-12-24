@@ -20,12 +20,17 @@ use utoipa::ToSchema;
 use super::{
     RiskLevel, RiskTreatment, SCOPE_JOIN, acceptances,
     method::{self, RiskAssessmentMethod},
+    reviews, snapshot_report,
     treatment_items::RiskTreatmentItemStatus,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
-    control_register::{ControlQuery, LATEST_CONTROL_REVISION, PAGE_SIZE, TODAY_UTC},
+    control_register::{
+        ControlQuery, LATEST_CONTROL_REVISION, PAGE_SIZE, TODAY_UTC,
+        policies::pdf::MissingCharacters,
+    },
+    document_files,
     errors::{self, conflict, forbidden, invalid, not_found, unprocessable},
     limits,
     people::{self, NamesPeople, PersonRef, person_sql},
@@ -154,6 +159,27 @@ pub struct FrozenRiskEntry {
     pub residual_likelihood: Option<RiskLevel>,
     #[schema(required = true)]
     pub residual_impact: Option<RiskLevel>,
+    /// Inherent likelihood from 1 to 5; absent when not assessed, or on a snapshot frozen before
+    /// scores were kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(minimum = 1, maximum = 5)]
+    pub likelihood_score: Option<i16>,
+    /// Inherent impact from 1 to 5, absent like `likelihoodScore`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(minimum = 1, maximum = 5)]
+    pub impact_score: Option<i16>,
+    /// Residual likelihood from 1 to 5, absent like `likelihoodScore`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(minimum = 1, maximum = 5)]
+    pub residual_likelihood_score: Option<i16>,
+    /// Residual impact from 1 to 5, absent like `likelihoodScore`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(minimum = 1, maximum = 5)]
+    pub residual_impact_score: Option<i16>,
+    /// The day the risk's next review was due; absent when none was set, or on a snapshot frozen
+    /// before review dates were kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_review_on: Option<NaiveDate>,
     #[schema(required = true)]
     pub treatment: Option<RiskTreatment>,
     pub annex_a_codes: Vec<String>,
@@ -234,6 +260,26 @@ pub struct CreateRiskAssessmentSnapshot {
 pub struct ExportRiskSnapshotRequest {
     workspace_id: String,
     member_id: String,
+    /// Leave it out for the JSON file.
+    #[serde(default)]
+    format: RiskSnapshotExportFormat,
+    /// Take a PDF with a mark in the place of each character it cannot show. Without it such a file
+    /// is refused with those characters named.
+    #[serde(default)]
+    allow_missing_characters: bool,
+}
+
+/// The file a risk assessment snapshot is downloaded as.
+#[derive(Clone, Copy, Default, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RiskSnapshotExportFormat {
+    /// Every field of the snapshot, for other tools.
+    #[default]
+    Json,
+    /// A report to read or print.
+    Pdf,
+    /// The same report as a Word document.
+    Docx,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -285,6 +331,11 @@ struct LiveRiskRow {
     impact: Option<RiskLevel>,
     residual_likelihood: Option<RiskLevel>,
     residual_impact: Option<RiskLevel>,
+    likelihood_score: Option<i16>,
+    impact_score: Option<i16>,
+    residual_likelihood_score: Option<i16>,
+    residual_impact_score: Option<i16>,
+    next_review_on: Option<NaiveDate>,
     #[sqlx(json)]
     treatment: Option<RiskTreatment>,
     annex_a_codes: Vec<String>,
@@ -524,6 +575,15 @@ async fn freeze_workspace_risks(
                     snapshot.impact,
                     snapshot.residual_likelihood,
                     snapshot.residual_impact,
+                    snapshot.likelihood_score,
+                    snapshot.impact_score,
+                    snapshot.residual_likelihood_score,
+                    snapshot.residual_impact_score,
+                    COALESCE(",
+            reviews::accepted_review_on_sql!(),
+            ", ",
+            reviews::own_review_on_sql!(""),
+            ") AS next_review_on,
                     CASE WHEN snapshot.treatment_strategy IS NULL THEN 'null'::jsonb ELSE
                         jsonb_build_object('strategy', snapshot.treatment_strategy, 'rationale', snapshot.treatment_rationale)
                     END AS treatment,
@@ -716,6 +776,11 @@ async fn freeze_workspace_risks(
             impact: risk.impact,
             residual_likelihood: risk.residual_likelihood,
             residual_impact: risk.residual_impact,
+            likelihood_score: risk.likelihood_score,
+            impact_score: risk.impact_score,
+            residual_likelihood_score: risk.residual_likelihood_score,
+            residual_impact_score: risk.residual_impact_score,
+            next_review_on: risk.next_review_on,
             treatment: risk.treatment,
             annex_a_codes: risk.annex_a_codes,
             treatment_items: items_by_risk.remove(&risk.risk_id).unwrap_or_default(),
@@ -935,7 +1000,12 @@ pub async fn detail(
     params(("id" = String, Path, description = "Risk assessment snapshot ID")),
     request_body = ExportRiskSnapshotRequest,
     responses(
-        (status = 200, description = "Canonical JSON attachment of the frozen risk assessment snapshot", body = RiskAssessmentSnapshotExport,
+        (status = 200, description = "The frozen risk assessment snapshot as an attachment: canonical JSON, or a report as PDF or DOCX",
+         content(
+             (RiskAssessmentSnapshotExport = "application/json"),
+             (Vec<u8> = "application/pdf"),
+             (Vec<u8> = "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+         ),
          headers(
              ("Content-Disposition" = String, description = "ID-based attachment filename"),
              ("X-Content-Digest" = String, description = "SHA-256 hex digest of the frozen snapshot content")
@@ -944,7 +1014,7 @@ pub async fn detail(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, role or session binding refused", body = ApiError),
         (status = 404, description = "Snapshot unavailable in this scope", body = ApiError),
-        (status = 422, description = "Snapshot exceeds 8 MiB export limit", body = ApiError),
+        (status = 422, description = "The PDF cannot show some characters of the text (pdf_characters_missing), or the file exceeds the 8 MiB export limit (export_too_large)", body = MissingCharacters),
         (status = 500, description = "Snapshot export or activity could not be recorded", body = ApiError)
     )
 )]
@@ -967,23 +1037,62 @@ pub async fn export_download(
     let snapshot = read_snapshot_raw(&mut tx, &member.workspace_id, id).await?;
     let digest_header = HeaderValue::from_str(&snapshot.header.content_digest)
         .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
-    let file_name = format!("risk-assessment-snapshot-{id}.json");
-    let export = RiskAssessmentSnapshotExport {
-        format_version: 1,
-        snapshot,
+    let logo = match binding.format {
+        RiskSnapshotExportFormat::Json => None,
+        RiskSnapshotExportFormat::Pdf | RiskSnapshotExportFormat::Docx => {
+            open_compliance_core::workspace_logo::load(&mut tx, &member.workspace_id)
+                .await
+                .map_err(errors::database_unavailable)?
+        }
     };
-    let bytes = serde_json::to_vec(&export)
-        .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
+    // The file is written with no transaction open: the sign-in policy row is held again only to
+    // record the export once the file exists.
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    let format = binding.format;
+    let allow_missing_characters = binding.allow_missing_characters;
+    let unavailable = || AppError::internal(ErrorCode::ExportUnavailable);
+    let bytes = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, AppError> {
+        let logo = logo.and_then(open_compliance_core::workspace_logo::StoredLogo::decode);
+        match format {
+            RiskSnapshotExportFormat::Json => serde_json::to_vec(&RiskAssessmentSnapshotExport {
+                format_version: 1,
+                snapshot,
+            })
+            .map_err(|_| unavailable()),
+            RiskSnapshotExportFormat::Pdf => {
+                document_files::pdf::render(&snapshot_report::document(&snapshot), logo.as_ref())
+                    .map_err(|_| unavailable())?
+                    .accepted(allow_missing_characters)
+            }
+            RiskSnapshotExportFormat::Docx => {
+                document_files::docx::render(&snapshot_report::document(&snapshot), logo.as_ref())
+                    .map_err(|_| unavailable())
+            }
+        }
+    })
+    .await
+    .map_err(|_| unavailable())??;
     if bytes.len() > MAX_DOWNLOAD_BYTES {
         return Err(unprocessable(ErrorCode::ExportTooLarge));
     }
+    let (content_type, extension) = match format {
+        RiskSnapshotExportFormat::Json => ("application/json", "json"),
+        RiskSnapshotExportFormat::Pdf => ("application/pdf", "pdf"),
+        RiskSnapshotExportFormat::Docx => (document_files::DOCX, "docx"),
+    };
 
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
     record_event(&mut tx, &member, "risk_snapshot_exported", id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
 
     Ok(open_compliance_core::attachment::response_with_headers(
-        "application/json",
-        &file_name,
+        content_type,
+        &format!("risk-assessment-snapshot-{id}.{extension}"),
         bytes,
         [(CONTENT_DIGEST_HEADER, digest_header)],
     ))

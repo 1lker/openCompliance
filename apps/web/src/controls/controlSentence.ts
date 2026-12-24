@@ -48,9 +48,11 @@ export function controlSentence(control: Control, { testsWithoutResult, status }
     testsWithoutResult > 0 && translate("testsWithoutResult", counted(testsWithoutResult)),
     health.openRemediationCount > 0 && translate("sayNeedsWork", counted(health.openRemediationCount)),
     health.sourceDisconnected && saySourceDisconnected(health),
-    health.missingRequiredItems > 0 && translate("sayMissing", {
-      ...counted(health.missingRequiredItems), total: formatCount(health.totalRequiredItems),
-    }),
+    health.missingRequiredItems > 0 && (health.totalRequiredItems === 1
+      ? translate("sayMissingOnly")
+      : translate("sayMissing", {
+        ...counted(health.missingRequiredItems), total: formatCount(health.totalRequiredItems),
+      })),
     health.state === "stale" && translate("sayStale"),
     // The server looks at the current revision alone, and a control's own tests are not evidence it asks a person for.
     health.state === "never_provided" && translate(total > 0 ? "sayOnlyChecks" : "sayNoEvidence"),

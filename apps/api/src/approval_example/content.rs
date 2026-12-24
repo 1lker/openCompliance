@@ -24,6 +24,9 @@ use crate::{AppState, access, limits};
 /// The bundled approval snapshots were merged in December 2026.
 const PERIOD_FROM: &str = "2026-12-01";
 const PERIOD_UNTIL: &str = "2027-01-01";
+/// The four weeks before the audit period, in which the example's audit was planned.
+const PLANNING_FROM: &str = "2026-11-03";
+const PLANNING_UNTIL: &str = "2026-11-30";
 /// The example audit team keeps access for as long as the example runs: the last date the
 /// schema allows.
 const ACCESS_ENDS_ON: &str = "9999-12-31";
@@ -264,6 +267,41 @@ async fn seeded(state: &AppState) -> Result<bool, sqlx::Error> {
     .await
 }
 
+/// Gives Planning its days before the audit period. A new plan moves phases that are already over
+/// to today, but the example's planning is finished once the engagement is released.
+async fn plan_before_period(
+    app: &Router,
+    operator: &Actor,
+    engagement_id: &str,
+) -> Result<(), Box<dyn Error>> {
+    let path = format!("/api/audit-engagements/{engagement_id}/phases");
+    let plan = request(app, operator, Method::GET, &path, None).await?;
+    let phases = plan["phases"]
+        .as_array()
+        .ok_or_else(|| io::Error::other("the example's audit plan lists no phases"))?
+        .iter()
+        .map(|phase| {
+            let (starts_on, ends_on) = if phase["kind"] == "planning" {
+                (json!(PLANNING_FROM), json!(PLANNING_UNTIL))
+            } else {
+                (phase["startsOn"].clone(), phase["endsOn"].clone())
+            };
+            json!({"kind": phase["kind"], "startsOn": starts_on, "endsOn": ends_on})
+        })
+        .collect::<Vec<_>>();
+    request(
+        app,
+        operator,
+        Method::PUT,
+        &path,
+        Some(json!({
+            "workspaceId": WORKSPACE, "memberId": operator.member_id, "phases": phases,
+        })),
+    )
+    .await?;
+    Ok(())
+}
+
 async fn seed_with(
     app: &Router,
     state: &AppState,
@@ -287,6 +325,7 @@ async fn seed_with(
     )
     .await?;
     let engagement_id = string(&engagement, "id")?;
+    plan_before_period(app, operator, engagement_id).await?;
     send(
         app,
         operator,

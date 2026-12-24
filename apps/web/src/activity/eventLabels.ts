@@ -1098,6 +1098,9 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
       supporting: true,
     });
   }
+  if (event.trustCenterUnstamped) {
+    named.push({ label: translate("requesterName"), value: translate("requesterNotNamed"), supporting: true });
+  }
   if (event.statementTitle !== null) {
     named.push({
       label: translate("statement"),

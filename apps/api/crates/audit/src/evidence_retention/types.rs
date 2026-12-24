@@ -12,11 +12,16 @@ pub use open_compliance_core::canonical_json::{
 
 use super::redactions::PROTECTED_CHECK_FIELDS;
 use crate::{
-    AppError, ErrorCode, access::Member, audit_engagement::MAX_SELECTIONS,
-    connector_contract::schedule::POLL_INTERVAL, errors, people::PersonRef,
-    validation::parse_positive_id,
+    AppError, ErrorCode, access::Member, audit_engagement::MAX_SELECTIONS, errors,
+    people::PersonRef, validation::parse_positive_id,
 };
 
+/// Pause between two scheduled retention passes. Periods are counted in whole days, so a pass
+/// every few minutes keeps them, and a pass looks again at every record that something holds.
+pub(crate) const RETENTION_INTERVAL: std::time::Duration = std::time::Duration::from_secs(600);
+/// Records one scheduled transaction deletes. A first run over a long history then commits its
+/// progress as it goes, and a restart does not begin again.
+pub(crate) const SCHEDULED_DELETIONS_PER_RUN: usize = 5000;
 /// Minimum retention period an operator may configure.
 pub const MIN_RETENTION_DAYS: i32 = 1;
 pub use open_compliance_core::limits::PAGE_SIZE;
@@ -48,7 +53,7 @@ pub struct EvidenceRetentionLimits {
     pub max_record_id_len: usize,
     /// Maximum target or retained-legal-basis selections per DSR erasure request (`50`).
     pub max_erasure_selections: usize,
-    /// Shared scheduler polling interval in seconds (`30`).
+    /// Pause between two scheduled retention passes in seconds (`600`).
     pub poll_interval_seconds: u64,
     /// Root check fields that redaction always preserves (`["id", "status", "rule", "checkedAt"]`).
     #[schema(value_type = Vec<String>)]
@@ -64,7 +69,7 @@ impl EvidenceRetentionLimits {
             max_preview_limit: MAX_PREVIEW_LIMIT,
             max_record_id_len: MAX_RECORD_ID_LEN,
             max_erasure_selections: MAX_SELECTIONS,
-            poll_interval_seconds: POLL_INTERVAL.as_secs(),
+            poll_interval_seconds: RETENTION_INTERVAL.as_secs(),
             protected_check_fields: PROTECTED_CHECK_FIELDS,
         }
     }

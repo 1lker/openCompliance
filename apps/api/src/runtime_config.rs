@@ -236,6 +236,11 @@ pub(crate) async fn within_database_limit(
             admitted,
             "The database admits few connections, so this server opens fewer than its default"
         );
+    } else {
+        tracing::info!(
+            connections = share,
+            "This server opens at most this many database connections"
+        );
     }
     Ok(pool.max_connections(share))
 }

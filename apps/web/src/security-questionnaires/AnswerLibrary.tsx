@@ -53,9 +53,6 @@ export default function AnswerLibrary({
   const navigate = useCallback((next: { q?: string; page?: number }) => {
     onNavigateSearch(questionnairesSearch({ status: "library", q, ...next }), { replace: true, settled: true });
   }, [onNavigateSearch, q]);
-  const searchBox = useDebouncedSearch(q, (committed) => navigate({ q: committed, page: 1 }), {
-    discardOn: String(route.page),
-  });
   const records = usePagedRecordsQuery(
     questionnaireKeys.answerSearch(access, q),
     (before, signal) => listAnswers(access, q, before, signal),
@@ -127,19 +124,6 @@ export default function AnswerLibrary({
 
   return (
     <ContentStack>
-      <FilterBar label={t("questionnaires.searchLibrary")}>
-        <TextInput
-          label={t("questionnaires.searchAnswers")}
-          isLabelHidden
-          placeholder={t("questionnaires.searchPlaceholder")}
-          type="search"
-          startIcon="search"
-          enterKeyHint="search"
-          value={searchBox.draft}
-          onChange={searchBox.onChange}
-          onKeyDown={searchBox.onKeyDown}
-        />
-      </FilterBar>
       {records.page && answers.length === 0 ? (
         <EmptyState
           headingLevel={2}
@@ -200,5 +184,31 @@ export default function AnswerLibrary({
         onConfirm={archive}
       />
     </ContentStack>
+  );
+}
+
+/** The library's search, at the end of the tabs row (toolbar.md). */
+export function AnswerLibrarySearch({ route, onNavigateSearch }: {
+  route: QuestionnaireRoute;
+  onNavigateSearch: (search: string, options?: NavigateSearchOptions) => void;
+}) {
+  const { t } = useTranslation("privacy");
+  const searchBox = useDebouncedSearch(route.q, (committed) => onNavigateSearch(
+    questionnairesSearch({ status: "library", q: committed, page: 1 }), { replace: true, settled: true },
+  ), { discardOn: String(route.page) });
+  return (
+    <FilterBar label={t("questionnaires.searchLibrary")}>
+      <TextInput
+        label={t("questionnaires.searchAnswers")}
+        isLabelHidden
+        placeholder={t("questionnaires.searchPlaceholder")}
+        type="search"
+        startIcon="search"
+        enterKeyHint="search"
+        value={searchBox.draft}
+        onChange={searchBox.onChange}
+        onKeyDown={searchBox.onKeyDown}
+      />
+    </FilterBar>
   );
 }

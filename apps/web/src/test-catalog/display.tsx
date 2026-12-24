@@ -13,7 +13,7 @@ import { CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../ui/st
 import { LIFECYCLES, LifecycleText } from "../ui/status/LifecycleText";
 import { notInUseReason } from "./gapSteps";
 import type { TestStatusFilter } from "./route";
-import type { CoverageReason, TestCadence, TestCatalogEntry, TestRequirement, TestRuleVersion, TestRun, TestScopeState } from "./transport";
+import type { CoverageReason, TestCadence, TestCatalogEntry, TestCatalogOutcomes, TestRequirement, TestRuleVersion, TestRun, TestScopeState } from "./transport";
 
 const REASON_LABELS: Record<CoverageReason, string> = {
   missing_permission: "tests.missingPermission",
@@ -343,6 +343,9 @@ export function restOfChecks(text: string): string {
   return trimmed.slice(lead.length).trim();
 }
 
+/** What counting a test by its result reads: an entry of the catalog, or of its short form for a count. */
+type CountedEntry = TestCatalogEntry | TestCatalogOutcomes["entries"][number];
+
 /** Worst-first outcome priority for classifying a test with multiple scopes. */
 const RESULT_PRIORITY: readonly CheckResult[] = ["failed", "insufficient_evidence", "passed", "not_applicable", "not_run"];
 
@@ -352,7 +355,7 @@ const RESULT_PRIORITY: readonly CheckResult[] = ["failed", "insufficient_evidenc
  * neither hides behind Disabled, but nothing else it recorded counts: no current run proves a pass. A lapsed result
  * counts nowhere, as on the server. Null when the test counts under no result.
  */
-export function testEntryResult(entry: TestCatalogEntry): CheckResult | null {
+export function testEntryResult(entry: CountedEntry): CheckResult | null {
   const disabled = entry.state === "disabled";
   if (entry.scopes.length === 0) return disabled ? null : "not_run";
   if (entry.state === "never_run") return "not_run";
@@ -395,7 +398,7 @@ export function testEntryWaitsForSource(entry: TestCatalogEntry, reviewer = fals
  * Whether the workspace does not count a connected test: it follows only the tests its active frameworks need and
  * none needs this one (Settings › Workspace). Its runs are kept, but no result of it counts. A reviewer sees results.
  */
-export function testEntryNotNeeded(entry: TestCatalogEntry, reviewer = false): boolean {
+export function testEntryNotNeeded(entry: CountedEntry, reviewer = false): boolean {
   return !reviewer && entry.needed === false && entry.state !== "disabled";
 }
 
@@ -416,7 +419,7 @@ export const COUNTED_RESULTS = ["failed", "insufficient_evidence", "passed", "no
 export type CountedResult = (typeof COUNTED_RESULTS)[number];
 
 /** How many of the tests count under each counted result; a test counts under one result at most. */
-export function countResults(entries: readonly TestCatalogEntry[], reviewer = false): Record<CountedResult, number> {
+export function countResults(entries: readonly CountedEntry[], reviewer = false): Record<CountedResult, number> {
   const counts: Record<CountedResult, number> = { failed: 0, insufficient_evidence: 0, passed: 0, not_run: 0 };
   for (const entry of entries) {
     if (testEntryNotNeeded(entry, reviewer)) continue;
@@ -426,12 +429,15 @@ export function countResults(entries: readonly TestCatalogEntry[], reviewer = fa
   return counts;
 }
 
+/** `isUnreadTarget` for a scope of the catalog or of its short form. */
+const isUnreadScope = (scope: CountedEntry["scopes"][number]) => "checkId" in scope ? isUnreadTarget(scope) : scope.unread === true;
+
 /** When the oldest of the runs behind the counted results was checked: no counted result is older. */
-export function oldestCountedRun(entries: readonly TestCatalogEntry[], reviewer = false): string | undefined {
+export function oldestCountedRun(entries: readonly CountedEntry[], reviewer = false): string | undefined {
   return entries
     .filter((entry) => !testEntryNotNeeded(entry, reviewer) && COUNTED_RESULTS.some((result) =>
       result !== "not_run" && result === testEntryResult(entry)))
-    .flatMap((entry) => entry.scopes.filter((scope) => !scope.lapsed && !isUnreadTarget(scope)).map((scope) => scope.checkedAt))
+    .flatMap((entry) => entry.scopes.filter((scope) => !scope.lapsed && !isUnreadScope(scope)).map((scope) => scope.checkedAt))
     .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
 }
 
