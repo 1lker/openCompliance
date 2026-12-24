@@ -37085,14 +37085,15 @@ export interface components {
             /**
              * Format: int64
              * @description Distinct repositories among checks whose source is neither a Google Workspace tenant nor a
-             *     custom rule's self-reported subject.
+             *     custom rule's self-reported subject. Absent when the request leaves the source counts out.
              */
-            repositoryCount: number;
+            repositoryCount?: number | null;
             /**
              * Format: int64
-             * @description Distinct Google Workspace tenants among checks.
+             * @description Distinct Google Workspace tenants among checks. Absent when the request leaves the source
+             *     counts out.
              */
-            tenantCount: number;
+            tenantCount?: number | null;
             /**
              * Format: int64
              * @description Current checks, whatever their result: the latest run of each rule on each target and
@@ -100367,7 +100368,10 @@ export interface operations {
     };
     getWorkspaceOverview: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description false leaves out repositoryCount and tenantCount, which read every recorded check. Defaults to true. */
+                sourceCounts?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -100381,6 +100385,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Overview"];
+                };
+            };
+            /** @description sourceCounts is malformed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description A session is required; or a current session is required */
