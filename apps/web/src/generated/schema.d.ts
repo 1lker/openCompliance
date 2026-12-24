@@ -26931,6 +26931,11 @@ export interface components {
         };
         EngagementReviewer: {
             displayName: string | null;
+            /**
+             * @description Whether a sign-in link was issued since the reviewer last became a member, as the member list says it. False
+             *     for a member a directory provisioned, whom nobody invited. Only in the engagement that an operator reads.
+             */
+            invitationIssued?: boolean | null;
             /** Format: date-time */
             invitedAt: string;
             invitedByDisplayName: string | null;

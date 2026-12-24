@@ -56,6 +56,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Backup coverage and restore tests of AWS, Azure, Google Cloud and Microsoft 365 now count for ISO/IEC 27001 A.8.13,
   and their restore tests for measure 3.1.13.4 of Türkiye's information security guide, as the other providers' tests
   already did. The starter control for personal data accuracy also covers Articles 5 and 16 of UK GDPR.
+- On an audit engagement, the menu of an auditor who was never invited says "Create invitation", as Members does, and
+  the page no longer says that they were invited.
 
 ## 0.3.0 (2026-12-24)
 
