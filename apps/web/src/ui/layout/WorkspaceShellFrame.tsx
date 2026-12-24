@@ -1,6 +1,4 @@
 import { useNavigationShortcuts } from "./useNavigationShortcuts";
-import { InternationalizationProvider } from "@astryxdesign/core/i18n";
-import turkish from "@astryxdesign/core/locales/tr-TR.generated.js";
 import { useTranslation } from "react-i18next";
 import { AppShell } from "@astryxdesign/core/AppShell";
 import { Button } from "@astryxdesign/core/Button";
@@ -159,7 +157,7 @@ export function WorkspaceShellFrame({
   searchRecords?: (query: string, signal: AbortSignal) => Promise<RecordCommand[]>;
   children: ReactNode;
 }) {
-  const { t, i18n } = useTranslation("shell-home");
+  const { t } = useTranslation("shell-home");
   const workspaceName = name ?? t("nav.openCompliance");
   const isCompact = useIsCompact();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -325,95 +323,93 @@ export function WorkspaceShellFrame({
   );
 
   return (
-    <InternationalizationProvider locale={i18n.language === "tr" ? "tr-TR" : "en"} messages={{ "tr-TR": turkish }}>
-      <AppShell
-        className="signed-workspace"
-        height="fill"
-        variant="elevated"
-        contentPadding={0}
-        data-oc-sidebar={isCompact ? "sheet" : isRailCollapsed ? "collapsed" : "expanded"}
-        mobileNav={{
-          breakpoint: "lg",
-          hasToggle: false,
-          isOpen: moreOpen,
-          onOpenChange: (open: boolean) => {
-            setMoreOpen(open);
-            handleMobileNavOpenChange(open);
-          },
-          content: (
-            <MobileNav
-              isOpen={moreOpen}
-              onOpenChange={setMoreOpen}
-              side="start"
-              width={288}
-              label={t("shell.navigation")}
-              className="oc-sb-sheet"
-            >
-              <SideNavRenderContext value="drawer-content">{sideNav}</SideNavRenderContext>
-            </MobileNav>
-          ),
-        }}
-        sideNav={sideNav}
-      >
-        <header className="oc-inset-header">
-          <ShortcutTooltip
-            label={isCompact ? t("shell.openNavigation") : t("shell.toggle")}
-            keys={shortcuts["shell:rail"].text}
+    <AppShell
+      className="signed-workspace"
+      height="fill"
+      variant="elevated"
+      contentPadding={0}
+      data-oc-sidebar={isCompact ? "sheet" : isRailCollapsed ? "collapsed" : "expanded"}
+      mobileNav={{
+        breakpoint: "lg",
+        hasToggle: false,
+        isOpen: moreOpen,
+        onOpenChange: (open: boolean) => {
+          setMoreOpen(open);
+          handleMobileNavOpenChange(open);
+        },
+        content: (
+          <MobileNav
+            isOpen={moreOpen}
+            onOpenChange={setMoreOpen}
+            side="start"
+            width={288}
+            label={t("shell.navigation")}
+            className="oc-sb-sheet"
           >
-            <button
-              ref={mobileToggleRef}
-              type="button"
-              className="oc-sb-trigger"
-              aria-label={t("shell.toggle")}
-              aria-keyshortcuts={shortcuts["shell:rail"].aria}
-              aria-expanded={isCompact ? moreOpen : !isRailCollapsed}
-              onClick={toggleSidebar}
-            >
-              <SidebarTriggerGlyph />
-            </button>
-          </ShortcutTooltip>
-          <span className="oc-inset-sep" aria-hidden="true" />
-          {/* The way back to where the user came from (`TopBarBack`), before the workspace's name. */}
-          <div ref={setBackSlot} className="oc-inset-back" />
-          <nav aria-label={t("shell.locationCrumb")} className="oc-inset-crumbs" data-oc-nav="top">
-            {homeHref
-              ? (
-                <a href={homeHref} className="oc-inset-crumb-root">
-                  <HomeIcon />
-                  <span>{workspaceName}</span>
-                </a>
-              )
-              : <span className="oc-inset-crumb-root">{workspaceName}</span>}
-            {crumb && (
-              <>
-                <span className="oc-inset-crumb-sep" aria-hidden="true" />
-                {crumbHref
-                  ? <a href={crumbHref} className="oc-inset-crumb">{crumb}</a>
-                  : <span className="oc-inset-crumb">{crumb}</span>}
-              </>
-            )}
-          </nav>
-          {/* The page's own breadcrumb trail (`TopBarTrail`): it follows the workspace's name in place of the section's. */}
-          <div ref={setTrailSlot} className="oc-inset-trail" data-oc-nav="top" />
-        </header>
-        <div className="oc-inset-body">
-          <TopBarBackSlotContext value={backSlot}>
-            <TopBarTrailSlotContext value={trailSlot}>
-              {children}
-            </TopBarTrailSlotContext>
-          </TopBarBackSlotContext>
-        </div>
-        {overlays}
-        {hasCommandMenu && <ShortcutsDialog commands={allCommands} isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />}
-        {hasCommandMenu && (
-          <CommandMenu
-            commands={menuCommands}
-            isOpen={commandMenuOpen}
-            onOpenChange={handleCommandMenuOpenChange}
-            searchRecords={searchRecords}
-          />
-        )}
-      </AppShell>
-    </InternationalizationProvider>
+            <SideNavRenderContext value="drawer-content">{sideNav}</SideNavRenderContext>
+          </MobileNav>
+        ),
+      }}
+      sideNav={sideNav}
+    >
+      <header className="oc-inset-header">
+        <ShortcutTooltip
+          label={isCompact ? t("shell.openNavigation") : t("shell.toggle")}
+          keys={shortcuts["shell:rail"].text}
+        >
+          <button
+            ref={mobileToggleRef}
+            type="button"
+            className="oc-sb-trigger"
+            aria-label={t("shell.toggle")}
+            aria-keyshortcuts={shortcuts["shell:rail"].aria}
+            aria-expanded={isCompact ? moreOpen : !isRailCollapsed}
+            onClick={toggleSidebar}
+          >
+            <SidebarTriggerGlyph />
+          </button>
+        </ShortcutTooltip>
+        <span className="oc-inset-sep" aria-hidden="true" />
+        {/* The way back to where the user came from (`TopBarBack`), before the workspace's name. */}
+        <div ref={setBackSlot} className="oc-inset-back" />
+        <nav aria-label={t("shell.locationCrumb")} className="oc-inset-crumbs" data-oc-nav="top">
+          {homeHref
+            ? (
+              <a href={homeHref} className="oc-inset-crumb-root">
+                <HomeIcon />
+                <span>{workspaceName}</span>
+              </a>
+            )
+            : <span className="oc-inset-crumb-root">{workspaceName}</span>}
+          {crumb && (
+            <>
+              <span className="oc-inset-crumb-sep" aria-hidden="true" />
+              {crumbHref
+                ? <a href={crumbHref} className="oc-inset-crumb">{crumb}</a>
+                : <span className="oc-inset-crumb">{crumb}</span>}
+            </>
+          )}
+        </nav>
+        {/* The page's own breadcrumb trail (`TopBarTrail`): it follows the workspace's name in place of the section's. */}
+        <div ref={setTrailSlot} className="oc-inset-trail" data-oc-nav="top" />
+      </header>
+      <div className="oc-inset-body">
+        <TopBarBackSlotContext value={backSlot}>
+          <TopBarTrailSlotContext value={trailSlot}>
+            {children}
+          </TopBarTrailSlotContext>
+        </TopBarBackSlotContext>
+      </div>
+      {overlays}
+      {hasCommandMenu && <ShortcutsDialog commands={allCommands} isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />}
+      {hasCommandMenu && (
+        <CommandMenu
+          commands={menuCommands}
+          isOpen={commandMenuOpen}
+          onOpenChange={handleCommandMenuOpenChange}
+          searchRecords={searchRecords}
+        />
+      )}
+    </AppShell>
   );
 }

@@ -4,7 +4,6 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { withRegisterLocale } from "../i18n/RegisterLocale";
 import type { ApiError } from "../shared/apiError";
 import { isOneOf } from "../shared/decoders";
 import { ListRow, Page, Rows, TightStack } from "../ui/layout";
@@ -48,7 +47,7 @@ export default function IsmsApprovals({ access, search, onNavigateSearch, onAcce
   }, [onNavigateSearch, route]);
 
   const register = isOneOf(kinds, route.register) ? route.register : null;
-  return withRegisterLocale(
+  return (
     <Page
       type="register"
       title={t("iso27001ISMS")}
@@ -109,6 +108,6 @@ export default function IsmsApprovals({ access, search, onNavigateSearch, onAcce
           ))}
         </Rows>
       )}
-    </Page>,
+    </Page>
   );
 }

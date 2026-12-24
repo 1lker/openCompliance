@@ -28,7 +28,7 @@ The packs in [`apps/api/framework-packs/`](../apps/api/framework-packs) are data
 | `nist-sp-800-53-r5-5.2.0.json` | NIST SP 800-53 Rev. 5 | r5-5.2.0 | All 20 control families, 300 active base controls (165 marked `section: false` over their enhancements) and 714 active control enhancements (1,014 mappable requirements) from Release 5.2.0 / OSCAL Content v1.6.0, with SP 800-53B `baselines` (`low`, `moderate`, `high`, `privacy`) and `oscalId` |
 | `nist-sp-800-171-r3.json` | NIST SP 800-171 Rev. 3 | r3 | All 17 families (`03.01` to `03.17`) and 97 active CUI security requirements (33 withdrawn omitted) from Revision 3 (May 2024) |
 | `cmmc-2.0-32cfr170.json` | CMMC 2.0 | 2.0-32cfr170 | All 15 Level 1 (48 CFR 52.204-21), 110 Level 2 (NIST SP 800-171 Rev. 2) and 24 Level 3 (32 CFR § 170.14(c)(4) Table 1 / SP 800-172) requirements with `level` (`L1`, `L2`, `L3`) |
-| `fedramp-cr26-v33.json` | FedRAMP | cr26-v33 | All 46 active FedRAMP 20x Key Security Indicators and 243 active Consolidated Rules for 2026 (CR26 Version 33, December 3, 2026; 289 mappable requirements) with `role`, `riskClass` and `appliesFrom` |
+| `fedramp-cr26-v33.json` | FedRAMP | cr26-v33 | All 46 active FedRAMP 20x Key Security Indicators and 243 active Consolidated Rules for 2026 (CR26 Version 33, December 3, 2026; 289 mappable requirements) with `role`, `riskClass`, `appliesFrom` and, for the four domains with a later date for Rev5 certifications, `appliesFromRev5` |
 | `nist-ai-rmf-1.0.json` | NIST AI RMF | 1.0 | All 4 Functions, 19 Categories and 72 Subcategories of NIST AI 100-1 (January 2023), with full verbatim outcome statements in `description` where an entry exceeds 160 characters |
 | `hipaa-security-rule-45cfr164c-2020.json` | HIPAA Security Rule | 45cfr164c-2020 | 45 CFR Part 164, Subpart C (§§ 164.302–164.318): 5 general rules, 22 standards (15 parent standards marked `section: false`), 1 subordinate standard and 46 required or addressable implementation specifications (`specificationType`), with applicability, definitions and 2005/2006 compliance dates marked `section: true` (74 mappable requirements) |
 | `ccpa-cpra-2026.json` | CCPA and CPRA | 2026 | The 15 operative statutory requirements of Cal. Civ. Code §§ 1798.100–1798.150 and 52 operative CPPA regulatory sections of 11 CCR §§ 7002–7271 effective January 1, 2026, with `role` and `appliesFrom` |
@@ -102,6 +102,7 @@ A pack file states its `formatVersion`, a whole number: `1` or `2`. Version 1 ho
   | --- | --- | --- |
   | `appliesFrom` | Date the requirement starts to apply | `2024-10-18` |
   | `appliesFromAnnexI` | Date it starts to apply to the products of the source's Annex I | `2028-08-02` |
+  | `appliesFromRev5` | Date it starts to apply to holders of a FedRAMP Rev5 certification, where it is later than for 20x | `2027-08-01` |
   | `effectiveMandatoryFrom` | Date it becomes mandatory, where the source gives one apart from `appliesFrom` | `2027-12-02` |
   | `amendedBy` | The act that amended it | `32026R1744` |
   | `amendedFrom` | Date the amended text applies from | `2026-07-27` |
