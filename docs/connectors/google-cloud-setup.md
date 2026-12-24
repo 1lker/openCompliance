@@ -100,7 +100,7 @@ Set exactly one of the projects or the organization, and configure one credentia
 
 ## Leave out projects or folders
 
-With **Organization ID**, the connector reads every active project the service account can see. An administrator can leave out projects or folders on the Google Cloud page, such as a folder of test projects. Each one needs a reason of up to 200 characters. A workspace can leave out up to 100 projects and folders.
+With **Organization ID**, the connector reads every active project the service account can see. An administrator can leave out projects or folders on the Google Cloud page, such as a folder of test projects. Each one needs a reason of up to 200 characters. A workspace can leave out up to 100 projects and folders of an organization.
 
 - A folder leaves out everything inside it, also projects added to it later.
 - What is left out is still listed by name, but the resources of its projects are not read. Their last results stop counting at once. The recorded results stay readable.

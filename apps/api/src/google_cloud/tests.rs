@@ -4165,8 +4165,10 @@ mod routes {
         assert_eq!(connection["projects"].as_array().unwrap().len(), 1);
         // The connection now reads another organization: what was left out of this one is not of it.
         let other = Config {
+            workspace: workspace.clone(),
             scope: Scope::Organization("999".into()),
-            ..config.as_ref().clone()
+            credentials: config.credentials.clone(),
+            parameters: config.parameters.clone(),
         };
         let mut other_connection = pool.acquire().await.unwrap();
         assert!(

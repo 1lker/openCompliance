@@ -1154,7 +1154,7 @@ pub(super) const TABLES: &[Table] = &[
             decided_at, excluded_super_admin, excluded_delegated, excluded_via_group],
     ),
     table!(google_cloud_exclusions, Export(Workspace),
-        Export(Portable) => [id, workspace_id, resource, name, reason, added_by_member_id,
+        Export(Portable) => [id, workspace_id, organization_id, resource, name, reason, added_by_member_id,
             added_at, removed_by_member_id, removed_at],
         Export(Project) => [projects],
     ),

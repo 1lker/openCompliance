@@ -37,7 +37,7 @@ use crate::{
     validation,
 };
 
-/// The most projects and folders a workspace leaves out at a time.
+/// The most projects and folders a workspace leaves out of one organization at a time.
 const EXCLUSIONS_MAX: usize = 100;
 /// The longest reason (`google_cloud_exclusions.reason`).
 const REASON_MAX: usize = 200;
