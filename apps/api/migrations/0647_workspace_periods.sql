@@ -8,7 +8,7 @@ CREATE TABLE workspace_periods (
     low_days integer NOT NULL CHECK (low_days BETWEEN 1 AND 3650),
     proof_notice_days integer NOT NULL CHECK (proof_notice_days BETWEEN 1 AND 365),
     auditor_access_max_days integer CHECK (auditor_access_max_days BETWEEN 1 AND 3650),
-    token_max_days integer CHECK (token_max_days BETWEEN 1 AND 3650),
+    api_access_max_days integer CHECK (api_access_max_days BETWEEN 1 AND 3650),
     changed_by_member_id text NOT NULL,
     changed_at timestamptz NOT NULL DEFAULT statement_timestamp()
 );

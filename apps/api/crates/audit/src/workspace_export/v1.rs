@@ -2813,7 +2813,7 @@ pub(super) const TABLES: &[Table] = &[
     ),
     table!(workspace_periods, Export(Workspace),
         Export(Portable) => [workspace_id, critical_days, high_days, medium_days, low_days,
-            proof_notice_days, auditor_access_max_days, token_max_days, changed_by_member_id,
+            proof_notice_days, auditor_access_max_days, api_access_max_days, changed_by_member_id,
             changed_at],
     ),
     table!(workspace_request_windows, Never(Operational),

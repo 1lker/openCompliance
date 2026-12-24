@@ -17,11 +17,11 @@ export const DEFAULT_PERIODS: WorkspacePeriods = {
   lowDays: 180,
   proofNoticeDays: 30,
   auditorAccessMaxDays: null,
-  tokenMaxDays: null,
+  apiAccessMaxDays: null,
 };
 
 const REQUIRED_DAYS = ["criticalDays", "highDays", "mediumDays", "lowDays", "proofNoticeDays"] as const;
-const OPTIONAL_DAYS = ["auditorAccessMaxDays", "tokenMaxDays"] as const;
+const OPTIONAL_DAYS = ["auditorAccessMaxDays", "apiAccessMaxDays"] as const;
 
 function decode(value: unknown): WorkspacePeriods {
   if (

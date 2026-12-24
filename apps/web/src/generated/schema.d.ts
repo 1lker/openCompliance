@@ -52033,6 +52033,12 @@ export interface components {
         WorkspacePeriodSettings: {
             /**
              * Format: int32
+             * @description The longest life of a new API token in days (1 to 3,650), or `null` for no limit of the
+             *     workspace's own. The server's own limit still applies.
+             */
+            apiAccessMaxDays: number | null;
+            /**
+             * Format: int32
              * @description The longest access an audit gives its auditors, in days counting the first and the last
              *     (1 to 3,650), or `null` for no limit of the workspace's own. The server's own limit still applies.
              */
@@ -52062,12 +52068,6 @@ export interface components {
              * @description Days before its last valid day a Trust Center proof is announced (1 to 365).
              */
             proofNoticeDays: number;
-            /**
-             * Format: int32
-             * @description The longest life of a new API token in days (1 to 3,650), or `null` for no limit of the
-             *     workspace's own. The server's own limit still applies.
-             */
-            tokenMaxDays: number | null;
         };
         /** @description An active reviewer member available to invite to an audit engagement. */
         WorkspaceReviewer: {

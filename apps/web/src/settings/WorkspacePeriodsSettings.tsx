@@ -216,9 +216,9 @@ export function WorkspacePeriodsSettings({ access }: { access: WorkspaceAccess }
           keepValueWhole
           label={t("periods.token")}
           labelTooltip={t("periods.tokenHint")}
-          value={value((periods) => picker(t("periods.token"), TOKEN_CHOICES, periods.tokenMaxDays, true, (days, saved) => ({
+          value={value((periods) => picker(t("periods.token"), TOKEN_CHOICES, periods.apiAccessMaxDays, true, (days, saved) => ({
             ...saved,
-            tokenMaxDays: days,
+            apiAccessMaxDays: days,
           })))}
         />
       </SettingRows>

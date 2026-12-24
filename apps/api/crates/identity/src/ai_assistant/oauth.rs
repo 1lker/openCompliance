@@ -869,7 +869,7 @@ async fn trade_code(
                                  created_by_member_id, expires_at, request_id, secret_expires_at, allows_record_changes, allows_extended_records)
          VALUES ($1, $2, $3, $4, $5::text[], $6,
                  statement_timestamp() + make_interval(days => LEAST($7,
-                     (SELECT token_max_days FROM workspace_periods WHERE workspace_id = $1))), $8,
+                     (SELECT api_access_max_days FROM workspace_periods WHERE workspace_id = $1))), $8,
                  statement_timestamp() + make_interval(secs => $9), $10, $11)
          RETURNING id, {EXPIRES_IN}"
     )))
@@ -1021,7 +1021,7 @@ async fn refresh_connection(
              expires_at = GREATEST(expires_at, LEAST(
                  statement_timestamp() + make_interval(days => $6),
                  created_at + make_interval(days => LEAST($7,
-                     (SELECT token_max_days FROM workspace_periods WHERE workspace_id = $1)))))
+                     (SELECT api_access_max_days FROM workspace_periods WHERE workspace_id = $1)))))
          WHERE workspace_id = $1 AND id = $2
          RETURNING {EXPIRES_IN}"
     )))

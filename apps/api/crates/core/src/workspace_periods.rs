@@ -22,7 +22,7 @@ pub struct WorkspacePeriods {
     /// `None` when the workspace sets no limit of its own.
     pub auditor_access_max_days: Option<i32>,
     /// `None` when the workspace sets no limit of its own.
-    pub token_max_days: Option<i32>,
+    pub api_access_max_days: Option<i32>,
 }
 
 impl Default for WorkspacePeriods {
@@ -34,7 +34,7 @@ impl Default for WorkspacePeriods {
             low_days: limits::REMEDIATION_DUE_DAYS_LOW as i32,
             proof_notice_days: DEFAULT_PROOF_NOTICE_DAYS,
             auditor_access_max_days: None,
-            token_max_days: None,
+            api_access_max_days: None,
         }
     }
 }
@@ -46,7 +46,7 @@ pub async fn read(
 ) -> Result<WorkspacePeriods, sqlx::Error> {
     Ok(sqlx::query_as(
         "SELECT critical_days, high_days, medium_days, low_days, proof_notice_days,
-                auditor_access_max_days, token_max_days
+                auditor_access_max_days, api_access_max_days
          FROM workspace_periods WHERE workspace_id = $1",
     )
     .bind(workspace)

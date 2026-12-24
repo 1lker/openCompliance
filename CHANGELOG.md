@@ -105,7 +105,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   finding or a nonconformity may stay open by severity, how early the end of a published document is announced, and the
   longest auditor access and API token life. Nothing changes until someone changes one, and dates already set stay.
 - Notices are no longer deleted by themselves. Inbox items were deleted after 180 days and updates mailed in summaries
-  after 90. To keep doing so, choose a period for **Notices** on **Settings > Evidence retention**. Migration `0645`.
+  after 90. To keep doing so, choose a period for **Notices** on **Settings > Evidence retention**. Migration `0647`.
   Erasing a person's details now takes their name out of notices about their departure and first weeks too. Someone
   erased earlier whose name is still in one can be erased again from a privacy request.
 - In Task sync, the Asana, Slack commands and Tickets tabs open their own page; they opened Home.

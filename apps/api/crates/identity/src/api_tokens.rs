@@ -355,7 +355,7 @@ pub(crate) async fn expiry_choice(
          FROM (SELECT statement_timestamp() AS at,
                       (statement_timestamp() AT TIME ZONE 'UTC')::date AS today,
                       $3::date AS last_day,
-                      (SELECT token_max_days FROM workspace_periods
+                      (SELECT api_access_max_days FROM workspace_periods
                        WHERE workspace_id = $4) AS own_days) clock",
     )
     .bind(settings.default_days)

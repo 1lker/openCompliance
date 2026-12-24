@@ -44,7 +44,7 @@ pub struct WorkspacePeriodSettings {
     /// The longest life of a new API token in days (1 to 3,650), or `null` for no limit of the
     /// workspace's own. The server's own limit still applies.
     #[schema(required = true)]
-    token_max_days: Option<i32>,
+    api_access_max_days: Option<i32>,
 }
 
 impl WorkspacePeriodSettings {
@@ -58,7 +58,7 @@ impl WorkspacePeriodSettings {
         ]
         .iter()
         .chain(&self.auditor_access_max_days)
-        .chain(&self.token_max_days)
+        .chain(&self.api_access_max_days)
         .all(|days| period.contains(days))
             && (1..=LONGEST_NOTICE_DAYS).contains(&self.proof_notice_days)
     }
@@ -73,7 +73,7 @@ impl From<WorkspacePeriods> for WorkspacePeriodSettings {
             low_days: periods.low_days,
             proof_notice_days: periods.proof_notice_days,
             auditor_access_max_days: periods.auditor_access_max_days,
-            token_max_days: periods.token_max_days,
+            api_access_max_days: periods.api_access_max_days,
         }
     }
 }
@@ -127,14 +127,14 @@ pub async fn change(
         sqlx::query(
             "INSERT INTO workspace_periods
                  (workspace_id, critical_days, high_days, medium_days, low_days, proof_notice_days,
-                  auditor_access_max_days, token_max_days, changed_by_member_id)
+                  auditor_access_max_days, api_access_max_days, changed_by_member_id)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
              ON CONFLICT (workspace_id) DO UPDATE SET
                  critical_days = EXCLUDED.critical_days, high_days = EXCLUDED.high_days,
                  medium_days = EXCLUDED.medium_days, low_days = EXCLUDED.low_days,
                  proof_notice_days = EXCLUDED.proof_notice_days,
                  auditor_access_max_days = EXCLUDED.auditor_access_max_days,
-                 token_max_days = EXCLUDED.token_max_days,
+                 api_access_max_days = EXCLUDED.api_access_max_days,
                  changed_by_member_id = EXCLUDED.changed_by_member_id,
                  changed_at = statement_timestamp()",
         )
@@ -145,7 +145,7 @@ pub async fn change(
         .bind(input.low_days)
         .bind(input.proof_notice_days)
         .bind(input.auditor_access_max_days)
-        .bind(input.token_max_days)
+        .bind(input.api_access_max_days)
         .bind(&member.member_id)
         .execute(&mut *tx)
         .await

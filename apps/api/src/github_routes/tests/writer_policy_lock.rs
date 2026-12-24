@@ -3087,7 +3087,7 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
         path: "/api/workspace/periods",
         body: |_, _| {
             json!({"criticalDays":7,"highDays":14,"mediumDays":60,"lowDays":120,
-                "proofNoticeDays":60,"auditorAccessMaxDays":90,"tokenMaxDays":90})
+                "proofNoticeDays":60,"auditorAccessMaxDays":90,"apiAccessMaxDays":90})
         },
         event: Some("workspace_periods_changed"),
     };

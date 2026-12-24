@@ -229120,9 +229120,17 @@
           "lowDays",
           "proofNoticeDays",
           "auditorAccessMaxDays",
-          "tokenMaxDays"
+          "apiAccessMaxDays"
         ],
         "properties": {
+          "apiAccessMaxDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The longest life of a new API token in days (1 to 3,650), or `null` for no limit of the\nworkspace's own. The server's own limit still applies."
+          },
           "auditorAccessMaxDays": {
             "type": [
               "integer",
@@ -229155,14 +229163,6 @@
             "type": "integer",
             "format": "int32",
             "description": "Days before its last valid day a Trust Center proof is announced (1 to 365)."
-          },
-          "tokenMaxDays": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "The longest life of a new API token in days (1 to 3,650), or `null` for no limit of the\nworkspace's own. The server's own limit still applies."
           }
         },
         "additionalProperties": false
