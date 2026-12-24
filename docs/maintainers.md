@@ -47,11 +47,18 @@ Set these under **Settings** once the repository is public:
    git push origin v0.4.0
    ```
 
-3. The [Release workflow](../.github/workflows/release.yml) refuses the tag unless it is annotated and points at a commit whose signature GitHub verified (every squash merge made on github.com is), on `main` or on the branch of its own line, then publishes the GitHub release with generated notes, the installable files, a list of the app's dependencies (`open-compliance-X.Y.Z-sbom.cdx.json`, CycloneDX) and a signed build provenance attestation for every file. It creates the release as a draft, attaches every file to it, and only then publishes it, because nothing can be added afterwards.
+3. The [Release workflow](../.github/workflows/release.yml) refuses the tag unless it is annotated and points at a commit whose signature GitHub verified (every squash merge made on github.com is), on `main` or on the branch of its own line, then publishes the GitHub release with generated notes, the installable files, a list of the app's dependencies (`open-compliance-X.Y.Z-sbom.cdx.json`, CycloneDX) and a signed build provenance attestation for every file. It creates the release as a draft, attaches every file to it, and only then publishes it, because nothing can be added afterwards. When a file cannot be built, for example because a download server is down, it stops and publishes nothing. Run the failed jobs again within a week; the tag stays as it is:
+
+   ```sh
+   gh run list --workflow release.yml --limit 5
+   gh run rerun RUN_ID --failed
+   ```
+
+   After a week use `gh run rerun RUN_ID`, which builds every file again. If the run stopped while it attached the files, first delete the draft it may have left on the releases page, never the tag. A run uses the files of the tag, so a mistake in the code needs the next patch version.
 4. The image workflow makes the same check before it names an image, then pushes the tagged image to GitHub Container Registry and attaches its attestation. `latest` and `X.Y` move only when the tag is the newest release, or the newest of its line, so a fix for an older line never moves servers back. For a release that holds only fixes, branch `release-X.Y` from the last release tag of that line and bring the fixes there by pull request: `v0.3.1` may be tagged on `main` or `release-0.3`, and on no other branch. A tag runs the workflows of its own commit, so a branch made from `v0.3.0` or earlier first needs `scripts/check-release-tag.sh`, `release.yml` and `image.yml` from `main`, before any tag. Before you tag, check that every commit on the branch came in by a reviewed pull request. Images come only from `main` and release tags; a run started on another branch publishes nothing.
 5. Check the published release. GitHub locks its files and its tag; the title, the notes and the *latest* mark can still be changed.
    - The page comes up before the image. Until the image workflow is done, keep the previous release as the latest (`gh release edit vPREVIOUS --latest`), so that nobody is offered an image that is not there yet. Then mark the new one: `gh release edit vX.Y.Z --latest`.
-   - The page has 10 files: the Helm chart, the two cloud templates, the dependency list, the two API clients and the example documents, the last three each with a checksum file. When the clients or the example documents could not be built, the workflow warns and publishes without them.
+   - The page has 10 files: the Helm chart, the two cloud templates, the dependency list, the two API clients and the example documents, the last three each with a checksum file.
    - A missing or wrong file cannot be repaired, and the version number cannot be used again, even if the release is deleted. Fix the cause and release the next patch version.
 
 ### Weekly cadence
