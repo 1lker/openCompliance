@@ -210870,7 +210870,6 @@
           "ssoEnforcesMfa",
           "ssoNotUsed",
           "intervalHours",
-          "maxOwnersAndAdmins",
           "nextRunAt",
           "connectedAt",
           "connectedBy"
@@ -210899,13 +210898,6 @@
           },
           "intervalHours": {
             "type": "integer",
-            "format": "int32"
-          },
-          "maxOwnersAndAdmins": {
-            "type": [
-              "integer",
-              "null"
-            ],
             "format": "int32"
           },
           "missingScopes": {
@@ -211013,7 +211005,7 @@
       },
       "SlackScheduleRequest": {
         "type": "object",
-        "description": "The schedule and limit an operator sets when connecting or later.",
+        "description": "The schedule an operator sets when connecting or later.",
         "required": [
           "intervalHours"
         ],
@@ -211025,14 +211017,6 @@
           "intervalHours": {
             "type": "integer",
             "format": "int32"
-          },
-          "maxOwnersAndAdmins": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "Largest number of active owners plus admins accepted; Slack states no number."
           },
           "ssoEnforcesMfa": {
             "type": "boolean",

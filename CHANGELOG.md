@@ -242,6 +242,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   say when backup is not in use there, instead of pointing at a missing setting or permission.
 - A corrective action can be opened from a scheduled GitHub check.
 - The page of a check says why its connection is broken and links to the connector.
+- **Change for API clients.** The largest number of Slack owners and admins you accept is now a setting of its test, like
+  every other limit, and not a field of the Slack connection. A limit you already set carries over (migration `0650`).
+  `maxOwnersAndAdmins` is gone from the Slack connection and its schedule request; a request that sends it answers `400`.
+  Set `max_owners_and_admins` of `slack.owner-admin-count` in the test's settings instead.
 - Changing one item of a shared list keeps what a colleague added or removed meanwhile: the people and linked records of
   task sync, the sites that may embed the app, the areas in the menu, the repositories a connector reads, and a test's
   list settings. API clients can send what they read (`expectedUpdatedAt`, `expectedOrigins`, `expectedHidden`,

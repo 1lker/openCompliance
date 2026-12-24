@@ -46676,8 +46676,6 @@ export interface components {
             grantedScopes: string[];
             /** Format: int32 */
             intervalHours: number;
-            /** Format: int32 */
-            maxOwnersAndAdmins: number | null;
             /** @description Scopes the shipped tests need that the token does not hold. */
             missingScopes: string[];
             /** Format: date-time */
@@ -46720,7 +46718,7 @@ export interface components {
             finishedAt: string;
             trigger: string;
         };
-        /** @description The schedule and limit an operator sets when connecting or later. */
+        /** @description The schedule an operator sets when connecting or later. */
         SlackScheduleRequest: {
             /**
              * @description When connecting: the workspace belongs to a Slack Enterprise organization, so the app is
@@ -46730,11 +46728,6 @@ export interface components {
             enterpriseInstall?: boolean;
             /** Format: int32 */
             intervalHours: number;
-            /**
-             * Format: int32
-             * @description Largest number of active owners plus admins accepted; Slack states no number.
-             */
-            maxOwnersAndAdmins?: number | null;
             /**
              * @description The identity provider behind Slack SSO enforces multi-factor authentication, so SSO
              *     sign-in counts for the two-factor tests on the Enterprise path.
