@@ -261,6 +261,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - SOC 2 documents: a save goes through when a colleague changed another section or detail meanwhile, and both are kept.
   When both changed the same one, the form shows the newer text and keeps yours. The approval dialog loads the newer
   revision behind it.
+- A document's panel names its current file once, on its version row. On phones the filters of a Prowler scan fold
+  behind one button, and a vendor assessment opens with how much is answered.
 
 ## 0.3.0 (2026-12-24)
 
