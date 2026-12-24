@@ -184,6 +184,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   after you opened it, and a standard change is approved at once. `POST /api/changes/{id}/submit` now needs the
   `updatedAt` you read in `expectedUpdatedAt`, as updating, approving and rejecting a change already do. Without it the
   answer is `400 expected_updated_at_required`, and `409 revision_changed` if the change was edited since.
+- **Change for API clients.** A policy draft can no longer be submitted for review in a text nobody read. If someone
+  saved the draft after you opened it, the app asks to load the policy again. The submit routes take the `draftEdits`
+  you read in `expectedDraftEdits` (`expected_draft_edits` for an assistant) and answer `409 revision_changed` if the
+  draft was saved since. Without the field only a draft that was never saved in place can be submitted. Others answer
+  `400 expected_draft_edits_required`.
 
 ## 0.3.0 (2026-12-24)
 

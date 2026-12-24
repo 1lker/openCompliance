@@ -289,9 +289,13 @@ pub(super) const TOOLS: &[WriteTool] = &[
     WriteTool {
         name: "submit_policy",
         title: "Submit policy",
-        description: "Submit a draft revision for review.",
+        description: "Submit a draft revision for review. Send expected_draft_edits: the draftEdits get_policy shows for the revision you read. If someone saved the draft since, nothing is submitted.",
         path: "/program/policies/{policy_id}/revisions/{revision}/submit",
-        arguments: &[path("policy_id"), path("revision")],
+        arguments: &[
+            path("policy_id"),
+            optional("expected_draft_edits", "expectedDraftEdits", Integer),
+            path("revision"),
+        ],
         filled: REQUEST,
         admits: &route_guard::MANAGE_PROGRAM,
         put: false,

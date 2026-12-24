@@ -522,6 +522,9 @@ pub struct TokenReason {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TokenSubmitPolicy {
     expected_version: i32,
+    /// The revision's `draftEdits` as you read it. Required once the draft was saved in place
+    /// (`400 expected_draft_edits_required`). If the draft was saved since, the answer is `409 revision_changed`.
+    expected_draft_edits: Option<i32>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]

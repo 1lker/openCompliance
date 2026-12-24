@@ -47281,6 +47281,12 @@ export interface components {
             workspaceId: string;
         };
         SubmitPolicy: {
+            /**
+             * Format: int32
+             * @description The revision's `draftEdits` as the member read it. If someone saved the draft since, the submission is refused
+             *     with `revision_changed`. Required once the draft was saved in place.
+             */
+            expectedDraftEdits?: number | null;
             memberId: string;
             requestId: string;
             workspaceId: string;
@@ -48819,6 +48825,12 @@ export interface components {
             expectedVersion: number;
         };
         TokenSubmitPolicy: {
+            /**
+             * Format: int32
+             * @description The revision's `draftEdits` as you read it. Required once the draft was saved in place
+             *     (`400 expected_draft_edits_required`). If the draft was saved since, the answer is `409 revision_changed`.
+             */
+            expectedDraftEdits?: number | null;
             /** Format: int32 */
             expectedVersion: number;
         };
@@ -109327,7 +109339,7 @@ export interface operations {
                     "application/json": components["schemas"]["PolicyRevisionResponse"];
                 };
             };
-            /** @description Invalid submission */
+            /** @description Invalid submission, or expected_draft_edits_required once the draft was saved in place */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -109363,7 +109375,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Stale revision, revision past draft, retired policy or conflicting retry */
+            /** @description Stale revision, draft saved since it was read, revision past draft, retired policy or conflicting retry */
             409: {
                 headers: {
                     [name: string]: unknown;

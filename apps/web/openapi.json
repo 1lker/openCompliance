@@ -71806,7 +71806,7 @@
             }
           },
           "400": {
-            "description": "Invalid submission",
+            "description": "Invalid submission, or expected_draft_edits_required once the draft was saved in place",
             "content": {
               "application/json": {
                 "schema": {
@@ -71846,7 +71846,7 @@
             }
           },
           "409": {
-            "description": "Stale revision, revision past draft, retired policy or conflicting retry",
+            "description": "Stale revision, draft saved since it was read, revision past draft, retired policy or conflicting retry",
             "content": {
               "application/json": {
                 "schema": {
@@ -212781,6 +212781,14 @@
           "requestId"
         ],
         "properties": {
+          "expectedDraftEdits": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The revision's `draftEdits` as the member read it. If someone saved the draft since, the submission is refused\nwith `revision_changed`. Required once the draft was saved in place."
+          },
           "memberId": {
             "type": "string"
           },
@@ -217920,6 +217928,14 @@
           "expectedVersion"
         ],
         "properties": {
+          "expectedDraftEdits": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The revision's `draftEdits` as you read it. Required once the draft was saved in place\n(`400 expected_draft_edits_required`). If the draft was saved since, the answer is `409 revision_changed`."
+          },
           "expectedVersion": {
             "type": "integer",
             "format": "int32"
