@@ -13,11 +13,26 @@ use sqlx::PgConnection;
 use tokio::time::{Instant, timeout_at};
 use url::Url;
 
-use super::{Session, db_clusters_page, db_instances_page, named, sigv4, xml};
+use super::{Session, db_clusters_page, db_instances_page, named, next_page, sigv4, storage, xml};
 use crate::aws_connector::{collect::policy_match::aws_partition, source::CallError};
 
 type Result<T> = std::result::Result<T, CallError>;
 const INVALID: CallError = CallError::Unavailable;
+
+/// The kinds of resource listed in every Region, by the name `asset_inventory::SERVICES` gives them.
+/// The name is the last part of the listing's source, so changing one starts a new listing.
+const LISTED: [&str; 10] = [
+    "EC2",
+    "RDS",
+    "RDS cluster",
+    "S3",
+    "Lambda",
+    "EKS",
+    "EFS",
+    "ElastiCache",
+    "OpenSearch",
+    "Redshift",
+];
 
 pub(crate) struct Listing {
     pub(in crate::aws_connector) region: String,
@@ -79,7 +94,7 @@ impl Listing {
 pub(crate) async fn read(session: &Session, regions: &[String], deadline: Instant) -> Vec<Listing> {
     let mut listings = Vec::new();
     for region in regions {
-        for service in ["EC2", "RDS", "RDS cluster", "S3", "Lambda", "EKS"] {
+        for service in LISTED {
             let rows = if Instant::now() < deadline {
                 timeout_at(deadline, list(session, region, service))
                     .await
@@ -158,6 +173,14 @@ fn resource(id: String, name: String, tags: Result<Tags>) -> Result<Observed> {
         name: display(&name, 300),
         details,
     })
+}
+
+/// A name AWS allows only letters, digits and hyphens in, safe to build an ARN from.
+fn plain_name(name: String) -> Result<String> {
+    if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+        return Err(INVALID);
+    }
+    Ok(name)
 }
 
 async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Observed>> {
@@ -338,6 +361,85 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
                 }
                 page.next_token
             }
+            "EFS" => {
+                let page = storage::file_systems_page(&aws_sdk_efs::Client::new(&config), token)
+                    .send()
+                    .await
+                    .map_err(|_| INVALID)?;
+                for file_system in page.file_systems() {
+                    let id = named(Some(file_system.file_system_id()))?;
+                    let expected = format!(
+                        "arn:{partition}:elasticfilesystem:{region}:{account}:file-system/{id}"
+                    );
+                    if file_system.file_system_arn() != Some(expected.as_str()) {
+                        return Err(INVALID);
+                    }
+                    if file_system.life_cycle_state().as_str() == "deleted" {
+                        continue;
+                    }
+                    let name = file_system
+                        .name()
+                        .filter(|name| !name.is_empty())
+                        .unwrap_or(&id)
+                        .to_owned();
+                    rows.push(resource(
+                        id,
+                        name,
+                        tags(
+                            file_system
+                                .tags()
+                                .iter()
+                                .map(|t| (Some(t.key()), Some(t.value()))),
+                        ),
+                    )?);
+                }
+                next_page(page.next_marker())
+            }
+            "ElastiCache" => {
+                let page = storage::replication_groups_page(
+                    &aws_sdk_elasticache::Client::new(&config),
+                    token,
+                )
+                .send()
+                .await
+                .map_err(|_| INVALID)?;
+                for group in page.replication_groups() {
+                    let id = named(group.replication_group_id())?;
+                    let expected = format!(
+                        "arn:{partition}:elasticache:{region}:{account}:replicationgroup:{id}"
+                    );
+                    if group.arn() != Some(expected.as_str()) {
+                        return Err(INVALID);
+                    }
+                    // The listing carries no tags, and no action the role documents reads them.
+                    rows.push(resource(id.clone(), id, Err(INVALID))?);
+                }
+                next_page(page.marker())
+            }
+            "OpenSearch" => {
+                for domain in storage::domains(&config).await? {
+                    let name = plain_name(domain.name)?;
+                    // The listing carries no tags, and no action the role documents reads them.
+                    rows.push(resource(name.clone(), name, Err(INVALID))?);
+                }
+                None
+            }
+            "Redshift" => {
+                let page =
+                    storage::redshift_clusters_page(&aws_sdk_redshift::Client::new(&config), token)
+                        .send()
+                        .await
+                        .map_err(|_| INVALID)?;
+                for cluster in page.clusters() {
+                    let name = plain_name(named(cluster.cluster_identifier())?)?;
+                    rows.push(resource(
+                        name.clone(),
+                        name,
+                        tags(cluster.tags().iter().map(|t| (t.key(), t.value()))),
+                    )?);
+                }
+                next_page(page.marker())
+            }
             _ => return Err(INVALID),
         };
         let Some(cursor) = &token else { break };
@@ -358,6 +460,14 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
             "S3" => format!("arn:{partition}:s3:::{id}"),
             "EKS" => format!("arn:{partition}:eks:{region}:{account}:cluster/{id}"),
             "Lambda" => id.clone(),
+            "EFS" => {
+                format!("arn:{partition}:elasticfilesystem:{region}:{account}:file-system/{id}")
+            }
+            "ElastiCache" => {
+                format!("arn:{partition}:elasticache:{region}:{account}:replicationgroup:{id}")
+            }
+            "OpenSearch" => format!("arn:{partition}:es:{region}:{account}:domain/{id}"),
+            "Redshift" => format!("arn:{partition}:redshift:{region}:{account}:cluster:{id}"),
             _ => return Err(INVALID),
         };
         if arn.len() > 256
