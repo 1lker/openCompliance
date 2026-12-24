@@ -519,6 +519,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The search window opens with the work that waits for you and the records you opened last, above the commands.
 - Email sent from an address without a name now shows **Open Compliance** as its sender instead of the part before the @.
   The email settings offer only the ports the chosen provider documents, and say which access a Resend key needs.
+- Several screens now say what is so. A control with a required document missing no longer shows a green bar of passed
+  checks. ISO 27001 gaps call a check with insufficient evidence "Check not passing", not "Failed check". The notification
+  checklists of a data breach mark each step as open or done again. The setup checklist names the company profile as the
+  next step while it is open. The activity log shows "30+ events" while older ones follow.
+- On a phone, the activity log names the record each entry is about, and an asset from AWS shows a missing owner and
+  whether it is in scope, as on a wider screen.
 
 ## 0.3.1 (2026-12-24)
 

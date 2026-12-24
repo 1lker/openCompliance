@@ -349,11 +349,11 @@ function ChecklistRows({ groups, profile, access, byStage }: {
   access: WorkspaceAccess;
   byStage: boolean;
 }) {
-  const next = groups.flatMap(({ rows }) => rows).filter((row) => row.action).sort((a, b) => leadOrder(a) - leadOrder(b))[0];
+  const next = [...(profile ? [profile] : []), ...groups.flatMap(({ rows }) => rows)].filter((row) => row.action).sort((a, b) => leadOrder(a) - leadOrder(b))[0];
   const profileRow = profile && (
-    <Rows kind="steps" aria-label={t("nav.companyProfile")}>
+    <StepGroup title={t("nav.companyProfile")} hint={next === profile ? t("setup.nextStep") : undefined}>
       <StepRow step={profile} access={access} />
-    </Rows>
+    </StepGroup>
   );
   if (byStage) {
     return (

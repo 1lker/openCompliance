@@ -1478,6 +1478,13 @@ ol.oc-rows {
   margin-block-start: var(--spacing-0-5);
 }
 
+/* A step's title starts lower and stands taller on a phone, and its mark goes with it. */
+@media (width < 40rem) {
+  .oc-list-row-item[data-rows-kind="steps"] > .oc-list-row-leading {
+    margin-block-start: var(--spacing-2);
+  }
+}
+
 .oc-setup-step-mark,
 .oc-list-row-leading {
   color: var(--color-text-secondary);
