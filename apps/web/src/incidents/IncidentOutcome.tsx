@@ -7,6 +7,8 @@ import { inOrderOfEvents } from "../ui/layout/outcomeStepOrder";
 import { SegmentedBar } from "../ui/SegmentedBar";
 import { StatusMark } from "../ui/status/StatusMark";
 import { BreachClockText } from "./display";
+import { ReportClockMark } from "./reporting/ReportClock";
+import { lawName, namedReport, nextReportOf } from "./reporting/words";
 import { exerciseCloseBlocker } from "./exercise";
 import { followUpCounts, incidentSentence } from "./incidentSentence";
 import { isBreachKind, type IncidentDetail, type IncidentState } from "./types";
@@ -115,6 +117,20 @@ export function IncidentOpenPoints({ incident, canManage, hrefOf, onSelectTab }:
       // The clock's own mark says how urgent it is.
       isUrgent: true, status: null, tab: "breach" as const,
     }] : []),
+    ...incident.reporting.flatMap((duty): OpenPoint[] => {
+      const next = nextReportOf(duty);
+      if (next) {
+        return [{
+          id: `report-${duty.law}`, label: namedReport(duty.law, next.report), detail: <ReportClockMark report={next} />,
+          // The clock's own mark says how urgent it is.
+          isUrgent: true, status: null, tab: "reporting",
+        }];
+      }
+      return canManage && duty.needsDecision ? [{
+        id: `reporting-${duty.law}`, label: t("reporting.doesItApply", { law: lawName(duty.law) }), detail: t("decisionPending"),
+        isUrgent: true, tab: "reporting",
+      }] : [];
+    }),
     ...(decisions?.authorityNotificationDecision === "pending"
       ? [{ id: "authority", label: t("authorityNotificationDecision"), detail: t("decisionPending"), isUrgent: true, tab: "breach" as const }] : []),
     ...(decisions?.dataSubjectsNotificationDecision === "pending"

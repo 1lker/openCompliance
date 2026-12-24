@@ -199,6 +199,18 @@ export function unsharedReason(entry: TestCatalogEntry): string {
     ? "tests.say.unsharedResources" : "tests.say.unshared");
 }
 
+/** The account, repository or project a result is about. */
+export function ScopeTarget({ scope }: { scope: TestScopeState }) {
+  return isUnshared(scope)
+    ? <Text type="supporting">{unsharedLabel(scope)}</Text>
+    : <MachineText type="supporting">{scope.targetName}</MachineText>;
+}
+
+/** Whether a test's result names its target: always among several, and for GitHub also a single repository. */
+export function namesTarget(entry: TestCatalogEntry): boolean {
+  return entry.scopes.length > 1 || entry.provider === "github";
+}
+
 /**
  * The outcome of one scope's latest run, with the reason when it could not see enough. A rule
  * this release does not describe is said once by its caller, so its version is not repeated.
@@ -223,9 +235,7 @@ export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId, resul
           {!headingSays && (scope.lapsed
             ? <Text color="secondary">{translate("tests.noCurrentResult")}</Text>
             : <CheckResultBadge result={scope.result} />)}
-          {showTarget && (isUnshared(scope)
-            ? <Text type="supporting">{unsharedLabel(scope)}</Text>
-            : <MachineText type="supporting">{scope.targetName}</MachineText>)}
+          {showTarget && <ScopeTarget scope={scope} />}
         </InlineRow>
       )}
       {reason && <Text color="secondary">{reason}</Text>}
@@ -329,7 +339,7 @@ export function EntryState({
           key={scope.targetId}
           scope={scope}
           resultInHeading={singleResultInHeading && entry.scopes.length === 1}
-          showTarget={entry.scopes.length > 1 || entry.provider === "github"}
+          showTarget={namesTarget(entry)}
           ruleId={entry.ruleId}
         />
       ))}

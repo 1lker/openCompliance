@@ -182,6 +182,7 @@ export const allWorkKinds: readonly WorkKind[] = [
   "vulnerability",
   "change_record",
   "security_incident",
+  "incident_report",
   "incident_follow_up",
   "policy_acknowledgements_overdue",
   "policy_acknowledgement_renewal",
@@ -775,6 +776,9 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     case "security_incident":
       // Without a deadline it is listed because its owner cannot open it, not for its breach clock.
       return incidentDetailHref(item.id, { tab: item.dueOn ? "breach" : "details" });
+    // The next report of a law names its incident and opens the reports.
+    case "incident_report":
+      return item.parentId ? incidentDetailHref(item.parentId, { tab: "reporting" }) : views.incidents.href;
     case "incident_follow_up":
       return item.parentId
         ? incidentDetailHref(item.parentId, { tab: "details" })

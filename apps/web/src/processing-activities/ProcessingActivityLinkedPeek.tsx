@@ -27,7 +27,7 @@ import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineRow, PageFailure } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, PageFailure } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -315,19 +315,14 @@ function LinkedScopeEntryPeek({
               </Text>
             </MetadataListItem>
             <MetadataListItem label={t("processing.currentRevision")}>
-              <InlineRow>
-                <Text>{t("processing.revisionNumber", { number: formatInlineCount(entry.revision) })}</Text>
-                {entry.revisedBy && (
-                  <>
-                    <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
-                    <Person person={entry.revisedBy} inline />
-                  </>
-                )}
-                <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
-                <Text type="supporting" color="secondary">
-                  <DateText value={entry.revisedAt} withTime />
-                </Text>
-              </InlineRow>
+              <InlineFacts
+                tone="body"
+                items={[
+                  t("processing.revisionNumber", { number: formatInlineCount(entry.revision) }),
+                  entry.revisedBy && <Person key="person" person={entry.revisedBy} inline />,
+                  <DateText key="date" value={entry.revisedAt} withTime />,
+                ]}
+              />
             </MetadataListItem>
           </Facts>
           <PeekBlock title={t("processing.description")}>

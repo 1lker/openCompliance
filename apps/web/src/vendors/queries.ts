@@ -8,6 +8,7 @@ import {
   loadVendorQuestionnaireDraft,
   loadVendorReviewQuestions,
   readVendorCatalog,
+  readVendorSuggestions,
   type VendorQuestionnaireDraftResponse,
   type VendorReviewQuestionsResponse,
 } from "./transport";
@@ -21,6 +22,7 @@ export const vendorKeys = {
   switcher: (access: WorkspaceAccess, search: string) =>
     [...vendorKeys.all(access), "record-switcher", search] as const,
   catalog: (access: WorkspaceAccess) => [...vendorKeys.all(access), "catalog"] as const,
+  suggestions: (access: WorkspaceAccess) => [...vendorKeys.all(access), "suggestions"] as const,
   /** Every conditional-answer reading of one vendor's review questions at a specific vendor revision. */
   reviewQuestionsForRevision: (access: WorkspaceAccess, vendorId: string, vendorRevision: number) =>
     [...vendorKeys.all(access), "review-questions", vendorId, vendorRevision] as const,
@@ -40,6 +42,14 @@ export function catalogQuery(access: WorkspaceAccess) {
     queryKey: vendorKeys.catalog(access),
     queryFn: ({ signal }) => readVendorCatalog(signal),
     staleTime: STALE_TIME.never,
+  });
+}
+
+/** Vendors the organization seems to use that the register does not hold, and the dismissed ones. */
+export function vendorSuggestionsQuery(access: WorkspaceAccess) {
+  return queryOptions({
+    queryKey: vendorKeys.suggestions(access),
+    queryFn: ({ signal }) => readVendorSuggestions(signal),
   });
 }
 

@@ -1698,7 +1698,7 @@
     "itemsCount_many": "{{value}} voci",
     "itemsCount_other": "{{value}} voci",
     "strategyMissing": "Strategia non impostata",
-    "ownerSignedOff": "convalida del responsabile registrata",
+    "ownerSignedOff": "Convalida del responsabile registrata",
     "rare": "Raro",
     "unlikely": "Improbabile",
     "possible": "Possibile",

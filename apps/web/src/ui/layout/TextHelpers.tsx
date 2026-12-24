@@ -6,6 +6,7 @@ import { IconButton } from "@astryxdesign/core/IconButton";
 import { Toolbar } from "@astryxdesign/core/Toolbar";
 import { Text, type TextProps } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { Children, Fragment, isValidElement, type MouseEvent, type ReactNode, type Ref } from "react";
 import { BreakAtSeparators } from "../BreakAtSeparators";
 import { useIsAutoHeightViewport, useIsNarrow } from "../breakpoints";
@@ -369,5 +370,15 @@ export function NavigationRoot({
     <div className="workspace-app" onClick={onClick}>
       {children}
     </div>
+  );
+}
+
+/** A few words where a whole sentence has no room: the sentence is the tooltip, and a screen reader hears it instead. */
+export function ShortText({ full, children }: { full: string; children: ReactNode }) {
+  return (
+    <span title={full}>
+      <span aria-hidden="true">{children}</span>
+      <VisuallyHidden>{full}</VisuallyHidden>
+    </span>
   );
 }
