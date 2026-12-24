@@ -14,7 +14,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `0664_github_emergency_changes`.
 - Two new AWS tests, with the permissions the connector already has: every RDS database keeps automated backups for at
   least 7 days, and no active access key of an IAM user is older than 90 days. Both limits are on the test's page under
-  **Settings** ([AWS account](docs/connectors/aws-account-setup.md#database-backups-and-access-keys)).
+  **Settings**. Adopted controls count the two tests at once, so a workspace with AWS can lose readiness on those
+  controls when a database or a key does not meet them
+  ([AWS account](docs/connectors/aws-account-setup.md#database-backups-and-access-keys)).
 - Two new tests check that people who left no longer have an open account in Okta or Microsoft Entra ID, with the
   permissions both connectors already ask for. Set **Leaver grace days** on each test's page: until then, a person whose
   account is still open is not judged. Adopted controls count the two tests at once, so a workspace with Okta or
