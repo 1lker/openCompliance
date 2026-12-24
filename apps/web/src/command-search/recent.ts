@@ -62,6 +62,25 @@ export function readRecent(key: string): string[] {
   }
 }
 
+/** Kinds whose record can be read by its id without the server writing that read into Activity. */
+const UNRECORDED_READS = ["control", "risk", "policy", "person", "access-review", "task"];
+/** Kinds whose read is written into Activity only when the member is an external reviewer. */
+const REVIEWER_RECORDED_READS = ["vendor", "incident"];
+
+/**
+ * The records on this device that the menu may read before anything is typed, newest first and without the one that is
+ * open now. Reading a test or a finding, or for a reviewer a vendor or an incident, records that the member viewed it,
+ * so those wait for typed words: the menu must not put a view nobody made into Activity.
+ */
+export function recentToRead(key: string, openId: string | undefined, access: WorkspaceAccess) {
+  return readRecent(key).flatMap((id) => {
+    const [, slug = "", recordId = ""] = id === openId ? [] : /^record:([a-z-]+):(.+)$/.exec(id) ?? [];
+    const isUnrecorded = UNRECORDED_READS.includes(slug)
+      || (access.role !== "reviewer" && REVIEWER_RECORDED_READS.includes(slug));
+    return isUnrecorded ? [{ slug, recordId }] : [];
+  });
+}
+
 /** The key of the member's own list, which this keeps up to date, and the record the address has open now. */
 export function useRecentKey(access: WorkspaceAccess | undefined) {
   const { search, verifyingNavigation } = useWorkspaceRoute();

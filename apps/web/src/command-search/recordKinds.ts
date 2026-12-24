@@ -2,11 +2,11 @@ import { i18n } from "../i18n";
 import { testTitle } from "../i18n/testTitles";
 import { accessReviewsHref } from "../access-reviews/route";
 import { listAccessReviews, readAccessReview, type AccessReview } from "../access-reviews/transport";
-import { loadCheckDetail, loadCheckPage, type WorkspaceAccess } from "../api";
+import { loadCheckPage, type WorkspaceAccess } from "../api";
 import { listControlRevisions, listControlsPage } from "../controls/transport";
 import { evidencePageSearch, openCheckSearch } from "../evidence/route";
 import { buildFindingsRouteSearch } from "../external-findings/helpers";
-import { getExternalFinding, listExternalFindings } from "../external-findings/transport";
+import { listExternalFindings } from "../external-findings/transport";
 import { incidentPeekHref, parseIncidentsRegisterRoute } from "../incidents/route";
 import { listIncidents, loadIncidentDetail } from "../incidents/transport";
 import { readAdHocTask } from "../my-work/adHocTasks";
@@ -39,8 +39,11 @@ type Kind = {
   slug: "control" | "risk" | "policy" | "vendor" | "evidence" | "person" | "incident" | "finding" | "access-review" | "task";
   view: "controls" | "risk-register" | "policies" | "vendors" | "evidence" | "people" | "incidents" | "findings" | "access-reviews" | "my-work";
   find: (access: WorkspaceAccess, query: string, signal: AbortSignal) => Promise<RecordCommand[]>;
-  /** One record by its id, as the server gives it to this member now; nothing when there is no longer a reason to list it. */
-  read: (access: WorkspaceAccess, id: string, signal: AbortSignal) => Promise<RecordCommand | undefined>;
+  /**
+   * One record by its id, as the server gives it to this member now; nothing when there is no longer a reason to list it.
+   * A kind whose every read by id is recorded in Activity has none (see `recentToRead`).
+   */
+  read?: (access: WorkspaceAccess, id: string, signal: AbortSignal) => Promise<RecordCommand | undefined>;
 };
 
 type Titled = { id: string; title: string };
@@ -166,10 +169,6 @@ export const recordKinds: readonly Kind[] = [
       if (!page.access || !sameMemberScope(access, page.access)) return [];
       return page.checks.slice(0, PER_KIND).map(checkCommand);
     },
-    read: async (access, id, signal) => {
-      const detail = await loadCheckDetail(id, signal);
-      return detail.access && sameMemberScope(access, detail.access) ? checkCommand(detail.check) : undefined;
-    },
   },
   {
     slug: "person",
@@ -197,10 +196,6 @@ export const recordKinds: readonly Kind[] = [
       if (!page.access || !sameMemberScope(access, page.access)) return [];
       if (page.findings.some((finding) => finding.workspaceId !== access.workspaceId)) return [];
       return page.findings.slice(0, PER_KIND).map(findingCommand);
-    },
-    read: async (access, id, signal) => {
-      const finding = await getExternalFinding(id, undefined, signal);
-      return finding.workspaceId === access.workspaceId ? findingCommand(finding) : undefined;
     },
   },
   {

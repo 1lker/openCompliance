@@ -311,26 +311,50 @@ function LateRecords({ arrivals, onList }: { arrivals: number; onList: (keepsPla
   return null;
 }
 
-/** Takes the arrow keys past the rows that hold no record. */
-function StandInSkip() {
+/**
+ * Keeps the choice with its record: a list that is replaced under the chosen row does not hand the choice to whatever now
+ * stands there. Also takes the arrow keys past the rows that hold no record.
+ */
+function ChosenRowGuard() {
   const palette = useCommandPaletteContext();
-  const last = useRef(-1);
+  const last = useRef<{ index: number; id?: string; list?: readonly unknown[] }>({ index: -1 });
   const highlighted = palette?.highlightedIndex ?? -1;
   const results = palette?.searchResults;
   const highlight = palette?.setHighlightedIndex;
   useLayoutEffect(() => {
     const items = (results ?? []) as readonly CommandItem[];
     const isRecord = (item: CommandItem | undefined) => item !== undefined && !item.auxiliaryData?.standIn;
+    const { index, id, list } = last.current;
+    if (highlighted >= 0 && id !== undefined && list !== results && items[highlighted]?.id !== id) {
+      const moved = items.findIndex((item) => item.id === id);
+      last.current = { index: moved, id: moved >= 0 ? id : undefined, list: results };
+      highlight?.(moved);
+      return;
+    }
     if (highlighted < 0 || !items[highlighted] || isRecord(items[highlighted])) {
-      last.current = highlighted;
+      last.current = { index: highlighted, id: items[highlighted]?.id, list: results };
       return;
     }
     const after = items.findIndex((item, index) => index > highlighted && isRecord(item));
     const before = items.reduce((nearest, item, index) => (index < highlighted && isRecord(item) ? index : nearest), -1);
-    const [first, second] = highlighted > last.current ? [after, before] : [before, after];
+    const [first, second] = highlighted > index ? [after, before] : [before, after];
     highlight?.(first >= 0 ? first : second);
   }, [highlighted, results, highlight]);
   return null;
+}
+
+/** Closes as Escape does, which also drops the typed words and the list, so the next opening does not start on them. */
+function CloseButton({ label }: { label: string }) {
+  const palette = useCommandPaletteContext();
+  return (
+    <IconButton
+      className="oc-command-close"
+      label={label}
+      icon={<Icon icon="close" />}
+      variant="ghost"
+      onClick={() => palette?.onClose()}
+    />
+  );
 }
 
 /** Says that nothing matches only once every search has answered; until then the field's spinner is the answer. */
@@ -399,9 +423,12 @@ export function CommandMenu({
   const opening = useRef<Opening | null>(null);
   const keepsPlaces = useRef(false);
   const [arrivals, setArrivals] = useState(0);
-  const onList = useCallback((keeps: boolean) => { keepsPlaces.current = keeps; }, []);
+  // Once a row was chosen the places are kept until something is typed or the menu closes, however often it lists again.
+  const onList = useCallback((keeps: boolean) => { keepsPlaces.current ||= keeps; }, []);
   useEffect(() => {
-    if (!isOpen) opening.current = null;
+    if (isOpen) return;
+    opening.current = null;
+    keepsPlaces.current = false;
   }, [isOpen]);
   /** The words the listed results answer: the list trails the typing while records are looked up. */
   const answeredQuery = useRef("");
@@ -431,7 +458,6 @@ export function CommandMenu({
     return {
       async bootstrap() {
         const keeps = keepsPlaces.current;
-        keepsPlaces.current = false;
         if (openingRecords && opening.current?.from !== openingRecords) {
           const started: Opening = startOpening(openingRecords, () => {
             if (opening.current === started) setArrivals((count) => count + 1);
@@ -450,6 +476,7 @@ export function CommandMenu({
         controller = null;
       },
       async search(query) {
+        keepsPlaces.current = false;
         const local = await Promise.resolve(staticSource.search(query));
         const needle = query.trim();
         if (needle.length < RECORD_SEARCH_MIN) {
@@ -530,20 +557,12 @@ export function CommandMenu({
         <>
           <FirstResultHighlight />
           <LateRecords arrivals={arrivals} onList={onList} />
-          <StandInSkip />
+          <ChosenRowGuard />
           <CommandPaletteInput
             // A phone has no room for the whole sentence beside the close button; the field's name still says it.
             placeholder={narrow ? t("shell.search") : fieldLabel}
             label={fieldLabel}
-            endContent={(
-              <IconButton
-                className="oc-command-close"
-                label={t("shell.peekClose")}
-                icon={<Icon icon="close" />}
-                variant="ghost"
-                onClick={() => onOpenChange(false)}
-              />
-            )}
+            endContent={<CloseButton label={t("shell.peekClose")} />}
           />
         </>
       )}
