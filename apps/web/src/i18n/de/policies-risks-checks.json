@@ -1987,7 +1987,7 @@
     "expiry": "Ablauf",
     "expiryDate": "Ablaufdatum (UTC)",
     "expiryTime": "Ablaufzeit (UTC)",
-    "missingDate": "Geben Sie das Ablaufdatum in UTC ein.",
+    "missingDate": "Geben Sie ein Ablaufdatum ein.",
     "invalidDate": "Geben Sie ein gültiges UTC-Ablaufdatum ein.",
     "invalidTime": "Geben Sie die UTC-Ablaufzeit im 24-Stunden-Format (HH:MM) ein.",
     "renew": "Ausnahme verlängern",

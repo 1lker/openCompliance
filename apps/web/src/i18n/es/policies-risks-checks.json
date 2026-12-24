@@ -2069,7 +2069,7 @@
     "expiry": "Caducidad",
     "expiryDate": "Fecha de caducidad (UTC)",
     "expiryTime": "Hora de caducidad (UTC)",
-    "missingDate": "Introduzca la fecha de caducidad en UTC.",
+    "missingDate": "Introduzca una fecha de caducidad.",
     "invalidDate": "Introduzca una fecha de caducidad UTC válida.",
     "invalidTime": "Introduzca una hora de caducidad UTC en formato de 24 horas (HH:MM).",
     "renew": "Renovar excepción",

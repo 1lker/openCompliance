@@ -1987,7 +1987,7 @@
     "expiry": "有効期限",
     "expiryDate": "有効期限日（UTC）",
     "expiryTime": "有効期限時刻（UTC）",
-    "missingDate": "有効期限日をUTCで入力してください。",
+    "missingDate": "有効期限日を入力してください。",
     "invalidDate": "有効期限には有効な日付（UTC）を入力してください。",
     "invalidTime": "有効期限の時刻はUTCの24時間形式（HH:MM）で入力してください。",
     "renew": "例外を更新",

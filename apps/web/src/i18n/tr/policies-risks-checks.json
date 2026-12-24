@@ -1987,7 +1987,7 @@
     "expiry": "Geçerlilik sonu",
     "expiryDate": "Bitiş tarihi (UTC)",
     "expiryTime": "Bitiş saati (UTC)",
-    "missingDate": "Bitiş tarihini UTC olarak girin.",
+    "missingDate": "Bir bitiş tarihi girin.",
     "invalidDate": "Geçerli bir UTC bitiş tarihi girin.",
     "invalidTime": "Bitiş saatini 24 saat biçiminde (SS:DD) ve UTC olarak girin.",
     "renew": "İstisnayı yenile",

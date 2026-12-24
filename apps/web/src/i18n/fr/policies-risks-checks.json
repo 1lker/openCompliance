@@ -2068,7 +2068,7 @@
     "expiry": "Expiration",
     "expiryDate": "Date d’expiration (UTC)",
     "expiryTime": "Heure d’expiration (UTC)",
-    "missingDate": "Saisissez la date d’expiration en UTC.",
+    "missingDate": "Saisissez une date d’expiration.",
     "invalidDate": "Entrez une date UTC valide pour l’expiration.",
     "invalidTime": "Saisissez l’heure d’expiration en UTC au format 24 heures (HH:MM).",
     "renew": "Renouveler la dérogation",

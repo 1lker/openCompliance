@@ -2069,7 +2069,7 @@
     "expiry": "Scadenza",
     "expiryDate": "Data di scadenza (UTC)",
     "expiryTime": "Ora di scadenza (UTC)",
-    "missingDate": "Inserire la data di scadenza in UTC.",
+    "missingDate": "Inserire una data di scadenza.",
     "invalidDate": "Inserire una data di scadenza UTC valida.",
     "invalidTime": "Inserire l’ora di scadenza UTC in formato 24 ore (HH:MM).",
     "renew": "Rinnova eccezione",

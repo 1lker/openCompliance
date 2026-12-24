@@ -2069,7 +2069,7 @@
     "expiry": "Validade",
     "expiryDate": "Data de vencimento (UTC)",
     "expiryTime": "Hora de vencimento (UTC)",
-    "missingDate": "Informe a data de vencimento em UTC.",
+    "missingDate": "Informe uma data de vencimento.",
     "invalidDate": "Informe uma data de vencimento válida em UTC.",
     "invalidTime": "Informe a hora de vencimento em UTC no formato de 24 horas (HH:MM).",
     "renew": "Renovar exceção",

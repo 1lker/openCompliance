@@ -1987,7 +1987,7 @@
     "expiry": "Vervaldatum",
     "expiryDate": "Vervaldatum (UTC)",
     "expiryTime": "Vervaltijd (UTC)",
-    "missingDate": "Voer de vervaldatum in UTC in.",
+    "missingDate": "Voer een vervaldatum in.",
     "invalidDate": "Voer een geldige vervaldatum in UTC in.",
     "invalidTime": "Voer de vervaltijd in UTC in met een 24-uursnotatie (HH:MM).",
     "renew": "Uitzondering verlengen",
