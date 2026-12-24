@@ -334,26 +334,29 @@ pub(super) async fn seed_google_failures(pool: &PgPool) -> Result<(), Box<dyn Er
 pub(super) async fn renew(pool: &PgPool) -> Result<(), Box<dyn Error>> {
     let now = Utc::now();
     let failures = GOOGLE_FAILURES.map(|(rule_id, _)| rule_id);
+    let renewed: Vec<&CatalogRule> = SHIPPED
+        .iter()
+        .filter(|rule| !rule.scheduled() && !failures.contains(&rule.rule.id))
+        .collect();
+    // Only these rules' runs count: an imported scan is recorded beside them with its own date.
+    let rule_ids: Vec<&str> = renewed.iter().map(|rule| rule.rule.id).collect();
     let mut connection = pool.acquire().await?;
     let aged: Option<bool> = sqlx::query_scalar(
-        "SELECT max(checks.checked_at) < $4
+        "SELECT max(checks.checked_at) < $3
          FROM connector_check_records record
          JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
-         WHERE record.workspace_id = $1 AND record.rule_id <> $2 AND record.rule_id <> ALL($3)",
+         WHERE record.workspace_id = $1 AND record.rule_id = ANY($2)",
     )
     .bind(WORKSPACE)
-    .bind(github::RULE.id)
-    .bind(failures.to_vec())
+    .bind(rule_ids)
     .bind(now - Duration::days(RENEW_AFTER_DAYS))
     .fetch_one(&mut *connection)
     .await?;
     if aged != Some(true) {
         return Ok(());
     }
-    for rule in SHIPPED {
-        if !rule.scheduled() && !failures.contains(&rule.rule.id) {
-            record_run(&mut connection, rule, RUNS - 1, now).await?;
-        }
+    for rule in renewed {
+        record_run(&mut connection, rule, RUNS - 1, now).await?;
     }
     drop(connection);
     seed_google_failures(pool).await
