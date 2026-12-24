@@ -2699,5 +2699,29 @@
     "google_cloud_credential_refused": "Google kimlik bilgilerini reddetti. Uygulamanın varsayılan oturumunun süresi dolduysa veya oturum iptal edildiyse bu sunucuda gcloud auth application-default login komutuyla yeniden giriş yapın. Aksi takdirde oturum açan kimliğe entegrasyonun hizmet hesabı üzerinde Service Account Token Creator rolünü verin veya anahtar dosyasını değiştirin.",
     "google_cloud_google_unreachable": "Google belirteç uç noktalarına ulaşılamadı. Bu sunucudan oauth2.googleapis.com ve iamcredentials.googleapis.com adreslerine giden HTTPS bağlantılarını kontrol edin.",
     "response_too_large": "Yanıt, kurulumda izin verilen boyutu aştı."
+  },
+  "applicability": {
+    "mark": "Uygulanmaz olarak işaretle",
+    "title": "Uygulanabilirlik",
+    "marked": "Uygulanmaz olarak işaretlendi",
+    "takenBack": "Karar geri alındı",
+    "takeBack": "Geri al",
+    "answered": "<date/> tarihinde bir çalıştırma geçince veya başarısız olunca sona erdi",
+    "reason": "Gerekçe",
+    "placeholder": "Örneğin, planımızda bu özellik yok.",
+    "consequence": "Test çalışmaya devam eder ama sayılmaz ve hiçbir zaman geçti sayılmaz. Bir çalıştırma geçince veya başarısız olunca karar sona erer.",
+    "takeBackTitle": "Bu karar geri alınsın mı?",
+    "takeBackBody": "Test, son çalıştırmasının sonucuyla yeniden sayılır. Karar geçmişte kalır.",
+    "saved": "Test uygulanmaz olarak işaretlendi.",
+    "savedBack": "Test yeniden sayılıyor.",
+    "reasonMissing": "Testin neden uygulanmadığını yazın.",
+    "couldNotSave": "Karar kaydedilemedi. Yeniden deneyin.",
+    "gaveAnswer": "Bu test en az bir hedefte geçti veya başarısız oldu, yani uygulanıyor. Kabul ettiğiniz bir başarısızlık için istisna önerin.",
+    "canAnswer": "Bu test yalnızca bir ayar, izin veya kişi listesi bekliyor, yani uygulanıyor. Bunun yerine o eksiği giderin.",
+    "lead": "Bu test burada uygulanmıyor.",
+    "uncounted": "Çalışmaya devam ediyor, sonuçları sayılmıyor.",
+    "loadError": "Bu kontrolün dayandığı kararlar yüklenemedi",
+    "peopleList": "Kişi listesi",
+    "listConfirmed": "Elle tutuluyor ve onaylandı"
   }
 }

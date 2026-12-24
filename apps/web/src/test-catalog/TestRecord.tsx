@@ -74,6 +74,8 @@ import {
 } from "./display";
 import { ConnectionFact } from "./ConnectionFact";
 import { failureFix } from "./PeekGuidance";
+import { hasUnanswerableGap, type Applicability } from "./applicability";
+import { MarkNotApplicable, TestApplicability } from "./TestApplicability";
 import { TestOutcome, TestTargets } from "./TestOutcome";
 import { formatPermission } from "./permissions";
 import {
@@ -543,6 +545,8 @@ export default function TestRecord({
   const runsRequestId = useRef(0);
   /** The settings a change returned, until the test is read again. */
   const [changed, setChanged] = useState<{ loadedAt: Date; settings: TestSetting[] } | null>(null);
+  /** The decisions a change returned, until the test is read again. */
+  const [applicabilityChanged, setApplicabilityChanged] = useState<{ loadedAt: Date; value: Applicability } | null>(null);
   /** The owner a change returned, until the test is read again. */
   const [ownerChanged, setOwnerChanged] = useState<{ loadedAt: Date; owner: TestOwner | null } | null>(null);
   const loaded = detail.data?.value;
@@ -604,7 +608,8 @@ export default function TestRecord({
   }
 
   const loadedAt = detail.data!.loadedAt;
-  const { entry } = loaded;
+  const applicability = applicabilityChanged?.loadedAt === loadedAt ? applicabilityChanged.value : loaded.applicability;
+  const entry = { ...loaded.entry, notApplicable: applicability.notApplicable };
   const { current } = entry;
   const summary = firstSentence(current.checks);
   const why = whyItMatters(current);
@@ -632,6 +637,8 @@ export default function TestRecord({
 
   const runsTabCount = loaded.nextAfter ? t("tests.moreRuns", { number: formatInlineCount(loaded.runs.length) }) : formatInlineCount(loaded.runs.length);
   const mappingsTabCount = testMappingsCount(loaded, reviewer);
+
+  const decided = (value: Applicability) => setApplicabilityChanged({ loadedAt, value });
 
   const goToRunsPage = async (target: number) => {
     setPageError(null);
@@ -775,11 +782,15 @@ export default function TestRecord({
         hasRuns={loaded.runs.length > 0}
         primary={!connectorAction}
         settingsHref={settingsHref}
+        mark={!applicability.notApplicable && entry.scopes.some((scope) => hasUnanswerableGap(scope.coverageReasons))
+          && entry.scopes.every((scope) => scope.result !== "passed" && scope.result !== "failed")
+          ? <MarkNotApplicable access={access} ruleId={entry.ruleId} onChanged={decided} onAccessChange={onAccessChange} /> : undefined}
         fix={connects && setup.href && !connectorAction ? {
           href: setup.href,
           label: entry.provider === "people_joins" ? setup.label : t("tests.openConnector"),
         } : undefined}
       />
+      <TestApplicability access={access} ruleId={entry.ruleId} applicability={applicability} onChanged={decided} onAccessChange={onAccessChange} />
       {(!showConnection || reviewer) && <TestTargets access={access} entry={entry} />}
       {(fix || summary || why) && (
         <ContentStack>

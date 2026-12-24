@@ -739,6 +739,7 @@
     "empty": "Keine Anbieter vorzuschlagen",
     "emptyHint": "Vorschläge stammen aus verbundenen Diensten, aus Diensten, die E-Mails für Ihre Domains senden, und aus den Apps Ihres Identitätsanbieters.",
     "allowGuide": "So erlauben Sie es",
+    "openProvider": "{{provider}} öffnen",
     "unreadDomains": "Der SPF-Eintrag von {{domains}} wurde noch nicht gelesen. Dienste, die dafür E-Mails senden, werden daher nicht vorgeschlagen.",
     "appList": {
       "not_granted": "{{provider}} kann anhand seiner App-Liste weitere Anbieter vorschlagen. Dafür ist eine weitere Leseberechtigung nötig, die für nichts anderes verwendet wird.",

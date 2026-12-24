@@ -739,6 +739,7 @@
     "empty": "Önerilecek tedarikçi yok",
     "emptyHint": "Öneriler bağlı hizmetlerden, alan adlarınız için e-posta gönderen hizmetlerden ve kimlik sağlayıcınızdaki uygulamalardan gelir.",
     "allowGuide": "Nasıl izin verilir",
+    "openProvider": "{{provider}} bağlantısını aç",
     "unreadDomains": "{{domains}} için SPF kaydı henüz okunmadı. Bu yüzden onun adına e-posta gönderen hizmetler önerilmiyor.",
     "appList": {
       "not_granted": "{{provider}}, uygulama listesinden başka tedarikçiler de önerebilir. Bunun için yalnızca bu işte kullanılan bir okuma izni daha gerekir.",
