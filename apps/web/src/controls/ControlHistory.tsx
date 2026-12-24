@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
+import { testTitle } from "../i18n/testTitles";
 import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -91,7 +92,8 @@ function absentAfterLabel(field: string): string {
 }
 
 function entryTitle(entries: readonly TestCatalogEntry[] | undefined, rule: string): string | undefined {
-  return entries && testForRule(entries, rule)?.title;
+  const title = entries && testForRule(entries, rule)?.title;
+  return title && testTitle(title);
 }
 
 function AutomatedRuleValue({

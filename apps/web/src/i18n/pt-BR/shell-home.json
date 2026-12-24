@@ -9,7 +9,9 @@
   "refusedSave": {
     "expired": "Sua sessão terminou",
     "denied": "Você não tem permissão para salvar isto",
-    "signIn": "Copie o que precisar ou entre em outra aba e salve novamente.",
+    "kept": "O que você digitou continua aqui. Entre novamente como a mesma pessoa na nova aba e depois volte para esta.",
+    "signIn": "Entrar",
+    "discardBody": "Sua sessão terminou e o que você digitou será perdido.",
     "checkRole": "Copie o que precisar antes de fechar ou peça a um administrador para verificar sua função.",
     "back": "Voltar não está disponível enquanto este salvamento for recusado. {{submit}} tenta novamente e {{cancel}} fecha o painel.",
     "saving": "Salvando"
@@ -1083,6 +1085,8 @@
     "risk_acceptance_withdrawn": "retirou a aceitação de um risco",
     "risk_closed": "encerrou um risco",
     "risk_reopened": "reabriu um risco",
+    "risk_reviewed": "analisou um risco",
+    "risk_review_date_changed": "alterou a data da análise de um risco",
     "record_comment_added": "adicionou um comentário",
     "record_comment_edited": "editou um comentário",
     "record_comment_deleted": "excluiu um comentário",
@@ -1532,6 +1536,8 @@
     "risk_acceptance_withdrawn": "retirou a aceitação do risco de <target/>",
     "risk_closed": "encerrou <target/>",
     "risk_reopened": "reabriu <target/>",
+    "risk_reviewed": "analisou <target/>",
+    "risk_review_date_changed": "alterou a data da análise de <target/>",
     "record_comment_added": "comentou em <target/>",
     "record_comment_edited": "editou um comentário em <target/>",
     "record_comment_deleted": "excluiu um comentário em <target/>",

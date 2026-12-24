@@ -8,7 +8,9 @@
   "refusedSave": {
     "expired": "Oturumunuz sona erdi",
     "denied": "Bu değişikliği kaydetme yetkiniz yok",
-    "signIn": "Gerekli bilgileri kopyalayın veya başka bir sekmede giriş yapıp yeniden kaydedin.",
+    "kept": "Yazdıklarınız hâlâ burada. Yeni sekmede aynı kişi olarak yeniden giriş yapın, sonra bu sekmeye dönün.",
+    "signIn": "Giriş yap",
+    "discardBody": "Oturumunuz sona erdi, yazdıklarınız silinecek.",
     "checkRole": "Kapatmadan önce gerekli bilgileri kopyalayın veya yöneticinizden rolünüzü kontrol etmesini isteyin.",
     "back": "Kayıt reddedildiği için geri dönemezsiniz. Tekrar denemek için “{{submit}}”, paneli kapatmak için “{{cancel}}” düğmesini kullanın.",
     "saving": "Kaydet"
@@ -1038,6 +1040,8 @@
     "risk_acceptance_withdrawn": "risk kabulünü geri çekti",
     "risk_closed": "riski kapattı",
     "risk_reopened": "riski yeniden açtı",
+    "risk_reviewed": "riski inceledi",
+    "risk_review_date_changed": "riskin inceleme tarihini değiştirdi",
     "record_comment_added": "yorum ekledi",
     "record_comment_edited": "yorumu düzenledi",
     "record_comment_deleted": "yorumu sildi",
@@ -1487,6 +1491,8 @@
     "risk_acceptance_withdrawn": "risk kabulünü geri çekti · <target/>",
     "risk_closed": "riski kapattı · <target/>",
     "risk_reopened": "riski yeniden açtı · <target/>",
+    "risk_reviewed": "riski inceledi · <target/>",
+    "risk_review_date_changed": "riskin inceleme tarihini değiştirdi · <target/>",
     "record_comment_added": "yorum ekledi · <target/>",
     "record_comment_edited": "yorumu düzenledi · <target/>",
     "record_comment_deleted": "yorumu sildi · <target/>",

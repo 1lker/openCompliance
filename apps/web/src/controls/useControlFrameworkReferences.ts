@@ -13,6 +13,7 @@ import {
   type FrameworkReference,
 } from "./frameworkReferenceTransport";
 import type { Control } from "./transport";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 
 const nextBeforeOf = (page: { nextBefore: string | null }) => page.nextBefore;
 
@@ -40,9 +41,11 @@ export function useControlFrameworkReferences(
 
   const handleAccessError = useCallback((failure: unknown) => {
     if (!onAccessError(failure)) return false;
-    lifetime.current?.abort();
-    clearList.current();
-    setFormOpen(false);
+    closeAfterRefusal(failure, () => {
+      lifetime.current?.abort();
+      clearList.current();
+      setFormOpen(false);
+    });
     return true;
   }, [onAccessError]);
 

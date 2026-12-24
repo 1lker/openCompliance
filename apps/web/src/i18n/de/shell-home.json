@@ -8,7 +8,9 @@
   "refusedSave": {
     "expired": "Ihre Sitzung ist beendet",
     "denied": "Sie haben keine Berechtigung, dies zu speichern",
-    "signIn": "Kopieren Sie, was Sie brauchen, oder melden Sie sich in einem anderen Tab an und speichern Sie erneut.",
+    "kept": "Ihre Eingaben sind noch da. Melden Sie sich im neuen Tab wieder als dieselbe Person an und kehren Sie dann hierher zurück.",
+    "signIn": "Anmelden",
+    "discardBody": "Ihre Sitzung ist beendet, und Ihre Eingaben gehen verloren.",
     "checkRole": "Kopieren Sie vor dem Schließen, was Sie brauchen, oder bitten Sie einen Administrator, Ihre Rolle zu prüfen.",
     "back": "Zurück ist nicht verfügbar, solange dieses Speichern abgelehnt ist. {{submit}} versucht es erneut, und {{cancel}} schließt den Bereich.",
     "saving": "Wird gespeichert"
@@ -1038,6 +1040,8 @@
     "risk_acceptance_withdrawn": "hat eine Risikoakzeptanz zurückgezogen",
     "risk_closed": "hat ein Risiko geschlossen",
     "risk_reopened": "hat ein Risiko wieder geöffnet",
+    "risk_reviewed": "hat ein Risiko überprüft",
+    "risk_review_date_changed": "hat das Überprüfungsdatum eines Risikos geändert",
     "record_comment_added": "hat einen Kommentar hinzugefügt",
     "record_comment_edited": "hat einen Kommentar bearbeitet",
     "record_comment_deleted": "hat einen Kommentar gelöscht",
@@ -1487,6 +1491,8 @@
     "risk_acceptance_withdrawn": "hat eine Risikoakzeptanz für <target/> zurückgezogen",
     "risk_closed": "hat <target/> geschlossen",
     "risk_reopened": "hat <target/> wieder geöffnet",
+    "risk_reviewed": "hat <target/> überprüft",
+    "risk_review_date_changed": "hat das Überprüfungsdatum von <target/> geändert",
     "record_comment_added": "hat <target/> kommentiert",
     "record_comment_edited": "hat einen Kommentar zu <target/> bearbeitet",
     "record_comment_deleted": "hat einen Kommentar zu <target/> gelöscht",

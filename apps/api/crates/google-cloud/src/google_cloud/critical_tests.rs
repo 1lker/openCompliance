@@ -29,6 +29,7 @@ use super::{
     },
     source::SourceError,
 };
+use crate::address_ranges;
 use crate::connector_contract::{
     Outcome, RuleIdentity,
     catalog::{CatalogRule, RuleVersion},
@@ -194,7 +195,7 @@ pub const CATALOG_FW_NO_PUBLIC_ALL_PORTS: CatalogRule = CatalogRule {
     versions: &[
         RuleVersion {
             version: FW_NO_PUBLIC_ALL_PORTS.version,
-            checks: "Inspects every enabled ingress VPC firewall rule with allow entries. Flags rules that expose any protocol or port outside the allowed public protocol-ports parameter from a public source range (0.0.0.0/0 by default), or that allow all TCP ports (1-65535) or all UDP ports (1-65535) from any non-private IPv4 or IPv6 CIDR range. Also lists firewall policies; their rules are not judged yet. With a list of projects hierarchical policies are not looked for.",
+            checks: "Inspects every enabled ingress VPC firewall rule with allow entries. Flags rules that expose any protocol or port outside the allowed public protocol-ports parameter from a public source range (0.0.0.0/0 and ::/0 by default), or that allow all TCP ports (1-65535) or all UDP ports (1-65535) from any non-private IPv4 or IPv6 CIDR range. Also lists firewall policies; their rules are not judged yet. With a list of projects hierarchical policies are not looked for.",
             passes_when: "Every enabled, non-exempt ingress firewall rule stays within the allowed public protocols and ports for public source ranges and does not open all TCP or all UDP ports to any non-private CIDR range, and no firewall policy found is attached.",
             fails_when: "At least one enabled, non-exempt ingress firewall rule exposes disallowed protocols or ports to a public source range, or allows all TCP or all UDP ports from a non-private CIDR range.",
             insufficient_when: "The Compute Engine API is not enabled, the service account lacks compute.firewalls.list, Google limited requests, the firewall listing was incomplete, or, when no VPC rule fails, a firewall policy is attached or policies could not be listed (compute.firewallPolicies.list).",
@@ -1267,23 +1268,6 @@ fn ipv6_cidr_bounds(raw: &str) -> Option<(u128, u128)> {
     Some((start, end))
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum CanonicalRange {
-    Ipv4(u32, u32),
-    Ipv6(u128, u128),
-    Raw(String),
-}
-
-fn canonical_range(raw: &str) -> Option<CanonicalRange> {
-    if let Some((start, end)) = ipv4_cidr_bounds(raw) {
-        return Some(CanonicalRange::Ipv4(start, end));
-    }
-    if let Some((start, end)) = ipv6_cidr_bounds(raw) {
-        return Some(CanonicalRange::Ipv6(start, end));
-    }
-    normalize_token_lower(raw).map(CanonicalRange::Raw)
-}
-
 /// Returns `true` only when `raw` parses as an IPv4 or IPv6 CIDR whose entire address span
 /// (both start and end) lies within a single private/reserved block. Unparseable inputs return
 /// `false` (treated conservatively as non-private).
@@ -1493,11 +1477,6 @@ fn fw_no_public_all_ports(snapshot: &Snapshot, parameters: &Parameters) -> Evalu
 
     let unjudged = firewall_policy_limits(snapshot, &mut gaps, &mut facts);
 
-    let public_ranges: BTreeSet<CanonicalRange> = parameters
-        .public_source_ranges
-        .iter()
-        .filter_map(|range| canonical_range(range))
-        .collect();
     let allowed_specs = AllowedPublicSpecs::parse(&parameters.allowed_public_protocol_ports);
     let exempt_rules = normalize_list_lower(&parameters.exempt_firewall_rules);
     let mut resources = Resources::default();
@@ -1535,9 +1514,9 @@ fn fw_no_public_all_ports(snapshot: &Snapshot, parameters: &Parameters) -> Evalu
             continue;
         }
 
-        let has_public_range = source_ranges.iter().any(|range| {
-            canonical_range(range).is_some_and(|canon| public_ranges.contains(&canon))
-        });
+        let has_public_range =
+            !address_ranges::public_sources(&source_ranges, &parameters.public_source_ranges)
+                .is_empty();
         let has_non_private_range = source_ranges.iter().any(|range| !is_private_cidr(range));
 
         let cond_a = has_public_range

@@ -70,6 +70,7 @@ import {
 import { useAudiencePeoplePicker } from "./useAudiencePeoplePicker";
 import { saveBlob } from "../shared/download";
 import { useMissingInput } from "../ui/forms/useMissingInput";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 
 type StatusFilter = "all" | PolicyRecipientState;
 
@@ -692,7 +693,7 @@ export default function PolicyAcknowledgements({
 
   const handleAddPeopleScopeError = useCallback((failure: unknown) => {
     onScopeErrorRef.current(failure);
-    setAddRecipientsOpen(false);
+    closeAfterRefusal(failure, () => setAddRecipientsOpen(false));
   }, []);
 
   const addPeoplePicker = useAudiencePeoplePicker({
@@ -1166,7 +1167,7 @@ export default function PolicyAcknowledgements({
       setAddBusy(false);
       if (isScopeFailure(failure)) {
         onScopeErrorRef.current(failure);
-        setAddRecipientsOpen(false);
+        closeAfterRefusal(failure, () => setAddRecipientsOpen(false));
         return;
       }
       const code = failure instanceof ControlApiError ? failure.code : undefined;

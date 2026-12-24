@@ -18,7 +18,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode, access, errors,
     evidence_documents::lock_evidence_object_shared,
     evidence_store::{MAX_OBJECT_BYTES, cleanup_unreferenced_blobs},
-    validation,
+    file_turns, validation,
 };
 
 /// The longest name stored, as for evidence documents.
@@ -328,7 +328,11 @@ pub async fn download(
         } else {
             (XLSX, workbook::fill)
         };
-        let filled = tokio::task::spawn_blocking(move || fill(bytes, answers));
+        let turn = file_turns::workbook().await?;
+        let filled = tokio::task::spawn_blocking(move || {
+            let _turn = turn;
+            fill(bytes, answers)
+        });
         (media_type, filled.await.ok().flatten())
     };
     Ok(open_compliance_core::attachment::response(

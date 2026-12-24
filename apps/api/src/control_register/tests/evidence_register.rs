@@ -209,6 +209,14 @@ async fn reassigning_three_requests_at_once_moves_them_to_the_new_owners_my_work
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{submitted}");
+    // Sent but not accepted is told apart from never sent, in the row, the counts and the filter.
+    let sent = fixture.register("?state=not_accepted").await;
+    assert_eq!(sent["requests"][0]["id"], untouched.1.as_str(), "{sent}");
+    assert_eq!(
+        (&sent["matching"], &sent["counts"]["neverProvided"]),
+        (&json!(1), &json!(3)),
+        "{sent}"
+    );
     let (status, partial) = call(
         &app,
         REASSIGN,

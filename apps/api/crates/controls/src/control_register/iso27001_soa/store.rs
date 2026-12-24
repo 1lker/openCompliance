@@ -24,6 +24,7 @@ use crate::{
             current_control_revision_join_sql, item_state_with_fallback,
             latest_covering_evidence_on_sql, parse_interval,
         },
+        evidence_links::counted_link_join,
         evidence_schedule,
         starter_controls::library,
     },
@@ -470,9 +471,10 @@ pub(crate) async fn enrich_draft_entries(
         "snapshot.definition",
     );
     let own_tests_not_passing = evidence_schedule::own_tests_not_passing("c.workspace_id", "c.id");
+    let counted = counted_link_join("link", None);
     let not_reported = check_not_reported(
         "link.workspace_id",
-        "link.check_id",
+        "counted.check_id",
         "statement_timestamp()",
         None,
     );
@@ -496,17 +498,18 @@ pub(crate) async fn enrich_draft_entries(
                    AND link.result <> 'not_applicable') AS pinned_check_count,
                 (SELECT count(*)::bigint
                  FROM (
-                     SELECT DISTINCT ON (link.check_id)
-                            link.result::text AS result,
+                     SELECT DISTINCT ON (counted.check_id)
+                            counted.result::text AS result,
                             {not_reported} AS not_reported
                      FROM control_evidence_links link
+                     {counted}
                      WHERE (link.workspace_id, link.control_id, link.control_revision)
                          = (c.workspace_id, c.id, snapshot.revision)
                        AND link.result <> 'not_applicable'
-                     ORDER BY link.check_id,
-                              CASE link.result WHEN 'failed' THEN 0 WHEN 'insufficient_evidence' THEN 1
+                     ORDER BY counted.check_id,
+                              CASE counted.result WHEN 'failed' THEN 0 WHEN 'insufficient_evidence' THEN 1
                                                WHEN 'passed' THEN 2 ELSE 3 END,
-                              link.checked_at DESC, link.id DESC
+                              counted.checked_at DESC, link.id DESC
                  ) pinned
                  WHERE pinned.result IN ('failed', 'insufficient_evidence')
                     OR (pinned.result = 'passed' AND pinned.not_reported)) + {own_tests_not_passing} AS failing_check_count

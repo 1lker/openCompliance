@@ -38,6 +38,7 @@ import { accountFileProblem, downloadSampleAccounts } from "./accountFile";
 import { accessReviewKeys } from "./queries";
 import { systems, systemLabel } from "./systems";
 import { availableSystems, INTERVALS, parsePastedAccounts, startAccessReview, type AccessReviewDetail, type AccessReviewSource, type EvidenceInterval } from "./transport";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 type Field = "system" | "accounts" | "sourceNote" | "reviewer" | "dueOn";
 
@@ -123,7 +124,7 @@ export default function StartAccessReviewDrawer({
 
   function refuse(failure?: ApiError) {
     onAuthFailure(failure);
-    onClose();
+    stopUnlessDeferred(onClose);
   }
 
   /** Each picker reports the members it was offered; the form accepts a member any of them returned. */

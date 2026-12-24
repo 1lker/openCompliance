@@ -8,7 +8,9 @@
   "refusedSave": {
     "expired": "Je sessie is beëindigd",
     "denied": "Je hebt geen toestemming om dit op te slaan",
-    "signIn": "Kopieer wat je nodig hebt, of log in een ander tabblad in en sla opnieuw op.",
+    "kept": "Wat je hebt getypt, staat er nog. Log in het nieuwe tabblad weer in als dezelfde persoon en kom dan hier terug.",
+    "signIn": "Inloggen",
+    "discardBody": "Je sessie is beëindigd en wat je hebt getypt, gaat verloren.",
     "checkRole": "Kopieer wat je nodig hebt voordat je sluit, of vraag een beheerder je rol te controleren.",
     "back": "Terug is niet beschikbaar zolang het opslaan wordt geweigerd. {{submit}} probeert het opnieuw en {{cancel}} sluit het paneel.",
     "saving": "Bezig met opslaan"
@@ -1038,6 +1040,8 @@
     "risk_acceptance_withdrawn": "trok risicoacceptatie terug",
     "risk_closed": "sloot een risico",
     "risk_reopened": "heropende een risico",
+    "risk_reviewed": "beoordeelde een risico",
+    "risk_review_date_changed": "wijzigde de beoordelingsdatum van een risico",
     "record_comment_added": "voegde een opmerking toe",
     "record_comment_edited": "bewerkte een opmerking",
     "record_comment_deleted": "wiste een reactie",
@@ -1487,6 +1491,8 @@
     "risk_acceptance_withdrawn": "trok risicoacceptatie voor <target/> terug",
     "risk_closed": "sloot <target/>",
     "risk_reopened": "heropende <target/>",
+    "risk_reviewed": "beoordeelde <target/>",
+    "risk_review_date_changed": "wijzigde de beoordelingsdatum van <target/>",
     "record_comment_added": "plaatste een opmerking bij <target/>",
     "record_comment_edited": "bewerkte een opmerking bij <target/>",
     "record_comment_deleted": "wiste een reactie bij <target/>",
