@@ -12,6 +12,7 @@ pub mod oauth;
 pub mod policy;
 pub mod portable;
 pub mod refusals;
+pub mod signed_in_apps;
 pub mod system_alerts;
 pub mod users;
 
@@ -753,7 +754,8 @@ fn refusal_reasons(body: &[u8]) -> (Vec<String>, Option<String>) {
 
 /// Says in the server log which Google read was refused and with which reason words, so an
 /// operator can tell an API that is not enabled from an account that may not read. A path part
-/// that names a person or a group is left out.
+/// that names a person or a group is left out. The connector screen explains test results by the
+/// refusals kept for it, so one of the optional app list, which no test reads, is only logged.
 fn log_refusal(url: &Url, status: u16, body: Option<&[u8]>, error: &SourceError) {
     // The part after `users` or `groups` names one person or group, also when it is a number.
     let mut names_one = false;
@@ -769,7 +771,8 @@ fn log_refusal(url: &Url, status: u16, body: Option<&[u8]>, error: &SourceError)
         .join("/");
     let (reasons, project) = body.map(refusal_reasons).unwrap_or_default();
     let host = url.host_str().unwrap_or_default();
-    if *error == SourceError::ScopeDenied && !host.is_empty() {
+    let is_read_by_a_test = !url.path().starts_with(signed_in_apps::PATH_PREFIX);
+    if *error == SourceError::ScopeDenied && !host.is_empty() && is_read_by_a_test {
         refusals::record(refusals::Refusal {
             kind: refusals::kind(&reasons),
             service: host.to_owned(),

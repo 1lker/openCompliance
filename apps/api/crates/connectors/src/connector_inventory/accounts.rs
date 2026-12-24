@@ -54,20 +54,25 @@ pub const READERS: &[Provider] = &[
     Provider::Github,
     Provider::Aws,
     Provider::Onepassword,
+    Provider::Anthropic,
     Provider::AzureDevops,
     Provider::Bitbucket,
     Provider::Cloudflare,
+    Provider::Doppler,
     Provider::Gitlab,
     Provider::Jumpcloud,
     Provider::Knowbe4,
     Provider::MongodbAtlas,
     Provider::Netlify,
+    Provider::Notion,
     Provider::Pagerduty,
     Provider::Render,
+    Provider::Sentry,
     Provider::Slack,
     Provider::Snowflake,
     Provider::Supabase,
     Provider::Vercel,
+    Provider::Zendesk,
 ];
 
 pub fn provider(key: &str) -> Option<Provider> {
@@ -197,7 +202,7 @@ impl Reader {
         // without presenting a deadline that no collection can renew.
         let expires_at = if !example
             && coverage == Some(RunCoverage::Complete)
-            && !matches!(health, Health::Degraded | Health::Failing)
+            && !receipt::blocked(provider, health)
         {
             collected_at.and_then(|at| at.checked_add_signed(MAX_AGE))
         } else {
@@ -255,7 +260,7 @@ impl Reader {
         workspace: &str,
     ) -> Result<Option<receipt::Receipt>, sqlx::Error> {
         if self.source.coverage != Some(RunCoverage::Complete)
-            || matches!(self.source.health, Health::Failing | Health::Degraded)
+            || receipt::blocked(self.source.provider, self.source.health)
         {
             return Ok(None);
         }

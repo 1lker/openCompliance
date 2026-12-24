@@ -29,7 +29,7 @@ The server reads Rippling right after the save and then every 24 hours; a token 
 
 5. Choose **Create** and copy or download the token before leaving the page. You cannot view it again.
 
-The optional [`companies.read` scope](https://developer.rippling.com/documentation/rest-api/reference/list-companies) lets the connector confirm which company the token belongs to, so you can replace the token later without removing the connection. No check needs it. Without it, choose **Remove connection** and connect again with the new token.
+The optional [`companies.read` scope](https://developer.rippling.com/documentation/rest-api/reference/list-companies) lets the connector confirm which company the token belongs to, when you replace the token later. No check needs it. Without it a new credential is saved unchecked, and earlier results stop counting until the next run has read the account.
 
 The device check needs Rippling IT. [Rippling’s token page](https://developer.rippling.com/documentation/rest-api/essentials/api-tokens) says some APIs need a separate entitlement from the Rippling account manager.
 

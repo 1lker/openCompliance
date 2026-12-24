@@ -793,6 +793,13 @@ fn rules_19_to_29_ha_disks_env_groups_kv_deploys_web_ip_subdomain_hsts_autoscali
         check_of(&base, "render-postgres-high-availability").outcome(),
         Outcome::Passed
     );
+    // An account without a database proves nothing about databases, so it does not pass.
+    let mut none = base.clone();
+    none.postgres.clear();
+    assert_eq!(
+        check_of(&none, "render-postgres-high-availability").outcome(),
+        Outcome::NotApplicable
+    );
     let mut fail = base.clone();
     fail.postgres[0].high_availability_enabled = Some(false);
     assert_eq!(
@@ -1345,6 +1352,19 @@ fn fail_open_edge_cases_in_member_status_pitr_environments_and_credentials() {
             "{rule_id}"
         );
     }
+
+    // A pass on a people list kept by hand names the list.
+    let mut by_hand = compliant_inputs();
+    by_hand.hr_roster_provider = Some(crate::people_list::PROVIDER);
+    let linked = check_of(&by_hand, "render-members-linked-to-people");
+    assert_eq!(linked.outcome(), Outcome::Passed);
+    assert!(
+        linked
+            .observations()
+            .iter()
+            .any(|seen| seen.key == "summary"
+                && seen.detail.contains(crate::people_list::SOURCE_NAME))
+    );
 
     let rule = "render-all-members-mfa";
     let mut failed = compliant_inputs();

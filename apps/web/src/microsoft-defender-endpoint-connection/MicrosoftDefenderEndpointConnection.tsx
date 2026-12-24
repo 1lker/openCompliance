@@ -8,7 +8,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { setConnected } from "../connectors/transport";
@@ -371,7 +370,7 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
 
   const overlays = (
     <>
-      {credentials.isOpen && <ConnectorConnect provider="microsoft_defender_endpoint" access={access} onReplacementClose={credentials.close} />}
+      {credentials.dialog}
       {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog

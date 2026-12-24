@@ -94,6 +94,7 @@ function isLinkedDocument(value: unknown) {
     && typeof value.documentId === "string" && recordId.test(value.documentId)
     && isNonBlankString(value.title) && isPositiveSafeInteger(value.version)
     && isControlDate(value.evidenceOn)
+    && (value.changedControlRevision === undefined || isPositiveSafeInteger(value.changedControlRevision))
     && (value.uploadedThrough === undefined || isNonBlankString(value.uploadedThrough)));
 }
 

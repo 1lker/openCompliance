@@ -21,6 +21,7 @@ import {
   testEmailSettings, type EmailProvider, type EmailRelayInput, type EmailSettings, type EmailTestResult,
 } from "./emailSettings";
 import { useMissingInput } from "../ui/forms/useMissingInput";
+import { SecretField } from "../ui/forms/SecretField";
 
 const t = i18n.getFixedT(null, "shell-home");
 
@@ -218,6 +219,7 @@ function EmailForm({ access, settings, close, onSaved }: {
   // The server keeps a saved password only for the host and user name it was saved for.
   const keepsPassword = !!saved?.hasPassword && saved.passwordOpens && saved.host === host.trim().toLowerCase()
     && (saved.username ?? "") === effectiveUser;
+  const mustRepeatPassword = !!saved?.hasPassword && saved.passwordOpens && !keepsPassword && emailProviderOf(saved) === provider;
   const input = (): EmailRelayInput => ({
     host: host.trim(),
     port,
@@ -341,15 +343,15 @@ function EmailForm({ access, settings, close, onSaved }: {
         />
       )}
       {(fixedUser !== undefined || !!username.trim()) && (
-        <TextInput
+        <SecretField
           label={secretLabel(preset)} status={missingStatus("password")}
-          type="password"
-          autoComplete="new-password"
+          isSaved={keepsPassword}
+          note={mustRepeatPassword ? t("common:field.secretAgain") : undefined}
+          hint={providerHint(provider)}
           value={password}
           onChange={setPassword}
           isRequired={!keepsPassword}
           isDisabled={busy}
-          description={keepsPassword ? t("notifications.emailSetup.passwordKept") : providerHint(provider)}
         />
       )}
       {tested && <TestOutcome result={tested} />}

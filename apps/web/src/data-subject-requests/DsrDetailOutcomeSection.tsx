@@ -7,6 +7,7 @@ import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { ContentStack, Facts, Region } from "../ui/layout";
 import { Person } from "../ui/Person";
+import { ReferenceText } from "../ui/ReferenceText";
 import { WrittenText } from "../ui/WrittenText";
 import { DsrOutcomeText } from "./DsrStatus";
 import { openSystemTaskCount } from "./format";
@@ -73,7 +74,10 @@ export function DsrDetailOutcomeSection({
                 DIGEST_LIKE.test(request.responseEvidenceRef) ? (
                   <Identifier value={request.responseEvidenceRef} label={t("dsr.evidenceRefLabel")} />
                 ) : (
-                  <Text>{request.responseEvidenceRef}</Text>
+                  <ReferenceText
+                    value={request.responseEvidenceRef}
+                    plain={<Text>{request.responseEvidenceRef}</Text>}
+                  />
                 )
               ) : (
                 <Text color="secondary">{t("dsr.noneRecorded")}</Text>

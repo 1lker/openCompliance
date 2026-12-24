@@ -463,7 +463,7 @@
     "cluster": "Cluster RDS",
     "unreadable": "Tag del responsabile non disponibile",
     "untagged": "Nessun tag del responsabile",
-    "partial": "Alcuni elenchi AWS sono incompleti.",
+    "partial": "Alcuni elenchi sono incompleti: {{sources}}.",
     "retry": "Verificare le autorizzazioni di lettura del connettore ed eseguirlo di nuovo. Per le risorse interessate viene ancora mostrato l’ultimo elenco completo.",
     "empty": "Connettere un’origine per rilevare gli asset oppure aggiungere un sistema manualmente."
   },
@@ -674,7 +674,6 @@
     "issuerHelp": "L’emittente del provider, esattamente come lo indica il provider. Per Keycloak è https://vostro-host/realms/vostro-realm.",
     "clientId": "ID client",
     "clientSecret": "Segreto client",
-    "secretKept": "Lasciare vuoto per mantenere il segreto salvato.",
     "who": "Un membro accede quando il provider conferma l’indirizzo e-mail dell’account e questo è il suo indirizzo qui. Nessuno diventa membro accedendo.",
     "nameNeeded": "Inserire il nome del pulsante per continuare.",
     "issuerNeeded": "Inserire l’indirizzo dell’emittente, che inizia con https://, per continuare.",

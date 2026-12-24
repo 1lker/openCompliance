@@ -8,6 +8,7 @@ import type { ManualEvidence } from "../controls/manualEvidenceTransport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { Identifier } from "../ui/Identifier";
 import { ContentStack, Facts, InlineFacts, TightStack } from "../ui/layout";
+import { ReferenceText } from "../ui/ReferenceText";
 import { CalendarDate, CheckTimestamp } from "../WorkspaceOverview";
 
 /** Selected manual evidence in an engagement. Its download link shows only to people who reach the document library. */
@@ -31,7 +32,10 @@ export default function ManualEvidenceMetadata({ evidence, canDownload }: { evid
           <EvidenceFile file={evidence.document} canDownload={canDownload} />
         </MetadataListItem>
         <MetadataListItem label={auditT("custodianDocumentReference")}>
-          <Code size="inherit"><bdi>{evidence.documentReference}</bdi></Code>
+          <ReferenceText
+            value={evidence.documentReference}
+            plain={<Code size="inherit"><bdi>{evidence.documentReference}</bdi></Code>}
+          />
         </MetadataListItem>
         {evidence.documentDigest && (
           <MetadataListItem label={auditT("fingerprint")}>

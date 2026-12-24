@@ -80,6 +80,7 @@ fn document(record: &NdaRecord<'_>) -> io::Result<Document> {
         title: "Confidentiality terms accepted".to_owned(),
         blocks,
         footer: Some(format!("Access request {}", record.request_id)),
+        language: document_files::words::ENGLISH,
     })
 }
 

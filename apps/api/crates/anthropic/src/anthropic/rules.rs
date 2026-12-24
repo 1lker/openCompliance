@@ -368,11 +368,11 @@ fn evaluate_keys(inputs: &Inputs) -> Evaluation {
 }
 fn evaluate_access(inputs: &Inputs) -> Evaluation {
     let now = inputs.observed_at;
-    let gap = |at| Evaluation {
+    let gap = |at, reason| Evaluation {
         outcome: ContractOutcome::InsufficientEvidence,
         judged: serde_json::json!(leavers::LeaverInputs::unevaluated(at)),
         failures: vec![],
-        coverage: Coverage::complete().and(false, CoverageReason::UnconfirmedRoster),
+        coverage: Coverage::complete().and(false, reason),
         summary: "A complete, current HR roster and organization listing are required.".to_owned(),
     };
     let Some(roster) = inputs
@@ -380,17 +380,25 @@ fn evaluate_access(inputs: &Inputs) -> Evaluation {
         .as_ref()
         .filter(|r| r.complete && !leavers::roster_is_in_future(r.as_of, now))
     else {
-        return gap(None);
+        let reason = if inputs.roster.is_none() {
+            CoverageReason::NoPeopleRoster
+        } else {
+            CoverageReason::UnconfirmedRoster
+        };
+        return gap(None, reason);
     };
-    if inputs.source_error.is_some() || inputs.data.users.is_empty() {
-        return gap(None);
+    if let Some(error) = inputs.source_error {
+        return gap(None, coverage_reason(error));
+    }
+    if inputs.data.users.is_empty() {
+        return gap(None, CoverageReason::NotStated);
     }
     if inputs
         .parameters
         .max_roster_age_days
         .is_some_and(|d| leavers::roster_is_stale(roster.as_of, now, d.into()))
     {
-        return gap(Some(roster.as_of));
+        return gap(Some(roster.as_of), CoverageReason::UnconfirmedRoster);
     }
     let mut accounts = inputs.data.users.clone();
     accounts.extend(

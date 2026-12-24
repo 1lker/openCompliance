@@ -1,9 +1,9 @@
-//! The words of the emails about an account: an invitation, a sign-in link, a password reset and a
-//! company's registration, in every language of the app.
+//! The words of the emails about an account: an invitation, a sign-in link, a password reset, a
+//! changed email address and a company's registration, in every language of the app.
 
 use std::{collections::HashMap, sync::LazyLock};
 
-use chrono::{DateTime, Datelike, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::Deserialize;
 
 use crate::outbound_mail::UNTRANSLATED;
@@ -37,6 +37,10 @@ pub struct AccountMail {
     pub sign_in_body: String,
     pub reset_subject: String,
     pub reset_body: String,
+    pub email_changed_subject: String,
+    /// To the address the account had, and to the one it has now. Neither names the other.
+    pub email_changed_old_body: String,
+    pub email_changed_new_body: String,
     pub confirm_subject: String,
     pub confirm_body: String,
     pub registered_subject: String,
@@ -80,6 +84,18 @@ impl AccountMail {
                 ("month", &self.months[at.month0() as usize]),
                 ("year", &at.year().to_string()),
                 ("time", &at.format("%H:%M").to_string()),
+            ],
+        )
+    }
+
+    /// `date` in the places of `template`, with the month's name.
+    pub fn day(&self, template: &str, date: NaiveDate) -> String {
+        fill(
+            template,
+            &[
+                ("day", &date.day().to_string()),
+                ("month", &self.months[date.month0() as usize]),
+                ("year", &date.year().to_string()),
             ],
         )
     }

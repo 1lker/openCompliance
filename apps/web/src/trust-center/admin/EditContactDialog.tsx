@@ -6,6 +6,7 @@ import { Fragment, useState } from "react";
 import { Actions } from "../../ui/layout";
 import { FormDialog } from "../../ui/overlay/Dialogs";
 import { SavedChangesNotice } from "../../ui/forms/SavedChangesNotice";
+import { isMailbox } from "../mailbox";
 import { useOpenedSettings, type SaveOverRead } from "./useOpenedSettings";
 import { TRUST_CENTER_TITLE_MAX_CHARS, type TrustCenterLink, type TrustCenterOverview } from "../types";
 
@@ -32,15 +33,10 @@ type Problems = {
 function isHttpsAddress(value: string): boolean {
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && url.username === "" && url.password === "" && value.startsWith("https://");
+    return url.protocol === "https:" && url.username === "" && url.password === "" && value.startsWith("https://") && !/\s/.test(value);
   } catch {
     return false;
   }
-}
-
-function isEmail(value: string): boolean {
-  const at = value.indexOf("@");
-  return at > 0 && at === value.lastIndexOf("@") && at < value.length - 1 && !/\s/.test(value);
 }
 
 /**
@@ -92,7 +88,7 @@ export default function EditContactDialog({
     const email = contactEmail.trim();
     const privacy = privacyUrl.trim();
     const next: Problems = {};
-    if (email && !isEmail(email)) next.contactEmail = t("contact.invalidEmail");
+    if (email && !isMailbox(email)) next.contactEmail = t("contact.invalidEmail");
     if (privacy && !isHttpsAddress(privacy)) next.privacyUrl = t("contact.invalidUrl");
     const linkProblems: Record<number, { label?: string; url?: string }> = {};
     for (const link of links) {
