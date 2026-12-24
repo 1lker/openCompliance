@@ -11,6 +11,7 @@ use utoipa::ToSchema;
 use super::{
     LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, document_pin_evidence_on,
     evidence_items::required_item_lacking_sql,
+    evidence_links::counted_link_join,
     evidence_on,
     evidence_schedule::{
         Freshness, freshness_join, own_tests_not_passing,
@@ -213,12 +214,13 @@ pub async fn list(
             {freshness}
             CROSS JOIN LATERAL (
                 SELECT count(*) FILTER (WHERE link.result<>'not_applicable') AS total,
-                       count(*) FILTER (WHERE link.result='passed' AND NOT unreported.value) AS passed,
-                       count(*) FILTER (WHERE link.result='failed') AS failed,
-                       count(*) FILTER (WHERE link.result='insufficient_evidence') AS insufficient_evidence,
+                       count(*) FILTER (WHERE counted.result='passed' AND NOT unreported.value) AS passed,
+                       count(*) FILTER (WHERE counted.result='failed') AS failed,
+                       count(*) FILTER (WHERE counted.result='insufficient_evidence') AS insufficient_evidence,
                        count(*) FILTER (WHERE link.result='not_applicable') AS not_applicable,
-                       count(*) FILTER (WHERE link.result='passed' AND unreported.value) AS not_reported
+                       count(*) FILTER (WHERE counted.result='passed' AND unreported.value) AS not_reported
                 FROM control_evidence_links link
+                {counted}
                 CROSS JOIN LATERAL (SELECT {not_reported} AS value) unreported
                 WHERE control.linked_current AND (link.workspace_id,link.control_id,link.control_revision)=
                     (control.workspace_id,control.id,control.revision)
@@ -317,10 +319,11 @@ pub async fn list(
         ),
         not_reported = check_not_reported(
             "link.workspace_id",
-            "link.check_id",
+            "counted.check_id",
             "statement_timestamp()",
             None
         ),
+        counted = counted_link_join("link", None),
         earlier_evidence = evidence_on(
             "earlier.workspace_id",
             "earlier.control_id",

@@ -564,6 +564,8 @@
     "risk_method_updated": "Método de avaliação de riscos atualizado",
     "risk_reopened": "Risco reaberto",
     "risk_revised": "Risco revisado",
+    "risk_reviewed": "Risco analisado",
+    "risk_review_date_changed": "Data da análise do risco alterada",
     "risk_snapshot_created": "Captura da avaliação de riscos congelada",
     "risk_snapshot_exported": "Captura da avaliação de riscos exportada",
     "risk_treatment_item_created": "Item adicionado ao plano de tratamento de riscos",

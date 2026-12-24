@@ -68,6 +68,7 @@ import PublishedDocumentPeek, { TRUST_CENTER_PEEK_ID } from "./PublishedDocument
 import PublishedDocumentsSection from "./PublishedDocumentsSection";
 import { AreaNav } from "../../ui/layout";
 import { SettingRow, ToggleRow, ToggleRows } from "../../ui/layout/SettingRow";
+import { stopUnlessDeferred } from "../../ui/overlay/formAuthGuard";
 import UpdatesPage from "./UpdatesPage";
 import { parseTrustCenterSearch, sections, trustCenterHref, trustCenterSearch } from "./route";
 import SubprocessorsSection from "./SubprocessorsSection";
@@ -370,7 +371,7 @@ export default function TrustCenterView({
       } else if (result.message) {
         setEditDocError(result.message);
       } else {
-        setEditDocTask(undefined);
+        stopUnlessDeferred(() => setEditDocTask(undefined));
       }
       return undefined;
     }
@@ -406,7 +407,7 @@ export default function TrustCenterView({
       } else if (result.message) {
         setEditDocError(result.message);
       } else {
-        setEditDocTask(undefined);
+        stopUnlessDeferred(() => setEditDocTask(undefined));
       }
       return;
     }
@@ -435,7 +436,7 @@ export default function TrustCenterView({
     if (isTrustCenterFailure(result)) {
       if (result.overview) return result.overview;
       if (result.message) setSettingsError(result.message);
-      else setEditingSettings(false);
+      else stopUnlessDeferred(() => setEditingSettings(false));
       return undefined;
     }
     setEditingSettings(false);
@@ -451,7 +452,7 @@ export default function TrustCenterView({
     action: "approve" | "decline" | "revoke" | "link",
     extra: { days?: number; reason?: string } = {},
   ) {
-    const result = await requestsVm.decide({ id: request.id, action, ...extra });
+    const result = await requestsVm.decide({ id: request.id, action, expectedRequestedAt: request.requestedAt, ...extra });
     if (isDecisionFailure(result)) {
       if (result.changed || action === "link") {
         setAccessTask(undefined);
@@ -485,7 +486,7 @@ export default function TrustCenterView({
     if (isTrustCenterFailure(result)) {
       if (result.overview) return result.overview;
       if (result.message) setAccessSettingsError(result.message);
-      else setEditingAccess(false);
+      else stopUnlessDeferred(() => setEditingAccess(false));
       return undefined;
     }
     setEditingAccess(false);
@@ -507,7 +508,7 @@ export default function TrustCenterView({
     if (isTrustCenterFailure(result)) {
       if (result.overview) return result.overview;
       if (result.message) setContactError(result.message);
-      else setEditingContact(false);
+      else stopUnlessDeferred(() => setEditingContact(false));
       return undefined;
     }
     setEditingContact(false);
@@ -543,6 +544,7 @@ export default function TrustCenterView({
       setEditingFaq("new");
       setFaqsError(tc("failure.itemGone"));
     } else if (failure?.message) setFaqsError(failure.message);
+    else if (failure) stopUnlessDeferred(() => setEditingFaq(undefined));
     else setEditingFaq(undefined);
   }
 
@@ -570,7 +572,7 @@ export default function TrustCenterView({
     if (isTrustCenterFailure(result)) {
       if (result.overview) return result.overview;
       if (result.message) setDomainError(result.message);
-      else setEditingDomain(false);
+      else stopUnlessDeferred(() => setEditingDomain(false));
       return undefined;
     }
     setEditingDomain(false);
@@ -598,7 +600,7 @@ export default function TrustCenterView({
     if (isTrustCenterFailure(result)) {
       if (result.overview) return result.overview;
       if (result.message) setFrameworksError(result.message);
-      else setEditingFrameworks(false);
+      else stopUnlessDeferred(() => setEditingFrameworks(false));
       return undefined;
     }
     setEditingFrameworks(false);

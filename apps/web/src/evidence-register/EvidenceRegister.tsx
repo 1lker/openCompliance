@@ -268,6 +268,7 @@ function Filters({
     overdue: page.counts.overdue,
     stale: page.counts.stale,
     due_soon: page.counts.dueSoon,
+    not_accepted: page.counts.notAccepted,
     never_provided: page.counts.neverProvided,
     collected: page.counts.collected,
   };

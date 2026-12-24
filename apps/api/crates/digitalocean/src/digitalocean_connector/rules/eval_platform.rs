@@ -7,7 +7,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use super::{
     DATABASE_TLS_ENFORCED, DATABASE_TRUSTED_SOURCES_RESTRICTED, DOKS_HA_AND_SURGE_UPGRADE,
     Evaluation, Inputs, PERMS_DATABASE, PERMS_DATABASE_HA, PERMS_DOKS, PERMS_DOKS_HA,
-    PERMS_DOKS_NET, Parameters, checked_future_cutoff, checked_hours, is_unrestricted_cidr, obs,
+    PERMS_DOKS_NET, Parameters, checked_future_cutoff, checked_hours, obs, open_to_internet,
 };
 use crate::connector_contract::{Coverage, CoverageReason, CoverageState, Outcome, RuleIdentity};
 
@@ -114,9 +114,12 @@ pub(super) fn database_trusted_sources_restricted(
             ));
             continue;
         };
-        let wildcard = rules.iter().any(|r| {
-            r.rule_type.trim().eq_ignore_ascii_case("ip_addr") && is_unrestricted_cidr(&r.value)
-        });
+        let wildcard = open_to_internet(
+            rules
+                .iter()
+                .filter(|r| r.rule_type.trim().eq_ignore_ascii_case("ip_addr"))
+                .map(|r| &r.value),
+        );
         let non_compliant = rules.is_empty() || wildcard;
         if non_compliant {
             failures.record("database", &db.id, &db.name);
@@ -1568,13 +1571,10 @@ pub(super) fn doks_network_isolation_and_cpf(
             .vpc_uuid
             .as_deref()
             .is_some_and(|v| !v.trim().is_empty());
-        let cpf_wildcard = cluster.control_plane_firewall.as_ref().is_some_and(|cpf| {
-            cpf.enabled
-                && cpf
-                    .allowed_addresses
-                    .iter()
-                    .any(|addr| is_unrestricted_cidr(addr))
-        });
+        let cpf_wildcard = cluster
+            .control_plane_firewall
+            .as_ref()
+            .is_some_and(|cpf| cpf.enabled && open_to_internet(&cpf.allowed_addresses));
         let cpf_active_and_restricted = cluster
             .control_plane_firewall
             .as_ref()

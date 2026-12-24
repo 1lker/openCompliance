@@ -102,7 +102,7 @@ pub(super) async fn exercise(pool: &PgPool) {
     };
     let fresh = access::random_token().unwrap();
     let email = format!("{}@example.org", &fresh[..20]);
-    let input = json!({"company":format!("Company <&> {fresh}"),"name":"Owner","email":email});
+    let input = json!({"company":format!("Company <&> {fresh}"),"name":"Owner","email":email,"language":"tr"});
     deployment.access.signup_approval = true;
     let build = |deployment: &AppState| {
         crate::app(deployment.clone(), Path::new("unused"))
@@ -329,9 +329,11 @@ pub(super) async fn exercise(pool: &PgPool) {
         }
         process_pending(&deployment, &mailer).await;
         assert_eq!(members(pool, &email).await, 1);
-        let (to, _, message) = mailbox.0.lock().unwrap().last().unwrap().clone();
+        let (to, subject, message) = mailbox.0.lock().unwrap().last().unwrap().clone();
         assert_eq!(to, email);
         if attempt == 0 {
+            // The language of the registration page reaches the workspace and its invitation.
+            assert_eq!(subject, "Open Compliance davetiniz");
             let code = message
                 .split_once("#code=")
                 .unwrap()

@@ -52,7 +52,7 @@ Each draft lists its **Sources**: the records it was written from. If no record 
 
 **Draft with AI** asks for one answer at a time and shows how far it is. Keep the page open until it finishes. **Stop** or leaving the page ends the run, and the drafts already made stay. A question whose draft fails is passed over and stays unanswered; after three failures in a row the run ends. A question you have open is left to you.
 
-A policy draft keeps the template's headings, requirements and bracketed placeholders such as `[Organization Name]`; you fill those in afterwards as with any template.
+A policy draft keeps the template's headings, requirements and bracketed placeholders such as `[Organization Name]`; you fill those in afterwards as with any template. The draft is written in the policy language you chose.
 
 ## Read new evidence
 

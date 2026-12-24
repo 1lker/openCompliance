@@ -140,6 +140,7 @@ define_openapi! {
         control_register::program_risks::revisions::list,
         control_register::program_risks::revisions::append,
         control_register::program_risks::revisions::bulk_reassign_owner,
+        control_register::program_risks::reviews::record,
         control_register::program_risks::treatment_controls::list,
         control_register::program_risks::treatment_controls::attach,
         control_register::program_risks::treatment_controls::unlink,

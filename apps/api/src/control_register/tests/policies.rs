@@ -32,6 +32,33 @@ async fn named_policy_votes_and_signatures_gate_publication() {
     let foreign = access::random_token().unwrap();
     let other = sign_in(&pool, &app, &foreign, "writer", Role::Operator).await;
     let (_,created)=call(&app,POLICIES,Some(&writer),Some(json!({"workspaceId":ws,"memberId":"writer","requestId":"new","title":"Access","content":"Check every request."}))).await;
+    // A draft keeps the language of the template text it came from. One that names none is English,
+    // and a retry that names another language is not the same request.
+    for (request, language, expected) in [
+        ("started", None, StatusCode::CREATED),
+        ("started", Some("en"), StatusCode::OK),
+        ("started", Some("tr"), StatusCode::CONFLICT),
+        ("unknown", Some("xx"), StatusCode::BAD_REQUEST),
+        ("started-tr", Some("tr"), StatusCode::CREATED),
+    ] {
+        let mut body = json!({"workspaceId":ws,"memberId":"writer","requestId":request,"title":"Access","content":"Check every request.","template":{"id":"access-control-policy","version":1}});
+        if let Some(language) = language {
+            body["template"]["language"] = json!(language);
+        }
+        let result = call(&app, POLICIES, Some(&writer), Some(body)).await;
+        assert_eq!(result.0, expected, "{request} {language:?}: {result:?}");
+        if expected == StatusCode::CREATED {
+            let id = result.1["revision"]["policyId"].as_str().unwrap();
+            let read = call(&app, &format!("{POLICIES}/{id}"), Some(&writer), None)
+                .await
+                .1;
+            assert_eq!(
+                read["policy"]["template"]["language"],
+                language.unwrap_or("en"),
+                "{read}"
+            );
+        }
+    }
     let id = created["revision"]["policyId"].as_str().unwrap();
     let base = format!("{POLICIES}/{id}/revisions/1");
     let participants = format!("{base}/participants");

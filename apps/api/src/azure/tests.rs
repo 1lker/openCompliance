@@ -807,6 +807,21 @@ async fn private_sources_and_deny_rules_do_not_fail_and_the_sources_are_a_parame
         Outcome::Failed
     );
 
+    // `::/0` is every IPv6 address, as `0.0.0.0/0` is every IPv4 address.
+    recorded.list(
+        NSGS,
+        collect::NETWORK_API,
+        json!([nsg(json!([nsg_rule("every-ipv6", "::/0", "*")]))]),
+    );
+    let found = results(&recorded, Parameters::default()).await;
+    for rule in [
+        rules::NSG_NO_RDP,
+        rules::NSG_NO_SSH,
+        rules::critical::NSG_NO_ALL_PORTS,
+    ] {
+        assert_eq!(outcome(&found, rule), Outcome::Failed, "{}", rule.id);
+    }
+
     // A group without its rule list is undecided; one that lists no rules passes.
     for (rules_stated, expected) in [
         (false, Outcome::InsufficientEvidence),
@@ -1103,6 +1118,20 @@ fn settings_choose_the_credential_source_and_refuse_what_is_unsafe() {
     let cli = with(&[("USE_AZURE_CLI", "true")], true).unwrap().unwrap();
     assert_eq!(cli.credentials, Credentials::AzureCli);
     assert_eq!(cli.subscriptions, [SUBSCRIPTION]);
+    // A list that only repeats the former default reads as today's; a changed list stays.
+    for (listed, sources) in [
+        (
+            "*, internet, 0.0.0.0/0",
+            Parameters::default().internet_sources,
+        ),
+        ("*,Internet", vec!["*".into(), "Internet".into()]),
+    ] {
+        let set = with(
+            &[("USE_AZURE_CLI", "true"), ("INTERNET_SOURCES", listed)],
+            true,
+        );
+        assert_eq!(set.unwrap().unwrap().parameters.internet_sources, sources);
+    }
     assert_eq!(
         cli.parameters.defender_plans.len(),
         super::DEFAULT_DEFENDER_PLANS.len()

@@ -55,7 +55,7 @@ The whole exchange must finish within 60 seconds. Activity attributes issuance, 
 
 Use `GET /api/v1/frameworks` with `read_records` and program management access. The response lists shipped packs and the workspace's available custom editions in `frameworks`. Pass `nextBefore` as `?before=…` until it is null. Each entry has an `id`, `name`, `edition`, `origin` and `enabled` flag. Use the returned ID unchanged.
 
-For each enabled framework, `checks` counts pinned checks on applicable mapped controls by result (`passed`, `failed`, `insufficientEvidence`, `notReported`). A pass of a custom rule with no result within its cadence, or of a custom test whose source is disconnected, counts as `notReported`. A check counts once per control. The `coverage` counts distinguish requirements with an active control (`mapped`) from those without one (`noControl`). Disabled frameworks return zero counts. Disabling keeps mappings.
+For each enabled framework, `checks` counts pinned checks on applicable mapped controls by result (`passed`, `failed`, `insufficientEvidence`, `notReported`). A pass of a custom rule with no result within its cadence, or of a custom test whose source is disconnected, counts as `notReported`. A pass that a later failure of the same test on the same target replaced counts as `failed`. A check counts once per control. The `coverage` counts distinguish requirements with an active control (`mapped`) from those without one (`noControl`). Disabled frameworks return zero counts. Disabling keeps mappings.
 
 Only an administrator who manages the program can grant `manage_frameworks` to a token or service account. This scope allows selection only. Grant `read_records` separately if the integration needs the list.
 

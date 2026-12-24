@@ -866,7 +866,7 @@ fn insufficient(results: &[CheckResult], rule: RuleIdentity, reason: CoverageRea
 }
 
 #[tokio::test]
-async fn basic_roles_fail_and_unreadable_policy_is_insufficient() {
+async fn basic_roles_fail_here_or_above_and_unreadable_policy_is_insufficient() {
     let mut source = compliant();
     source.set(
         url("policy"),
@@ -882,10 +882,8 @@ async fn basic_roles_fail_and_unreadable_policy_is_insufficient() {
         rules::BASIC_ROLES,
         CoverageReason::MissingPermission
     ));
-}
 
-#[tokio::test]
-async fn a_basic_role_inherited_from_the_organization_fails_and_names_the_organization() {
+    // A basic role inherited from the organization fails and names the organization.
     let mut source = compliant();
     organization(&mut source);
     let listed = collect::projects(&source, &Scope::Organization("1234".into())).await;
@@ -971,17 +969,30 @@ async fn disabled_egress_and_private_rules_do_not_fail_and_ranges_are_a_paramete
         ));
     }
     let ipv6 = firewall(
-        json!({ "name": "v6", "sourceRanges": ["::/0"], "allowed": [{ "IPProtocol": "tcp", "ports": ["22"] }] }),
+        json!({ "name": "v6", "sourceRanges": ["::/0"], "allowed": [{ "IPProtocol": "tcp", "ports": ["22", "8080"] }] }),
     );
-    assert!(passed(
-        &run(&ipv6, &Parameters::default()).await,
-        rules::NO_PUBLIC_SSH
-    ));
-    let both = Parameters {
-        public_source_ranges: vec!["0.0.0.0/0".into(), "::/0".into()],
+    let by_default = run(&ipv6, &Parameters::default()).await;
+    assert!(failed(&by_default, rules::NO_PUBLIC_SSH));
+    assert!(failed(&by_default, rules::FW_NO_PUBLIC_ALL_PORTS));
+    // Two halves are every address too, and a lone half or a wide private range is not.
+    for (ranges, open) in [
+        (json!(["0.0.0.0/1", "128.0.0.0/1"]), true),
+        (json!(["8000::/1", "10.0.0.0/8", "::/1"]), true),
+        (json!(["203.0.113.9/0"]), true),
+        (json!(["0.0.0.0/1", "8000::/1"]), false),
+    ] {
+        let split = firewall(
+            json!({ "name": "split", "sourceRanges": ranges, "allowed": [{ "IPProtocol": "tcp", "ports": ["22"] }] }),
+        );
+        let results = run(&split, &Parameters::default()).await;
+        assert_eq!(failed(&results, rules::NO_PUBLIC_SSH), open);
+        assert_eq!(passed(&results, rules::NO_PUBLIC_SSH), !open);
+    }
+    let ipv4_only = Parameters {
+        public_source_ranges: vec!["0.0.0.0/0".into()],
         ..Parameters::default()
     };
-    assert!(failed(&run(&ipv6, &both).await, rules::NO_PUBLIC_SSH));
+    assert!(passed(&run(&ipv6, &ipv4_only).await, rules::NO_PUBLIC_SSH));
 
     // The rules inside a firewall policy are not judged, so an attached policy, or a policy
     // listing that is refused, keeps the firewall tests from passing. An unattached one does not.
@@ -2231,7 +2242,26 @@ fn critical_test_settings_parse_valid_values_and_refusals_name_each_setting() {
         ),
         ("SQL_MIN_RETAINED_BACKUPS", "14"),
     ]);
+    // A list that only repeats the former default reads as today's; a changed list stays.
+    valid_pairs.push(("PUBLIC_SOURCE_RANGES", "0.0.0.0/0"));
     let parsed = load(&valid_pairs).unwrap().unwrap();
+    assert_eq!(
+        parsed.parameters.public_source_ranges,
+        Parameters::default().public_source_ranges
+    );
+    let own_ranges = [
+        &base[..],
+        &[("PUBLIC_SOURCE_RANGES", "0.0.0.0/0, 10.0.0.0/8")],
+    ]
+    .concat();
+    assert_eq!(
+        load(&own_ranges)
+            .unwrap()
+            .unwrap()
+            .parameters
+            .public_source_ranges,
+        ["0.0.0.0/0", "10.0.0.0/8"]
+    );
     assert_eq!(
         parsed.parameters.required_audit_log_types,
         ["ADMIN_READ", "DATA_WRITE"]

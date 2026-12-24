@@ -28,6 +28,7 @@ import { notObservedReads } from "./notObserved";
 import type { EntraConnection as Connection, EntraRun } from "./transport";
 import { useEntraConnection } from "./useEntraConnection";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 function LatestRun({ connection }: { connection: Connection }) {
   const { t } = useTranslation("evidence-connectors");
@@ -172,7 +173,9 @@ export default function EntraConnection({ access }: {
   async function submitSchedule(enabled: boolean, hours: number) {
     setScheduleError("");
     const error = await saveSchedule({ enabled, intervalHours: hours });
-    if (!error) setEditingSchedule(false);
+    // "" means the save was refused: the dialog closes, unless it holds the refusal with what was typed.
+    if (error === "") stopUnlessDeferred(() => setEditingSchedule(false));
+    else if (!error) setEditingSchedule(false);
     // The dialog shows its own failure; Disable schedule has no form open, so a toast says it.
     else if (editingSchedule) setScheduleError(error);
     else toast.failed(error);
