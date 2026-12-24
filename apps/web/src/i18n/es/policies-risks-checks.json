@@ -523,8 +523,11 @@
       "codeHosts": "Alojamiento de código",
       "hrSystems": "Sistemas de RR. HH.",
       "deviceManagement": "Gestión de dispositivos",
-      "destination": "Los nombres entre corchetes indican qué marcadores se han rellenado. Los demás datos del perfil de la empresa aparecen en «Document Control». Edite o quite los valores en el texto del borrador."
+      "destination": "Los nombres entre corchetes indican qué marcadores se han rellenado. Los demás datos del perfil de la empresa aparecen en la información del documento, al principio del texto de la política. Edite o quite los valores en el texto del borrador."
     },
+    "templateLanguage": "Idioma de la política",
+    "templateLanguageLocked": "Ha editado el texto del borrador, por lo que ya no se puede cambiar su idioma. Deshaga los cambios o empiece de nuevo para elegir otro idioma.",
+    "templateLanguageSaved": "El borrador ya está guardado, por lo que no se puede cambiar su idioma.",
     "chooseATemplate": "Elija una plantilla",
     "templateLoadFailed": "No se pudieron cargar las plantillas",
     "loadingTemplates": "Cargando plantillas",

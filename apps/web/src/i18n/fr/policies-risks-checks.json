@@ -523,8 +523,11 @@
       "codeHosts": "Hébergement de code",
       "hrSystems": "Systèmes RH",
       "deviceManagement": "Gestion des appareils",
-      "destination": "Les noms entre crochets indiquent les champs réservés qui ont été remplis. Les autres informations du profil de l’entreprise apparaissent sous « Document Control ». Modifiez ou retirez les valeurs dans le texte du brouillon."
+      "destination": "Les noms entre crochets indiquent les champs réservés qui ont été remplis. Les autres informations du profil de l’entreprise apparaissent dans les informations du document, au début du texte de la politique. Modifiez ou retirez les valeurs dans le texte du brouillon."
     },
+    "templateLanguage": "Langue de la politique",
+    "templateLanguageLocked": "Vous avez modifié le texte du brouillon ; sa langue ne peut donc plus changer. Annulez vos modifications ou recommencez pour choisir une autre langue.",
+    "templateLanguageSaved": "Le brouillon est déjà enregistré ; sa langue ne peut donc plus changer.",
     "chooseATemplate": "Choisir un modèle",
     "templateLoadFailed": "Impossible de charger les modèles",
     "loadingTemplates": "Chargement des modèles",

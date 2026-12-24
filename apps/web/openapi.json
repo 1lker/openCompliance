@@ -184672,6 +184672,13 @@
           "templateId"
         ],
         "properties": {
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the template text to adapt; English when left out."
+          },
           "templateId": {
             "type": "string"
           }
@@ -185695,7 +185702,8 @@
           "placeholders",
           "guidance",
           "sources",
-          "content"
+          "content",
+          "translations"
         ],
         "properties": {
           "content": {
@@ -185762,6 +185770,13 @@
           },
           "title": {
             "type": "string"
+          },
+          "translations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TemplateTranslation"
+            },
+            "description": "The same template in other languages. The catalog file itself holds none: they come from\nthe language files."
           },
           "version": {
             "type": "integer",
@@ -185833,6 +185848,7 @@
         "required": [
           "id",
           "version",
+          "language",
           "title",
           "latestVersion"
         ],
@@ -185840,20 +185856,24 @@
           "id": {
             "type": "string"
           },
+          "language": {
+            "type": "string",
+            "description": "The language of the template text the policy was started from."
+          },
           "latestVersion": {
             "type": [
               "integer",
               "null"
             ],
             "format": "int32",
-            "description": "The version this release ships; null when this release no longer ships the template. Higher\nthan `version` when a newer template text is available to compare."
+            "description": "The version this release ships; null when `title` is. Higher than `version` when a newer\ntemplate text is available to compare."
           },
           "title": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The template's title in this release; null when this release no longer ships the template."
+            "description": "The template's title in that language in this release; null when this release no longer\nships the template in that language."
           },
           "version": {
             "type": "integer",
@@ -213915,6 +213935,10 @@
           "id": {
             "type": "string"
           },
+          "language": {
+            "type": "string",
+            "description": "The language of the template text the draft was started from; English when left out."
+          },
           "version": {
             "type": "integer",
             "format": "int32",
@@ -213922,6 +213946,54 @@
           }
         },
         "additionalProperties": false
+      },
+      "TemplateTranslation": {
+        "type": "object",
+        "description": "One template's texts in another language. Its controls, frameworks and sources are the\ntemplate's own.",
+        "required": [
+          "language",
+          "title",
+          "purpose",
+          "scope",
+          "ownerRole",
+          "placeholders",
+          "guidance",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "guidance": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "language": {
+            "type": "string",
+            "description": "Language code of these texts, such as `tr`."
+          },
+          "ownerRole": {
+            "type": "string"
+          },
+          "placeholders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The template's placeholders in this language, in the template's own order."
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "TenableVmAssetScanStatus": {
         "type": "string",

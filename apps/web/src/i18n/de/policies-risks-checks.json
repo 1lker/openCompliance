@@ -523,8 +523,11 @@
       "codeHosts": "Code-Hosting",
       "hrSystems": "HR-Systeme",
       "deviceManagement": "Geräteverwaltung",
-      "destination": "Namen in Klammern zeigen, welche Platzhalter ausgefüllt wurden. Weitere Angaben aus dem Unternehmensprofil erscheinen unter „Document Control“. Bearbeiten oder entfernen Sie Werte im Entwurfstext."
+      "destination": "Namen in Klammern zeigen, welche Platzhalter ausgefüllt wurden. Weitere Angaben aus dem Unternehmensprofil erscheinen in den Dokumentangaben am Anfang des Richtlinientexts. Bearbeiten oder entfernen Sie Werte im Entwurfstext."
     },
+    "templateLanguage": "Sprache der Richtlinie",
+    "templateLanguageLocked": "Sie haben den Entwurfstext bearbeitet, daher lässt sich die Sprache jetzt nicht ändern. Machen Sie Ihre Änderungen rückgängig oder beginnen Sie neu, um eine andere Sprache zu wählen.",
+    "templateLanguageSaved": "Der Entwurf ist bereits gespeichert, daher lässt sich die Sprache jetzt nicht mehr ändern.",
     "chooseATemplate": "Vorlage auswählen",
     "templateLoadFailed": "Vorlagen konnten nicht geladen werden",
     "loadingTemplates": "Vorlagen werden geladen",

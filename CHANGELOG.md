@@ -20,6 +20,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Invitation, sign-in link, password reset and company registration emails come in the reader's language, in all nine
   languages of the app: the one they chose in Settings, or else the workspace's default. A company that registers
   gets its emails, and its new workspace, in the language it read the registration page in. Migration `0635`.
+- All 32 starter policy templates are also in Turkish. The template drawer has a **Policy language** field that opens on
+  the language you read the app in when the templates have it.
+- Eight English templates have a new version with legal corrections: the three KVKK templates and those for incident
+  response, personal data breaches, acceptable use, data protection and privacy notices. A policy started from an
+  earlier version shows the changes to compare; nothing changes in the policy itself.
 
 ## 0.3.0 (2026-12-24)
 

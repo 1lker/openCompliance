@@ -2,7 +2,7 @@
 
 The interface ships in nine languages: English, Turkish, German, French, Spanish, Italian, Brazilian Portuguese, Dutch and Japanese. Every one of them is complete: the checks fail when a language misses a key that English has.
 
-Records you write, such as control wording, policy text and comments, stay in the language you wrote them in.
+Records you write, such as control wording, policy text and comments, stay in the language you wrote them in. The starter policy templates are in English and Turkish ([Policies and acknowledgements](policies.md#draft-a-policy)).
 
 ## Languages of the public Trust Center
 
