@@ -26931,6 +26931,11 @@ export interface components {
         };
         EngagementReviewer: {
             displayName: string | null;
+            /**
+             * @description Whether a sign-in link was issued since the reviewer last became a member, as the member list says it. False
+             *     for a member a directory provisioned, whom nobody invited. Only in the engagement that an operator reads.
+             */
+            invitationIssued?: boolean | null;
             /** Format: date-time */
             invitedAt: string;
             invitedByDisplayName: string | null;
@@ -37080,14 +37085,15 @@ export interface components {
             /**
              * Format: int64
              * @description Distinct repositories among checks whose source is neither a Google Workspace tenant nor a
-             *     custom rule's self-reported subject.
+             *     custom rule's self-reported subject. Absent when the request leaves the source counts out.
              */
-            repositoryCount: number;
+            repositoryCount?: number | null;
             /**
              * Format: int64
-             * @description Distinct Google Workspace tenants among checks.
+             * @description Distinct Google Workspace tenants among checks. Absent when the request leaves the source
+             *     counts out.
              */
-            tenantCount: number;
+            tenantCount?: number | null;
             /**
              * Format: int64
              * @description Current checks, whatever their result: the latest run of each rule on each target and
@@ -43126,6 +43132,12 @@ export interface components {
              * @description The date it starts to apply to the products the source's Annex I lists.
              */
             appliesFromAnnexI?: string | null;
+            /**
+             * Format: date
+             * @description The date it starts to apply to holders of a FedRAMP Rev5 certification, where the source
+             *     gives them a later one than holders of a 20x certification.
+             */
+            appliesFromRev5?: string | null;
             /** @description The baselines the requirement belongs to; empty when it belongs to none. */
             baselines?: string[] | null;
             /** @description The source's criticality level for the requirement. */
@@ -100358,7 +100370,10 @@ export interface operations {
     };
     getWorkspaceOverview: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description false leaves out repositoryCount and tenantCount, which read every recorded check. Defaults to true. */
+                sourceCounts?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -100372,6 +100387,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Overview"];
+                };
+            };
+            /** @description sourceCounts is malformed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description A session is required; or a current session is required */

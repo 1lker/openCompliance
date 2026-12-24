@@ -2,7 +2,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Text } from "@astryxdesign/core/Text";
 import { useTranslation } from "react-i18next";
 import { guide } from "../ui/GuideLinks";
-import { TextLink, TightStack } from "../ui/layout";
+import { InlineRow, TextLink, TightStack } from "../ui/layout";
 
 /** Where the guides say how to give the server an address other people can open. */
 const HTTPS_GUIDE = guide("self-hosting", "run-shared-deployments-over-https");
@@ -18,6 +18,7 @@ export function isLocalAddress(): boolean {
 /** Says, beside a link to send to someone, that the link opens only on the computer the server runs on. */
 export function LocalAddressBanner() {
   const { t } = useTranslation("workspace-admin");
+  const { t: shell } = useTranslation("shell-home");
   if (!isLocalAddress()) return null;
   return (
     <Banner
@@ -26,7 +27,10 @@ export function LocalAddressBanner() {
       description={(
         <TightStack>
           <Text type="supporting">{t("members.localAddressHint")}</Text>
-          <TextLink href={HTTPS_GUIDE.site} type="supporting" isExternalLink>{t("members.localAddressGuide")}</TextLink>
+          <InlineRow>
+            <TextLink href={HTTPS_GUIDE.site} type="supporting" isExternalLink>{t("members.localAddressGuide")}</TextLink>
+            <TextLink href={HTTPS_GUIDE.source} type="supporting" isExternalLink>{shell("states.guideOnGitHub")}</TextLink>
+          </InlineRow>
         </TightStack>
       )}
     />

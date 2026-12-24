@@ -321,6 +321,7 @@ function RecoveryCodesDialog({ codes, onClose }: { codes: string[]; onClose: () 
       hasHeaderClose={false}
       onClose={() => undefined}
       footer={<Button label={t("account.done")} variant={stored ? "primary" : "secondary"} isDisabled={!stored} onClick={onClose} />}
+      confirmation={<CheckboxInput label={t("account.codesStored")} value={stored} onChange={setStored} />}
     >
       <Banner status="warning" title={t("account.codesOnce")} description={t("account.codesUse")} />
       <SecretCard>
@@ -332,7 +333,6 @@ function RecoveryCodesDialog({ codes, onClose }: { codes: string[]; onClose: () 
           copyFailedMessage={t("account.copyFailed")}
         />
       </SecretCard>
-      <CheckboxInput label={t("account.codesStored")} value={stored} onChange={setStored} />
     </InfoDialog>
   );
 }

@@ -60281,6 +60281,17 @@
       "get": {
         "tags": [],
         "operationId": "getWorkspaceOverview",
+        "parameters": [
+          {
+            "name": "sourceCounts",
+            "in": "query",
+            "description": "false leaves out repositoryCount and tenantCount, which read every recorded check. Defaults to true.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Totals for the authorized current checks (the latest run of each rule on each target, without a pass that is over 8 days old or whose source is disconnected, and every self-reported check), up to five recent check summaries, and the nearest open audit engagement milestone",
@@ -60288,6 +60299,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Overview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "sourceCounts is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -141923,6 +141944,13 @@
               "null"
             ]
           },
+          "invitationIssued": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether a sign-in link was issued since the reviewer last became a member, as the member list says it. False\nfor a member a directory provisioned, whom nobody invited. Only in the engagement that an operator reads."
+          },
           "invitedAt": {
             "type": "string",
             "format": "date-time"
@@ -177972,8 +178000,6 @@
           "passed",
           "failed",
           "insufficientEvidence",
-          "repositoryCount",
-          "tenantCount",
           "latestCheckedAt",
           "recentChecks"
         ],
@@ -178039,14 +178065,20 @@
             }
           },
           "repositoryCount": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64",
-            "description": "Distinct repositories among checks whose source is neither a Google Workspace tenant nor a\ncustom rule's self-reported subject."
+            "description": "Distinct repositories among checks whose source is neither a Google Workspace tenant nor a\ncustom rule's self-reported subject. Absent when the request leaves the source counts out."
           },
           "tenantCount": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64",
-            "description": "Distinct Google Workspace tenants among checks."
+            "description": "Distinct Google Workspace tenants among checks. Absent when the request leaves the source\ncounts out."
           },
           "total": {
             "type": "integer",
@@ -198618,6 +198650,14 @@
             ],
             "format": "date",
             "description": "The date it starts to apply to the products the source's Annex I lists."
+          },
+          "appliesFromRev5": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The date it starts to apply to holders of a FedRAMP Rev5 certification, where the source\ngives them a later one than holders of a 20x certification."
           },
           "baselines": {
             "type": [

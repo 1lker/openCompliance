@@ -4,6 +4,7 @@ import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { setupGuide } from "../connector-coverage/display";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { GuideLinks } from "../ui/GuideLinks";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { PageSlot, Region, Rows, TightStack } from "../ui/layout";
 import { providerDisplay } from "./providerDisplay";
@@ -23,10 +24,10 @@ export function ConnectorSetupSteps({ provider, consequence }: { provider: Conne
   const { t } = useTranslation("evidence-connectors");
   const name = providerDisplay[provider].label;
   const steps = SETUP_STEPS[provider]?.() ?? [];
-  const guide = setupGuide(provider).site;
+  const guide = setupGuide(provider);
   // Prefer a step's deep link, including sections with a provider-specific label.
-  const guidePage = guide.split("#")[0];
-  const hasGuide = steps.some(({ link }) => link?.href.split("#")[0] === guidePage);
+  const guidePage = guide.site.split("#")[0];
+  const hasGuide = steps.some(({ link }) => link && "guide" in link && link.guide.site.split("#")[0] === guidePage);
   return (
     <Region
       title={t("setupSteps.title")}
@@ -35,7 +36,7 @@ export function ConnectorSetupSteps({ provider, consequence }: { provider: Conne
       <PageSlot name="status"><ConnectorHealthText state="not_configured" /></PageSlot>
       <Text>{t("setupSteps.intro", { name })}</Text>
       <Text>{consequence}</Text>
-      {!hasGuide && <ActionLink tone="accent" href={guide} label={t("setupSteps.openSetupGuide")} isExternal isFlush />}
+      {!hasGuide && <GuideLinks tone="accent" guide={guide} label={t("setupSteps.openSetupGuide")} isFlush />}
       {steps.length > 0 && (
         <Rows kind="instructions" listStyle="decimal" aria-label={t("connectors.stepsFor", { name })}>
           {steps.map((step) => (
@@ -51,7 +52,9 @@ export function ConnectorSetupSteps({ provider, consequence }: { provider: Conne
               description={(step.code || step.link) ? (
                 <TightStack>
                   {step.code && <CodeBlock code={step.code} title={step.codeTitle} isWrapped />}
-                  {step.link && <ActionLink tone="accent" href={step.link.href} label={step.link.label} isExternal isFlush />}
+                  {step.link && ("guide" in step.link
+                    ? <GuideLinks tone="accent" guide={step.link.guide} label={step.link.label} isFlush />
+                    : <ActionLink tone="accent" href={step.link.href} label={step.link.label} isExternal isFlush />)}
                 </TightStack>
               ) : undefined}
             />
