@@ -338,18 +338,21 @@ pub(super) async fn renew(pool: &PgPool) -> Result<(), Box<dyn Error>> {
         .iter()
         .filter(|rule| !rule.scheduled() && !failures.contains(&rule.rule.id))
         .collect();
-    // Only these rules' runs count: an imported scan is recorded beside them with its own date.
+    // Only the runs the example wrote itself count: its imported scan records findings under the
+    // rules they match, with the scan's own date.
     let rule_ids: Vec<&str> = renewed.iter().map(|rule| rule.rule.id).collect();
     let mut connection = pool.acquire().await?;
     let aged: Option<bool> = sqlx::query_scalar(
         "SELECT max(checks.checked_at) < $3
          FROM connector_check_records record
          JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
-         WHERE record.workspace_id = $1 AND record.rule_id = ANY($2)",
+         WHERE record.workspace_id = $1 AND record.rule_id = ANY($2)
+           AND record.record #>> '{run,collectorVersion}' = $4",
     )
     .bind(WORKSPACE)
     .bind(rule_ids)
     .bind(now - Duration::days(RENEW_AFTER_DAYS))
+    .bind(COLLECTOR)
     .fetch_one(&mut *connection)
     .await?;
     if aged != Some(true) {
