@@ -203,7 +203,7 @@ const USERS_MFA_CATALOG: CatalogRule = CatalogRule {
 const LEAVERS_CATALOG: CatalogRule = CatalogRule {
     rule: LEAVERS_SUSPENDED,
     resource_scope: "Every person the latest people roster of an HR connector records as having left, matched by work email to JumpCloud users.",
-    how_to_fix: "Suspend or delete leavers' JumpCloud users as part of offboarding. Where a user that is not suspended has no email address, add the address, or suspend the user if they have left. When evidence is insufficient, connect an HR people source (such as BambooHR, Deel, Gusto, HiBob, Personio, Rippling or Workday) and run it until its roster is read in full, record a work email and end date for every person who left, set Leaver grace days in this test's Settings section, and run the check again.",
+    how_to_fix: "Suspend or delete leavers' JumpCloud users as part of offboarding. Where a user that is not suspended has no email address, add the address, or suspend the user if they have left. When evidence is insufficient, choose a source of people (People, Source) and wait until it is read in full, record a work email and end date for every person who left, set Leaver grace days in this test's Settings section, and run the check again.",
     versions: &[RuleVersion {
         version: LEAVERS_SUSPENDED.version,
         checks: "Lists every JumpCloud user and reads the latest people roster an HR connector recorded, matching each person marked as having left by work email (case-insensitively). A JumpCloud user with suspended false counts against the person once their end date plus the operator's grace days is before the day of the run.",

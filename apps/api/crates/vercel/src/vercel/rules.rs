@@ -219,7 +219,7 @@ pub const CATALOG: [CatalogRule; 10] = [
     CatalogRule {
         rule: LEAVERS_REMOVED,
         resource_scope: "Every person recorded as having left on the workspace's latest HR people roster, matched against the Vercel team member list and unexpired email invitations.",
-        how_to_fix: "Remove departed personnel under Team Settings > Members and cancel any pending invitations, or configure Enterprise Directory Sync (SCIM). Connect an HR system, set Leaver grace days in this test's Settings section, and run the check again.",
+        how_to_fix: "Remove departed personnel under Team Settings > Members and cancel any pending invitations, or configure Enterprise Directory Sync (SCIM). Choose a source of people (People, Source), set Leaver grace days in this test's Settings section, and run the check again.",
         versions: &[RuleVersion {
             version: LEAVERS_REMOVED.version,
             checks: "Joins the complete Vercel team member list and unexpired email invitations against the latest complete HR people roster by work email without regard to case. A leaver still present after their end date plus Leaver grace days fails.",
