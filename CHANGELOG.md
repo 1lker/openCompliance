@@ -92,6 +92,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The self-hosting guide says to keep a proxy in front of the app and not to publish the app's own port.
 - When Confluence role assignments couldn't be read, the space permissions test now also names a site without space
   roles as a possible reason.
+- Five database indexes that repeated another one are gone, and the job that hands out policies for acknowledgement no
+  longer runs twice. A retention run that takes several steps shows its full count in Activity. Migration `0640`.
 
 ## 0.3.0 (2026-12-24)
 
