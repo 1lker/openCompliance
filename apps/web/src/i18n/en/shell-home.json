@@ -367,6 +367,7 @@
     "addEvidenceItems": "Add evidence items",
     "publishPolicies": "Publish policies",
     "collectEvidence": "Collect evidence",
+    "noRequiredEvidence": "None of the required evidence documents is collected",
     "recordProgramScope": "Record program scope",
     "recordApplicability": "Record applicability",
     "nameWhoIsAccountable": "Name who is accountable",

@@ -13,6 +13,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
+import { useWaitingItem } from "../evidence-items/useWaitingItem";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { ApiError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
@@ -298,6 +299,9 @@ export default function FocusedControl({
 
   const handleReviewOpenHandled = useCallback(() => setPendingReviewOpen(false), []);
   const handleIntervalOpenHandled = useCallback(() => setPendingIntervalOpen(false), []);
+  const asksForEvidence = Boolean(control && changesControl(access, control)
+    && controlNextAction(control, access)?.kind === "evidence");
+  const waiting = useWaitingItem(access, control?.id ?? "", asksForEvidence);
   const handleEvidenceActionHandled = useCallback(() => setPendingEvidenceAction(null), []);
 
   function showSaved(saved: Control) {
@@ -455,6 +459,8 @@ export default function FocusedControl({
   const headerBusy = Boolean(editing) || retireBusy;
   const evidenceAddInHeader = nextAction?.kind === "evidence";
   const reviewInHeader = nextAction?.kind === "review";
+  // Until the items are read, the control's own count says whether one it requires has nothing behind it.
+  const hasWaitingItem = waiting.isRead ? Boolean(waiting.item) : (control.health?.missingRequiredItems ?? 0) > 0;
 
   const openRecordReview = () => {
     setPendingReviewOpen(true);
@@ -480,13 +486,17 @@ export default function FocusedControl({
   ) : nextAction?.kind === "connect" ? (
     <Button label={nextAction.label} variant="primary" isDisabled={headerBusy} href={nextAction.href} />
   ) : evidenceAddInHeader ? (
-    <Button data-create-action="true" label={t("evidence-connectors:evidence.addEvidenceItem")} variant="primary" isDisabled={headerBusy} onClick={() => openEvidenceAction("add_item")} />
+    <Button data-create-action="true" label={hasWaitingItem ? t("addEvidence") : t("evidence-connectors:evidence.addEvidenceItem")} variant="primary"
+      isDisabled={headerBusy} onClick={() => openEvidenceAction("add_missing")} />
   ) : nextAction?.kind === "edit" ? (
     <Button label={t("editControl")} variant="primary" isDisabled={headerBusy} onClick={() => setEditing(control)} />
   ) : undefined;
 
   const addEvidenceItems = evidenceAddInHeader
     ? [
+      ...(hasWaitingItem
+        ? [{ label: t("evidence-connectors:evidence.addEvidenceItem"), isDisabled: headerBusy, onClick: () => openEvidenceAction("add_item") }]
+        : []),
       { label: t("pinDocument"), isDisabled: headerBusy, onClick: () => openEvidenceAction("pin_doc") },
       { label: t("linkCheck"), isDisabled: headerBusy, onClick: () => openEvidenceAction("link_check") },
       { label: t("recordManualEvidence"), isDisabled: headerBusy, onClick: () => openEvidenceAction("record_manual") },

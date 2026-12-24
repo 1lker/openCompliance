@@ -136,11 +136,10 @@ function frameworkStepAction(step: SetupStep, checklist: Checklist): Action {
   }
   if (step.key === "policies_in_force") return { label: t("setup.publishPolicies"), view: "policies", href: workspaceHref("policies") };
   const single = singlePack(open);
-  return {
-    label: t("setup.collectEvidence"),
-    view: "frameworks",
-    href: single ? packHref(single, undefined, "documents") : workspaceHref("frameworks"),
-  };
+  // Several frameworks share their controls: the ones a required document is missing from stand together in the register.
+  return single
+    ? { label: t("setup.collectEvidence"), view: "frameworks", href: packHref(single, undefined, "documents") }
+    : { label: t("setup.collectEvidence"), view: "controls", href: workspaceHref("controls", { health: "needs_attention" }) };
 }
 
 /** Whether a step over the workspace already counts records: its action then finishes them instead of adding more. */
@@ -267,9 +266,14 @@ type RoadmapStep = {
   action?: Action;
   /** A framework step before any framework is active: its action is the one of the step before it. */
   waits?: boolean;
+  /** The evidence step while documents are asked for and none is collected. */
+  isFirstEvidence?: boolean;
+  /** What Home's lead row says in place of `fact`: with several frameworks, that no evidence is collected in any of them. */
+  leadFact?: string;
 };
 
 function stepOf(step: SetupStep, checklist: Checklist): RoadmapStep {
+  const isFirstEvidence = awaitsFirstEvidence(step);
   const started = step.counts.some((count) => count.done > 0);
   return {
     key: step.key,
@@ -277,6 +281,8 @@ function stepOf(step: SetupStep, checklist: Checklist): RoadmapStep {
     fact: stepFacts(step, checklist).join(" "),
     action: step.state === "to_do" ? actionOf(step, checklist) : undefined,
     waits: frameworkSteps.has(step.key) && step.counts.length === 0,
+    isFirstEvidence,
+    leadFact: isFirstEvidence && step.counts.length > 1 ? t("setup.noRequiredEvidence") : undefined,
   };
 }
 
@@ -320,9 +326,19 @@ function stageState(stage: SetupStage): SetupStageState {
 
 type StageGroup = { stage: SetupStage; rows: RoadmapStep[] };
 
-/** Once some requirements have a control, the last few give way to the scope and the applicability statement. */
-function leadOrder({ key, state }: RoadmapStep): number {
+/** Whether active frameworks ask for evidence documents and none is collected yet: the control list is in, the proof is not. */
+function awaitsFirstEvidence(step: SetupStep) {
+  return step.key === "evidence_collected" && step.counts.some((count) => count.total > 0) && step.counts.every((count) => count.done === 0);
+}
+
+/**
+ * The order in which steps come next. Once some requirements have a control, the last few give way to the scope and the
+ * applicability statement. The first evidence comes as soon as the controls that ask for it are in; once some is
+ * collected, the step waits in its own place again.
+ */
+function leadOrder({ key, state, isFirstEvidence }: RoadmapStep): number {
   if (key === "company_profile") return -1;
+  if (isFirstEvidence) return setupOrder("requirements_mapped") + 0.5;
   return key === "requirements_mapped" && state === "in_progress" ? setupOrder("applicability_recorded") + 0.5 : setupOrder(key);
 }
 
@@ -465,6 +481,7 @@ export function SetupLead({ step, headingId }: { step: RoadmapStep; headingId: s
   const { action } = step;
   if (!action) return null;
   const kind = workKindLabel("setup_step");
+  const fact = step.leadFact ?? step.fact;
   const open = <HomeLeadAction label={i18n.t("workspace-admin:myWork.row.open")} title={action.label} href={action.href} />;
   return (
     <HomeGroup>
@@ -474,8 +491,8 @@ export function SetupLead({ step, headingId }: { step: RoadmapStep; headingId: s
           wrapMeta
           title={action.label}
           href={action.href}
-          meta={<InlineFacts items={[kind, step.fact]} />}
-          metaTitle={`${kind} · ${step.fact}`}
+          meta={<InlineFacts items={[kind, fact]} />}
+          metaTitle={`${kind} · ${fact}`}
           status={!narrow && open}
           body={narrow ? open : undefined}
         />
