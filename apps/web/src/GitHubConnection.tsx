@@ -488,7 +488,6 @@ function ConfiguredView({
       actions={headerActions}
       notice={notice}
       facts={facts}
-      plainFacts
       overlays={overlays}
       results={hasResults || disconnected ? {
         rows: hasResults ? rows : [],

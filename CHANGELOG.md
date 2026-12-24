@@ -161,6 +161,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - In a workspace with a long history of test results, the coverage of Connectors opens several times as fast, and so
   does Evidence without a search or connector filter for members who read every result. Frameworks, ISO 27001 and
   Controls find the later failure that replaces an attached pass with fewer reads.
+- GitHub, Jamf Pro and Kandji show their account, schedule and runs beside the results, as every other connector does.
+  My work has its search beside the filters, and the suggested interested parties of ISO 27001 read in full.
 
 ## 0.3.0 (2026-12-24)
 

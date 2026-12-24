@@ -598,7 +598,6 @@ export default function AwsConnection({ access }: {
       actions={headerActions}
       notice={notice}
       facts={<Facts placement="page" items={connectionFacts} />}
-      plainFacts
       overlays={overlays}
     >
       <CountedRows rows={testRows} disconnected={disconnected}>{(rows) => (<>

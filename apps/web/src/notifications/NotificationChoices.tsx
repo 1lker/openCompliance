@@ -12,7 +12,7 @@ import { withRequestTimeout } from "../requestTimeout";
 import { useActionToast } from "../ui/feedback";
 import { Actions, InlineRow, Notice, PageFailure, Region, SettingControlPair, SettingRow, SettingRows } from "../ui/layout";
 import { DiscardChangesDialog } from "../ui/overlay/Dialogs";
-import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
+import { SettingRowsSkeleton } from "../ui/states/PageSkeleton";
 import {
   notificationChoiceKeys,
   readMyPreferences,
@@ -28,6 +28,9 @@ import {
 } from "./choicesTransport";
 
 const t = i18n.getFixedT(null, "shell-home");
+
+/** The rows a compliance manager's choices take while they load. */
+const CHOICE_ROWS = 6;
 
 /** What each kind of event is, in the member's words, and what it covers. */
 export const categoryText: Record<NotificationCategory, { label: string; description: string }> = {
@@ -254,9 +257,14 @@ export function MyNotificationChoices({ access }: { access: WorkspaceAccess }) {
 
   if (query.isPending) {
     return (
-      <Region title={t("notifications.yourNotifications")}>
-        <InlineTextSkeleton label={t("notifications.loadingYourNotificationChoices")} />
-      </Region>
+      <>
+        <Region title={t("notifications.yourNotifications")}>
+          <SettingRowsSkeleton label={t("notifications.loadingYourNotificationChoices")} rows={CHOICE_ROWS} />
+        </Region>
+        <Region title={t("notifications.digest")}>
+          <SettingRowsSkeleton label={t("notifications.loadingYourNotificationChoices")} rows={1} />
+        </Region>
+      </>
     );
   }
   if (!saved || !current) {
@@ -374,7 +382,7 @@ export function WorkspaceNotificationDefaults({ access }: { access: WorkspaceAcc
   if (query.isPending) {
     return (
       <Region title={title}>
-        <InlineTextSkeleton label={t("notifications.loadingNotificationDefaults")} />
+        <SettingRowsSkeleton label={t("notifications.loadingNotificationDefaults")} rows={CHOICE_ROWS} />
       </Region>
     );
   }
