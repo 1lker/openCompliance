@@ -2214,6 +2214,21 @@
     "changeRole": "Rolü değiştir",
     "newRole": "Yeni rol",
     "changeRoleFor": "{{name}} için rolü değiştir",
+    "editEmail": {
+      "action": "E-postayı düzenle",
+      "add": "E-posta ekle",
+      "title": "{{name}} için e-posta",
+      "save": "E-postayı kaydet",
+      "saved": "{{name}} için e-posta kaydedildi.",
+      "invalid": "name@example.com gibi bir e-posta adresi girin.",
+      "first": "Bu sunucuda şifreyle giriş varsa, üyenin şifre belirleyebilmesi için e-postası olmalıdır.",
+      "own": "Diğer oturumlarınız ve kullanılmamış giriş bağlantılarınız hemen sona erer.",
+      "invited": "Eski adrese gönderilen davet geçersiz olur. Kaydettikten sonra yeni bir davet gönderin.",
+      "effect": "{{name}} oturumdan çıkarılır ve eski adrese gönderilen kullanılmamış bağlantılar geçersiz olur.",
+      "unlinked": "Google gibi bağlı bir hesap varsa bağlantısı kaldırılır.",
+      "saml": "{{domains}} için SAML ile giriş zorunludur. Oradaki bir adrese geçerseniz bu oturumunuz da sona erer ve SAML ile giriş yaparsınız.",
+      "taken": "Bu e-posta başka bir üyeye veya bekleyen bir davete ait."
+    },
     "roleNow": "Mevcut rol: {{role}}",
     "roleEffect": "{{name}} oturumdan çıkarılır ve yeni rolüyle tekrar giriş yapar. Yalnızca mevcut role tanınan inceleme yetkileri, denetim çalışmalarına erişim, bulgu atamaları ve politika okuma onayı talepleri hemen sona erer.",
     "refusal": {
@@ -2223,6 +2238,8 @@
       "last_operator": "Çalışma alanında en az bir yönetici olmalıdır. Önce başka bir operatöre Yönetici izinleri verin.",
       "role_unchanged": "Bu üye zaten bu role sahip.",
       "identity_linked": "Bu kimlik veya üye zaten bağlı.",
+      "person_managed_elsewhere": "Bu üye kimlik sağlayıcınızdan geliyor. E-postayı orada değiştirin.",
+      "member_email_unavailable": "Bu e-posta bu üye için kullanılamaz. Başka bir adres girin.",
       "sign_in_method_unavailable": "Bu çalışma alanında giriş bağlantıları kullanılmıyor.",
       "request_id_reused": "Bu istek daha önce kaydedilen bir istekle çakışıyor. Ayrıntıları gözden geçirip tekrar deneyin."
     },
@@ -2780,10 +2797,12 @@
       "people_records": "Kişi kayıtları",
       "activity_log": "Etkinlik kaydı",
       "notices": "Bildirimler",
+      "cookie_consents": "Çerez izni kayıtları",
       "all": "Tüm sınıflar"
     },
     "classesHint": {
       "notices": "Üyelerin gelen kutusundaki bildirimler ve e-posta özetleriyle gönderilmiş haberler.",
+      "cookie_consents": "Web sitenizin ziyaretçilerinin çerez bandında yaptığı seçimler.",
       "connector_receipts": "Otomatik doğrulama sonuçları, entegrasyon kayıtları ve inceleme makbuzları.",
       "uploaded_documents": "Yüklenen kanıt belgeleri ve dosya sürümleri.",
       "people_records": "Kaldırma veya işten ayrılma sonrasında devre dışı bırakılan üye profilleri, dizin hesapları, İK listeleri, kod barındırma platformlarındaki kimlikler ve tedarikçi irtibat kişileri.",
@@ -2843,7 +2862,10 @@
       "limit": "En fazla {{limit}} karakter girin."
     },
     "configure": {
-      "noticesHint": "Daha eski bildirimler tüm üyelerin gelen kutusundan silinir. Hangi hatırlatmaların gönderildiğinin kaydı kalır.",
+      "olderHint": {
+        "notices": "Daha eski bildirimler tüm üyelerin gelen kutusundan silinir. Hangi hatırlatmaların gönderildiğinin kaydı kalır.",
+        "cookie_consents": "Daha eski seçimler silinir ve geri getirilemez. Yasal saklama bu kayıtları kapsamaz."
+      },
       "daysRequired": "Saklama süresini gün olarak girin veya süresiz saklamayı seçin.",
       "wholeDays": "Gün sayısını tam sayı olarak girin.",
       "positiveDays": "Gün sayısını pozitif tam sayı olarak girin.",

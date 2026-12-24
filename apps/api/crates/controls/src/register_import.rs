@@ -582,6 +582,7 @@ impl Owners {
                 id,
                 display_name: display_name.or(email).unwrap_or_default(),
                 active: Some(true),
+                can_open: None,
             });
         }
         Ok(owners)

@@ -8,7 +8,7 @@ An administrator can connect it from **Connectors** > **Fleet** > **Connect** in
 
 The **Connect Fleet** form asks for **Server address**, an optional **Team ID**, and **API token**.
 
-1. **Server address:** the address you open Fleet at, such as `https://fleet.example.com`. It may be in your private network, but its name must not lead to the server Open Compliance runs on or to a link-local address.
+1. **Server address:** the address you open Fleet at, such as `https://fleet.example.com`. It may be in your private network. A name that leads to a loopback or link-local address is refused; if it runs on the same machine as Open Compliance, use a name that leads to that machine's own network address. Behind an outbound proxy, the proxy looks the name up, so the name is not checked here.
 2. As an admin, create an **API-only** user with the **Observer** role. For global access only, use `fleetctl`:
 
    ```sh

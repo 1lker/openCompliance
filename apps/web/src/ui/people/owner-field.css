@@ -9,6 +9,28 @@
   margin-block: calc((1lh - var(--size-element-md)) / 2);
 }
 
+/* A note about the owner wraps under the name: the trigger grows with it, and the name keeps its line. */
+.oc-owner-field:has(.oc-fact) {
+  block-size: auto;
+  min-block-size: var(--size-element-md);
+  padding-block: calc((var(--size-element-md) - 1lh) / 2);
+}
+
+/* With a note the button is as tall as its text, so the name stays on the label's line; its touch target reaches past it. */
+@media (pointer: coarse), (width < 64rem) {
+  .oc-owner-field:has(.oc-fact) > button {
+    position: relative;
+    min-block-size: 0;
+  }
+
+  .oc-owner-field:has(.oc-fact) > button::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block: min(0px, calc((100% - var(--spacing-11)) / 2));
+  }
+}
+
 /* On a record and in its side panel, a long name wraps inside the facts column and the trigger grows with it, instead of pushing the page sideways. */
 :is(.oc-facts, .oc-test-properties) .oc-owner-field {
   max-inline-size: calc(100% + var(--spacing-3));
@@ -40,6 +62,17 @@
 
   :is(.oc-facts, .oc-test-properties) .oc-owner-field .oc-person {
     padding-block: var(--spacing-2);
+  }
+}
+
+/* With a note under it, the name still takes the label's line: the space above it is what the trigger hangs over. */
+:is(.oc-facts, .oc-test-properties) .oc-owner-field:has(.oc-fact) .oc-person {
+  padding-block: calc((var(--size-element-md) - 1lh) / 2);
+}
+
+@media (width < 40rem), (pointer: coarse) {
+  :is(.oc-facts, .oc-test-properties) .oc-owner-field:has(.oc-fact) .oc-person {
+    padding-block: calc((var(--spacing-11) - 1lh) / 2);
   }
 }
 

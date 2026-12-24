@@ -7,9 +7,10 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { isOutcomeStillUnknown } from "../data/queryClient";
 import { policyCount } from "../policies/batchNotice";
+import { assignmentLanguage, assignmentTitle, policyLanguageName } from "../policies/secondText";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
-import { Rows } from "../ui/layout";
+import { InlineFacts, Rows } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { WrittenText } from "../ui/WrittenText";
 import { acknowledgeAllPolicies, type AcknowledgeAllOutcome, type Assignment } from "./transport";
@@ -108,8 +109,11 @@ export default function AcknowledgeAllDialog({
             {items.map((item) => (
               <ListItem
                 key={item.id}
-                label={<WrittenText as="span" type="label" weight="semibold">{item.title}</WrittenText>}
-                description={t("ack.revision", { number: formatInlineCount(item.revision) })}
+                label={<WrittenText as="span" type="label" weight="semibold">{assignmentTitle(item)}</WrittenText>}
+                description={<InlineFacts items={[
+                  t("ack.revision", { number: formatInlineCount(item.revision) }),
+                  item.languages && t("ack.languageToRecord", { language: policyLanguageName(assignmentLanguage(item)!) }),
+                ]} />}
               />
             ))}
           </Rows>

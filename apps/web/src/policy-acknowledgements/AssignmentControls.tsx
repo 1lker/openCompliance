@@ -5,7 +5,9 @@ import { Trans, useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
+import { PolicyLanguageSwitch, usePolicyTextLanguage } from "../policies/PolicyTextLanguage";
 import { useLinkQuery } from "../policies/queries";
+import { policyLanguageName, textIn } from "../policies/secondText";
 import { readPolicy } from "../policies/transport";
 import { sessionScopeKey } from "../shared/access";
 import { createRequestId } from "../shared/requestId";
@@ -40,6 +42,8 @@ function PolicyPreview({ access, row, onClose, onScopeError }: {
   const policy = useLinkQuery(["ack-preview", ...sessionScopeKey(access), row.policyId, row.revision],
     (signal) => readPolicy(access, row.policyId, signal), onScopeError);
   const revision = policy.data?.inForceRevision;
+  const { language, setLanguage } = usePolicyTextLanguage(revision?.secondText);
+  const text = revision && textIn(revision, language);
   return (
     <InfoDrawer title={row.title} isOpen onClose={onClose}
       subtitle={<InlineFacts>
@@ -47,14 +51,18 @@ function PolicyPreview({ access, row, onClose, onScopeError }: {
         {row.dueOn && <Trans ns="policies-risks-checks" i18nKey="ack.dueOn" components={{ date: <DateText value={row.dueOn} /> }} />}
       </InlineFacts>}>
       {policy.status === "loading" ? <RegionSkeleton label={t("ack.loadingAssigned")} rows={5} />
-        : policy.status !== "ready" || revision?.revision !== row.revision
+        : policy.status !== "ready" || !text || revision?.revision !== row.revision
           ? <PageFailure kind="load" title={t("ack.linkReadFailed")} onRetry={policy.refetch} />
           : <PublicDocument
-              title={null} facts={null} consent={t("ack.linkConsent", { revision: formatInlineCount(row.revision) })}
+              title={null} facts={null} consent={t(language ? "ack.linkConsentInLanguage" : "ack.linkConsent", {
+                revision: formatInlineCount(row.revision),
+                ...(language ? { language: policyLanguageName(language) } : {}),
+              })}
               field={<TextInput label={t("ack.typedName")} isDisabled value="" onChange={() => undefined} />}
               action={<Button label={t("ack.acceptLink")} isDisabled variant="primary" />}
               onSubmit={() => undefined}>
-            <MarkdownText text={withoutTitleHeading(revision.content, revision.title, { plainTemplateTitle: true })} />
+            {revision.secondText && <PolicyLanguageSwitch second={revision.secondText} value={language} onChange={setLanguage} />}
+            <MarkdownText text={withoutTitleHeading(text.content, text.title, { plainTemplateTitle: true })} />
           </PublicDocument>}
     </InfoDrawer>
   );

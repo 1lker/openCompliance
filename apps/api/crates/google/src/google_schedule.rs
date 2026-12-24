@@ -264,13 +264,15 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
 
     let started_at = Utc::now();
     let mut refused = None;
+    let mut unopened = false;
     let ((collection, reading, essential_eight, system_alerts), granted) = match &stored {
         None => (unread(SourceError::Authentication), Vec::new()),
         Some(stored) => {
             match stored.token(seal, workspace) {
-                // The secret changed since the token was sealed: it can never be used again.
+                // The server has another encryption secret than the one that sealed the token, for
+                // example after a restore. The token is kept: it opens again with that secret.
                 None => {
-                    refused = Some(stored.connection_id.clone());
+                    unopened = true;
                     (
                         unread(SourceError::Authentication),
                         stored.granted_scopes.clone(),
@@ -317,7 +319,7 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
         }
     };
     let alert_center = config.collect_alert_center().await;
-    let health = if stored.is_none() || refused.is_some() {
+    let health = if stored.is_none() || refused.is_some() || unopened {
         HealthChange {
             state: HealthState::Revoked,
             reason: Some(CoverageReason::MissingPermission),

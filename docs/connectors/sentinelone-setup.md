@@ -8,7 +8,7 @@ An administrator can connect it from **Connectors** > **SentinelOne** > **Connec
 
 The **Connect SentinelOne** form asks for **Console address** and **API token**.
 
-1. **Console address:** the address you open the Management Console at, such as `https://usea1-example.sentinelone.net`, without a path. It may be in your private network, but its name must not lead to the server Open Compliance runs on or to a link-local address.
+1. **Console address:** the address you open the Management Console at, such as `https://usea1-example.sentinelone.net`, without a path. It may be in your private network. A name that leads to a loopback or link-local address is refused; if it runs on the same machine as Open Compliance, use a name that leads to that machine's own network address. Behind an outbound proxy, the proxy looks the name up, so the name is not checked here.
 2. In the console, go to **Settings** > **Users** > **Service Users** > **Create Service User**. Give it the **Viewer** role on the account (or on the one site to read) and choose an expiry date.
 3. Copy the API token shown.
 4. In Open Compliance, open **Connectors** > **SentinelOne**, choose **Connect SentinelOne**, fill both values and choose **Save and connect**.
