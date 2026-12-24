@@ -37,6 +37,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   An update that fails the check leaves the running server as it is, also after a restart. A server you have
   already keeps its setting: add `OC_VERIFY_IMAGE='true'` to `/etc/opencompliance/deploy.env` to turn it on.
   The check now also requires the release tag or branch that belongs to the image's version.
+- On Kubernetes an update of a large database has 30 minutes for its migrations, as with Docker Compose, instead of 10.
+  Until now a single step that took longer was stopped and started over each time. Give `helm upgrade` a `--timeout`
+  of 35 minutes.
 
 ## 0.3.0 (2026-12-24)
 
