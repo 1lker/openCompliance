@@ -13,8 +13,7 @@ import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
-import { ConnectorConnect } from "../connectors/ConnectorConnect";
-import { connectionHeaderLinks, useCredentialChange } from "../connectors/connectionMenu";
+import { useCredentialChange } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
@@ -237,7 +236,7 @@ export default function RenderConnection({ access }: {
       disabled: busy !== "",
       start: openConnect,
     },
-    items: [...connectionHeaderLinks, ...removal.items(true, true)],
+    items: [...credentials.items, ...removal.items(true, true)],
   } : {
     label: t("providers.render.renderConnectionActions"),
     primary: {
@@ -308,7 +307,7 @@ export default function RenderConnection({ access }: {
   const overlays = (
     <>
       {removal.dialog}
-      {credentials.isOpen && <ConnectorConnect provider="render" access={access} onReplacementClose={credentials.close} />}
+      {credentials.dialog}
       <ConnectRenderDrawer
         isOpen={connectOpen}
         details={isConnected ? details : null}

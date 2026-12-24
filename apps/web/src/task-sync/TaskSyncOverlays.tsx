@@ -12,6 +12,7 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import type {
   TaskSyncProvider, TaskSyncRecord, TaskSyncRecordKind, TaskSyncSave, TaskSyncSettings, TaskSyncUser,
 } from "./transport";
+import { SecretField } from "../ui/forms/SecretField";
 
 type FieldStatus = { type: "error"; message: string } | undefined;
 
@@ -55,7 +56,6 @@ export function ConnectionDrawer({ provider, name, settings, busy, error, onSave
   const sameStates: FieldStatus = submitted && entered.doneState !== "" && entered.doneState === entered.openState
     ? { type: "error", message: t("taskSync.statesMustDiffer") }
     : required(entered.doneState, t("taskSync.doneState"));
-  const kept = keeps ? t("taskSync.savedLeaveEmptyToKeep") : undefined;
 
   function submit() {
     setSubmitted(true);
@@ -90,28 +90,22 @@ export function ConnectionDrawer({ provider, name, settings, busy, error, onSave
       {!settings.canSaveSecrets && <NoEncryptionSecretBanner />}
       <FormSection title={t("providers.common.credentials")} description={t("connectors.keysAreEncryptedOnTheServerAnd")}>
         {tracker && (
-          <TextInput
+          <SecretField
             label={t(`taskSync.token.${provider}`)}
             labelTooltip={t(`taskSync.tokenHint.${provider}`)}
-            description={kept || undefined}
-            type="password"
-            autoComplete="off"
+            isSaved={keeps}
             value={token}
             onChange={setToken}
-            isOptional={keeps}
             isDisabled={busy}
             status={keeps ? undefined : required(entered.token, t(`taskSync.token.${provider}`))}
           />
         )}
-        <TextInput
+        <SecretField
           label={t("taskSync.signingSecret")}
           labelTooltip={t(`taskSync.secretHint.${provider}`)}
-          description={kept || undefined}
-          type="password"
-          autoComplete="off"
+          isSaved={keeps}
           value={secret}
           onChange={setSecret}
-          isOptional={keeps}
           isDisabled={busy}
           status={secretStatus}
         />

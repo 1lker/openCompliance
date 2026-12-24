@@ -45,7 +45,7 @@ function isRun(value: unknown): boolean {
 
 function isAccount(value: unknown): value is AwsAccount {
   return isRecord(value) && isNonBlankString(value.accountId) && isNullableString(value.name)
-    && isNullableString(value.roleName) && isStringArray(value.regions) && isNullableTimestamp(value.addedAt)
+    && isNullableString(value.roleName) && isNullableString(value.roleArn) && isStringArray(value.regions) && isNullableTimestamp(value.addedAt)
     && isRun(value.latestRun);
 }
 
@@ -106,7 +106,8 @@ export async function verifyAwsConnection(access: WorkspaceAccess, accountId?: s
 }
 
 /** Connects one more account; the server opens its role before it saves it. */
-export async function addAwsAccount(
+/** Adds an account, or changes the connected one `account.accountId` names. */
+export async function saveAwsAccount(
   access: WorkspaceAccess,
   account: NewAwsAccount,
   signal: AbortSignal,

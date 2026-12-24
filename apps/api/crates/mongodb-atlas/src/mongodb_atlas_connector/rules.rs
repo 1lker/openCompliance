@@ -878,6 +878,8 @@ pub struct Cluster {
     pub cluster_type: String,
     #[serde(default)]
     pub paused: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub create_date: Option<DateTime<Utc>>,
     /// Instance tier size such as `M0`, `M2`, `M5`, `M10`, `M30`, or `INFINITE`.
     #[serde(default)]
     pub tier: String,

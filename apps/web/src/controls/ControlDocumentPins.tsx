@@ -28,9 +28,13 @@ import { listDocumentPins, type DocumentPin, type DocumentPinPage } from "./docu
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 import type { Control } from "./transport";
 import { UnlinkEvidenceDialog, unlinkItem } from "./UnlinkEvidenceDialog";
+import { useConfirmDocument } from "./useConfirmDocument";
 import { useDocumentPinAction } from "./useDocumentPinAction";
 
 const nextBeforeOf = (page: DocumentPinPage) => page.nextBefore;
+
+/** The control changed since the document was linked, and no evidence item's row says so: a row speaks for its newest document only. */
+const needsReview = (pin: DocumentPin) => pin.changedControlRevision !== undefined && !pin.newestOnItem;
 
 function DocumentPinsPending() {
   const { t } = useTranslation("controls-frameworks");
@@ -72,6 +76,10 @@ export default function ControlDocumentPins({
   const list = useNumberedPages<DocumentPinPage>(read, nextBeforeOf, onAccessError);
   const { data: page, busy: listBusy, reload: load } = list;
   const listError = list.failedPage === 1;
+  const { confirm, isConfirming } = useConfirmDocument(access, control.id, onAccessError, () => {
+    void load();
+    onEvidenceChange?.();
+  });
 
   const initialRefresh = useRef(refreshToken);
 
@@ -154,6 +162,11 @@ export default function ControlDocumentPins({
                 <Person person={{ id: pin.pinnedByMemberId, displayName: pin.pinnedByName ?? "", active: true }} inline />
               </MetadataListItem>
               <MetadataListItem label={t("pinnedOn")}><DateText value={pin.pinnedAt} withTime /></MetadataListItem>
+              {pin.confirmedAt && pin.confirmedByMemberId && (
+                <MetadataListItem label={t("confirmedStillValid")}>
+                  <Person person={{ id: pin.confirmedByMemberId, displayName: pin.confirmedByName ?? "", active: true }} inline /> <DateText value={pin.confirmedAt} withTime />
+                </MetadataListItem>
+              )}
               {pin.digest && (
                 <MetadataListItem label={t("sha256")}>
                   <Identifier value={pin.digest} label={t("sha256Hash")} />
@@ -201,6 +214,7 @@ export default function ControlDocumentPins({
                   items={[
                     item.fileName,
                     t("versionNumber", { value: item.version }),
+                    needsReview(item) && t("controlChangedReviewDocument"),
                     item.newerVersionExists && t("pinNewer", { latest: item.latestVersion, pinned: item.version }),
                   ]}
                 />
@@ -210,7 +224,10 @@ export default function ControlDocumentPins({
               openHint={t("inspectDetails")}
               onOpen={() => setInspected(item)}
               menu={canChange ? (
-                <MoreMenu label={t("moreActionsFor1", { value: item.documentTitle })} items={[unlinkItem(t("unlinkEvidence"), () => setUnlinking(item))]} />
+                <MoreMenu label={t("moreActionsFor1", { value: item.documentTitle })} isDisabled={isConfirming} items={[
+                  ...(needsReview(item) && item.digest ? [{ label: t("confirmStillValid"), onClick: () => confirm({ ...item, pinId: item.id, title: item.documentTitle, revision: item.changedControlRevision! }) }, { type: "divider" as const }] : []),
+                  unlinkItem(t("unlinkEvidence"), () => setUnlinking(item)),
+                ]} />
               ) : undefined}
             />
           ))}

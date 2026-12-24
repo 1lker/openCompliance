@@ -1,0 +1,4 @@
+# Every text file keeps LF line endings on every system. Git for Windows otherwise writes CRLF, which breaks
+# the shell scripts (also in WSL2 and in an image built from that checkout) and changes the checksum of
+# every database migration.
+* text=auto eol=lf

@@ -436,6 +436,7 @@
   "item": "item",
   "catalogCheckFailed": "Não foi possível verificar se {{name}} já está no cadastro. Selecione novamente.",
   "catalogAlreadyLinked": "{{name}} no registro já está vinculado a {{catalog}}.",
+  "otherCatalogLinkStays": "Alguém já vinculou este fornecedor a outro fornecedor do catálogo, e esse vínculo permanece. Confira os dados preenchidos pela sua escolha e salve novamente.",
   "riskScore": "Risco {{level}} ({{likelihood}} × {{impact}})",
   "mitigate": "Mitigar",
   "accept": "Aceitar",

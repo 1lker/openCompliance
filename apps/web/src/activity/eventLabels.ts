@@ -842,13 +842,13 @@ export function controlReviewOutcomeText(event: ActivityEvent): string | null {
   return event.controlReviewOutcome === null ? null : reviewOutcomeLabels[event.controlReviewOutcome];
 }
 
-/** The evidence a member unlinked from a control: its title, and a document's version. */
-export function removedEvidenceText(event: ActivityEvent): string | null {
-  const removed = event.removedEvidence;
-  if (!removed) return null;
-  return removed.version === null
-    ? testTitle(removed.title)
-    : `${removed.title}${controlText("versionText")} ${removed.version}`;
+/** The evidence a member unlinked from a control or confirmed for it: its title, and a document's version. */
+export function linkedEvidenceText(event: ActivityEvent): string | null {
+  const linked = event.linkedEvidence;
+  if (!linked) return null;
+  return linked.version === null
+    ? testTitle(linked.title)
+    : `${linked.title}${controlText("versionText")} ${linked.version}`;
 }
 
 /** What the event set, and what it replaced where the server kept it (`old → new`): a role, a name or a review's outcome. */

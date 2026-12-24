@@ -14,7 +14,7 @@ use super::{
 };
 use crate::connector_contract::{
     Provider,
-    schedule::{LEASE_SECONDS, POLL_INTERVAL, hours_after_run},
+    schedule::{LEASE_SECONDS, POLL_INTERVAL, hours_after_run, started_since_settings_saved},
 };
 
 /// Serializes run starts of one workspace across server instances.
@@ -77,12 +77,14 @@ async fn claim_due_after(
                         AND started_at > statement_timestamp()
                             - make_interval(hours => {})
                         AND (id = $5 AND NOT complete AND finished_at >= lease_expires_at)
-                            IS NOT TRUE)))
+                            IS NOT TRUE
+                        AND {})))
            AND NOT EXISTS (
              SELECT 1 FROM connector_inventory
              WHERE workspace_id = $1 AND provider = $2 AND disconnected_at IS NOT NULL)
          RETURNING id",
-        hours_after_run()
+        hours_after_run(),
+        started_since_settings_saved(Provider::Entra)
     )))
     .bind(&config.workspace)
     .bind(Provider::Entra.as_str())
@@ -225,11 +227,12 @@ pub async fn next_run_at(
         sqlx::query_scalar::<_, Option<DateTime<Utc>>>(sqlx::AssertSqlSafe(format!(
             "SELECT COALESCE(
                     (SELECT max(started_at + make_interval(hours => {})) FROM entra_runs
-                     WHERE workspace_id = $1 AND tenant_id = $2),
+                     WHERE workspace_id = $1 AND tenant_id = $2 AND {}),
                     statement_timestamp())
          FROM entra_check_schedules schedule
          WHERE schedule.workspace_id = $1 AND schedule.enabled",
-            hours_after_run()
+            hours_after_run(),
+            started_since_settings_saved(Provider::Entra)
         )))
         .bind(&config.workspace)
         .bind(&config.tenant_id)

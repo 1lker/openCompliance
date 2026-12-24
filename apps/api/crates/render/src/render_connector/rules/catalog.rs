@@ -189,7 +189,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: POSTGRES_IP_ALLOWLIST_RESTRICTED.version,
             checks: "Inspects ipAllowList on every active in-scope Render Postgres primary and read replica for unrestricted 0.0.0.0/0 entries, prefixes broader than minAllowedPrefixLength, or CIDRs outside approvedExternalCidrs.",
-            passes_when: "Every active in-scope Postgres instance has an empty ipAllowList or only specific approved non-0.0.0.0/0 IPv4 CIDRs.",
+            passes_when: "Every active in-scope Postgres instance has an empty ipAllowList or only specific approved non-0.0.0.0/0 IPv4 CIDRs. Not applicable when no active Postgres instance is in scope (earlier releases recorded this as a pass).",
             fails_when: "Any active in-scope Postgres instance allows 0.0.0.0/0, a CIDR broader than minAllowedPrefixLength, or a CIDR outside approvedExternalCidrs.",
             insufficient_when: "GET /v1/postgres cannot be read in full or ipAllowList is missing on any returned database.",
             ..RuleVersion::BASE
@@ -202,7 +202,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: KEY_VALUE_IP_ALLOWLIST_RESTRICTED.version,
             checks: "Inspects ipAllowList on every active Render Key Value instance for unrestricted 0.0.0.0/0 entries, prefixes broader than minAllowedPrefixLength, or CIDRs outside approvedExternalCidrs.",
-            passes_when: "Every active Key Value instance has an empty ipAllowList or only specific approved non-0.0.0.0/0 IPv4 CIDRs.",
+            passes_when: "Every active Key Value instance has an empty ipAllowList or only specific approved non-0.0.0.0/0 IPv4 CIDRs. Not applicable when the workspace has no active Key Value instance (earlier releases recorded this as a pass).",
             fails_when: "Any active Key Value instance allows 0.0.0.0/0, a CIDR broader than minAllowedPrefixLength, or a CIDR outside approvedExternalCidrs.",
             insufficient_when: "GET /v1/key-value cannot be read in full or ipAllowList is missing on any returned Key Value instance.",
             ..RuleVersion::BASE
@@ -215,7 +215,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: POSTGRES_PITR_AVAILABLE.version,
             checks: "Checks GET /v1/postgres/{postgresId}/recovery for every active paid primary Postgres instance to verify recoveryStatus is AVAILABLE (and optional minRecoveryWindowDays when workspace plan allows).",
-            passes_when: "Every active paid primary Postgres instance reports recoveryStatus AVAILABLE with startsAt present (and satisfies minRecoveryWindowDays when configured).",
+            passes_when: "Every active paid primary Postgres instance reports recoveryStatus AVAILABLE with startsAt present (and satisfies minRecoveryWindowDays when configured). Not applicable when the workspace has no active primary Postgres instance (earlier releases recorded this as a pass).",
             fails_when: "Any active paid primary Postgres instance past initialBackupGraceHours reports NOT_AVAILABLE or BACKUP_NOT_READY, or falls short of minRecoveryWindowDays.",
             insufficient_when: "Any primary Postgres instance is on the Free compute plan (out of licence), a paid instance is still within initialBackupGraceHours, minRecoveryWindowDays > 3 is requested without a confirmed Pro+ workspace plan, or Postgres/recovery endpoints cannot be read.",
             ..RuleVersion::BASE
@@ -228,7 +228,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: POSTGRES_SUPPORTED_VERSION.version,
             checks: "Checks the PostgreSQL major version of every active Render Postgres instance against minimumSupportedPostgresMajorVersion (defaults to PostgreSQL 15 per postgresql.org/support/versioning/).",
-            passes_when: "Every active Render Postgres instance runs a major version >= minimumSupportedPostgresMajorVersion.",
+            passes_when: "Every active Render Postgres instance runs a major version >= minimumSupportedPostgresMajorVersion. Not applicable when the workspace has no active Postgres instance (earlier releases recorded this as a pass).",
             fails_when: "Any active Render Postgres instance runs an end-of-life major version below minimumSupportedPostgresMajorVersion.",
             insufficient_when: "GET /v1/postgres cannot be read in full or a database version is missing or unparseable.",
             ..RuleVersion::BASE
@@ -280,7 +280,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: PUBLIC_SERVICES_APPROVED.version,
             checks: "Compares every active internet-facing Render service (type web_service or static_site) against the operator's approvedPublicServiceIds inventory.",
-            passes_when: "approvedPublicServiceIds is configured and every active web_service or static_site appears in it.",
+            passes_when: "approvedPublicServiceIds is configured and every active web_service or static_site appears in it. Not applicable when the workspace has no active service (earlier releases recorded this as a pass).",
             fails_when: "At least one active web_service or static_site is not listed in approvedPublicServiceIds.",
             insufficient_when: "GET /v1/services cannot be read in full or approvedPublicServiceIds is not configured.",
             ..RuleVersion::BASE
@@ -293,7 +293,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: CUSTOM_DOMAINS_VERIFIED.version,
             checks: "Reads custom domains on every active web_service and static_site and checks that verificationStatus is verified.",
-            passes_when: "Every custom domain attached to an active web service or static site has verificationStatus verified (or zero custom domains are attached).",
+            passes_when: "Every custom domain attached to an active web service or static site has verificationStatus verified. Not applicable when no custom domain is attached (earlier releases recorded this as a pass).",
             fails_when: "Any custom domain on an active web service or static site is unverified (past verificationGraceHours if configured).",
             insufficient_when: "Services or custom domains cannot be read in full or verificationStatus is absent.",
             ..RuleVersion::BASE
@@ -306,7 +306,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: POSTGRES_HIGH_AVAILABILITY.version,
             checks: "Checks highAvailabilityEnabled on every active primary Render Postgres instance in scope whose compute plan (>= 1 CPU or legacy pro/pro_plus) and PostgreSQL version (>= 13) support High Availability.",
-            passes_when: "Every eligible active primary Postgres instance in scope has highAvailabilityEnabled true.",
+            passes_when: "Every eligible active primary Postgres instance in scope has highAvailabilityEnabled true. Not applicable when the workspace has no active primary Postgres instance (earlier releases recorded this as a pass).",
             fails_when: "Any eligible active primary Postgres instance in scope has highAvailabilityEnabled false.",
             insufficient_when: "Any in-scope primary Postgres instance runs on a sub-1-CPU plan, Free plan, unconfirmed custom plan, or PostgreSQL < 13 (out of licence), GET /v1/postgres cannot be read in full, or no database is in the configured production environments.",
             ..RuleVersion::BASE
@@ -319,7 +319,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: DISKS_SNAPSHOTS_RECENT.version,
             checks: "Lists persistent disks and each disk's snapshots (accepting HTTP 200 or 201), verifying every active disk older than maxSnapshotAgeHours (default 24h per Render docs) has a snapshot within that window.",
-            passes_when: "Every persistent disk attached to an active service has a snapshot within maxSnapshotAgeHours (or paid services have zero persistent disks).",
+            passes_when: "Every persistent disk attached to an active service has a snapshot within maxSnapshotAgeHours. Not applicable when the workspace has no persistent disk (earlier releases recorded this as a pass).",
             fails_when: "Any active persistent disk older than maxSnapshotAgeHours has zero snapshots or its newest snapshot is older than maxSnapshotAgeHours.",
             insufficient_when: "Active disk-capable services are on the Free compute plan with no disks (out of licence), a newly created disk is younger than maxSnapshotAgeHours without its first snapshot yet, or disk/snapshot endpoints cannot be read.",
             ..RuleVersion::BASE
@@ -332,7 +332,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: ENV_GROUPS_SCOPED_TO_ENVIRONMENTS.version,
             checks: "Reads environment group metadata via GET /v1/env-groups (no variable values or secret files) and verifies each group outside approvedGlobalEnvGroupIds sets environmentId.",
-            passes_when: "At least one project environment exists and every environment group outside approvedGlobalEnvGroupIds has a non-empty environmentId (or zero environment groups exist).",
+            passes_when: "At least one project environment exists and every environment group outside approvedGlobalEnvGroupIds has a non-empty environmentId. Not applicable when the workspace has no environment group (earlier releases recorded this as a pass).",
             fails_when: "Any environment group outside approvedGlobalEnvGroupIds has no environmentId (shared workspace-wide).",
             insufficient_when: "GET /v1/env-groups or GET /v1/environments cannot be read in full, or the workspace has zero project environments configured.",
             ..RuleVersion::BASE
@@ -345,7 +345,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: KEY_VALUE_SUPPORTED_ENGINE.version,
             checks: "Checks the engine major version of every active Render Key Value instance against minimumKeyValueMajorVersion (defaults to 8 for Valkey 8 per Render docs).",
-            passes_when: "Every active Key Value instance runs major version >= minimumKeyValueMajorVersion.",
+            passes_when: "Every active Key Value instance runs major version >= minimumKeyValueMajorVersion. Not applicable when the workspace has no active Key Value instance (earlier releases recorded this as a pass).",
             fails_when: "Any active Key Value instance runs legacy Redis 6 or a major version below minimumKeyValueMajorVersion.",
             insufficient_when: "GET /v1/key-value cannot be read in full or a Key Value version string is missing or unparseable.",
             ..RuleVersion::BASE
@@ -358,7 +358,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: SERVICES_DEPLOY_AFTER_CI_OR_MANUAL.version,
             checks: "Inspects autoDeployTrigger (or deprecated autoDeploy) on every active Git-backed production service with a non-empty repo field (excluding image-only and buildSourceId-only services).",
-            passes_when: "Every active Git-backed production service in scope (non-empty repo) has autoDeployTrigger equal to checksPass or off (or deprecated autoDeploy equal to no).",
+            passes_when: "Every active Git-backed production service in scope (non-empty repo) has autoDeployTrigger equal to checksPass or off (or deprecated autoDeploy equal to no). Not applicable when no Git-backed service is in production (earlier releases recorded this as a pass).",
             fails_when: "Any active Git-backed production service in scope (non-empty repo) has autoDeployTrigger equal to commit (or deprecated autoDeploy equal to yes).",
             insufficient_when: "GET /v1/services cannot be read in full, multiple environments exist while neither productionEnvironmentIds nor productionServiceIds is configured, or no service is in the configured production scope.",
             ..RuleVersion::BASE
@@ -394,7 +394,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: CUSTOM_DOMAIN_ONRENDER_SUBDOMAIN_DISABLED.version,
             checks: "Checks serviceDetails.renderSubdomainPolicy on every active in-scope web service or static site that has at least one verified custom domain.",
-            passes_when: "Every active in-scope service with a verified custom domain sets renderSubdomainPolicy to disabled.",
+            passes_when: "Every active in-scope service with a verified custom domain sets renderSubdomainPolicy to disabled. Not applicable when no service has a verified custom domain (earlier releases recorded this as a pass).",
             fails_when: "Any active in-scope service with a verified custom domain leaves renderSubdomainPolicy enabled.",
             insufficient_when: "Services or custom domains cannot be read in full or renderSubdomainPolicy is absent.",
             ..RuleVersion::BASE
@@ -407,7 +407,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: STATIC_SITES_HSTS_HEADER.version,
             checks: "Reads response header rules on every active in-scope Render static site and checks for Strict-Transport-Security on path /* with max-age >= minHstsMaxAgeSeconds.",
-            passes_when: "Every active in-scope static site sets Strict-Transport-Security on path /* with max-age >= minHstsMaxAgeSeconds (or zero static sites are in scope).",
+            passes_when: "Every active in-scope static site sets Strict-Transport-Security on path /* with max-age >= minHstsMaxAgeSeconds. Not applicable when no static site is in scope (earlier releases recorded this as a pass).",
             fails_when: "Any active in-scope static site lacks Strict-Transport-Security on path /* or sets max-age below minHstsMaxAgeSeconds.",
             insufficient_when: "Services or headers cannot be read in full, or active static sites exist while minHstsMaxAgeSeconds is unset.",
             ..RuleVersion::BASE
@@ -434,7 +434,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
             RuleVersion {
                 version: POSTGRES_STORAGE_AUTOSCALING.version,
                 checks: "Inspects diskAutoscalingEnabled on every active primary in-scope Render Postgres instance running on a flexible paid compute plan.",
-                passes_when: "Every active primary in-scope Postgres instance on a flexible paid compute plan has diskAutoscalingEnabled true.",
+                passes_when: "Every active primary in-scope Postgres instance on a flexible paid compute plan has diskAutoscalingEnabled true. Not applicable when no active Postgres instance is in scope (earlier releases recorded this as a pass).",
                 fails_when: "Any active primary in-scope Postgres instance on a flexible paid compute plan has diskAutoscalingEnabled false.",
                 insufficient_when: "Any active primary in-scope Postgres instance runs on Free, legacy fixed-storage (starter, standard, pro, pro_plus), or an unconfirmed custom plan (out of licence), or GET /v1/postgres cannot be read in full.",
                 ..RuleVersion::BASE
@@ -456,7 +456,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: POSTGRES_CREDENTIAL_ROTATION.version,
             checks: "Reads credential metadata (username, default, createdAt, openConnections — no passwords) via GET /v1/postgres/{postgresId}/credentials to verify the default credential is within maxCredentialAgeDays (default 365d per Render guidance) and zero-connection non-default credentials are removed past staleCredentialGraceDays.",
-            passes_when: "Every active primary Postgres instance has a default Render-managed credential within maxCredentialAgeDays and no stale zero-connection non-default credential past staleCredentialGraceDays.",
+            passes_when: "Every active primary Postgres instance has a default Render-managed credential within maxCredentialAgeDays and no stale zero-connection non-default credential past staleCredentialGraceDays. Not applicable when the workspace has no active primary Postgres instance (earlier releases recorded this as a pass).",
             fails_when: "Any active primary Postgres instance's default credential exceeds maxCredentialAgeDays, or a zero-connection non-default credential remains past staleCredentialGraceDays after rotation.",
             insufficient_when: "GET /v1/postgres fails, Render denies GET /v1/postgres/{postgresId}/credentials (HTTP 403) under Postgres > Postgres instances: Read (other Postgres checks remain unaffected; do not grant Postgres credentials and connection details: Read because it exposes plaintext passwords on /connection-info), default credential timestamps are missing, or a zero-connection non-default credential exists while staleCredentialGraceDays is unset.",
             ..RuleVersion::BASE
