@@ -162,11 +162,22 @@ open-compliance-snowflake = { path = "apps/api/crates/snowflake" }
 open-compliance-tenable-vm = { path = "apps/api/crates/tenable-vm" }
 open-compliance-qualys-vmdr = { path = "apps/api/crates/qualys-vmdr" }
 
+# Our own crates are compiled for size. They hold thousands of async handlers and queries that wait
+# for the database or a provider, so speed optimization only makes copies of that code: the server
+# binary was 602 MB with it and is about half that without, at the same response times. Libraries
+# (hashing, compression, images, TLS) keep full optimization. Release binaries carry no symbol table;
+# a panic still names its file and line.
+[profile.release]
+opt-level = "s"
+strip = "symbols"
+
+[profile.release.package."*"]
+opt-level = 3
+
 # Procedural macros and build scripts only run during the build and are never
 # shipped. On macOS, rustc strips a release proc-macro dylib with rust-objcopy,
 # and the result is a dylib that dyld refuses to load, which fails any crate that
-# uses it (sqlx). Leave build-time artifacts unstripped; the release binaries
-# keep the default strip.
+# uses it (sqlx). Leave build-time artifacts unstripped.
 [profile.release.build-override]
 strip = "none"
 
