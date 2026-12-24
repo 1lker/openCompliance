@@ -1,6 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Check, WorkspaceAccess } from "../api";
 import { proposalHref } from "../check-exceptions/route";
@@ -52,7 +52,7 @@ function completeSentence(text: string | undefined, language: string) {
   return value + (language === "ja" ? "。" : ".");
 }
 
-export function ResultPeek({ access, result, entry, check, lastComplete, settingsHref, openHref, hasPrimaryAction, onReload }: {
+export function ResultPeek({ access, result, entry, check, lastComplete, settingsHref, openHref, hasPrimaryAction, ticketAction, onReload }: {
   access: WorkspaceAccess;
   result: CheckResult;
   entry?: TestCatalogEntry;
@@ -61,6 +61,8 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
   settingsHref?: string;
   openHref?: string;
   hasPrimaryAction?: boolean;
+  /** Opens a ticket about the failure, after the other actions on it. */
+  ticketAction?: ReactNode;
   onReload?: () => void;
 }) {
   const { t, i18n } = useTranslation("security-operations");
@@ -202,6 +204,7 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
               onClick={() => start.mutate()}
             />
           )}
+          {ticketAction}
         </>
       )}
     />

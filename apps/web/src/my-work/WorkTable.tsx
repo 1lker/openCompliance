@@ -434,7 +434,8 @@ export function WorkRows({
             && item.owner?.id === access.memberId && item.ownerActive !== false && !isGroupedRow(item);
           const selectable = selection && isBulkSelectable(item);
           const selected = selection?.selectedKeys.has(item.rowKey) ?? false;
-          const kind = item.kind === "failed_check" || item.kind === "insufficient_evidence"
+          const isCheck = item.kind === "failed_check" || item.kind === "insufficient_evidence";
+          const kind = isCheck
             ? <CheckResultBadge result={item.kind === "failed_check" ? "failed" : "insufficient_evidence"} />
             : item.kind === "connector_attention" ? <ConnectorHealthText state="degraded" />
             : step ?? workKindLabel(item.kind);
@@ -443,7 +444,8 @@ export function WorkRows({
               key={item.rowKey}
               titleId={workTitleId(item.rowKey)}
               title={title}
-              detail={detailText}
+              detail={detailText && isCheck ? resourceName(detailText) : detailText}
+              detailHint={detailText}
               mark={source?.provider ?? (item.kind === "connector_attention" ? item.id : undefined)}
               glyph={item.kind}
               lateness={item.group === "overdue" && item.dueOn ? formatLateness(item.dueOn, asOf) : null}

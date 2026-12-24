@@ -27,6 +27,7 @@ import { OwnerField } from "../ui/people/OwnerField";
 import { StatusMark } from "../ui/status/StatusMark";
 import { PeekNotFound } from "../ui/states";
 import { partitionRequirementGroups } from "./activeFrameworks";
+import { OpenTicketAction, TestTicketLine } from "../test-tickets/TestTicket";
 import { cadenceText, firstSentence, lastCompleteRun, setupActionLabel, testEntryResult, versionLabel, whyItMatters } from "./display";
 import { PeekGuidance } from "./PeekGuidance";
 import { mayRunFromPeek } from "./runFromPeek";
@@ -135,6 +136,8 @@ export default function TestPeek({
   const disabled = test.state === "disabled" && (!reviewer || test.scopes.length > 0);
   const settingsHref = changesSettings(access) && loaded?.settings.length
     ? testRecordHref(test.ruleId, "settings", filters) : undefined;
+  // The card above already gives a single target's result, what was found and its actions.
+  const isResultSaid = single !== undefined && !single.lapsed && result === single.result && (result === "failed" || result === "passed");
   function reload() {
     void detail.load();
     onReload();
@@ -159,7 +162,9 @@ export default function TestPeek({
       focusKey={test.ruleId}
       footer={<Button label={t("tests.fullRecord")} variant="secondary" href={testRecordHref(test.ruleId, "runs", filters)} />}
     >
-      <ResultPeek access={access} entry={test} result={result ?? "not_run"} lastComplete={lastComplete} settingsHref={settingsHref} onReload={reload} />
+      <ResultPeek access={access} entry={test} result={result ?? "not_run"} lastComplete={lastComplete} settingsHref={settingsHref} onReload={reload}
+        ticketAction={isResultSaid && <OpenTicketAction access={access} ruleId={test.ruleId} failing={result === "failed"} />} />
+      {isResultSaid && <TestTicketLine access={access} ruleId={test.ruleId} failing={result === "failed"} />}
       {why && <PeekBand title={t("tests.peekWhy")}>{why}</PeekBand>}
       <PeekGuidance entry={test} result={result} mayRun={mayRunFromPeek(access, test)} />
       {current.passesWhen.trim() && (
@@ -218,7 +223,7 @@ export default function TestPeek({
           ),
         }] : []),
         // A reviewer keeps the results shared with them in view beside the lost connection.
-        ...(!disabled || reviewer ? [{
+        ...(!isResultSaid && (!disabled || reviewer) ? [{
           label: t("tests.latestResult"),
           status: single && result && <CheckResultBadge result={single.result} />,
           stacked: true,
