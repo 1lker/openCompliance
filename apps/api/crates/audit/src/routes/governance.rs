@@ -63,6 +63,18 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::get(Members(MANAGE_PROGRAM), vendors::catalog::list),
         )
         .route(
+            "/vendors/suggestions",
+            route_guard::get(Members(MANAGE_PROGRAM), vendors::suggestions::list),
+        )
+        .route(
+            "/vendors/suggestions/dismiss",
+            route_guard::post(Members(MANAGE_PROGRAM), vendors::suggestions::dismiss),
+        )
+        .route(
+            "/vendors/suggestions/restore",
+            route_guard::post(Members(MANAGE_PROGRAM), vendors::suggestions::restore),
+        )
+        .route(
             "/vendors/{id}",
             route_guard::get(Members(READ_VENDORS), vendors::detail),
         )

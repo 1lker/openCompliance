@@ -29,7 +29,7 @@
   },
   "entra": {
     "register": "Öffnen Sie im Microsoft Entra Admin Center Entra ID > App registrations > New registration. Geben Sie der App einen Namen, wählen Sie Single tenant only für Ihren Mandanten und dann Register. Kopieren Sie unter Overview die Application (client) ID und die Directory (tenant) ID.",
-    "permissions": "Wählen Sie API permissions > Add a permission > Microsoft Graph > Application permissions. Wählen Sie diese für die MFA der Administratoren. Fügen Sie für andere Prüfungen nur die Berechtigungen hinzu, die die Anleitung dafür nennt. Wählen Sie Add permissions.",
+    "permissions": "Wählen Sie API permissions > Add a permission > Microsoft Graph > Application permissions. Wählen Sie diese für die MFA der Administratoren. Fügen Sie für andere Prüfungen nur die Berechtigungen hinzu, die die Anleitung dafür nennt. Wählen Sie Add permissions. Application.Read.All ist optional und dient nur dazu, Anbieter aus Ihren Entra-Apps vorzuschlagen.",
     "connect": "Wählen Sie {{button}}. Geben Sie Mandanten-ID und Client-ID sowie entweder den Wert des Geheimnisses oder das PEM-Zertifikat mit seinem privaten RSA-Schlüssel ein. Speichern Sie, führen Sie die Prüfung aus und bestätigen Sie jeden Administrator oder schließen Sie ihn aus."
   },
   "intune": {
@@ -45,7 +45,7 @@
   "okta": {
     "app": "Öffnen Sie als Super Admin in der Okta Admin Console Applications and Resources > Applications > Create App Integration. Außerhalb des Integrator Free Plan wählen Sie Classic experience. Wählen Sie API Services und dann Next, geben Sie der App einen Namen und wählen Sie Save. Kopieren Sie unter General die Client ID.",
     "key": "Wählen Sie unter General bei Client Credentials Edit > Public key/Private key. Behalten Sie Save keys in Okta bei. Wählen Sie Add key > Generate new key > PEM. Kopieren Sie den privaten Schlüssel sofort. Okta zeigt ihn nur einmal an. Wählen Sie Done, dann Save, und bestätigen Sie. Deaktivieren Sie die DPoP-Anforderung, falls sie aktiviert ist.",
-    "scopes": "Gewähren Sie unter Okta API Scopes diese vier. Fügen Sie okta.logStreams.read für die Log-Streaming-Prüfung hinzu.",
+    "scopes": "Gewähren Sie unter Okta API Scopes diese vier. Fügen Sie okta.logStreams.read für die Log-Streaming-Prüfung hinzu. okta.apps.read ist optional und dient nur dazu, Anbieter aus Ihren Okta-Apps vorzuschlagen.",
     "roles": "Weisen Sie unter Admin Roles > Edit assignments Read-only Administrator und eine benutzerdefinierte Rolle mit View roles, resources, and admin assignments zu. Wählen Sie Save Changes.",
     "connect": "Wählen Sie {{button}}, geben Sie Ihre Okta-Adresse ohne -admin, die Client-ID und den PEM-Schlüssel ein und speichern Sie. Führen Sie es dann aus und bestätigen oder schließen Sie jeden Administrator aus."
   },

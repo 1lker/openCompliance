@@ -302,6 +302,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Custom framework editor: when a colleague saves or publishes the same framework while you edit it, their entries and
   yours are put together, and the form names what changed and what you both changed. If they discarded the draft, your
   text stays and saving creates it again.
+- **Vendors** has a **Suggested** list for whoever adds vendors: services you connected, services your email domains let
+  send email, and, where you grant one optional read permission, the apps in Okta or Microsoft Entra ID. Each one is
+  added through the vendor form or dismissed, and a dismissed one is not suggested again. No permission is added to a
+  connection you have, and no list says who uses a service
+  ([Vendor suggestions](docs/vendor-register.md#vendor-suggestions)).
 
 ## 0.3.0 (2026-12-24)
 

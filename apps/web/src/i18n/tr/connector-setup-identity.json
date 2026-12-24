@@ -29,7 +29,7 @@
   },
   "entra": {
     "register": "Microsoft Entra yönetim merkezinde Entra ID > App registrations > New registration yolunu izleyin. Uygulamaya ad verin, kiracınız için Single tenant only seçeneğini seçip Register’a tıklayın. Overview sayfasındaki Application (client) ID ve Directory (tenant) ID değerlerini kopyalayın.",
-    "permissions": "API permissions > Add a permission > Microsoft Graph > Application permissions yolunu izleyin. Yöneticilerin çok faktörlü kimlik doğrulamasını denetlemek için bu izinleri seçin. Diğer doğrulamalar için yalnızca kılavuzda ilgili doğrulama için belirtilen izinleri ekleyin. Add permissions’a tıklayın.",
+    "permissions": "API permissions > Add a permission > Microsoft Graph > Application permissions yolunu izleyin. Yöneticilerin çok faktörlü kimlik doğrulamasını denetlemek için bu izinleri seçin. Diğer doğrulamalar için yalnızca kılavuzda ilgili doğrulama için belirtilen izinleri ekleyin. Add permissions’a tıklayın. Application.Read.All isteğe bağlıdır; yalnızca Entra uygulamalarınızdan tedarikçi önermek için kullanılır.",
     "connect": "{{button}} düğmesini seçin. Kiracı ve istemci kimliklerini girin. İstemci gizli değerini veya RSA özel anahtarını da içeren PEM biçimindeki sertifikayı kullanın. Kaydedip doğrulamayı çalıştırın. Her yöneticiyi onaylayın veya kapsam dışında bırakın."
   },
   "intune": {
@@ -45,7 +45,7 @@
   "okta": {
     "app": "Okta Admin Console’da Super Admin olarak Applications and Resources > Applications > Create App Integration yolunu izleyin. Integrator Free Plan dışında bir plan kullanıyorsanız Classic experience seçeneğini seçin. API Services’i seçip Next’e tıklayın. Uygulamaya ad verip Save’e tıklayın. General sekmesindeki Client ID değerini kopyalayın.",
     "key": "General sekmesinde Client Credentials bölümünü Edit ile açıp Public key/Private key seçeneğini seçin. Save keys in Okta seçili kalsın. Add key > Generate new key > PEM yolunu izleyin. Özel anahtarı hemen kopyalayın. Okta bu anahtarı yalnızca bir kez gösterir. Done’a, ardından Save’e tıklayıp onaylayın. DPoP zorunluluğu seçiliyse işaretini kaldırın.",
-    "scopes": "Okta API Scopes'ta bu dördüne izin verin. Günlük akışı doğrulaması için okta.logStreams.read'i de ekleyin.",
+    "scopes": "Okta API Scopes'ta bu dördüne izin verin. Günlük akışı doğrulaması için okta.logStreams.read'i de ekleyin. okta.apps.read isteğe bağlıdır; yalnızca Okta uygulamalarınızdan tedarikçi önermek için kullanılır.",
     "roles": "Admin Roles > Edit assignments bölümünde Read-only Administrator rolünü ve View roles, resources, and admin assignments iznine sahip özel bir rolü atayın. Save Changes’a tıklayın.",
     "connect": "{{button}} düğmesini seçin; -admin olmadan Okta adresinizi, istemci kimliğini ve PEM anahtarını girip kaydedin. Sonra çalıştırın ve her yöneticiyi onaylayın veya hariç tutun."
   },
