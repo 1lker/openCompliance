@@ -24,7 +24,7 @@ use crate::{
     access::{self, Member},
     control_register::policies::pdf::require_printable,
     errors::{self, conflict, forbidden, invalid, not_found},
-    evidence_documents,
+    evidence_documents::{self, require_nameable},
     limits::{BODY_LIMIT_16K, BODY_LIMIT_64K, EMAIL_MAX, TEXT_MAX, TITLE_MAX},
     outbound_mail::Mailer,
     people::{PersonRef, person_json},
@@ -1615,6 +1615,7 @@ async fn publish_pass(
     checked: Option<&Checked>,
 ) -> Result<Pass<(StatusCode, Json<TrustCenterDocumentResponse>)>, AppError> {
     let document_id = request.document_id;
+    require_nameable(&mut tx, &member, document_id).await?;
 
     // Lock the workspace's evidence document row first so concurrent publishes of the same
     // document serialize cleanly and another workspace's document always answers 404.
@@ -2013,6 +2014,9 @@ async fn update_pass(
     // A different file, or the same one opened to everyone, is a new disclosure.
     let becomes_public = access_changed && next_access == TrustCenterDocumentAccess::Public;
     let discloses = version_changed || becomes_public;
+    if discloses {
+        require_nameable(&mut tx, &member, existing.document_id).await?;
+    }
     let (confirmed_by, confirmed_classification) = if discloses {
         match check_disclosure_confirmation(
             &doc_classification,

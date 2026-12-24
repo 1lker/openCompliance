@@ -10,6 +10,7 @@ use crate::{
     audit_engagement::team_open,
     control_register::TODAY_UTC,
     errors::{self, conflict, invalid, not_found},
+    evidence_documents::names_as_seen_by,
     notices::{self, Change},
     people::{self, PersonRef, person_json},
     route_guard::{Admits, Internal, MANAGE_PROGRAM},
@@ -1357,6 +1358,30 @@ pub async fn load_incident_detail(
     due_soon_hours: Option<i32>,
     now: DateTime<Utc>,
 ) -> Result<IncidentDetail, AppError> {
+    let mut incident = read_incident_detail(
+        conn,
+        member,
+        reader,
+        incident_id,
+        redact,
+        due_soon_hours,
+        now,
+    )
+    .await?;
+    names_as_seen_by(member, [&mut incident]);
+    Ok(incident)
+}
+
+/// [`load_incident_detail`] with every linked document named, for a package that carries them.
+async fn read_incident_detail(
+    conn: &mut PgConnection,
+    member: &Member,
+    reader: Reader,
+    incident_id: i64,
+    redact: bool,
+    due_soon_hours: Option<i32>,
+    now: DateTime<Utc>,
+) -> Result<IncidentDetail, AppError> {
     let owner_sql = person_json("i.workspace_id", "i.owner_member_id");
     let reporter_sql = person_json("i.workspace_id", "i.reporter_member_id");
     let created_by_sql = person_json("i.workspace_id", "i.created_by_member_id");
@@ -1541,7 +1566,7 @@ pub async fn load_incident_detail(
     .into_iter()
     .map(|(id, title, classification)| IncidentDocumentRef {
         id,
-        title,
+        title: Some(title),
         classification,
     })
     .collect::<Vec<_>>();
@@ -1774,6 +1799,10 @@ pub async fn load_incident_detail(
         load_exercise(&mut *conn, &member.workspace_id, incident_id)
             .await?
             .map(|mut record| {
+                // The business impact analysis is shared with an auditor on its own.
+                if reader == Reader::Reviewer {
+                    record.process = None;
+                }
                 if redact {
                     record.restored_summary = None;
                     record.restore_verification_output = None;
@@ -1872,7 +1901,7 @@ pub async fn for_handoff(
         || (member.is_reviewer()
             && check_readable(conn, member, Reader::Reviewer, incident_id, false).await?);
     let now = db_now(conn).await?;
-    let mut incident = load_incident_detail(
+    let mut incident = read_incident_detail(
         conn,
         member,
         Reader::Operator,

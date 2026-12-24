@@ -6,7 +6,7 @@ import { isPersonOf } from "../people/personRecord";
 import { isProgramRecordId } from "../program-scope/transport";
 import { sessionScopeKey } from "../shared/access";
 import { isPositiveSafeInteger, isRecord, isTimestamp, isValidId, isValidText } from "../shared/decoders";
-import { LINKED_ITEMS_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
+import { LINKED_ITEMS_MAX, RECOVERY_MINUTES_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 
 export type Revision = components["schemas"]["GovernanceRevision"];
 export type Kind = Revision["kind"];
@@ -14,10 +14,24 @@ export type Write = components["schemas"]["WriteGovernance"];
 export const statuses = {
   obligation: ["active", "not_applicable", "retired"],
   ai_system: ["planned", "in_development", "in_use", "retired"],
+  process: ["active", "retired"],
 } as const;
+export const kinds = ["obligation", "ai_system", "process"] as const satisfies readonly Kind[];
+/** The `tab` parameter each register is opened with; obligations are the first tab and need none. */
+export const tabs: Record<Kind, string | undefined> = { obligation: undefined, ai_system: "ai-systems", process: "business-impact" };
+/** The parameters that open a register's tab, for `workspaceHref("governance", …)`. */
+export function tabParams(kind: Kind): Record<string, string> {
+  const tab = tabs[kind];
+  return tab ? { tab } : {};
+}
+/** How badly a stopped process hurts, worst first. */
+export const impactLevels = ["critical", "high", "medium", "low"] as const;
 export const levels = ["unacceptable", "high", "limited", "minimal", "not_assessed"];
 export const relations = ["controls", "risks", "policies", "vendors", "activities"] as const;
 export type Relation = typeof relations[number];
+/** Everything a record can link: the relations, and the assets a process runs on. */
+export const linkGroups = ["assets", ...relations] as const;
+export type LinkGroup = typeof linkGroups[number];
 export type Named = Revision["links"][number];
 export type Filters = { owner?: string; status?: string; due?: string; engagement?: string };
 const path = "/api/governance";
@@ -25,6 +39,7 @@ const path = "/api/governance";
 export const fields = {
   obligation: ["title", "source", "requirement"],
   ai_system: ["title", "provider", "purpose", "riskCategory", "dataUsed"],
+  process: ["title"],
 } as const;
 export type Field = typeof fields[Kind][number];
 export function maximum(key: Field) {
@@ -44,6 +59,19 @@ function namedLinks(value: unknown): value is Named[] {
     && value.every(link => isRecord(link) && isProgramRecordId(link.id) && isValidText(link.title, TITLE_MAX));
 }
 
+const isMinutes = (value: unknown) => isPositiveSafeInteger(value) && value <= RECOVERY_MINUTES_MAX;
+const isOptionalMinutes = (value: unknown) => value == null || value === 0 || isMinutes(value);
+
+/** A process says how bad a stop is and how long it may last; its exercises say what was measured. */
+function validProcess(details: unknown, exercises: unknown) {
+  return isRecord(details) && impactLevels.some(level => level === details.impactLevel)
+    && isValidText(details.impact, TEXT_MAX) && isMinutes(details.tolerableMinutes)
+    && isOptionalMinutes(details.recoveryTimeMinutes) && isOptionalMinutes(details.recoveryPointMinutes)
+    && (exercises === undefined || (Array.isArray(exercises) && exercises.every(exercise => isRecord(exercise)
+      && isProgramRecordId(exercise.id) && isValidText(exercise.title, TITLE_MAX) && isTimestamp(exercise.startedAt)
+      && isOptionalMinutes(exercise.recoveryTimeMinutes) && isOptionalMinutes(exercise.recoveryPointMinutes))));
+}
+
 export function valid(record: unknown, kind: Kind): record is Revision {
   if (!isRecord(record) || !isRecord(record.related)
     || !["none", "due_today", "due_soon", "overdue"].includes(String(record.reviewState))) return false;
@@ -51,6 +79,7 @@ export function valid(record: unknown, kind: Kind): record is Revision {
   if (details !== null && (!isRecord(details) || !statuses[kind].some(status => status === details.status)
     || (details.sourceUrl != null && (typeof details.sourceUrl !== "string" || !safeSource(details.sourceUrl)))
     || [details.nextReview, details.lastReviewed].some(day => day != null && !isControlDate(day)))) return false;
+  if (kind === "process" && !validProcess(details, record.exercises)) return false;
   return isRecord(record) && isProgramRecordId(record.id) && record.kind === kind
     && isPositiveSafeInteger(record.revision) && isTimestamp(record.recordedAt)
     && fields[kind].every(key => isValidText(record[key], maximum(key)))
@@ -59,9 +88,8 @@ export function valid(record: unknown, kind: Kind): record is Revision {
 }
 
 export function decodePin(value: unknown) {
-  if (!isRecord(value) || (value.kind !== "obligation" && value.kind !== "ai_system") || !valid(value, value.kind)) {
-    throw new ControlScopeError();
-  }
+  const kind = isRecord(value) ? kinds.find(name => name === value.kind) : undefined;
+  if (!kind || !valid(value, kind)) throw new ControlScopeError();
   return value;
 }
 

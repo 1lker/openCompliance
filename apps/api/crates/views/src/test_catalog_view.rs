@@ -1848,7 +1848,7 @@ pub async fn rule(
                ON (record.workspace_id, record.check_id) = (link.workspace_id, link.check_id)
              JOIN program_controls c ON (c.workspace_id, c.id) = (link.workspace_id, link.control_id)
              {LATEST_CONTROL_REVISION}
-             WHERE link.workspace_id = $1 AND record.rule_id = $2
+             WHERE link.workspace_id = $1 AND link.removed_at IS NULL AND record.rule_id = $2
                AND record.target_id NOT LIKE 'prowler:%'
                AND c.retired_at IS NULL
              ORDER BY link.control_id, link.linked_at DESC, link.id DESC"

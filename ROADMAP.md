@@ -8,7 +8,7 @@ A release is cut about once a week from `main`, after a maintainer has read the 
 
 ## Recently shipped
 
-[0.3.0](CHANGELOG.md#030-2026-12-24) (24 December 2026) is the newest release. It added onboarding checklists for new hires, Linear and Jira tickets for failed tests, trends, vendors' public signals on a schedule, access reviews that a team of two can finish, and security questionnaires that go back in the customer's own Excel, Word or PDF form file. Earlier releases are in the [changelog](CHANGELOG.md).
+[0.3.1](CHANGELOG.md#031-2026-12-24) (24 December 2026) is the newest release. It holds fixes for custom roles and Task sync. [0.3.0](CHANGELOG.md#030-2026-12-24), the same day, added onboarding checklists for new hires, Linear and Jira tickets for failed tests, trends, vendors' public signals on a schedule, access reviews that a team of two can finish, and security questionnaires that go back in the customer's own Excel, Word or PDF form file. Earlier releases are in the [changelog](CHANGELOG.md).
 
 ## Now
 

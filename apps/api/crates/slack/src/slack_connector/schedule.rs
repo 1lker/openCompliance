@@ -10,7 +10,7 @@ use tokio::time::Instant;
 use super::{
     Config,
     client::{AdminListing, Listing, SlackError},
-    rules::{self, Parameters, Plan, Reading},
+    rules::{self, Plan, Reading},
     store::{self, NewRun, TestResult},
 };
 use crate::{
@@ -173,10 +173,6 @@ pub(crate) async fn run_tests(
         started_at,
         finished_at,
     };
-    let results = reading.results(Parameters {
-        max_owners_and_admins: stored.max_owners_and_admins,
-    });
-
     let mut tx = pool.begin().await?;
     let requested_by = match trigger {
         Trigger::Scheduled => None,
@@ -198,6 +194,9 @@ pub(crate) async fn run_tests(
     if let Some(identity) = &identity {
         store::refresh_identity(&mut tx, workspace, identity).await?;
     }
+    let count_settings =
+        test_settings::resolve(&mut tx, workspace, &rules::OWNER_ADMIN_COUNT_PARAMETERS).await?;
+    let results = reading.results(&count_settings);
     let roster = hr_roster::latest_for_checks(&mut tx, workspace, Utc::now()).await?;
     let leaver_settings =
         test_settings::resolve(&mut tx, workspace, &rules::LEAVERS_PARAMETERS).await?;

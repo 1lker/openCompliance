@@ -51,7 +51,7 @@
 You need Git, Bash, OpenSSL and Docker Engine 28 or newer with Compose. This runs the published image of the latest release, with the Compose files of the same release, so nothing is built on your machine:
 
 ```sh
-git clone --depth 1 --branch v0.3.0 https://github.com/1lker/openCompliance.git
+git clone --depth 1 --branch v0.3.1 https://github.com/1lker/openCompliance.git
 cd openCompliance
 scripts/setup.sh
 docker compose up -d --wait
@@ -168,7 +168,7 @@ Every screen works on a phone.
 | **Evidence** | Evidence requests, uploaded documents, retention and a vulnerability register beside the automated tests. |
 | **Frameworks** | SOC 2 (all five Trust Services Categories), ISO/IEC 27001, 27701 and 42001, ISO 22301, PCI DSS, NIST CSF 2.0, NIST SP 800-53 and 800-171, HIPAA, GDPR, UK GDPR, PIPEDA, CCPA/CPRA, NIS2, DORA, EU AI Act, Cyber Resilience Act, FedRAMP, CMMC 2.0, NYDFS 500, FTC Safeguards, Essential Eight, Cyber Essentials, NIST AI RMF, KVKK and [more](docs/framework-packs.md), or your own pack. |
 | **Controls and policies** | Controls with owners, review dates and evidence health. Policies with an editor, named approvers, signatures and acknowledgements. |
-| **Risks, vendors and governance** | A risk register with a matrix and treatments, vendor reviews with subprocessors and agreements, contractual obligations and an AI systems register. |
+| **Risks, vendors and governance** | A risk register with a matrix and treatments, vendor reviews with subprocessors and agreements, contractual obligations, an AI systems register and a business impact analysis with recovery targets. |
 | **Incidents, changes and access reviews** | Incident timelines, response and recovery exercises, follow-ups, change records, corrective actions, and access reviews started from connected accounts or an imported list. |
 | **Privacy** | Processing activities with impact assessments, data subject requests with deadlines, and a cookie banner with consent records. |
 | **Audits** | Scoped, time-boxed auditor access, follow-ups and findings, and a signed handoff package auditors can verify offline. Internal audits, management reviews and security questionnaires too. |

@@ -135,7 +135,7 @@ pub(crate) async fn holders(
              WHERE c.workspace_id = $1 AND (EXISTS (
                  SELECT 1 FROM control_document_pins p
                  WHERE (p.workspace_id, p.control_id, p.document_id, p.document_version) = (c.workspace_id, c.id, $2, $3)
-                   AND p.control_revision = COALESCE(latest.revision, 1)
+                   AND p.control_revision = COALESCE(latest.revision, 1) AND p.removed_at IS NULL
              ) OR EXISTS (
                  SELECT 1 FROM control_evidence_request_submissions s
                  LEFT JOIN control_evidence_request_reviews rev

@@ -338,6 +338,9 @@ export function decodeExerciseRecord(value: unknown): ExerciseRecord | null {
   const approval = value.approval;
   return {
     exerciseType: asOneOf(value.exerciseType, EXERCISE_TYPES, "exerciseType"),
+    process: isRecord(value.process)
+      ? { id: asString(value.process.id, "process id"), title: asString(value.process.title, "process title") }
+      : null,
     scenario: asNonEmptyString(value.scenario, "scenario"),
     participants: asStringArray(value.participants, "participants"),
     startedAt: asTimestamp(value.startedAt, "startedAt"),
@@ -598,7 +601,7 @@ export function decodeIncidentDetail(value: unknown): IncidentDetail {
       if (!isRecord(item)) throw new Error("Invalid linked document");
       return {
         id: asNonEmptyString(item.id, "document id"),
-        title: asNonEmptyString(item.title, "document title"),
+        title: item.title === undefined ? undefined : asNonEmptyString(item.title, "document title"),
         classification: asOneOf(item.classification, CLASSIFICATIONS, "document classification"),
       };
     }),

@@ -706,6 +706,7 @@
     "dueDays": "Binnenkort te voltooien (dagen)",
     "dueHelp": "Werk dat binnen dit aantal dagen af moet, geldt op alle pagina's en in overzichten als binnenkort te voltooien. Bij een leeg veld tonen overzichten alleen achterstallig werk.",
     "emailSetup": {
+      "administratorsOnly": "Alleen leden met de rechten Beheerder kunnen de e-mailinstellingen wijzigen.",
       "title": "E-mailverzending",
       "setUp": "Instellen",
       "edit": "Bewerken",
@@ -1012,6 +1013,7 @@
     "control_revised": "herzag een maatregel",
     "control_reviewed": "beoordeelde een maatregel",
     "control_evidence_attached": "koppelde bewijs aan een maatregel",
+    "control_evidence_removed": "ontkoppelde bewijs van een maatregel",
     "control_manual_evidence_recorded": "legde handmatig bewijs voor een maatregel vast",
     "control_evidence_requested": "vroeg bewijs voor een maatregel aan",
     "control_evidence_submitted": "diende bewijs voor een maatregel in",
@@ -1464,6 +1466,7 @@
     "control_revised": "herzag <target/>",
     "control_reviewed": "beoordeelde <target/>",
     "control_evidence_attached": "koppelde bewijs aan <target/>",
+    "control_evidence_removed": "ontkoppelde bewijs van <target/>",
     "control_manual_evidence_recorded": "legde handmatig bewijs voor <target/> vast",
     "control_evidence_requested": "vroeg bewijs voor <target/> aan",
     "control_evidence_submitted": "diende bewijs voor <target/> in",

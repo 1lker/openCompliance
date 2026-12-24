@@ -148,6 +148,7 @@
     "linkPasswordPasskey": "Link di accesso, password o passkey",
     "identity": "Identità dell’area di lavoro",
     "signInAndAccess": "Accesso e autorizzazioni",
+    "signInAdministratorsOnly": "Solo i membri con le autorizzazioni Amministratore possono modificare i provider di accesso e SAML.",
     "signIn": "Metodo di accesso",
     "invalidSite": "Inserire un indirizzo che inizi con https://, ad esempio https://example.com.",
     "siteFailed": "Impossibile salvare il sito web. Riprovare.",
@@ -1735,6 +1736,7 @@
       "document_signature": "Firma",
       "ai_system_review": "Revisione di un sistema di IA",
       "obligation_review": "Revisione di un obbligo",
+      "process_review": "Revisione di un processo aziendale",
       "dpia_review": "Revisione DPIA",
       "privacy_approval": "Approvazione privacy",
       "transfer_assessment_review": "Revisione di una valutazione dei trasferimenti",
@@ -2219,6 +2221,8 @@
     "roleEffect": "{{name}} verrà disconnesso e dovrà accedere di nuovo con il nuovo ruolo. Terminano subito le autorizzazioni di riesame, gli accessi agli incarichi di audit, le assegnazioni di rilievi e le richieste di presa visione riservati al ruolo attuale.",
     "refusal": {
       "member_exists": "Questa persona è già membro dell’area di lavoro o ha un invito in attesa.",
+      "member_has_more_rights": "Questo membro ha autorizzazioni che il richiedente non ha. Rivolgersi a un amministratore che le possiede.",
+      "permissions_not_held": "È possibile concedere solo le autorizzazioni di cui si dispone. Rivolgersi a un amministratore che le possiede.",
       "last_operator": "L’area di lavoro richiede almeno un amministratore. Assegnare prima le autorizzazioni di amministratore a un altro operatore.",
       "role_unchanged": "Il membro ha già questo ruolo.",
       "identity_linked": "Identità o membro già collegato.",
@@ -2806,9 +2810,11 @@
       "uploaded_documents": "Documenti caricati",
       "people_records": "Record delle persone",
       "activity_log": "Registro attività",
+      "notices": "Notifiche",
       "all": "Tutte le classi"
     },
     "classesHint": {
+      "notices": "Le notifiche nella posta in arrivo dei membri e le novità già inviate nei riepiloghi via email.",
       "connector_receipts": "Esiti delle verifiche automatiche, record dei connettori e ricevute di riesame.",
       "uploaded_documents": "Documenti di evidenza caricati e versioni dei file.",
       "people_records": "Profili dei membri disattivati, account di directory, elenchi del personale, identità sulle piattaforme di hosting del codice e contatti dei fornitori dopo la rimozione o l’uscita.",
@@ -2869,6 +2875,7 @@
       "limit": "Inserire al massimo {{limit}} caratteri."
     },
     "configure": {
+      "noticesHint": "Le notifiche più vecchie spariscono dalla posta in arrivo di tutti i membri. La registrazione dei promemoria inviati resta.",
       "daysRequired": "Inserire un periodo di conservazione in giorni o conservare a tempo indeterminato.",
       "wholeDays": "Inserire un numero intero di giorni.",
       "positiveDays": "Inserire un numero intero positivo di giorni.",
@@ -2945,6 +2952,8 @@
       "eligibleRecords": "Record idonei alla cancellazione",
       "held": "Record bloccati",
       "heldHint": "Qui appaiono i record scaduti protetti da un blocco attivo.",
+      "unlisted": "Record non elencati",
+      "unlistedHint": "Il ruolo mostra quanti sono, non quali.",
       "noHeld": "Nessun record bloccato",
       "expectedAdmin": "Amministratore Google Workspace previsto",
       "expectedOktaAdmin": "Amministratore Okta previsto",
@@ -3125,7 +3134,7 @@
     "failed": "Impossibile salvare la modifica. Riprovare.",
     "about": {
       "vulnerabilities": "Rilievi da scanner e penetration test, con le relative scadenze di correzione.",
-      "governance": "I registri degli obblighi legali e contrattuali e dei sistemi di IA.",
+      "governance": "I registri degli obblighi legali e contrattuali, dei sistemi di IA e dei processi aziendali con i relativi obiettivi di ripristino.",
       "privacy": "Richieste degli interessati, attività di trattamento e valutazioni per GDPR, UK GDPR e KVKK.",
       "trust-center": "La pagina pubblica che condivide politiche e documenti con i clienti."
     }
@@ -3167,6 +3176,32 @@
     "part": "Quali test contano",
     "loadError": "Impossibile caricare quali test contano",
     "refreshError": "Impossibile aggiornare quali test contano"
+  },
+  "periods": {
+    "title": "Termini",
+    "severity": "Tempo di correzione per gravità",
+    "severityHint": "Quanto tempo dopo la rilevazione scade un test non superato, un rilievo di revisione o una non conformità. Le date già fissate restano.",
+    "severityValue": "Critico {{critical}} · Alto {{high}} · Medio {{medium}} · Basso {{low}} giorni",
+    "change": "Modifica",
+    "critical": "Critico (giorni)",
+    "high": "Alto (giorni)",
+    "medium": "Medio (giorni)",
+    "low": "Basso (giorni)",
+    "save": "Salva termini",
+    "range": "Inserire un numero intero di giorni da 1 a {{max}}.",
+    "notice": "Avvisa prima della scadenza di un documento pubblicato",
+    "noticeHint": "Per i certificati e i report del Trust Center che hanno una data di scadenza.",
+    "auditor": "Accesso massimo degli auditor",
+    "auditorHint": "Contano il primo e l’ultimo giorno. Gli accessi già concessi mantengono le loro date. Se il server ha un limite più breve, vale quello.",
+    "token": "Durata massima di un token API",
+    "tokenHint": "Vale per i nuovi token e le connessioni degli assistenti IA. Se il server ha un limite più breve, vale quello.",
+    "noLimit": "Nessun limite aziendale",
+    "saved": "Termini salvati",
+    "failed": "Impossibile salvare i termini. Riprovare.",
+    "loading": "Caricamento dei termini",
+    "part": "termini",
+    "loadError": "Impossibile caricare i termini",
+    "refreshError": "Impossibile aggiornare i termini"
   },
   "sessions": {
     "idle": "Disconnetti dopo inattività di",
