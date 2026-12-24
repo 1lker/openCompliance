@@ -17,14 +17,28 @@ export type TaskState =
 
 /** Why a write was refused, in the words the drawer shows next to its submit button. */
 export type WriteFailure =
-  | "conflict" | "due_date_fixed" | "severity_fixed" | "invalid_due_date" | "due_reason_required" | "invalid_owner"
+  | "conflict" | "changed" | "due_date_fixed" | "severity_fixed" | "invalid_due_date" | "due_reason_required" | "invalid_owner"
   | "failed";
 
-/** What the operator chose in the drawer; a due date other than the default carries a reason. */
-export type Assignment = { ownerMemberId: string; severity?: Severity; dueOn?: string; dueReason?: string };
+/**
+ * What the operator chose in the drawer; a due date other than the default carries a reason. `expectedOwnerMemberId` is
+ * the owner they saw, empty for none: the server refuses to take the task from anybody else.
+ */
+export type Assignment = {
+  ownerMemberId: string; expectedOwnerMemberId: string; severity?: Severity; dueOn?: string; dueReason?: string;
+};
+
+/** Whether a save only gave an open task another owner: a new task always names its due date. */
+export const changesOwnerOnly = (choice: Assignment) => choice.dueOn === undefined;
+
+/** The task that still waits for its fix among those a source opened; null when nothing can be given to another owner. */
+export function openTaskOf<T extends Pick<RemediationTask, "status">>(tasks: readonly T[]): T | null {
+  return tasks.find((task) => task.status === "open") ?? null;
+}
 
 export function failureOf(error: unknown): WriteFailure {
   if (!(error instanceof ApiError)) return "failed";
+  if (error.code === "revision_changed") return "changed";
   if (error.code === "due_date_fixed") return "due_date_fixed";
   if (error.code === "severity_fixed") return "severity_fixed";
   if (error.code === "invalid_due_date") return "invalid_due_date";
@@ -124,7 +138,7 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
   }, [authFailure, checkId]);
 
   const assign = useCallback(async (choice: Assignment): Promise<WriteFailure | null> => {
-    const key = JSON.stringify([checkId, choice.ownerMemberId, choice.severity, choice.dueOn, choice.dueReason]);
+    const key = JSON.stringify([checkId, choice.ownerMemberId, choice.expectedOwnerMemberId, choice.severity, choice.dueOn, choice.dueReason]);
     if (assignRequest.current?.key !== key) assignRequest.current = { key, id: createRequestId() };
     try {
       const task = await assignTask(access, {
@@ -139,7 +153,7 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
         const others = current.phase === "loading" ? [] : (current.tasks ?? []).filter((item) => item.id !== task.id);
         return { phase: "ready", tasks: [task, ...others] };
       });
-      if (showToast) toast.done(t("connectors.ownerAssigned"));
+      if (showToast) toast.done(changesOwnerOnly(choice) ? t("security-operations:remediation.ownerChanged") : t("connectors.ownerAssigned"));
       return null;
     } catch (error) {
       if (authFailure(error)) return "failed";
@@ -147,8 +161,20 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
     }
   }, [access, authFailure, checkId, queryClient, showToast, toast]);
 
+  /** The check's open task as it is now, read for a form whose save was refused; undefined when it cannot be read. */
+  const readOpenTask = useCallback(async (): Promise<RemediationTask | null | undefined> => {
+    try {
+      return openTaskOf(await loadCheckTasks(checkId));
+    } catch (error) {
+      authFailure(error);
+      return undefined;
+    }
+  }, [authFailure, checkId]);
+
   const changeOwner = useCallback(async (
     ownerMemberId: string,
+    /** The owner on screen, empty for none: the server refuses to take the task from anybody else. */
+    expectedOwnerMemberId: string,
     severity: Severity | null | undefined,
     requestId: string,
   ) => {
@@ -157,6 +183,7 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
       sourceKind: "connector_check",
       sourceId: checkId,
       ownerMemberId,
+      expectedOwnerMemberId,
       ...(severity ? { severity } : {}),
     });
     queryClient.setQueryData<RemediationTask[]>(taskKeyRef.current, (current) => [
@@ -283,6 +310,7 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
     state: effectiveState,
     reload: load,
     assign,
+    readOpenTask,
     changeOwner,
     dueDates,
     verify,

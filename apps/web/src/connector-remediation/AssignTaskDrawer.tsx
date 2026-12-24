@@ -5,14 +5,16 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { listAssignmentMembers } from "../assignment-members/transport";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { isValidText } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
 import { TEXT_MAX } from "../shared/limits";
-import type { PersonRecord } from "../ui/Person";
+import type { SavedChange } from "../shared/savedChanges";
+import { Person, type PersonRecord } from "../ui/Person";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { formatNumber } from "../i18n";
@@ -25,8 +27,13 @@ import type { Assignment, WriteFailure } from "./useConnectorRemediation";
 import { TASK_OWNER } from "../shared/ownerEligibility";
 import { useMissingInput } from "../ui/forms/useMissingInput";
 
-const FAILURE_TEXT: Record<WriteFailure, string> = {
-  get conflict() { return connectorText("connectors.theTaskChangedSinceYouOpenedIt"); },
+/** A save that failed, or one that a colleague made needless by opening the task for the same person. */
+type FormFailure = WriteFailure | "opened_for_same_owner";
+
+const FAILURE_TEXT: Record<FormFailure, string> = {
+  get opened_for_same_owner() { return connectorText("connectors.openedForSameOwner"); },
+  get conflict() { return connectorText("connectors.nothingLeftToAssign"); },
+  get changed() { return connectorText("connectors.nothingLeftToAssign"); },
   get due_date_fixed() { return connectorText("connectors.theDueDateWasFixedWhenThe"); },
   get severity_fixed() { return connectorText("connectors.theSeverityWasFixedWhenTheTask"); },
   get invalid_due_date() { return connectorText("connectors.chooseTodayOrALaterDate"); },
@@ -59,6 +66,9 @@ const CHECK_COPY: AssignCopy = {
   get subtitle() { return connectorText("connectors.theOwnerFixesTheFailedCheckBy"); },
   get severityDescription() { return connectorText("connectors.defaultDueDateHint"); },
 };
+
+/** The member who can act on the task; one who left no longer counts, so another must be chosen. */
+const ownerOf = (task: AssignableTask | null) => (task?.owner && !task.unowned ? task.owner.id : "");
 
 type Defaults = { phase: "loading" } | { phase: "error" } | { phase: "ready"; value: DueDateDefaults };
 
@@ -101,7 +111,8 @@ function useEligibleSuggestion(
  * changed to someone else.
  */
 export default function AssignTaskDrawer({
-  isOpen, access, task, suggestedOwner = null, onClose, onAssign, loadDueDates, onAccessChange, copy = CHECK_COPY,
+  isOpen, access, task: given, suggestedOwner = null, onClose, onAssign, readOpenTask, onOutdated, loadDueDates,
+  onAccessChange, copy = CHECK_COPY,
 }: {
   isOpen: boolean;
   access: WorkspaceAccess;
@@ -110,6 +121,10 @@ export default function AssignTaskDrawer({
   suggestedOwner?: PersonRecord | null;
   onClose: () => void;
   onAssign: (choice: Assignment) => Promise<WriteFailure | null>;
+  /** The source's open task as it is now, null when it has none and undefined when it cannot be read. */
+  readOpenTask: () => Promise<AssignableTask | null | undefined>;
+  /** The form closed after a refused save, so the page that opened it shows an older task. */
+  onOutdated?: () => void;
   loadDueDates: (signal: AbortSignal) => Promise<DueDateDefaults | null>;
   onAccessChange: (error?: ApiError) => void;
   /** What the drawer says about the record the task is opened from. */
@@ -122,16 +137,21 @@ export default function AssignTaskDrawer({
   const [reason, setReason] = useState("");
   const [defaults, setDefaults] = useState<Defaults>({ phase: "loading" });
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<WriteFailure | null>(null);
+  const [failure, setFailure] = useState<FormFailure | null>(null);
   const [reasonProblem, setReasonProblem] = useState("");
   const [recorded, setRecorded] = useState(false);
+  // The task as this form last read it: a refused save replaces it with the newer one, and a background read does not.
+  const [task, setTask] = useState(given);
+  const givenTask = useRef(given);
+  givenTask.current = given;
+  const [newer, setNewer] = useState<{ changes: SavedChange[]; description?: string }>();
+  const wasRefused = useRef(false);
   const existingTask = task !== null;
   const fixedDue = task?.dueOn ?? undefined;
   const suggested = suggestedOwner && suggestedOwner.active !== false ? suggestedOwner : null;
   // A new task starts with the suggested owner only once the member list confirms they may still own it.
   const suggestionEligible = useEligibleSuggestion(access, isOpen && !task ? suggested?.id ?? null : null, onAccessChange);
-  const taskOwner = task?.owner && !task.unowned ? task.owner.id : "";
-  const initialOwner = task ? taskOwner : suggestionEligible && suggested ? suggested.id : "";
+  const initialOwner = task ? ownerOf(task) : suggestionEligible && suggested ? suggested.id : "";
 
   const readDefaults = useCallback((signal: AbortSignal) => {
     setDefaults({ phase: "loading" });
@@ -142,17 +162,21 @@ export default function AssignTaskDrawer({
 
   useEffect(() => {
     if (!isOpen) return;
-    setOwner(taskOwner);
-    setSeverity(task?.severity ?? undefined);
+    const opened = givenTask.current;
+    setTask(opened);
+    setNewer(undefined);
+    wasRefused.current = false;
+    setOwner(ownerOf(opened));
+    setSeverity(opened?.severity ?? undefined);
     setDue(undefined);
     setReason("");
     setReasonProblem("");
     setFailure(null);
-    if (task) return;
+    if (opened) return;
     const controller = new AbortController();
     readDefaults(controller.signal);
     return () => controller.abort();
-  }, [isOpen, task, fixedDue, taskOwner, readDefaults]);
+  }, [isOpen, readDefaults]);
 
   // The confirmed suggestion fills an owner nobody has chosen yet.
   const confirmedSuggestion = !task && suggestionEligible && suggested ? suggested.id : "";
@@ -163,7 +187,7 @@ export default function AssignTaskDrawer({
   // The title names what the drawer was opened for, so it does not change while the drawer closes.
   useEffect(() => {
     if (isOpen) setRecorded(task !== null);
-  }, [isOpen]);
+  }, [isOpen, task]);
 
   const ready = defaults.phase === "ready" ? defaults.value : null;
   const defaultDue = ready?.defaults.find((item) => item.severity === severity)?.dueOn;
@@ -189,12 +213,51 @@ export default function AssignTaskDrawer({
     }
     setBusy(true);
     setFailure(null);
-    const result = await onAssign(existingTask
-      ? { ownerMemberId: owner, ...(severity ? { severity } : {}) }
-      : { ownerMemberId: owner, severity, dueOn: due, ...(differs && { dueReason: reason.trim() }) });
+    setNewer(undefined);
+    const expectedOwnerMemberId = task?.owner?.id ?? "";
+    let result = await onAssign(existingTask
+      ? { ownerMemberId: owner, expectedOwnerMemberId, ...(severity ? { severity } : {}) }
+      : { ownerMemberId: owner, expectedOwnerMemberId, severity, dueOn: due, ...(differs && { dueReason: reason.trim() }) });
+    if (result) wasRefused.current = true;
+    else {
+      setBusy(false);
+      onClose();
+      return;
+    }
+    // Somebody opened the task or gave it to another owner meanwhile.
+    if (result === "changed" || (!existingTask && (result === "severity_fixed" || result === "due_date_fixed"))) {
+      const saved = await readOpenTask();
+      if (saved) {
+        showNewer(saved);
+        setBusy(false);
+        return;
+      }
+      if (saved === undefined) result = "failed";
+    }
     setBusy(false);
-    if (result) setFailure(result);
-    else onClose();
+    setFailure(result);
+  }
+
+  /** Brings the form up to date after a refused save: the chosen owner stays, and what was recorded meanwhile is named. */
+  function showNewer(saved: AssignableTask) {
+    if (ownerOf(saved) === owner) setFailure("opened_for_same_owner");
+    else {
+      setNewer({
+        changes: [{ label: t("connectors.owner"), saved: <Person person={saved.owner} inline />, yours: null }],
+        // The form shows the recorded severity and due date itself, in place of the fields that chose them.
+        description: task ? undefined : t("connectors.openedMeanwhile"),
+      });
+    }
+    setTask(saved);
+    setSeverity(saved.severity ?? undefined);
+    setDue(undefined);
+    setReason("");
+    setReasonProblem("");
+  }
+
+  function leave() {
+    if (wasRefused.current) onOutdated?.();
+    onClose();
   }
 
   const itemNoun = copy.itemNoun ?? t("connectors.task");
@@ -213,14 +276,15 @@ export default function AssignTaskDrawer({
         : !existingTask && !due ? ["due", t("connectors.chooseADueDate")]
           : differs && !reason.trim() ? ["reason", t("connectors.giveAReasonForTheDifferentDate")] : null, isOpen);
   return (
-    <FormDrawer isOpen={isOpen} title={title} onClose={onClose} onSubmit={() => void submit()}
+    <FormDrawer isOpen={isOpen} title={title} onClose={leave} onSubmit={() => void submit()}
       submitLabel={title} isSubmitting={busy} isDirty={isDirty} onMissing={showMissing} disabledReason={!existingTask && defaults.phase === "error" ? t("connectors.couldNotLoadTheDefaultDueDates") : undefined}
       isSubmitDisabled={!existingTask && defaults.phase === "loading"}
       error={failure ? FAILURE_TEXT[failure] : undefined}>
+      {newer && <SavedChangesNotice changes={newer.changes} description={newer.description} />}
       <Text color="secondary">{copy.subtitle}</Text>
       <PersonPicker access={access} role="operator" {...TASK_OWNER} label={t("connectors.owner")} status={missingStatus("owner")} value={owner}
         onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
-        knownPeople={task?.owner ? [task.owner] : suggested ? [suggested] : undefined} />
+        knownPeople={[task?.owner, suggested].filter((person) => person != null)} />
       {existingTask ? (
         (task?.severity || fixedDue) && (
           <TightStack>

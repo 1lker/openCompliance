@@ -16573,6 +16573,7 @@ export interface components {
         AccessRequestDecision: {
             access: components["schemas"]["Member"];
             accessUrl?: string | null;
+            linkEmail?: components["schemas"]["LinkEmail"] | null;
             request: components["schemas"]["TrustCenterAccessRequest"];
         };
         /** @description One document named by an access request, as operators see it. */
@@ -18562,6 +18563,12 @@ export interface components {
             dueOn?: string | null;
             /** @description Why the due date differs from the severity's default; required when it does. */
             dueReason?: string | null;
+            /**
+             * @description Who owned the source's open task when it was read; empty when it had no open task or no
+             *     owner. When somebody else owns it by now, nothing is recorded and the answer is 409
+             *     `revision_changed`. Without it, the task goes to the new owner whoever has it.
+             */
+            expectedOwnerMemberId?: string | null;
             memberId: string;
             ownerMemberId: string;
             requestId: string;
@@ -23181,6 +23188,7 @@ export interface components {
             documentIds: string[];
             /** @description Work email the link is sent to. */
             email: string;
+            language?: components["schemas"]["SubscriptionLanguage"] | null;
             /** @description Requester's name, up to 160 characters. */
             name: string;
             /** @description Requester's organisation, up to 160 characters. */
@@ -33996,6 +34004,11 @@ export interface components {
             readLanguage?: string | null;
             typedName: string;
         };
+        /**
+         * @description What became of the email that carries a new access link to the requester.
+         * @enum {string}
+         */
+        LinkEmail: "sent" | "failed" | "not_set_up" | "paused";
         LinkHipaaThreatRisk: {
             /** @description A risk of this workspace's register. */
             riskId: string;
@@ -48011,7 +48024,10 @@ export interface components {
             recordedAt: string;
             title: string;
         };
-        /** @enum {string} */
+        /**
+         * @description A language the Trust Center's emails are written in.
+         * @enum {string}
+         */
         SubscriptionLanguage: "en" | "tr" | "de" | "fr" | "es" | "it" | "pt-BR" | "nl" | "ja";
         SubscriptionToken: {
             token: string;
@@ -118845,7 +118861,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Source not failing or already fixed, severity or due date fixed, request reused, or a new owner asked for a task whose fix is recorded */
+            /** @description Source not failing or already fixed, severity or due date fixed, request reused, another owner than the expected one, or a new owner asked for a task whose fix is recorded */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -125701,7 +125717,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Request approved; the documents' current versions are pinned and the link is returned once */
+            /** @description Request approved; the documents' current versions are pinned. The link is returned once and emailed to the requester; linkEmail says whether it was sent, and an email that fails does not undo the approval */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -125944,7 +125960,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description A new link replaces the earlier one, which stops working; it is returned once and keeps the same end date */
+            /** @description A new link replaces the earlier one, which stops working; it is returned once, emailed to the requester as linkEmail says, and keeps the same end date */
             200: {
                 headers: {
                     [name: string]: unknown;

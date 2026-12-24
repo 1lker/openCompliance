@@ -177,10 +177,10 @@ export function useFindingRemediation({
   const canAssignButton = Boolean(canOpenOrReassign && (needsTask || task?.unowned));
   const canChangeOwner = Boolean(canOpenOrReassign && !needsTask && !task?.unowned);
 
-  const handleAssigned = useCallback((saved: RemediationTaskRecord) => {
+  const handleAssigned = useCallback((saved: RemediationTaskRecord, ownerChanged: boolean) => {
     updateTask(saved);
-    toast.done(task && !needsTask ? auditText("ownerChanged") : auditText("remediationAssignedToast"));
-  }, [needsTask, task, toast, updateTask]);
+    toast.done(ownerChanged ? auditText("ownerChanged") : auditText("remediationAssignedToast"));
+  }, [toast, updateTask]);
 
   async function handleVerify() {
     const mountedSignal = mountedControllerRef.current?.signal;
@@ -348,6 +348,7 @@ export function useFindingRemediation({
             task={active.task}
             onClose={() => setAssignOpen(false)}
             onAssigned={handleAssigned}
+            onOutdated={reload}
             onAccessChange={onAccessChange}
           />
         )}
