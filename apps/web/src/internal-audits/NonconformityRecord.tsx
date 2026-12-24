@@ -315,6 +315,8 @@ export default function NonconformityRecord({
     </TabList>
   );
 
+  // The panel on the details tab dates the finding and, while the action is open, its deadline; the other tabs have none.
+  const hasPanel = tab === "details";
   const facts = (
     <Facts placement="page">
       <MetadataListItem label={t("owner")}>
@@ -331,17 +333,21 @@ export default function NonconformityRecord({
       <MetadataListItem label={t("severity")}>
         <SeverityFact severity={nc.severity} isLabelled />
       </MetadataListItem>
-      <MetadataListItem label={t("dueDate")}>
-        {nc.status === "closed"
-          ? <DateText value={nc.dueOn} />
-          : <DueText date={nc.dueOn} state={nc.overdue ? "overdue" : "none"} />}
-      </MetadataListItem>
+      {!(hasPanel && nc.status === "open") && (
+        <MetadataListItem label={t("dueDate")}>
+          {nc.status === "closed"
+            ? <DateText value={nc.dueOn} />
+            : <DueText date={nc.dueOn} state={nc.overdue ? "overdue" : "none"} />}
+        </MetadataListItem>
+      )}
       <MetadataListItem label={t("source")}>
         <Text>{NONCONFORMITY_SOURCE_LABELS[nc.sourceKind]}</Text>
       </MetadataListItem>
-      <MetadataListItem label={t("discoveredOn")}>
-        <DateText value={nc.discoveredOn} />
-      </MetadataListItem>
+      {!hasPanel && (
+        <MetadataListItem label={t("discoveredOn")}>
+          <DateText value={nc.discoveredOn} />
+        </MetadataListItem>
+      )}
     </Facts>
   );
 

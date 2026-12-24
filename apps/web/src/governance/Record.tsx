@@ -65,8 +65,9 @@ function Properties({ record, full, shared }: { record: Revision; full: boolean;
   const { t: g } = useTranslation("policies-risks-checks", { keyPrefix: "registers" });
   const d = record.details;
   const process = record.kind === "process";
-  // A process's page shows its targets as tiles and its reviews in the panel above, so its facts leave both out.
-  const hasDates = !process || !full || d?.status === "retired";
+  // A page's panel dates the last and the next review, unless the record is retired or holds no details. A process's page
+  // also shows its targets as tiles.
+  const hasDates = !full || d?.status === "retired" || (!process && !d);
   return <Facts placement={full ? "page" : "peek"}>
     {shared && <MetadataListItem label={g("shared")}>{g("revision", { number: record.revision })}</MetadataListItem>}
     <MetadataListItem label={t("owner")}><Person person={record.owner} inline /></MetadataListItem>

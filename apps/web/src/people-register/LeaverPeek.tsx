@@ -23,7 +23,7 @@ import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { ContentStack, Facts, InlineFacts, ListRow, PageFailure, Rows } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, ListRow, PageFailure, RowGroup, RowGroups, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -118,8 +118,8 @@ const KIND_LABEL: Record<OffboardingItem["kind"], string> = {
 
 /**
  * A leaver over the Leavers tab (DESIGN.md section 1.2, peek): the end date and the deadline, then every system their
- * access must be removed from, overdue first, each with its proof: the connector run that found no active account, or
- * the member who confirmed the removal, their reference and the proof documents they attached. A system nothing
+ * access must be removed from, grouped by state with overdue first, each with its
+ * proof: the connector run that found no active account, or the member who confirmed the removal, their reference and the proof documents they attached. A system nothing
  * proves yet can be confirmed by hand, with a file as proof that is stored as an evidence document; a wrong
  * confirmation is withdrawn. A service account the leaver answered for ends on its own when it is revoked, expires
  * or is handed to another member, so it has no confirmation: its row says who answers for it or how it ended, and its
@@ -221,6 +221,12 @@ export default function LeaverPeek({
   const order: Record<OffboardingItem["state"], number> = { overdue: 0, open: 1, late: 2, on_time: 3, nothing_to_check: 4 };
   const hasChecklist = record?.items.some((item) => item.kind === "checklist");
   const items = record ? [...record.items].sort((a, b) => order[a.state] - order[b.state]) : [];
+  // Rows of one state stand under it once. A checklist item words its states in its own way, so it has its own groups.
+  const groups = new Map<string, OffboardingItem[]>();
+  for (const item of items) {
+    const key = `${item.state}:${item.kind === "checklist"}`;
+    groups.set(key, [...groups.get(key) ?? [], item]);
+  }
   // What a person removes by hand and records with one ticket: a rotated credential or a checklist task says more.
   const removable = readOnly ? [] : items.filter((item) => (item.kind === "connector" || item.kind === "system")
     && item.state !== "on_time" && item.state !== "late" && !item.confirmation && item.evidence !== "still_active");
@@ -311,8 +317,11 @@ export default function LeaverPeek({
                       {t("leaverPeek.unverifiedSystems", { count: unverified.length, value: inlineCount(unverified.length) })}
                     </Text>
                   )}
-                  <Rows aria-label={hasChecklist ? t("leaverPeek.offboardingItems") : t("leaverPeek.systems")}>
-                  {items.map((item) => {
+                  <RowGroups>
+                  {[...groups].map(([group, members]) => (
+                  <RowGroup key={group} label={<OffboardingStatus entry={members[0]!} />}>
+                  <Rows aria-label={t(`status.${members[0]!.kind === "checklist" ? "offboarding_checklist" : "offboarding"}.${members[0]!.state}`)}>
+                  {members.map((item) => {
                     const removed = item.state === "on_time" || item.state === "late";
                     const canConfirm = !removed && !item.confirmation && item.kind !== "service_account";
                     const actions = readOnly ? [] : item.confirmation
@@ -342,7 +351,6 @@ export default function LeaverPeek({
                             {scope && <Text as="span" color="secondary" weight="normal">{" · "}<bdi>{scope}</bdi></Text>}
                           </>
                         )}
-                        status={<OffboardingStatus entry={item} />}
                         meta={sharedReason && unverified.includes(item) ? undefined : <InlineFacts items={item.kind === "checklist"
                           ? [t("leaverPeek.ownedBy", { person: personFact(item.owner) }), <Fragment key="due">{t("leaverPeek.due")} <DateText value={item.deadlineOn} /></Fragment>,
                             item.ownerEligible ? null : t("leaverPeek.ownerNoLongerEligible"), item.evidenceRequired ? t("leaverPeek.evidenceRequired") : t("leaverPeek.evidenceOptional"), ...proof(item, !readOnly)]
@@ -358,6 +366,9 @@ export default function LeaverPeek({
                     );
                   })}
                   </Rows>
+                  </RowGroup>
+                  ))}
+                  </RowGroups>
                 </ContentStack>
               )}
             </PeekBlock>
