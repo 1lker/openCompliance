@@ -797,7 +797,28 @@
       "pending": "Nog niet",
       "overdue": "Over de datum",
       "late": "Over de datum"
-    }
+    },
+    "textLanguage": "Taal van de tekst",
+    "prevailingText": "De tekst in het {{language}} is leidend.",
+    "textMayBeOutdated": "De tekst in het {{language}} is mogelijk niet actueel",
+    "compareTextsBeforeApproving": "De andere tekst is daarna gewijzigd. Vergelijk beide teksten voordat je goedkeurt.",
+    "textsMayBeOutdated": "Sommige teksten zijn mogelijk niet actueel: {{texts}}",
+    "titleInLanguage": "{{title}} ({{language}})",
+    "readInLanguage": "Gelezen in het {{language}}",
+    "secondLanguage": "Tweede taal",
+    "addSecondLanguage": "Tweede taal toevoegen",
+    "removeSecondLanguage": "Tweede taal verwijderen",
+    "languageOfTextAbove": "Taal van de tekst hierboven",
+    "languageOfSecondText": "Tweede taal van het beleid",
+    "prevailingChoice": "Welke tekst is leidend als ze verschillen?",
+    "secondTitle": "Tweede titel van beleidsdocument",
+    "secondText": "Tweede beleidstekst",
+    "titleInLanguageField": "Titel van beleidsdocument in het {{language}}",
+    "textInLanguageField": "Beleidstekst in het {{language}}",
+    "textsMatch": "Ik heb beide teksten gelezen en ze zeggen hetzelfde.",
+    "chooseLanguage": "Kies een taal.",
+    "chooseAnotherLanguage": "Kies een andere taal dan de eerste.",
+    "choosePrevailingText": "Kies de leidende tekst."
   },
   "ack": {
     "groupBy": "Groeperen op",
@@ -1248,7 +1269,10 @@
     "activeMembersDescription_one": "{{value}} actief lid · {{description}}",
     "activeMembersDescription_other": "{{value}} actieve leden · {{description}}",
     "membersDescription_one": "{{value}} lid · {{description}}",
-    "membersDescription_other": "{{value}} leden · {{description}}"
+    "membersDescription_other": "{{value}} leden · {{description}}",
+    "confirmAgreementInLanguage": "{{statement}} Bij het indienen wordt vastgelegd dat je de tekst in het {{language}} van versie {{revision}} hebt gelezen.",
+    "linkConsentInLanguage": "Als je akkoord gaat, leggen we je ingevoerde naam, het tijdstip en dat je de tekst in het {{language}} van versie {{revision}} hebt gelezen vast.",
+    "languageToRecord": "Wordt vastgelegd als gelezen in het {{language}}"
   },
   "risks": {
     "invalidRationale": "Geef een onderbouwing van maximaal {{limit}} tekens.",

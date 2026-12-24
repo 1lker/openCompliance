@@ -21,13 +21,15 @@ export function rereadFailure(onRefused: (failure: ApiError) => void) {
  * and `changes` names every changed field for `SavedChangesNotice`. When a save was refused and nothing this form
  * shows changed, `resend` sends it again on the newer revision.
  */
-export function useNewerRecord<T extends object>({ record, valuesOf, draft, fields, apply, isBusy, hasError, resend }: {
+export function useNewerRecord<T extends object>({ record, valuesOf, draft, fields, settle, apply, isBusy, hasError, resend }: {
   /** The record the form edits; without one the form creates a record and nothing is merged. */
   record: { revision: number | string } | undefined;
   /** The form's values as `record` has them. */
   valuesOf: () => T;
   draft: T;
   fields: readonly SavedField<T>[];
+  /** Brings fields that only make sense together back into step after each was merged on its own. */
+  settle?: (merged: T, saved: T, draft: T, opened: T) => T;
   apply: (merged: T) => void;
   isBusy: boolean;
   /** The last save failed for another reason than a newer revision. */
@@ -41,15 +43,15 @@ export function useNewerRecord<T extends object>({ record, valuesOf, draft, fiel
   const [changes, setChanges] = useState<readonly SavedChange[]>([]);
   const opened = useRef({ revision: record?.revision, values: valuesOf() });
   const isSent = useRef(false);
-  const latest = useRef({ valuesOf, draft, fields, apply, hasError, resend });
-  latest.current = { valuesOf, draft, fields, apply, hasError, resend };
+  const latest = useRef({ valuesOf, draft, fields, settle, apply, hasError, resend });
+  latest.current = { valuesOf, draft, fields, settle, apply, hasError, resend };
   const revision = record?.revision;
 
   useEffect(() => {
     if (isBusy || revision === undefined || revision === opened.current.revision) return;
     const form = latest.current;
     const saved = form.valuesOf();
-    const merged = mergeSavedChanges(opened.current.values, saved, form.draft, form.fields);
+    const merged = mergeSavedChanges(opened.current.values, saved, form.draft, form.fields, form.settle);
     const wasRefused = isSent.current && !form.hasError;
     opened.current = { revision, values: saved };
     isSent.current = false;

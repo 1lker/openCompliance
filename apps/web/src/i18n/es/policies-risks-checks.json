@@ -835,7 +835,28 @@
       "pending": "Aún no",
       "overdue": "Fuera de plazo",
       "late": "Vencida"
-    }
+    },
+    "textLanguage": "Idioma del texto",
+    "prevailingText": "Prevalece el texto en {{language}}.",
+    "textMayBeOutdated": "Es posible que el texto en {{language}} no esté actualizado",
+    "compareTextsBeforeApproving": "El otro texto cambió después. Compare los dos antes de aprobar.",
+    "textsMayBeOutdated": "Es posible que algunos textos no estén actualizados: {{texts}}",
+    "titleInLanguage": "{{title}} ({{language}})",
+    "readInLanguage": "Leído en {{language}}",
+    "secondLanguage": "Segundo idioma",
+    "addSecondLanguage": "Añadir un segundo idioma",
+    "removeSecondLanguage": "Quitar el segundo idioma",
+    "languageOfTextAbove": "Idioma del texto anterior",
+    "languageOfSecondText": "Segundo idioma de la política",
+    "prevailingChoice": "¿Qué texto prevalece si hay diferencias?",
+    "secondTitle": "Segundo título de la política",
+    "secondText": "Segundo texto de la política",
+    "titleInLanguageField": "Título de la política en {{language}}",
+    "textInLanguageField": "Texto de la política en {{language}}",
+    "textsMatch": "He leído los dos textos y dicen lo mismo.",
+    "chooseLanguage": "Elija un idioma.",
+    "chooseAnotherLanguage": "Elija un idioma distinto del primero.",
+    "choosePrevailingText": "Elija el texto que prevalece."
   },
   "ack": {
     "groupBy": "Agrupar por",
@@ -1311,7 +1332,10 @@
     "activeMembersDescription_other": "{{value}} miembros activos · {{description}}",
     "membersDescription_one": "{{value}} miembro · {{description}}",
     "membersDescription_many": "{{value}} miembros · {{description}}",
-    "membersDescription_other": "{{value}} miembros · {{description}}"
+    "membersDescription_other": "{{value}} miembros · {{description}}",
+    "confirmAgreementInLanguage": "{{statement}} Al enviar, se registra que ha leído el texto en {{language}} de la revisión {{revision}}.",
+    "linkConsentInLanguage": "Al aceptar, registramos el nombre escrito, la hora y que ha leído el texto en {{language}} de la revisión {{revision}}.",
+    "languageToRecord": "Se registra como leído en {{language}}"
   },
   "risks": {
     "invalidRationale": "Introduzca una justificación de hasta {{limit}} caracteres.",

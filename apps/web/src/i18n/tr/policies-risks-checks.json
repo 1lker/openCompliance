@@ -797,7 +797,28 @@
       "pending": "Henüz onaylamayan",
       "overdue": "Süresi geçen",
       "late": "Süresi geçti"
-    }
+    },
+    "textLanguage": "Metnin dili",
+    "prevailingText": "{{language}} metin esastır.",
+    "textMayBeOutdated": "{{language}} metin güncel olmayabilir",
+    "compareTextsBeforeApproving": "Diğer metin sonradan değişti. Onaylamadan önce iki metni karşılaştırın.",
+    "textsMayBeOutdated": "Bazı metinler güncel olmayabilir: {{texts}}",
+    "titleInLanguage": "{{title}} ({{language}})",
+    "readInLanguage": "{{language}} metin okundu",
+    "secondLanguage": "İkinci dil",
+    "addSecondLanguage": "İkinci dil ekle",
+    "removeSecondLanguage": "İkinci dili kaldır",
+    "languageOfTextAbove": "Yukarıdaki metnin dili",
+    "languageOfSecondText": "Politikanın ikinci dili",
+    "prevailingChoice": "İki metin farklıysa hangisi esas alınır?",
+    "secondTitle": "İkinci politika başlığı",
+    "secondText": "İkinci politika metni",
+    "titleInLanguageField": "Politika başlığı ({{language}})",
+    "textInLanguageField": "Politika metni ({{language}})",
+    "textsMatch": "İki metni de okudum, aynı şeyi söylüyorlar.",
+    "chooseLanguage": "Bir dil seçin.",
+    "chooseAnotherLanguage": "İlk metnin dilinden farklı bir dil seçin.",
+    "choosePrevailingText": "Esas alınacak metni seçin."
   },
   "ack": {
     "groupBy": "Gruplama",
@@ -1248,7 +1269,10 @@
     "activeMembersDescription_one": "{{value}} etkin üye · {{description}}",
     "activeMembersDescription_other": "{{value}} etkin üye · {{description}}",
     "membersDescription_one": "{{value}} üye · {{description}}",
-    "membersDescription_other": "{{value}} üye · {{description}}"
+    "membersDescription_other": "{{value}} üye · {{description}}",
+    "confirmAgreementInLanguage": "{{statement}} Gönderdiğinizde {{revision}} numaralı revizyonun {{language}} metnini okuduğunuz kayda geçer.",
+    "linkConsentInLanguage": "Kabul ettiğinizde yazdığınız ad, onay saati ve {{revision}} numaralı revizyonun {{language}} metnini okuduğunuz kaydedilir.",
+    "languageToRecord": "{{language}} metin okundu olarak kaydedilir"
   },
   "risks": {
     "invalidRationale": "En fazla {{limit}} karakterlik bir gerekçe girin.",

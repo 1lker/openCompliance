@@ -797,7 +797,28 @@
       "pending": "未確認",
       "overdue": "期限超過",
       "late": "期限超過"
-    }
+    },
+    "textLanguage": "本文の言語",
+    "prevailingText": "{{language}}版が優先します。",
+    "textMayBeOutdated": "{{language}}版は最新でない可能性があります",
+    "compareTextsBeforeApproving": "もう一方の本文が後から変更されました。承認する前に両方を比較してください。",
+    "textsMayBeOutdated": "最新でない可能性がある本文：{{texts}}",
+    "titleInLanguage": "{{title}}（{{language}}）",
+    "readInLanguage": "{{language}}版を確認",
+    "secondLanguage": "第2言語",
+    "addSecondLanguage": "第2言語を追加",
+    "removeSecondLanguage": "第2言語を削除",
+    "languageOfTextAbove": "上の本文の言語",
+    "languageOfSecondText": "方針の第2言語",
+    "prevailingChoice": "2つの本文に違いがある場合、どちらが優先しますか？",
+    "secondTitle": "2つ目の方針名",
+    "secondText": "2つ目の方針本文",
+    "titleInLanguageField": "方針名（{{language}}）",
+    "textInLanguageField": "方針の本文（{{language}}）",
+    "textsMatch": "両方の本文を読み、同じ内容であることを確認しました。",
+    "chooseLanguage": "言語を選択してください。",
+    "chooseAnotherLanguage": "最初の言語とは別の言語を選択してください。",
+    "choosePrevailingText": "優先する本文を選択してください。"
   },
   "ack": {
     "groupBy": "グループ化",
@@ -1248,7 +1269,10 @@
     "activeMembersDescription_one": "有効なメンバー{{value}}名 · {{description}}",
     "activeMembersDescription_other": "有効なメンバー{{value}}名 · {{description}}",
     "membersDescription_one": "メンバー{{value}}名 · {{description}}",
-    "membersDescription_other": "メンバー{{value}}名 · {{description}}"
+    "membersDescription_other": "メンバー{{value}}名 · {{description}}",
+    "confirmAgreementInLanguage": "{{statement}} 送信すると、第{{revision}}版の{{language}}の本文を読んだことが記録されます。",
+    "linkConsentInLanguage": "同意すると、入力した氏名、時刻、第{{revision}}版の{{language}}の本文を読んだことが記録されます。",
+    "languageToRecord": "{{language}}版を読んだものとして記録"
   },
   "risks": {
     "invalidRationale": "根拠を{{limit}}文字以内で入力してください。",

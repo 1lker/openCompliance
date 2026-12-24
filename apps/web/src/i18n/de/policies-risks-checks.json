@@ -797,7 +797,28 @@
       "pending": "Noch nicht",
       "overdue": "Überfällig",
       "late": "War fällig"
-    }
+    },
+    "textLanguage": "Sprache des Textes",
+    "prevailingText": "Maßgeblich ist der Text auf {{language}}.",
+    "textMayBeOutdated": "Der Text auf {{language}} ist möglicherweise nicht aktuell",
+    "compareTextsBeforeApproving": "Der andere Text wurde danach geändert. Vergleichen Sie beide Texte vor der Genehmigung.",
+    "textsMayBeOutdated": "Einige Texte sind möglicherweise nicht aktuell: {{texts}}",
+    "titleInLanguage": "{{title}} ({{language}})",
+    "readInLanguage": "Auf {{language}} gelesen",
+    "secondLanguage": "Zweite Sprache",
+    "addSecondLanguage": "Zweite Sprache hinzufügen",
+    "removeSecondLanguage": "Zweite Sprache entfernen",
+    "languageOfTextAbove": "Sprache des Textes oben",
+    "languageOfSecondText": "Zweite Sprache der Richtlinie",
+    "prevailingChoice": "Welcher Text ist maßgeblich, wenn sich beide unterscheiden?",
+    "secondTitle": "Zweiter Richtlinientitel",
+    "secondText": "Zweiter Richtlinientext",
+    "titleInLanguageField": "Richtlinientitel auf {{language}}",
+    "textInLanguageField": "Richtlinientext auf {{language}}",
+    "textsMatch": "Ich habe beide Texte gelesen und sie sagen dasselbe aus.",
+    "chooseLanguage": "Wählen Sie eine Sprache.",
+    "chooseAnotherLanguage": "Wählen Sie eine andere Sprache als die erste.",
+    "choosePrevailingText": "Wählen Sie den maßgeblichen Text."
   },
   "ack": {
     "groupBy": "Gruppieren nach",
@@ -1248,7 +1269,10 @@
     "activeMembersDescription_one": "{{value}} aktives Mitglied · {{description}}",
     "activeMembersDescription_other": "{{value}} aktive Mitglieder · {{description}}",
     "membersDescription_one": "{{value}} Mitglied · {{description}}",
-    "membersDescription_other": "{{value}} Mitglieder · {{description}}"
+    "membersDescription_other": "{{value}} Mitglieder · {{description}}",
+    "confirmAgreementInLanguage": "{{statement}} Mit dem Absenden wird festgehalten, dass Sie Version {{revision}} auf {{language}} gelesen haben.",
+    "linkConsentInLanguage": "Bei der Bestätigung speichern wir Ihren eingegebenen Namen, die Uhrzeit und dass Sie Version {{revision}} auf {{language}} gelesen haben.",
+    "languageToRecord": "Wird als auf {{language}} gelesen festgehalten"
   },
   "risks": {
     "invalidRationale": "Geben Sie eine Begründung mit höchstens {{limit}} Zeichen ein.",

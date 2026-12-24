@@ -42,11 +42,13 @@ export function mergeSavedChanges<T extends object>(
   saved: T,
   draft: T,
   fields: readonly SavedField<T>[],
+  settle?: (merged: T, saved: T, draft: T, opened: T) => T,
 ): { draft: T; changes: SavedChange[] } {
-  const merged = { ...saved };
+  let merged = { ...saved };
   for (const key of Object.keys(draft) as (keyof T)[]) {
     if (!sameValue(draft[key], opened[key])) merged[key] = draft[key];
   }
+  if (settle) merged = settle(merged, saved, draft, opened);
   const changes = fields
     .filter(({ key }) => !sameValue(opened[key], saved[key]))
     .map(({ key, label, show, isWhole }): SavedChange => ({

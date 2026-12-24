@@ -16814,6 +16814,8 @@ export interface components {
         /** @description One outstanding assignment and the digest of the revision text its reader was shown. */
         AcknowledgeAllItem: {
             id: string;
+            /** @description The language of the text that was read, for a policy with two texts. */
+            readLanguage?: string | null;
             revisionDigest: string;
         };
         AcknowledgeAllPolicies: {
@@ -16831,6 +16833,11 @@ export interface components {
         };
         AcknowledgePolicy: {
             memberId: string;
+            /**
+             * @description The language of the text that was read: required for a policy with two texts, and refused for
+             *     a policy with one.
+             */
+            readLanguage?: string | null;
             requestId: string;
             revisionDigest: string;
             workspaceId: string;
@@ -18422,6 +18429,7 @@ export interface components {
             /** Format: int32 */
             revision: number;
             revisionDigest: string;
+            secondText?: components["schemas"]["PolicySecondText"] | null;
             title: string;
         };
         /**
@@ -23476,6 +23484,7 @@ export interface components {
             content: string;
             memberId: string;
             requestId: string;
+            secondText?: components["schemas"]["PolicySecondText"] | null;
             template?: components["schemas"]["TemplateStart"] | null;
             title: string;
             workspaceId: string;
@@ -33703,6 +33712,11 @@ export interface components {
         LinearTicketStanding: "approved" | "retrospectively_approved" | "self_approved" | "unapproved" | "approved_after_implementation" | "approved_after_grant" | "emergency_approval_pending" | "unreadable_history" | "missing_requester" | "approver_identity_missing" | "setting_not_set";
         LinkAcceptance: {
             proof: components["schemas"]["LinkProof"];
+            /**
+             * @description The language of the text that was read: required for a policy with two texts, and refused for
+             *     a policy with one.
+             */
+            readLanguage?: string | null;
             typedName: string;
         };
         LinkHipaaThreatRisk: {
@@ -38912,12 +38926,15 @@ export interface components {
         PolicyAcknowledgementAssignment: {
             /** Format: date-time */
             acknowledgedAt: string | null;
+            /** @description The language that was read; absent for a policy with one text and when it was not recorded. */
+            acknowledgedLanguage?: string | null;
             active: boolean;
             /** Format: date-time */
             assignedAt: string;
             /** Format: date */
             dueOn: string | null;
             id: string;
+            languages?: components["schemas"]["PolicyLanguages"] | null;
             policyId: string;
             /** Format: date-time */
             publishedAt: string;
@@ -39040,6 +39057,11 @@ export interface components {
             access: components["schemas"]["Member"];
             changes: components["schemas"]["PolicyTextChange"][];
             from: components["schemas"]["PolicyRevision"];
+            /**
+             * @description Line changes of the text in the second language; absent when neither revision has one. When both revisions have
+             *     two texts, each text of the later one is compared with the text in the same language.
+             */
+            secondTextChanges?: components["schemas"]["PolicyTextChange"][] | null;
             to: components["schemas"]["PolicyRevision"];
         };
         /** @description A link between a policy and a control, current or ended. */
@@ -39242,6 +39264,11 @@ export interface components {
         PolicyDistributionRecipient: {
             /** Format: date-time */
             acknowledgedAt: string | null;
+            /**
+             * @description The language of the text this person read; absent when the policy had one text and when no
+             *     language was recorded.
+             */
+            acknowledgedLanguage?: string | null;
             acknowledgedRevisionDigest: string | null;
             /** Format: date-time */
             addedAt: string;
@@ -39382,6 +39409,14 @@ export interface components {
             nextBefore: string | null;
             revisions: components["schemas"]["PolicyGovernanceRevision"][];
         };
+        /** @description The languages of a policy with two texts, without the texts. */
+        PolicyLanguages: {
+            first: string;
+            prevailing: string;
+            second: string;
+            /** @description The title in the second language. */
+            secondTitle: string;
+        };
         /**
          * @description Computed by the server from reviews, publications and effective dates.
          * @enum {string}
@@ -39479,12 +39514,15 @@ export interface components {
              *     edited this revision. The app and approval guard use the same list.
              */
             editedByMemberIds?: string[];
+            /** @description The language whose text may no longer match the other, because only the other was changed. */
+            outdatedLanguage?: string | null;
             participants?: components["schemas"]["Participant"][];
             policyId: string;
             publication: components["schemas"]["PolicyPublication"] | null;
             review: components["schemas"]["PolicyReview"] | null;
             /** Format: int32 */
             revision: number;
+            secondText?: components["schemas"]["PolicySecondText"] | null;
             state: components["schemas"]["PolicyLifecycleState"];
             submission: components["schemas"]["PolicySubmission"] | null;
             title: string;
@@ -39544,6 +39582,11 @@ export interface components {
         PolicyRosterRow: {
             /** Format: date-time */
             acknowledgedAt: string | null;
+            /**
+             * @description The language of the text this person read; absent when the policy had one text and when no
+             *     language was recorded.
+             */
+            acknowledgedLanguage?: string | null;
             /** Format: date-time */
             addedAt: string;
             displayName: string;
@@ -39575,6 +39618,18 @@ export interface components {
          * @enum {string}
          */
         PolicyRosterSourceKind: "group" | "direct";
+        /** @description A policy revision's text in a second language, with the language of the first one. */
+        PolicySecondText: {
+            /** @description Plain text, up to 16,000 Unicode characters. */
+            content: string;
+            /** @description The language of the revision's `title` and `content`. */
+            firstLanguage: string;
+            /** @description The language of this text. */
+            language: string;
+            /** @description The language whose text counts when the two differ. */
+            prevailingLanguage: string;
+            title: string;
+        };
         /** @description Where a policy stands today, from its latest revision and the revision in force. */
         PolicyStanding: {
             /** Format: int32 */
@@ -40910,6 +40965,7 @@ export interface components {
             dueOn: string;
             /** Format: int32 */
             revision: number;
+            secondText?: components["schemas"]["PolicySecondText"] | null;
             title: string;
             /** @description Re-encoded PNG icon, never the original uploaded file. */
             workspaceLogo?: string | null;
@@ -44109,8 +44165,17 @@ export interface components {
             /** @description When true, updates the current unpublished draft revision in place without bumping the revision number. */
             inPlace?: boolean;
             memberId: string;
+            /** @description Goes back to one text. Not together with `secondText`. */
+            removeSecondText?: boolean;
             requestId: string;
+            secondText?: components["schemas"]["PolicySecondText"] | null;
             startedFrom?: components["schemas"]["StartedFrom"] | null;
+            /**
+             * @description `true`: the author read both texts and they say the same, so neither is marked as possibly outdated.
+             *     `false`: the texts were changed apart from each other, by two people at once, and nobody compared them, so
+             *     a changed pair stays marked. Left out: changing the marked text, or both, clears the mark.
+             */
+            textsMatch?: boolean | null;
             title: string;
             workspaceId: string;
         };
@@ -45667,6 +45732,7 @@ export interface components {
             /** Format: int32 */
             revision: number;
             revisionDigest: string;
+            secondText?: components["schemas"]["PolicySecondText"] | null;
             /** Format: date */
             supersededOn: string | null;
             title: string;
@@ -45682,6 +45748,7 @@ export interface components {
             /** Format: int32 */
             revision: number;
             revisionDigest: string;
+            secondText?: components["schemas"]["PolicySecondText"] | null;
             /** Format: date */
             supersededOn: string | null;
             title: string;
@@ -47388,6 +47455,7 @@ export interface components {
         /** @description Title and content of a draft as its editor read them. */
         StartedFrom: {
             content: string;
+            secondText?: components["schemas"]["PolicySecondText"] | null;
             title: string;
         };
         StarterLibrary: {
@@ -102581,6 +102649,8 @@ export interface operations {
                  *     file is refused with those characters named.
                  */
                 allowMissingCharacters: boolean;
+                /** @description Which of a policy's two texts to download; the prevailing one when left out. */
+                language: string | null;
             };
             cookie?: never;
         };
@@ -116344,7 +116414,7 @@ export interface operations {
                     "application/json": components["schemas"]["PolicyLinkReceipt"];
                 };
             };
-            /** @description Invalid name */
+            /** @description Invalid name or language */
             400: {
                 headers: {
                     [name: string]: unknown;
