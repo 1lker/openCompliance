@@ -11,7 +11,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   approval may take on the change approval test's page under **Settings**; the GitHub page then lists the changes that
   wait, and an operator records who approved each. With neither setting, nothing changes. The App needs no new permission
   ([GitHub App](docs/connectors/github-app-setup.md#emergency-changes-approved-after-the-merge)). Migration
-  `0662_github_emergency_changes`.
+  `0664_github_emergency_changes`.
 - Two new AWS tests, with the permissions the connector already has: every RDS database keeps automated backups for at
   least 7 days, and no active access key of an IAM user is older than 90 days. Both limits are on the test's page under
   **Settings** ([AWS account](docs/connectors/aws-account-setup.md#database-backups-and-access-keys)).
