@@ -17,3 +17,5 @@ The **Business impact** tab holds a short business impact analysis: the processe
 Open the control and compare its current revision, owner, scope and requirement mappings with the process in use. When the process changes, record a revision. For historical reviews, compare the evidence with the commitment in effect at the time.
 
 A document or check linked by mistake can be taken off the control with **Unlink document** or **Unlink check** in the menu of its row. It stops counting from then on, and **Activity** keeps who linked it, who unlinked it and when. An audit that already includes it keeps its copy. The document or check itself is not deleted.
+
+When the title, objective or scope of a control changes, the documents linked to it keep counting and their rows say **Control changed, review the document**. Read the document again, then choose **Confirm still valid** in the menu of its row, or link another document.

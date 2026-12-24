@@ -6163,6 +6163,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/{id}/document-pins/{pin}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmControlDocumentPin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/controls/{id}/evidence-items": {
         parameters: {
             query?: never;
@@ -17142,6 +17158,7 @@ export interface components {
             iso27001SoaTitle?: string | null;
             kind: string;
             lifecycleEvent?: components["schemas"]["LifecycleEventDetail"] | null;
+            linkedEvidence?: components["schemas"]["ActivityLinkedEvidence"] | null;
             managementReviewTitle?: string | null;
             /** @description The recorded member by display name. */
             member: components["schemas"]["PersonRef"];
@@ -17194,7 +17211,6 @@ export interface components {
             recordComment?: components["schemas"]["ActivityRecordComment"] | null;
             /** Format: date-time */
             recordedAt: string;
-            removedEvidence?: components["schemas"]["ActivityRemovedEvidence"] | null;
             /** @description Stored report file a report file download read. */
             reportFileId?: string | null;
             responsibility?: components["schemas"]["ActivityResponsibility"] | null;
@@ -17267,6 +17283,19 @@ export interface components {
             /** @description The proposer or owner approved it without an independent approver. */
             singleOperator: boolean;
         };
+        /** @description Evidence a member took off a control, or confirmed after the control changed. */
+        ActivityLinkedEvidence: {
+            /** Format: date-time */
+            linkedAt: string;
+            linkedBy?: components["schemas"]["PersonRef"] | null;
+            /** @description The title of the document, the check, or the approved policy or statement. */
+            title: string;
+            /**
+             * Format: int32
+             * @description The document version; absent for any other evidence.
+             */
+            version?: number | null;
+        };
         /** @description A name before and after it was changed. AI assistants never receive either. */
         ActivityNameChange: {
             currentName: string;
@@ -17316,19 +17345,6 @@ export interface components {
          * @enum {string}
          */
         ActivityRecordState: "retired" | "exercise" | "revoked" | "removed" | "deleted";
-        /** @description Evidence a member took off a control. */
-        ActivityRemovedEvidence: {
-            /** Format: date-time */
-            linkedAt: string;
-            linkedBy?: components["schemas"]["PersonRef"] | null;
-            /** @description The title of the document, the check, or the approved policy or statement. */
-            title: string;
-            /**
-             * Format: int32
-             * @description The document version; absent for any other evidence.
-             */
-            version?: number | null;
-        };
         /** @description A program responsibility after a change of holder. */
         ActivityResponsibility: {
             holder?: components["schemas"]["PersonRef"] | null;
@@ -21841,6 +21857,15 @@ export interface components {
         /** @enum {string} */
         ConditionOperator: "eq" | "in";
         ConditionValue: string | string[];
+        ConfirmDocumentPin: {
+            /**
+             * Format: int32
+             * @description The control revision the member read: `changedControlRevision` of the pin.
+             */
+            expectedRevision: number;
+            memberId: string;
+            workspaceId: string;
+        };
         /**
          * @description Conflict response returned when an administrator attempts to confirm a `drill` installation as
          *     `production`.
@@ -26089,6 +26114,19 @@ export interface components {
         };
         /** @description One exact document version pinned to a control. It stays this version after newer ones exist. */
         DocumentPin: {
+            /**
+             * Format: int32
+             * @description The control's current revision when its title, objective or scope changed since the document was pinned or
+             *     last confirmed; absent when nothing did. The document keeps counting.
+             */
+            changedControlRevision?: number;
+            /**
+             * Format: date-time
+             * @description When and by whom the document was last confirmed after a change of the control.
+             */
+            confirmedAt?: string;
+            confirmedByMemberId?: string;
+            confirmedByName?: string;
             contentType: string;
             controlId: string;
             /** Format: int32 */
@@ -26111,6 +26149,11 @@ export interface components {
             latestVersion: number;
             /** @description Whether the document has a version newer than the pinned one. Operators may pin it. */
             newerVersionExists: boolean;
+            /**
+             * @description Whether this is the newest linked document of an active evidence item, whose row then names it. False for an
+             *     older document of an item, and for one of an item that is retired or not applicable.
+             */
+            newestOnItem: boolean;
             /** Format: date-time */
             pinnedAt: string;
             pinnedByMemberId: string;
@@ -26132,6 +26175,9 @@ export interface components {
             uploadedThrough?: string;
             /** Format: int32 */
             version: number;
+        };
+        DocumentPinConfirmedResponse: {
+            access: components["schemas"]["Member"];
         };
         DocumentPinPage: {
             access: components["schemas"]["Member"];
@@ -34093,6 +34139,12 @@ export interface components {
         };
         /** @description The newest document linked to an item. */
         LinkedEvidenceDocument: {
+            /**
+             * Format: int32
+             * @description The control's current revision when its title, objective or scope changed since the document was linked or
+             *     last confirmed; absent when nothing did. The document keeps counting.
+             */
+            changedControlRevision?: number;
             documentId: string;
             /**
              * Format: date
@@ -81206,7 +81258,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Original pin for the exact request */
+            /** @description Original pin for the exact request, also when the document was unlinked since; send a new request ID to link it again */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -81358,6 +81410,89 @@ export interface operations {
                 };
             };
             /** @description The pin could not be removed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    confirmControlDocumentPin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+                /** @description Document pin ID */
+                pin: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmDocumentPin"];
+            };
+        };
+        responses: {
+            /** @description The document still fits the control as it reads now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentPinConfirmedResponse"];
+                };
+            };
+            /** @description Invalid control ID, pin ID or revision */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, role or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control, pin or its document unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control is retired or changed again (revision_changed), or the document was unlinked (link_already_ended) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The confirmation could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -81865,7 +82000,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The link already recorded for this request ID or this attached version */
+            /** @description The link already recorded for this request ID, also when the document was unlinked since (send a new request ID to link it again), or for this attached version */
             200: {
                 headers: {
                     [name: string]: unknown;

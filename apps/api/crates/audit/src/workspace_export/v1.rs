@@ -638,7 +638,7 @@ pub(super) const TABLES: &[Table] = &[
     table!(control_document_pins, Export(Workspace),
         Export(Portable) => [workspace_id, id, control_id, control_revision, document_id,
             document_version, evidence_on, pinned_by_member_id, pinned_at, request_id, removed_at,
-            removed_by_member_id],
+            removed_by_member_id, confirmed_control_revision, confirmed_at, confirmed_by_member_id],
         Never(Operational) => [content_digest],
     ),
     table!(control_evidence_item_checks, Export(Workspace),
