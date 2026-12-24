@@ -617,6 +617,7 @@
       "completed": "DPIA完了"
     },
     "assessmentHint": "影響評価、関連リスク、軽減策、DPOの助言、承認の判断を記録してください。",
+    "noDpiaYet": "DPIAはまだ記録されていません",
     "loadingEvents": "活動を読み込み中",
     "eventsFailed": "一部のアクティビティイベントを読み込めませんでした。",
     "loadingOlderEvents": "以前の活動を読み込み中",
