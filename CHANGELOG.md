@@ -301,7 +301,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   removes evidence for good.
 - The main button of the sign-in pages can always be pressed: an empty field is named and takes the focus, and a field
   that a password manager filled counts as filled.
-- The HIPAA Security Rule shows the automated tests that support it: 206 tests for 18 of its 74 requirements, instead of
+- The HIPAA Security Rule shows the automated tests that support it: 203 tests for 18 of its 74 requirements, instead of
   one test for one. They cover leavers, background checks, access requests, training, anti-malware, password rules,
   incidents, backups and restores, access control, idle sessions, encryption, activity logs, sign-in and TLS. The other
   56 requirements stay manual, among them the risk analysis, business associate contracts and physical safeguards. A
@@ -360,6 +360,19 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   connect. It finds and runs the others itself, with the same permissions and Activity records
   ([AI assistants](docs/api.md#ai-assistants-mcp-server)). If a saved assistant setup names a tool that is no longer
   listed, add `?tools=all` to the server address.
+- PCI DSS shows the automated tests that support it: 143 tests for 37 of its 279 requirements, instead of none. They cover
+  network access, encrypted connections, anti-malware, code review, patches, access rights, multi-factor authentication,
+  audit logs and internal scans. The links rest on the summaries this project wrote, not on the standard's own text, so
+  check them against your copy. A test cannot tell which systems hold card data. In a workspace that uses PCI DSS and
+  counts only the tests its frameworks need, these tests now count, so failures that already exist can appear on Home,
+  in My work and as tasks of the tests' owners, and the readiness of every framework that shares their controls can go
+  up or down after the update. Workspaces without PCI DSS see no change in their figures. There is no migration.
+- CMMC 2.0 shows the automated tests that support it: 273 tests for 44 of its 149 requirements, instead of one test for
+  one. The links follow the text of NIST SP 800-171 Revision 2, which CMMC uses. Level 3 has no automated test, and no
+  test shows that cryptography is FIPS-validated. In a workspace that uses CMMC and counts only the tests its frameworks
+  need, these tests now count, so failures that already exist can appear on Home, in My work and as tasks of the tests'
+  owners, and the readiness of every framework that shares their controls can go up or down after the update. Workspaces
+  without CMMC see no change in their figures. There is no migration.
 
 ## 0.3.1 (2026-12-24)
 
