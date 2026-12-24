@@ -9,6 +9,7 @@
     "saved": "Toegestane sites opgeslagen",
     "failed": "De toegestane sites konden niet worden geladen.",
     "retry": "Opnieuw proberen",
+    "changed": "Iemand anders heeft deze lijst gewijzigd, dus er is niets opgeslagen. Deze sites zijn nu toegestaan. Maak de lijst leeg en sla opnieuw op om ze allemaal te blokkeren.",
     "saveFailed": "De sites konden niet worden opgeslagen. Probeer het opnieuw.",
     "origins": "Toegestane HTTPS-origins",
     "hint": "Voer maximaal 16 origins in, één per regel, zoals https://portal.example.org. Als je een site verwijdert, eindigen de ingesloten sessies ervan. Laat leeg om alle sites te blokkeren.",

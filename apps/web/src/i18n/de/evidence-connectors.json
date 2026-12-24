@@ -6073,6 +6073,7 @@
     "setByTheServerFile": "Die Serverdatei legt den Aufgabenabgleich fest",
     "setByTheServerFileDetail": "Ändern Sie sie in der durch OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE benannten Datei oder entfernen Sie diese Einstellung, um den Abgleich hier zu verwalten.",
     "aValueIsMissingOrAlreadyUsed": "Ein Wert fehlt, ist zu lang oder wird bereits verwendet.",
+    "settingChanged": "Jemand anderes hat {{field}} auf {{value}} geändert. Ihre Änderung wurde nicht gespeichert. Speichern Sie erneut, um Ihren Wert zu verwenden.",
     "theChangeWasNotSaved": "Die Änderung wurde nicht gespeichert. Versuchen Sie es erneut.",
     "couldNotBeLoaded": "Der Aufgabenabgleich konnte nicht geladen werden",
     "enterTheSecretsAgain": "Das Verschlüsselungsgeheimnis des Servers hat sich geändert. Bearbeiten Sie die Verbindung und geben Sie die {{name}}-Geheimnisse erneut ein.",

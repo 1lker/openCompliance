@@ -6073,6 +6073,7 @@
     "setByTheServerFile": "タスク同期はサーバーのファイルで設定されています",
     "setByTheServerFileDetail": "OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILEが指すファイルで変更するか、その設定を外してここで管理します。",
     "aValueIsMissingOrAlreadyUsed": "値が未入力、長すぎる、または既に使われています。",
+    "settingChanged": "ほかの人が{{field}}を{{value}}に変更しました。あなたの変更は保存されていません。自分の値を使うには、もう一度保存してください。",
     "theChangeWasNotSaved": "変更を保存できませんでした。もう一度お試しください。",
     "couldNotBeLoaded": "タスク同期を読み込めませんでした",
     "enterTheSecretsAgain": "サーバーの暗号化シークレットが変更されました。接続を編集して{{name}}のシークレットを再入力してください。",

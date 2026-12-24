@@ -6073,6 +6073,7 @@
     "setByTheServerFile": "Het serverbestand bepaalt de taaksynchronisatie",
     "setByTheServerFileDetail": "Wijzig dit in het bestand dat OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE aanwijst, of verwijder die instelling om het hier te beheren.",
     "aValueIsMissingOrAlreadyUsed": "Een waarde ontbreekt, is te lang of is al in gebruik.",
+    "settingChanged": "Iemand anders heeft {{field}} gewijzigd in {{value}}. Uw wijziging is niet opgeslagen. Sla opnieuw op om uw waarde te gebruiken.",
     "theChangeWasNotSaved": "De wijziging is niet opgeslagen. Probeer het opnieuw.",
     "couldNotBeLoaded": "Taaksynchronisatie kon niet worden geladen",
     "enterTheSecretsAgain": "Het versleutelingsgeheim van de server is gewijzigd. Bewerk de verbinding en voer de {{name}}-geheimen opnieuw in.",
