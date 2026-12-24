@@ -284,6 +284,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   already have.
 - An AI assistant now sees the release of the server it is connected to. The `oc` command says when a command or option
   is not valid, before it lists the commands.
+- User provisioning (SCIM) accepts every user attribute a directory sends and keeps the ones the app has a field for.
+- A company whose identity provider signs people in on an address inside its own network can connect it for
+  [SAML](docs/saml.md#connect-a-workspace) by uploading the provider's XML.
 
 ## 0.3.0 (2026-12-24)
 
