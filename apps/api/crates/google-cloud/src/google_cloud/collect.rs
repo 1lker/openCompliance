@@ -70,6 +70,8 @@ pub struct Projects {
     /// The organization and every folder the walk reached; empty for listed projects. A folder left
     /// out is one of them: a firewall policy it owns can apply to a project that is read.
     pub containers: Vec<String>,
+    /// Why folders may be missing from `containers`.
+    pub(crate) folder_gaps: Vec<SourceError>,
     /// The folders the walk reached.
     pub(crate) folders: Vec<Folder>,
     /// What an administrator left out and the walk found, with the projects that go unread for it.
@@ -217,7 +219,7 @@ pub(crate) async fn projects_leaving_out(
                     TokenScope::ReadOnly,
                 )
                 .await;
-                gaps.extend(folders.gaps);
+                let mut folder_gaps = folders.gaps;
                 let mut seen_children = BTreeSet::new();
                 for item in folders
                     .items
@@ -225,7 +227,7 @@ pub(crate) async fn projects_leaving_out(
                     .filter(|item| item["state"].as_str().is_none_or(|state| state == "ACTIVE"))
                 {
                     let Some(folder) = item["name"].as_str().and_then(valid_folder_name) else {
-                        gaps.push(SourceError::Unavailable);
+                        folder_gaps.push(SourceError::Unavailable);
                         continue;
                     };
                     if !seen_children.insert(folder.to_owned()) {
@@ -255,16 +257,14 @@ pub(crate) async fn projects_leaving_out(
                     });
                     parents.push((folder.to_owned(), above, excluded));
                 }
+                gaps.extend(folder_gaps.iter().copied());
+                add_gaps(&mut result.folder_gaps, folder_gaps);
                 if !gaps.is_empty() {
                     for index in excluded {
                         left_out.cut_short(index);
                     }
                 }
-                for gap in gaps {
-                    if !result.gaps.contains(&gap) {
-                        result.gaps.push(gap);
-                    }
-                }
+                add_gaps(&mut result.gaps, gaps);
             }
             // Only a walk that listed everything, and found something, can say what is gone.
             if result.gaps.is_empty() && !(result.projects.is_empty() && left_out.is_empty()) {
@@ -362,6 +362,9 @@ pub struct Snapshot {
     /// The hierarchical firewall policies of the folders and the organization above the project;
     /// None when the organization walk did not find them.
     pub(crate) hierarchical_firewall_policies: Option<Listing>,
+    /// Why folders of the organization may be missing from the run's walk, and with them the
+    /// firewall policies they own.
+    pub(crate) folder_gaps: Vec<SourceError>,
     pub(crate) sql_instances: Listing,
     // Essential Eight shared project resources.
     pub(crate) backup_vaults: Listing,
@@ -435,6 +438,7 @@ impl Snapshot {
             firewalls: Listing::default(),
             network_firewall_policies: Listing::default(),
             hierarchical_firewall_policies: None,
+            folder_gaps: Vec::new(),
             sql_instances: Listing::default(),
             backup_vaults: Listing::default(),
             backup_plans: Listing::default(),
@@ -513,6 +517,8 @@ pub struct AncestorPolicies {
     /// Every container of the organization walk: any of them can own a firewall policy that
     /// is attached above another one's projects.
     containers: Vec<String>,
+    /// Why a container may be missing from them.
+    folder_gaps: Vec<SourceError>,
 }
 
 impl AncestorPolicies {
@@ -525,10 +531,11 @@ impl AncestorPolicies {
         read
     }
 
-    /// Remembers where the run's walk went, before its projects are read. A walk that stopped
-    /// short is reported by the run itself, which then counts no test as covered.
+    /// Remembers where the run's walk went, before its projects are read, and which folders it may
+    /// have missed: a firewall policy one of them owns goes unseen.
     pub(crate) fn walked(&mut self, listed: &Projects) {
         self.containers.clone_from(&listed.containers);
+        self.folder_gaps.clone_from(&listed.folder_gaps);
     }
 
     /// The hierarchical firewall policies attached to any of `ancestors`, wherever in the
@@ -579,13 +586,18 @@ impl AncestorPolicies {
     }
 }
 
-fn extend_listing(target: &mut Listing, page: Listing) {
-    target.items.extend(page.items);
-    for gap in page.gaps {
-        if !target.gaps.contains(&gap) {
-            target.gaps.push(gap);
+/// Adds each of `gaps` that `target` does not name yet.
+fn add_gaps(target: &mut Vec<SourceError>, gaps: Vec<SourceError>) {
+    for gap in gaps {
+        if !target.contains(&gap) {
+            target.push(gap);
         }
     }
+}
+
+fn extend_listing(target: &mut Listing, page: Listing) {
+    target.items.extend(page.items);
+    add_gaps(&mut target.gaps, page.gaps);
     for entry in page.unreachable {
         if !target.unreachable.contains(&entry) {
             target.unreachable.push(entry);
@@ -1898,6 +1910,7 @@ pub async fn snapshot(
         firewalls,
         network_firewall_policies,
         hierarchical_firewall_policies,
+        folder_gaps: ancestors_read.folder_gaps.clone(),
         sql_instances,
         backup_vaults,
         backup_plans,

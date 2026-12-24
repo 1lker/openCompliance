@@ -21,8 +21,8 @@ CREATE UNIQUE INDEX google_cloud_exclusions_standing
     ON google_cloud_exclusions (workspace_id, organization_id, resource) WHERE removed_at IS NULL;
 
 -- What each run left out: the resource, its reason, the projects that went unread for it, and whether
--- the organization no longer lists it. Null on a
--- run recorded before, and on one that never listed the organization.
+-- the organization no longer lists it. Null on a run recorded before, and on one that never listed the
+-- organization.
 ALTER TABLE google_cloud_runs ADD COLUMN left_out jsonb CHECK (jsonb_typeof(left_out) = 'array');
 
 -- Leaves these projects out at once, as connector_targets_gone does, and also one that has no result

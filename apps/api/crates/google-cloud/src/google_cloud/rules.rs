@@ -803,6 +803,18 @@ pub(crate) fn firewall_policy_limits(
         .into_iter()
         .chain([snapshot.hierarchical_firewall_policies.as_ref()])
         .flatten();
+    for gap in &snapshot.folder_gaps {
+        facts.push(Fact {
+            key: format!("folders-not-listed-{}", facts.len()),
+            label: "Not read",
+            detail: format!(
+                "Not every folder of the organization could be listed, so a firewall policy one of them owns may be missing: {}.",
+                gap.describe()
+            ),
+            source: FIREWALL_POLICY_SOURCE,
+        });
+        gaps.push(*gap);
+    }
     for listing in listings {
         for gap in &listing.gaps {
             facts.push(Fact {
@@ -1098,6 +1110,7 @@ pub(crate) fn unread_leaving_out(
         firewalls: Listing::failed(error),
         network_firewall_policies: Listing::failed(error),
         hierarchical_firewall_policies: None,
+        folder_gaps: Vec::new(),
         sql_instances: Listing::failed(error),
         backup_vaults: Listing::failed(error),
         backup_plans: Listing::failed(error),

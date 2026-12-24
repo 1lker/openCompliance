@@ -326,7 +326,7 @@ pub(crate) struct ExclusionView {
     added_by: PersonRef,
     added_at: DateTime<Utc>,
     /// The projects left out for it: those the latest run found, or, before one did, those it held
-    /// when it was left out.
+    /// when it was left out. Where Google did not list all of them, those known before count too.
     projects: Vec<String>,
     /// False once a run listed the whole organization without it: it was deleted or moved away.
     found: bool,
@@ -348,6 +348,7 @@ pub(crate) async fn views(
         added_at: DateTime<Utc>,
         projects: Vec<String>,
         latest: Option<Stored<RecordedLeftOut>>,
+        latest_whole: Option<Stored<RecordedLeftOut>>,
     }
     let rows: Vec<Row> = sqlx::query_as(concat!(
         "SELECT resource, name, reason, added_at, projects,
@@ -355,7 +356,12 @@ pub(crate) async fn views(
               CROSS JOIN LATERAL jsonb_array_elements(run.left_out) item
               WHERE run.workspace_id = excluded.workspace_id AND run.started_at >= excluded.added_at
                 AND item->>'resource' = excluded.resource
-              ORDER BY run.id DESC LIMIT 1) AS latest, ",
+              ORDER BY run.id DESC LIMIT 1) AS latest,
+             (SELECT item FROM google_cloud_runs run
+              CROSS JOIN LATERAL jsonb_array_elements(run.left_out) item
+              WHERE run.workspace_id = excluded.workspace_id AND run.started_at >= excluded.added_at
+                AND item->>'resource' = excluded.resource AND item->>'cutShort' = 'false'
+              ORDER BY run.id DESC LIMIT 1) AS latest_whole, ",
         person_sql!("excluded.workspace_id", "excluded.added_by_member_id"),
         " AS added_by FROM google_cloud_exclusions excluded
          WHERE workspace_id = $1 AND organization_id = $2 AND removed_at IS NULL
@@ -368,9 +374,18 @@ pub(crate) async fn views(
     Ok(rows
         .into_iter()
         .map(|row| {
+            let known = match row.latest_whole {
+                Some(Stored(whole)) => whole.projects,
+                None => row.projects,
+            };
             let (projects, found) = match row.latest {
+                // Google did not list all of them, so those known before may still be there.
+                Some(Stored(latest)) if latest.cut_short => {
+                    let all: BTreeSet<String> = known.into_iter().chain(latest.projects).collect();
+                    (all.into_iter().collect(), true)
+                }
                 Some(Stored(latest)) => (latest.projects, !latest.missing),
-                None => (row.projects, true),
+                None => (known, true),
             };
             ExclusionView {
                 resource: row.resource,

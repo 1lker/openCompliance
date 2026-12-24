@@ -4149,6 +4149,20 @@ mod routes {
         .unwrap();
         walked(&incomplete, claim().await).await;
         assert_eq!(records().await, before);
+        // A folder it could not list may own a firewall policy above the project it read.
+        let firewall: String = sqlx::query_scalar(
+            "SELECT checks.status::text FROM live_connector_heads head
+             JOIN connector_check_records record USING (workspace_id, check_id)
+             JOIN checks ON (checks.workspace_id, checks.id) = (head.workspace_id, head.check_id)
+             WHERE head.workspace_id = $1 AND head.target_id = $2 AND record.rule_id = $3",
+        )
+        .bind(&workspace)
+        .bind(PROJECT)
+        .bind(rules::NO_PUBLIC_SSH.id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(firewall, "insufficient_evidence");
         assert_eq!(left().await, [NEW_PROJECT]);
         let listings: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM asset_syncs
@@ -4261,6 +4275,15 @@ mod routes {
             .unwrap();
             assert!(!complete);
             assert_eq!(health, reason);
+            // What a run could not list inside the folder is still known to be left out.
+            let connection = shown(&state, &config, &operator).await;
+            let folder = connection["leftOut"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|item| item["resource"] == "folders/77")
+                .unwrap();
+            assert_eq!(folder["projects"], json!([PROJECT]));
         }
         // Activity can say what was left out or read again, and why.
         let named: Vec<String> = sqlx::query_scalar(
