@@ -221,8 +221,11 @@ impl<'a> Tally<'a> {
     }
 }
 
+/// What stands between the text records of one name in an observation.
+pub(super) const TEXT_SEPARATOR: &str = " | ";
+
 fn joined(texts: &[String]) -> String {
-    texts.join(" | ")
+    texts.join(TEXT_SEPARATOR)
 }
 
 fn dnssec_text(status: Dnssec) -> &'static str {
