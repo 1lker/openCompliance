@@ -12,6 +12,8 @@ import type { PersonRecord } from "../ui/Person";
 import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
 import { WrittenText } from "../ui/WrittenText";
 import { PolicyDate } from "./dates";
+import { PolicyLanguageSwitch, usePolicyTextLanguage } from "./PolicyTextLanguage";
+import { textIn } from "./secondText";
 import type { Policy, PolicyRevision } from "./transport";
 
 function RecordLine({ label, member, timestamp }: { label: string; member: PersonRecord | string; timestamp: string }) {
@@ -84,6 +86,8 @@ export default function PolicyRevisionView({
   showHeading?: boolean;
 }) {
   const { t } = useTranslation("policies-risks-checks");
+  const { language, setLanguage } = usePolicyTextLanguage(revision.secondText);
+  const text = textIn(revision, language);
   const hasProcessLog = Boolean(
     revision.change
     || revision.submission
@@ -98,7 +102,9 @@ export default function PolicyRevisionView({
           {headingText ?? t("policies.numberedRevision", { value: formatInlineCount(revision.revision) })}
         </Heading>
       )}
-      <MarkdownText text={revision.content} />
+      {revision.secondText && <PolicyLanguageSwitch second={revision.secondText} value={language} onChange={setLanguage} />}
+      {text.title !== revision.title && <Heading level={headingLevel}>{text.title}</Heading>}
+      <MarkdownText text={text.content} />
       {hasProcessLog && (
         <TightStack>
           {revision.change && (

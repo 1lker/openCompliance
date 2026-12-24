@@ -883,7 +883,28 @@
       "pending": "Pas encore",
       "overdue": "En retard",
       "late": "En retard"
-    }
+    },
+    "textLanguage": "Langue du texte",
+    "prevailingText": "Le texte en {{language}} fait foi.",
+    "textMayBeOutdated": "Le texte en {{language}} n’est peut-être plus à jour",
+    "compareTextsBeforeApproving": "L’autre texte a été modifié depuis. Comparez les deux avant d’approuver.",
+    "textsMayBeOutdated": "Certains textes ne sont peut-être plus à jour : {{texts}}",
+    "titleInLanguage": "{{title}} ({{language}})",
+    "readInLanguage": "Lu en {{language}}",
+    "secondLanguage": "Deuxième langue",
+    "addSecondLanguage": "Ajouter une deuxième langue",
+    "removeSecondLanguage": "Retirer la deuxième langue",
+    "languageOfTextAbove": "Langue du texte ci-dessus",
+    "languageOfSecondText": "Deuxième langue de la politique",
+    "prevailingChoice": "Quel texte fait foi si les deux diffèrent ?",
+    "secondTitle": "Deuxième titre de la politique",
+    "secondText": "Deuxième texte de la politique",
+    "titleInLanguageField": "Titre de la politique en {{language}}",
+    "textInLanguageField": "Texte de la politique en {{language}}",
+    "textsMatch": "J’ai lu les deux textes et ils disent la même chose.",
+    "chooseLanguage": "Choisissez une langue.",
+    "chooseAnotherLanguage": "Choisissez une langue différente de la première.",
+    "choosePrevailingText": "Choisissez le texte qui fait foi."
   },
   "ack": {
     "groupBy": "Regrouper par",
@@ -1360,7 +1381,10 @@
     "recipientCount_many": "{{value}} destinataires",
     "roundIssuedTo_many": "Campagne {{round}} lancée pour {{value}} personnes.",
     "activeMembersDescription_many": "{{value}} membres actifs · {{description}}",
-    "membersDescription_many": "{{value}} membres · {{description}}"
+    "membersDescription_many": "{{value}} membres · {{description}}",
+    "confirmAgreementInLanguage": "{{statement}} En envoyant ce formulaire, vous enregistrez que vous avez lu le texte en {{language}} de la révision {{revision}}.",
+    "linkConsentInLanguage": "Lorsque vous acceptez, nous enregistrons le nom saisi, l’heure et le fait que vous avez lu le texte en {{language}} de la révision {{revision}}.",
+    "languageToRecord": "Enregistré comme lu en {{language}}"
   },
   "risks": {
     "invalidRationale": "Saisissez une justification pouvant atteindre {{limit}} caractères.",

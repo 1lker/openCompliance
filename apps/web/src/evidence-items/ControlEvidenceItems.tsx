@@ -16,6 +16,7 @@ import { flushSync } from "react-dom";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { DocumentPinDrawer } from "../controls/DocumentPinDrawer";
+import { listAllDocumentPins, type DocumentPin } from "../controls/documentPinsTransport";
 import { UnlinkEvidenceDialog, unlinkItem, type LinkedEvidence } from "../controls/UnlinkEvidenceDialog";
 import type { ControlTest } from "../controls/controlTestsTransport";
 import { checkReading, controlTestRow, type ControlProof } from "../controls/useControlProof";
@@ -23,7 +24,9 @@ import type { EvidenceInterval } from "../controls/transport";
 import { invalidateControlData } from "../controls/useControlRegister";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
+import { iso27001Href } from "../iso27001-isms/route";
 import { listControlPolicies, type PolicyControlLink } from "../policies/linksTransport";
+import { policyRecordHref } from "../policies/policyRoute";
 import { policyLinkKeys, useLinkQuery } from "../policies/queries";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
@@ -31,20 +34,23 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { InlineFacts, PageFailure, RecordPages } from "../ui/layout";
+import { RegisterReference } from "../ui/layout/RegisterCells";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { lacksViewCapability } from "../workspace-session/capabilities";
 import { EvidenceItemFormDrawer, NotApplicableDialog } from "./EvidenceItemForm";
 import { ItemCheckLinkDrawer } from "./ItemCheckLinkDrawer";
+import { ItemRecordLinkDrawer } from "./ItemRecordLinkDrawer";
 import { ItemHistoryDrawer } from "./ItemHistoryDrawer";
 import { LibraryItemsDrawer } from "./LibraryItemsDrawer";
 import { evidenceItemKeys } from "./queryKeys";
 import { needsRequiredEvidence, useWaitingItem } from "./useWaitingItem";
 import {
   addEvidenceItem, applyLibraryChanges, cadenceText, definitionOf, readLibraryChanges, ITEM_NEED_LABELS, ITEM_TYPE_LABELS,
-  linkEvidenceItemCheck, linkEvidenceItemDocument, listEvidenceItems, reviseEvidenceItem,
-  type EvidenceItem, type EvidenceItemDefinition, type EvidenceItemLibraryChange, type ItemCheckChoice, type ItemDocumentChoice,
+  linkEvidenceItemCheck, linkEvidenceItemDocument, linkEvidenceItemRecord, listEvidenceItems, reviseEvidenceItem, unlinkEvidenceItemRecord,
+  type EvidenceItem, type EvidenceItemDefinition, type EvidenceItemLibraryChange, type ItemCheckChoice, type ItemDocumentChoice, type LinkedRecord,
 } from "./transport";
 
 const failureMessages: Record<string, string> = {
@@ -53,6 +59,7 @@ const failureMessages: Record<string, string> = {
   get evidence_revision_changed() { return translate("theCheckChangedSinceYouSelectedItChoose"); },
   get evidence_tombstoned() { return translate("thatCheckWasRemovedUnderRetentionAndCan"); },
   get evidence_check_not_applicable() { return translate("aNotApplicableCheckCannotCoverAnEvidence"); },
+  get link_already_ended() { return translate("theItemChangedSinceYouOpenedItClose"); },
   get library_changed() { return translate("theStarterLibraryChangedCloseThisAndReview"); },
   get request_id_reused() { return translate("thisChangeConflictsWithOneAlreadySavedClose"); },
 };
@@ -105,8 +112,10 @@ type Submission = {
 
 type Task =
   | { kind: "add" | "library" }
+  | { kind: "unlink_record"; item: EvidenceItem; record: LinkedRecord }
+  | { kind: "use_policy"; item: EvidenceItem; policy: PolicyControlLink["policy"] }
   | { kind: "unlink"; item: EvidenceItem; evidence: LinkedEvidence }
-  | { kind: "edit" | "not_applicable" | "applicable" | "link" | "link_check" | "retire" | "history"; item: EvidenceItem };
+  | { kind: "edit" | "link_record" | "not_applicable" | "applicable" | "link" | "link_check" | "retire" | "history"; item: EvidenceItem };
 
 type DatedResult = { checkedAt: string; result: NonNullable<EvidenceItem["testResult"]>["result"] };
 
@@ -122,8 +131,14 @@ function shownCheck(item: EvidenceItem) {
   return newerCheck(item.latestCheck, item.testResult);
 }
 
+/** The newest day a linked document or approved record is evidence for. */
+function newestFileOn(item: EvidenceItem): string | null {
+  const days = [item.latestDocument?.evidenceOn, ...item.records.map((record) => record.inForce?.evidenceOn)];
+  return days.filter((day) => day !== undefined).sort().at(-1) ?? null;
+}
+
 function newestEvidenceOn(item: EvidenceItem): string | null {
-  const docDate = item.latestDocument?.evidenceOn ?? null;
+  const docDate = newestFileOn(item);
   // An insufficient connector test result is never evidence for the item, so it gives no date.
   const test = item.testResult?.result === "insufficient_evidence" ? null : item.testResult;
   const check = newerCheck(item.latestCheck, test);
@@ -146,7 +161,8 @@ function itemReading(item: EvidenceItem): {
   if (item.status === "not_applicable") return { group: "idle", tone: "idle", state: translate("notApplicableText") };
   const check = shownCheck(item);
   if (item.status === "active" && check) {
-    const checkIsLatest = !item.latestDocument || check.checkedAt.slice(0, 10) >= item.latestDocument.evidenceOn;
+    const fileOn = newestFileOn(item);
+    const checkIsLatest = !fileOn || check.checkedAt.slice(0, 10) >= fileOn;
     const failed = item.failedCheckCount ?? 0;
     const insufficient = item.insufficientCheckCount ?? 0;
     if (failed > 0 || (checkIsLatest && check.result === "failed")) {
@@ -202,7 +218,10 @@ function sameName(left: string, right: string): boolean {
  * cover it, its newest document, and the policy in force. The receipts themselves live under "Linked checks",
  * "Pinned documents" and the item's history.
  */
-function proofFacts(item: EvidenceItem, linkedPolicies: readonly PolicyControlLink[], failedChecks: number) {
+function proofFacts(
+  item: EvidenceItem, linkedPolicies: readonly PolicyControlLink[], failedChecks: number,
+  recordHref: (record: LinkedRecord) => string | undefined,
+) {
   if (item.status === "not_applicable") {
     return [
       item.notApplicableReason
@@ -230,6 +249,18 @@ function proofFacts(item: EvidenceItem, linkedPolicies: readonly PolicyControlLi
         )
     ),
     item.latestDocument?.uploadedThrough && <>{translate("uploaded")}<ThroughApiToken name={item.latestDocument.uploadedThrough} /></>,
+    // An approved record is said like a document, and opens where its approved version stands.
+    ...item.records.map((record) => {
+      const href = recordHref(record);
+      const linked = (words: string) => (href ? <RegisterReference href={href}>{words}</RegisterReference> : words);
+      const version = record.inForce
+        ? `${translate("versionNumber", { value: record.inForce.version })} ${translate("inForce")}` : translate("noApprovedVersion");
+      return (
+        <Text key={record.linkId} as="span" type="inherit" color="inherit" dir="auto">
+          {sameName(record.title, item.name) ? linked(version) : <>{linked(record.title)} · {version}</>}
+        </Text>
+      );
+    }),
     linkedPolicies.length === 1 && (
       <Text as="span" type="inherit" color="inherit" dir="auto">{linkedPolicies[0]!.policy.title} {translate("inForce")}</Text>
     ),
@@ -245,7 +276,15 @@ function checkOf({ linkId, checkTitle }: NonNullable<EvidenceItem["latestCheck"]
   return { kind: "check", id: linkId, title: testTitle(checkTitle) };
 }
 
-function ItemRow({ item, controlInterval, busy, canChange, isRetired, isSettled, linkedPolicies, onTask }: {
+/** The control's attached documents an item does not rest on yet, each version and date once. */
+function unlinkedPins(item: EvidenceItem, pins: readonly DocumentPin[] | undefined) {
+  const same = (left: Pick<DocumentPin, "documentId" | "version" | "evidenceOn">, right: typeof left) =>
+    left.documentId === right.documentId && left.version === right.version && left.evidenceOn === right.evidenceOn;
+  return pins?.filter((pin, index) => pins.findIndex((other) => same(other, pin)) === index
+    && !(item.latestDocument && same(item.latestDocument, pin)));
+}
+
+function ItemRow({ item, controlInterval, busy, canChange, isRetired, isSettled, linkedPolicies: controlPolicies, recordHref, onTask }: {
   item: EvidenceItem;
   controlInterval?: EvidenceInterval | null;
   busy: boolean;
@@ -255,11 +294,15 @@ function ItemRow({ item, controlInterval, busy, canChange, isRetired, isSettled,
   /** The control is retired or excluded: its rows ask for nothing. */
   isSettled: boolean;
   linkedPolicies: readonly PolicyControlLink[];
+  /** Where a linked record opens, for a member who can open it. */
+  recordHref: (record: LinkedRecord) => string | undefined;
   onTask: (task: Task) => void;
 }) {
   const { t } = useTranslation("controls-frameworks");
   const applicable = item.status === "active";
   const reading = itemReading(item);
+  // A policy the item already rests on is said once, as its evidence.
+  const linkedPolicies = controlPolicies.filter((link) => !item.records.some((record) => record.policyId === link.policy.policyId));
   const isAutomated = item.type === "automated";
   const baseFacts = [
     ITEM_TYPE_LABELS[item.type],
@@ -272,7 +315,7 @@ function ItemRow({ item, controlInterval, busy, canChange, isRetired, isSettled,
   const metaParts = [
     ...baseFacts,
     reading.tone !== "danger" && (reading.checks ?? 0) > 1 && t("recordChecks", { value: formatCount(reading.checks!) }),
-    ...proofFacts(item, linkedPolicies, reading.tone === "danger" ? reading.checks ?? 0 : 0),
+    ...proofFacts(item, linkedPolicies, reading.tone === "danger" ? reading.checks ?? 0 : 0, recordHref),
   ];
 
   const primaryTask: Task = canChange && applicable
@@ -281,6 +324,10 @@ function ItemRow({ item, controlInterval, busy, canChange, isRetired, isSettled,
   const primaryHint = canChange && applicable
     ? (isAutomated ? t("linkCheck") : t("linkDocument"))
     : t("viewHistory");
+
+  // One policy in force behind an item that asks for a policy: a press confirms it. With several, the member chooses.
+  const usePolicyTask: Task | undefined = linkedPolicies.length === 0 || !isNamedPolicyDocumentItem(item) ? undefined
+    : linkedPolicies.length === 1 ? { kind: "use_policy", item, policy: linkedPolicies[0]!.policy } : { kind: "link_record", item };
 
   const menuItems: NonNullable<MoreMenuProps["items"]> = canChange ? [
     ...(applicable
@@ -291,6 +338,7 @@ function ItemRow({ item, controlInterval, busy, canChange, isRetired, isSettled,
         ]
         : [
           { label: t("linkDocument"), onClick: () => onTask({ kind: "link", item }) },
+          { label: t("linkApprovedPolicy"), onClick: () => onTask({ kind: "link_record", item }) },
           { label: t("linkCheck"), onClick: () => onTask({ kind: "link_check", item }) },
         ])
       : []),
@@ -301,6 +349,7 @@ function ItemRow({ item, controlInterval, busy, canChange, isRetired, isSettled,
       : { label: t("markApplicable"), onClick: () => onTask({ kind: "applicable", item }) },
     { type: "divider" as const },
     ...(item.latestDocument ? [unlinkItem(t("unlinkDocument"), () => onTask({ kind: "unlink", item, evidence: documentOf(item.latestDocument!) }))] : []),
+    ...item.records.map((record) => unlinkItem(t("unlink1", { value: record.title }), () => onTask({ kind: "unlink_record", item, record }))),
     // Of several checks the row names none, so each is unlinked under Linked checks.
     ...(item.latestCheck && item.linkedCheckIds?.length === 1 ? [unlinkItem(t("unlinkCheck"), () => onTask({ kind: "unlink", item, evidence: checkOf(item.latestCheck!) }))] : []),
     { label: t("retire"), variant: "destructive" as const, onClick: () => onTask({ kind: "retire", item }) },
@@ -317,7 +366,9 @@ function ItemRow({ item, controlInterval, busy, canChange, isRetired, isSettled,
       onOpen={busy ? undefined : () => onTask(primaryTask)}
       openHint={primaryHint}
       action={canChange && applicable && !isSettled && item.state === "missing" && (reading.group === "needs" || reading.group === "suggested")
-        ? { label: t("add"), isDisabled: busy, onClick: () => onTask(primaryTask) }
+        ? usePolicyTask
+          ? { label: t("usePolicy"), isDisabled: busy, onClick: () => onTask(usePolicyTask) }
+          : { label: t("add"), isDisabled: busy, onClick: () => onTask(primaryTask) }
         : undefined}
       menu={menuItems.length > 0 ? (
         <DropdownMenu
@@ -484,7 +535,21 @@ export default function ControlEvidenceItems({
       });
       return;
     }
+    if (next.kind === "use_policy") {
+      linkRecord(next.item, { kind: "policy", policyId: next.policy.policyId });
+      return;
+    }
     setTask(next);
+  }
+
+  function linkRecord(item: EvidenceItem, { kind, policyId }: Pick<LinkedRecord, "kind" | "policyId">) {
+    void run({
+      payload: { kind: "link_record", item: item.id, record: kind, policyId },
+      send: (requestId) => linkEvidenceItemRecord(access, controlId, item.id, { kind, policyId }, requestId),
+      done: t("evidenceLinked"),
+      missing: t("thatPolicyIsNoLongerInForce"),
+      evidenceSource: "document",
+    });
   }
 
   /** The request ID of what is sent: the one it had before when the payload is the same, a new one otherwise. */
@@ -506,7 +571,9 @@ export default function ControlEvidenceItems({
       // A not found answer names the control or the one thing the change points at. Reading the
       // list again tells which: it withdraws the control when that is what is gone.
       if (missing && failure instanceof ApiError && failure.status === 404) {
-        setError(linksUpload === undefined ? missing : linkFailureMessage(failure, linksUpload));
+        const message = linksUpload === undefined ? missing : linkFailureMessage(failure, linksUpload);
+        if (started) setError(message);
+        else toast.failed(message);
         list.load();
         return;
       }
@@ -522,6 +589,13 @@ export default function ControlEvidenceItems({
       else toast.failed(message);
     }
   }
+
+  const linkedItemId = task?.kind === "link" ? task.item.id : undefined;
+  const attached = useQuery({
+    queryKey: [...evidenceItemKeys.control(access, controlId), "attached"],
+    queryFn: ({ signal }) => listAllDocumentPins(access, controlId, withRequestTimeout(signal)),
+    enabled: linkedItemId !== undefined,
+  });
 
   const busy = mutation.isPending;
   const save = (definition: EvidenceItemDefinition) => {
@@ -561,6 +635,10 @@ export default function ControlEvidenceItems({
     </>
   ) : undefined;
 
+  const recordHref = (record: LinkedRecord) => {
+    if (record.policyId !== null) return lacksViewCapability(access, "policies") ? undefined : policyRecordHref(record.policyId);
+    return lacksViewCapability(access, "iso27001-isms") ? undefined : iso27001Href({ section: "soa" });
+  };
   const isOneGroup = isRetired || isOutOfScope;
   const row = (item: EvidenceItem) => (
     <ItemRow
@@ -572,6 +650,7 @@ export default function ControlEvidenceItems({
       isRetired={isRetired}
       isSettled={isOneGroup}
       linkedPolicies={item.id === primaryPolicyItemId ? inForcePolicies : []}
+      recordHref={recordHref}
       onTask={open}
     />
   );
@@ -699,6 +778,7 @@ export default function ControlEvidenceItems({
             note={t("theControlKeepsThisExactVersionAsEvidence", { value: activeItem.name })}
             submitLabel={t("linkDocument")}
             uploadSubmitLabel={t("uploadAndLink")}
+            attached={unlinkedPins(activeItem, attached.data)}
             onPin={(choice: ItemDocumentChoice, source) => {
               void run({
                 payload: { kind: "link", item: activeItem.id, choice },
@@ -710,6 +790,42 @@ export default function ControlEvidenceItems({
               });
             }}
             onClose={() => setTask(undefined)}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={task?.kind === "link_record" ? task.item : null}>
+        {(activeItem) => (
+          <ItemRecordLinkDrawer
+            isOpen
+            access={access}
+            controlId={controlId}
+            item={activeItem}
+            busy={busy}
+            error={error}
+            onLink={(choice) => linkRecord(activeItem, choice)}
+            onClose={() => setTask(undefined)}
+            onAccessError={onAccessError}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={task?.kind === "unlink_record" ? task : null}>
+        {({ item: activeItem, record }) => (
+          <ConfirmDialog
+            isOpen
+            onClose={() => setTask(undefined)}
+            title={t("unlinkRecordQuestion", { value: record.title })}
+            description={t("theItemNoLongerCountsItAsEvidence")}
+            error={error || undefined}
+            actionLabel={t("unlink")}
+            isBusy={busy}
+            onConfirm={() => {
+              void run({
+                payload: { kind: "unlink_record", item: activeItem.id, link: record.linkId },
+                send: (requestId) => unlinkEvidenceItemRecord(access, controlId, activeItem.id, record.linkId, requestId),
+                done: t("evidenceUnlinked"),
+                evidenceSource: "document",
+              });
+            }}
           />
         )}
       </OverlayPresence>

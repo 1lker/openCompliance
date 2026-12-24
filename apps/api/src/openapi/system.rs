@@ -117,6 +117,7 @@ define_openapi! {
         members::routes::add,
         members::routes::reissue_code,
         members::routes::change_role,
+        members::routes::change_email,
         members::routes::deactivate,
         api_tokens::service::revoke_account,
         api_tokens::service::revoke_grant,
