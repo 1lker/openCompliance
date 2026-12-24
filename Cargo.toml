@@ -194,3 +194,10 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 strip = "none"
+
+# Password hashing takes seconds for one password without optimization.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

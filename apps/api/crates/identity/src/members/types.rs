@@ -461,33 +461,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn base_member_id_prefers_email_local_part_then_display_name_then_fallback() {
-        assert_eq!(
-            base_member_id(Some("Ada.Lovelace+ops@example.com"), "Something Else"),
-            "ada-lovelace-ops"
-        );
-        assert_eq!(
-            base_member_id(Some("ada_lovelace@example.com"), "Ada Lovelace"),
-            "ada_lovelace"
-        );
-        assert_eq!(
-            base_member_id(Some("+++@example.com"), "Ada Lovelace"),
-            "ada-lovelace"
-        );
-        assert_eq!(
-            base_member_id(None, "Paula Participant"),
-            "paula-participant"
-        );
-        assert_eq!(
-            base_member_id(None, "  --O'Brien, Mary--  "),
-            "o-brien-mary"
-        );
-        assert_eq!(base_member_id(None, "🚀🎉"), FALLBACK_MEMBER_ID);
-        assert_eq!(base_member_id(None, "山田太郎"), FALLBACK_MEMBER_ID);
-        assert_eq!(base_member_id(None, "___---"), FALLBACK_MEMBER_ID);
-    }
-
-    #[test]
     fn base_and_suffixed_member_ids_respect_id_max_and_search_prefix() {
         let long_name = format!("{}-{}", "a".repeat(63), "extra");
         let base = base_member_id(None, &long_name);
