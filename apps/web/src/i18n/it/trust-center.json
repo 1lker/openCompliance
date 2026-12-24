@@ -56,7 +56,9 @@
     "decline": "Rifiuta",
     "actions": "Azioni per {{name}}",
     "newLink": "Nuovo link",
-    "revoke": "Revoca accesso"
+    "revoke": "Revoca accesso",
+    "erase": "Cancella dati di contatto",
+    "erased": "Dati di contatto cancellati"
   },
   "access": {
     "daysError": "Inserire un numero intero di giorni da 1 a {{max}}.",
@@ -401,6 +403,7 @@
     "page": "Pagina pubblica salvata",
     "declined": "Richiesta rifiutata",
     "revoked": "Accesso revocato",
+    "erased": "Dati di contatto cancellati",
     "access": "Impostazioni di accesso salvate",
     "contact": "Contatto e link salvati",
     "added": "Domanda aggiunta",
@@ -433,6 +436,8 @@
     "declineAction": "Rifiuta richiesta",
     "revoke": "Revocare l’accesso a {{name}}?",
     "revokeHint": "Il link smetterà subito di funzionare. La richiesta, l’accordo accettato e i download resteranno registrati.",
+    "erase": "Cancellare i dati di contatto di {{name}}?",
+    "eraseHint": "Nome, email, motivo indicato e nota del team su un rifiuto verranno rimossi definitivamente da tutte le richieste di questa persona. L’accesso aperto terminerà e le richieste in attesa saranno rifiutate. Resterà registrato quale accordo è stato accettato e quando, senza il nome.",
     "remove": "Rimuovere questa domanda?",
     "removeHint": "«{{question}}» verrà rimossa dalla pagina pubblica.",
     "removeAction": "Rimuovi domanda",
@@ -488,6 +493,7 @@
     "changed": "Richiesta modificata. Viene mostrato l’elenco aggiornato.",
     "none": "Nessuno dei documenti richiesti è ancora pubblicato.",
     "gone": "La richiesta non esiste più.",
+    "held": "Un blocco per motivi legali copre tutti i record delle persone. Rimuoverlo prima di cancellare questi dati.",
     "days": "Verificare il numero di giorni e riprovare.",
     "decision": "Impossibile salvare la decisione. Riprovare.",
     "encrypted": "Il PDF è cifrato e non consente di aggiungere la riga con il nome di ogni richiedente. Riprovare e scegliere «Condividi senza modifiche», oppure caricare una copia non cifrata.",

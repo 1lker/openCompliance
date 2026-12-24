@@ -55,7 +55,9 @@
     "decline": "Weigeren",
     "actions": "Acties voor {{name}}",
     "newLink": "Nieuwe link",
-    "revoke": "Toegang intrekken"
+    "revoke": "Toegang intrekken",
+    "erase": "Contactgegevens wissen",
+    "erased": "Contactgegevens gewist"
   },
   "access": {
     "daysError": "Voer een geheel aantal dagen in van 1 tot en met {{max}}.",
@@ -394,6 +396,7 @@
     "page": "Openbare pagina opgeslagen",
     "declined": "Verzoek geweigerd",
     "revoked": "Toegang ingetrokken",
+    "erased": "Contactgegevens gewist",
     "access": "Toegangsinstellingen opgeslagen",
     "contact": "Contactgegevens en links opgeslagen",
     "added": "Vraag toegevoegd",
@@ -426,6 +429,8 @@
     "declineAction": "Verzoek weigeren",
     "revoke": "Toegang voor {{name}} intrekken?",
     "revokeHint": "De link werkt meteen niet meer. Het verzoek, de geaccepteerde overeenkomst en de downloads blijven geregistreerd.",
+    "erase": "Contactgegevens van {{name}} wissen?",
+    "eraseHint": "De naam, het e-mailadres, het opgegeven doel en de notitie van je team bij een weigering worden definitief verwijderd uit alle verzoeken van deze persoon. Open toegang eindigt en wachtende verzoeken worden geweigerd. Welke overeenkomst is geaccepteerd en wanneer, blijft zonder de naam geregistreerd.",
     "remove": "Deze vraag verwijderen?",
     "removeHint": "‘{{question}}’ verdwijnt van de openbare pagina.",
     "removeAction": "Vraag verwijderen",
@@ -481,6 +486,7 @@
     "changed": "Dit verzoek is gewijzigd. Je ziet de actuele lijst.",
     "none": "Geen van de aangevraagde documenten is nog gepubliceerd.",
     "gone": "Dit verzoek bestaat niet meer.",
+    "held": "Een juridische bewaarplicht geldt voor alle persoonsrecords. Hef die op voordat je deze gegevens wist.",
     "days": "Controleer het aantal dagen en probeer het opnieuw.",
     "decision": "Kan de beslissing niet opslaan. Probeer het opnieuw.",
     "encrypted": "Deze pdf is versleuteld. We kunnen de naam van de aanvrager daardoor niet toevoegen. Probeer het opnieuw en kies ‘Ongewijzigd delen’, of upload een onversleutelde kopie.",

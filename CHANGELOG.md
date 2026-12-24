@@ -132,6 +132,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   somebody typed for them, and their account in the source of people as soon as that source no longer lists it and no
   legal hold is open. People erased before whose details are still in such copies are listed under **Person without an
   account**, so that a manager can finish the erasure. Migration `0642_erase_people_without_account` deletes nothing.
+- **Erase contact details** on a Trust Center access request removes the person's name, email, stated purpose and your
+  team's note on a decline from every request of their address. Open access ends first. Which agreement was accepted,
+  and when, stays without the name. Migration `0643_erase_trust_center_requester` erases nothing.
 
 ## 0.3.0 (2026-12-24)
 

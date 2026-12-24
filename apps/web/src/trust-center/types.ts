@@ -22,6 +22,8 @@ export type TrustCenterLink = components["schemas"]["TrustCenterLink"];
 export type FrameworkStatus = components["schemas"]["FrameworkStatus"];
 export type FrameworkSetting = components["schemas"]["FrameworkSetting"];
 export type TrustCenterAccessRequest = components["schemas"]["TrustCenterAccessRequest"];
+/** Who a request is from: their name, or their organisation once their details were erased. */
+export const requesterLabel = (request: TrustCenterAccessRequest) => request.requesterName ?? request.organisation;
 export type AccessRequestStatus = components["schemas"]["AccessRequestStatus"];
 export type AccessRequestDocument = components["schemas"]["AccessRequestDocument"];
 export type BrandAccent = components["schemas"]["BrandAccent"];

@@ -55,7 +55,9 @@
     "decline": "Ablehnen",
     "actions": "Aktionen für {{name}}",
     "newLink": "Neuer Link",
-    "revoke": "Zugriff entziehen"
+    "revoke": "Zugriff entziehen",
+    "erase": "Kontaktdaten löschen",
+    "erased": "Kontaktdaten gelöscht"
   },
   "access": {
     "daysError": "Geben Sie eine ganze Zahl von 1 bis {{max}} Tagen ein.",
@@ -394,6 +396,7 @@
     "page": "Öffentliche Seite gespeichert",
     "declined": "Anfrage abgelehnt",
     "revoked": "Zugriff entzogen",
+    "erased": "Kontaktdaten gelöscht",
     "access": "Zugriffseinstellungen gespeichert",
     "contact": "Kontakt und Links gespeichert",
     "added": "Frage hinzugefügt",
@@ -426,6 +429,8 @@
     "declineAction": "Anfrage ablehnen",
     "revoke": "Zugriff für {{name}} entziehen?",
     "revokeHint": "Der Link wird sofort ungültig. Die Anfrage, die akzeptierte Vereinbarung und die Downloads bleiben dokumentiert.",
+    "erase": "Kontaktdaten von {{name}} löschen?",
+    "eraseHint": "Name, E-Mail-Adresse, angegebener Zweck und Ihre Notiz zu einer Ablehnung werden dauerhaft aus allen Anfragen dieser Person entfernt. Offener Zugriff endet und wartende Anfragen werden abgelehnt. Welche Vereinbarung wann akzeptiert wurde, bleibt ohne den Namen dokumentiert.",
     "remove": "Diese Frage entfernen?",
     "removeHint": "„{{question}}“ wird von der öffentlichen Seite entfernt.",
     "removeAction": "Frage entfernen",
@@ -481,6 +486,7 @@
     "changed": "Diese Anfrage hat sich geändert. Die aktuelle Liste wird angezeigt.",
     "none": "Keines der angeforderten Dokumente ist noch veröffentlicht.",
     "gone": "Diese Anfrage existiert nicht mehr.",
+    "held": "Eine Aufbewahrungssperre gilt für alle Personendatensätze. Heben Sie sie auf, bevor Sie diese Daten löschen.",
     "days": "Prüfen Sie die Anzahl der Tage und versuchen Sie es erneut.",
     "decision": "Entscheidung konnte nicht gespeichert werden. Versuchen Sie es erneut.",
     "encrypted": "Diese PDF-Datei ist verschlüsselt. Die Zeile mit dem Namen der anfragenden Person kann daher nicht eingefügt werden. Versuchen Sie es erneut und wählen Sie „Unverändert freigeben“, oder laden Sie eine unverschlüsselte Kopie hoch.",

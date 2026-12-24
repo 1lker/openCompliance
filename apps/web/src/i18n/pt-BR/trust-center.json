@@ -56,7 +56,9 @@
     "decline": "Recusar",
     "actions": "Ações de {{name}}",
     "newLink": "Novo link",
-    "revoke": "Revogar acesso"
+    "revoke": "Revogar acesso",
+    "erase": "Apagar dados de contato",
+    "erased": "Dados de contato apagados"
   },
   "access": {
     "daysError": "Informe um número inteiro de dias entre 1 e {{max}}.",
@@ -401,6 +403,7 @@
     "page": "Página pública salva",
     "declined": "Solicitação recusada",
     "revoked": "Acesso revogado",
+    "erased": "Dados de contato apagados",
     "access": "Configurações de acesso salvas",
     "contact": "Contato e links salvos",
     "added": "Pergunta adicionada",
@@ -433,6 +436,8 @@
     "declineAction": "Recusar solicitação",
     "revoke": "Revogar acesso de {{name}}?",
     "revokeHint": "O link deixará de funcionar imediatamente. A solicitação, o acordo aceito e os downloads continuarão registrados.",
+    "erase": "Apagar os dados de contato de {{name}}?",
+    "eraseHint": "O nome, o e-mail, o motivo informado e a nota da sua equipe sobre uma recusa serão removidos permanentemente de todas as solicitações desta pessoa. O acesso aberto será encerrado e as solicitações pendentes serão recusadas. O acordo aceito e a data continuarão registrados, sem o nome.",
     "remove": "Remover esta pergunta?",
     "removeHint": "“{{question}}” sairá da página pública.",
     "removeAction": "Remover pergunta",
@@ -488,6 +493,7 @@
     "changed": "Esta solicitação mudou. Exibindo a lista atual.",
     "none": "Nenhum dos documentos solicitados continua publicado.",
     "gone": "Esta solicitação não existe mais.",
+    "held": "Uma retenção legal cobre todos os registros de pessoas. Libere-a antes de apagar estes dados.",
     "days": "Confira o número de dias e tente novamente.",
     "decision": "Não foi possível salvar a decisão. Tente novamente.",
     "encrypted": "Este PDF está criptografado e não permite inserir a linha que identifica cada solicitante. Tente novamente e escolha “Compartilhar sem alterações” ou envie uma cópia sem criptografia.",

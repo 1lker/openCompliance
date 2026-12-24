@@ -56,7 +56,9 @@
     "decline": "Refuser",
     "actions": "Actions pour {{name}}",
     "newLink": "Nouveau lien",
-    "revoke": "Révoquer l’accès"
+    "revoke": "Révoquer l’accès",
+    "erase": "Effacer les coordonnées",
+    "erased": "Coordonnées effacées"
   },
   "access": {
     "daysError": "Saisissez un nombre entier de jours entre 1 et {{max}}.",
@@ -401,6 +403,7 @@
     "page": "Page publique enregistrée",
     "declined": "Demande refusée",
     "revoked": "Accès révoqué",
+    "erased": "Coordonnées effacées",
     "access": "Paramètres d’accès enregistrés",
     "contact": "Contact et liens enregistrés",
     "added": "Question ajoutée",
@@ -433,6 +436,8 @@
     "declineAction": "Refuser la demande",
     "revoke": "Révoquer l’accès de {{name}} ?",
     "revokeHint": "Le lien cessera immédiatement de fonctionner. La demande, l’accord accepté et les téléchargements resteront enregistrés.",
+    "erase": "Effacer les coordonnées de {{name}} ?",
+    "eraseHint": "Le nom, l’adresse e-mail, le motif indiqué et la note de votre équipe sur un refus seront définitivement retirés de toutes les demandes de cette personne. L’accès ouvert prendra fin et les demandes en attente seront refusées. L’accord accepté et sa date resteront enregistrés, sans le nom.",
     "remove": "Retirer cette question ?",
     "removeHint": "« {{question}} » sera retirée de la page publique.",
     "removeAction": "Retirer la question",
@@ -488,6 +493,7 @@
     "changed": "Cette demande a changé. La liste à jour est affichée.",
     "none": "Aucun des documents demandés n’est encore publié.",
     "gone": "Cette demande n’existe plus.",
+    "held": "Un gel juridique couvre toutes les fiches personnelles. Levez-le avant d’effacer ces coordonnées.",
     "days": "Vérifiez le nombre de jours et réessayez.",
     "decision": "Impossible d’enregistrer la décision. Réessayez.",
     "encrypted": "Ce PDF est chiffré. Impossible d’y ajouter le nom de chaque demandeur. Réessayez en choisissant « Partager tel quel », ou importez une copie non chiffrée.",

@@ -55,7 +55,9 @@
     "decline": "Reddet",
     "actions": "{{name}} için işlemler",
     "newLink": "Yeni bağlantı",
-    "revoke": "Erişimi iptal et"
+    "revoke": "Erişimi iptal et",
+    "erase": "İletişim bilgilerini sil",
+    "erased": "İletişim bilgileri silindi"
   },
   "access": {
     "daysError": "Gün sayısı için 1 ile {{max}} arasında bir tam sayı girin.",
@@ -394,6 +396,7 @@
     "page": "Herkese açık sayfa kaydedildi",
     "declined": "Talep reddedildi",
     "revoked": "Erişim iptal edildi",
+    "erased": "İletişim bilgileri silindi",
     "access": "Erişim ayarları kaydedildi",
     "contact": "İletişim bilgileri ve bağlantılar kaydedildi",
     "added": "Soru eklendi",
@@ -426,6 +429,8 @@
     "declineAction": "Talebi reddet",
     "revoke": "{{name}} için erişim iptal edilsin mi?",
     "revokeHint": "Bağlantı hemen geçersiz olur. Talep, kabul edilen sözleşme ve indirme kayıtları saklanır.",
+    "erase": "{{name}} için iletişim bilgileri silinsin mi?",
+    "eraseHint": "Ad, e-posta, belirtilen amaç ve ekibinizin ret notu bu kişinin bütün taleplerinden kalıcı olarak silinir. Açık erişim sona erer, bekleyen talepler reddedilir. Hangi sözleşmenin ne zaman kabul edildiği, ad olmadan saklanır.",
     "remove": "Bu soru kaldırılsın mı?",
     "removeHint": "“{{question}}” sorusu herkese açık sayfadan kaldırılacak.",
     "removeAction": "Soruyu kaldır",
@@ -481,6 +486,7 @@
     "changed": "Bu talep değişti. Güncel liste gösteriliyor.",
     "none": "Talep edilen belgelerin hiçbiri artık yayında değil.",
     "gone": "Bu talep artık mevcut değil.",
+    "held": "Yasal saklama bütün kişi kayıtlarını kapsıyor. Bu bilgileri silmeden önce onu kaldırın.",
     "days": "Gün sayısını kontrol edip tekrar deneyin.",
     "decision": "Karar kaydedilemedi. Tekrar deneyin.",
     "encrypted": "Bu PDF şifreli olduğu için talep eden kişinin adını içeren satır eklenemiyor. Yeniden deneyip “Olduğu gibi paylaş” seçeneğini kullanın veya şifresiz bir kopya yükleyin.",
