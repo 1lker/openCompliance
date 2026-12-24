@@ -262,7 +262,7 @@ export function MyNotificationChoices({ access }: { access: WorkspaceAccess }) {
           <SettingRowsSkeleton label={t("notifications.loadingYourNotificationChoices")} rows={CHOICE_ROWS} />
         </Region>
         <Region title={t("notifications.digest")}>
-          <SettingRowsSkeleton label={t("notifications.loadingYourNotificationChoices")} rows={1} />
+          <SettingRowsSkeleton rows={1} />
         </Region>
       </>
     );

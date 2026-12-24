@@ -569,8 +569,12 @@ function SettingLines({ count, seed = 0 }: { count: number; seed?: number }) {
   );
 }
 
-/** Companion skeleton for one group of `SettingRows` that loads on a settings page already drawn. */
-export function SettingRowsSkeleton({ label, rows }: { label: string; rows: number }) {
+/**
+ * Companion skeleton for one group of `SettingRows` that loads on a settings page already drawn. Leave `label` out
+ * where the group beside it already says what is loading.
+ */
+export function SettingRowsSkeleton({ label, rows }: { label?: string; rows: number }) {
+  if (!label) return <div aria-hidden="true" className="oc-skeleton-pulse"><SettingLines count={rows} /></div>;
   return <PendingBox label={label}><SettingLines count={rows} /></PendingBox>;
 }
 

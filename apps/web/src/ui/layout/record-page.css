@@ -151,6 +151,9 @@
     inset-block-start: 0;
   }
 }
+.oc-page-type-connection {
+  --oc-connection-label-width: 6.5rem;
+}
 .oc-page-type-connection .oc-record-properties > h2 {
   display: flex;
   align-items: center;
