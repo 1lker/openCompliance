@@ -254,6 +254,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The next step is named where you stand. A draft started from a template has **Edit draft** in its notice, a policy
   nobody was asked to acknowledge has **Assign policy** on its Acknowledgements tab, **Send to audit team** says what
   it still needs, and an open task on a check says when it closes. An audit's requests open on the group that has some.
+- The next step is easier to see. The main button of a control adds evidence to the first item that has none or whose
+  evidence is out of date, and **Add evidence item**, which defines a new one, is in the "..." menu. Once the controls are
+  in, Home's setup step asks for the first evidence. A policy in force that nobody is asked to acknowledge has **Assign
+  policy** as its main button, and **New draft revision** is in the menu.
 
 ## 0.3.0 (2026-12-24)
 

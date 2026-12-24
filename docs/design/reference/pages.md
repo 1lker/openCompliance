@@ -119,11 +119,11 @@ On the page of a test or a check the result opens the page as an `OutcomePanel` 
 | Evidence (checks) | none | `Download evidence` secondary; `Download verification bundle` and `Place legal hold` in the `MoreMenu`, also when only one applies: a second text button beside `Download evidence` wraps the header in the check pane |
 | Evidence, an open check | `Assign failed run` when the check failed; otherwise none | Never two primaries |
 | Evidence (documents) | `Upload document` | Not drawn while private storage is not set up: `NotSetUp` says so in its place |
-| Controls / a control | `New control` / `Edit control` | The empty register also offers `Add starter controls`, secondary |
+| Controls / a control | `New control` / by state: `Record review`, `Connect <source>`, `Add evidence` (opens the form of the first item that waits for evidence), `Add evidence item` when no item waits, otherwise `Edit control` | The empty register also offers `Add starter controls`, secondary. While `Add evidence` is the primary, `Add evidence item` leads the `⋯` menu |
 | Risks / a risk | `Add risk` / `Reassess risk` | |
 | Program scope / an entry | `Add scope entry` / `Edit` | `Retire` in the menu |
 | Applicability / a statement | `New statement` / `Export statement` | |
-| Policies / a policy | `New policy` / by state: `Submit for review`, `Review revision`, `New draft revision` | |
+| Policies / a policy | `New policy` / by state: `Submit for review`, `Review revision`, `Assign policy` for a policy in force that nobody is asked to acknowledge, otherwise `New draft revision` | While `Assign policy` is the primary, `New draft revision` leads the `⋯` menu |
 | Audits / an engagement | `New engagement` / `Export handoff` | `Revoke access` in the menu. Reviewer: `Record disposition` on the item |
 | Findings / a finding | `New finding` (operator) / `Record report` (tester, by state); operator, by remediation state: `Assign remediation`, `Record fix` or `Verify fix`, the same in the finding's peek | `Edit finding` secondary (operator). `Send back` and `Replace fix` beside the Remediation region, `Change owner` in its menu |
 | A finding's Remediation tab | the record's header primary, by remediation state: `Assign remediation`, `Record fix` or `Verify fix` | The tab adds no primary of its own. `Send back` and `Replace fix` beside the Remediation region's heading, `Change owner` in its menu |

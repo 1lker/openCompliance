@@ -390,6 +390,7 @@
     "replaceInDraft": "No se puede enviar a revisión hasta sustituir cada uno en el borrador.",
     "replaceInNewDraft": "No se puede enviar a revisión hasta sustituir cada uno en una nueva revisión en borrador.",
     "assignPolicy": "Asignar política",
+    "assignShort": "Asignar",
     "policyStatus": "Estado de la política",
     "backToLatest": "Volver a la última revisión",
     "earlierRevision": "Revisión anterior",
