@@ -1704,6 +1704,7 @@
       "document_signature": "Signature",
       "ai_system_review": "AI system review",
       "obligation_review": "Obligation review",
+      "process_review": "Business process review",
       "dpia_review": "DPIA review",
       "privacy_approval": "Privacy approval",
       "transfer_assessment_review": "Transfer assessment review",
@@ -3050,7 +3051,7 @@
     "failed": "Could not save the change. Try again.",
     "about": {
       "vulnerabilities": "Findings from scanners and penetration tests, with their remediation deadlines.",
-      "governance": "The registers of legal and contractual obligations and of AI systems.",
+      "governance": "The registers of legal and contractual obligations, of AI systems and of business processes with their recovery targets.",
       "privacy": "Data subject requests, processing activities and assessments for GDPR, UK GDPR and KVKK.",
       "trust-center": "The public page that shares your policies and documents with customers."
     }

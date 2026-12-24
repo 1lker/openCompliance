@@ -28455,6 +28455,11 @@ export interface components {
         };
         /** @enum {string} */
         ExerciseFilter: "exclude" | "only" | "include";
+        /** @description The business process an exercise rehearsed, from the business impact analysis. */
+        ExerciseProcess: {
+            id: string;
+            title: string;
+        };
         ExerciseRecord: {
             approval: components["schemas"]["ExerciseApproval"] | null;
             /** Format: date-time */
@@ -28462,6 +28467,7 @@ export interface components {
             exerciseType: components["schemas"]["ExerciseType"];
             /** @description The people who took part, by name or role; they need not be workspace members. */
             participants: string[];
+            process: components["schemas"]["ExerciseProcess"] | null;
             recoveryPoint: components["schemas"]["RecoveryResult"];
             recoveryTime: components["schemas"]["RecoveryResult"];
             /** @description Output of a restore verification, such as `open-compliance-api verify-recovery`. */
@@ -30245,6 +30251,10 @@ export interface components {
         GovernanceDetails: {
             affectedPeople?: string | null;
             exclusionReason?: string | null;
+            /** @description What happens when the process stops. */
+            impact?: string | null;
+            /** @description How badly a stopped process hurts: critical, high, medium or low. Processes only. */
+            impactLevel?: string | null;
             /** Format: date */
             lastReviewed?: string | null;
             model?: string | null;
@@ -30255,12 +30265,29 @@ export interface components {
             oversight?: string | null;
             owedTo?: string | null;
             personalData?: boolean | null;
+            /**
+             * Format: int32
+             * @description Recovery point objective (RPO): how much data may be lost, in minutes.
+             */
+            recoveryPointMinutes?: number | null;
+            /**
+             * Format: int32
+             * @description Recovery time objective (RTO), in minutes; never longer than the tolerable downtime.
+             */
+            recoveryTimeMinutes?: number | null;
             riskReason?: string | null;
             sourceUrl?: string | null;
             status: string;
+            /**
+             * Format: int32
+             * @description The longest the process may be down before the harm is unacceptable, in minutes.
+             */
+            tolerableMinutes?: number | null;
+            /** @description How the work goes on until the process is back. */
+            workaround?: string | null;
         };
         /** @enum {string} */
-        GovernanceKind: "obligation" | "ai_system";
+        GovernanceKind: "obligation" | "ai_system" | "process";
         GovernanceLink: {
             id: string;
             title: string;
@@ -30299,6 +30326,8 @@ export interface components {
             actor: components["schemas"]["PersonRef"];
             dataUsed?: string | null;
             details?: components["schemas"]["GovernanceDetails"] | null;
+            /** @description The latest exercises of a process, newest first. Absent for other kinds and in a shared revision. */
+            exercises?: components["schemas"]["ProcessExercise"][];
             id: string;
             kind: components["schemas"]["GovernanceKind"];
             links: components["schemas"]["GovernanceLink"][];
@@ -40259,6 +40288,19 @@ export interface components {
         ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "entra_connection" | "entra_workspace" | "okta_connection" | "okta_workspace" | "rippling_connection" | "rippling_workspace" | "jumpcloud_connection" | "jumpcloud_workspace" | "supabase_connection" | "supabase_workspace" | "vercel_connection" | "vercel_workspace" | "cloudflare_connection" | "cloudflare_workspace" | "netlify_connection" | "netlify_workspace" | "render_connection" | "render_workspace" | "digitalocean_connection" | "digitalocean_workspace" | "mongodb_atlas_connection" | "mongodb_atlas_workspace" | "intune_connection" | "intune_workspace" | "jamf_pro_connection" | "jamf_pro_workspace" | "kandji_connection" | "kandji_workspace" | "fleet_connection" | "fleet_workspace" | "personio_connection" | "personio_workspace" | "auth0_connection" | "auth0_workspace" | "tailscale_connection" | "tailscale_workspace" | "sentinelone_connection" | "sentinelone_workspace" | "oci_connection" | "oci_workspace" | "anthropic_connection" | "anthropic_workspace" | "openai_connection" | "clerk_connection" | "doppler_connection" | "clerk_workspace" | "doppler_workspace" | "kubernetes_connection" | "sentry_connection" | "posthog_connection" | "openai_workspace" | "kubernetes_workspace" | "sentry_workspace" | "posthog_workspace" | "notion_connection" | "notion_workspace" | "confluence_connection" | "confluence_workspace" | "zendesk_connection" | "zendesk_workspace" | "azure_devops_connection" | "azure_devops_workspace" | "bitbucket_connection" | "bitbucket_workspace" | "gitlab_connection" | "gitlab_workspace" | "crowdstrike_falcon_connection" | "crowdstrike_falcon_workspace" | "microsoft_defender_endpoint_connection" | "microsoft_defender_endpoint_workspace" | "datadog_connection" | "datadog_workspace" | "knowbe4_connection" | "knowbe4_workspace" | "onepassword_connection" | "onepassword_workspace" | "pagerduty_connection" | "pagerduty_workspace" | "bamboohr_connection" | "bamboohr_workspace" | "deel_connection" | "deel_workspace" | "jira_connection" | "jira_workspace" | "linear_connection" | "linear_workspace" | "snyk_connection" | "snyk_workspace" | "sophos_central_connection" | "sophos_central_workspace" | "snowflake_connection" | "snowflake_workspace" | "tenable_vm_connection" | "tenable_vm_workspace" | "qualys_vmdr_connection" | "qualys_vmdr_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
         /** @enum {string} */
         ProblemCode: "malformed_file" | "unsupported_format_version" | "unknown_field" | "field_not_in_format_version" | "missing_field" | "duplicate_field" | "invalid_field" | "unknown_policy_need" | "duplicate_policy" | "unknown_starter_control" | "unknown_policy_requirement" | "policy_names_section" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row" | "no_controls" | "invalid_objective" | "invalid_scope" | "invalid_review_interval" | "unknown_requirement" | "ambiguous_requirement" | "unreadable_publisher_file";
+        /** @description An incident response or recovery exercise that rehearsed a process, with what it measured. */
+        ProcessExercise: {
+            closed: boolean;
+            /** @description The incident record of the exercise. */
+            id: string;
+            /** Format: int32 */
+            recoveryPointMinutes: number | null;
+            /** Format: int32 */
+            recoveryTimeMinutes: number | null;
+            /** Format: date-time */
+            startedAt: string;
+            title: string;
+        };
         /** @description One processing activity revision (current or historical). */
         ProcessingActivity: {
             categoriesOfDataSubjects: string[];
@@ -50776,6 +50818,8 @@ export interface components {
             expectedUpdatedAt: string;
             memberId: string;
             participants?: string[];
+            /** @description The process from the business impact analysis that was rehearsed. */
+            processId?: string | null;
             requestId: string;
             restoreVerificationOutput?: string | null;
             restoredSummary?: string | null;
@@ -51976,7 +52020,7 @@ export interface components {
          * @description The kinds of work a member can be asked to do. Each kind has one module under `sources`.
          * @enum {string}
          */
-        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "vendor_agreement_renewal" | "vendor_signal_change" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_report" | "incident_follow_up" | "policy_acknowledgements_overdue" | "policy_acknowledgement_renewal" | "training" | "mention" | "ad_hoc_task" | "offboarding_overdue" | "leaver_membership" | "new_hire_step" | "access_review" | "audit_request" | "evidence_review" | "change_approval" | "vulnerability_decision" | "risk_treatment_item" | "risk_review" | "policy_review" | "policy_publication" | "policy_changes" | "document_signature" | "privacy_approval" | "ai_system_review" | "obligation_review" | "dpia_review" | "transfer_assessment_review" | "management_review_action";
+        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "vendor_agreement_renewal" | "vendor_signal_change" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_report" | "incident_follow_up" | "policy_acknowledgements_overdue" | "policy_acknowledgement_renewal" | "training" | "mention" | "ad_hoc_task" | "offboarding_overdue" | "leaver_membership" | "new_hire_step" | "access_review" | "audit_request" | "evidence_review" | "change_approval" | "vulnerability_decision" | "risk_treatment_item" | "risk_review" | "policy_review" | "policy_publication" | "policy_changes" | "document_signature" | "privacy_approval" | "ai_system_review" | "obligation_review" | "process_review" | "dpia_review" | "transfer_assessment_review" | "management_review_action";
         /**
          * @description Where the team works.
          * @enum {string}
@@ -52198,6 +52242,7 @@ export interface components {
              */
             expectedRevision?: number | null;
             kind: components["schemas"]["GovernanceKind"];
+            /** @description Controls of an obligation, risks of an AI system, assets a process runs on. */
             linkedIds: string[];
             memberId: string;
             ownerMemberId: string;
@@ -52206,7 +52251,10 @@ export interface components {
             requestId: string;
             requirement?: string | null;
             riskCategory?: string | null;
-            /** @description Obligations require source and requirement. AI systems require provider, purpose, risk category and data used. */
+            /**
+             * @description Obligations require source and requirement. AI systems require provider, purpose, risk category and data used.
+             *     Processes take none of these: their impact and recovery targets are in `details`.
+             */
             source?: string | null;
             targets?: components["schemas"]["GovernanceTargets"] | null;
             title: string;
@@ -93834,7 +93882,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Incident not found in this workspace */
+            /** @description Incident or process not found in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;

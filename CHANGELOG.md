@@ -276,6 +276,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - SOC 2 documents: a save goes through when a colleague changed another section or detail meanwhile, and both are kept.
   When both changed the same one, the form shows the newer text and keeps yours. The approval dialog loads the newer
   revision behind it.
+- **Governance** has a **Business impact** tab for a business impact analysis: the processes your business depends on,
+  what happens when one stops, the downtime you can tolerate, the recovery time (RTO) and recovery point (RPO), and the
+  assets, vendors and risks behind each. An exercise can name the process it rehearsed. That fills in its targets, and
+  the process shows what the exercise measured. Reviews show in My work, and a process can be shared with an auditor.
+  Upgrade applies migration `0649_business_impact_analysis`.
 - A document's panel names its current file once, on its version row. On phones the filters of a Prowler scan fold
   behind one button, and a vendor assessment opens with how much is answered.
 - The activity log and its export name the processing activity or governance record an event is about, and so do the
