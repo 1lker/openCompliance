@@ -121,7 +121,7 @@ export function VendorSignals({ access, vendor, onAccessChange }: {
   const domains = data.domains;
   const full = domains.length >= MAX_SIGNAL_DOMAINS;
   const addButton = !ended && !full
-    ? <Button label={tVendor("addDomain")} variant={domains.length === 0 ? "primary" : "secondary"} onClick={() => setAdding(true)} />
+    ? <Button label={tVendor("addDomain")} variant="secondary" onClick={() => setAdding(true)} />
     : null;
   const actions = domains.length > 0 && !ended ? (
     <>
