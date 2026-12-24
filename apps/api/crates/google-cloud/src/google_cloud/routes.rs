@@ -172,18 +172,28 @@ pub fn configured_for(
 }
 
 impl Config {
-    /// Use the same read-only target checks as Verify without persisting a health observation.
-    pub async fn verify_credential(&self) -> bool {
+    /// Use the same read-only target checks as Verify, without what is left out and without
+    /// persisting a health observation.
+    pub async fn verify_credential(&self, left_out: &[Exclusion]) -> bool {
         let Ok(client) = schedule::client() else {
             return false;
         };
         let Ok(auth) = auth::tokens_with_identity(&client, &self.credentials).await else {
             return false;
         };
-        let (projects, complete) =
-            verify_with(&Google::new(client, auth.tokens), &self.scope).await;
-        verified_health(&projects, complete).state == HealthState::Verified
+        reads_every_target(&Google::new(client, auth.tokens), &self.scope, left_out).await
     }
+}
+
+/// Whether each project of `scope` that is not left out grants everything the tests need.
+pub async fn reads_every_target(
+    fetch: &impl Fetch,
+    scope: &Scope,
+    left_out: &[Exclusion],
+) -> bool {
+    let (projects, complete) =
+        verify_with_parameters(fetch, scope, &EssentialEightSettings::defaults(), left_out).await;
+    verified_health(&projects, complete).state == HealthState::Verified
 }
 
 #[utoipa::path(

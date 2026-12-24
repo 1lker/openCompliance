@@ -9,7 +9,8 @@ use serde_json::{Value, json};
 use super::{
     Parameters, Scope,
     collect::{self, AncestorPolicies, Project},
-    routes::verify_with,
+    exclusions::Exclusion,
+    routes::{reads_every_target, verify_with},
     rules::{self, EssentialEightSettings, RULES},
     source::{Fetch, Request, SourceError, TokenScope},
 };
@@ -1303,6 +1304,33 @@ async fn in_organization_scope_verify_checks_the_policy_permissions_on_each_fold
         serde_json::to_value(&projects).unwrap()[0]["reachable"],
         false
     );
+
+    // Replacing the key needs access to every project but those left out, as Verify does.
+    source.set(
+        format!("{RM}/folders/77:testIamPermissions"),
+        Ok(json!({ "permissions": [rules::FOLDER_POLICY_PERMISSION] })),
+    );
+    source.set(
+        format!("{RM}/projects?parent=organizations/1234"),
+        Ok(json!({ "projects": [{
+            "name": "projects/9001",
+            "projectId": "northwind-lab",
+            "displayName": "Northwind lab",
+            "state": "ACTIVE"
+        }] })),
+    );
+    source.set(
+        format!("{RM}/projects/northwind-lab:testIamPermissions"),
+        Err(SourceError::Unavailable),
+    );
+    let left_out = [Exclusion {
+        resource: "projects/northwind-lab".into(),
+        name: "Northwind lab".into(),
+        reason: "Training only".into(),
+        added_at: Utc::now(),
+    }];
+    assert!(!reads_every_target(&source, &organization_scope, &[]).await);
+    assert!(reads_every_target(&source, &organization_scope, &left_out).await);
 
     // With a list of projects no folder or organization is asked.
     let mut listed = compliant();

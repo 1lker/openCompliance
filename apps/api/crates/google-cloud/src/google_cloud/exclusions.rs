@@ -55,12 +55,12 @@ const REMOVED: &str = "google_cloud_exclusion_removed";
 
 /// A project or folder an administrator left out.
 #[derive(Clone, Debug, PartialEq, Eq, FromRow)]
-pub(crate) struct Exclusion {
+pub struct Exclusion {
     /// `projects/<project ID>` or `folders/<folder number>`.
-    pub(crate) resource: String,
-    pub(crate) name: String,
-    pub(crate) reason: String,
-    pub(crate) added_at: DateTime<Utc>,
+    pub resource: String,
+    pub name: String,
+    pub reason: String,
+    pub added_at: DateTime<Utc>,
 }
 
 /// An exclusion the walk found, and the projects that go unread for it.
@@ -264,7 +264,7 @@ pub(crate) async fn leave_out(
 }
 
 /// What `workspace` leaves out now.
-pub(crate) async fn standing(
+pub async fn standing(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Vec<Exclusion>, sqlx::Error> {
