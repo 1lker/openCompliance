@@ -387,6 +387,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   count, so failures that already exist can appear on Home, in My work and as tasks of the tests' owners, and the
   readiness of every framework that shares their controls can go up or down after the update. Workspaces without
   FedRAMP see no change in their figures. There is no migration.
+- NYDFS Part 500 shows the automated tests that support it: 178 tests for 16 of its 75 requirements, instead of none.
+  Written policies, annual reviews and notices to the superintendent have no automated test. In a workspace that uses
+  NYDFS Part 500 and counts only the tests its frameworks need, these tests now count, so failures that already exist
+  can appear on Home, in My work and as tasks of the tests' owners, and the readiness of every framework that shares
+  their controls can go up or down after the update. Workspaces without NYDFS Part 500 see no change in their figures.
+  There is no migration.
 
 ## 0.3.1 (2026-12-24)
 
