@@ -543,7 +543,7 @@ pub async fn create(
                  SELECT entry.workspace_id,entry.statement_id,entry.control_id,link.id,link.check_id,link.evidence_revision_digest
                  FROM applicability_statement_entries entry
                  JOIN control_evidence_links link USING (workspace_id,control_id,control_revision)
-                 WHERE entry.workspace_id=$1 AND entry.statement_id=$2 LIMIT $3",
+                 WHERE entry.workspace_id=$1 AND entry.statement_id=$2 AND link.removed_at IS NULL LIMIT $3",
             )
             .bind(&member.workspace_id)
             .bind(id)

@@ -163,6 +163,7 @@ const labels = new Map<string, () => string>([
   ["workspace_brand_changed", () => translate("events.workspace_brand_changed")],
   ["workspace_areas_changed", () => translate("events.workspace_areas_changed")],
   ["test_selection_changed", () => translate("events.test_selection_changed")],
+  ["workspace_periods_changed", () => translate("events.workspace_periods_changed")],
   ["session_settings_changed", () => translate("events.session_settings_changed")],
   ["password_set", () => translate("events.password_set")],
   ["password_changed", () => translate("events.password_changed")],
@@ -836,6 +837,15 @@ export function controlReviewOutcomeText(event: ActivityEvent): string | null {
   return event.controlReviewOutcome === null ? null : reviewOutcomeLabels[event.controlReviewOutcome];
 }
 
+/** The evidence a member unlinked from a control: its title, and a document's version. */
+export function removedEvidenceText(event: ActivityEvent): string | null {
+  const removed = event.removedEvidence;
+  if (!removed) return null;
+  return removed.version === null
+    ? testTitle(removed.title)
+    : `${removed.title}${controlText("versionText")} ${removed.version}`;
+}
+
 /** What the event set, and what it replaced where the server kept it (`old → new`): a role, a name or a review's outcome. */
 export function changedValue(event: ActivityEvent): { label: string; value: string } | null {
   const outcome = controlReviewOutcomeText(event);
@@ -1244,6 +1254,9 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
   }
 
   if (event.kind === "retention_rule_updated") {
+    if (detail.targetRef === "notices") {
+      primary.push({ label: translate("evidenceClass"), value: evidenceClassLabel("notices") });
+    }
     const days = metadata.retentionDays;
     supporting.push({
       label: translate("retentionPeriod"),

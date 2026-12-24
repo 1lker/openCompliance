@@ -67,7 +67,7 @@ function isDueOffset(value: unknown): boolean {
 function isConfirmation(value: unknown): boolean {
   return isRecord(value) && isId(value.id) && isControlDate(value.completedOn) && typeof value.reference === "string"
     && isPerson(value.confirmedBy) && isTimestamp(value.confirmedAt) && Array.isArray(value.documents)
-    && value.documents.every((document) => isRecord(document) && isId(document.id) && isNonBlankString(document.title));
+    && value.documents.every((document) => isRecord(document) && isId(document.id) && (document.title === undefined || isNonBlankString(document.title)));
 }
 
 /** A step counts as done only with the day it was done and something that proves it. */

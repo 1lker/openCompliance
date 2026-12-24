@@ -623,6 +623,7 @@
       "completed": "DPIA completata"
     },
     "assessmentHint": "Registrare la valutazione d’impatto, i rischi collegati, le misure di mitigazione, il parere del DPO e la decisione di approvazione.",
+    "noDpiaYet": "Nessuna DPIA ancora registrata",
     "loadingEvents": "Caricamento delle attività",
     "eventsFailed": "Impossibile caricare alcuni eventi.",
     "loadingOlderEvents": "Caricamento delle attività precedenti",

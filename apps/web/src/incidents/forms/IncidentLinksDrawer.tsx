@@ -2,7 +2,8 @@ import { formatCount } from "../../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
-import { fieldStatus, type FieldProblem } from "../../ui/feedback";
+import { clearFieldProblem, fieldStatus, hasFieldProblems, type FieldProblem, type FieldProblems } from "../../ui/feedback";
+import { documentName } from "../../shared/documentName";
 import { hasSavedChanges, mergeSavedChanges, RecordChangedError, type SavedChange, type SavedField } from "../../shared/savedChanges";
 import { SavedChangesNotice } from "../../ui/forms/SavedChangesNotice";
 import { FormSection } from "../../ui/forms/FormSection";
@@ -12,7 +13,7 @@ import { PersonPicker } from "../../ui/pickers/PersonPicker";
 import { useIncidentCacheSync } from "../queries";
 import { updateIncident } from "../transport";
 import type { IncidentDetail } from "../types";
-import { focusFirstInvalid, MAX_LINKED_SELECTIONS, saveOverIncident, useIncidentWrite } from "./formHelpers";
+import { focusFirstInvalid, MAX_LINKED_SELECTIONS, saveOverIncident, useIncidentWrite, withProblems } from "./formHelpers";
 import {
   AffectedSystemsField,
   LinkedControlsField,
@@ -64,7 +65,7 @@ function snapshotFromIncident(incident: IncidentDetail): LinksSnapshot {
     })),
     linkedDocuments: incident.linkedDocuments.map((item) => ({
       id: item.id,
-      label: item.title,
+      label: documentName(item.title),
       detail: item.classification,
     })),
   };
@@ -101,7 +102,7 @@ function IncidentLinksDrawerBody({
   const [savedChanges, setSavedChanges] = useState<SavedChange[]>([]);
   const [opened, setOpened] = useState<LinksSnapshot>(() => snapshotFromIncident(incident));
   const [draft, setDraft] = useState<LinksSnapshot>(opened);
-  const [problem, setProblem] = useState<FieldProblem<LinksField> | null>(null);
+  const [problems, setProblems] = useState<FieldProblems<LinksField>>({});
   const [focusCount, setFocusCount] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
   const write = useIncidentWrite(onAccessChange);
@@ -117,7 +118,7 @@ function IncidentLinksDrawerBody({
     setSavedChanges([]);
     setOpened(next);
     setDraft(next);
-    setProblem(null);
+    setProblems({});
     write.clearError();
   }, [effectiveOpen, current.id]);
 
@@ -133,26 +134,27 @@ function IncidentLinksDrawerBody({
     || !sameLinkedIds(draft.linkedDocuments, opened.linkedDocuments);
 
   function clearField(field: LinksField) {
-    if (problem?.field === field) setProblem(null);
+    setProblems((current) => clearFieldProblem(current, field));
   }
 
-  function validate(): FieldProblem<LinksField> | null {
+  function validate(): FieldProblem<LinksField>[] {
+    const found: FieldProblem<LinksField>[] = [];
     if (!draft.ownerMemberId.trim()) {
-      return { field: "owner", message: t("chooseAnActiveIncidentOwnerBeforeSaving") };
+      found.push({ field: "owner", message: t("chooseAnActiveIncidentOwnerBeforeSaving") });
     }
     if (draft.affectedSystems.length > MAX_LINKED_SELECTIONS) {
-      return { field: "affectedSystems", message: t("selectAtMostScopeEntries", { limit: formatCount(MAX_LINKED_SELECTIONS) }) };
+      found.push({ field: "affectedSystems", message: t("selectAtMostScopeEntries", { limit: formatCount(MAX_LINKED_SELECTIONS) }) });
     }
     if (draft.linkedControls.length > MAX_LINKED_SELECTIONS) {
-      return { field: "linkedControls", message: t("selectAtMostControls", { limit: formatCount(MAX_LINKED_SELECTIONS) }) };
+      found.push({ field: "linkedControls", message: t("selectAtMostControls", { limit: formatCount(MAX_LINKED_SELECTIONS) }) });
     }
     if (draft.linkedRisks.length > MAX_LINKED_SELECTIONS) {
-      return { field: "linkedRisks", message: t("selectAtMostRisks", { limit: formatCount(MAX_LINKED_SELECTIONS) }) };
+      found.push({ field: "linkedRisks", message: t("selectAtMostRisks", { limit: formatCount(MAX_LINKED_SELECTIONS) }) });
     }
     if (draft.linkedDocuments.length > MAX_LINKED_SELECTIONS) {
-      return { field: "linkedDocuments", message: t("selectAtMostEvidenceDocuments", { limit: formatCount(MAX_LINKED_SELECTIONS) }) };
+      found.push({ field: "linkedDocuments", message: t("selectAtMostEvidenceDocuments", { limit: formatCount(MAX_LINKED_SELECTIONS) }) });
     }
-    return null;
+    return found;
   }
 
   /** Brings the form up to date after a refused save: what the person entered stays, and the changes are named. */
@@ -175,10 +177,10 @@ function IncidentLinksDrawerBody({
 
   function submit() {
     if (write.busy) return;
-    const nextProblem = validate();
-    setProblem(nextProblem);
+    const nextProblems = withProblems({}, ...validate());
+    setProblems(nextProblems);
     setSavedChanges([]);
-    if (nextProblem) {
+    if (hasFieldProblems(nextProblems)) {
       setFocusCount((count) => count + 1);
       return;
     }
@@ -258,7 +260,7 @@ function IncidentLinksDrawerBody({
           isRequired
           isDisabled={write.busy}
           knownPeople={[incident.owner]}
-          status={fieldStatus(problem, "owner")}
+          status={fieldStatus(problems, "owner")}
         />
         </FormSection>
       )}
@@ -273,7 +275,7 @@ function IncidentLinksDrawerBody({
         }}
         onAccessChange={onAccessChange}
         isDisabled={write.busy}
-        error={problem?.field === "affectedSystems" ? problem.message : undefined}
+        error={problems.affectedSystems}
       />
       </FormSection>
 
@@ -287,7 +289,7 @@ function IncidentLinksDrawerBody({
         }}
         onAccessChange={onAccessChange}
         isDisabled={write.busy}
-        error={problem?.field === "linkedControls" ? problem.message : undefined}
+        error={problems.linkedControls}
       />
 
       <LinkedRisksField
@@ -299,7 +301,7 @@ function IncidentLinksDrawerBody({
         }}
         onAccessChange={onAccessChange}
         isDisabled={write.busy}
-        error={problem?.field === "linkedRisks" ? problem.message : undefined}
+        error={problems.linkedRisks}
       />
 
       <LinkedDocumentsField
@@ -310,7 +312,7 @@ function IncidentLinksDrawerBody({
         }}
         onAccessChange={onAccessChange}
         isDisabled={write.busy}
-        error={problem?.field === "linkedDocuments" ? problem.message : undefined}
+        error={problems.linkedDocuments}
       />
       </FormSection>
     </FormDrawer>

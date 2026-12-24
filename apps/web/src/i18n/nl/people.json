@@ -1272,6 +1272,7 @@
     "emailTaken": "Iemand anders in Personen heeft nu dit e-mailadres. Corrigeer eerst een van de twee.",
     "memberExists": "Een ander lid heeft nu dit e-mailadres. Wijzig het eerst onder Leden.",
     "administratorOnly": "Het app-lidmaatschap is met dit vertrek gesloten. Een beheerder kan het ongedaan maken.",
+    "permissionsBeyondYours": "Het lidmaatschap van deze persoon staat meer toe dan jij mag geven. Een beheerder met die rechten kan het vertrek ongedaan maken.",
     "roleBeyondYours": "De aangepaste rol van deze persoon staat meer toe dan jij mag geven. Een beheerder met die rechten kan het vertrek ongedaan maken.",
     "directOnly": "Het app-lidmaatschap is met dit vertrek gesloten. Log in bij de app zelf om het ongedaan te maken.",
     "failed": "Het vertrek kon niet ongedaan worden gemaakt. Probeer het opnieuw.",

@@ -1,6 +1,7 @@
 //! Remediation tasks opened for a test's owner when the test fails, by the job that follows
 //! failing tests rather than by a person.
 
+use open_compliance_core::workspace_periods;
 use sqlx::PgPool;
 
 use super::{
@@ -43,11 +44,12 @@ pub async fn open_for_failed_check(
             return Ok(None);
         };
         let due_on = if late {
+            let periods = workspace_periods::read(&mut tx, workspace).await?;
             Some(
                 sqlx::query_scalar::<_, chrono::NaiveDate>(
                     "SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date + $1::int",
                 )
-                .bind(AUTOMATIC_SEVERITY.due_days() as i32)
+                .bind(AUTOMATIC_SEVERITY.due_days(&periods))
                 .fetch_one(&mut *tx)
                 .await?,
             )

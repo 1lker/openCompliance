@@ -72,7 +72,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 282] {
+fn writers() -> [Writer; 284] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -1414,6 +1414,20 @@ fn writers() -> [Writer; 282] {
                 })
             },
             event: Some("control_reviewed"),
+        },
+        Writer {
+            name: "unlink a document from a control",
+            method: Method::DELETE,
+            path: "/api/controls/1/document-pins/1",
+            body: |_, _| json!({}),
+            event: Some("control_evidence_removed"),
+        },
+        Writer {
+            name: "unlink a check from a control",
+            method: Method::DELETE,
+            path: "/api/controls/1/evidence-links/1",
+            body: |_, _| json!({}),
+            event: Some("control_evidence_removed"),
         },
         Writer {
             name: "set a control's review interval",
@@ -3081,6 +3095,23 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
         body: |_, _| json!({"idleMinutes":60,"maxMinutes":1440}),
         event: Some("session_settings_changed"),
     };
+    let periods = Writer {
+        name: "set the workspace's periods",
+        method: Method::PUT,
+        path: "/api/workspace/periods",
+        body: |_, _| {
+            json!({"criticalDays":7,"highDays":14,"mediumDays":60,"lowDays":120,
+                "proofNoticeDays":60,"auditorAccessMaxDays":90,"apiAccessMaxDays":90})
+        },
+        event: Some("workspace_periods_changed"),
+    };
+    let notices = Writer {
+        name: "set how long notices are kept",
+        method: Method::PUT,
+        path: "/api/retention/notices",
+        body: |_, _| json!({"retentionDays":180}),
+        event: Some("retention_rule_updated"),
+    };
     let session_activity = Writer {
         name: "record session activity",
         method: Method::POST,
@@ -3183,6 +3214,8 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             branding,
             areas,
             session_length,
+            periods,
+            notices,
             session_activity,
             connect_provider,
             sign_in_provider,

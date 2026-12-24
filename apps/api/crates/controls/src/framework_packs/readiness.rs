@@ -83,6 +83,7 @@ use crate::{
             freshness_join_on, period_answer_on, recorded_test_results,
         },
         policies::links::{self as policy_links, PolicyStanding},
+        standing_link,
     },
     custom_rules::check_not_reported,
     errors::{database_unavailable, invalid, not_found, not_found_code},
@@ -951,7 +952,7 @@ async fn finish_batch(
                             {counted}
                             WHERE (link.workspace_id, link.control_id, link.control_revision)
                                 = (c.workspace_id, c.id, COALESCE(latest.revision, 1))
-                              AND ($4::timestamptz IS NULL OR link.linked_at < $4)
+                              AND ($4::timestamptz IS NULL OR link.linked_at < $4) AND {standing}
                             ORDER BY counted.check_id,
                                      CASE counted.result WHEN 'failed' THEN 0 WHEN 'insufficient_evidence' THEN 1
                                                       WHEN 'passed' THEN 2 ELSE 3 END,
@@ -969,12 +970,14 @@ async fn finish_batch(
                               {counted_linked}
                               WHERE (linked.workspace_id, linked.control_id, linked.control_revision, counted.check_id)
                                   = (c.workspace_id, c.id, COALESCE(latest.revision, 1), own.check_id)
-                                AND ($4::timestamptz IS NULL OR linked.linked_at < $4)
+                                AND ($4::timestamptz IS NULL OR linked.linked_at < $4) AND {standing_linked}
                                 AND {already_said}
                           )
                     ), '[]'::jsonb)",
             counted = counted("link"),
             counted_linked = counted("linked"),
+            standing = standing_link("link", Some("$4::timestamptz")),
+            standing_linked = standing_link("linked", Some("$4::timestamptz")),
             already_said = already_said("own", "counted"),
             self_reported = self_reported_json("link.workspace_id", "counted.check_id"),
             not_reported = check_not_reported(

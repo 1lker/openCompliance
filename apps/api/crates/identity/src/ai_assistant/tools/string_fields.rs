@@ -79,10 +79,10 @@ const NON_PERSONAL: &[&str] = &[
     "file", "fileName", "findingId", "findingTitle", "findingUid", "finishedAt", "firstDay", "firstSeenAt", "fixedAt",
     "followUpId", "followUpRequestId", "foundAt", "framework", "frameworkCodes", "frameworkName",
     "frameworks", "freshnessAtImport", "from", "fromDay", "fromDueOn", "fromState", "generatedAt",
-    "githubRepositoryName", "googleRosterDecision", "googleRosterReason", "governanceRecordTitle", "grade", "group", "groups",
+    "githubRepositoryName", "givablePresets", "googleRosterDecision", "googleRosterReason", "governanceRecordTitle", "grade", "group", "groups",
     "guidance", "handledAt", "header", "heading", "health", "heldSince", "help", "hiddenSections", "high", "historyNextBefore", "holderMemberId",
     "howToFix", "icon", "id", "identifier", "identityVerificationMethod", "identityVerificationStatus",
-    "identityVerifiedOn", "impact", "implementationNotes", "implementationStatus", "implementedAt",
+    "identityVerifiedOn", "impact", "impactLevel", "implementationNotes", "implementationStatus", "implementedAt",
     "importBatchId", "importKey", "importedAt", "importedByMemberId", "inScopeFrom", "incidentId",
     "incidentReference", "incidentTitle", "independenceAcknowledgedAt",
     "independenceConflictControlIds", "independenceConflictReason", "independenceNote", "inherent",
@@ -174,7 +174,7 @@ const NON_PERSONAL: &[&str] = &[
     "verdict", "verificationName", "verificationValue", "verifiedAt", "verifiedByMemberId",
     "version", "vulnerability", "vulnerabilityId", "vulnerabilityTitle", "waitingSince", "waitingSinceAt", "website",
     "whyItMatters", "windowFrom", "windowUntil", "withdrawnAt", "withdrawnByMemberId", "withdrawnReason",
-    "withheldReason", "workspaceId", "workspaceLogo", "workspaceName",
+    "withheldReason", "workaround", "workspaceId", "workspaceLogo", "workspaceName",
 ];
 
 // Includes fields handled by stricter projections and participants, which

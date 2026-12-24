@@ -6,6 +6,7 @@
   "registerRecords": "Yükümlülükler ve yapay zekâ sistemleri",
   "pinObligation": "Yükümlülük seçin",
   "pinSystem": "Yapay zekâ sistemi seçin",
+  "pinProcess": "İş süreci seçin",
   "pinHelp": "İnceleyenler yalnızca seçilen revizyonu görür. Bağlantılı kayıtlar ayrıca paylaşılmalıdır.",
   "pinnedRevision": "{{title}} · {{number}}. revizyon",
   "draft": "Taslak",

@@ -4,6 +4,10 @@
 
 The first administrator comes from the setup link (see [Run locally](self-hosting.md#run-locally)). In preview mode, an administrator adds people under **Settings > Members** and sends each the invitation link the app shows once. The link carries a single-use sign-in code after `#`, so the code never reaches server logs; it lasts seven days until the person first signs in, and a new link for someone who has signed in before lasts 15 minutes. On the deployment host, an operator can also issue a 15-minute, single-use sign-in code. A session ends after 24 hours without use and at the latest 7 days after sign-in; see [How long a session lasts](#how-long-a-session-lasts). Switching authentication modes invalidates earlier preview sessions and unused codes. Send links and codes through a private channel. When [email is set up](notifications.md#set-up-email-in-settings), in Settings or on the server, the link dialog also offers to email the link to the person's contact email; the server sends it at once and keeps neither the link nor a delivery record.
 
+An administrator with the **Administrator** permissions manages every member and gives every role. An administrator by a custom role manages the members whose permissions they hold themselves, and gives only permissions they hold: for the others, Members offers no actions. Only a member with the Administrator permissions gives those permissions or changes somebody who has them.
+
+How the workspace signs in and provisions its members also needs the Administrator permissions themselves: the SAML connection, the sign-in providers, new SCIM tokens and the email settings. An administrator by a custom role reads these settings. What is already set up keeps working.
+
 If the only administrator can no longer sign in, get a code for them on the deployment host. The command finds the administrator, or lists them when there are several so you can name one, and never makes a new member:
 
 ```sh
@@ -23,7 +27,7 @@ Omit `CHECK_ID` when provisioning a reviewer for an audit engagement. Assign the
 
 An engagement has an audit team of one or more reviewers, one of them the lead. The team sees the engagement only after the operator releases it, and only from its first to its last access date (UTC, both included). Access to an engagement ends after its last access date, when it is completed or revoked, or when the operator removes the reviewer; a reviewer with no engagement left is told why at sign-in. Completion also locks the team until the operator reopens the engagement. Extending the access window and reopening each record a reason, which Activity shows.
 
-Set `OPEN_COMPLIANCE_AUDIT_ACCESS_MAX_DAYS` to the longest access window the server accepts, as a whole number of days greater than zero, counting the first and the last day. When it is unset, the operator chooses any last access date. A longer window or extension is refused with `422 access_window_too_long`. An invalid value stops the server at startup.
+Set `OPEN_COMPLIANCE_AUDIT_ACCESS_MAX_DAYS` to the longest access window the server accepts, as a whole number of days greater than zero, counting the first and the last day. When it is unset, the operator chooses any last access date. A workspace can set a shorter limit of its own under **Periods** on **Settings > Workspace**. A longer window or extension is refused with `422 access_window_too_long`. An invalid value stops the server at startup.
 
 Reissuing a code replaces unused codes for that membership. Revocation removes its sessions, codes, reviewer grants, active finding assignments, and engagement access. Dated reports and their recorded authors remain in history.
 
@@ -106,7 +110,7 @@ These are the routes.
 
 ## Sign in with Google or another provider
 
-On a server without shared sign-in, a workspace administrator can connect Google, another OpenID Connect provider (Keycloak, Okta, Auth0 and the like), or both, under **Settings > Workspace**. The sign-in page then shows **Continue with Google**, or the name the administrator gave the other provider, beside the other ways to sign in. This is apart from [shared sign-in with OIDC](#shared-sign-in-with-oidc), which sets one provider for the whole deployment in the server's environment and replaces every other way in; a provider connected here adds a way in and takes none away.
+On a server without shared sign-in, a member with the Administrator permissions can connect Google, another OpenID Connect provider (Keycloak, Okta, Auth0 and the like), or both, under **Settings > Workspace**. The sign-in page then shows **Continue with Google**, or the name the administrator gave the other provider, beside the other ways to sign in. This is apart from [shared sign-in with OIDC](#shared-sign-in-with-oidc), which sets one provider for the whole deployment in the server's environment and replaces every other way in; a provider connected here adds a way in and takes none away.
 
 To connect one, create an OAuth client of the type "web application" at the provider (a confidential client with the authorization code flow), register the redirect address the drawer shows (`<OPEN_COMPLIANCE_ORIGIN>/api/sign-in/provider/callback`), and enter the client ID and client secret. Another provider than Google also needs its issuer address, exactly as the provider states it (for Keycloak, `https://<host>/realms/<realm>`), and the name for its button. The server reads the provider's description at the issuer before it saves, so a connection that is kept has answered once.
 

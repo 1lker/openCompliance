@@ -726,6 +726,7 @@
     "dueDays": "Prazos próximos (dias)",
     "dueHelp": "Tarefas com prazo dentro desse período contam como prazos próximos em todas as páginas e nos resumos. Se o campo estiver em branco, os resumos incluem apenas tarefas em atraso.",
     "emailSetup": {
+      "administratorsOnly": "Somente membros com as permissões de Administrador podem alterar as configurações de e-mail.",
       "title": "Envio de e-mail",
       "setUp": "Configurar",
       "edit": "Editar",
@@ -1052,6 +1053,7 @@
     "control_revised": "revisou um controle",
     "control_reviewed": "registrou a análise de um controle",
     "control_evidence_attached": "vinculou evidências a um controle",
+    "control_evidence_removed": "desvinculou evidências de um controle",
     "control_manual_evidence_recorded": "registrou evidência manual para um controle",
     "control_evidence_requested": "solicitou evidências de controle",
     "control_evidence_submitted": "enviou evidências de controle",
@@ -1504,6 +1506,7 @@
     "control_revised": "revisou <target/>",
     "control_reviewed": "registrou a análise de <target/>",
     "control_evidence_attached": "vinculou evidências a <target/>",
+    "control_evidence_removed": "desvinculou evidências de <target/>",
     "control_manual_evidence_recorded": "registrou evidência manual para <target/>",
     "control_evidence_requested": "solicitou evidências de <target/>",
     "control_evidence_submitted": "enviou evidências de <target/>",

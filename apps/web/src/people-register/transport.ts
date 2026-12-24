@@ -137,7 +137,7 @@ function isCompletion(value: unknown): value is TrainingCompletion {
   return isRecord(value) && isId(value.id) && isControlDate(value.completedOn)
     && isNullable(value.reference, isNonBlankString) && typeof value.selfAttested === "boolean"
     && isPersonRef(value.recordedBy) && isTimestamp(value.recordedAt)
-    && (value.document === null || (isRecord(value.document) && isId(value.document.id) && isNonBlankString(value.document.title)));
+    && (value.document === null || (isRecord(value.document) && isId(value.document.id) && (value.document.title === undefined || isNonBlankString(value.document.title))));
 }
 
 function isPersonStatus(value: unknown): value is TrainingPersonStatus {
