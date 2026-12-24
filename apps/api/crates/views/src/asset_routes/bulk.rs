@@ -17,6 +17,7 @@ use axum::{
     extract::{State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
 };
+use open_compliance_connectors::asset_inventory::lock_assets;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::PgConnection;
@@ -168,7 +169,9 @@ async fn change(
     {
         return Ok((StatusCode::OK, batch));
     }
-    // Locked in ID order, as a sync locks them, so neither waits for the other in a circle.
+    lock_assets(&mut *connection, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
     let locked: Vec<Locked> = sqlx::query_as(concat!(
         "SELECT asset.id, asset.state = 'retired', ",
         scoped_on_github!(),
@@ -228,10 +231,10 @@ async fn change(
                 "jsonb_build_object('ownerMemberId', owner_member_id)",
                 json!({ "ownerMemberId": owner }),
             ),
-            Change::Scope(scope) => (
+            Change::Scope(_) => (
                 "scope_assigned",
                 "jsonb_build_object('scopeEntryId', scope_entry_id::text)",
-                json!({ "scopeEntryId": scope }),
+                json!({ "scopeEntryId": scope.map(|id| id.to_string()) }),
             ),
         };
         sqlx::query(sqlx::AssertSqlSafe(format!(

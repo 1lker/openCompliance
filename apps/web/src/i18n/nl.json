@@ -590,7 +590,7 @@
     "cluster": "RDS-cluster",
     "unreadable": "Tag voor eigenaar niet beschikbaar",
     "untagged": "Geen tag voor eigenaar",
-    "partial": "Sommige AWS-overzichten zijn onvolledig.",
+    "partial": "Sommige overzichten zijn onvolledig: {{sources}}.",
     "retry": "Controleer de leesrechten van de connector en voer deze opnieuw uit. Voor de betreffende resources zie je nog het laatste volledige overzicht.",
     "empty": "Verbind een bron om bedrijfsmiddelen te vinden of voeg zelf een systeem toe."
   },

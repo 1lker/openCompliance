@@ -2300,7 +2300,11 @@
     "database": "Base de datos",
     "storage": "Almacenamiento",
     "kubernetes_cluster": "Clúster de Kubernetes",
-    "function": "Función"
+    "function": "Función",
+    "web_app": "Aplicación web",
+    "key_vault": "Almacén de claves",
+    "domain": "Dominio",
+    "namespace": "Espacio de nombres"
   },
   "cloudAccount": "Cuenta de nube",
   "allCloudAccounts": "Todas las cuentas de nube",

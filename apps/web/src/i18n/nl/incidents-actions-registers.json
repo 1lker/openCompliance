@@ -2255,7 +2255,11 @@
     "database": "Database",
     "storage": "Opslag",
     "kubernetes_cluster": "Kubernetes-cluster",
-    "function": "Functie"
+    "function": "Functie",
+    "web_app": "Web-app",
+    "key_vault": "Sleutelkluis",
+    "domain": "Domein",
+    "namespace": "Namespace"
   },
   "cloudAccount": "Cloudaccount",
   "allCloudAccounts": "Alle cloudaccounts",

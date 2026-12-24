@@ -331,6 +331,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   list downloads as CSV. Select rows to give up to 200 assets one owner or one scope entry at once; each keeps the
   decision in its own history. For scripts: `source` of `GET /api/assets` now takes the name of any connector or
   `manual`, no longer `other`. Migration `0800`.
+- Assets lists systems from Azure, Google Cloud, DigitalOcean, Cloudflare, Supabase, Vercel, Netlify, Render, Oracle
+  Cloud and Kubernetes, and EFS, ElastiCache, OpenSearch and Redshift from AWS, from what these connections already read.
+  No connection needs a new permission. Each new system starts without an owner, so **No owner** grows after the first
+  run ([What each connection lists](docs/connector-setup.md#cloud-systems-in-assets)). Migration `0801`.
 
 ## 0.3.1 (2026-12-24)
 

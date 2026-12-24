@@ -14,7 +14,9 @@ use super::{
     source::{Arm, Fetch, SourceError},
 };
 use crate::{
-    asset_inventory::systems::{Account, SystemListing, keep_accounts, reconcile_systems},
+    asset_inventory::systems::{
+        Account, SystemListing, keep_accounts, note_unread_accounts, reconcile_systems,
+    },
     checks,
     connector_contract::{
         CheckResult, CoverageReason, Provider,
@@ -293,6 +295,16 @@ async fn record_systems(
             },
             read.as_of,
             &read.listings,
+        )
+        .await?;
+    }
+    if systems.is_empty() {
+        note_unread_accounts(
+            &mut *connection,
+            &config.workspace,
+            Provider::Azure,
+            &[],
+            Utc::now(),
         )
         .await?;
     }

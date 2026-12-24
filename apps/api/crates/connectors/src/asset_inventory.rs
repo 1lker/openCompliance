@@ -197,6 +197,20 @@ fn event_details(kind: Kind, details: &Value) -> Value {
     snapshot
 }
 
+/// Takes the workspace's turn at changing many assets, held until the transaction ends. A sync locks
+/// its assets one source after another and a batch across sources, so without it two of them could
+/// wait for each other.
+pub async fn lock_assets(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('asset-inventory:' || $1, 0))")
+        .bind(workspace)
+        .execute(connection)
+        .await?;
+    Ok(())
+}
+
 async fn event(
     connection: &mut PgConnection,
     workspace: &str,
@@ -246,6 +260,7 @@ pub async fn reconcile(
         .execute(&mut *connection)
         .await?;
     }
+    lock_assets(&mut *connection, workspace).await?;
     sqlx::query(
         "INSERT INTO asset_syncs (workspace_id, provider, source, kind, attempted_at, complete)
          VALUES ($1, $2, $3, $4, $5, false)
@@ -492,6 +507,7 @@ pub async fn stop_reading_account(
     provider: Provider,
     account: &str,
 ) -> Result<(), sqlx::Error> {
+    lock_assets(&mut *connection, workspace).await?;
     sqlx::query(
         "WITH unread AS (
              UPDATE assets SET state = 'not_seen', changed_at = statement_timestamp()

@@ -72,7 +72,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 284] {
+fn writers() -> [Writer; 285] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -1558,6 +1558,18 @@ fn writers() -> [Writer; 284] {
             method: Method::PUT,
             path: "/api/assets/1",
             body: |_, _| json!({"classification": ["production"]}),
+            event: Some("asset_updated"),
+        },
+        Writer {
+            name: "reassign asset owners",
+            method: Method::POST,
+            path: "/api/assets/reassign-owner",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "asset-owner-lock-1",
+                    "assetIds": ["1"], "ownerMemberId": member,
+                })
+            },
             event: Some("asset_updated"),
         },
         Writer {

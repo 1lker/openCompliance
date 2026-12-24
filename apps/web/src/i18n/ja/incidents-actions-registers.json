@@ -2255,7 +2255,11 @@
     "database": "データベース",
     "storage": "ストレージ",
     "kubernetes_cluster": "Kubernetes クラスター",
-    "function": "関数"
+    "function": "関数",
+    "web_app": "Web アプリ",
+    "key_vault": "キーコンテナー",
+    "domain": "ドメイン",
+    "namespace": "名前空間"
   },
   "cloudAccount": "クラウドアカウント",
   "allCloudAccounts": "すべてのクラウドアカウント",

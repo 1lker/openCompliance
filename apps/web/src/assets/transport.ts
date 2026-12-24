@@ -26,7 +26,7 @@ type UpdateBody = components["schemas"]["AssetUpdateRequest"];
 /** The source filter's value for systems recorded by hand; every other value is a connector. */
 export const MANUAL_SOURCE = "manual";
 /** What a cloud system is, in the order the filter offers it. */
-export const ASSET_TYPES = ["server", "database", "storage", "kubernetes_cluster", "function"] as const satisfies readonly AssetType[];
+export const ASSET_TYPES = ["server", "database", "storage", "kubernetes_cluster", "function", "web_app", "key_vault", "domain", "namespace"] as const satisfies readonly AssetType[];
 export const ASSET_KINDS = ["repository", "account", "device", "system"] as const satisfies readonly AssetKind[];
 export const ASSET_STATES = ["active", "not_seen", "removed", "retired"] as const satisfies readonly AssetState[];
 export const ASSET_ATTENTIONS = ["unowned", "unscoped", "review_due"] as const satisfies readonly AssetAttention[];
@@ -56,6 +56,10 @@ export const typeLabels: Record<AssetType, string> = {
   get storage() { return translate("assetType.storage"); },
   get kubernetes_cluster() { return translate("assetType.kubernetes_cluster"); },
   get function() { return translate("assetType.function"); },
+  get web_app() { return translate("assetType.web_app"); },
+  get key_vault() { return translate("assetType.key_vault"); },
+  get domain() { return translate("assetType.domain"); },
+  get namespace() { return translate("assetType.namespace"); },
 };
 
 export const stateLabels: Record<AssetState, string> = {
@@ -88,11 +92,11 @@ const eventLabels: Record<string, string> = {
 };
 
 /**
- * An AWS resource is also marked as not seen when its account is no longer read, so its entry says only that. Any other
- * source is marked so by a listing that left it out.
+ * A cloud system is also marked as not seen when its account is no longer read, so its entry says only that. Any other
+ * asset is marked so by a listing that left it out.
  */
-export function eventLabel(event: string, provider?: string | null): string {
-  if (event === "not_seen" && provider === "aws") return translate("assetOpening.stepNotSeen");
+export function eventLabel(event: string, asset: Pick<Asset, "kind" | "provider">): string {
+  if (event === "not_seen" && isCloudSystem(asset)) return translate("assetOpening.stepNotSeen");
   return eventLabels[event] ?? translate("changed");
 }
 
@@ -122,6 +126,11 @@ export function scopeText(asset: Asset): string {
 /** A GitHub repository, whose scope is its decision on the GitHub repositories screen, not one made here. */
 export function scopedOnGitHub(asset: Pick<Asset, "kind" | "provider">): boolean {
   return asset.kind === "repository" && asset.provider === "github";
+}
+
+/** A system a cloud connector lists, with the product, account and region it reports in `details`. */
+export function isCloudSystem(asset: Pick<Asset, "kind" | "provider">): boolean {
+  return asset.kind === "system" && Boolean(asset.provider);
 }
 
 export function isManual(asset: Pick<Asset, "provider">): boolean {

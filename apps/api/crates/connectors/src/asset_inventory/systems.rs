@@ -68,7 +68,9 @@ impl System {
 }
 
 /// Reconciles the systems read of `account` at `at`, one source `account/service` for each
-/// listing. A system without an ID leaves its listing incomplete, so nothing is retired on it.
+/// listing. A system without an ID leaves its listing incomplete, so nothing is retired on it. A
+/// product listed before and left out now, such as one the connector may no longer read, keeps its
+/// systems and reads as incomplete too.
 pub async fn reconcile_systems(
     connection: &mut PgConnection,
     workspace: &str,
@@ -77,6 +79,18 @@ pub async fn reconcile_systems(
     at: DateTime<Utc>,
     listings: &[SystemListing],
 ) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE asset_syncs SET complete = false, attempted_at = GREATEST(attempted_at, $4)
+         WHERE workspace_id = $1 AND provider = $2 AND kind = 'system'
+           AND split_part(source, '/', 1) = $3
+           AND (completed_at IS NULL OR completed_at <= $4)",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .bind(account.id)
+    .bind(at)
+    .execute(&mut *connection)
+    .await?;
     for SystemListing { service, systems } in listings {
         debug_assert!(ResourceType::of(service).is_some(), "{service} has no type");
         let rows = systems
@@ -126,5 +140,29 @@ pub async fn keep_accounts(
     for account in left {
         stop_reading_account(&mut *connection, workspace, provider, &account).await?;
     }
+    Ok(())
+}
+
+/// Notes that a run at `at` read no account of `provider` but `read`, such as one that could not sign
+/// in: the listings of the others stand as they were, and read as incomplete.
+pub async fn note_unread_accounts(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    read: &[String],
+    at: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE asset_syncs SET complete = false, attempted_at = GREATEST(attempted_at, $4)
+         WHERE workspace_id = $1 AND provider = $2 AND kind = 'system'
+           AND NOT (split_part(source, '/', 1) = ANY($3))
+           AND (completed_at IS NULL OR completed_at <= $4)",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .bind(read)
+    .bind(at)
+    .execute(connection)
+    .await?;
     Ok(())
 }

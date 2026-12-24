@@ -579,6 +579,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assets/assign-scope": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["assignAssetScope"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assets/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportAssets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assets/import/apply": {
         parameters: {
             query?: never;
@@ -605,6 +637,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["previewAssetImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assets/reassign-owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reassignAssetOwners"];
         delete?: never;
         options?: never;
         head?: never;
@@ -18281,6 +18329,28 @@ export interface components {
             scopeEntry?: components["schemas"]["AssetScopeEntry"] | null;
             state: components["schemas"]["AssetState"];
         };
+        /** @description A cloud account, subscription or project with systems in the inventory. */
+        AssetAccountFacet: {
+            account: string;
+            /** Format: int64 */
+            count: number;
+            /** @description The name the provider shows for it, when it has one. */
+            name?: string | null;
+            source: string;
+        };
+        /** @description The answer of a bulk change. */
+        AssetBatchOutcome: {
+            access: components["schemas"]["Member"];
+            /** @description The assets left as they were, in the order they were sent. */
+            skipped: components["schemas"]["SkippedAsset"][];
+            /** @description The assets that changed, in the order they were sent. */
+            updated: components["schemas"]["ChangedAsset"][];
+        };
+        /**
+         * @description Why a selected asset was left as it was.
+         * @enum {string}
+         */
+        AssetBatchSkipReason: "unchanged" | "retired" | "decided_on_github";
         /**
          * @description What the GitHub repositories screen decided for a repository.
          * @enum {string}
@@ -18336,6 +18406,16 @@ export interface components {
             member?: components["schemas"]["PersonRef"] | null;
         };
         /**
+         * @description The values the list can be filtered by, each with how many assets that are not retired have it,
+         *     whatever filters are on.
+         */
+        AssetFacets: {
+            accounts: components["schemas"]["AssetAccountFacet"][];
+            regions: components["schemas"]["AssetRegionFacet"][];
+            sources: components["schemas"]["AssetSourceFacet"][];
+            types: components["schemas"]["AssetTypeFacet"][];
+        };
+        /**
          * @description What an asset is.
          * @enum {string}
          */
@@ -18344,6 +18424,7 @@ export interface components {
             access: components["schemas"]["Member"];
             assets: components["schemas"]["Asset"][];
             counts: components["schemas"]["AssetCounts"];
+            facets: components["schemas"]["AssetFacets"];
             /**
              * Format: int64
              * @description How many assets match the filters.
@@ -18368,10 +18449,29 @@ export interface components {
             reviewDueOn: string;
             scopeEntryId?: string | null;
         };
+        /** @description A region with systems in the inventory. */
+        AssetRegionFacet: {
+            /** Format: int64 */
+            count: number;
+            region: string;
+            source: string;
+        };
+        /**
+         * @description What a cloud system is, in the words every provider's systems share, so one filter finds the
+         *     databases of all of them.
+         * @enum {string}
+         */
+        AssetResourceType: "server" | "database" | "storage" | "kubernetes_cluster" | "function" | "web_app" | "key_vault" | "domain" | "namespace";
         /** @description A scope entry an asset sits in. */
         AssetScopeEntry: {
             id: string;
             name: string;
+        };
+        /** @description A connector that lists assets, or `manual`, and how many. */
+        AssetSourceFacet: {
+            /** Format: int64 */
+            count: number;
+            source: string;
         };
         /**
          * @description Where an asset stands: listed by its source, missing from the last complete listing, missing
@@ -18391,6 +18491,13 @@ export interface components {
             provider: string;
             /** @description The installation, customer or account inside the provider; empty when it has none. */
             source: string;
+        };
+        /** @description What some systems of a source are. */
+        AssetTypeFacet: {
+            /** Format: int64 */
+            count: number;
+            source: string;
+            type: components["schemas"]["AssetResourceType"];
         };
         /** @description The decisions on an asset, each as it should stand after the change. */
         AssetUpdateRequest: {
@@ -20374,6 +20481,17 @@ export interface components {
         BreachProcessingRole: "controller" | "processor" | "both";
         /** @enum {string} */
         BreachRiskLevel: "unlikely" | "likely" | "high_risk";
+        /** @description Request body for `POST /api/assets/assign-scope`. */
+        BulkAssignAssetScope: {
+            /** @description 1 to 200 distinct asset IDs. */
+            assetIds: string[];
+            memberId: string;
+            /** @description Makes a retry replay the first answer. */
+            requestId: string;
+            /** @description A scope entry that is in scope today. */
+            scopeEntryId: string;
+            workspaceId: string;
+        };
         /** @description Assigns up to 30 open work items to one eligible owner in a single transaction. */
         BulkAssignWorkOwner: {
             items: components["schemas"]["WorkItemKey"][];
@@ -20474,6 +20592,17 @@ export interface components {
             requestId: string;
             /** @description One to 30 distinct requests; leave empty with `matching`. */
             requests?: components["schemas"]["RegisterRequestKey"][];
+            workspaceId: string;
+        };
+        /** @description Request body for `POST /api/assets/reassign-owner`. */
+        BulkReassignAssetOwner: {
+            /** @description 1 to 200 distinct asset IDs. */
+            assetIds: string[];
+            memberId: string;
+            /** @description An internal member of the workspace. */
+            ownerMemberId: string;
+            /** @description Makes a retry replay the first answer. */
+            requestId: string;
             workspaceId: string;
         };
         BulkReassignControlOwner: {
@@ -20921,6 +21050,9 @@ export interface components {
             ownerMemberId: string;
             requestId: string;
             workspaceId: string;
+        };
+        ChangedAsset: {
+            id: string;
         };
         /**
          * @description How a server-level channel is doing, judged from the newest message attempted on it in the
@@ -46502,6 +46634,10 @@ export interface components {
             id: string;
             reason: components["schemas"]["AcknowledgementSkipReason"];
         };
+        SkippedAsset: {
+            id: string;
+            reason: components["schemas"]["AssetBatchSkipReason"];
+        };
         SkippedControlOwner: {
             id: string;
             reason: components["schemas"]["ControlOwnerSkipReason"];
@@ -54997,9 +55133,15 @@ export interface operations {
     listAssets: {
         parameters: {
             query?: {
-                /** @description Filter by AWS, manual entry or other connectors. */
-                source?: "aws" | "manual" | "other";
+                /** @description The connector that lists the asset, such as `aws`, or `manual` for systems recorded by hand. */
+                source?: string;
                 kind?: components["schemas"]["AssetKind"];
+                /** @description What a cloud system is. */
+                type?: "server" | "database" | "storage" | "kubernetes_cluster" | "function" | "web_app" | "key_vault" | "domain" | "namespace";
+                /** @description The cloud account, subscription or project a system belongs to, by its ID. */
+                account?: string;
+                /** @description The region a cloud system runs in, as its provider names it. */
+                region?: string;
                 state?: components["schemas"]["AssetState"];
                 attention?: "unowned" | "unscoped" | "review_due";
                 /** @description Part of the name, any case. */
@@ -55120,6 +55262,154 @@ export interface operations {
             };
             /** @description The request ID was used for a different asset */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    assignAssetScope: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkAssignAssetScope"];
+            };
+        };
+        responses: {
+            /** @description Original answer for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetBatchOutcome"];
+                };
+            };
+            /** @description Each asset sits in the scope entry, recorded in its history; retired assets, GitHub repositories and assets already in this entry are listed as skipped */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetBatchOutcome"];
+                };
+            };
+            /** @description Invalid scope entry, request ID or asset list */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or administrator access or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description An asset or the scope entry is unavailable in this workspace; nothing changed */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused for a different batch */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportAssets: {
+        parameters: {
+            query?: {
+                /** @description The connector that lists the asset, such as `aws`, or `manual` for systems recorded by hand. */
+                source?: string;
+                kind?: components["schemas"]["AssetKind"];
+                /** @description What a cloud system is. */
+                type?: "server" | "database" | "storage" | "kubernetes_cluster" | "function" | "web_app" | "key_vault" | "domain" | "namespace";
+                /** @description The cloud account, subscription or project a system belongs to, by its ID. */
+                account?: string;
+                /** @description The region a cloud system runs in, as its provider names it. */
+                region?: string;
+                state?: components["schemas"]["AssetState"];
+                attention?: "unowned" | "unscoped" | "review_due";
+                /** @description Part of the name, any case. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every asset that matches the filters, one row each, as CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description A filter is not one the list knows */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or administrator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description More than 50,000 assets match (`export_too_large`) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -55267,6 +55557,84 @@ export interface operations {
             };
             /** @description File larger than the configured import limit */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reassignAssetOwners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkReassignAssetOwner"];
+            };
+        };
+        responses: {
+            /** @description Original answer for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetBatchOutcome"];
+                };
+            };
+            /** @description Each asset with another owner has the new one, recorded in its history; retired assets and ones that already had this owner are listed as skipped */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetBatchOutcome"];
+                };
+            };
+            /** @description Invalid owner, request ID or asset list */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or administrator access or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description An asset or the owner is unavailable in this workspace; nothing changed */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused for a different batch */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

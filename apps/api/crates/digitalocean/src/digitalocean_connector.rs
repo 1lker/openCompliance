@@ -34,7 +34,7 @@ use self::{
 };
 use crate::{
     access,
-    asset_inventory::systems::{Account, keep_accounts, reconcile_systems},
+    asset_inventory::systems::{Account, keep_accounts, note_unread_accounts, reconcile_systems},
     config::{Lookup, setting},
     connector_contract::{
         CoverageReason, CoverageState, LiveProbeOutcome, Provider,
@@ -783,6 +783,15 @@ pub(crate) async fn store_collected_run(
             write.workspace,
             Provider::Digitalocean,
             std::slice::from_ref(&inputs.target_id),
+        )
+        .await?;
+    } else {
+        note_unread_accounts(
+            conn,
+            write.workspace,
+            Provider::Digitalocean,
+            &[],
+            collected.started_at,
         )
         .await?;
     }

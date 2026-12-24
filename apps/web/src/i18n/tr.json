@@ -590,7 +590,7 @@
     "cluster": "RDS kümesi",
     "unreadable": "Sahip etiketi okunamadı",
     "untagged": "Sahip etiketi yok",
-    "partial": "Bazı AWS listeleri eksik.",
+    "partial": "Bazı listeler eksik: {{sources}}.",
     "retry": "Entegrasyonun okuma izinlerini kontrol edip tekrar çalıştırın. Etkilenen kaynaklar için son tam liste gösteriliyor.",
     "empty": "Varlıkları keşfetmek için bir kaynak bağlayın veya elle bir sistem ekleyin."
   },

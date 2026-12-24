@@ -13,7 +13,7 @@ use super::{
     source::{Fetch, Google, SourceError},
 };
 use crate::{
-    asset_inventory::systems::{Account, keep_accounts, reconcile_systems},
+    asset_inventory::systems::{Account, keep_accounts, note_unread_accounts, reconcile_systems},
     checks,
     connector_contract::{
         CoverageReason, Provider,
@@ -518,6 +518,14 @@ pub async fn finish(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(RunError::Closed)?;
+    note_unread_accounts(
+        &mut tx,
+        &config.workspace,
+        Provider::GoogleCloud,
+        &summary.read,
+        started_at,
+    )
+    .await?;
     // Only the settings, or a walk that listed every project of the organization, say which are gone.
     // Any other walk says which it read, so a project that had left is back.
     let every = match &config.scope {

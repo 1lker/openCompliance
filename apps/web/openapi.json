@@ -3269,15 +3269,10 @@
           {
             "name": "source",
             "in": "query",
-            "description": "Filter by AWS, manual entry or other connectors.",
+            "description": "The connector that lists the asset, such as `aws`, or `manual` for systems recorded by hand.",
             "required": false,
             "schema": {
-              "type": "string",
-              "enum": [
-                "aws",
-                "manual",
-                "other"
-              ]
+              "type": "string"
             }
           },
           {
@@ -3286,6 +3281,45 @@
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/AssetKind"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "description": "What a cloud system is.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What a cloud system is, in the words every provider's systems share, so one filter finds the\ndatabases of all of them.",
+              "enum": [
+                "server",
+                "database",
+                "storage",
+                "kubernetes_cluster",
+                "function",
+                "web_app",
+                "key_vault",
+                "domain",
+                "namespace"
+              ]
+            }
+          },
+          {
+            "name": "account",
+            "in": "query",
+            "description": "The cloud account, subscription or project a system belongs to, by its ID.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "region",
+            "in": "query",
+            "description": "The region a cloud system runs in, as its provider names it.",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -3465,6 +3499,247 @@
         "x-required-capability": "workspace_administration:workspace | program_management:workspace"
       }
     },
+    "/api/assets/assign-scope": {
+      "post": {
+        "tags": [
+          "asset_inventory::routes"
+        ],
+        "operationId": "assignAssetScope",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkAssignAssetScope"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original answer for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetBatchOutcome"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Each asset sits in the scope entry, recorded in its history; retired assets, GitHub repositories and assets already in this entry are listed as skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetBatchOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scope entry, request ID or asset list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or administrator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "An asset or the scope entry is unavailable in this workspace; nothing changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused for a different batch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
+      }
+    },
+    "/api/assets/export": {
+      "get": {
+        "tags": [
+          "asset_inventory::routes"
+        ],
+        "operationId": "exportAssets",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "query",
+            "description": "The connector that lists the asset, such as `aws`, or `manual` for systems recorded by hand.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AssetKind"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "description": "What a cloud system is.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What a cloud system is, in the words every provider's systems share, so one filter finds the\ndatabases of all of them.",
+              "enum": [
+                "server",
+                "database",
+                "storage",
+                "kubernetes_cluster",
+                "function",
+                "web_app",
+                "key_vault",
+                "domain",
+                "namespace"
+              ]
+            }
+          },
+          {
+            "name": "account",
+            "in": "query",
+            "description": "The cloud account, subscription or project a system belongs to, by its ID.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "region",
+            "in": "query",
+            "description": "The region a cloud system runs in, as its provider names it.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AssetState"
+            }
+          },
+          {
+            "name": "attention",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "A list of assets that need a decision.",
+              "enum": [
+                "unowned",
+                "unscoped",
+                "review_due"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Part of the name, any case.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every asset that matches the filters, one row each, as CSV",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A filter is not one the list knows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or administrator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "More than 50,000 assets match (`export_too_large`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
+      }
+    },
     "/api/assets/import/apply": {
       "post": {
         "tags": [
@@ -3625,6 +3900,97 @@
           },
           "413": {
             "description": "File larger than the configured import limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
+      }
+    },
+    "/api/assets/reassign-owner": {
+      "post": {
+        "tags": [
+          "asset_inventory::routes"
+        ],
+        "operationId": "reassignAssetOwners",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkReassignAssetOwner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original answer for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetBatchOutcome"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Each asset with another owner has the new one, recorded in its history; retired assets and ones that already had this owner are listed as skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetBatchOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid owner, request ID or asset list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or administrator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "An asset or the owner is unavailable in this workspace; nothing changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused for a different batch",
             "content": {
               "application/json": {
                 "schema": {
@@ -112821,6 +113187,71 @@
           }
         }
       },
+      "AssetAccountFacet": {
+        "type": "object",
+        "description": "A cloud account, subscription or project with systems in the inventory.",
+        "required": [
+          "source",
+          "account",
+          "count"
+        ],
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name the provider shows for it, when it has one."
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
+      "AssetBatchOutcome": {
+        "type": "object",
+        "description": "The answer of a bulk change.",
+        "required": [
+          "access",
+          "updated",
+          "skipped"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedAsset"
+            },
+            "description": "The assets left as they were, in the order they were sent."
+          },
+          "updated": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangedAsset"
+            },
+            "description": "The assets that changed, in the order they were sent."
+          }
+        }
+      },
+      "AssetBatchSkipReason": {
+        "type": "string",
+        "description": "Why a selected asset was left as it was.",
+        "enum": [
+          "unchanged",
+          "retired",
+          "decided_on_github"
+        ]
+      },
       "AssetConnectorDecision": {
         "type": "string",
         "description": "What the GitHub repositories screen decided for a repository.",
@@ -112968,6 +113399,42 @@
           }
         }
       },
+      "AssetFacets": {
+        "type": "object",
+        "description": "The values the list can be filtered by, each with how many assets that are not retired have it,\nwhatever filters are on.",
+        "required": [
+          "sources",
+          "accounts",
+          "regions",
+          "types"
+        ],
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetAccountFacet"
+            }
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetRegionFacet"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetSourceFacet"
+            }
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetTypeFacet"
+            }
+          }
+        }
+      },
       "AssetKind": {
         "type": "string",
         "description": "What an asset is.",
@@ -112985,6 +113452,7 @@
           "assets",
           "matching",
           "counts",
+          "facets",
           "syncs"
         ],
         "properties": {
@@ -112999,6 +113467,9 @@
           },
           "counts": {
             "$ref": "#/components/schemas/AssetCounts"
+          },
+          "facets": {
+            "$ref": "#/components/schemas/AssetFacets"
           },
           "matching": {
             "type": "integer",
@@ -113068,6 +113539,42 @@
         },
         "additionalProperties": false
       },
+      "AssetRegionFacet": {
+        "type": "object",
+        "description": "A region with systems in the inventory.",
+        "required": [
+          "source",
+          "region",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "region": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
+      "AssetResourceType": {
+        "type": "string",
+        "description": "What a cloud system is, in the words every provider's systems share, so one filter finds the\ndatabases of all of them.",
+        "enum": [
+          "server",
+          "database",
+          "storage",
+          "kubernetes_cluster",
+          "function",
+          "web_app",
+          "key_vault",
+          "domain",
+          "namespace"
+        ]
+      },
       "AssetScopeEntry": {
         "type": "object",
         "description": "A scope entry an asset sits in.",
@@ -113080,6 +113587,23 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          }
+        }
+      },
+      "AssetSourceFacet": {
+        "type": "object",
+        "description": "A connector that lists assets, or `manual`, and how many.",
+        "required": [
+          "source",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "source": {
             "type": "string"
           }
         }
@@ -113129,6 +113653,27 @@
           "source": {
             "type": "string",
             "description": "The installation, customer or account inside the provider; empty when it has none."
+          }
+        }
+      },
+      "AssetTypeFacet": {
+        "type": "object",
+        "description": "What some systems of a source are.",
+        "required": [
+          "source",
+          "type",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "source": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AssetResourceType"
           }
         }
       },
@@ -119843,6 +120388,43 @@
           "high_risk"
         ]
       },
+      "BulkAssignAssetScope": {
+        "type": "object",
+        "description": "Request body for `POST /api/assets/assign-scope`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "assetIds",
+          "scopeEntryId"
+        ],
+        "properties": {
+          "assetIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "1 to 200 distinct asset IDs.",
+            "maxItems": 200,
+            "minItems": 1
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "Makes a retry replay the first answer."
+          },
+          "scopeEntryId": {
+            "type": "string",
+            "description": "A scope entry that is in scope today."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "BulkAssignWorkOwner": {
         "type": "object",
         "description": "Assigns up to 30 open work items to one eligible owner in a single transaction.",
@@ -120236,6 +120818,43 @@
               "$ref": "#/components/schemas/RegisterRequestKey"
             },
             "description": "One to 30 distinct requests; leave empty with `matching`."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BulkReassignAssetOwner": {
+        "type": "object",
+        "description": "Request body for `POST /api/assets/reassign-owner`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "assetIds",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "assetIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "1 to 200 distinct asset IDs.",
+            "maxItems": 200,
+            "minItems": 1
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string",
+            "description": "An internal member of the workspace."
+          },
+          "requestId": {
+            "type": "string",
+            "description": "Makes a retry replay the first answer."
           },
           "workspaceId": {
             "type": "string"
@@ -122055,6 +122674,17 @@
           }
         },
         "additionalProperties": false
+      },
+      "ChangedAsset": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
       },
       "ChannelHealth": {
         "type": "object",
@@ -210250,6 +210880,21 @@
           },
           "reason": {
             "$ref": "#/components/schemas/AcknowledgementSkipReason"
+          }
+        }
+      },
+      "SkippedAsset": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/AssetBatchSkipReason"
           }
         }
       },

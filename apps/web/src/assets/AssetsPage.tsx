@@ -1,4 +1,5 @@
 import { Icon } from "@astryxdesign/core/Icon";
+import { i18n } from "../i18n";
 import { overflowLabels, formatCount, translate } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -13,7 +14,7 @@ import { useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ApiError as ApiRequestError, isAuthError } from "../shared/apiError";
 import { saveBlob } from "../shared/download";
-import { withRequestTimeout } from "../shared/timeouts";
+import { EXPORT_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import type { OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
 import { SCOPE_CHANGE } from "../controls/ownerBatch";
 import type { OwnerBatchOutcome } from "../controls/ownerBatchTransport";
@@ -77,6 +78,7 @@ import {
   kindLabels,
   kindPluralLabels,
   exportAssets,
+  isCloudSystem,
   providerLabel,
   reassignAssetOwners,
   sourceLabel,
@@ -208,7 +210,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
     if (exporting || !page) return;
     const count = page.matching;
     setExporting(true);
-    void exportAssets(access, route, withRequestTimeout(new AbortController().signal)).then(
+    void exportAssets(access, route, withRequestTimeout(new AbortController().signal, EXPORT_TIMEOUT_MS)).then(
       ({ blob, filename }) => {
         saveBlob(blob, filename);
         toast.done(t("assetsDownloaded", { count, number: formatCount(count) }));
@@ -250,8 +252,11 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
     route.source,
     (source) => (source === MANUAL_SOURCE ? t("recordedByHand") : providerLabel(source)),
   );
+  const accountNames = new Map(ofSource(values?.accounts).map((item) => [item.account, item.name]));
   const accountOptions = facetOptions(
-    ofSource(values?.accounts).map((item) => ({ value: item.account, count: item.count })), route.account,
+    ofSource(values?.accounts).map((item) => ({ value: item.account, count: item.count })),
+    route.account,
+    (account) => accountNames.get(account) ?? account,
   );
   const regionOptions = facetOptions(
     ofSource(values?.regions).map((item) => ({ value: item.region, count: item.count })), route.region,
@@ -272,7 +277,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
         options={[{ value: ALL, label: t("allAssetSources") }, ...sourceOptions]}
         onChange={(value) => updateFilters({ source: value === ALL ? null : value, ...ANY_PLACE })}
       />
-      {(accountOptions.length > 0) && (
+      {accountOptions.length > 0 && (
         <FilterSelector
           label={t("cloudAccount")}
           isLabelHidden
@@ -282,7 +287,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
           onChange={(value) => updateFilters({ account: value === ALL ? null : value })}
         />
       )}
-      {(regionOptions.length > 0) && (
+      {regionOptions.length > 0 && (
         <FilterSelector
           label={t("awsRegion")}
           isLabelHidden
@@ -307,7 +312,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
         ]}
         onChange={(value) => updateFilters({ kind: (ASSET_KINDS as readonly string[]).includes(value) ? value as AssetKind : null })}
       />
-      {(typeOptions.length > 0) && (
+      {typeOptions.length > 0 && (
         <FilterSelector
           label={t("awsResourceType")}
           isLabelHidden
@@ -377,8 +382,11 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
   const showFilters = filtered || route.page > 1 || Boolean(page && page.counts.total + page.matching > 0);
 
   function sourceFacts(asset: Asset) {
-    if (asset.provider !== "aws") return [asset.provider ? assetKindText(asset) : t("manualSystemSource")];
+    if (!isCloudSystem(asset)) return [asset.provider ? assetKindText(asset) : t("manualSystemSource")];
     const { service, region, ownerTag, ownerTagUnreadable }: Record<string, unknown> = asset.details;
+    if (asset.provider !== "aws") {
+      return [typeof service === "string" ? service : assetKindText(asset), typeof region === "string" && region];
+    }
     const type = service === "RDS cluster" ? inventory("awsInventory.cluster") : service;
     return [
       typeof type === "string" ? inventory("awsInventory.service", { service: type }) : assetKindText(asset),
@@ -448,6 +456,13 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
   const hasMore = page?.nextOffset !== null && page?.nextOffset !== undefined;
   const pageCount = page ? Math.max(1, Math.ceil(page.matching / ASSET_PAGE_SIZE)) : route.page;
 
+  // The connectors in view whose last run could not list every system they were asked for.
+  const partial = route.kind && route.kind !== "system" ? [] : [...new Set(
+    (page?.syncs ?? [])
+      .filter((sync) => sync.kind === "system" && !sync.complete && (!route.source || route.source === sync.provider))
+      .map((sync) => providerLabel(sync.provider)),
+  )].sort((left, right) => left.localeCompare(right));
+
   const notice = list.isError ? (
     <PageFailure
       kind={page ? "refresh" : "load"}
@@ -456,8 +471,8 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
       description={page ? t("showingTheLastLoadedList") : undefined}
       onRetry={list.retry}
     />
-  ) : (!route.source || route.source === "aws") && (!route.kind || route.kind === "system") && page?.syncs?.some((sync) => sync.provider === "aws" && !sync.complete) ? (
-    <Notice status="warning" title={inventory("awsInventory.partial")} description={inventory("awsInventory.retry")} />
+  ) : partial.length > 0 ? (
+    <Notice status="warning" title={inventory("awsInventory.partial", { sources: new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(partial) })} description={inventory("awsInventory.retry")} />
   ) : undefined;
 
   const closeDrawer = () => navigate({ ...route, openRecord: false });

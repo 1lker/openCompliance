@@ -2255,7 +2255,11 @@
     "database": "Datenbank",
     "storage": "Speicher",
     "kubernetes_cluster": "Kubernetes-Cluster",
-    "function": "Funktion"
+    "function": "Funktion",
+    "web_app": "Web-App",
+    "key_vault": "Schlüsseltresor",
+    "domain": "Domain",
+    "namespace": "Namespace"
   },
   "cloudAccount": "Cloud-Konto",
   "allCloudAccounts": "Alle Cloud-Konten",

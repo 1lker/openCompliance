@@ -600,7 +600,7 @@
     "cluster": "Cluster do RDS",
     "unreadable": "Tag de responsável indisponível",
     "untagged": "Sem tag de responsável",
-    "partial": "Algumas listagens da AWS estão incompletas.",
+    "partial": "Algumas listagens estão incompletas: {{sources}}.",
     "retry": "Confira as permissões de leitura do conector e execute-o novamente. Os recursos afetados ainda mostram a última listagem completa.",
     "empty": "Conecte uma fonte para descobrir ativos ou adicione um sistema manualmente."
   },

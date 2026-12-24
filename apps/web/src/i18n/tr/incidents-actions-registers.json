@@ -2255,7 +2255,11 @@
     "database": "Veritabanı",
     "storage": "Depolama",
     "kubernetes_cluster": "Kubernetes kümesi",
-    "function": "İşlev"
+    "function": "İşlev",
+    "web_app": "Web uygulaması",
+    "key_vault": "Anahtar kasası",
+    "domain": "Alan adı",
+    "namespace": "Ad alanı"
   },
   "cloudAccount": "Bulut hesabı",
   "allCloudAccounts": "Tüm bulut hesapları",
