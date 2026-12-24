@@ -66,7 +66,7 @@
     "testSubject": "test message",
     "testBody": "Notifications from this workspace reach you.",
     "relaySubject": "Open Compliance test email",
-    "relayBody": "This test email shows that Open Compliance can send email through this relay.",
+    "relayBody": "This test email shows that Open Compliance can send email through this mail server.",
     "open": "Open Open Compliance to see the details (sign-in required):",
     "choose": "Choose which emails you get:",
     "turnOff": "Turn off these emails:"

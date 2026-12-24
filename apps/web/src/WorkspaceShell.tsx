@@ -2,7 +2,7 @@ import { i18n } from "./i18n";
 import { useTranslation } from "react-i18next";
 import { useCreateCommands } from "./command-search/createCommands";
 import { usePageCommands } from "./command-search/pageCommands";
-import { useRecordSearch } from "./command-search/recordSearch";
+import { useCommandRecords } from "./command-search/recordSearch";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useContext, useEffect, useId, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import AboutDialog from "./about/AboutDialog";
@@ -497,7 +497,7 @@ export default function WorkspaceShell({
   const appearanceCommands = useAppearanceCommands();
   const createCommands = useCreateCommands(access);
   const pageCommands = usePageCommands(access, view, search, navGroups);
-  const searchRecords = useRecordSearch(access);
+  const { searchRecords, openingRecords } = useCommandRecords(access);
 
   const footer = access && roleLabel ? (
     <WorkspaceRailDock
@@ -522,6 +522,7 @@ export default function WorkspaceShell({
       createCommands={createCommands}
       pageCommands={pageCommands}
       searchRecords={access ? searchRecords : undefined}
+      openingRecords={access ? openingRecords : undefined}
       publicLinks={publicLinks}
       navGroups={navGroups}
       inbox={inbox}

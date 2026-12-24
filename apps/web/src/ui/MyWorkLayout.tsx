@@ -67,9 +67,14 @@ const WORK_TINTS: Record<string, "violet" | "blue" | "teal" | "pink"> = {
   privacy_approval: "pink", dpia_review: "pink", transfer_assessment_review: "pink", management_review_action: "blue",
 };
 
+/** The glyph of one kind of work, without the tile. */
+export function workGlyph(kind: string): LucideIcon {
+  return WORK_GLYPHS[kind] ?? CircleCheck;
+}
+
 /** Use the same work-kind mark in the Home queue and My work. */
 export function WorkGlyph({ kind }: { kind: string }) {
-  const Glyph = WORK_GLYPHS[kind] ?? CircleCheck;
+  const Glyph = workGlyph(kind);
   return <span className="oc-kind-tile" data-tint={WORK_TINTS[kind]}><Glyph size={16} strokeWidth={2} aria-hidden="true" /></span>;
 }
 

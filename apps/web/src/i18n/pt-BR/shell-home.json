@@ -778,9 +778,9 @@
       "hostNeeded": "Informe o host SMTP.",
       "fromNeeded": "Informe o remetente.",
       "passwordNeeded": "Informe a senha ou a chave.",
-      "fromHelp": "O endereço de onde as pessoas veem os e-mails chegarem. Use um domínio verificado no provedor.",
+      "fromHelp": "O nome e o endereço que as pessoas veem como remetente. Use um domínio verificado no provedor.",
       "username": "Nome de usuário",
-      "hintResend": "Crie uma chave de API em API Keys no Resend e verifique lá o seu domínio de envio.",
+      "hintResend": "No Resend, verifique o seu próprio domínio e depois crie em API Keys uma chave de API com Sending access.",
       "hintGoogle": "Use seu endereço completo como nome de usuário e uma senha de app (requer a verificação em duas etapas).",
       "hintMicrosoft": "A Microsoft desativa por padrão o login com senha para SMTP a partir do fim de dezembro de 2026; um administrador precisa permitir SMTP AUTH para esta caixa de correio.",
       "hintSes": "Use as credenciais SMTP do console do SES, não suas chaves de acesso da AWS."
