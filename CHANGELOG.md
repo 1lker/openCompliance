@@ -258,6 +258,16 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   evidence is out of date, and **Add evidence item**, which defines a new one, is in the "..." menu. Once the controls are
   in, Home's setup step asks for the first evidence. A policy in force that nobody is asked to acknowledge has **Assign
   policy** as its main button, and **New draft revision** is in the menu.
+- Members who sign in with their company's SAML service are no longer told to set a password before they sign out. When
+  that service sends someone who is no member of the workspace, the sign-in page now says so, as it does for other
+  providers.
+- User provisioning (SCIM) accepts the profile fields that Microsoft Entra ID sends with an update, such as department
+  or employee number, and a group renamed in Okta. Before, the whole update was refused when one of them was in it.
+- [Verify evidence offline](docs/offline-verification.md) uses the published image, so nobody has to build the
+  verifier. The [HTTPS guide](docs/self-hosting.md#run-shared-deployments-over-https) says how to move a server you
+  already have.
+- An AI assistant now sees the release of the server it is connected to. The `oc` command says when a command or option
+  is not valid, before it lists the commands.
 
 ## 0.3.0 (2026-12-24)
 
