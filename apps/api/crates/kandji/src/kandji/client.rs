@@ -8,10 +8,11 @@
 use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::{DateTime, Utc};
+use open_compliance_connectors::http_support::deserialize_optional_timestamp;
 use open_compliance_connectors::{http::retry_after_header, secret_file};
 use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
-use serde::{Deserialize, Deserializer, de};
+use serde::Deserialize;
 use tokio::time::Instant;
 use url::Url;
 
@@ -87,27 +88,6 @@ struct PrismPage<T> {
     #[serde(default)]
     total: Option<usize>,
     data: Vec<T>,
-}
-
-/// Deserializes an optional RFC 3339 timestamp, treating absent, `null`, and blank strings as
-/// `None` and rejecting invalid strings or unexpected JSON types cleanly without panicking.
-fn deserialize_optional_timestamp<'de, D>(
-    deserializer: D,
-) -> Result<Option<DateTime<Utc>>, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    let raw = Option::<String>::deserialize(deserializer)?;
-    let Some(text) = raw else {
-        return Ok(None);
-    };
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
-        return Ok(None);
-    }
-    DateTime::parse_from_rfc3339(trimmed)
-        .map(|dt| Some(dt.with_timezone(&Utc)))
-        .map_err(de::Error::custom)
 }
 
 #[derive(Deserialize)]

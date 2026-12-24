@@ -96,7 +96,7 @@ export function homeScreen(alt) {
       <source media="${phone} and ${dark}" srcset="/assets/images/phone-home-dark-720.webp" width="720" height="1560">
       <source media="${phone}" srcset="/assets/images/phone-home-720.webp" width="720" height="1560">
       <source media="${dark}" srcset="${wide("home-dark")}" sizes="${sizes}">
-      <img src="/assets/images/home-1440.webp" srcset="${wide("home")}" sizes="${sizes}" width="1440" height="900" alt="${alt}" loading="lazy" decoding="async">
+      <img src="/assets/images/home-1440.webp" srcset="${wide("home")}" sizes="${sizes}" width="1440" height="766" alt="${alt}" loading="lazy" decoding="async">
     </picture>`;
 }
 

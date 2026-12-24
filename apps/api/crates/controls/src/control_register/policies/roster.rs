@@ -5,6 +5,10 @@
 //! so identical roster state produces byte-identical CSV, JSON, and `rosterDigest`.
 
 use open_compliance_core::canonical_json::hex_lower;
+use open_compliance_core::{
+    attachment::CSV_BOM,
+    csv_export::{CRLF, write_row},
+};
 use std::collections::{HashMap, HashSet};
 
 use axum::{
@@ -358,33 +362,12 @@ pub fn compute_roster_digest(
     Ok(format!("sha256:{}", hex_lower(hasher.finalize())))
 }
 
-/// Neutralizes spreadsheet formula injection on untrusted free-text CSV cells by prefixing a
-/// leading `'`.
-pub fn csv_safe_cell(value: &str) -> String {
-    if matches!(value.chars().next(), Some('\t' | '\r' | '\n'))
-        || matches!(
-            value.trim_start().chars().next(),
-            Some('=' | '+' | '-' | '@')
-        )
-    {
-        format!("'{value}")
-    } else {
-        value.to_owned()
-    }
-}
-
-/// Renders a deterministic UTF-8 CSV (CRLF line endings, fixed header order) via the workspace
-/// `csv` crate, neutralizing spreadsheet formula prefixes on free-text fields.
+/// Renders a deterministic UTF-8 CSV (CRLF line endings, fixed header order).
 pub fn render_csv(snapshot: &RosterSnapshot) -> Result<Vec<u8>, AppError> {
-    let mut writer = csv::WriterBuilder::new()
-        .terminator(csv::Terminator::CRLF)
-        .from_writer(
-            open_compliance_core::attachment::CSV_BOM
-                .as_bytes()
-                .to_vec(),
-        );
-    writer
-        .write_record([
+    let mut out = CSV_BOM.as_bytes().to_vec();
+    write_row(
+        &mut out,
+        [
             "policy_id",
             "policy_title",
             "revision",
@@ -404,10 +387,11 @@ pub fn render_csv(snapshot: &RosterSnapshot) -> Result<Vec<u8>, AppError> {
             "acknowledged_at",
             "acknowledged_revision_digest",
             "reason",
-        ])
-        .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
+        ],
+        CRLF,
+    )
+    .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
 
-    let safe_title = csv_safe_cell(&snapshot.policy_title);
     let rev_str = snapshot.revision.to_string();
     let round_str = snapshot
         .round_number
@@ -425,34 +409,35 @@ pub fn render_csv(snapshot: &RosterSnapshot) -> Result<Vec<u8>, AppError> {
             .acknowledged_at
             .map(|ts| ts.to_rfc3339())
             .unwrap_or_default();
-        writer
-            .write_record([
+        write_row(
+            &mut out,
+            [
                 snapshot.policy_id.as_str(),
-                safe_title.as_str(),
+                snapshot.policy_title.as_str(),
                 rev_str.as_str(),
                 snapshot.revision_digest.as_str(),
                 round_str.as_str(),
                 as_of_str.as_str(),
                 snapshot.roster_digest.as_str(),
                 row.person_id.as_str(),
-                csv_safe_cell(row.member_id.as_deref().unwrap_or("")).as_str(),
-                csv_safe_cell(&row.display_name).as_str(),
-                csv_safe_cell(row.email.as_deref().unwrap_or("")).as_str(),
+                row.member_id.as_deref().unwrap_or(""),
+                row.display_name.as_str(),
+                row.email.as_deref().unwrap_or(""),
                 row.source_kind.as_str(),
-                csv_safe_cell(row.source_group_name.as_deref().unwrap_or("")).as_str(),
+                row.source_group_name.as_deref().unwrap_or(""),
                 added_at.as_str(),
                 due_on.as_str(),
                 row.state.as_str(),
                 ack_at.as_str(),
                 row.revision_digest.as_deref().unwrap_or(""),
-                csv_safe_cell(row.reason.as_deref().unwrap_or("")).as_str(),
-            ])
-            .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
+                row.reason.as_deref().unwrap_or(""),
+            ],
+            CRLF,
+        )
+        .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
     }
 
-    writer
-        .into_inner()
-        .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))
+    Ok(out)
 }
 
 /// Builds the canonical filename stem (without extension) for HTTP roster exports, appending

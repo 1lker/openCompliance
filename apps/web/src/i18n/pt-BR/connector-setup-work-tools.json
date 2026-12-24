@@ -104,8 +104,8 @@
   },
   "kubernetes": {
     "role": "Peça a um administrador do cluster para criar uma ServiceAccount dedicada em um namespace que você gerencia.",
-    "create": "Use uma ClusterRoleBinding para conceder a ClusterRole integrada view em todos os namespaces. O conector lista namespaces, pods e NetworkPolicies.",
-    "permissions": "Para vinculações cluster-admin, vincule uma ClusterRole adicional que conceda apenas list em clusterrolebindings no rbac.authorization.k8s.io. Não é preciso acesso a Secrets.",
+    "create": "Crie uma ClusterRole que conceda apenas list em namespaces, pods, NetworkPolicies e ClusterRoleBindings.",
+    "permissions": "Conceda-a em todos os namespaces com uma ClusterRoleBinding. O conector não lê mais nada, portanto não é preciso acesso a Secrets, ConfigMaps ou logs.",
     "slug": "Da entrada de cluster confiável do kubeconfig, pegue o endereço HTTPS do servidor e o certificado CA em PEM. Decodifique certificate-authority-data de base64 se estiver incorporado.",
     "connect": "Execute kubectl -n NAMESPACE create token NAME para a conta. Escolha “Conectar Kubernetes” e informe o servidor, a CA e o token. Substitua o token antes que expire."
   },
