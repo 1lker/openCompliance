@@ -2638,13 +2638,14 @@ pub(super) const EXTENDED: &[WriteTool] = &[
     WriteTool {
         name: "update_trust_center_document",
         title: "Update Trust Center document",
-        description: "Update Trust Center document. Only the public title and summary can change.",
+        description: "Update Trust Center document. Only the public title and summary can change. Send expected_updated_at: the updatedAt get_trust_center_document shows, or publishedAt if it has none. If the document changed since, nothing changes.",
         put: true,
         record_change: true,
         extended: true,
         path: "/trust-center/documents/{trust_center_document_id}",
         arguments: &[
             path("trust_center_document_id"),
+            required("expected_updated_at", "expectedUpdatedAt", Line(LINE_MAX)),
             optional("public_summary", "publicSummary", Text(TEXT_MAX)),
             optional("public_title", "publicTitle", Text(TEXT_MAX)),
         ],

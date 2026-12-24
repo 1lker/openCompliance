@@ -189,6 +189,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   you read in `expectedDraftEdits` (`expected_draft_edits` for an assistant) and answer `409 revision_changed` if the
   draft was saved since. Without the field only a draft that was never saved in place can be submitted. Others answer
   `400 expected_draft_edits_required`.
+- **Change for AI assistants.** An assistant can no longer replace a newer title or summary of a Trust Center document without a word.
+  `update_trust_center_document` now needs the `updatedAt` it read, or `publishedAt` for a document that was never
+  changed, in `expected_updated_at`. The app already sent it.
 
 ## 0.3.0 (2026-12-24)
 

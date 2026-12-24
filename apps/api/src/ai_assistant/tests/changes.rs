@@ -661,22 +661,24 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
         .await;
     assert_eq!(published.status, StatusCode::CREATED, "{}", published.text);
     let publication = published.body["document"]["id"].as_str().unwrap();
-    let (failed, text) = call(
-        &app,
-        writer,
-        "update_trust_center_document",
-        json!({
-            "trust_center_document_id": publication,
-            "public_title": "Revised report",
-            "idempotency_key": "report-title"
-        }),
-    )
-    .await;
+    let mut revise = json!({
+        "trust_center_document_id": publication,
+        "expected_updated_at": published.body["document"]["publishedAt"],
+        "public_title": "Revised report",
+        "idempotency_key": "report-title"
+    });
+    let update = "update_trust_center_document";
+    let (failed, text) = call(&app, writer, update, revise.clone()).await;
     assert!(!failed, "{text}");
     assert_eq!(
         serde_json::from_str::<Value>(&text).unwrap()["document"]["publicTitle"],
         "Revised report"
     );
+    // A second change made on the text as it was before the first one is refused.
+    revise["public_title"] = json!("Unread report");
+    revise["idempotency_key"] = json!("report-unread");
+    let (failed, refused) = call(&app, writer, update, revise).await;
+    assert!(failed && refused.contains("revision_changed"), "{refused}");
     let withdrawn = assistant
         .changing(
             "withdraw_trust_center_document",
