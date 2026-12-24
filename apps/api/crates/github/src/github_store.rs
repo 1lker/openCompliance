@@ -422,7 +422,9 @@ pub(crate) fn prepare_capture(
 
 /// [`prepare_capture`] for a pull request that may have been captured before. A label or a setting
 /// can go back to what it was: the content then equals an older record, which would leave the one
-/// in between as the latest, so the capture counts as a return and gets a record of its own.
+/// in between as the latest, so the capture counts as a return and gets a record of its own. While
+/// no emergency label is set, only a pass that no longer holds needs that: every other older record
+/// is reused, for example after a read that failed in between.
 pub(crate) async fn prepare_latest(
     connection: &mut PgConnection,
     workspace: &str,
@@ -431,8 +433,8 @@ pub(crate) async fn prepare_latest(
     mut capture: Capture,
 ) -> Result<PreparedCapture, StoreError> {
     let name = format!("{}/{}", repository.owner, repository.name).to_ascii_lowercase();
-    let latest: Option<String> = sqlx::query_scalar(
-        "SELECT record.check_id FROM connector_check_records record
+    let latest: Option<(String, bool)> = sqlx::query_as(
+        "SELECT record.check_id, checks.status = 'passed' FROM connector_check_records record
          JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
          WHERE record.workspace_id = $1 AND record.provider = 'github' AND record.rule_id = $2
            AND record.target_id = $3
@@ -447,9 +449,18 @@ pub(crate) async fn prepare_latest(
     ))
     .fetch_optional(&mut *connection)
     .await?;
+    let Some((latest, latest_passed)) = latest else {
+        return prepare_capture(workspace, repository, number, capture, None);
+    };
+    let may_return = latest_passed
+        || capture
+            .snapshot
+            .emergency
+            .as_ref()
+            .is_some_and(|emergency| emergency.label.is_some());
     loop {
         let prepared = prepare_capture(workspace, repository, number, capture.clone(), None)?;
-        if latest.as_deref().is_none_or(|id| id == prepared.check_id) {
+        if !may_return || latest == prepared.check_id {
             return Ok(prepared);
         }
         let recorded: bool = sqlx::query_scalar(

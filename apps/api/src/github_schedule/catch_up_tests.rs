@@ -620,7 +620,7 @@ async fn a_worker_whose_claim_moved_on_records_nothing_and_run_again_collects_th
     .await
     .unwrap();
     let mut tx = test.pool.begin().await.unwrap();
-    schedules::configure(&mut tx, &test.workspace, None, 24, true)
+    schedules::configure(&mut tx, &test.workspace, Some(fixture_scope()), 24, true)
         .await
         .unwrap();
     tx.commit().await.unwrap();
