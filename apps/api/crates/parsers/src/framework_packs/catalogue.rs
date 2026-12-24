@@ -423,8 +423,8 @@ mod tests {
                 (
                     "iso-iec-27001",
                     "2022",
-                    "aadb7c2d7925c218c6d3171285cfbbfd901923cbb10c529e65ca88e2c62fb83d",
-                    100
+                    "efc309407348e1ab9db66e7d5ca8b0a2e7470503bf7eda314d0350b95ada1884",
+                    118
                 ),
                 (
                     "eu-gdpr",

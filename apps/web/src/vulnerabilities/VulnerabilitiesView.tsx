@@ -549,6 +549,7 @@ export default function VulnerabilitiesView({
             <Link
               key="open-past-due"
               href={vulnerabilityRegisterHref({ ...route, filters: { ...route.filters, timeliness: "open_past_due" }, before: null, page: 1, peekId: null })}
+              type="supporting"
               color="inherit"
               onClick={(event) => {
                 if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
@@ -620,8 +621,9 @@ export default function VulnerabilitiesView({
         ] satisfies RowColumn[]).filter(({ key }) => shownProperty(key))}
         meta={canChangeOwner(item) ? (
           // The owner selector is a control, not phrasing text, so it leads the line beside the facts (as the row did
-          // before) instead of inside their sentence.
-          <InlineRow wrap="nowrap">
+          // before) instead of inside their sentence. Facts too long for the rest of the line go under it, so the name
+          // is never cut in two.
+          <InlineRow>
             {ownerField(item)}
             <InlineFacts
               items={[

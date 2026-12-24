@@ -810,46 +810,189 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     assert_eq!(change["changedFields"], json!(["displayName"]));
     assert!(!change.to_string().contains("ecret"), "{change}");
 
-    // Their entry in People stays for the records that point at it, without their details, and an HR
-    // system that still lists them does not fill it again.
-    sqlx::query(
-        "INSERT INTO hr_rosters (workspace_id, provider, as_of, complete, roster)
-         VALUES ($1, 'bamboohr', statement_timestamp(), true, $2)",
-    )
-    .bind(&workspace)
-    .bind(json!({
-        "asOf": Utc::now().to_rfc3339(),
-        "complete": true,
-        "people": [{
-            "id": "erased-1", "status": "active", "sourceStatus": "Active",
-            "startDate": null, "endDate": null, "managerId": null, "title": null,
-            "workEmail": "secret.person@example.test", "department": "Secret Team",
-        }],
-    }))
+    // Somebody in People who never had an account is erased by their entry, together with the account
+    // their directory no longer lists, and so are administrators of Okta and Microsoft Entra ID.
+    // The account the directory still lists is marked to go once it does not.
+    let entra_admin = "00000000-0000-4000-8000-000000000001";
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO people_sources (workspace_id, provider, chosen_by_member_id)
+             VALUES ('{workspace}', 'okta', 'operator');
+         INSERT INTO people_source_accounts
+             (workspace_id, provider, account_id, email, display_name, state, source_status)
+             VALUES ('{workspace}', 'okta', 'gone', 'secret.hire@example.test', 'Secret Hire', 'deleted', 'DELETED'),
+                    ('{workspace}', 'okta', 'listed', 'secret.hire@example.test', 'Secret Hire', 'suspended', 'SUSPENDED');
+         INSERT INTO okta_admin_accounts (workspace_id, user_id, login)
+             VALUES ('{workspace}', 'o1', 'secret.admin@example.test');
+         INSERT INTO entra_admin_accounts (workspace_id, object_id, display_name)
+             VALUES ('{workspace}', '{entra_admin}', 'Secret Admin');"
+    )))
     .execute(&pool)
     .await
     .unwrap();
-    let (status, synced) = send_json(
+    let person: i64 = sqlx::query_scalar(
+        "WITH person AS (
+             INSERT INTO policy_directory_people
+                 (workspace_id, external_ref, display_name, email, department, active, left_on, left_at)
+             VALUES ($1, 'bamboohr:hire-1', 'Secret Hire', 'secret.hire@example.test', 'Secret Team', false, now(), now())
+             RETURNING id),
+         corrected AS (
+             INSERT INTO access_events (workspace_id, member_id, kind, person_change)
+             SELECT $1, 'operator', 'people_person_corrected', jsonb_build_object(
+                 'personId', id::text, 'changedFields', jsonb_build_array('displayName'),
+                 'previous', jsonb_build_object('displayName', 'Secret Hir', 'email', null, 'department', null),
+                 'new', jsonb_build_object('displayName', 'Secret Hire', 'email', null, 'department', null))
+             FROM person),
+         replied AS (
+             INSERT INTO policy_distribution_requests
+                 (workspace_id, actor_member_id, scope_kind, request_id, request_fingerprint, response_json)
+             SELECT $1, 'operator', 'create_person', 'hire', 'sha256:' || repeat('0', 64),
+                 jsonb_build_object('person', jsonb_build_object('id', id::text, 'displayName', 'Secret Hire',
+                     'email', 'secret.hire@example.test', 'externalRef', null, 'joinedOn', '2026-01-01',
+                     'groups', jsonb_build_array(jsonb_build_object('id', id::text, 'name', 'Group'))),
+                     'members', jsonb_build_array(jsonb_build_object('personId', id::text,
+                         'displayName', 'Secret Hire', 'email', 'secret.hire@example.test')))
+             FROM person)
+         SELECT id FROM person",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (status, erased) = send_json(
         &app,
         Method::POST,
-        "/api/program/policy-audience/people/sync",
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
         &operator,
         Some(json!({
-            "workspaceId": workspace, "memberId": "operator", "requestId": "sync-after-erasure",
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "erase-without-account",
+            "targets": [
+                { "evidenceClass": "people_records", "recordId": format!("person:{person}") },
+                { "evidenceClass": "people_records", "recordId": "okta_admin:o1" },
+                { "evidenceClass": "people_records", "recordId": format!("entra_admin:{entra_admin}") },
+            ],
         })),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{synced}");
-    assert_eq!(synced["hrProvider"], "bamboohr", "{synced}");
-    let entries: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT display_name, email, department FROM policy_directory_people
-         WHERE workspace_id = $1 AND member_id IS DISTINCT FROM 'operator'",
+    assert_eq!(status, StatusCode::OK, "{erased}");
+    assert_eq!(erased["tombstones"].as_array().unwrap().len(), 3);
+    let left: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM people_source_accounts WHERE workspace_id = $1 AND erased_person_id IS NULL)
+              + (SELECT count(*) FROM okta_admin_accounts WHERE workspace_id = $1)
+              + (SELECT count(*) FROM entra_admin_accounts WHERE workspace_id = $1)
+              + (SELECT count(*) FROM policy_distribution_requests
+                 WHERE workspace_id = $1 AND (response_json::text ILIKE '%secret%'
+                     OR response_json #>> '{person,groups,0,name}' IS DISTINCT FROM 'Group'))
+              + (SELECT count(*) FROM access_events
+                 WHERE workspace_id = $1 AND person_change::text LIKE '%Secret%')",
     )
     .bind(&workspace)
-    .fetch_all(&pool)
+    .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(entries, [("erased-person".to_owned(), None, None)]);
+    assert_eq!(left, 0);
+
+    // The entries in People stay for the records that point at them, without their details, and an HR
+    // system that still lists them does not fill them again. A member whose erasure left the entry as
+    // it was keeps it through every read, and a manager can finish that erasure once the hold ends.
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "DELETE FROM people_sources WHERE workspace_id = '{workspace}';
+         INSERT INTO workspace_member_profiles (workspace_id, member_id, created_at, deactivated_at, tombstoned_at)
+             VALUES ('{workspace}', 'skipped', now() - interval '9 days', now() - interval '5 days', now() - interval '1 day');
+         UPDATE policy_directory_people SET display_name = 'Secret Skipped', email = 'skipped-1@example.test', external_ref = 'bamboohr:skipped-1'
+             WHERE workspace_id = '{workspace}' AND member_id = 'skipped';"
+    )))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let skipped_id: i64 = sqlx::query_scalar(
+        "SELECT id FROM policy_directory_people WHERE workspace_id = $1 AND member_id = 'skipped'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let hold = "INSERT INTO evidence_legal_holds
+                    (workspace_id, evidence_class, record_id, title, reason, placed_by_member_id, request_id)
+                VALUES ($1, 'people_records', 'member:skipped', 'Hold', 'Case', 'operator', 'hold-1')";
+    let release = "UPDATE evidence_legal_holds
+                   SET released_at = now(), released_by_member_id = 'operator', release_reason = 'Closed'
+                   WHERE workspace_id = $1";
+    for (step, change, erasure, skipped) in [
+        ("held", hold, StatusCode::CONFLICT, "Secret Skipped"),
+        ("released", release, StatusCode::OK, "skipped"),
+    ] {
+        sqlx::query(change)
+            .bind(&workspace)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let (status, finished) = send_json(
+            &app,
+            Method::POST,
+            &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+            &operator,
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "operator",
+                "requestId": format!("finish-{step}"),
+                "targets": [{ "evidenceClass": "people_records", "recordId": format!("person:{skipped_id}") }],
+            })),
+        )
+        .await;
+        assert_eq!(status, erasure, "{finished}");
+        let people: Vec<Value> = ["erased-1", "hire-1"]
+            .iter()
+            .map(|id| {
+                json!({
+                    "id": id, "status": "active", "sourceStatus": "Active",
+                    "startDate": null, "endDate": null, "managerId": null, "title": null,
+                    "workEmail": format!("{id}@example.test"), "department": "Secret Team",
+                })
+            })
+            .collect();
+        sqlx::query(
+            "INSERT INTO hr_rosters (workspace_id, provider, as_of, complete, roster)
+             VALUES ($1, 'bamboohr', statement_timestamp(), true, $2)
+             ON CONFLICT (workspace_id, provider) DO UPDATE SET roster = EXCLUDED.roster",
+        )
+        .bind(&workspace)
+        .bind(json!({ "asOf": Utc::now().to_rfc3339(), "complete": true, "people": people }))
+        .execute(&pool)
+        .await
+        .unwrap();
+        let (status, synced) = send_json(
+            &app,
+            Method::POST,
+            "/api/program/policy-audience/people/sync",
+            &operator,
+            Some(json!({
+                "workspaceId": workspace, "memberId": "operator", "requestId": format!("sync-{step}"),
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{synced}");
+        assert_eq!(synced["hrProvider"], "bamboohr", "{synced}");
+        let entries: Vec<(String, bool)> = sqlx::query_as(
+            "SELECT display_name, email IS NULL AND department IS NULL
+             FROM policy_directory_people
+             WHERE workspace_id = $1 AND member_id IS DISTINCT FROM 'operator' ORDER BY id",
+        )
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            entries,
+            [
+                ("erased-person".to_owned(), true),
+                (format!("Person {person}"), true),
+                (skipped.to_owned(), skipped == "skipped"),
+            ],
+            "{step}"
+        );
+    }
 
     // Exact replay succeeds; modified replay with same requestId returns 409 request_id_reused.
     let (status, replay_ok) = send_json(

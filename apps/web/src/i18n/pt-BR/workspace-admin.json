@@ -2949,6 +2949,9 @@
       "heldHint": "Registros expirados protegidos por retenção ativa aparecem aqui.",
       "noHeld": "Nenhum registro retido",
       "expectedAdmin": "Administrador esperado do Google Workspace",
+      "expectedOktaAdmin": "Administrador esperado do Okta",
+      "expectedEntraAdmin": "Administrador esperado do Microsoft Entra ID",
+      "worksHere": "Pessoa que trabalha aqui",
       "remediation": "Correção: {{title}}",
       "remediationId": "Tarefa de correção nº {{id}}",
       "roster": "Lista do RH ({{provider}})",
@@ -3052,6 +3055,12 @@
     },
     "source": {
       "googleAdmin": "Administrador do Google Workspace",
+      "oktaAdmin": "Administrador do Okta",
+      "entraAdmin": "Administrador do Microsoft Entra ID",
+      "objectId": "ID do objeto",
+      "person": "Pessoa sem conta",
+      "personId": "ID da pessoa",
+      "personNone": "Não há ninguém cujos dados possam ser apagados aqui.",
       "userId": "ID de usuário",
       "userExample": "user-1",
       "hrRoster": "Lista do RH",
@@ -3098,7 +3107,8 @@
       "remediation": "Referenciado por uma tarefa de correção em aberto",
       "member": "O membro pertence ao espaço de trabalho atualmente",
       "reviewer": "Revisor designado em um trabalho de auditoria em aberto",
-      "expected": "Conta indicada como esperada na lista de administradores"
+      "expected": "Conta indicada como esperada na lista de administradores",
+      "worksHere": "A pessoa consta em Pessoas como alguém que trabalha aqui"
     }
   },
   "confirmation": "Confirmação",

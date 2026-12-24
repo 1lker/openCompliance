@@ -2868,6 +2868,9 @@
       "heldHint": "Expired records protected by an active hold appear here.",
       "noHeld": "No held records",
       "expectedAdmin": "Expected Google Workspace administrator",
+      "expectedOktaAdmin": "Expected Okta administrator",
+      "expectedEntraAdmin": "Expected Microsoft Entra ID administrator",
+      "worksHere": "Person who works here",
       "remediation": "Remediation: {{title}}",
       "remediationId": "Remediation task #{{id}}",
       "roster": "HR roster ({{provider}})",
@@ -2969,6 +2972,12 @@
     },
     "source": {
       "googleAdmin": "Google Workspace admin",
+      "oktaAdmin": "Okta admin",
+      "entraAdmin": "Microsoft Entra ID admin",
+      "objectId": "Object ID",
+      "person": "Person without an account",
+      "personId": "Person ID",
+      "personNone": "There is nobody whose details can be erased here.",
       "userId": "User ID",
       "userExample": "user-1",
       "hrRoster": "HR roster",
@@ -3015,7 +3024,8 @@
       "remediation": "Referenced by an open remediation task",
       "member": "Member currently belongs to the workspace",
       "reviewer": "Assigned reviewer on an open audit engagement",
-      "expected": "Account is listed as expected in the administrator roster"
+      "expected": "Account is listed as expected in the administrator roster",
+      "worksHere": "Person is recorded in People as working here"
     }
   },
   "confirmation": "Confirmation",

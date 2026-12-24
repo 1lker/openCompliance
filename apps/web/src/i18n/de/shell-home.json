@@ -703,7 +703,7 @@
     "weeklyDay": "Tag der wöchentlichen Zusammenfassung",
     "weeklyHelp": "An diesem Tag erhalten Mitglieder ihre wöchentliche Zusammenfassung, sofern ausgewählt.",
     "dueDays": "Bald fällig (Tage)",
-    "dueHelp": "Zusammenfassungen enthalten Aufgaben, die innerhalb dieser Frist fällig sind. Bei leerem Feld erscheinen nur überfällige Aufgaben.",
+    "dueHelp": "Aufgaben, die innerhalb dieser Frist fällig sind, gelten auf allen Seiten und in Zusammenfassungen als bald fällig. Bei leerem Feld enthalten Zusammenfassungen nur überfällige Aufgaben.",
     "emailSetup": {
       "title": "E-Mail-Versand",
       "setUp": "Einrichten",

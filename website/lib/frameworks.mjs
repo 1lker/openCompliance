@@ -7,7 +7,7 @@ import { released } from "./release.mjs";
 
 const all = [
   { name: "SOC 2", detail: "All five Trust Services Categories, 2017 criteria", region: "Global", requirements: 61, page: "/soc-2" },
-  { name: "ISO/IEC 27001", detail: "2022 edition, clauses 4 to 10 and all 93 Annex A controls", region: "Global", requirements: 100, page: "/iso-27001" },
+  { name: "ISO/IEC 27001", detail: "2022 edition, clauses 4 to 10 and all 93 Annex A controls", region: "Global", requirements: 118, page: "/iso-27001" },
   { name: "GDPR", detail: "Regulation (EU) 2016/679", region: "EU", requirements: 43, page: "/gdpr" },
   { name: "HIPAA Security Rule", detail: "45 CFR Part 164, Subpart C", region: "US", requirements: 74, page: "/hipaa" },
   { name: "EU AI Act", detail: "Regulation (EU) 2024/1689 as amended in 2026", region: "EU", requirements: 178, page: "/ai-compliance" },

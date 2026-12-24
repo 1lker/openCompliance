@@ -1,7 +1,7 @@
 import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
@@ -24,6 +24,7 @@ import {
   watchDialogClose,
 } from "./OverlayPresence";
 import { useIsNarrow } from "../breakpoints";
+import { CoveringPanelFocusTrap } from "./CoveringPanelFocusTrap";
 import { OverlayFooterActions } from "./OverlayFooterActions";
 import { useCloseOnOutsidePress } from "./useCloseOnOutsidePress";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
@@ -70,6 +71,14 @@ export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClo
   const { setScrollEl, setBodyEl } = useFocusableScrollRegion(effectiveOpen);
   const setBodyScrollEl = useScrollEdges(effectiveOpen, setScrollEl);
   useRestoreOverlayFocus(effectiveOpen, returnFocusFallbackRef, dialogElRef);
+  // The focus trap runs until the line above has returned focus, so its own return never moves focus.
+  const [isTrapOn, setIsTrapOn] = useState(effectiveOpen);
+  if (effectiveOpen && !isTrapOn) setIsTrapOn(true);
+  useEffect(() => {
+    if (effectiveOpen || isClosing) return;
+    const frame = window.requestAnimationFrame(() => setIsTrapOn(false));
+    return () => window.cancelAnimationFrame(frame);
+  }, [effectiveOpen, isClosing]);
 
   // Keep Astryx's top-layer ToastViewport above this non-modal InfoDrawer both on open and once
   // any sibling or child modal finishes exiting, and recover focus to this drawer's heading once
@@ -196,6 +205,8 @@ export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClo
       experimental={{ isFullWidthOnMobile: true }}
     >
       <OverlayPresenceReset>
+        {/* Unlike a peek, this panel gets no room of its own on the page, so it covers part of it at every width. */}
+        <CoveringPanelFocusTrap isActive={isTrapOn} isCovering dialogRef={dialogElRef} />
         <Layout
           header={(
             <DrawerHeader

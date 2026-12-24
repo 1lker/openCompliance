@@ -63,6 +63,11 @@ const ISMS_CLAUSES: [(&str, &str); 7] = [
     ("10", "Improvement"),
 ];
 
+/// Whether requirement `identifier` is clause `clause` or one of its sub-clauses.
+fn in_clause(identifier: &str, clause: &str) -> bool {
+    identifier.split('.').next() == Some(clause)
+}
+
 #[utoipa::path(
     get,
     path = "/api/iso-27001/readiness",
@@ -134,7 +139,10 @@ pub async fn read(
         let mut clauses_summary = RequirementSubsetSummary::default();
         let mut annex_a_summary = RequirementSubsetSummary::default();
         for (identifier, &state) in &comp.requirements_by_identifier {
-            if ISMS_CLAUSES.iter().any(|(clause, _)| clause == identifier) {
+            if ISMS_CLAUSES
+                .iter()
+                .any(|(clause, _)| in_clause(identifier, clause))
+            {
                 clauses_summary.record(state);
             } else if iso27001_soa::is_valid_annex_a_code(identifier) {
                 annex_a_summary.record(state);

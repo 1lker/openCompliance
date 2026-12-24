@@ -40,7 +40,7 @@ import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { PeopleStatus } from "./PeopleStatus";
 import { StatusMark } from "../ui/status/StatusMark";
-import { PersonDevices, PersonScreening, PersonStanding, PersonTrainingRecords } from "./PersonParts";
+import { contactLine, PersonDevices, PersonScreening, PersonStanding, PersonTrainingRecords } from "./PersonParts";
 import { peopleKeys, peoplePageQuery } from "./queries";
 import { isPeopleStatus, peopleHref, personRecordHref, type PeopleRoute } from "./route";
 import { PEOPLE_SECTIONS, type PeopleSection, type PersonTaskCounts, type RegisterPerson } from "./transport";
@@ -376,7 +376,7 @@ function PersonPeek({
   return (
     <PeekPanel
       title={person?.displayName ?? t("peopleList.person")}
-      subtitle={person ? [person.email, person.department].filter(Boolean).join(" · ") || sourceLabels[person.source] : undefined}
+      subtitle={person ? contactLine(person) ?? sourceLabels[person.source] : undefined}
       isOpen
       wholeTimes
       onClose={onClose}
