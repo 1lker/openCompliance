@@ -243,6 +243,17 @@ pub(crate) async fn enqueue(
     .await
 }
 
+/// The workspace's name, when it has one.
+pub(crate) async fn workspace_name(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar("SELECT display_name FROM workspaces WHERE id = $1")
+        .bind(workspace)
+        .fetch_one(connection)
+        .await
+}
+
 /// The member's contact address if they are still an active member: `None` when they are
 /// not, `Some(None)` when they have no address.
 pub(crate) async fn contact(
