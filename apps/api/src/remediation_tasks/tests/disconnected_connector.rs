@@ -369,7 +369,7 @@ async fn a_failure_over_without_proof_hides_no_later_one(f: &DisconnectedFixture
              SELECT $1, check_id, asset_id, id FROM decided, unnest(ARRAY[$3, $4]) AS check_id
          )
          INSERT INTO removed_connector_check_records (workspace_id, check_id, provider, removed_at, left_out)
-         VALUES ($1, $2, 'slack', now(), true)",
+         VALUES ($1, $2, 'slack', now() - interval '210 minutes', true)",
     )
     .bind(w)
     .bind(&first)
@@ -422,6 +422,17 @@ async fn a_failure_over_without_proof_hides_no_later_one(f: &DisconnectedFixture
     assert_eq!(closed["status"], "closed_without_proof");
     assert_eq!(closed["closedConnectorDisconnectedAt"], Value::Null);
     assert!(closed["closedResourcesLeftOutAt"].is_string(), "{closed}");
+
+    // The closure settles nothing that failed after the resource was left out.
+    let (status, due) = f
+        .call(
+            &format!("/api/remediations/due-dates?sourceKind=connector_check&sourceId={second}"),
+            operator,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{due}");
+    assert_eq!(of_check(second.clone()).await.len(), 1);
 
     let mut tx = f.pool.begin().await.unwrap();
     for (check, closures) in [(&first, 1), (&second, 0)] {

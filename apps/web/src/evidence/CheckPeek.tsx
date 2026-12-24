@@ -124,7 +124,8 @@ export default function CheckPeek({
   const isClosed = (status: RemediationTask["status"]) =>
     status === "verified" || status === "closed_without_proof";
   const tasks = remediation.state.phase === "ready" ? remediation.state.tasks : undefined;
-  const activeTask = tasks ? tasks.find((item) => !isClosed(item.status)) ?? tasks[0] ?? null : undefined;
+  const activeTask = tasks ? tasks.find((item) => !isClosed(item.status) && item.checkId === check?.id)
+    ?? tasks.find((item) => !isClosed(item.status)) ?? tasks[0] ?? null : undefined;
   const failedAgain = Boolean(
     check
     && ((activeTask?.status === "verified" && activeTask.proofCheckedAt !== null

@@ -115,7 +115,8 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
   const isClosed = (status: RemediationTask["status"]) =>
     status === "verified" || status === "closed_without_proof";
   const tasks = state.phase === "loading" ? undefined : state.tasks;
-  const task = tasks ? tasks.find((item) => !isClosed(item.status)) ?? tasks[0] ?? null : undefined;
+  const task = tasks ? tasks.find((item) => !isClosed(item.status) && item.checkId === check.id)
+    ?? tasks.find((item) => !isClosed(item.status)) ?? tasks[0] ?? null : undefined;
   // A fixed task still counts as open: it waits for its fix to be verified, and its owner no longer changes.
   const fixed = task?.status === "fixed";
   const open = task?.status === "open";
