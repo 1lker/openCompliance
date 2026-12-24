@@ -31,6 +31,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   together could leave no database connection for anyone else.
 - The log shortens a slow database statement to its first 1,000 characters. One could take 125 KB and push everything
   else out of a log with a size limit.
+- A second pass over Home, My work, Controls, Policies, Frameworks and Audits: names of checks, evidence and people are
+  no longer cut in panels, a list that failed to load says so and offers **Retry** instead of saying that it is
+  loading, and a page no longer reloads again and again when it cannot read an answer from the server.
 
 ## 0.3.0 (2026-12-24)
 
