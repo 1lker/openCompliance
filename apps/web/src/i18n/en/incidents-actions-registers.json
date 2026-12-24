@@ -1371,6 +1371,7 @@
   "howInherentAndResidualLikelihoodAndImpact": "How inherent and residual likelihood and impact combine to prioritize risks.",
   "riskAcceptanceCriteria": "Risk acceptance criteria",
   "thresholdAndApprovalRuleForAcceptingResidual": "Threshold and approval rule for accepting residual risks.",
+  "acceptanceCriteria": "Acceptance criteria",
   "reviewCadence": "Review cadence",
   "howOftenRiskAssessmentsAndTreatmentPlans": "How often risk assessments and treatment plans are reviewed.",
   "riskAssessmentSnapshot": "Risk assessment snapshot",

@@ -1371,6 +1371,7 @@
   "howInherentAndResidualLikelihoodAndImpact": "Wie Eintrittswahrscheinlichkeit und Auswirkung des inhärenten Risikos und des Restrisikos zur Priorisierung kombiniert werden.",
   "riskAcceptanceCriteria": "Kriterien zur Risikoakzeptanz",
   "thresholdAndApprovalRuleForAcceptingResidual": "Schwellenwert und Genehmigungsregel für die Akzeptanz von Restrisiken.",
+  "acceptanceCriteria": "Akzeptanzkriterien",
   "reviewCadence": "Überprüfungsintervall",
   "howOftenRiskAssessmentsAndTreatmentPlans": "Wie häufig Risikobeurteilungen und Behandlungspläne überprüft werden.",
   "riskAssessmentSnapshot": "Momentaufnahme der Risikobeurteilung",

@@ -1371,6 +1371,7 @@
   "howInherentAndResidualLikelihoodAndImpact": "Riskleri önceliklendirmek için doğal ve artık risklerin olasılık ve etkilerinin birlikte nasıl değerlendirildiği.",
   "riskAcceptanceCriteria": "Risk kabul ölçütleri",
   "thresholdAndApprovalRuleForAcceptingResidual": "Artık riskleri kabul etme eşiği ve onay kuralı.",
+  "acceptanceCriteria": "Kabul ölçütleri",
   "reviewCadence": "Gözden geçirme sıklığı",
   "howOftenRiskAssessmentsAndTreatmentPlans": "Risk değerlendirmelerinin ve risk işleme planlarının ne sıklıkta gözden geçirildiği.",
   "riskAssessmentSnapshot": "Risk değerlendirmesi anlık görüntüsü",

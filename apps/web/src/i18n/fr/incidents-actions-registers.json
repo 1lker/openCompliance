@@ -1373,6 +1373,7 @@
   "howInherentAndResidualLikelihoodAndImpact": "Comment combiner la vraisemblance et l’impact, inhérents et résiduels, pour hiérarchiser les risques.",
   "riskAcceptanceCriteria": "Critères d’acceptation des risques",
   "thresholdAndApprovalRuleForAcceptingResidual": "Seuil et règle d’approbation pour accepter les risques résiduels.",
+  "acceptanceCriteria": "Critères d’acceptation",
   "reviewCadence": "Fréquence d’examen",
   "howOftenRiskAssessmentsAndTreatmentPlans": "Fréquence d’examen des appréciations du risque et des plans de traitement.",
   "riskAssessmentSnapshot": "Instantané de l’appréciation du risque",

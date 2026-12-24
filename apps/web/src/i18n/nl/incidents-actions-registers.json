@@ -1371,6 +1371,7 @@
   "howInherentAndResidualLikelihoodAndImpact": "Hoe inherente en resterende kans en impact worden gecombineerd om risico’s te prioriteren.",
   "riskAcceptanceCriteria": "Criteria voor risicoacceptatie",
   "thresholdAndApprovalRuleForAcceptingResidual": "Drempel en goedkeuringsregel voor het accepteren van restrisico’s.",
+  "acceptanceCriteria": "Acceptatiecriteria",
   "reviewCadence": "Beoordelingsfrequentie",
   "howOftenRiskAssessmentsAndTreatmentPlans": "Hoe vaak risicobeoordelingen en behandelplannen worden beoordeeld.",
   "riskAssessmentSnapshot": "Momentopname van risicobeoordeling",

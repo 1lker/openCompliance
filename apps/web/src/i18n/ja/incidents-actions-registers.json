@@ -1371,6 +1371,7 @@
   "howInherentAndResidualLikelihoodAndImpact": "固有リスクと残留リスクについて、発生可能性と影響を組み合わせて優先順位を決める方法。",
   "riskAcceptanceCriteria": "リスク受容基準",
   "thresholdAndApprovalRuleForAcceptingResidual": "残留リスクの受容に関するしきい値と承認ルール。",
+  "acceptanceCriteria": "受容基準",
   "reviewCadence": "レビュー頻度",
   "howOftenRiskAssessmentsAndTreatmentPlans": "リスクアセスメントと対応計画をレビューする頻度。",
   "riskAssessmentSnapshot": "リスクアセスメントのスナップショット",

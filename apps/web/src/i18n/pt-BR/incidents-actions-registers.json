@@ -1396,6 +1396,7 @@
   "howInherentAndResidualLikelihoodAndImpact": "Como combinar a probabilidade e o impacto dos riscos inerentes e residuais para definir prioridades.",
   "riskAcceptanceCriteria": "Critérios de aceitação do risco",
   "thresholdAndApprovalRuleForAcceptingResidual": "Limiar e regra de aprovação para a aceitação de riscos residuais.",
+  "acceptanceCriteria": "Critérios de aceitação",
   "reviewCadence": "Frequência de análise",
   "howOftenRiskAssessmentsAndTreatmentPlans": "Frequência de análise das avaliações de riscos e dos planos de tratamento.",
   "riskAssessmentSnapshot": "Captura do processo de avaliação de riscos",
