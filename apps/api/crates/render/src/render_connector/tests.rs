@@ -1353,6 +1353,19 @@ fn fail_open_edge_cases_in_member_status_pitr_environments_and_credentials() {
         );
     }
 
+    // A pass on a people list kept by hand names the list.
+    let mut by_hand = compliant_inputs();
+    by_hand.hr_roster_provider = Some(crate::people_list::PROVIDER);
+    let linked = check_of(&by_hand, "render-members-linked-to-people");
+    assert_eq!(linked.outcome(), Outcome::Passed);
+    assert!(
+        linked
+            .observations()
+            .iter()
+            .any(|seen| seen.key == "summary"
+                && seen.detail.contains(crate::people_list::SOURCE_NAME))
+    );
+
     let rule = "render-all-members-mfa";
     let mut failed = compliant_inputs();
     for member in &mut failed.members {

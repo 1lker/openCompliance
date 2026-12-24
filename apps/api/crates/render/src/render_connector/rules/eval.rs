@@ -36,6 +36,7 @@ use crate::{
         Target, passed_unless_empty, portable,
     },
     hr_roster::{MatchKey, Status as HrStatus},
+    people_list,
 };
 
 const SOURCE_API: &str = "Render Public API v1";
@@ -2472,7 +2473,9 @@ fn eval_members_linked_to_people(ctx: &Context<'_>, v1: bool) -> CheckResult {
             ),
         );
     };
-    let is_multi_hr = !roster.sources.is_empty();
+    // A list kept by hand is named: only a member's confirmation vouches for it.
+    let names_source =
+        !roster.sources.is_empty() || ctx.inputs.hr_roster_provider == Some(people_list::PROVIDER);
     let source = hr_roster_source_label(roster, ctx.inputs.hr_roster_provider);
     let mut active_hr_by_email: BTreeMap<String, Vec<&crate::hr_roster::Person>> = BTreeMap::new();
     for person in &roster.people {
@@ -2504,7 +2507,7 @@ fn eval_members_linked_to_people(ctx: &Context<'_>, v1: bool) -> CheckResult {
         let email = member.email.trim().to_ascii_lowercase();
         if let Some(people) = active_hr_by_email.get(&email) {
             matched = matched.saturating_add(1);
-            let (detail, obs_source) = if is_multi_hr {
+            let (detail, obs_source) = if names_source {
                 let mut person_sources: Vec<String> = Vec::new();
                 for person in people {
                     let label = hr_person_source_label(person, ctx.inputs.hr_roster_provider);
@@ -2590,7 +2593,7 @@ fn eval_members_linked_to_people(ctx: &Context<'_>, v1: bool) -> CheckResult {
     for obs in crate::hr_roster::conflict_observations(&roster.conflicts, ctx.finished_at) {
         facts.push_undecided(obs.key, obs.label, obs.detail, obs.source);
     }
-    let summary_detail = if !is_multi_hr {
+    let summary_detail = if !names_source {
         format!(
             "Checked {} active members in {}: {matched} matched or approved external, {unmatched} unmatched, {unknown_status} unknown status.",
             active.len(),
@@ -2609,7 +2612,7 @@ fn eval_members_linked_to_people(ctx: &Context<'_>, v1: bool) -> CheckResult {
             owner.name
         )
     };
-    let summary_source = if is_multi_hr {
+    let summary_source = if names_source {
         format!("Render GET /v1/owners/{{ownerId}}/members; {source} people roster")
     } else {
         "Render GET /v1/owners/{ownerId}/members".to_owned()
@@ -2627,7 +2630,7 @@ fn eval_members_linked_to_people(ctx: &Context<'_>, v1: bool) -> CheckResult {
     } else {
         Outcome::Passed
     };
-    let description = if roster.sources.is_empty() {
+    let description = if !names_source {
         format!(
             "Checked {} active Render members in {} against HR roster ({unmatched} unmatched).",
             active.len(),

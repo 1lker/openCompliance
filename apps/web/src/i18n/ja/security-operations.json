@@ -2699,5 +2699,29 @@
     "google_cloud_credential_refused": "Google が認証情報を拒否しました。アプリケーションのデフォルトログインが期限切れまたは取り消し済みの場合は、このホストで gcloud auth application-default login を実行して再度サインインしてください。それ以外の場合は、サインイン中の ID にコネクタのサービスアカウントに対する Service Account Token Creator ロールを付与するか、鍵ファイルを差し替えてください。",
     "google_cloud_google_unreachable": "Google のトークンエンドポイントに接続できませんでした。このホストから oauth2.googleapis.com と iamcredentials.googleapis.com への外向き HTTPS アクセスを確認してください。",
     "response_too_large": "応答サイズがこの環境の上限を超えました。"
+  },
+  "applicability": {
+    "mark": "対象外にする",
+    "title": "適用",
+    "marked": "対象外にしました",
+    "takenBack": "決定を取り消しました",
+    "takeBack": "取り消す",
+    "answered": "<date/>に実行が合格または不合格になり終了",
+    "reason": "理由",
+    "placeholder": "例: 契約プランにこの機能がありません。",
+    "consequence": "テストの実行は続きますが、集計に入らず、合格としても数えません。実行が合格または不合格になると決定は終了します。",
+    "takeBackTitle": "この決定を取り消しますか？",
+    "takeBackBody": "テストは最後の実行結果で再び集計されます。決定は履歴に残ります。",
+    "saved": "テストを対象外にしました。",
+    "savedBack": "テストを再び集計します。",
+    "reasonMissing": "テストが対象外である理由を入力してください。",
+    "couldNotSave": "決定を保存できませんでした。もう一度お試しください。",
+    "gaveAnswer": "このテストは少なくとも1つの対象で合格または不合格になったため、適用されます。許容する不合格には例外を提案してください。",
+    "canAnswer": "このテストは設定、権限、または人員リストを待っているだけなので、適用されます。まず不足しているものを補ってください。",
+    "lead": "このテストはここでは対象外です。",
+    "uncounted": "実行は続きますが、結果は集計しません。",
+    "loadError": "このチェックの根拠となる決定を読み込めませんでした",
+    "peopleList": "ユーザーリスト",
+    "listConfirmed": "手動で管理し、確認済み"
   }
 }

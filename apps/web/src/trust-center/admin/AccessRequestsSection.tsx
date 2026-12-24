@@ -84,6 +84,7 @@ export default function AccessRequestsSection({
   requests,
   status,
   hasOnRequestDocuments,
+  emailAvailable,
   busy,
   onRetry,
   onApprove,
@@ -95,6 +96,8 @@ export default function AccessRequestsSection({
   requests: readonly TrustCenterAccessRequest[] | undefined;
   status: "loading" | "ready" | "error";
   hasOnRequestDocuments: boolean;
+  /** Whether this server emails a new link to the requester. */
+  emailAvailable: boolean;
   busy: boolean;
   onRetry: () => void;
   onApprove: (request: TrustCenterAccessRequest) => void;
@@ -179,7 +182,7 @@ export default function AccessRequestsSection({
                   label={t("requests.actions", { name: requesterLabel(request) })}
                   alignment="end"
                   items={[
-                    { label: t("requests.newLink"), isDisabled: busy, onClick: () => onNewLink(request) },
+                    { label: t(emailAvailable ? "requests.newLinkEmail" : "requests.newLink"), isDisabled: busy, onClick: () => onNewLink(request) },
                     { label: t("requests.revoke"), variant: "destructive", isDisabled: busy, onClick: () => onRevoke(request) },
                     erase(request),
                   ]}

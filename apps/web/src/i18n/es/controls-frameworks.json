@@ -2079,5 +2079,19 @@
   "controlsLinkedToTheWholeSection": "Estos controles no cuentan para ningún apartado hasta que elija los que cubre cada uno.",
   "chooseSubClauses": "Elegir apartados",
   "chooseAtLeastOneSubClause": "Elija al menos un apartado.",
-  "coveredByOwnControl": "Cubierto por su propio control"
+  "coveredByOwnControl": "Cubierto por su propio control",
+  "linkApprovedPolicy": "Vincular política aprobada",
+  "usePolicy": "Usar política",
+  "policyOrStatement": "Política o declaración",
+  "theItemAlwaysCountsTheApprovedVersion": "El elemento siempre cuenta la versión aprobada y vuelve a faltar cuando esta se retira.",
+  "noApprovedVersion": "sin versión aprobada",
+  "chooseAPolicyOrStatement": "Elija una política o declaración",
+  "publishAPolicyFirst": "No hay otra política aprobada en vigor. Publique una primero.",
+  "couldNotLoadApprovedPolicies": "No se pudieron cargar las políticas aprobadas.",
+  "thatPolicyIsNoLongerInForce": "Esa política ya no está en vigor. Elija otra.",
+  "unlinkRecordQuestion": "¿Desvincular {{value}}?",
+  "theItemNoLongerCountsItAsEvidence": "El elemento deja de contarla como evidencia. El registro no cambia y el vínculo queda en el historial.",
+  "alreadyOnThisControl": "Ya está en este control",
+  "chooseAnAttachedDocument": "Elija un documento",
+  "documentOnThisControl": "Documento de este control"
 }

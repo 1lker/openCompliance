@@ -468,6 +468,7 @@
     "management_review_created": "Riesame di direzione creato",
     "management_review_revised": "Riesame di direzione modificato",
     "member_added": "Membro aggiunto",
+    "member_email_changed": "Email del membro modificata",
     "member_role_changed": "Ruolo del membro modificato",
     "microsoft_defender_endpoint_collected": "Verifica Microsoft Defender for Endpoint eseguita",
     "microsoft_defender_endpoint_schedule_configured": "Pianificazione Microsoft Defender for Endpoint aggiornata",
@@ -660,7 +661,11 @@
     "access_review_signed_off": "Riesame degli accessi convalidato",
     "access_review_signed_off_by_participant": "Riesame degli accessi convalidato da chi vi ha partecipato",
     "access_review_repeat_started": "Ripetizione del riesame degli accessi attivata",
-    "access_review_repeat_stopped": "Ripetizione del riesame degli accessi interrotta"
+    "access_review_repeat_stopped": "Ripetizione del riesame degli accessi interrotta",
+    "people_list_confirmed": "Elenco delle persone tenuto a mano confermato",
+    "people_list_confirmation_withdrawn": "Conferma dell'elenco delle persone ritirata",
+    "test_not_applicable": "Test contrassegnato come non applicabile",
+    "test_applicable_again": "Test contrassegnato di nuovo come applicabile"
   },
   "evidenceClass": "Classe di evidenza",
   "evidenceRequest": "Richiesta di evidenze",

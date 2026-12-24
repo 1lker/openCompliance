@@ -837,6 +837,28 @@ async fn a_refused_token_keeps_the_schedule_recording_insufficient_evidence() {
     google_schedule::schedule_existing(&setup.pool, &setup.config)
         .await
         .unwrap();
+    // A token the server can't open, as with the wrong encryption secret after a restore, is kept
+    // and works again once it opens.
+    let flip_sealed_token = || async {
+        sqlx::query(
+            "UPDATE google_workspace_grants
+             SET sealed_refresh_token = set_byte(sealed_refresh_token, 20,
+                                                 get_byte(sealed_refresh_token, 20) # 1)
+             WHERE workspace_id = $1",
+        )
+        .bind(&setup.workspace)
+        .execute(&setup.pool)
+        .await
+        .unwrap();
+    };
+    flip_sealed_token().await;
+    let receipt = setup.scheduled_run().await;
+    assert_eq!(receipt["check"]["outcome"], "insufficient_evidence");
+    assert_eq!(setup.status().await["health"], "revoked");
+    assert_eq!(setup.grants().await, 1);
+    flip_sealed_token().await;
+    let receipt = setup.scheduled_run().await;
+    assert_ne!(receipt["check"]["outcome"], "insufficient_evidence");
     setup.directory.lock().unwrap().valid_refresh = None;
     for _ in 0..2 {
         let receipt = setup.scheduled_run().await;

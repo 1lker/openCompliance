@@ -7,9 +7,16 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Administrators can add or change a member's email under Members. Replacing an address signs the member out and ends the
+  links sent to the old one.
 - The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,
   on the record and in the lists. Anyone on the team can still be chosen as owner. New vulnerabilities from Snyk,
   Tenable and Qualys go to a member who can open them, and that member is told.
+- Approving a Trust Center request emails the visitor their link, as approval by work domain already did, and so does a
+  new link. The email is in the language the visitor read the page in, for approval by work domain too. When email is
+  not set up or cannot be sent, the approval stands and the app says so and shows the link to copy
+  ([Trust Center](docs/trust-center.md#choose-what-visitors-can-download)). In the API, `linkEmail` says what became of
+  the email. Migration `0655_trust_center_request_language`.
 - An incident counts the reports NIS2 and DORA ask for, next to the 72 hours for personal data breaches. A person says
   whether each law applies and when the team became aware; the incident then shows every deadline with its article, and
   the next report is in the owner's My work ([Incidents](docs/response.md#count-the-reports-nis2-and-dora-ask-for)).
@@ -114,9 +121,16 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   after 90. To keep doing so, choose a period for **Notices** on **Settings > Evidence retention**. Migration `0648`.
   Erasing a person's details now takes their name out of notices about their departure and first weeks too. Someone
   erased earlier whose name is still in one can be erased again from a privacy request.
+- Erasing a person's details also replaces the lines about leavers and new hires in the stored copies of summary emails
+  with a general one, such as "Offboarding is overdue". The emails already in members' mailboxes do not change.
+- Cookie consent records are kept until you choose a period for **Cookie consent records** on **Settings > Evidence
+  retention**. Until now only the latest 10,000 choices of a website stayed. A website takes up to 300 choices a
+  minute; the banner sends the rest again while the visitor stays on the website or when they return. Migration `0654`.
 - More forms in the registers, Settings and the connectors' setup name the field they still need. Two of them
   answered an empty form as if it had saved: adding a Trust Center domain said that the domain was removed, and
   connecting Azure DevOps closed the form.
+- The search window (⌘K or Ctrl K) stands in the middle of the screen over a dimmed page and keeps its size while results
+  change. Keys are drawn flat wherever one is shown.
 - These results are no longer chosen in advance: the four checks of a restore drill, the grade of a new audit finding and the
   ratings of a DPIA risk start empty, and saving names the one still to choose.
 - A vendor that was approved without a recorded review says so, instead of "has not been reviewed yet" above "Approved".
@@ -320,6 +334,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - [Verify evidence offline](docs/offline-verification.md) uses the published image, so nobody has to build the
   verifier. The [HTTPS guide](docs/self-hosting.md#run-shared-deployments-over-https) says how to move a server you
   already have.
+- A Google Workspace connection survives a start with the wrong encryption secret, for example after a restore. The
+  stored access is kept and works again once the right secret is back; before, the next scheduled run deleted it and
+  Google had to be connected again.
+- The saved keys of Slack and Google Workspace can be removed only after disconnecting, so the access given on their
+  side is always withdrawn first. If the server can't open those keys, removing them also deletes the stored access.
+- Fleet, Sentry, Jamf Pro, SentinelOne, Okta and Auth0 check the server address the way GitLab does. A server in your
+  private network keeps working. A name that leads to a loopback or link-local address is refused, and the server log
+  says so; for a server on the same machine, use a name that leads to that machine's own network address.
 - An AI assistant now sees the release of the server it is connected to. The `oc` command says when a command or option
   is not valid, before it lists the commands.
 - A failed check says how to fix it, in its panel, on its page and first on its test's page. On the check, external
@@ -373,6 +395,40 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   need, these tests now count, so failures that already exist can appear on Home, in My work and as tasks of the tests'
   owners, and the readiness of every framework that shares their controls can go up or down after the update. Workspaces
   without CMMC see no change in their figures. There is no migration.
+- An approved policy counts as evidence without uploading it again. An evidence item that asks for a policy or for the
+  Statement of Applicability rests on the approved one, always in the version in force, and is missing again once it
+  is retired. A policy made from the template an item asks for is linked when it is published; for any other, press
+  **Use policy** on the item or choose **Link approved policy** in its menu. The link can be ended and stays in the
+  history. Migration `0652_evidence_item_records` links the published policies and approved statement you already have,
+  so some items turn from Missing to Current after the update. A control with recurring evidence still asks for the
+  record of each period.
+- A document already on a control can be linked to one of its evidence items without attaching it a second time.
+- FedRAMP shows the automated tests that support it: 135 tests for 16 of its 289 requirements, instead of none. The
+  pack holds FedRAMP's own Key Security Indicators and process rules, not NIST SP 800-53 controls, so most of it has
+  no automated test. In a workspace that uses FedRAMP and counts only the tests its frameworks need, these tests now
+  count, so failures that already exist can appear on Home, in My work and as tasks of the tests' owners, and the
+  readiness of every framework that shares their controls can go up or down after the update. Workspaces without
+  FedRAMP see no change in their figures. There is no migration.
+- NYDFS Part 500 shows the automated tests that support it: 178 tests for 16 of its 75 requirements, instead of none.
+  Written policies, annual reviews and notices to the superintendent have no automated test. In a workspace that uses
+  NYDFS Part 500 and counts only the tests its frameworks need, these tests now count, so failures that already exist
+  can appear on Home, in My work and as tasks of the tests' owners, and the readiness of every framework that shares
+  their controls can go up or down after the update. Workspaces without NYDFS Part 500 see no change in their figures.
+  There is no migration.
+- The FTC Safeguards Rule shows the automated tests that support it: 157 tests for 9 of its 43 requirements, instead
+  of none. Risk assessments, written plans and reports to the board have no automated test. In a workspace that uses
+  the FTC Safeguards Rule and counts only the tests its frameworks need, these tests now count, so failures that
+  already exist can appear on Home, in My work and as tasks of the tests' owners, and the readiness of every framework
+  that shares their controls can go up or down after the update. Workspaces without the FTC Safeguards Rule see no
+  change in their figures. There is no migration.
+- Assigning a task from a failed test, a finding or a control review: when a colleague gave it to someone else while your
+  form was open, their choice is no longer replaced without a word. The form names the owner they chose, keeps yours and
+  asks you to save again.
+- Tests that could only say "insufficient evidence" now have two ways out, both with a reason and a history an auditor
+  can read. A workspace without an HR system or directory can confirm the people list it keeps by hand (**People**,
+  **Source**): tests about people judge by it for 90 days. A test that cannot give an answer, for example because the
+  product is not in use, can be marked as not applicable; it never counts as passed, and it counts again when a run
+  passes or fails. Both can be undone. Upgrade applies migration `0656_reasoned_ways_out`.
 - Tests of Google Cloud, DigitalOcean and Render no longer pass when the account has none of what they check, for
   example no database or no storage bucket: they read **Not applicable**, as with the other cloud providers. So do the
   MongoDB Atlas cluster tests of an organization without a cluster and the Oracle Cloud bucket test of a tenancy

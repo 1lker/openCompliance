@@ -107,6 +107,7 @@ function ReviewRemediation({ access, control, review, onAccessError, onChanged }
           onChanged?.();
           toast.done(message);
         }}
+        onOutdated={() => void tasks.refetch()}
         onAccessChange={(error) => { onAccessError(error); }} />
     </TightStack>
   );

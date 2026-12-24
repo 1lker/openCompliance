@@ -3,5 +3,12 @@
   "confirm": "Conferma l’iscrizione",
   "instructions": "Aprire il link qui sotto per confermare la ricezione degli aggiornamenti via email. Il link scade tra 24 ore.",
   "ignore": "Se l’iscrizione non è stata richiesta, ignorare questo messaggio.",
-  "unsubscribe": "Annulla l’iscrizione agli aggiornamenti"
+  "unsubscribe": "Annulla l’iscrizione agli aggiornamenti",
+  "access": {
+    "subject": "Accesso ai documenti: {{site}}",
+    "body": "I documenti richiesti su questa pagina sono disponibili: {{site}}. Aprirli con il link seguente, valido fino al {{expires}}.",
+    "replaced": "Questo link sostituisce il precedente, che non funziona più.",
+    "terms": "Prima del primo download sarà richiesto di accettare l’accordo di riservatezza.",
+    "ignore": "Se questi documenti non sono stati richiesti, è possibile ignorare questa email."
+  }
 }

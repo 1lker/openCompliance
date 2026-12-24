@@ -45,7 +45,7 @@ export function failedScope(entry: TestCatalogEntry) {
  * Only a member who can read checks sees the finding and its links.
  */
 export function LatestFinding({
-  access, entry, reviewer, singleResultInHeading, state, isLeadSaid, hidesFinding, guidance, settingsHref, fix, primary = false,
+  access, entry, reviewer, singleResultInHeading, state, isLeadSaid, hidesFinding, guidance, settingsHref, fix, mark, primary = false,
 }: {
   access: WorkspaceAccess;
   entry: TestCatalogEntry;
@@ -60,6 +60,7 @@ export function LatestFinding({
   guidance?: ReactNode;
   settingsHref?: string;
   fix?: Destination;
+  mark?: ReactNode;
   primary?: boolean;
 }) {
   const { t } = useTranslation("security-operations");
@@ -102,6 +103,7 @@ export function LatestFinding({
         {checkId && <FindingLink primary={primary && !rosterFirst} href={evidenceHref(checkId)} label={t("tests.openCheck")} />}
         {!rosterFirst && roster && <FindingLink {...roster} />}
         {recovery && <FindingLink {...recovery} primary={primary && !checkId && !roster} />}
+        {mark}
         {checkId && mayPropose && <FindingLink href={proposalHref(checkId)} label={t("tests.proposeException")} />}
         <OpenTicketAction access={access} ruleId={entry.ruleId} failing={failing} />
       </ResultActions>

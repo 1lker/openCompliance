@@ -3,5 +3,12 @@
   "confirm": "Confirmez votre abonnement",
   "instructions": "Ouvrez le lien ci-dessous pour confirmer que vous souhaitez recevoir les actualités par e-mail. Le lien expire dans 24 heures.",
   "ignore": "Si vous n’avez pas demandé cet abonnement, ignorez ce message.",
-  "unsubscribe": "Se désabonner des actualités"
+  "unsubscribe": "Se désabonner des actualités",
+  "access": {
+    "subject": "Votre accès : {{site}}",
+    "body": "Les documents que vous avez demandés sur cette page sont disponibles : {{site}}. Ouvrez-les avec le lien ci-dessous, valable jusqu’au {{expires}}.",
+    "replaced": "Ce lien remplace le précédent, qui ne fonctionne plus.",
+    "terms": "Vous devrez accepter l’accord de confidentialité avant le premier téléchargement.",
+    "ignore": "Si vous n’avez pas demandé ces documents, vous pouvez ignorer cet e-mail."
+  }
 }

@@ -8,9 +8,9 @@ import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObjec
 import { ApiError, type WorkspaceAccess } from "../api";
 import AssignTaskDrawer, { type AssignCopy } from "../connector-remediation/AssignTaskDrawer";
 import {
-  assignTask, closeTask, loadDueDates, type DueDateDefaults, type RemediationSourceKind, type RemediationTask,
+  assignTask, closeTask, loadDueDates, loadSourceTasks, type DueDateDefaults, type RemediationSourceKind, type RemediationTask,
 } from "../connector-remediation/transport";
-import { failureOf, type Assignment, type WriteFailure } from "../connector-remediation/useConnectorRemediation";
+import { changesOwnerOnly, failureOf, openTaskOf, type Assignment, type WriteFailure } from "../connector-remediation/useConnectorRemediation";
 import { isProgramRecordId } from "../program-scope/transport";
 import { riskRecordHref } from "../risk-register/route";
 import { createRequestId } from "../shared/requestId";
@@ -57,12 +57,13 @@ function stateOf(item: { id: string; status: string; owner: { id: string } | nul
  * it, so an operator closes it with a note. After a save, and when a link names the item, focus
  * moves to the item's line.
  */
-export function FindingRemediation({ finding, access, linked, onSaved, onAccessChange }: {
+export function FindingRemediation({ finding, access, linked, onSaved, onOutdated, onAccessChange }: {
   finding: VendorFinding;
   access: WorkspaceAccess;
   /** The remediation item a link asked to bring into view. */
   linked: string | null;
   onSaved: (message: string) => void;
+  onOutdated: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t: tVendor } = useTranslation("vendors");
@@ -79,6 +80,7 @@ export function FindingRemediation({ finding, access, linked, onSaved, onAccessC
       access={access}
       linked={linked}
       onSaved={onSaved}
+      onOutdated={onOutdated}
       onAccessChange={onAccessChange}
     >
       <Text>
@@ -107,7 +109,7 @@ export function FindingRemediation({ finding, access, linked, onSaved, onAccessC
  * moves to the item's line.
  */
 export function DecisionRemediation({
-  label, sourceKind, sourceId, item, copy, access, linked, onSaved, onAccessChange, children,
+  label, sourceKind, sourceId, item, copy, access, linked, onSaved, onOutdated, onAccessChange, children,
 }: {
   /** The record's name, for the group's accessible name. */
   label: string;
@@ -119,6 +121,8 @@ export function DecisionRemediation({
   /** The remediation item a link asked to bring into view. */
   linked: string | null;
   onSaved: (message: string) => void;
+  /** A form closed after a refused save, so `item` is older than what is recorded. */
+  onOutdated: () => void;
   onAccessChange: (error?: ApiError) => void;
   /** The record's own line above the item. */
   children?: ReactNode;
@@ -187,7 +191,7 @@ export function DecisionRemediation({
   }, [authFailure, sourceKind, sourceId]);
 
   const assign = useCallback(async (choice: Assignment): Promise<WriteFailure | null> => {
-    const key = JSON.stringify([sourceKind, sourceId, choice.ownerMemberId, choice.severity, choice.dueOn, choice.dueReason]);
+    const key = JSON.stringify([sourceKind, sourceId, choice.ownerMemberId, choice.expectedOwnerMemberId, choice.severity, choice.dueOn, choice.dueReason]);
     if (request.current?.key !== key) request.current = { key, id: createRequestId() };
     try {
       const task = await assignTask(access, {
@@ -196,13 +200,22 @@ export function DecisionRemediation({
       request.current = null;
       savingRef.current = true;
       setSaved(stateOf(task));
-      onSaved(open ? tVendor("ownerChanged") : tVendor("remediationItemOpened"));
+      onSaved(changesOwnerOnly(choice) ? tVendor("ownerChanged") : tVendor("remediationItemOpened"));
       return null;
     } catch (error) {
       if (authFailure(error)) return "failed";
       return failureOf(error);
     }
-  }, [access, authFailure, sourceKind, sourceId, onSaved, open]);
+  }, [access, authFailure, sourceKind, sourceId, onSaved]);
+
+  const readOpenTask = useCallback(async () => {
+    try {
+      return openTaskOf(await loadSourceTasks(sourceKind, sourceId));
+    } catch (error) {
+      authFailure(error);
+      return undefined;
+    }
+  }, [authFailure, sourceKind, sourceId]);
 
   const itemBlock = item ? (
     <NestedWorkItemRow
@@ -254,7 +267,7 @@ export function DecisionRemediation({
       <OverlayPresence value={manages && drawer === "assign" && (!item || open) ? { task: open ? item : null } : null}>
         {(active) => (
           <AssignTaskDrawer isOpen access={access} task={active.task} onClose={closeDrawer}
-            onAssign={assign} loadDueDates={dueDates} onAccessChange={onAccessChange} copy={copy} />
+            onAssign={assign} readOpenTask={readOpenTask} onOutdated={onOutdated} loadDueDates={dueDates} onAccessChange={onAccessChange} copy={copy} />
         )}
       </OverlayPresence>
       <OverlayPresence value={manages && item && drawer === "close" ? item : null}>
