@@ -1,6 +1,6 @@
 use std::io::Cursor;
 
-use super::*;
+use super::{handoff_package::put_json, *};
 use crate::handoff_package::{
     format::{HANDOFF_FILE, MANIFEST_FILE},
     test_support::files,
@@ -59,17 +59,38 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
     let (status, engagement) = call(&app, ENGAGEMENTS, &operator, Some(input)).await;
     assert_eq!(status, StatusCode::CREATED, "{engagement}");
     // The period is over, and still no work of the new plan is late.
-    let plan = format!(
+    let plan_path = format!(
         "{ENGAGEMENTS}/{}/phases",
         engagement["id"].as_str().unwrap()
     );
-    let (status, plan) = call(&app, &plan, &operator, None).await;
+    let (status, plan) = call(&app, &plan_path, &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{plan}");
     let phases = plan["phases"].as_array().unwrap();
     assert!(
         phases.iter().all(|phase| phase["status"] != "late"),
         "{plan}"
     );
+    // Dates someone moved since they were read are not put back; the ones read now can be moved.
+    let dates: Value = phases
+        .iter()
+        .map(|phase| json!({"kind":phase["kind"],"startsOn":phase["startsOn"],"endsOn":phase["endsOn"]}))
+        .collect();
+    let mut moved = dates.clone();
+    moved[0]["endsOn"] = json!("2199-01-01");
+    let mut later = dates.clone();
+    later[0]["endsOn"] = json!("2199-02-01");
+    let save = |to: &Value, read: &Value| {
+        let body = json!({"workspaceId":workspace,"memberId":"operator","phases":to,"expectedPhases":read});
+        put_json(&app, &plan_path, &operator, body)
+    };
+    let (status, saved) = save(&moved, &dates).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(
+        save(&later, &dates).await,
+        (StatusCode::CONFLICT, json!({"error":"revision_changed"}))
+    );
+    assert_eq!(save(&moved, &dates).await.0, StatusCode::OK);
+    assert_eq!(save(&later, &moved).await.0, StatusCode::OK);
     let engagement = release(&app, &operator, &engagement).await;
     let id = engagement["id"].as_str().unwrap();
     let requests = format!("{ENGAGEMENTS}/{id}/requests");

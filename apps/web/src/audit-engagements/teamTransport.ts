@@ -157,6 +157,21 @@ export async function addEngagementEvidence(
   return { engagement: decodeEngagement(await response.json(), access, engagementId), added: response.status === 201 };
 }
 
+/** What an engagement assures besides its type, as a change of the type sends it back. */
+function keptAssurance(engagement: AuditEngagement) {
+  const pack = engagement.frameworkPack;
+  return {
+    ...(pack ? { frameworkPack: { origin: pack.origin, framework: pack.framework, edition: pack.edition } } : {}),
+    scopeEntryIds: (engagement.scopeEntries ?? []).map((entry) => entry.id),
+    ...(engagement.auditorFirm ? { auditorFirm: engagement.auditorFirm } : {}),
+  };
+}
+
+/** Changes whenever one of the values changes that `setAuditType` names as read. */
+export function assuranceRevision(engagement: AuditEngagement): string {
+  return JSON.stringify([engagement.assuranceType, keptAssurance(engagement)]);
+}
+
 /**
  * States the audit type of an engagement that has none and keeps its framework pack, scope and auditor firm: the
  * server replaces every assurance attribute, and refuses with `revision_changed` when one changed since it was read. After release the change is logged with `reason`.
@@ -167,12 +182,7 @@ export async function setAuditType(
   input: { assuranceType: string; reason?: string },
   signal: AbortSignal,
 ): Promise<AuditEngagement> {
-  const pack = engagement.frameworkPack;
-  const kept = {
-    ...(pack ? { frameworkPack: { origin: pack.origin, framework: pack.framework, edition: pack.edition } } : {}),
-    scopeEntryIds: (engagement.scopeEntries ?? []).map((entry) => entry.id),
-    ...(engagement.auditorFirm ? { auditorFirm: engagement.auditorFirm } : {}),
-  };
+  const kept = keptAssurance(engagement);
   const body = {
     ...kept,
     assuranceType: input.assuranceType,

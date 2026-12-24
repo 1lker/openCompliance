@@ -3041,7 +3041,7 @@ pub(super) const EXTENDED: &[WriteTool] = &[
     WriteTool {
         name: "update_audit_phases",
         title: "Update audit phases",
-        description: "Set the dates of every phase of an audit plan. Send the dates the plan has now in expected_phases. If someone changed any since, nothing changes.",
+        description: "Set the dates of every phase of an audit plan. Send the dates list_audit_phases shows now in expected_phases. If someone changed any since, nothing changes.",
         put: true,
         record_change: true,
         extended: true,
