@@ -1,5 +1,5 @@
 import { formatCount } from "../../ui/format";
-import { i18n } from "../../i18n";
+import { fallbackLanguage, i18n, isLanguage } from "../../i18n";
 import { useTranslation } from "react-i18next";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { Text } from "@astryxdesign/core/Text";
@@ -10,14 +10,13 @@ import { ApiError } from "../../shared/apiError";
 import { TEXT_MAX, TITLE_MAX } from "../../shared/limits";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import { FormDialog } from "../../ui/overlay/Dialogs";
+import { isMailbox } from "../mailbox";
 import { requestTrustCenterAccess } from "./transport";
 import type { PublicTrustCenterDocument } from "./types";
 
 const translate = i18n.getFixedT(null, "trust-center");
 
 type Field = "name" | "email" | "organisation" | "purpose" | "documents";
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+$/u;
 
 function problemFor(input: {
   name: string;
@@ -28,7 +27,7 @@ function problemFor(input: {
 }): FieldProblem<Field> | null {
   if (!input.name.trim()) return { field: "name", message: translate("visitor.name") };
   if ([...input.name.trim()].length > TITLE_MAX) return { field: "name", message: translate("validation.max", { max: formatCount(TITLE_MAX) }) };
-  if (!EMAIL_PATTERN.test(input.email.trim())) return { field: "email", message: translate("visitor.emailHint") };
+  if (!isMailbox(input.email.trim())) return { field: "email", message: translate("visitor.emailHint") };
   if (!input.organisation.trim()) return { field: "organisation", message: translate("visitor.companyHint") };
   if ([...input.organisation.trim()].length > TITLE_MAX) {
     return { field: "organisation", message: translate("validation.max", { max: formatCount(TITLE_MAX) }) };
@@ -97,6 +96,8 @@ export function RequestAccessDialog({
         email: email.trim(),
         organisation: organisation.trim(),
         purpose: purpose.trim() || undefined,
+        // The email with the link is not written in the visitor-only languages.
+        language: isLanguage(i18n.language) ? i18n.language : fallbackLanguage,
         documentIds: documents.filter((doc) => selected.has(doc.id)).map((doc) => doc.id),
       });
       onSent();
@@ -171,7 +172,7 @@ export function RequestAccessDialog({
         }}
       >
         {documents.map((doc) => (
-          <CheckboxListItem key={doc.id} value={doc.id} label={doc.title} />
+          <CheckboxListItem key={doc.id} value={doc.id} label={<Text>{doc.title}</Text>} />
         ))}
       </CheckboxList>
       {ndaRequired && (

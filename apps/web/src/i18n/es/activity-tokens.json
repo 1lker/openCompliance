@@ -663,7 +663,11 @@
     "access_review_signed_off": "Revisión de accesos con visto bueno",
     "access_review_signed_off_by_participant": "Revisión de accesos con visto bueno de alguien que participó",
     "access_review_repeat_started": "Repetición de la revisión de accesos activada",
-    "access_review_repeat_stopped": "Repetición de la revisión de accesos detenida"
+    "access_review_repeat_stopped": "Repetición de la revisión de accesos detenida",
+    "people_list_confirmed": "Lista de personas mantenida a mano confirmada",
+    "people_list_confirmation_withdrawn": "Confirmación de la lista de personas retirada",
+    "test_not_applicable": "Prueba marcada como no aplicable",
+    "test_applicable_again": "Prueba marcada de nuevo como aplicable"
   },
   "evidenceClass": "Clase de evidencia",
   "evidenceRequest": "Solicitud de evidencia",

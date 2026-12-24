@@ -3,7 +3,7 @@
 //! later collections run without a browser. Without it, consent stays online and yields one
 //! collection.
 
-use std::{fmt, future::Future, pin::Pin};
+use std::{collections::BTreeSet, fmt, future::Future, pin::Pin};
 
 use oauth2::{
     AsyncHttpClient, AuthType, AuthUrl, AuthorizationCode, ClientId, ClientSecret, CsrfToken,
@@ -15,7 +15,7 @@ use url::Url;
 
 use super::{
     AccountObservation, Directory, EssentialEightReading, MAX_TOKEN_LENGTH, REQUEST_TIMEOUT,
-    Reading, SCOPES, Scope, SourceError, admins,
+    Reading, SCOPES, Scope, SourceError, admins, signed_in_apps,
 };
 
 const AUTHORIZATION: &str = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -116,11 +116,14 @@ impl OAuth {
 
     /// Caller binds the random state and verifier to the session and consumes them once.
     /// `offline` asks Google for a refresh token, with a fresh consent so one is returned.
+    /// `suggest_vendors` also asks for the optional scope of [`signed_in_apps`]. It is not one of
+    /// [`SCOPES`], so nobody who leaves it off is asked for it.
     pub fn authorization_url(
         &self,
         state: CsrfToken,
         challenge: PkceCodeChallenge,
         offline: bool,
+        suggest_vendors: bool,
     ) -> Result<Url, Error> {
         if state.secret().is_empty() || challenge.method().as_str() != "S256" {
             return Err(Error::Configuration);
@@ -128,7 +131,12 @@ impl OAuth {
         let mut request = self
             .client
             .authorize_url(|| state)
-            .add_scopes(SCOPES.map(|scope| OAuthScope::new(scope.to_owned())))
+            .add_scopes(
+                SCOPES
+                    .into_iter()
+                    .chain(suggest_vendors.then_some(signed_in_apps::SCOPE))
+                    .map(|scope| OAuthScope::new(scope.to_owned())),
+            )
             .set_pkce_challenge(challenge);
         request = if offline {
             request
@@ -349,7 +357,7 @@ impl<'a> AsyncHttpClient<'a> for BoundedOAuthHttp {
     }
 }
 
-/// The scopes Google granted: a non-empty part of [`SCOPES`]. An administrator may leave a scope
+/// The scopes Google granted: a non-empty part of [`SCOPES`] and the optional one. An administrator may leave a scope
 /// out at consent; a scope Open Compliance did not ask for refuses the grant.
 fn granted_scopes(scopes: Option<&[OAuthScope]>) -> Result<Vec<String>, Error> {
     let scopes = scopes.ok_or(Error::Scope)?;
@@ -359,7 +367,7 @@ fn granted_scopes(scopes: Option<&[OAuthScope]>) -> Result<Vec<String>, Error> {
     if granted.is_empty()
         || granted
             .iter()
-            .any(|scope| !SCOPES.contains(&scope.as_str()))
+            .any(|scope| !SCOPES.contains(&scope.as_str()) && scope != signed_in_apps::SCOPE)
     {
         return Err(Error::Scope);
     }
@@ -470,12 +478,28 @@ impl DirectoryGrant {
         directory.collect(scope, self.0.secret()).await
     }
 
+    /// The names of the apps people sign in to with Google, within `budget`. Needs the optional
+    /// scope.
+    pub async fn signed_in_apps(
+        &self,
+        directory: &Directory,
+        budget: std::time::Duration,
+    ) -> Result<BTreeSet<String>, SourceError> {
+        let deadline = tokio::time::Instant::now() + budget;
+        tokio::time::timeout_at(
+            deadline,
+            directory.list_signed_in_apps(self.0.secret(), deadline),
+        )
+        .await
+        .map_err(|_| SourceError::Unavailable)?
+    }
+
     /// The administrator collection, full user/policy reading, Essential Eight Chrome/device
     /// reading, and system-defined security alert policies under the same access token. Also
     /// resolves any distinct Chrome Policy API sub-namespaces named in operator-configured
     /// `extra_policy_schemas`.
     pub async fn collect_all_with_policy_schemas(
-        self,
+        &self,
         directory: &Directory,
         customer_id: &str,
         expected: &[String],
@@ -524,12 +548,18 @@ mod tests {
         let challenge = PkceCodeChallenge::from_code_verifier_sha256(&verifier);
         let expected = challenge.as_str().to_owned();
         let scopes = SCOPES.join(" ");
-        for offline in [false, true] {
+        for (offline, suggest_vendors) in [(false, false), (true, false), (true, true)] {
+            let scopes = if suggest_vendors {
+                format!("{scopes} {}", signed_in_apps::SCOPE)
+            } else {
+                scopes.clone()
+            };
             let url = oauth
                 .authorization_url(
                     CsrfToken::new("fixture-state".into()),
                     PkceCodeChallenge::from_code_verifier_sha256(&verifier),
                     offline,
+                    suggest_vendors,
                 )
                 .unwrap();
             assert_eq!(url.as_str().split('?').next().unwrap(), AUTHORIZATION);

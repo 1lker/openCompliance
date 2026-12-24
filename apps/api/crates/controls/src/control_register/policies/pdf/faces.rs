@@ -154,10 +154,6 @@ pub fn missing_characters(text: &str) -> Result<Vec<char>, RenderError> {
 /// What a record says in the place of a stored value it cannot show, which nobody can still change.
 const CANNOT_SHOW: &str = "Written in characters this file cannot show";
 
-/// What a file says when it prints a mark in the place of characters it cannot show.
-pub(crate) const CHARACTERS_NOTE: &str =
-    "This file cannot show some characters and prints a mark in the place of each.";
-
 /// `text` when a file can show all of it, and otherwise a sentence that says it cannot. For a
 /// value that is already stored, such as the name an earlier signer typed.
 pub fn shown(text: &str) -> Result<String, RenderError> {

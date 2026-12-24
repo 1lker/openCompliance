@@ -219,7 +219,7 @@ pub const CATALOG_RUN_NO_PUBLIC_INVOKER: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: RUN_NO_PUBLIC_INVOKER.version,
         checks: "Lists Cloud Run locations and services and reads each service's ingress setting, invokerIamDisabled flag, and IAM allow policy for grants to allUsers or allAuthenticatedUsers.",
-        passes_when: "Every Cloud Run service has a specified ingress setting, every service and region policy was read, and no service outside the intentionally public list permits public invocation with public ingress.",
+        passes_when: "Every Cloud Run service has a specified ingress setting, every service and region policy was read, and no service outside the intentionally public list permits public invocation with public ingress. Not applicable when the project has no Cloud Run service (earlier releases recorded this as a pass).",
         fails_when: "At least one Cloud Run service outside the intentionally public list allows public invocation (allUsers, allAuthenticatedUsers, or invokerIamDisabled) with ingress outside the non-public ingress list.",
         insufficient_when: "The Cloud Run Admin API is not enabled, any region or service IAM policy could not be read, a listing was incomplete, or a service reports INGRESS_TRAFFIC_UNSPECIFIED.",
         ..RuleVersion::BASE
@@ -233,7 +233,7 @@ pub const CATALOG_FUNCTIONS_NO_PUBLIC_INVOKER: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: FUNCTIONS_NO_PUBLIC_INVOKER.version,
         checks: "Lists HTTP-triggered Cloud Functions via both the v2 and v1 APIs, cross-checks 1st gen coverage between them, reads each function's IAM allow policy (via v1 for 1st gen and v2 for 2nd gen), and for 2nd gen functions also inspects the backing Cloud Run service's ingress setting, invokerIamDisabled flag, and IAM policy.",
-        passes_when: "The Cloud Functions API is enabled, v1 and v2 listings agree with no unreachable locations, all function and backing Cloud Run services and policies were read with specified backing ingress, and no HTTP function outside the intentionally public list permits public invocation while exposed by its own or its backing Cloud Run ingress.",
+        passes_when: "The Cloud Functions API is enabled, v1 and v2 listings agree with no unreachable locations, all function and backing Cloud Run services and policies were read with specified backing ingress, and no HTTP function outside the intentionally public list permits public invocation while exposed by its own or its backing Cloud Run ingress. Not applicable when the project has no Cloud Function (earlier releases recorded this as a pass).",
         fails_when: "At least one HTTP-triggered Cloud Function outside the intentionally public list grants public invocation (allUsers, allAuthenticatedUsers, or backing Cloud Run invokerIamDisabled) while either its ingressSettings or (for 2nd gen) its backing Cloud Run ingress allows public traffic.",
         insufficient_when: "The Cloud Functions API is disabled, any listing has gaps or unreachable locations, v1 and v2 listings disagree on a 1st gen function, a backing Cloud Run service reports INGRESS_TRAFFIC_UNSPECIFIED, or a function or backing Cloud Run service or IAM policy could not be read.",
         ..RuleVersion::BASE
@@ -247,7 +247,7 @@ pub const CATALOG_SQL_AUTOMATED_BACKUPS: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: SQL_AUTOMATED_BACKUPS.version,
         checks: "Reads settings.backupConfiguration for every Cloud SQL primary instance in the project (READ_REPLICA_INSTANCE, READ_POOL_INSTANCE, and ON_PREMISES_INSTANCE are skipped) to verify automated backups are enabled and, when configured, that retainedBackups meets the operator minimum.",
-        passes_when: "Every evaluated Cloud SQL primary instance has automated backups enabled and meets any configured minimum retained backup count, or the project has no evaluated primary instances.",
+        passes_when: "Every evaluated Cloud SQL primary instance has automated backups enabled and meets any configured minimum retained backup count. Not applicable when the project has no Cloud SQL primary instance (earlier releases recorded this as a pass).",
         fails_when: "At least one evaluated Cloud SQL primary instance has automated backups disabled, or retains fewer backups than the operator-configured minimum.",
         insufficient_when: "The Cloud SQL Admin API is not enabled, the service account lacks cloudsql.instances.list, Google marked the instance listing incomplete, or retainedBackups is unreadable when a minimum count is configured.",
         ..RuleVersion::BASE
@@ -261,7 +261,7 @@ pub const CATALOG_KMS_KEY_NOT_PUBLIC: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: KMS_KEY_NOT_PUBLIC.version,
         checks: "Lists Cloud KMS locations, key rings, and crypto keys and inspects the IAM allow policy of every key ring and crypto key for grants to allUsers or allAuthenticatedUsers.",
-        passes_when: "All Cloud KMS locations, key rings, crypto keys, and IAM policies were read in full and none grants access to allUsers or allAuthenticatedUsers.",
+        passes_when: "All Cloud KMS locations, key rings, crypto keys, and IAM policies were read in full and none grants access to allUsers or allAuthenticatedUsers. Not applicable when the project has no key ring (earlier releases recorded this as a pass).",
         fails_when: "At least one Cloud KMS key ring or crypto key grants IAM access to allUsers or allAuthenticatedUsers; each resource and public binding is listed.",
         insufficient_when: "The Cloud KMS API is not enabled, the service account lacks a cloudkms list or getIamPolicy permission, any location, key ring, or key listing was incomplete, or any IAM policy could not be read.",
         ..RuleVersion::BASE
@@ -275,7 +275,7 @@ pub const CATALOG_BQ_DATASET_NOT_PUBLIC: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: BQ_DATASET_NOT_PUBLIC.version,
         checks: "Lists all BigQuery datasets in the project (including hidden datasets with all=true), reads each dataset's access controls at accessPolicyVersion=3, and checks every access entry for allUsers or allAuthenticatedUsers in specialGroup or iamMember.",
-        passes_when: "All BigQuery datasets and their access controls were read in full and none grants access to allUsers or allAuthenticatedUsers.",
+        passes_when: "All BigQuery datasets and their access controls were read in full and none grants access to allUsers or allAuthenticatedUsers. Not applicable when the project has no dataset (earlier releases recorded this as a pass).",
         fails_when: "At least one BigQuery dataset grants access to allUsers or allAuthenticatedUsers via specialGroup or iamMember; each dataset and public access entry is listed.",
         insufficient_when: "The BigQuery API is not enabled, the service account lacks bigquery.datasets.get (roles/bigquery.metadataViewer), Google limited requests, a dataset listing or get request was incomplete, or Google returned a dataset without its access list (bigquery.datasets.getIamPolicy can be required).",
         ..RuleVersion::BASE
@@ -1790,7 +1790,13 @@ fn run_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
 
     let observed_any = !snapshot.cloud_run_locations.items.is_empty()
         || !snapshot.cloud_run_services.items.is_empty();
-    finalize(failed, false, observed_any, &gaps, facts).with_resources(resources)
+    finalize(failed, false, observed_any, &gaps, facts)
+        .with_resources(resources)
+        .not_applicable_when_none(
+            snapshot.cloud_run_services.items.len(),
+            "Cloud Run service",
+            CLOUD_RUN_SOURCE,
+        )
 }
 
 // =========================================================================
@@ -2269,7 +2275,13 @@ fn functions_no_public_invoker(snapshot: &Snapshot, parameters: &Parameters) -> 
 
     let observed_any =
         !snapshot.cloud_functions.items.is_empty() || !snapshot.cloud_functions_v1.items.is_empty();
-    finalize(failed, false, observed_any, &gaps, facts).with_resources(resources)
+    finalize(failed, false, observed_any, &gaps, facts)
+        .with_resources(resources)
+        .not_applicable_when_none(
+            snapshot.cloud_functions.items.len() + snapshot.cloud_functions_v1.items.len(),
+            "Cloud Function",
+            CLOUD_FUNCTIONS_SOURCE,
+        )
 }
 
 // =========================================================================
@@ -2304,6 +2316,7 @@ fn sql_automated_backups(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
     );
     let mut resources = Resources::default();
     let mut failed = false;
+    let mut judged = 0_usize;
 
     for (index, instance) in listed(&snapshot.sql_instances).enumerate() {
         if instance["instanceType"]
@@ -2313,6 +2326,7 @@ fn sql_automated_backups(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
         {
             continue;
         }
+        judged += 1;
         let name = instance["name"]
             .as_str()
             .map(str::trim)
@@ -2406,7 +2420,9 @@ fn sql_automated_backups(snapshot: &Snapshot, parameters: &Parameters) -> Evalua
     }
 
     let observed_any = !snapshot.sql_instances.items.is_empty();
-    finalize(failed, false, observed_any, &gaps, facts).with_resources(resources)
+    finalize(failed, false, observed_any, &gaps, facts)
+        .with_resources(resources)
+        .not_applicable_when_none(judged, "Cloud SQL primary instance", SQL_SOURCE)
 }
 
 // =========================================================================
@@ -2603,7 +2619,13 @@ fn kms_key_not_public(snapshot: &Snapshot) -> Evaluation {
     let observed_any = !snapshot.kms_locations.items.is_empty()
         || !snapshot.kms_key_rings.items.is_empty()
         || !snapshot.kms_crypto_keys.items.is_empty();
-    finalize(failed, false, observed_any, &gaps, facts).with_resources(resources)
+    finalize(failed, false, observed_any, &gaps, facts)
+        .with_resources(resources)
+        .not_applicable_when_none(
+            snapshot.kms_key_rings.items.len(),
+            "Cloud KMS key ring",
+            KMS_SOURCE,
+        )
 }
 
 // =========================================================================
@@ -2776,7 +2798,13 @@ fn bq_dataset_not_public(snapshot: &Snapshot) -> Evaluation {
     }
 
     let observed_any = !snapshot.bq_datasets.items.is_empty();
-    finalize(failed, false, observed_any, &gaps, facts).with_resources(resources)
+    finalize(failed, false, observed_any, &gaps, facts)
+        .with_resources(resources)
+        .not_applicable_when_none(
+            snapshot.bq_datasets.items.len(),
+            "BigQuery dataset",
+            BIGQUERY_SOURCE,
+        )
 }
 
 // =========================================================================

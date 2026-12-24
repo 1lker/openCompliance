@@ -34,7 +34,7 @@ use super::{
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    check_review,
+    check_basis, check_review,
     check_review_store::{self as reviews, Receipt},
     config::DueSoonWindow,
     control_register::{
@@ -434,6 +434,11 @@ struct SelectedCheck {
     /// single-operator mark.
     #[serde(skip_serializing_if = "Option::is_none")]
     covered_by: Option<check_review::exceptions::coverage::CoveringException>,
+    /// The members' decisions the check's result stands on, with their history: a confirmation of
+    /// a people list kept by hand, and whether the check's test applies. Left out when nothing
+    /// was decided.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    basis: Option<check_basis::Basis>,
     /// Connector remediation tasks following this check that an operator closed without proof while
     /// the connector was disconnected, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -743,6 +748,9 @@ async fn collect_handoff(
                 .await
                 .map_err(errors::database_unavailable)?
                 .map(check_review::exceptions::coverage::CoveringException::for_handoff);
+                let basis = check_basis::of_check(tx, member, &check_id)
+                    .await?
+                    .for_handoff();
                 let remediation_closures_without_proof =
                     crate::remediation_tasks::store::closures_without_proof(
                         tx,
@@ -785,6 +793,7 @@ async fn collect_handoff(
                     redaction: redaction_summary,
                     exception,
                     covered_by,
+                    basis,
                     remediation_closures_without_proof,
                 })));
             }
@@ -1724,6 +1733,13 @@ fn render_policy_markdown(policy: &policies::SelectedPolicy) -> Vec<u8> {
         policy.approval.reviewed_by_member_id,
         policy.approval.reviewed_at.to_rfc3339()
     );
+    if let Some(language) = &policy.outdated_language {
+        let _ = writeln!(
+            out,
+            "- Note at approval: the {} text was marked as possibly out of date",
+            second_text::language_name(language)
+        );
+    }
     let _ = writeln!(out, "- Approval rationale: {}", policy.approval.reason);
     let _ = writeln!(
         out,

@@ -43,6 +43,7 @@ import {
   type TrustCenterDocument,
   type TrustCenterDocumentFilter,
   type TrustCenterOverview,
+  type AccessLinkEmail,
   type UnprovenStatus,
 } from "../types";
 import { WithdrawDocumentDialog } from "./WithdrawDocumentDialog";
@@ -257,7 +258,7 @@ export default function TrustCenterView({
   const [focusTarget, setFocusTarget] = useState<FocusTarget>();
   const [accessTask, setAccessTask] = useState<AccessTask>();
   const [declineReason, setDeclineReason] = useState("");
-  const [issuedLink, setIssuedLink] = useState<{ request: TrustCenterAccessRequest; link: string }>();
+  const [issuedLink, setIssuedLink] = useState<{ request: TrustCenterAccessRequest; link: string; email: AccessLinkEmail }>();
   const [editingAccess, setEditingAccess] = useState(false);
   const [accessSettingsError, setAccessSettingsError] = useState("");
   const [editingContact, setEditingContact] = useState(false);
@@ -470,8 +471,8 @@ export default function TrustCenterView({
     setAccessTask(undefined);
     setDeclineReason("");
     toast.clearFailures();
-    if (result.accessUrl) {
-      setIssuedLink({ request: result.request, link: result.accessUrl });
+    if (result.accessUrl && result.linkEmail) {
+      setIssuedLink({ request: result.request, link: result.accessUrl, email: result.linkEmail });
       return;
     }
     toast.done(action === "erase-requester" ? tc("feedback.erased")
@@ -707,10 +708,11 @@ export default function TrustCenterView({
   const customDomain = overview.settings.customDomain ?? null;
   const fullPublicUrl = overview.settings.publicUrl;
   const entriesPath = "/api/public/trust-center/" + encodeURIComponent(access.workspaceId) + "/entries";
-  const embed = '<script defer src="' + window.location.origin + '/trust-entries.js" data-entries="' + entriesPath + '"></script>';
+  const embed = '<script defer src="' + new URL(fullPublicUrl).origin + '/trust-entries.js" data-entries="' + entriesPath + '"></script>';
   const publicSummary = overview.settings.summary?.trim() || null;
   const filteredDocuments = overview.documents.filter((doc) =>
     (route.status === "all" || doc.status === route.status) && list.matches(doc.publicTitle, doc.fileName));
+  const faqsFull = overview.settings.faqs.length >= TRUST_CENTER_FAQ_MAX;
   const faqs = overview.settings.faqs.map((faq, index) => ({ faq, index }))
     .filter(({ faq }) => list.matches(faq.question, faq.answer));
   const openedDocument = route.documentId
@@ -750,7 +752,10 @@ export default function TrustCenterView({
     <AccessRequestsSection
       requests={requestsVm.requests}
       status={requestsVm.status}
+      refreshFailed={requestsVm.refreshFailed}
+      loadedAt={requestsVm.loadedAt}
       hasOnRequestDocuments={overview.documents.some((doc) => doc.status === "published" && doc.access === "on_request")}
+      emailAvailable={overview.emailAvailable}
       busy={requestsVm.isDeciding}
       onRetry={requestsVm.retry}
       onApprove={(request) => { toast.clearFailures(); setAccessTask({ kind: "approve", request }); }}
@@ -934,6 +939,7 @@ export default function TrustCenterView({
                 request={activeTask.request}
                 defaultDays={overview.settings.accessDays ?? 30}
                 ndaSet={Boolean(overview.settings.ndaText) && !onSkipList(activeTask.request.requesterEmail ?? "", overview.settings.ndaExempt)}
+                emailAvailable={overview.emailAvailable}
                 busy={requestsVm.isDeciding}
                 error={activeTask.error ?? ""}
                 onClose={() => { if (!requestsVm.isDeciding) setAccessTask(undefined); }}
@@ -1004,6 +1010,7 @@ export default function TrustCenterView({
               <AccessLinkDialog
                 request={issued.request}
                 link={issued.link}
+                email={issued.email}
                 trustCenterTitle={overview.settings.title}
                 onClose={() => setIssuedLink(undefined)}
               />
@@ -1564,7 +1571,8 @@ export default function TrustCenterView({
                 id={EDIT_FAQS_BUTTON_ID}
                 label={tc("faq.add")}
                 variant="secondary"
-                isDisabled={vm.isUpdatingSettings || overview.settings.faqs.length >= TRUST_CENTER_FAQ_MAX}
+                isDisabled={vm.isUpdatingSettings || faqsFull}
+                tooltip={faqsFull ? tc("faq.full", { max: formatCount(TRUST_CENTER_FAQ_MAX) }) : undefined}
                 onClick={() => {
                   toast.clearFailures();
                   setFaqsError("");

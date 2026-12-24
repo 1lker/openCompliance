@@ -316,7 +316,8 @@ export function assignTask(
   access: WorkspaceAccess,
   input: {
     requestId: string; sourceKind: RemediationSourceKind; sourceId: string; ownerMemberId: string;
-    severity?: Severity; dueOn?: string; dueReason?: string;
+    /** Who owned the open task when it was read, empty for none; anyone else by now makes the server refuse. */
+    expectedOwnerMemberId?: string; severity?: Severity; dueOn?: string; dueReason?: string;
   },
   signal?: AbortSignal,
 ): Promise<RemediationTask> {

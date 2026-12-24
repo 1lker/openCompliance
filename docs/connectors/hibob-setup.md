@@ -48,7 +48,7 @@ When more than one HR system is connected, their rosters are combined and people
 
 ## Replace the token
 
-A service user has one token. When you replace it in HiBob the old one stops working, so open **Connectors** > **HiBob** right after, choose **Edit connection** and enter the new token. A wrong token is refused and the saved one stays. To read with another service user, change the ID and enter its token too.
+A service user has one token. When you replace it in HiBob the old one stops working, so open **Connectors** > **HiBob** right after, choose **Edit connection** and enter the new token. A wrong token is refused and the saved one stays. To read with another service user, change the ID and enter its token too. The run that follows the save shows whether they work.
 
 ## HiBob settings
 

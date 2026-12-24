@@ -6,7 +6,7 @@
   "loadHint": "Trust Center konnte nicht abgerufen werden. Versuchen Sie es erneut.",
   "refreshError": "Trust Center konnte nicht aktualisiert werden",
   "refreshHint": "Die zuletzt geladenen Ergebnisse werden angezeigt.",
-  "requestSent": "Anfrage gesendet",
+  "requestSent": "Anfrage gesendet. Bei Genehmigung erhalten Sie einen privaten Link.",
   "updates": {
     "title": "Mitteilungen",
     "subscribe": "Abonnieren",
@@ -34,14 +34,14 @@
     "description": "Sie erhalten eine E-Mail, sobald dieses Trust Center eine Mitteilung veröffentlicht.",
     "submit": "Abonnement bestätigen",
     "done": "Sie haben die Mitteilungen abonniert.",
-    "invalid": "Abonnieren Sie die Mitteilungen erneut, um einen neuen Bestätigungslink zu erhalten."
+    "invalid": "Wenn Sie bereits bestätigt haben, sind Sie angemeldet. Andernfalls abonnieren Sie die Mitteilungen erneut, um einen neuen Bestätigungslink zu erhalten."
   },
   "unsubscribe": {
     "title": "Mitteilungen abbestellen",
     "description": "Sie erhalten keine E-Mails mehr zu Mitteilungen dieses Trust Centers.",
     "submit": "Abbestellen",
     "done": "Sie haben die Mitteilungen abbestellt.",
-    "invalid": "Verwenden Sie den Abmeldelink in der letzten E-Mail mit einer Mitteilung."
+    "invalid": "Wenn Sie diesen Link bereits verwendet haben, sind Sie abgemeldet. Andernfalls verwenden Sie den Abmeldelink in der letzten E-Mail mit einer Mitteilung."
   },
   "privacy": {
     "title": "Datenschutzanfrage",
@@ -72,7 +72,7 @@
     "emailHint": "Das Team speichert Ihren Namen, Ihre E-Mail-Adresse und Ihre Datei für die Antwort, bis es sie löscht oder Ihren Fragebogen ablehnt.",
     "file": "Sicherheitsfragebogen",
     "format": "CSV, XLSX, DOCX oder PDF-Formular, bis zu {{size}} MB",
-    "hint": "Verwenden Sie eine Spalte mit der Überschrift „Question“ oder führen Sie eine Frage pro Zeile auf. Bis zu {{limit}} Fragen. In einem PDF muss jedes Formularfeld seine Frage nennen.",
+    "hint": "Verwenden Sie eine Spalte mit der Überschrift „Frage“ oder führen Sie eine Frage pro Zeile auf. Bis zu {{limit}} Fragen. In einem PDF muss jedes Formularfeld seine Frage nennen.",
     "submit": "Fragebogen senden",
     "sent": "Fragebogen an das Team gesendet.",
     "invalidName": "Geben Sie Ihren Namen mit höchstens 160 Zeichen ein.",

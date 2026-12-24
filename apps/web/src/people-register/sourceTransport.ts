@@ -24,7 +24,9 @@ export type PeopleSource = {
   source: SourceState | null;
   hrSystems: (typeof HR_PROVIDERS)[number][];
   options: (Omit<Schemas["PeopleSourceOption"], "provider"> & { provider: SourceProvider })[];
+  byHand: Schemas["PeopleListByHand"];
 };
+export type ListConfirmation = Schemas["PeopleListConfirmation"];
 export type SourceAccountsQuery = { view: SourceView; q: string; page: number };
 export type SourceAccountsPage = Omit<Schemas["PeopleSourceAccounts"], "access">;
 
@@ -37,15 +39,30 @@ function isSourceState(value: unknown): value is SourceState {
     && [value.people, value.toConfirm, value.left, value.leftOut].every(isNonNegativeSafeInteger);
 }
 
+export function isListConfirmation(value: unknown): value is ListConfirmation {
+  return isRecord(value) && isNonNegativeSafeInteger(value.id) && isNonBlankString(value.reason)
+    && isRecord(value.confirmedBy) && typeof value.confirmedBy.id === "string" && isPersonOf(value.confirmedBy, value.confirmedBy.id)
+    && isTimestamp(value.confirmedAt) && isTimestamp(value.endsAt) && isNullable(value.withdrawnAt, isTimestamp)
+    && (value.withdrawnBy === null
+      || (isRecord(value.withdrawnBy) && typeof value.withdrawnBy.id === "string" && isPersonOf(value.withdrawnBy, value.withdrawnBy.id)));
+}
+
+function isByHand(value: unknown): value is PeopleSource["byHand"] {
+  return isRecord(value) && [value.people, value.left, value.confirmedDays].every(isNonNegativeSafeInteger)
+    && isNullable(value.confirmation, isListConfirmation)
+    && Array.isArray(value.earlier) && value.earlier.every(isListConfirmation);
+}
+
 function decodeSource(payload: Record<string, unknown>): PeopleSource {
-  const { source, hrSystems, options } = payload;
+  const { source, hrSystems, options, byHand } = payload;
   if (!(source === null || isSourceState(source))
     || !Array.isArray(hrSystems) || !hrSystems.every((system) => isOneOf(HR_PROVIDERS, system))
     || !Array.isArray(options) || !options.every((option) => isRecord(option) && isOneOf(SOURCE_PROVIDERS, option.provider)
-      && typeof option.connected === "boolean" && isNonBlankString(option.permission))) {
+      && typeof option.connected === "boolean" && isNonBlankString(option.permission))
+    || !isByHand(byHand)) {
     throw new Error("Invalid source of people");
   }
-  return { source, hrSystems, options };
+  return { source, hrSystems, options, byHand };
 }
 
 function isAccount(value: unknown): value is SourceAccount {
@@ -71,6 +88,17 @@ export async function choosePeopleSource(access: WorkspaceAccess, provider: Sour
   signal: AbortSignal): Promise<PeopleSource> {
   operatorOnly(access);
   return decodeSource(await send(path, access, body(access, "PUT", { provider }, signal)));
+}
+
+/** Confirms, with a reason, that the people list kept by hand is complete. */
+export async function confirmPeopleList(access: WorkspaceAccess, reason: string, signal: AbortSignal): Promise<PeopleSource> {
+  operatorOnly(access);
+  return decodeSource(await send(`${path}/by-hand`, access, body(access, "PUT", { reason }, signal)));
+}
+
+export async function withdrawPeopleList(access: WorkspaceAccess, signal: AbortSignal): Promise<PeopleSource> {
+  operatorOnly(access);
+  return decodeSource(await send(`${path}/by-hand/withdraw`, access, body(access, "POST", {}, signal)));
 }
 
 export async function readPeopleSourceNow(access: WorkspaceAccess, signal: AbortSignal): Promise<PeopleSource> {

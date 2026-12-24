@@ -62,23 +62,12 @@ impl fmt::Debug for Config {
     }
 }
 
-/// Refuses a malformed service user ID before a connected connector is saved with it.
+/// Refuses a malformed service user ID before the connector is connected with it.
 pub fn valid_changes(changes: &[(String, Change)]) -> bool {
     changes.iter().all(|(key, change)| match change {
         Change::Set(value) if key == SERVICE_USER_ID => valid_service_user_id(value.trim()),
         _ => true,
     })
-}
-
-/// Whether `changes` name another service user without its token: a token belongs to one service
-/// user, so the saved one could only be refused.
-pub fn needs_token(changes: &[(String, Change)]) -> bool {
-    let sets = |name: &str| {
-        changes
-            .iter()
-            .any(|(key, change)| key == name && matches!(change, Change::Set(_)))
-    };
-    sets(SERVICE_USER_ID) && !sets(TOKEN_FILE)
 }
 
 impl Config {

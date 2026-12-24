@@ -7,6 +7,7 @@
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
+use open_compliance_connectors::vendor_apps;
 use open_compliance_google_workspace::{
     EssentialEightReading, Reading, SourceError, admins::Collection, oauth::RefreshError,
 };
@@ -20,7 +21,7 @@ use crate::{
         schedule::{FIRST_INTERVAL_HOURS, LEASE_SECONDS, POLL_INTERVAL, may_claim},
     },
     connector_inventory,
-    google_routes::{Config, collect, grant, roster},
+    google_routes::{Config, apps, collect, grant, roster},
     oidc_store,
 };
 
@@ -264,13 +265,16 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
 
     let started_at = Utc::now();
     let mut refused = None;
+    let mut read_apps = None;
+    let mut unopened = false;
     let ((collection, reading, essential_eight, system_alerts), granted) = match &stored {
         None => (unread(SourceError::Authentication), Vec::new()),
         Some(stored) => {
             match stored.token(seal, workspace) {
-                // The secret changed since the token was sealed: it can never be used again.
+                // The server has another encryption secret than the one that sealed the token, for
+                // example after a restore. The token is kept: it opens again with that secret.
                 None => {
-                    refused = Some(stored.connection_id.clone());
+                    unopened = true;
                     (
                         unread(SourceError::Authentication),
                         stored.granted_scopes.clone(),
@@ -300,15 +304,17 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
                             } else {
                                 scopes
                             };
-                            let collected = access
-                                .collect_all_with_policy_schemas(
+                            let (collected, listed) = tokio::join!(
+                                access.collect_all_with_policy_schemas(
                                     config.directory(),
                                     config.customer(),
                                     &expected,
                                     &granted,
                                     &required_policy_schemas,
-                                )
-                                .await;
+                                ),
+                                apps::read(&access, config.directory(), &granted),
+                            );
+                            read_apps = Some(listed);
                             (collected, granted)
                         }
                     }
@@ -317,7 +323,7 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
         }
     };
     let alert_center = config.collect_alert_center().await;
-    let health = if stored.is_none() || refused.is_some() {
+    let health = if stored.is_none() || refused.is_some() || unopened {
         HealthChange {
             state: HealthState::Revoked,
             reason: Some(CoverageReason::MissingPermission),
@@ -365,6 +371,16 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
     )
     .await
     .map_err(record_failure)?;
+    // Without a stored grant nothing is known of the apps, so what was read before stays.
+    if stored.is_some() {
+        vendor_apps::record(
+            &mut tx,
+            workspace,
+            Provider::GoogleWorkspace,
+            &read_apps.unwrap_or_else(|| apps::unread(&granted)),
+        )
+        .await?;
+    }
     collect::record(
         &mut tx,
         workspace,

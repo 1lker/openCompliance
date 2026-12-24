@@ -15,12 +15,14 @@ use tempfile::NamedTempFile;
 use tracing::instrument::WithSubscriber;
 use tracing_subscriber::fmt::MakeWriter;
 
+use open_compliance_core::net_guard::is_forbidden_server_ip;
+
 use super::{
     Config,
     client::{
         AccessToken, ConfigError, GitLabActor, GitLabClient, SourceError,
-        is_forbidden_non_loopback_ip, is_forbidden_production_ip, link_next_page, next_page_number,
-        normalize_base_url, parse_ca_cert_pem, validate_resolved_ips,
+        is_forbidden_non_loopback_ip, link_next_page, next_page_number, normalize_base_url,
+        parse_ca_cert_pem, validate_resolved_ips,
     },
     fixture_seal,
     routes::{self, ConnectRequest},
@@ -181,15 +183,15 @@ async fn production_base_url_blocks_loopback_unspecified_and_link_local_while_al
     }
 
     // Direct IP checks and resolved-address checks (mixed good + IMDS IP must be rejected).
-    assert!(is_forbidden_production_ip(IpAddr::V4(Ipv4Addr::new(
+    assert!(is_forbidden_server_ip(IpAddr::V4(Ipv4Addr::new(
         169, 254, 169, 254
     ))));
-    assert!(is_forbidden_production_ip(IpAddr::V4(Ipv4Addr::LOCALHOST)));
-    assert!(is_forbidden_production_ip(IpAddr::V6(Ipv6Addr::LOCALHOST)));
-    assert!(!is_forbidden_production_ip(IpAddr::V4(Ipv4Addr::new(
+    assert!(is_forbidden_server_ip(IpAddr::V4(Ipv4Addr::LOCALHOST)));
+    assert!(is_forbidden_server_ip(IpAddr::V6(Ipv6Addr::LOCALHOST)));
+    assert!(!is_forbidden_server_ip(IpAddr::V4(Ipv4Addr::new(
         10, 20, 30, 40
     ))));
-    assert!(!is_forbidden_production_ip(IpAddr::V6(
+    assert!(!is_forbidden_server_ip(IpAddr::V6(
         "fd12:3456::1".parse().unwrap()
     )));
 
@@ -1566,6 +1568,8 @@ async fn ssrf_blocks_zero_net_nat64_siit_and_non_secure_imds() {
         "0.0.0.0",
         "0.0.0.1",
         "0.255.255.255",
+        "100.100.100.200",
+        "fd00:ec2::254",
         "64:ff9b::169.254.169.254",
         "64:ff9b::127.0.0.1",
         "::ffff:0:169.254.169.254",
@@ -1574,7 +1578,7 @@ async fn ssrf_blocks_zero_net_nat64_siit_and_non_secure_imds() {
     ] {
         let ip: IpAddr = ip_str.parse().unwrap();
         assert!(
-            is_forbidden_production_ip(ip),
+            is_forbidden_server_ip(ip),
             "expected forbidden production IP for {ip_str}"
         );
         assert!(

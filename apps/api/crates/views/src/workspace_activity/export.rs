@@ -819,17 +819,17 @@ fn event_summary(event: &ActivityEvent) -> String {
             }
         ));
     }
-    if let Some(removed) = &event.removed_evidence {
-        let version = removed
+    if let Some(evidence) = &event.linked_evidence {
+        let version = evidence
             .version
             .map_or_else(String::new, |version| format!(" version {version}"));
-        let linked_by = removed.linked_by.as_ref().map_or_else(String::new, |by| {
+        let linked_by = evidence.linked_by.as_ref().map_or_else(String::new, |by| {
             format!(" by {}", csv_person_name(&by.id, &by.display_name))
         });
         parts.push(format!(
             "Evidence: {}{version}, linked{linked_by} on {}",
-            removed.title,
-            removed.linked_at.date_naive()
+            evidence.title,
+            evidence.linked_at.date_naive()
         ));
     }
     if let Some(item) = &event.audit_feedback_item_title {

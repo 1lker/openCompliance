@@ -436,6 +436,7 @@
   "item": "élément",
   "catalogCheckFailed": "Impossible de vérifier la présence de {{name}} dans le registre. Sélectionnez-le à nouveau.",
   "catalogAlreadyLinked": "{{name}} du registre est déjà associé à {{catalog}}.",
+  "otherCatalogLinkStays": "Quelqu’un a déjà lié ce fournisseur à un autre fournisseur du catalogue, et ce lien est conservé. Vérifiez les informations remplies par votre choix, puis enregistrez à nouveau.",
   "riskScore": "Risque {{level}} ({{likelihood}} × {{impact}})",
   "mitigate": "Réduire",
   "accept": "Accepter",
@@ -753,6 +754,7 @@
     "empty": "Aucun fournisseur à suggérer",
     "emptyHint": "Les suggestions proviennent des services connectés, des services qui envoient des e-mails pour vos domaines et des applications de votre fournisseur d’identité.",
     "allowGuide": "Comment l’autoriser",
+    "openProvider": "Ouvrir {{provider}}",
     "unreadDomains": "L’enregistrement SPF de {{domains}} n’a pas encore été lu : les services qui envoient ses e-mails ne sont donc pas suggérés.",
     "appList": {
       "not_granted": "{{provider}} peut suggérer d’autres fournisseurs à partir de sa liste d’applications. Il faut pour cela une autorisation de lecture supplémentaire, qui ne sert à rien d’autre.",

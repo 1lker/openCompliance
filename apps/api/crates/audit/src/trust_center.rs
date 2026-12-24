@@ -10,7 +10,7 @@ use std::net::IpAddr;
 use axum::{
     Extension, Json,
     extract::{FromRequestParts, Path, State, rejection::JsonRejection},
-    http::{HeaderMap, StatusCode, request::Parts},
+    http::{HeaderMap, Method, StatusCode, request::Parts},
     response::Response,
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
@@ -2612,6 +2612,7 @@ async fn load_public(
 pub async fn public_download(
     State(state): State<AppState>,
     Path((slug, id)): Path<(String, String)>,
+    method: Method,
 ) -> Result<Response, AppError> {
     state.access.require_private_mode()?;
     if !valid_id(&slug) || slug == access::DEMO_WORKSPACE || !valid_id(&id) {
@@ -2644,7 +2645,10 @@ pub async fn public_download(
         tracing::error!("Published Trust Center document bytes are missing or changed");
         AppError::internal(ErrorCode::DocumentUnavailable)
     })?;
-    record_download(&state, &slug, &id, stored.document_version, None).await;
+    // A HEAD request sends no file, so it is not a download.
+    if method != Method::HEAD {
+        record_download(&state, &slug, &id, stored.document_version, None).await;
+    }
     let mut response =
         evidence_documents::attachment(&stored.content_type, &stored.file_name, bytes);
     // The Trust Center page is what search results lead to; its files are reached from there.

@@ -13,6 +13,7 @@ use crate::connector_contract::leavers::leaver_key;
 use crate::{
     connector_contract::{CheckResult, Coverage, CoverageReason, CoverageState, Outcome, Provider},
     hr_roster::{self, MatchKey},
+    people_list,
 };
 
 const HIGH_PRIV_DB_ROLES: [&str; 3] = ["atlasAdmin", "readWriteAnyDatabase", "dbAdminAnyDatabase"];
@@ -844,7 +845,9 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
         );
     };
 
-    let is_multi_hr = !roster.sources.is_empty();
+    // A list kept by hand is named: only a member's confirmation vouches for it.
+    let names_source =
+        !roster.sources.is_empty() || ctx.inputs.hr_roster_provider == Some(people_list::PROVIDER);
     let roster_source = hr_roster_source_label(roster, ctx.inputs.hr_roster_provider);
 
     let mut roster_email_counts: BTreeMap<String, usize> = BTreeMap::new();
@@ -961,7 +964,7 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
             "HR leaver {} ({email}, end_date={:?}, source={person_source}): {match_note}.",
             person.id, person.end_date
         );
-        let obs_source = if is_multi_hr {
+        let obs_source = if names_source {
             format!("{}; {person_source} person {}", catalog::SOURCE, person.id)
         } else {
             catalog::SOURCE.to_owned()
@@ -1001,7 +1004,7 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
         facts.push_gap(obs.key, obs.label, obs.detail, obs.source);
     }
 
-    let summary_detail = if !is_multi_hr {
+    let summary_detail = if !names_source {
         format!(
             "Checked leavers with grace={grace_days}d (checkDatabaseUsers={check_db_users}): {passed_count} removed, {not_due_count} within grace, {failed_count} active past grace, {undecided_count} undecided."
         )
@@ -1014,7 +1017,7 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
             "Checked leavers from {roster_source} with grace={grace_days}d (checkDatabaseUsers={check_db_users}): {passed_count} removed, {not_due_count} within grace, {failed_count} active past grace, {undecided_count} undecided ({conflicts} conflicting HR record(s))."
         )
     };
-    let summary_source = if is_multi_hr {
+    let summary_source = if names_source {
         format!("{}; {roster_source} people roster", catalog::SOURCE)
     } else {
         catalog::SOURCE.to_owned()

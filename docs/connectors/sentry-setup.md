@@ -21,8 +21,10 @@ Connected looks like this: the **Sentry** row on **Connectors** reads **Connecte
 | Setting | Value |
 | --- | --- |
 | `OPEN_COMPLIANCE_SENTRY_WORKSPACE` | The private workspace ID that owns the connector (never `demo`) |
-| `OPEN_COMPLIANCE_SENTRY_URL` | Optional. The `https://` address of a self-hosted Sentry, with no path. Unset reads `https://sentry.io` |
+| `OPEN_COMPLIANCE_SENTRY_URL` | Optional. The `https://` address of a self-hosted Sentry, with no path. It may be in your private network. A name that leads to a loopback or link-local address is refused; if it runs on the same machine as Open Compliance, use a name that leads to that machine's own network address. Behind an outbound proxy, the proxy looks the name up, so the name is not checked here. Unset reads `https://sentry.io` |
 | `OPEN_COMPLIANCE_SENTRY_ORGANIZATION` | The organization slug, as in the address of its Sentry pages |
 | `OPEN_COMPLIANCE_SENTRY_AUTH_TOKEN_FILE` | Path to the regular file holding the auth token (<= 64 KiB) |
 
 With Docker Compose, `compose.yaml` forwards all four variables and `deploy/compose/sentry.yaml` mounts the token file read-only at `/run/secrets/sentry_auth_token`. In Sentry, create an internal integration under **Settings** > **Custom Integrations** with the **Member: Read** permission only (`member:read`) and copy its token. Under **Tests** > **Settings**, **Excluded accounts** (`excluded_members`) leaves named email addresses out of scope, and **SSO provider enforces multi-factor authentication** (`sso_enforces_mfa`) records your confirmation: until it is confirmed, a member who signs in through SSO without Sentry two-factor authentication stays undecided and the check records insufficient evidence. Invitations that are not accepted yet are out of scope. Operators run checks on demand (`POST /api/connectors/sentry/runs`), configure the 1–168 hour schedule (`POST /api/connectors/sentry/schedule`), inspect recorded runs (`GET /api/connectors/sentry`), and disconnect or reconnect via **Connectors**.
+
+An [access review](../access-reviews.md#choose-the-account-source) can start from the members of the latest complete run, with their organization role and two-factor state. Open invitations are left out. A member who signs in through SSO without Sentry two-factor authentication shows an unknown second factor.

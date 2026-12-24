@@ -235,6 +235,9 @@ fn ingest(inputs: &mut Inputs, kind: &str, item: &Value) -> Option<()> {
             {
                 return None;
             }
+            if let Some(uid) = meta["uid"].as_str() {
+                inputs.namespace_uids.insert(id.into(), uid.into());
+            }
         }
         "NetworkPolicyList" => {
             inputs.policies.insert(name(&meta["namespace"])?.into());

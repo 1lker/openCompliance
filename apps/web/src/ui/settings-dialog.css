@@ -44,10 +44,18 @@
 }
 
 /*
- * A drawer or dialog a section opens draws over Settings with no scrim of its own: the Settings dim is the one
- * backdrop, so the page never darkens twice.
+ * What opens over Settings has its colour, so it dims Settings softly: a window in the middle here, a form drawer in
+ * `overlay/panel.css`. The dark mode's dim is much stronger, so less of it is added there. Never both at once: a
+ * window opened over a form drawer takes over the drawer's dim.
  */
-:root:has(.oc-settings-layer) dialog::backdrop {
+:root:has(.oc-settings-layer) dialog.astryx-dialog::backdrop {
+  background-color: light-dark(
+    color-mix(in srgb, var(--color-overlay) 60%, transparent),
+    color-mix(in srgb, var(--color-overlay) 40%, transparent)
+  );
+}
+
+:root:has(.oc-settings-layer):has(dialog.astryx-dialog[open]) .astryx-drawer.astryx-drawer.oc-panel:modal::backdrop {
   background-color: transparent;
 }
 

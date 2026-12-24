@@ -98,6 +98,16 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "new_hire_step_withdrawn",
         "Onboarding step confirmation withdrawn",
     ),
+    (
+        "people_list_confirmed",
+        "People list kept by hand confirmed",
+    ),
+    (
+        "people_list_confirmation_withdrawn",
+        "Confirmation of the people list withdrawn",
+    ),
+    ("test_not_applicable", "Test marked as not applicable"),
+    ("test_applicable_again", "Test marked as applicable again"),
     ("people_source_changed", "Source of people changed"),
     ("people_person_corrected", "Person's details corrected"),
     ("framework_activated", "Framework turned on"),
@@ -327,6 +337,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ),
     ("control_evidence_attached", "Evidence linked to control"),
     ("control_evidence_removed", "Evidence unlinked from control"),
+    (
+        "control_evidence_confirmed",
+        "Document confirmed after control changed",
+    ),
     (
         "control_manual_evidence_recorded",
         "Manual evidence recorded for control",

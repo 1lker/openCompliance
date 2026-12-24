@@ -117,13 +117,13 @@ pub const PROWLER_AWS_CATALOG: &[ProwlerCatalogEntry] = &[
         "aws-root-mfa",
         "aws-root-mfa@1",
     ),
-    entry(
+    // Unmapped from `aws-root-mfa@1`: this check also fails a root user whose MFA device is a
+    // virtual one, whereas the native AWS catalog rule passes any active MFA.
+    unmapped_entry(
         "iam_root_hardware_mfa_enabled",
         "iam",
         ProwlerCheckScope::Global,
         "5.51.0",
-        "aws-root-mfa",
-        "aws-root-mfa@1",
     ),
     entry(
         "iam_no_root_access_key",
@@ -560,6 +560,15 @@ pub fn legacy_f22_catalog_rule(prowler_check_id: &str) -> Option<(&'static str, 
         )),
         _ => None,
     }
+}
+
+/// The AWS catalog rule a check was mapped to up to 0.3.1, retained strictly for offline replay of
+/// the receipts recorded under it.
+pub fn formerly_mapped_catalog_rule(
+    prowler_check_id: &str,
+) -> Option<(&'static str, &'static str)> {
+    (prowler_check_id == "iam_root_hardware_mfa_enabled")
+        .then_some(("aws-root-mfa", "aws-root-mfa@1"))
 }
 
 /// The three compliance frameworks extracted from Prowler's `unmapped.compliance` tags

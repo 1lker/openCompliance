@@ -5,12 +5,12 @@ import { Button } from "@astryxdesign/core/Button";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { Code } from "@astryxdesign/core/Code";
 import { Text } from "@astryxdesign/core/Text";
-import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
-import { apiErrorCode } from "../shared/apiError";
+import { ApiError, apiErrorCode } from "../shared/apiError";
+import { isRecord } from "../shared/decoders";
 import { useActionToast } from "../ui/feedback";
 import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
@@ -29,11 +29,13 @@ import {
   type ConnectorSettingField,
   type ConnectorSettings,
 } from "./connectorSettings";
-import { retargetableProviders } from "./connectionMenu";
+import type { ConnectionEdit } from "./connectionMenu";
+import { useConnectionRemoval } from "./useConnectionRemoval";
 import { NoEncryptionSecretBanner } from "./NoEncryptionSecretBanner";
 import { providerDisplay } from "./providerDisplay";
 import { connectorRedirectPath, serverSetupQueryOptions } from "./serverSetup";
 import type { ConnectorProvider } from "./transport";
+import { SecretField } from "../ui/forms/SecretField";
 
 /** Let the connection header arrange setup actions alongside any provider-specific action. */
 export const SetupActionsContext = createContext<((actions: ReactNode) => void) | undefined>(undefined);
@@ -84,9 +86,19 @@ function SecretFileButton({ label, isDisabled, onRead, onFailed }: {
   );
 }
 
+/** Why the server would not take the edited settings, as it says it for settings it refused at its start. */
+function refusedReason(failure: unknown): string | undefined {
+  const payload = failure instanceof ApiError ? failure.payload : undefined;
+  return isRecord(payload) && typeof payload.reason === "string" ? payload.reason : undefined;
+}
+
 /** What a refused save or switch says, by the server's error code. */
-function failureMessage(failure: unknown, fallback: string, provider: ConnectorProvider): string {
+function failureMessage(failure: unknown, fallback: string, fields: readonly ConnectorSettingField[] = []): string {
   switch (apiErrorCode(failure)) {
+    case "connector_settings_refused": {
+      const reason = refusedReason(failure);
+      return reason === undefined ? fallback : refusalText(reason, fields);
+    }
     case "secret_reference_unverified":
       return connectorText("connectors.replacementUnverified");
     case "connector_private_key_unusable":
@@ -96,7 +108,7 @@ function failureMessage(failure: unknown, fallback: string, provider: ConnectorP
     case "connector_setting_set_by_environment":
       return connectorText("connectors.theServerSetsOneOfTheseSettings");
     case "connector_secret_required":
-      return connectorText(provider === "hibob" ? "connectors.hibobNeedsToken" : "connectors.enterTheSecretAgainForTheNewAddress");
+      return connectorText("connectors.enterTheSecretAgainForTheNewAddress");
     case "encryption_not_configured":
       return connectorText("connectors.theServerHasNoEncryptionSecretSo");
     case "connector_unavailable":
@@ -117,7 +129,6 @@ function fieldDescription(field: ConnectorSettingField, name: string, isRemoved:
   const notes = [field.hint ? connectorText(`connectors.fields.${name}.hint`, { defaultValue: field.hint }) : ""];
   if (field.source === "environment") notes.push(connectorText("connectors.setOnTheServerSoItIs"));
   else if (isRemoved) notes.push(connectorText("connectors.savedValueRemovedWhenYouSave"));
-  else if (field.secret && field.source === "app") notes.push(connectorText("connectors.savedLeaveEmptyToKeepItOr"));
   // A hint has no closing period of its own, so one is added before the note that follows it.
   return notes.filter((note) => note.length > 0).map((note, index, all) => index < all.length - 1 && !/[.!?。]$/.test(note) ? `${note}.` : note).join(" ");
 }
@@ -165,6 +176,51 @@ function alternativesOf(fields: readonly ConnectorSettingField[]): ConnectorSett
   return fields.filter((field) => field.secret);
 }
 
+/** The saved secrets that go to another address with this submit, so the administrator enters them again. */
+function movedSecretsOf(fields: readonly ConnectorSettingField[], draft: Draft, removed: ReadonlySet<string>): ConnectorSettingField[] {
+  const moves = (field: ConnectorSettingField) => {
+    if (field.movesSecrets !== true) return false;
+    const entered = (draft[field.key] ?? "").trim();
+    return field.secret ? field.source !== "unset" && entered !== "" : entered !== (field.value ?? "");
+  };
+  if (!fields.some(moves)) return [];
+  return fields.filter((field) => field.secret && !field.movesSecrets && field.source === "app"
+    && !(removed.has(field.key) && isRemovable(field)));
+}
+
+/** Public identifiers that are replaced together with the key they belong to. */
+const PAIRED_IDENTIFIERS: ReadonlySet<string> = new Set(["OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID", "OPEN_COMPLIANCE_OCI_FINGERPRINT"]);
+
+const PUBLIC_CERTIFICATE = "OPEN_COMPLIANCE_KUBERNETES_CA_FILE";
+
+/**
+ * Whether these changes only replace saved keys of the same account. The server tries those before it saves them; the
+ * provider is first asked about any other change by the run after the save.
+ */
+function onlyReplacesKeys(fields: readonly ConnectorSettingField[], changes: readonly ConnectorSettingChange[]): boolean {
+  const isSavedKey = (key: string) => key !== PUBLIC_CERTIFICATE
+    && fields.some((field) => field.key === key && field.secret && field.source === "app");
+  return changes.some((change) => isSavedKey(change.key))
+    && changes.every((change) => change.value !== null && (isSavedKey(change.key) || PAIRED_IDENTIFIERS.has(change.key)));
+}
+
+/** The fields a connected account takes a new credential through: what names the account itself stays as it is. */
+const CREDENTIAL_IDENTIFIERS: ReadonlySet<string> = new Set([
+  "OPEN_COMPLIANCE_JUMPCLOUD_REGION",
+  "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID",
+  "OPEN_COMPLIANCE_RENDER_ORG_ID",
+  "OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE",
+]);
+
+/** The two ways Zendesk signs in, each with fields of its own. */
+type ZendeskMethod = "oauth" | "token";
+
+const ZENDESK_SUBDOMAIN = "OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN";
+
+function zendeskMethodOf(field: ConnectorSettingField): ZendeskMethod {
+  return field.key.includes("_CLIENT_") ? "oauth" : "token";
+}
+
 /** The fields still empty after this submit: each required one, and every alternative when none of them is filled. */
 function missingOf(fields: readonly ConnectorSettingField[], draft: Draft, removed: ReadonlySet<string>): ConnectorSettingField[] {
   const alternatives = alternativesOf(fields);
@@ -178,12 +234,20 @@ function missingOf(fields: readonly ConnectorSettingField[], draft: Draft, remov
  * The Connect action of a connector the server has not connected (DESIGN.md pattern 1.6, form drawer): an administrator
  * enters the account details and keys, the server seals the secrets with its encryption secret and loads its connectors
  * again. A secret is never sent back to the browser; the form says only that one is saved. The connector can also be
- * turned off here, which keeps it off even when the server's environment sets it up.
+ * turned off here, which keeps it off even when the server's environment sets it up. With `edit` it is the same form
+ * over what is saved, opened from the connection's menu.
  */
-export function ConnectorConnect({ provider, access, onReplacementClose }: {
-  provider: ConnectorProvider; access: WorkspaceAccess; onReplacementClose?: () => void;
+export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSaved }: {
+  provider: ConnectorProvider;
+  access: WorkspaceAccess;
+  edit?: ConnectionEdit;
+  onEditClose?: () => void;
+  /** Runs once the server uses the saved values, with the settings that changed. */
+  onEditSaved?: (keys: readonly string[]) => void;
 }) {
-  const replacing = Boolean(onReplacementClose);
+  const editing = edit !== undefined;
+  // Only a connector that reads its account now has a connection the save must keep.
+  const replacing = edit === "connection" || edit === "credentials";
   const { t, i18n } = useTranslation("evidence-connectors");
   const label = providerDisplay[provider].label;
   const queryClient = useQueryClient();
@@ -193,23 +257,23 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   const server = useQuery({ ...serverSetupQueryOptions(access), enabled: redirectPath !== null });
   // The server's own origin is the one it sends to the provider; until it is read, nothing is shown rather than a guess.
   const redirectAddress = redirectPath !== null && server.data ? server.data.origin + redirectPath : undefined;
-  const [isOpen, setIsOpenState] = useState(replacing);
+  const [isOpen, setIsOpenState] = useState(editing);
   // A save waits for the server to load its connectors again; by then the drawer may have been closed.
-  const openNow = useRef(replacing);
+  const openNow = useRef(editing);
   // The wait stops when the page goes away.
   const waiting = useRef<AbortController | null>(null);
   useEffect(() => () => waiting.current?.abort(), []);
-  const [draft, setDraft] = useState<Draft>(() => replacing ? draftOf(settings.data?.fields ?? []) : {});
+  const [draft, setDraft] = useState<Draft>(() => editing ? draftOf(settings.data?.fields ?? []) : {});
   // Saved secrets the administrator chose to remove with this save.
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
-  const [zendeskMethod, setZendeskMethod] = useState("oauth");
+  const [zendeskMethod, setZendeskMethod] = useState<ZendeskMethod | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
 
   function setIsOpen(next: boolean) {
     openNow.current = next;
     setIsOpenState(next);
-    if (!next) onReplacementClose?.();
+    if (!next) onEditClose?.();
   }
 
   /** The server loads every connector again after a change, so every read of this workspace is read again once it has. */
@@ -225,9 +289,11 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
       const saved = await saveConnectorSettings(access, provider, changes, replacing);
       waiting.current = new AbortController();
       const reloaded = await settingsAfterReload(access, provider, saved.loadedAt, waiting.current.signal);
+      // The page shows the edited account as the form closes, not the former one for a moment more.
+      if (editing && reloaded && !reloaded.refusal) await readAgainNow(queryClient);
       return { next: reloaded ?? saved, reloaded: reloaded !== undefined };
     },
-    onSuccess: ({ next, reloaded }) => {
+    onSuccess: ({ next, reloaded }, changes) => {
       // The removals were saved: a field the server then refuses must be free to fill in again.
       setRemoved(new Set());
       readAgainAfterReload(next);
@@ -239,10 +305,11 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
         return;
       }
       setIsOpen(false);
-      toast.done(retargetableProviders.has(provider) && replacing ? t("connectors.connectionSaved", { name: label })
-        : replacing ? t("connectors.credentialsChanged") : t("connectors.settingsSavedTheServerIsConnectingIt", { name: label }));
+      toast.done(replacing ? t("connectors.connectionSaved", { name: label })
+        : editing ? t("connectors.credentialsChanged") : t("connectors.settingsSavedTheServerIsConnectingIt", { name: label }));
+      onEditSaved?.(changes.map((change) => change.key));
     },
-    onError: (failure) => setError(failureMessage(failure, t("connectors.settingsCouldNotBeSaved", { name: label }), provider)),
+    onError: (failure) => setError(failureMessage(failure, t("connectors.settingsCouldNotBeSaved", { name: label }), settings.data?.fields)),
   });
 
   const turn = useMutation({
@@ -266,10 +333,13 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
       readAgainAfterReload(next);
       toast.done(on ? t("connectors.turnedOn", { name: label }) : t("connectors.turnedOffItsTestsStopRunning", { name: label }));
     },
-    onError: (failure, on) => toast.failed(failureMessage(failure, on ? t("connectors.turnOnFailed", { name: label }) : t("connectors.couldNotBeTurnedOff", { name: label }), provider)),
+    onError: (failure, on) => toast.failed(failureMessage(failure, on ? t("connectors.turnOnFailed", { name: label }) : t("connectors.couldNotBeTurnedOff", { name: label }))),
   });
 
   const setActions = useContext(SetupActionsContext);
+  const { isSaved, ask: askRemoval, dialog: removalDialog } = useConnectionRemoval(access, provider);
+  const canRemove = !editing && isSaved;
+  const removeLabel = t("connections.remove", { ns: "workspace-admin" });
   const { mutate: switchConnectorState, isPending: switching } = turn;
   const fields = settings.status === "success" ? settings.data.fields : undefined;
   const turningOn = switching && turn.variables === true;
@@ -278,7 +348,7 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   const connectName = t("connectors.connect", { name: label });
   const turnOffLabel = t("connectors.turnOff");
   const open = useCallback(() => {
-    setZendeskMethod("oauth");
+    setZendeskMethod(null);
     setDraft(draftOf(fields ?? []));
     setRemoved(new Set());
     setSubmitted(false);
@@ -288,57 +358,62 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   }, [fields]);
 
   useLayoutEffect(() => {
-    if (!setActions || replacing || !fields || turnedOff) return;
+    if (!setActions || editing || !fields || turnedOff) return;
     setActions(
       <>
+        {canRemove && <Button label={removeLabel} variant="secondary" onClick={() => askRemoval(false)} />}
         <Button label={turnOffLabel} variant="secondary" isLoading={switching} onClick={() => switchConnectorState(false)} />
         <Button label={connectLabel} aria-label={connectName} variant="primary" onClick={open} isDisabled={switching} />
       </>,
     );
     return () => setActions(null);
-  }, [connectLabel, connectName, fields, open, replacing, setActions, switchConnectorState, switching, turnOffLabel, turnedOff]);
+  }, [askRemoval, canRemove, removeLabel, connectLabel, connectName, fields, open, editing, setActions, switchConnectorState, switching, turnOffLabel, turnedOff]);
 
   if (settings.status !== "success") return null;
-  // Keep target identifiers and authentication modes fixed during replacement.
-  const zendeskSetup = provider === "zendesk" && !replacing;
-  const pinned = zendeskSetup && settings.data.fields.find((field) =>
-    field.key !== "OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN" && field.source !== "unset");
-  const method = pinned ? (pinned.key.includes("_CLIENT_") ? "oauth" : "token") : zendeskMethod;
-  const replacePair = replacing && (provider === "datadog" || provider === "tenable_vm" || provider === "qualys_vmdr");
-  // A connector whose secret only reaches its provider's own host edits its account fields too.
-  const retargeting = replacing && retargetableProviders.has(provider);
-  const current = replacing ? {
+  const isZendesk = provider === "zendesk";
+  const savedMethodField = isZendesk ? settings.data.fields.find((field) => field.key !== ZENDESK_SUBDOMAIN && field.source !== "unset") : undefined;
+  const savedMethod = savedMethodField && zendeskMethodOf(savedMethodField);
+  // An unfinished set-up keeps its method, and so does one the server's environment gives.
+  const methodPinned = savedMethodField !== undefined && (!editing || savedMethodField.source === "environment");
+  const method = (methodPinned ? savedMethod : zendeskMethod ?? savedMethod) ?? "oauth";
+  const switchesMethod = savedMethod !== undefined && method !== savedMethod;
+  const current = edit === "credentials" ? {
     ...settings.data,
-    fields: settings.data.fields.filter((field) => field.source === "app"
-      && field.key !== "OPEN_COMPLIANCE_KUBERNETES_CA_FILE"
-      && (field.secret || retargeting || field.key === "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID"
-        || field.key === "OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID" || field.key === "OPEN_COMPLIANCE_OCI_FINGERPRINT"))
-      .map((field) => replacePair ? { ...field, source: "unset" as const } : field),
-  } : zendeskSetup ? {
+    fields: settings.data.fields.filter((field) => CREDENTIAL_IDENTIFIERS.has(field.key) || (field.secret && field.source === "app")),
+  } : isZendesk ? {
     ...settings.data,
-    fields: settings.data.fields.filter((field) => field.key === "OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN"
-      || field.key.includes("_CLIENT_") === (method === "oauth"))
+    fields: settings.data.fields.filter((field) => field.key === ZENDESK_SUBDOMAIN || zendeskMethodOf(field) === method)
       .map((field) => ({ ...field, optional: false, alternative: false })),
   } : settings.data;
 
-  // The form leaves the account fields out when it only replaces a key, so it says how to change the account.
-  const keepsAccount = replacing && settings.data.fields.some((field) => field.source === "app" && !field.secret
-    && !current.fields.some((shown) => shown.key === field.key));
+  /** What the form sends: with another way to sign in, what the former one had saved goes. */
+  function changes(): ConnectorSettingChange[] {
+    const entered = changesOf(current.fields, draft, removed);
+    if (!switchesMethod) return entered;
+    const left = settings.data?.fields.filter((field) => field.key !== ZENDESK_SUBDOMAIN && field.source === "app" && zendeskMethodOf(field) !== method) ?? [];
+    return [...entered, ...left.map((field) => ({ key: field.key, value: null }))];
+  }
+
+  const moved = editing ? movedSecretsOf(current.fields, draft, removed) : [];
+  const unentered = () => [
+    ...missingOf(current.fields, draft, removed),
+    ...moved.filter((field) => (draft[field.key] ?? "").trim() === ""),
+  ];
 
   function submit() {
     setSubmitted(true);
-    if (save.isPending || missingOf(current.fields, draft, removed).length > 0) return;
-    const changes = changesOf(current.fields, draft, removed);
-    if (changes.length === 0) {
+    if (save.isPending || unentered().length > 0) return;
+    const sent = changes();
+    if (sent.length === 0) {
       setIsOpen(false);
       return;
     }
-    if (!current.canSaveSecrets && changes.some((change) => change.value !== null && current.fields.find((field) => field.key === change.key)?.secret)) {
+    if (!current.canSaveSecrets && sent.some((change) => change.value !== null && current.fields.find((field) => field.key === change.key)?.secret)) {
       setError(t("connectors.theServerHasNoEncryptionSecretSo"));
       return;
     }
     setError("");
-    save.mutate(changes);
+    save.mutate(sent);
   }
 
   if (turnedOff) {
@@ -352,13 +427,16 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
         />
         <Actions>
           <Button label={t("connectors.turnOn", { name: label })} variant="primary" isLoading={turn.isPending} onClick={() => turn.mutate(true)} />
+          {canRemove && <Button label={removeLabel} variant="secondary" onClick={() => askRemoval(false)} />}
         </Actions>
+        {removalDialog}
       </ContentStack>
     );
   }
 
-  const isDirty = isOpen && changesOf(current.fields, draft, removed).length > 0;
-  const missing = new Set(submitted ? missingOf(current.fields, draft, removed).map((field) => field.key) : []);
+  const isDirty = isOpen && changes().length > 0;
+  const isTriedAfterSave = edit === "connection" && isDirty && !onlyReplacesKeys(settings.data.fields, changes());
+  const missing = new Set(submitted ? unentered().map((field) => field.key) : []);
 
   const problems = (
     <>
@@ -390,8 +468,8 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   const drawer = (
       <FormDrawer
         isOpen={isOpen}
-        title={retargeting ? t("connectors.editConnection") : replacing ? t("connectors.changeCredentials") : connectName}
-        submitLabel={retargeting ? t("connectors.saveConnection") : replacing ? t("connectors.saveCredentials") : t("connectors.saveAndConnect")}
+        title={edit === "connection" ? t("connectors.editConnection") : editing ? t("connectors.changeCredentials") : connectName}
+        submitLabel={edit === "connection" ? t("connectors.saveConnection") : editing ? t("connectors.saveCredentials") : t("connectors.saveAndConnect")}
         isSubmitting={save.isPending}
         isDirty={isDirty}
         error={error || undefined}
@@ -409,23 +487,21 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
             <Code>{redirectAddress}</Code>
           </ContentStack>
         )}
-        <FormSection title={t("providers.common.credentials")} isDescriptionShown={keepsAccount} description={keepsAccount
-          ? `${t("connectors.keysAreEncryptedOnTheServerAnd")} ${t("connectors.accountStaysOnReplacement")}`
-          : t("connectors.keysAreEncryptedOnTheServerAnd")}>
-        {zendeskSetup && (
+        <FormSection title={t("providers.common.credentials")} description={t("connectors.keysAreEncryptedOnTheServerAnd")}>
+        {isZendesk && (
           <InlineRow role="group" aria-label={t("connectors.zendeskMethod")}>
-            {["oauth", "token"].map((value) => (
+            {(["oauth", "token"] as const).map((value) => (
               <ToggleButton
                 key={value}
                 label={value === "oauth" ? t("connectors.zendeskOAuth") : t("connectors.apiToken")}
                 isPressed={method === value}
-                isDisabled={save.isPending || Boolean(pinned)}
+                isDisabled={save.isPending || methodPinned}
                 onPressedChange={(pressed) => {
                   if (!pressed) return;
                   setZendeskMethod(value);
                   setSubmitted(false);
                   setError("");
-                  setDraft((before) => ({ OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN: before.OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN ?? "" }));
+                  setDraft((before) => ({ ...draftOf(settings.data.fields), [ZENDESK_SUBDOMAIN]: before[ZENDESK_SUBDOMAIN] ?? "" }));
                 }}
               />
             ))}
@@ -438,20 +514,29 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
           const isAlternative = alternatives.includes(field);
           // The message names every alternative, so only the first one carries it.
           const namesAlternatives = alternatives.find((other) => missing.has(other.key)) === field;
+          const isMoved = moved.includes(field);
           const shared = {
             label,
-            description: fieldDescription(field, name, isRemoved),
+            description: isMoved ? t(provider === "hibob" ? "connectors.hibobNeedsToken" : "connectors.enterTheSecretAgainForTheNewAddress") : fieldDescription(field, name, isRemoved),
             value: isRemoved ? "" : draft[field.key] ?? "",
             onChange: (value: string) => setDraft((before) => ({ ...before, [field.key]: value })),
             // One of the alternatives is needed, so none of them reads "Optional".
-            isOptional: (field.optional && !isAlternative) || (field.secret && field.source === "app"),
+            isOptional: !isMoved && ((field.optional && !isAlternative) || (field.secret && field.source === "app")),
             isDisabled: save.isPending || field.source === "environment" || isRemoved,
             status: missing.has(field.key) && (!isAlternative || namesAlternatives)
               ? { type: "error" as const, message: isAlternative ? t("connectors.fillInOneOf", { names: alternativeNames }) : t("common:field.fillIn", { name: label }) }
               : undefined,
           };
+          const { description, ...rest } = shared;
+          const isKept = field.source === "app" && !isRemoved && !isMoved;
+          const secret = {
+            ...rest,
+            isSaved: isKept || field.source === "environment",
+            hint: description,
+            note: isKept || field.source === "unset" ? undefined : description,
+          };
           // A connector that takes one of two credentials refuses both: the saved one must be removable here.
-          const removal = !replacing && isRemovable(field) && (
+          const removal = isRemovable(field) && (
             <Actions>
               <Button
                 label={isRemoved ? t("connectors.keepTheSavedValue") : t("connectors.removeTheSavedValue")}
@@ -467,12 +552,14 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
             </Actions>
           );
           if (!isMultilineSecret(field)) {
-            const input = <TextInput key={field.key} {...shared} type={field.secret ? "password" : "text"} autoComplete="off" />;
+            const input = field.secret
+              ? <SecretField key={field.key} {...secret} />
+              : <TextInput key={field.key} {...shared} type="text" autoComplete="off" />;
             return removal ? <TightStack key={field.key}>{input}{removal}</TightStack> : input;
           }
           return (
             <TightStack key={field.key}>
-              <TextArea {...shared} data-oc-secret />
+              <SecretField {...secret} isMultiline />
               {removal}
               <SecretFileButton
                 label={label}
@@ -483,16 +570,18 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
             </TightStack>
           );
         })}
+        {isTriedAfterSave && <Text as="p" color="secondary">{t("connectors.triedAfterSave")}</Text>}
         </FormSection>
       </FormDrawer>
   );
 
-  if (replacing) return drawer;
+  if (editing) return drawer;
 
   return (
     <>
       {problems}
       {drawer}
+      {!editing && removalDialog}
     </>
   );
 }

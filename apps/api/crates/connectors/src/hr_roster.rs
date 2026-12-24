@@ -22,7 +22,7 @@ use utoipa::ToSchema;
 
 use crate::{
     connector_contract::{Observation, Provider},
-    people_source,
+    people_list, people_source,
 };
 
 /// Where a person stands in the HR system, as each system's own status maps to it.
@@ -571,6 +571,7 @@ pub fn source_name(provider: Provider) -> &'static str {
         Provider::GoogleWorkspace => "Google Workspace",
         Provider::Okta => "Okta",
         Provider::Entra => "Microsoft Entra ID",
+        people_list::PROVIDER => people_list::SOURCE_NAME,
         other => other.as_str(),
     }
 }
@@ -1548,14 +1549,23 @@ pub async fn latest_for_checks(
     ))
 }
 
-/// [`latest_for_checks`] for a test that has its own setting for how old the list may be.
+/// [`latest_for_checks`] for a test that has its own setting for how old the list may be. A
+/// workspace without a source of people is judged by its own list while a member's confirmation of
+/// it is in force ([`people_list`]).
 pub async fn latest_for_checks_of_any_age(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Latest, sqlx::Error> {
-    Ok(with_unmapped_people_as_conflicts(
-        latest(connection, workspace).await?,
-    ))
+    let latest = match latest_with_active_providers(&mut *connection, workspace).await? {
+        // A connected HR system that has not delivered its list yet is a source all the same.
+        (Latest::None, active) if active.is_empty() => {
+            people_list::confirmed_roster(connection, workspace)
+                .await?
+                .map_or(Latest::None, Latest::One)
+        }
+        (known, _) => known,
+    };
+    Ok(with_unmapped_people_as_conflicts(latest))
 }
 
 fn without_outdated(latest: Latest, now: DateTime<Utc>) -> Latest {

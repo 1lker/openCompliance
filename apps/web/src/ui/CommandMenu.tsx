@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { CommandPalette, CommandPaletteFooter, CommandPaletteInput } from "@astryxdesign/core/CommandPalette";
+import { CommandPalette, CommandPaletteFooter, CommandPaletteInput, useCommandPaletteContext } from "@astryxdesign/core/CommandPalette";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
@@ -7,6 +8,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import type { SearchableItem, SearchSource } from "@astryxdesign/core/Typeahead";
 import { useCallback, useEffect, useMemo, useRef, type ComponentProps } from "react";
 
+import { useIsNarrow } from "./breakpoints";
 import { followHref } from "./commandActions";
 import { InfoDialog } from "./overlay/Dialogs";
 import { hasOpenMenuOrListbox } from "./overlay/OverlayPresence";
@@ -194,6 +196,63 @@ function CommandRow({ item }: { item: CommandItem }) {
   );
 }
 
+/**
+ * Fills the first result as soon as the typed words are answered, so the member sees which row Enter opens. With nothing
+ * typed no row is filled, because the first one may act on the open record.
+ */
+function FirstResultHighlight() {
+  const palette = useCommandPaletteContext();
+  const isDue = Boolean(palette?.search.trim()) && !palette?.isBusy && palette?.highlightedIndex === -1
+    && palette.selectableItems.length > 0;
+  const highlight = palette?.setHighlightedIndex;
+  useEffect(() => {
+    if (isDue) highlight?.(0);
+  }, [isDue, highlight]);
+  return null;
+}
+
+/** Says that nothing matches only once every search has answered; until then the field's spinner is the answer. */
+function NoMatch({ children }: { children: string }) {
+  return useCommandPaletteContext()?.isBusy ? null : children;
+}
+
+/**
+ * Keeps a resting mouse from choosing a row. When the list changes or scrolls under a pointer that has not moved, the
+ * browser still reports it over a new row, and `Enter` would open that row instead of the best match.
+ */
+function useMovedPointerOnly(isOpen: boolean) {
+  useEffect(() => {
+    if (!isOpen) return;
+    let position = "";
+    let skipped: Element | null = null;
+    const place = (event: MouseEvent) => `${event.screenX},${event.screenY}`;
+    const onMouseOver = (event: MouseEvent) => {
+      if (!event.isTrusted || !(event.target instanceof Element) || !event.target.closest(".oc-command-menu")) return;
+      const isResting = position === "" || position === place(event);
+      position = place(event);
+      skipped = isResting ? event.target : null;
+      if (isResting) event.stopPropagation();
+    };
+    const onMouseMove = (event: MouseEvent) => {
+      if (position === place(event)) return;
+      position = place(event);
+      // The row it rests on was passed over, and moving inside that row reports nothing new, so say it now.
+      if (skipped?.isConnected) skipped.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+      skipped = null;
+    };
+    window.addEventListener("mouseover", onMouseOver, true);
+    window.addEventListener("mousemove", onMouseMove, true);
+    return () => {
+      window.removeEventListener("mouseover", onMouseOver, true);
+      window.removeEventListener("mousemove", onMouseMove, true);
+    };
+  }, [isOpen]);
+}
+
+/** The menu's preferred width and its height cap; `shell.css` sets the height itself. */
+const MENU_WIDTH = "min(42rem, calc(100vw - 2 * var(--spacing-4)))";
+const MENU_MAX_HEIGHT = "calc(100dvh - 2 * var(--spacing-4))";
+
 export function CommandMenu({
   commands,
   isOpen,
@@ -207,6 +266,9 @@ export function CommandMenu({
   searchRecords?: (query: string, signal: AbortSignal) => Promise<RecordCommand[]>;
 }) {
   const { t } = useTranslation("shell-home");
+  const narrow = useIsNarrow();
+  useMovedPointerOnly(isOpen);
+  const fieldLabel = searchRecords ? t("shell.searchPagesRecordsAndCommands") : t("shell.searchPagesAndCommands");
   const byId = useMemo(() => new Map(commands.map((command) => [command.id, command])), [commands]);
   const foundRecords = useRef(new Map<string, RecordCommand>());
   /** The words the listed results answer: the list trails the typing while records are looked up. */
@@ -287,7 +349,7 @@ export function CommandMenu({
     window.requestAnimationFrame(() => command.run());
   }, [byId, onOpenChange]);
 
-  // Astryx highlights nothing until an arrow key moves; Enter then picks the first result, as a launcher does.
+  // While the records are still looked up no row is filled yet; Enter then takes the best match, as a launcher does.
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -319,15 +381,29 @@ export function CommandMenu({
       onOpenChange={onOpenChange}
       searchSource={source}
       label={t("shell.searchAndGoTo")}
-      width="min(45rem, calc(100vw - 2 * var(--spacing-4)))"
+      width={MENU_WIDTH}
+      maxHeight={MENU_MAX_HEIGHT}
       input={(
-        <CommandPaletteInput
-          placeholder={searchRecords ? t("shell.searchPagesRecordsAndCommands") : t("shell.searchPagesAndCommands")}
-          label={searchRecords ? t("shell.searchPagesRecordsAndCommands") : t("shell.searchPagesAndCommands")}
-        />
+        <>
+          <FirstResultHighlight />
+          <CommandPaletteInput
+            // A phone has no room for the whole sentence beside the close button; the field's name still says it.
+            placeholder={narrow ? t("shell.search") : fieldLabel}
+            label={fieldLabel}
+            endContent={(
+              <IconButton
+                className="oc-command-close"
+                label={t("shell.peekClose")}
+                icon={<Icon icon="close" />}
+                variant="ghost"
+                onClick={() => onOpenChange(false)}
+              />
+            )}
+          />
+        </>
       )}
       footer={<CommandPaletteFooter className="oc-command-footer" />}
-      emptySearchText={searchRecords ? t("shell.noPageRecordOrCommandMatches") : t("shell.noPageOrCommandMatches")}
+      emptySearchText={<NoMatch>{searchRecords ? t("shell.noPageRecordOrCommandMatches") : t("shell.noPageOrCommandMatches")}</NoMatch>}
       renderItem={(item) => <CommandRow item={item} />}
       onValueChange={handleValueChange}
       className="oc-command-menu"

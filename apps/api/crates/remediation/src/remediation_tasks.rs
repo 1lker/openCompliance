@@ -81,6 +81,11 @@ pub struct AssignRemediationTask {
     /// Why the due date differs from the severity's default; required when it does.
     #[schema(max_length = 2000)]
     due_reason: Option<String>,
+    /// Who owned the source's open task when it was read; empty when it had no open task or no
+    /// owner. When somebody else owns it by now, nothing is recorded and the answer is 409
+    /// `revision_changed`. Without it, the task goes to the new owner whoever has it.
+    #[serde(default)]
+    expected_owner_member_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -222,7 +227,7 @@ pub async fn list(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session or operator role refused", body = ApiError),
         (status = 404, description = "Source unavailable in this workspace", body = ApiError),
-        (status = 409, description = "Source not failing or already fixed, severity or due date fixed, request reused, or a new owner asked for a task whose fix is recorded", body = ApiError),
+        (status = 409, description = "Source not failing or already fixed, severity or due date fixed, request reused, another owner than the expected one, or a new owner asked for a task whose fix is recorded", body = ApiError),
         (status = 500, description = "RemediationTask could not be recorded", body = ApiError)
     )
 )]
@@ -235,6 +240,10 @@ pub async fn assign(
     if !valid_id(&input.request_id)
         || !valid_id(&input.owner_member_id)
         || !valid_check(&input.source_id)
+        || input
+            .expected_owner_member_id
+            .as_ref()
+            .is_some_and(|owner| !owner.is_empty() && !valid_id(owner))
     {
         return Err(errors::invalid());
     }
@@ -257,6 +266,7 @@ pub async fn assign(
             severity: input.severity,
             due_on: input.due_on,
             due_reason,
+            expected_owner_member_id: input.expected_owner_member_id,
             automatic: false,
         },
         github_installation,
@@ -662,7 +672,9 @@ fn store_error(error: store::Error) -> AppError {
         store::Error::FixVersionRequired => {
             errors::invalid_code(ErrorCode::ExpectedFixedAtRequired)
         }
-        store::Error::FixChanged => errors::conflict(ErrorCode::RevisionChanged),
+        store::Error::FixChanged | store::Error::OwnerChanged => {
+            errors::conflict(ErrorCode::RevisionChanged)
+        }
         store::Error::NotAssignee => errors::conflict(ErrorCode::RemediationNotAssignee),
         store::Error::FixRecorded => errors::conflict(ErrorCode::RemediationFixRecorded),
         store::Error::SelfVerification => errors::conflict(ErrorCode::RemediationSelfVerification),

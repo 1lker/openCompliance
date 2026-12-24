@@ -5,6 +5,7 @@
 
 pub mod ai_drafting;
 pub mod change_records;
+pub mod check_basis;
 pub mod check_drafts;
 pub mod check_review;
 pub mod check_review_store;
@@ -37,6 +38,7 @@ pub mod register_import;
 pub mod restore_drills;
 mod routes;
 pub mod security_questionnaires;
+pub mod test_applicability;
 pub mod test_catalog;
 pub mod training;
 pub mod vulnerabilities;

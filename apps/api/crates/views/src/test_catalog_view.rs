@@ -11,7 +11,7 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use crate::{
-    access::Member,
+    access::{Member, Role},
     audit_engagement::team_open,
     aws_connector,
     checks::{self, CheckStatus, result_counts},
@@ -24,6 +24,7 @@ use crate::{
         starter_controls::library::{Library, LibraryEntry},
     },
     github_tests::rules::ORGANIZATION_RULES,
+    people, test_applicability,
     test_catalog::{CatalogRule, DirectMappings, LibraryRule, RuleVersion, find},
     test_exceptions,
 };
@@ -450,6 +451,10 @@ pub(crate) struct CatalogEntry {
     /// one. A test that is not followed still records its runs, but no result of it counts as
     /// current, raises an alert or asks for work.
     pub(crate) needed: bool,
+    /// Present and true when a member decided that the test does not apply to the workspace, so
+    /// `needed` is false for that reason.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    not_applicable: bool,
     pub(crate) scopes: Vec<ScopeState>,
     /// Who answers for the test's failures: the member an operator chose, else the owner of the
     /// test's main control. Left out when it has neither, and always for a reviewer.
@@ -629,6 +634,8 @@ pub(crate) struct DetachedControl {
 #[schema(as = TestRuleDetail)]
 pub struct RuleDetail {
     pub(crate) entry: CatalogEntry,
+    /// What members decided about whether the test applies to the workspace.
+    applicability: test_applicability::Applicability,
     runs: Vec<Run>,
     /// Pass as `after` to read older runs.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1367,9 +1374,27 @@ fn entry(
         connector_health,
         state,
         needed: true,
+        not_applicable: false,
         scopes,
         owner: None,
     }
+}
+
+/// The rules a member decided do not apply to the workspace (`test_rule_not_applicable`).
+async fn rules_not_applicable(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<HashSet<String>, sqlx::Error> {
+    let rules: Vec<String> = sqlx::query_scalar(
+        "SELECT decided.rule_id FROM (
+             SELECT DISTINCT rule_id FROM test_applicability_decisions WHERE workspace_id = $1
+         ) decided
+         WHERE test_rule_not_applicable($1, decided.rule_id)",
+    )
+    .bind(workspace)
+    .fetch_all(connection)
+    .await?;
+    Ok(rules.into_iter().collect())
 }
 
 /// The catalog rules of `rules` the workspace does not follow (`test_rule_needed`).
@@ -1420,12 +1445,14 @@ pub(crate) async fn catalog(
     let Results { rules, unknown } = results(connection, viewer, sources, rules).await?;
     let catalog_rules: Vec<&CatalogRule> = rules.iter().map(|item| item.rule).collect();
     let unfollowed = unfollowed_rules(connection, viewer.workspace, &catalog_rules).await?;
+    let not_applicable = rules_not_applicable(connection, viewer.workspace).await?;
     Ok(Catalog {
         entries: rules
             .into_iter()
             .map(|item| {
                 let mut entry = entry(item.rule, direct, sources, item.scopes);
                 entry.needed = !unfollowed.contains(entry.rule_id);
+                entry.not_applicable = not_applicable.contains(entry.rule_id);
                 entry
             })
             .collect(),
@@ -1880,8 +1907,15 @@ pub async fn rule(
     entry.needed = unfollowed_rules(connection, viewer.workspace, &[catalog_rule])
         .await?
         .is_empty();
+    let mut applicability =
+        test_applicability::of_rule(connection, viewer.workspace, catalog_rule.rule.id).await?;
+    entry.not_applicable = applicability.not_applicable;
+    if viewer.reviewer.is_some() {
+        people::as_seen_by(Role::Reviewer, &mut applicability.decisions);
+    }
     Ok(RuleDetail {
         entry,
+        applicability,
         runs,
         next_after: next_after.flatten(),
         controls,

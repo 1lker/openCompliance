@@ -101,19 +101,22 @@ struct CatalogNames {
     vendors: Vec<Named>,
 }
 
+static VENDORS: LazyLock<Vec<Named>> = LazyLock::new(|| {
+    serde_json::from_str::<CatalogNames>(SHIPPED_CATALOG)
+        .map(|catalog| catalog.vendors)
+        .unwrap_or_default()
+});
+
 /// Every reduced name of a catalog vendor with the vendor's ID. A vendor's own name wins over an
 /// ID, and an ID over a product name.
 static NAMES: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
-    let vendors = serde_json::from_str::<CatalogNames>(SHIPPED_CATALOG)
-        .map(|catalog| catalog.vendors)
-        .unwrap_or_default();
     let products = PRODUCT_NAMES
         .iter()
         .map(|(name, id)| ((*name).to_owned(), (*id).to_owned()));
-    let ids = vendors
+    let ids = VENDORS
         .iter()
         .map(|vendor| (name_key(&vendor.id), vendor.id.clone()));
-    let own = vendors
+    let own = VENDORS
         .iter()
         .map(|vendor| (name_key(&vendor.name), vendor.id.clone()));
     products.chain(ids).chain(own).collect()
@@ -138,4 +141,14 @@ pub fn named_vendor(name: &str) -> Option<&'static str> {
         words.pop();
     }
     None
+}
+
+/// The catalog's own name for the vendor `name` stands for. It carries none of the notes someone
+/// wrote beside it, which can name a person.
+pub(crate) fn catalog_name(name: &str) -> Option<&'static str> {
+    let id = named_vendor(name)?;
+    VENDORS
+        .iter()
+        .find(|vendor| vendor.id == id)
+        .map(|vendor| vendor.name.as_str())
 }

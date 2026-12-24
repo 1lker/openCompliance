@@ -436,6 +436,7 @@
   "item": "item",
   "catalogCheckFailed": "The register could not be checked for {{name}}. Pick it again.",
   "catalogAlreadyLinked": "{{name}} on the register is already linked to {{catalog}}.",
+  "otherCatalogLinkStays": "Someone linked this vendor to another catalog vendor first, and that link stays. Check the details your choice filled in, then save again.",
   "riskScore": "{{level}} risk ({{likelihood}} × {{impact}})",
   "mitigate": "Mitigate",
   "accept": "Accept",
@@ -738,6 +739,7 @@
     "empty": "No vendors to suggest",
     "emptyHint": "Suggestions come from connected services, the services that send email for your domains and the apps your identity provider lists.",
     "allowGuide": "How to allow it",
+    "openProvider": "Open {{provider}}",
     "unreadDomains": "The SPF record of {{domains}} has not been read yet, so services that send email for it are not suggested.",
     "appList": {
       "not_granted": "{{provider}} can suggest more vendors from its list of apps. This needs one more read permission, which nothing else uses.",

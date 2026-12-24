@@ -15,7 +15,10 @@
     "subject": "{{title}}: documents you asked for",
     "body": "Hello {{name}},\n\nYou can open the documents you asked for here:\n{{link}}\n",
     "title": "Access link for {{name}}",
-    "once": "This link is shown only once",
+    "sent": "The link was emailed",
+    "failedEmail": "The email could not be sent. Copy the link now.",
+    "noEmail": "This server can’t send email yet. Copy the link now.",
+    "pausedEmail": "This restored copy sends no email yet. Copy the link now.",
     "replace": "It cannot be shown again. A new link replaces it.",
     "label": "Access link",
     "copy": "Copy link",
@@ -23,7 +26,8 @@
     "failed": "Could not copy the link. Select it and copy it manually.",
     "write": "Write the email",
     "confirm": "I copied or sent this link",
-    "instructions": "It works until <date/>. Send it to {{name}} through a private channel."
+    "instructions": "It works until <date/>. Send it to {{name}} through a private channel.",
+    "works": "It works until <date/>."
   },
   "done": "Done",
   "requests": {
@@ -58,15 +62,19 @@
     "decline": "Decline",
     "actions": "Actions for {{name}}",
     "newLink": "New link",
+    "newLinkEmail": "Email a new link",
     "revoke": "Revoke access",
     "erase": "Erase contact details",
-    "erased": "Contact details erased"
+    "erased": "Contact details erased",
+    "refreshFailed": "Could not refresh access requests",
+    "titleWithdrawn": "{{title}} (withdrawn)"
   },
   "access": {
     "daysError": "Enter a whole number of days from 1 to {{max}}.",
     "approve": "Approve access for {{name}}?",
     "contact": "{{organisation}}, {{email}}",
     "create": "Approve and create link",
+    "createEmail": "Approve and email link",
     "days": "Days the link stays open",
     "invalidExempt": "Enter addresses or whole domains, like legal@example.com or example.com. Check {{invalid}}.",
     "invalidDomains": "Enter whole domains, like example.com. Check {{invalid}}.",
@@ -97,7 +105,7 @@
     "download": "They can download {{titles}} through a private link. The current versions are shared.",
     "downloadNda": "They can download {{titles}} through a private link after accepting your confidentiality agreement. The current versions are shared.",
     "termsVersion": "Version {{version}}, accepted before each first download",
-    "defaultDays_one": "{{number}} days by default",
+    "defaultDays_one": "{{number}} day by default",
     "defaultDays_other": "{{number}} days by default"
   },
   "validation": {
@@ -137,7 +145,7 @@
     "invalid": "Enter a host name, such as trust.example.com.",
     "edit": "Edit custom domain",
     "add": "Add custom domain",
-    "hint": "After saving, publish the DNS records shown, then check them. The server then gets the HTTPS certificate and serves the page there on its own.",
+    "hint": "After saving, publish the DNS records shown, then check them. A server that manages its own HTTPS certificates then serves the page there on its own. Otherwise set up the address and its certificate on your proxy.",
     "save": "Save domain",
     "name": "Domain",
     "example": "Any address on a domain you control, such as trust.example.com or security.example.com. Leave it blank to remove it.",
@@ -158,7 +166,10 @@
     "pending": "the server is getting its HTTPS certificate, usually within a few minutes",
     "wrongAddress": "the domain does not point at this server yet; publish the {{kind}} record below",
     "refused": "the certificate authority refused; the server asks again every 10 minutes",
-    "suggestions": "Or pick an address"
+    "suggestions": "Or pick an address",
+    "stop": "Stop using {{domain}}?",
+    "stopHint": "The page, every private link you sent and any embed code with this address stop working there.",
+    "stopAction": "Stop using it"
   },
   "faq": {
     "missingQuestion": "Enter a question.",
@@ -176,7 +187,8 @@
     "up": "Move up",
     "down": "Move down",
     "empty": "No questions yet",
-    "emptyHint": "Answer the ones buyers ask most, so they find them before they write."
+    "emptyHint": "Answer the ones buyers ask most, so they find them before they write.",
+    "full": "The page holds up to {{max}} questions. Remove one to add another."
   },
   "framework": {
     "unset": "Not stated",
@@ -524,7 +536,7 @@
     "disabled": "This link was turned off",
     "expired": "This link has expired",
     "missing": "Link not found",
-    "ask": "Ask the organization that shared it for a new link.",
+    "ask": "Open the Trust Center and request access again.",
     "check": "Check that you copied the whole link, or ask the organization that shared it for a new one.",
     "open": "Open the Trust Center",
     "title": "Shared documents",
@@ -539,7 +551,7 @@
     "agree": "I have read and accept this agreement",
     "continue": "Accept and continue",
     "none": "No documents available",
-    "withdrawn": "The documents shared with you were withdrawn. Ask the organization for a new link.",
+    "withdrawn": "The documents shared with you were withdrawn. The Trust Center lists what the organization shares now.",
     "after": "After you accept",
     "error": "Could not record your acceptance. Try again.",
     "pageTitle": "{{title}}: shared documents",
@@ -642,7 +654,8 @@
       "people": "People",
       "document": "Document",
       "monitoring": "Monitoring"
-    }
+    },
+    "full": "The page holds up to {{max}} commitments. Remove one to add another."
   },
   "cancel": "Cancel"
 }

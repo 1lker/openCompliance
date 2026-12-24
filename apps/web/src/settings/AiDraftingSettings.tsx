@@ -27,6 +27,7 @@ import {
 import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
 import { useMissingInput } from "../ui/forms/useMissingInput";
 import { mergeSavedChanges, RecordChangedError, saveOverRead, type SavedChange } from "../shared/savedChanges";
+import { SecretField } from "../ui/forms/SecretField";
 
 /** The fields a colleague may have changed under an open form. */
 type DraftingValues = Omit<DraftingSettings, "version">;
@@ -244,10 +245,9 @@ function DraftingForm({ access, saved: opened, close }: { access: WorkspaceAcces
         placeholder={t("settings.exampleUrl")} labelTooltip={t("settings.baseUrlHelp")} isRequired isDisabled={busy} />}
       <TextInput label={t("settings.model")} status={missingStatus("model")} value={model} onChange={setModel} labelTooltip={t("settings.modelHelp")}
         isRequired isDisabled={busy} />
-      <TextInput label={t("settings.key")} type="password" autoComplete="new-password" value={apiKey}
-        onChange={setApiKey} isDisabled={busy}
-        description={saved.hasKey && !changedEndpoint ? t("settings.keyKept") : undefined} />
-      {saved.hasKey && !apiKey && changedEndpoint && <Text>{t("settings.changeEndpoint")}</Text>}
+      <SecretField label={t("settings.key")} value={apiKey} onChange={setApiKey} isDisabled={busy}
+        isSaved={saved.hasKey && !changedEndpoint}
+        note={saved.hasKey && !apiKey && changedEndpoint ? t("settings.changeEndpoint") : undefined} />
     </FormDrawer>
   );
 }

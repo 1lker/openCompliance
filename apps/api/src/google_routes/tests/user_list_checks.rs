@@ -730,6 +730,152 @@ async fn the_leaver_check_reads_the_hr_roster_and_unset_grace_days_decide_only_a
         "insufficient_evidence"
     );
 
+    // A missing list is a gap the workspace can close, so the test applies. While it can give no
+    // answer it can be marked as not applicable; that is no pass.
+    let applicability = format!("/api/test-catalog/{LEAVERS}/applicability");
+    let decide = json!({"applies": false, "reason": "Nobody has left yet."});
+    let (status, body) = setup
+        .client
+        .send("PUT", &applicability, &setup.operator, Some(decide.clone()))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"], "test_can_answer");
+    sqlx::query(
+        "UPDATE connector_check_records SET coverage_reasons = '{not_in_use}'
+         WHERE (workspace_id, check_id) = ($1, $2)",
+    )
+    .bind(&setup.workspace)
+    .bind(&check)
+    .execute(&setup.pool)
+    .await
+    .unwrap();
+    let (status, body) = setup
+        .client
+        .send("PUT", &applicability, &setup.operator, Some(decide.clone()))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["notApplicable"], true);
+    assert!(!leavers_cover(&setup).await);
+
+    // A list kept by hand counts only once a member confirmed it with a reason. The run then
+    // answers, which ends the decision above and refuses another.
+    sqlx::query(
+        "INSERT INTO policy_directory_people (workspace_id, display_name, email, active, joined_on, left_on, left_at)
+         VALUES ($1, 'Current Person', 'current@elsewhere.example', true, '2024-01-01', NULL, NULL),
+                ($1, 'Left Person', 'left@elsewhere.example', false, '2024-01-01', '2025-01-01', now())",
+    )
+    .bind(&setup.workspace)
+    .execute(&setup.pool)
+    .await
+    .unwrap();
+    let by_hand = "/api/program/people-source/by-hand";
+    let member = json!({"workspaceId": setup.workspace, "memberId": "owner"});
+    let with_reason = |reason: &str| {
+        let mut body = member.clone();
+        body["reason"] = json!(reason);
+        body
+    };
+    let (status, body) = setup
+        .client
+        .send("PUT", by_hand, &setup.operator, Some(with_reason(" ")))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (status, body) = setup
+        .client
+        .send(
+            "PUT",
+            by_hand,
+            &setup.operator,
+            Some(with_reason("Checked with payroll.")),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    setup.client.consent(&setup.operator).await;
+    let (check, outcome, _) = setup.latest(LEAVERS).await;
+    assert_eq!(outcome, "passed");
+    let (status, basis) = setup
+        .client
+        .send(
+            "GET",
+            &format!("/api/checks/{check}/basis"),
+            &setup.operator,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{basis}");
+    assert_eq!(
+        basis["peopleList"]["confirmation"]["reason"],
+        "Checked with payroll."
+    );
+    assert_eq!(basis["applicability"]["notApplicable"], false);
+    assert!(basis["applicability"]["decisions"][0]["answeredAt"].is_string());
+    let (status, body) = setup
+        .client
+        .send("PUT", &applicability, &setup.operator, Some(decide))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+
+    // A result that never names the list still shows it, by the source it saved.
+    sqlx::query(
+        "WITH unnamed AS (
+             UPDATE observations SET detail = 'Checked', source = 'Checked'
+             WHERE (workspace_id, check_id) = ($1, $2))
+         UPDATE connector_check_records SET record = record || '{\"hrSource\": \"people_joins\"}'
+         WHERE (workspace_id, check_id) = ($1, $2)",
+    )
+    .bind(&setup.workspace)
+    .bind(&check)
+    .execute(&setup.pool)
+    .await
+    .unwrap();
+    let (_, basis) = setup
+        .client
+        .send(
+            "GET",
+            &format!("/api/checks/{check}/basis"),
+            &setup.operator,
+            None,
+        )
+        .await;
+    assert!(basis["peopleList"].is_object(), "{basis}");
+
+    // An HR system connected later is the source at once, also before it delivers its list.
+    sqlx::query(
+        "INSERT INTO connector_inventory (workspace_id, provider, resources, updated_by_member_id)
+         VALUES ($1, 'bamboohr', '{company}', 'owner')",
+    )
+    .bind(&setup.workspace)
+    .execute(&setup.pool)
+    .await
+    .unwrap();
+    setup.client.consent(&setup.operator).await;
+    let (_, _, record) = setup.latest(LEAVERS).await;
+    assert_eq!(record["coverage"]["reasons"], json!(["no_people_roster"]));
+    sqlx::query(
+        "DELETE FROM connector_inventory WHERE workspace_id = $1 AND provider = 'bamboohr'",
+    )
+    .bind(&setup.workspace)
+    .execute(&setup.pool)
+    .await
+    .unwrap();
+    setup.client.consent(&setup.operator).await;
+    assert_eq!(setup.latest(LEAVERS).await.1, "passed");
+
+    // Withdrawn, the list is no roster again.
+    let (status, body) = setup
+        .client
+        .send(
+            "POST",
+            &format!("{by_hand}/withdraw"),
+            &setup.operator,
+            Some(member.clone()),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    setup.client.consent(&setup.operator).await;
+    let (_, _, record) = setup.latest(LEAVERS).await;
+    assert_eq!(record["coverage"]["reasons"], json!(["no_people_roster"]));
+
     // Rippling records its roster. The grace days are not set, so the account 5002 that can
     // still sign in after its owner's end date is undecided and not judged: coverage is not
     // complete, the record names the gap and the setting it was judged with, and the test covers
@@ -859,6 +1005,7 @@ async fn a_person_who_left_with_an_active_account_after_the_grace_days_fails_unt
             ("eu-dora", "RTS-1774-ART-33"),
             ("eu-nis2", "CIR-11.2.2"),
             ("eu-nis2", "CIR-11.5.4"),
+            ("ftc-safeguards", "314.4(c)(1)(i)"),
             ("hipaa-security-rule", "164.308(a)(3)(ii)(C)"),
             ("iso-iec-27001", "A.5.18"),
             ("nist-csf", "PR.AA-01"),
@@ -867,6 +1014,7 @@ async fn a_person_who_left_with_an_active_account_after_the_grace_days_fails_unt
             ("nist-sp-800-171", "03.09.02"),
             ("nist-sp-800-53", "AC-2(3)"),
             ("nist-sp-800-53", "PS-4"),
+            ("nydfs-500", "500.7(a)(6)"),
             ("tr-big-rehberi", "3.1.12.8"),
             ("uk-cyber-essentials", "CE-4.3"),
         ]

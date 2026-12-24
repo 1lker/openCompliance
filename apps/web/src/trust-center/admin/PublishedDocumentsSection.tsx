@@ -129,7 +129,7 @@ export default function PublishedDocumentsSection({
               ...(showAccess ? [item.access === "on_request" ? t("document.request") : t("document.anyone")] : []),
               <bdi>{item.fileName}</bdi>,
               t("document.number", { version: formatCount(item.documentVersion) }),
-              <>{t("filter.published")} <DateText value={item.publishedAt} /></>,
+              <>{t("document.column.published")} <DateText value={item.publishedAt} /></>,
               ...(item.downloadCount > 0 ? [t("totals.downloads", { count: item.downloadCount, number: formatCount(item.downloadCount) })] : []),
             ]}
           />

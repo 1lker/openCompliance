@@ -123,6 +123,23 @@ pub fn valid_email(value: &str) -> Option<String> {
     .then(|| value.to_owned())
 }
 
+/// Characters no plain mailbox needs, which would list a second address or change the `mailto:`
+/// link and the message header an address is written into.
+const NOT_IN_A_MAILBOX: [char; 14] = [
+    ',', ';', ':', '<', '>', '(', ')', '[', ']', '\\', '"', '?', '%', '#',
+];
+
+/// An address people outside the workspace write to or are written at: [`valid_email`], one plain
+/// mailbox at a whole domain name, such as `security@example.com`.
+pub fn valid_mailbox(value: &str) -> Option<String> {
+    let address = valid_email(value)?;
+    let (_, domain) = address.split_once('@')?;
+    (!address.contains(NOT_IN_A_MAILBOX)
+        && domain.contains('.')
+        && domain.split('.').all(|label| !label.is_empty()))
+    .then_some(address)
+}
+
 /// Distinguishes an omitted JSON field (`None`) from an explicit `null` (`Some(None)`) or value
 /// (`Some(Some(T))`) so optional fields can be cleared explicitly without `COALESCE` traps.
 pub fn stated<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>

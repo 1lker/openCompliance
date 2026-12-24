@@ -57,7 +57,6 @@
     "baseUrl": "URL di base compatibile con OpenAI",
     "baseUrlHelp": "Qualsiasi endpoint che offra l’API chat completions. Un indirizzo pubblico richiede HTTPS.",
     "modelHelp": "Scriverlo come indicato dal provider.",
-    "keyKept": "È salvata una chiave. Lasciare vuoto per mantenerla.",
     "exampleUrl": "https://model.example/v1",
     "modelNeeded": "Inserire il nome del modello.",
     "addressNeeded": "Inserire l’URL di base.",
@@ -1013,7 +1012,7 @@
     "zendeskRequired": "Connettere Zendesk con OAuth o con un token API di amministratore esistente per verificare l’autenticazione a due fattori dei membri del team.",
     "zendeskAccess": "Il connettore legge amministratori e agenti con users:read o un token API di amministratore esistente.",
     "zendeskUnreadable": "Impossibile leggere il file delle credenziali Zendesk",
-    "zendeskRetry": "Verificare il secret del client OAuth e l’ambito users:read oppure il token API di amministratore esistente. Scegliere Modifica credenziali per sostituire il secret attivo.",
+    "zendeskRetry": "Verificare il secret del client OAuth e l’ambito users:read oppure il token API di amministratore esistente. Scegliere Modifica connessione per sostituire il secret attivo.",
     "notSet": "Non impostato",
     "none": "Nessuno",
     "testSettings": "Impostazioni del test",
@@ -3188,7 +3187,8 @@
       "member": "Il membro appartiene attualmente all’area di lavoro",
       "reviewer": "Revisore assegnato a un incarico di audit aperto",
       "expected": "Account presente tra quelli previsti nell’elenco degli amministratori",
-      "worksHere": "La persona risulta in Persone come attualmente al lavoro qui"
+      "worksHere": "La persona risulta in Persone come attualmente al lavoro qui",
+      "sharedLink": "Aperto da un link privato del Trust Center"
     }
   },
   "confirmation": "Conferma",

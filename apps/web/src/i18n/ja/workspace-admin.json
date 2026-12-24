@@ -57,7 +57,6 @@
     "baseUrl": "OpenAI互換のベースURL",
     "baseUrlHelp": "Chat Completions APIを提供する任意のエンドポイントです。公開アドレスにはHTTPSが必要です。",
     "modelHelp": "プロバイダーの表記どおりに入力してください。",
-    "keyKept": "キーは保存済みです。そのまま使う場合は空欄のままにしてください。",
     "exampleUrl": "https://model.example/v1",
     "modelNeeded": "モデル名を入力してください。",
     "addressNeeded": "ベースURLを入力してください。",
@@ -1003,7 +1002,7 @@
     "zendeskRequired": "チームメンバーの2要素認証をチェックするには、OAuthまたは既存の管理者APIトークンでZendeskに接続してください。",
     "zendeskAccess": "コネクタは、users:read または既存の管理者APIトークンで管理者とエージェントを読み取ります。",
     "zendeskUnreadable": "Zendeskの認証情報ファイルを読み取れませんでした",
-    "zendeskRetry": "OAuthクライアントシークレットとusers:readスコープ、または既存の管理者APIトークンを確認してください。有効なシークレットを置き換えるには「認証情報を変更」を選択します。",
+    "zendeskRetry": "OAuthクライアントシークレットとusers:readスコープ、または既存の管理者APIトークンを確認してください。有効なシークレットを置き換えるには「接続を編集」を選択します。",
     "notSet": "未設定",
     "none": "なし",
     "testSettings": "テスト設定",
@@ -3105,7 +3104,8 @@
       "member": "現在ワークスペースに所属するメンバー",
       "reviewer": "進行中の監査案件のレビュー担当者",
       "expected": "アカウントは想定どおり管理者名簿に記載されています",
-      "worksHere": "この人は在籍中として記録されています"
+      "worksHere": "この人は在籍中として記録されています",
+      "sharedLink": "トラストセンターの専用リンクで開かれます"
     }
   },
   "confirmation": "確認",
