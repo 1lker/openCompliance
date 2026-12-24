@@ -6,7 +6,7 @@
   "loadHint": "Impossible de récupérer le Trust Center. Réessayez.",
   "refreshError": "Impossible d’actualiser le Trust Center",
   "refreshHint": "Derniers résultats chargés affichés.",
-  "requestSent": "Demande envoyée",
+  "requestSent": "Demande envoyée. Si elle est approuvée, vous recevrez un lien privé.",
   "updates": {
     "title": "Actualités",
     "subscribe": "S’abonner",
@@ -34,14 +34,14 @@
     "description": "Vous recevrez un e-mail à chaque publication d’une actualité dans ce Trust Center.",
     "submit": "Confirmer l’abonnement",
     "done": "Votre abonnement aux actualités est actif.",
-    "invalid": "Abonnez-vous à nouveau pour recevoir un autre lien de confirmation."
+    "invalid": "Si vous avez déjà confirmé, vous êtes abonné. Sinon, abonnez-vous à nouveau pour recevoir un autre lien de confirmation."
   },
   "unsubscribe": {
     "title": "Se désabonner des actualités",
     "description": "Vous ne recevrez plus les actualités de ce Trust Center par e-mail.",
     "submit": "Se désabonner",
     "done": "Votre désabonnement aux actualités est confirmé.",
-    "invalid": "Utilisez le lien de désabonnement du dernier e-mail d’actualité reçu."
+    "invalid": "Si vous avez déjà utilisé ce lien, vous êtes désabonné. Sinon, utilisez le lien de désabonnement du dernier e-mail d’actualité reçu."
   },
   "privacy": {
     "title": "Demande d’exercice des droits",

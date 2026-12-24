@@ -140,7 +140,7 @@ fn verify_receipt(
 
     let computed_check_id = check_identity::check_id_for_parsed(&parsed, finding)
         .map_err(|err| io::Error::other(format!("Failed to compute Prowler check ID: {err}")))?;
-    let legacy_candidate = check_identity::legacy_pre_ian549_identity_for_parsed(&parsed, finding)
+    let legacy_identities = check_identity::legacy_identities_for_parsed(&parsed, finding)
         .map_err(|err| io::Error::other(format!("Failed to compute Prowler check ID: {err}")))?;
 
     let (verified_verdict, verified_check_id) = if target.reported_verdict
@@ -148,16 +148,17 @@ fn verify_receipt(
         && target.check_id == computed_check_id
     {
         (finding.reported_verdict, computed_check_id)
-    } else if let Some((legacy_verdict, legacy_check_id)) = legacy_candidate.as_ref()
-        && target.reported_verdict == *legacy_verdict
-        && target.check_id == *legacy_check_id
+    } else if let Some((legacy_verdict, legacy_check_id)) =
+        legacy_identities.iter().find(|(verdict, check_id)| {
+            target.reported_verdict == *verdict && target.check_id == *check_id
+        })
     {
         (*legacy_verdict, legacy_check_id.clone())
     } else {
         let verdict_allowed = target.reported_verdict == finding.reported_verdict
-            || legacy_candidate
-                .as_ref()
-                .is_some_and(|(legacy_verdict, _)| target.reported_verdict == *legacy_verdict);
+            || legacy_identities
+                .iter()
+                .any(|(legacy_verdict, _)| target.reported_verdict == *legacy_verdict);
         if !verdict_allowed {
             return Err(io::Error::other(
                 "Prowler finding differs from verification receipt",
@@ -374,6 +375,31 @@ mod tests {
                 "tampered {pointer} must fail verification"
             );
         }
+
+        // A receipt recorded while the hardware MFA check was filed under root MFA still verifies.
+        let remapped = serde_json::to_vec(&[finding_json(
+            "iam_root_hardware_mfa_enabled",
+            "iam",
+            "us-east-1",
+            "arn:aws:iam::111122223333:root",
+            false,
+            "FAIL",
+            SAMPLE_EPOCH,
+        )])
+        .expect("serialize report");
+        let mut recorded = serde_json::to_value(receipt_for(&remapped, 0)).expect("receipt");
+        let parsed = parser::parse_stream(
+            Cursor::new(remapped.as_slice()),
+            MAX_OBJECT_BYTES,
+            Some(ACCOUNT),
+            false,
+        )
+        .expect("parse report");
+        let earlier = check_identity::legacy_identities_for_parsed(&parsed, &parsed.findings[0])
+            .expect("earlier identities");
+        assert_ne!(recorded["finding"]["checkId"], json!(earlier[0].1));
+        recorded["finding"]["checkId"] = json!(earlier[0].1);
+        assert!(verify_value(&recorded, &mut Cursor::new(remapped.as_slice())).is_ok());
 
         // Extra unknown field on receipt root or target is rejected.
         let mut extra_root = base_value.clone();

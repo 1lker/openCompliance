@@ -29,11 +29,12 @@ function urgency(account: AwsAccount): number {
 }
 
 /** The AWS accounts this workspace reads, each with whether the last run could read it. */
-export default function AccountsRegion({ accounts, disconnected, busy, onAdd, onVerify, onRemove }: {
+export default function AccountsRegion({ accounts, disconnected, busy, onAdd, onEdit, onVerify, onRemove }: {
   accounts: readonly AwsAccount[];
   disconnected: boolean;
   busy: boolean;
   onAdd: () => void;
+  onEdit: (account: AwsAccount) => void;
   onVerify: (account: AwsAccount) => void;
   onRemove: (account: AwsAccount) => void;
 }) {
@@ -78,6 +79,10 @@ export default function AccountsRegion({ accounts, disconnected, busy, onAdd, on
                   ...(state === "failing" ? [] : [{ label: t("providers.common.verifyConnection"), isDisabled: busy || disconnected, onClick: () => onVerify(account) }]),
                   // The connection's own account is changed in the AWS settings only.
                   ...(account.addedAt ? [{
+                    label: t("providers.aws.accounts.edit"),
+                    isDisabled: busy || disconnected,
+                    onClick: () => onEdit(account),
+                  }, {
                     label: t("providers.aws.accounts.remove"),
                     variant: "destructive" as const,
                     isDisabled: busy,

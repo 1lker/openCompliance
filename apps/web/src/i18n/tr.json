@@ -801,7 +801,6 @@
     "issuerHelp": "Sağlayıcının issuer adresi, sağlayıcının belirttiği biçimde. Keycloak için https://sunucunuz/realms/realm-adiniz.",
     "clientId": "İstemci kimliği (Client ID)",
     "clientSecret": "İstemci gizli anahtarı (Client secret)",
-    "secretKept": "Kayıtlı gizli anahtarı korumak için boş bırakın.",
     "who": "Sağlayıcı hesabın e-posta adresini doğruladığında ve bu adres üyenin buradaki e-postasıyla aynı olduğunda üye giriş yapar. Giriş yapmak kimseyi üye yapmaz.",
     "nameNeeded": "Devam etmek için düğmedeki adı girin.",
     "issuerNeeded": "Devam etmek için https:// ile başlayan issuer adresini girin.",

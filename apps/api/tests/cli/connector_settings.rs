@@ -1125,7 +1125,6 @@ async fn workspaces_connect_render_with_their_own_keys(pool: &sqlx::PgPool) {
             ][..],
             StatusCode::CONFLICT,
         ),
-        (&[(ORG, None), (AUDIT, None)][..], StatusCode::BAD_REQUEST),
     ] {
         let (refused, body) = north.save(changes, true).await;
         assert_eq!(refused, status, "{body}");
@@ -1637,20 +1636,11 @@ async fn workspaces_read_cloudflare_with_their_own_token(pool: &sqlx::PgPool) {
     south.switch(true).await;
     assert_eq!(collect().await, [run("south")]);
 
-    // A replacement has to open the same account, and comes alone.
+    // A replacement has to open the same account.
     let (before, other) = (of("north").await, of("south").await);
     let next = (TOKEN, Some(north_next.as_str()));
-    for (changes, status) in [
-        (&of_south[1..], StatusCode::CONFLICT),
-        (&of_south[..1], StatusCode::BAD_REQUEST),
-        (
-            &[(ACCOUNT, Some("account-north")), next][..],
-            StatusCode::BAD_REQUEST,
-        ),
-    ] {
-        let (refused, body) = north.save(changes, true).await;
-        assert_eq!(refused, status, "{body}");
-    }
+    let (refused, body) = north.save(&of_south[1..], true).await;
+    assert_eq!(refused, StatusCode::CONFLICT, "{body}");
     assert!(of("north").await == before);
     let (status, replaced) = north.save(&[next], true).await;
     assert_eq!(status, StatusCode::OK, "{replaced}");
@@ -2001,7 +1991,8 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
 
     // Both workspaces' own settings stay saved below. Neither mode may serve or change them.
     let before = snapshot().await;
-    let update = json!({"changes":[{"key":"OPEN_COMPLIANCE_DATADOG_SITE","value":"datadoghq.eu"}]});
+    let update =
+        json!({"changes":[{"key":"OPEN_COMPLIANCE_DATADOG_SITE","value":"datadoghq.com"}]});
     let drill = json!({"workspaceId":"acme","memberId":"alice","mode":"drill"});
     for multi in [true, false] {
         let mut policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
@@ -2377,11 +2368,10 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
             };
             let before = state().await;
             let candidate = access::random_token().unwrap();
-            // A connected provider outside RETARGETABLE must not bypass the credential
-            // probe by resubmitting its account field alongside an unverified token.
+            // The unchanged account beside an unverified token does not bypass the probe.
             assert_eq!(
                 save(&candidate, false).await.unwrap().status(),
-                StatusCode::BAD_REQUEST
+                StatusCode::CONFLICT
             );
             assert!(state().await == before);
             for accepted in [false, true] {
@@ -2769,10 +2759,13 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                         .unwrap()
                         .contains(st::ORG_NORTHWIND_ID)
                 );
+                if !verified {
+                    continue;
+                }
                 let before = snapshot().await;
                 api.clear_requests();
                 assert_eq!(request(true).await.unwrap().status(), StatusCode::CONFLICT);
-                assert_eq!(!api.requests().is_empty(), verified);
+                assert!(!api.requests().is_empty());
                 assert!(snapshot().await == before);
                 api.set_expected_token(&next);
                 api.scanned_and_clean();
@@ -2799,6 +2792,24 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
                 discovery.verified_account().await.as_deref(),
                 Some(st::ORG_NORTHWIND_ID)
             );
+            // Nothing says which account an unverified connection reads, so a new token is taken
+            // as another account's: the results so far are ended instead of mixed with its own.
+            sqlx::query("DELETE FROM connector_account_identities WHERE provider='snyk'")
+                .execute(pool)
+                .await
+                .unwrap();
+            let ended = || async {
+                sqlx::query_scalar::<_, i64>(
+                    "SELECT count(*) FROM connector_settings_removals
+                     WHERE workspace_id='acme' AND provider='snyk' AND restored_at IS NOT NULL",
+                )
+                .fetch_one(pool)
+                .await
+                .unwrap()
+            };
+            let before = ended().await;
+            assert_eq!(request(true).await.unwrap().status(), StatusCode::OK);
+            assert_eq!(ended().await, before + 1);
             open_compliance_core::config::install_saved_settings(
                 Default::default(),
                 Default::default(),

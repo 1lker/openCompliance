@@ -2,7 +2,7 @@
 //! workspace API key (plus optional Organization Audit log API key), verify, run tests,
 //! configure schedule, and disconnect.
 
-use open_compliance_connectors::saved_settings::{Candidate, CredentialUpdate};
+use open_compliance_connectors::saved_settings::{Candidate, Change, CredentialUpdate};
 use std::sync::Arc;
 
 use axum::{
@@ -63,8 +63,9 @@ pub async fn configured_for(
 
 /// Verify the proposed credentials against the existing target. Drop the pool lease
 /// before calling the provider and leave all writes to the guarded settings transaction.
-/// Where workspaces save their own settings the organization ID may come with the keys: it has to
-/// be the connected one, because the audit log key is sealed for it.
+/// The organization ID may come with the keys: it has to be the connected one, because the audit
+/// log key is sealed for it. A connection without one takes both together, and both are cleared
+/// together.
 pub async fn prepare_replacement(
     pool: &sqlx::PgPool,
     workspace: &str,
@@ -83,19 +84,28 @@ pub async fn prepare_replacement(
     let config = checking_for(ext, workspace)
         .ok_or_else(|| errors::conflict(ErrorCode::ConnectorUnavailable))?;
     let refused = || errors::conflict(ErrorCode::SecretReferenceUnverified);
-    let allowed: &[&str] = match config.workspace() {
-        Some(_) => &[TOKEN_FILE_ENV, ORG_AUDIT_TOKEN_FILE_ENV],
-        None => &[TOKEN_FILE_ENV, ORG_AUDIT_TOKEN_FILE_ENV, ORG_ID_ENV],
+    let clears = |key: &str| {
+        candidate
+            .0
+            .iter()
+            .any(|(name, change)| name == key && matches!(change, Change::Clear))
     };
-    if !candidate.only(allowed) {
+    let clears_audit = clears(ORG_ID_ENV) && clears(ORG_AUDIT_TOKEN_FILE_ENV);
+    if candidate.0.iter().any(|(key, change)| match key.as_str() {
+        TOKEN_FILE_ENV => matches!(change, Change::Clear),
+        ORG_ID_ENV | ORG_AUDIT_TOKEN_FILE_ENV => matches!(change, Change::Clear) && !clears_audit,
+        _ => true,
+    }) {
         return Err(errors::invalid());
     }
-    if candidate
-        .get(ORG_ID_ENV)
-        .is_some_and(|org| stored.org_id.as_deref() != Some(org))
-    {
-        return Err(refused());
-    }
+    let org = match (stored.org_id.as_deref(), candidate.get(ORG_ID_ENV)) {
+        _ if clears_audit => None,
+        (Some(connected), Some(org)) if org != connected => return Err(refused()),
+        (Some(connected), _) => Some(connected),
+        (None, Some(org)) if super::valid_org_id(org) => Some(org),
+        (None, Some(_)) => return Err(errors::invalid()),
+        (None, None) => None,
+    };
     // The two keys authorize independent endpoints. Keep an omitted key sealed,
     // even when the provider would no longer accept it.
     let until = deadline();
@@ -127,7 +137,7 @@ pub async fn prepare_replacement(
         stored.sealed_token
     };
     let sealed_audit = if let Some(value) = candidate.get(ORG_AUDIT_TOKEN_FILE_ENV) {
-        let org = stored.org_id.as_deref().ok_or_else(refused)?;
+        let org = org.ok_or_else(errors::invalid)?;
         let audit_key = ApiKey::parse(value).ok_or_else(refused)?;
         config
             .render()
@@ -140,12 +150,18 @@ pub async fn prepare_replacement(
                 .seal_org_audit_token(workspace, org, &audit_key)
                 .ok_or_else(refused)?,
         )
+    } else if clears_audit {
+        None
     } else {
         stored.sealed_org_audit_token
     };
-    Ok(Some(sqlx::query("UPDATE render_connections SET sealed_token = $3, sealed_org_audit_token = $4,
+    if org.is_some() != sealed_audit.is_some() {
+        return Err(errors::invalid());
+    }
+    Ok(Some(sqlx::query("UPDATE render_connections SET sealed_token = $3, sealed_org_audit_token = $4, org_id = $5,
         claim_fence = nextval('render_connection_fence') WHERE workspace_id = $1 AND claim_fence = $2")
-        .bind(workspace.to_owned()).bind(stored.claim_fence).bind(sealed).bind(sealed_audit)))
+        .bind(workspace.to_owned()).bind(stored.claim_fence).bind(sealed).bind(sealed_audit)
+        .bind(org.map(str::to_owned))))
 }
 
 fn upstream_failure(error: SourceError) -> AppError {

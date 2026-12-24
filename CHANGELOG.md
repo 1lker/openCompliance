@@ -8,7 +8,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 ## Unreleased
 
 - Administrators can add or change a member's email under Members. Replacing an address signs the member out and ends the
-  links sent to the old one.
+  links sent to the old one. Both addresses are told by email, in the member's language, and neither email names the other.
 - The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,
   on the record and in the lists. Anyone on the team can still be chosen as owner. New vulnerabilities from Snyk,
   Tenable and Qualys go to a member who can open them, and that member is told.
@@ -35,9 +35,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   gets its emails, and its new workspace, in the language it read the registration page in. Migration `0635`.
 - A policy can hold its text in two languages, approved together, with one of them named as the text that prevails.
   People read and acknowledge it in their own language, and the acknowledgement, the roster and the audit package say
-  which text was read. When only one text changes, the approver sees that the other may be out of date. A policy with
-  one text, its fingerprint and its earlier acknowledgements do not change. Upgrade applies
-  migration `0651_policy_second_language`.
+  which text was read. When only one text changes, the approver sees that the other may be out of date, and the audit
+  package says so when the revision is approved anyway. A policy with one text, its fingerprint and its earlier
+  acknowledgements do not change. Upgrade applies migration `0651_policy_second_language`.
 - All 32 starter policy templates are also in Turkish. The template drawer has a **Policy language** field that opens on
   the language you read the app in when the templates have it.
 - Eight English templates have a new version with legal corrections: the three KVKK templates and those for incident
@@ -278,6 +278,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   history stay as they were. The document or check itself is not deleted, and it can be linked again. Members who may
   change the control may unlink. API: `DELETE /api/controls/{id}/document-pins/{pin}` and
   `DELETE /api/controls/{id}/evidence-links/{link}`. Upgrade applies migration `0647_control_evidence_removal`.
+- A document linked to a control says **Control changed, review the document** when the title, objective or scope of the
+  control changed after it was linked. It keeps counting. **Confirm still valid** in the menu of its row clears the
+  note until the next change, and **Activity** records who confirmed it and when. API:
+  `POST /api/controls/{id}/document-pins/{pin}/confirm`. Upgrade applies migration `0660_control_document_confirmation`.
 - A second pass over Home, My work, Controls, Policies, Frameworks and Audits: names of checks, evidence and people are
   no longer cut in panels, a list that failed to load says so and offers **Retry** instead of saying that it is
   loading, and a page no longer reloads again and again when it cannot read an answer from the server.
@@ -344,6 +348,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   says so; for a server on the same machine, use a name that leads to that machine's own network address.
 - An AI assistant now sees the release of the server it is connected to. The `oc` command says when a command or option
   is not valid, before it lists the commands.
+- A connector's saved settings can be changed on its page without removing the connection. **Edit connection** has
+  every field of the connect form: the account, site or address, the optional ones and the sign-in method. A new key
+  for an account the app has read is tried before it is saved. After any other change the server checks only how the
+  values are written, saves them in place of the former ones and reads at once; that run shows whether they work. A
+  saved key stays unless you enter a new one; a new address, site or region asks for it again. Slack and Google
+  Workspace have **Change credentials** too, an added AWS account can be edited, Google Cloud can be disconnected on
+  its page, and a turned-off connector's settings can be removed there.
+- A saved key, token or password shows as saved in every form that has one: dots stand in its field, and the line under
+  its name says that typing a new one replaces it.
 - A failed check says how to fix it, in its panel, on its page and first on its test's page. On the check, external
   auditors do not get the instruction. API clients read it as `howToFix` on `GET /api/checks/{id}`.
 - **Confirm removals** in a leaver's panel confirms several systems with one day and one reference. Each system keeps
@@ -375,9 +388,24 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - User provisioning (SCIM) accepts every user attribute a directory sends and keeps the ones the app has a field for.
 - A company whose identity provider signs people in on an address inside its own network can connect it for
   [SAML](docs/saml.md#connect-a-workspace) by uploading the provider's XML.
+- The Trust Center opens again on a phone when its tab names are long, as in Turkish. The screen could fail to load.
+- Trust Center access requests: every open link stays on the list, however many requests came after it. A visitor whose
+  access was turned off waits for a person, also when their work domain is approved on arrival. Evidence retention
+  keeps a version while a private link still opens it.
+- Trust Center visitors: an ended link says how to ask again, a link that was turned off says so on the open page,
+  dialogs are in the visitor's language in all 14 languages, a link to a section scrolls there, and the page prints.
+  A `HEAD` request no longer counts as a download.
+- Trust Center settings: removing or changing a verified domain asks first, **Publish newer version** no longer
+  suggests an older one, a damaged favicon is refused, and the embed code uses the Trust Center's own address. An
+  email address needs a whole domain, such as `security@example.com`.
 - Message templates and the AI drafting settings: when a colleague changed them while your form was open, both changes are
   kept, and the form names what you both changed. A deleted template can be saved again as a new one. A typed API key is
   never sent to an address that a colleague changed meanwhile.
+- Access reviews can start from the accounts of Sentry, Notion, Zendesk, Anthropic and Doppler, with the list the
+  connector already keeps. It must hold every member and be less than seven days old. A role or second factor the
+  system does not report shows as unknown. A review names the accounts a list leaves out: Notion guests and Doppler
+  service accounts. No connection needs a new permission
+  ([Access reviews](docs/access-reviews.md#choose-the-account-source)).
 - Vendor agreements, services, subprocessors and stakeholders: when a colleague changed the same section while your form
   was open, a change to another entry no longer stops you, and the form names what you both changed in yours. An entry
   they removed stays in your form and can be saved again as a new one.
@@ -434,6 +462,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   **Source**): tests about people judge by it for 90 days. A test that cannot give an answer, for example because the
   product is not in use, can be marked as not applicable; it never counts as passed, and it counts again when a run
   passes or fails. Both can be undone. Upgrade applies migration `0656_reasoned_ways_out`.
+- The downloaded audit package names these decisions on each check they stand behind: who decided, when, the reason and
+  the history.
 - An approved Statement of Applicability downloads as PDF or Word as well as JSON, from **Export** on **ISO 27001**,
   **Statement of Applicability**. It is in the language you read the app in, headings included. A table for each part of
   Annex A lists every control with whether it applies, the reason, its status and the controls that cover it. Records
@@ -449,6 +479,30 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Cloud and Kubernetes, and EFS, ElastiCache, OpenSearch and Redshift from AWS, from what these connections already read.
   No connection needs a new permission. Each new system starts without an owner, so **No owner** grows after the first
   run ([What each connection lists](docs/connector-setup.md#cloud-systems-in-assets)). Migration `0658`.
+- Linking a vendor to the catalog: when someone linked it to another catalog vendor while your form was open, the form
+  says so instead of dropping your choice without a word.
+- An answer you just saved in a security questionnaire no longer turns back into the earlier one while the page
+  refreshes, and the control list loads its rows after you sign in again with a form open.
+- Tests of Google Cloud, DigitalOcean and Render no longer pass when the account has none of what they check, for
+  example no database or no storage bucket: they read **Not applicable**, as with the other cloud providers. So do the
+  MongoDB Atlas cluster tests of an organization without a cluster and the Oracle Cloud bucket test of a tenancy
+  without a bucket, which stayed undecided until now. After the next run the number of passed tests, and the readiness
+  of a requirement that only such a pass supported, can go down. Recorded results do not change; only the Oracle Cloud
+  screen, which works out the latest run again, already shows such a run as Not applicable.
+- The Azure SQL test also fails when firewall rules let every internet address in without being exactly
+  0.0.0.0 to 255.255.255.255, alone or together, so a server can fail it that passed before.
+- A new MongoDB Atlas cluster that has no first snapshot yet is undecided for 24 hours instead of failing the backup
+  test. Oracle Cloud answers the same for a resource that is missing and one the connection may not read: the test now
+  names the permission instead of saying that the source was unavailable. The OpenAI and Anthropic tests for people who
+  left say when the workspace has no people list.
+- Access reviews and the account list name a delegated administrator of Google Workspace **Delegated admin** instead of
+  **User**. No permission is added. Accounts already recorded keep their role until the next read.
+- A Prowler import no longer files the hardware MFA check of the AWS root user under the root MFA test, which accepts any
+  MFA device. It is kept as a finding of its own; an exception approved for it under the root MFA test has to be
+  approved again.
+- A web address given as evidence is a link that opens in a new tab, with the whole address readable: on a control's
+  evidence, in audits, on external findings and on privacy requests. Only http and https addresses without a user name
+  or password become links, and Open Compliance fetches nothing from them.
 - When you upload a document as Restricted, the form says what that does: the file is never sent to an AI model, and
   everyone who can open Documents can still open it.
 - An audit handoff package holds `summary.pdf`, a readable list of what is in it: the checks with their results and the

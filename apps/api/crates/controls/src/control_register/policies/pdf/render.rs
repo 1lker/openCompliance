@@ -47,6 +47,8 @@ const MARKER_GAP: f32 = 5.0;
 const CELL_PADDING: f32 = 4.0;
 /// The most of the text width a column takes that is as wide as its longest word.
 const WORD_COLUMN_MAX: f32 = 0.2;
+/// Room beside the longest word of such a column, so that it does not look cut at the line.
+const WORD_COLUMN_ROOM: f32 = 5.0;
 const PARAGRAPH_GAP: f32 = 6.0;
 const ITEM_GAP: f32 = 2.0;
 const FACT_GAP: f32 = 12.0;
@@ -908,7 +910,7 @@ impl PlainTable {
             .enumerate()
             .map(|(column, (header, share))| {
                 share.is_none().then(|| {
-                    (longest_word(column, header) + 2.0 * CELL_PADDING + 1.0)
+                    (longest_word(column, header) + 2.0 * CELL_PADDING + WORD_COLUMN_ROOM)
                         .min(CONTENT_WIDTH * WORD_COLUMN_MAX)
                 })
             })

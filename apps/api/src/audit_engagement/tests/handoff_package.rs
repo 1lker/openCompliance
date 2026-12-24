@@ -2288,7 +2288,7 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
          VALUES ($1, 'chk-redacted', 'okta', 'rule', '1', 'org', 'org', 'complete', '{}', $2)",
     )
     .bind(&workspace)
-    .bind(json!({ "failingResources": [
+    .bind(json!({ "hrSource": "people_joins", "failingResources": [
         { "id": "okta-user/00u1", "name": "secret.active@example.com" }
     ] }))
     .execute(&pool)
@@ -2304,6 +2304,28 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
     )
     .bind(&workspace)
     .bind(chk_redacted_sel["evidenceRevisionDigest"].as_str().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // The check was judged by a people list a member confirmed by hand.
+    sqlx::query(
+        "INSERT INTO people_list_confirmations
+             (workspace_id, reason, confirmed_by_member_id, confirmed_at, ends_at)
+         VALUES ($1, 'Checked with payroll.', 'operator', '2000-01-01', '2999-01-01')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // The check's test was marked as not applicable.
+    sqlx::query(
+        "INSERT INTO test_applicability_decisions
+             (workspace_id, rule_id, applies, reason, decided_by_member_id)
+         VALUES ($1, 'rule', false, 'The product is not in use.', 'operator')",
+    )
+    .bind(&workspace)
     .execute(&pool)
     .await
     .unwrap();
@@ -2473,6 +2495,22 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
         let packaged = String::from_utf8_lossy(&handoff_bytes);
         assert!(packaged.contains("okta-user/00u1"));
         assert!(!packaged.contains("secret.active@example.com"));
+        // The package names who decided, without whether they still belong to the workspace.
+        let decided = handoff["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|check| check.get("basis"))
+            .collect::<Vec<_>>();
+        assert_eq!(decided.len(), 1);
+        let confirmation = &decided[0]["peopleList"]["confirmation"];
+        assert_eq!(confirmation["reason"], "Checked with payroll.");
+        assert_eq!(confirmation["confirmedBy"]["id"], "operator");
+        assert!(confirmation["confirmedBy"].get("active").is_none());
+        let decision = &decided[0]["applicability"]["decisions"][0];
+        assert_eq!(decision["reason"], "The product is not in use.");
+        assert_eq!(decision["decidedBy"]["id"], "operator");
+        assert!(decision["decidedBy"].get("active").is_none());
         let shared = &handoff["governanceRecords"][0];
         assert_eq!(shared["id"], obligation["id"]);
         assert_eq!(shared["revision"], obligation["revision"]);

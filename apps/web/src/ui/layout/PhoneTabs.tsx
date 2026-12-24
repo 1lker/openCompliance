@@ -19,7 +19,14 @@ export function usePhoneTabs(
 ) {
   const { t } = useTranslation("shell-home");
   const [hidden, setHidden] = useState<string[]>([]);
+  /**
+   * The widest the menu's button has been for this row's tabs. Its own words differ in width with the number it names,
+   * so reserving only its present width folds a tab, narrows the button, unfolds the tab again, and never settles.
+   */
+  const menuRoom = useRef({ key: "", width: 0 });
   const ids = items.map(item => item.id).join("\n");
+  /** The button's words without a count: they change with the language alone. */
+  const menuWord = t("moreTabs", { value: "" });
   const folded = items.filter(item => item.id !== currentId && hidden.includes(item.id));
 
   useLayoutEffect(() => {
@@ -44,7 +51,10 @@ export function usePhoneTabs(
       const next: string[] = [];
       if (sizes.reduce((sum, tab) => sum + tab.width + gap, -gap) > available) {
         // First reserve the current tab. Once mounted, the translated trigger supplies its actual width.
-        const menuWidth = more && more.getBoundingClientRect().width + parseFloat(getComputedStyle(row).columnGap);
+        const key = `${menuWord}\n${ids}`;
+        if (menuRoom.current.key !== key) menuRoom.current = { key, width: 0 };
+        if (more) menuRoom.current.width = Math.max(menuRoom.current.width, more.getBoundingClientRect().width);
+        const menuWidth = more && menuRoom.current.width + parseFloat(getComputedStyle(row).columnGap);
         let free = menuWidth ? available - current.width - menuWidth : 0;
         for (const tab of sizes) {
           if (tab === current || !tab.id) continue;
@@ -62,7 +72,7 @@ export function usePhoneTabs(
     if (more) observer.observe(more);
     tabs.forEach(tab => observer.observe(tab));
     return () => observer.disconnect();
-  }, [rowRef, currentId, ids, folded.length]);
+  }, [rowRef, currentId, ids, menuWord, folded.length]);
 
   const menu = folded.length > 0 && (
     <div className="oc-tabs-more">
