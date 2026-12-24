@@ -1329,7 +1329,7 @@ fn select_prefix() -> String {
                      THEN (SELECT snapshot.title FROM program_risk_snapshots snapshot
                            WHERE (snapshot.workspace_id, snapshot.risk_id, snapshot.revision)
                                = (risk_lifecycle_event.workspace_id, risk_lifecycle_event.risk_id, risk_lifecycle_event.risk_revision))
-                     WHEN a.kind IN ('risk_revised', 'risk_closed', 'risk_reopened', 'risk_treatment_item_cancelled')
+                     WHEN a.kind IN ('risk_revised', 'risk_reviewed', 'risk_review_date_changed', 'risk_closed', 'risk_reopened', 'risk_treatment_item_cancelled')
                      THEN (SELECT snapshot.title FROM program_risk_snapshots snapshot
                            WHERE (snapshot.workspace_id, snapshot.risk_id) = (a.workspace_id, a.risk_id)
                            ORDER BY snapshot.revision DESC LIMIT 1)
