@@ -129,6 +129,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - More forms in the registers, Settings and the connectors' setup name the field they still need. Two of them
   answered an empty form as if it had saved: adding a Trust Center domain said that the domain was removed, and
   connecting Azure DevOps closed the form.
+- The search window (⌘K or Ctrl K) stands in the middle of the screen over a dimmed page and keeps its size while results
+  change. Keys are drawn flat wherever one is shown.
 - These results are no longer chosen in advance: the four checks of a restore drill, the grade of a new audit finding and the
   ratings of a DPIA risk start empty, and saving names the one still to choose.
 - A vendor that was approved without a recorded review says so, instead of "has not been reviewed yet" above "Approved".
@@ -401,9 +403,32 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   so some items turn from Missing to Current after the update. A control with recurring evidence still asks for the
   record of each period.
 - A document already on a control can be linked to one of its evidence items without attaching it a second time.
+- FedRAMP shows the automated tests that support it: 135 tests for 16 of its 289 requirements, instead of none. The
+  pack holds FedRAMP's own Key Security Indicators and process rules, not NIST SP 800-53 controls, so most of it has
+  no automated test. In a workspace that uses FedRAMP and counts only the tests its frameworks need, these tests now
+  count, so failures that already exist can appear on Home, in My work and as tasks of the tests' owners, and the
+  readiness of every framework that shares their controls can go up or down after the update. Workspaces without
+  FedRAMP see no change in their figures. There is no migration.
+- NYDFS Part 500 shows the automated tests that support it: 178 tests for 16 of its 75 requirements, instead of none.
+  Written policies, annual reviews and notices to the superintendent have no automated test. In a workspace that uses
+  NYDFS Part 500 and counts only the tests its frameworks need, these tests now count, so failures that already exist
+  can appear on Home, in My work and as tasks of the tests' owners, and the readiness of every framework that shares
+  their controls can go up or down after the update. Workspaces without NYDFS Part 500 see no change in their figures.
+  There is no migration.
+- The FTC Safeguards Rule shows the automated tests that support it: 157 tests for 9 of its 43 requirements, instead
+  of none. Risk assessments, written plans and reports to the board have no automated test. In a workspace that uses
+  the FTC Safeguards Rule and counts only the tests its frameworks need, these tests now count, so failures that
+  already exist can appear on Home, in My work and as tasks of the tests' owners, and the readiness of every framework
+  that shares their controls can go up or down after the update. Workspaces without the FTC Safeguards Rule see no
+  change in their figures. There is no migration.
 - Assigning a task from a failed test, a finding or a control review: when a colleague gave it to someone else while your
   form was open, their choice is no longer replaced without a word. The form names the owner they chose, keeps yours and
   asks you to save again.
+- Tests that could only say "insufficient evidence" now have two ways out, both with a reason and a history an auditor
+  can read. A workspace without an HR system or directory can confirm the people list it keeps by hand (**People**,
+  **Source**): tests about people judge by it for 90 days. A test that cannot give an answer, for example because the
+  product is not in use, can be marked as not applicable; it never counts as passed, and it counts again when a run
+  passes or fails. Both can be undone. Upgrade applies migration `0656_reasoned_ways_out`.
 - An approved Statement of Applicability downloads as PDF or Word as well as JSON, from **Export** on **ISO 27001**,
   **Statement of Applicability**. It is in the language you read the app in, headings included. A table for each part of
   Annex A lists every control with whether it applies, the reason, its status and the controls that cover it. Records

@@ -13092,6 +13092,78 @@
         "x-required-capability": "contribution:assigned_work | approval:workspace | reviewer | tester"
       }
     },
+    "/api/checks/{id}/basis": {
+      "get": {
+        "tags": [
+          "check_basis"
+        ],
+        "operationId": "readCheckBasis",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Workspace check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The members' decisions the check's result stands on, with their history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckBasis"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Check access restricted or withdrawn for this reviewer; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The decisions could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:assigned_work | approval:workspace | reviewer"
+      }
+    },
     "/api/checks/{id}/bundle": {
       "post": {
         "tags": [],
@@ -68034,6 +68106,178 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/people-source/by-hand": {
+      "put": {
+        "tags": [
+          "people_source"
+        ],
+        "operationId": "confirmPeopleList",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmPeopleList"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The people list kept by hand is confirmed for 90 days, and the people tests judge by it from their next run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleSource"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The reason is missing or too long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required, or the session changed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The workspace has a source of people, or its list names nobody",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The confirmation could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/people-source/by-hand/withdraw": {
+      "post": {
+        "tags": [
+          "people_source"
+        ],
+        "operationId": "withdrawPeopleListConfirmation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadPeopleSource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "No confirmation is in force, so the people tests have no people list from their next run. The confirmation stays in the history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleSource"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required, or the session changed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The confirmation could not be withdrawn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/people-source/decisions": {
       "post": {
         "tags": [
@@ -89863,6 +90107,108 @@
           }
         },
         "x-required-capability": "contribution:own_controls | test_settings:workspace | reviewer"
+      }
+    },
+    "/api/test-catalog/{ruleId}/applicability": {
+      "put": {
+        "tags": [
+          "test_applicability"
+        ],
+        "operationId": "decideTestApplicability",
+        "parameters": [
+          {
+            "name": "ruleId",
+            "in": "path",
+            "description": "Rule identifier, such as github.change-approval",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideTestApplicability"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved; a test that does not apply stops counting at once, and never counts as passed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestApplicability"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The reason is missing or too long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Approval capability, origin or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such test",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The latest result of the test passed or failed (`test_gave_answer`), so it applies; accept a failure with an exception instead. Or none of its latest results names a gap that nothing the workspace can set or grant closes (`test_can_answer`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The decision could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "approval:workspace"
       }
     },
     "/api/test-catalog/{ruleId}/owner": {
@@ -114813,11 +115159,16 @@
             "required": [
               "access",
               "exception",
-              "coveredBy"
+              "coveredBy",
+              "basis"
             ],
             "properties": {
               "access": {
                 "$ref": "#/components/schemas/Member"
+              },
+              "basis": {
+                "$ref": "#/components/schemas/CheckBasis",
+                "description": "The members' decisions the check's result stands on, with their history."
               },
               "coveredBy": {
                 "oneOf": [
@@ -122990,6 +123341,45 @@
           }
         }
       },
+      "CheckBasis": {
+        "type": "object",
+        "required": [
+          "ruleId",
+          "peopleList",
+          "applicability"
+        ],
+        "properties": {
+          "applicability": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TestApplicability",
+                "description": "Null when nothing was ever decided about the check's test."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "peopleList": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CheckPeopleList",
+                "description": "Null when the check was not judged by a people list kept by hand."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ruleId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The check's test, when it is one this release ships, so it can be decided whether it applies."
+          }
+        }
+      },
       "CheckContinuity": {
         "type": "object",
         "required": [
@@ -123500,6 +123890,27 @@
             "type": "integer",
             "format": "int64",
             "description": "Checks pinned to applicable mapped controls' current revisions, each once per control,\nwithout those that were not applicable."
+          }
+        }
+      },
+      "CheckPeopleList": {
+        "type": "object",
+        "description": "The confirmation of the people list a check was judged by.",
+        "required": [
+          "confirmation",
+          "others"
+        ],
+        "properties": {
+          "confirmation": {
+            "$ref": "#/components/schemas/PeopleListConfirmation",
+            "description": "The confirmation in force when the check ran."
+          },
+          "others": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeopleListConfirmation"
+            },
+            "description": "Every other confirmation of the list, newest first."
           }
         }
       },
@@ -125584,6 +125995,29 @@
             "type": "string",
             "format": "date",
             "description": "The day access was removed or the item completed (UTC), not in the future."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConfirmPeopleList": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "reason"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the list can be relied on, such as how it is kept.",
+            "maxLength": 2000,
+            "minLength": 1
           },
           "workspaceId": {
             "type": "string"
@@ -135849,6 +136283,27 @@
         },
         "additionalProperties": false
       },
+      "DecideTestApplicability": {
+        "type": "object",
+        "required": [
+          "applies"
+        ],
+        "properties": {
+          "applies": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the test does not apply. Needed unless `applies` is true.",
+            "maxLength": 2000,
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
       "DecideVendorSuggestion": {
         "type": "object",
         "description": "Dismisses a suggestion, or restores a dismissed one.",
@@ -145065,11 +145520,15 @@
           "extension_notice_outside_initial_month",
           "extension_notification_date_required",
           "extension_reason_required",
+          "test_gave_answer",
+          "test_can_answer",
           "false_positive_already_decided",
           "false_positive_pending",
           "fleet_run_in_progress",
           "pdf_characters_missing",
+          "people_list_empty",
           "people_source_changed",
+          "people_source_in_use",
           "people_source_not_connected",
           "permissions_not_held",
           "person_changed",
@@ -183439,6 +183898,103 @@
           "hris_fields"
         ]
       },
+      "PeopleListByHand": {
+        "type": "object",
+        "description": "The people list kept by hand, which the people tests judge by while a member's confirmation of\nit is in force and the workspace has no source of people.",
+        "required": [
+          "people",
+          "left",
+          "confirmedDays",
+          "confirmation",
+          "earlier"
+        ],
+        "properties": {
+          "confirmation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PeopleListConfirmation",
+                "description": "The confirmation in force; null when there is none."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confirmedDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many days a confirmation holds."
+          },
+          "earlier": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeopleListConfirmation"
+            },
+            "description": "Every other confirmation, newest first."
+          },
+          "left": {
+            "type": "integer",
+            "format": "int64",
+            "description": "People recorded as having left."
+          },
+          "people": {
+            "type": "integer",
+            "format": "int64",
+            "description": "People recorded as working here."
+          }
+        }
+      },
+      "PeopleListConfirmation": {
+        "type": "object",
+        "description": "One confirmation of the list, in force or not.",
+        "required": [
+          "id",
+          "reason",
+          "confirmedBy",
+          "confirmedAt",
+          "endsAt",
+          "withdrawnBy",
+          "withdrawnAt"
+        ],
+        "properties": {
+          "confirmedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "confirmedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it ends by itself."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "withdrawnAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "withdrawnBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "PeopleRegisterPage": {
         "type": "object",
         "description": "A page of the register: overdue people first, then in progress, complete, nothing assigned,\nexcluded and left, each by name.",
@@ -183523,11 +184079,15 @@
           "access",
           "source",
           "hrSystems",
-          "options"
+          "options",
+          "byHand"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "byHand": {
+            "$ref": "#/components/schemas/PeopleListByHand"
           },
           "hrSystems": {
             "type": "array",
@@ -218091,6 +218651,69 @@
           }
         }
       },
+      "TestApplicability": {
+        "type": "object",
+        "description": "What was decided about a test, newest first.",
+        "required": [
+          "notApplicable",
+          "decisions"
+        ],
+        "properties": {
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestApplicabilityDecision"
+            }
+          },
+          "notApplicable": {
+            "type": "boolean",
+            "description": "Whether the newest decision says the test does not apply and no run has answered since."
+          }
+        }
+      },
+      "TestApplicabilityDecision": {
+        "type": "object",
+        "description": "One decision about whether a test applies.",
+        "required": [
+          "id",
+          "applies",
+          "reason",
+          "decidedBy",
+          "decidedAt",
+          "answeredAt"
+        ],
+        "properties": {
+          "answeredAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a run passed or failed, which ended a decision that the test does not apply."
+          },
+          "applies": {
+            "type": "boolean",
+            "description": "False when the test was marked as not applicable, true when that was taken back."
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "TestCadence": {
         "oneOf": [
           {
@@ -218197,6 +218820,10 @@
           "needed": {
             "type": "boolean",
             "description": "Whether the workspace follows the test's results: false when the workspace (or the test's\nconnector) follows only the tests its active frameworks need and none of them needs this\none. A test that is not followed still records its runs, but no result of it counts as\ncurrent, raises an alert or asks for work."
+          },
+          "notApplicable": {
+            "type": "boolean",
+            "description": "Present and true when a member decided that the test does not apply to the workspace, so\n`needed` is false for that reason."
           },
           "owner": {
             "$ref": "#/components/schemas/TestOwner",
@@ -218672,6 +219299,7 @@
         "type": "object",
         "required": [
           "entry",
+          "applicability",
           "runs",
           "controls",
           "intendedControls",
@@ -218689,6 +219317,10 @@
                 "type": "null"
               }
             ]
+          },
+          "applicability": {
+            "$ref": "#/components/schemas/TestApplicability",
+            "description": "What members decided about whether the test applies to the workspace."
           },
           "controls": {
             "type": "array",
