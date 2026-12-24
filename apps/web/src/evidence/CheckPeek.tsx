@@ -1,4 +1,5 @@
 import { evidenceText } from "./messages";
+import { testTitle } from "../i18n/testTitles";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -93,9 +94,9 @@ export default function CheckPeek({
   const refreshFailed = failed && Boolean(check);
   const loading = query.isPending && !check;
 
-  const title = check?.title
-    ?? fallbackTitle
-    ?? (loading ? t("evidence.loadingCheck") : loadFailed ? t("evidence.couldNotLoadCheck") : t("evidence.check"));
+  const recorded = check?.title ?? fallbackTitle;
+  const title = recorded !== undefined ? testTitle(recorded)
+    : (loading ? t("evidence.loadingCheck") : loadFailed ? t("evidence.couldNotLoadCheck") : t("evidence.check"));
   // A summary that already names the subject (Google Workspace's) is not followed by the same name under the title.
   const subtitle = omitRowFacts ? undefined : check
     ? (!check.selfReported && namesSubject(check.description, check.repository)

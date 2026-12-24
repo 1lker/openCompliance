@@ -14,6 +14,7 @@ use reqwest::{
     header::{self, HeaderMap, HeaderValue},
     redirect::Policy,
 };
+use ring::digest;
 use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 use tokio::time::Instant;
 use url::{Host, Url};
@@ -46,6 +47,8 @@ pub(crate) const MAX_TOKEN_EXPIRY_WARNING_DAYS: i32 = 400;
 const MAX_BODY_BYTES: usize = MAX_OBJECT_BYTES;
 
 const MAX_TOKEN_LENGTH: usize = 512;
+/// Keeps a token digest from equalling a digest made for another use.
+const TOKEN_DIGEST_DOMAIN: &[u8] = b"gitlab-disconnected-token";
 const MAX_CA_PEM_BYTES: usize = 256 * 1024;
 const MAX_PAGES: usize = 1_000;
 const MAX_ERROR_BODY_BYTES: usize = 4_096;
@@ -82,6 +85,16 @@ impl AccessToken {
 
     pub(crate) fn sealable(&self) -> &[u8] {
         self.0.as_bytes()
+    }
+
+    /// Digest that recognises this token again in `workspace` without keeping the token.
+    pub(crate) fn digest(&self, workspace: &str) -> Vec<u8> {
+        let mut context = digest::Context::new(&digest::SHA256);
+        for part in [TOKEN_DIGEST_DOMAIN, workspace.as_bytes(), self.0.as_bytes()] {
+            context.update(part);
+            context.update(&[0]);
+        }
+        context.finish().as_ref().to_vec()
     }
 
     pub(crate) fn from_opened(bytes: &[u8]) -> Option<Self> {

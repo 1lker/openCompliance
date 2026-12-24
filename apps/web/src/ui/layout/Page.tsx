@@ -325,6 +325,8 @@ export type PageProps = Partial<PageHeaderProps> & {
   overlays?: ReactNode;
   /** Suppresses the `LayoutHeader` slot while a dedicated record skeleton is shown. */
   hideHeader?: boolean;
+  /** `PageSkeleton` only: the page will stand under area tabs its host has not drawn yet, so it takes their frame now. */
+  awaitsAreaTabs?: boolean;
   /**
    * `PageSkeleton` only: the header (and a record's summary line) drawn while the page's title is not known yet, in
    * the place `PageHeader` (and `summary`) will take, with the tabs, toolbar and Properties panel around it as usual.
@@ -417,6 +419,7 @@ function WorkspacePage({
   notice,
   overlays,
   hideHeader = false,
+  awaitsAreaTabs = false,
   pending,
   isBusy,
   contentRole,
@@ -442,6 +445,12 @@ function WorkspacePage({
   const tabControlSize: TabListSize | undefined = useMediaQuery(TAB_CONTROL_SIZE_MEDIA_QUERY) ? "sm" : undefined;
   // The places a part of the content may fill (`PageSlot`): each is drawn only while something claims it.
   const [slotClaims, setSlotClaims] = useState<Record<PageSlotName, number>>({ status: 0, notice: 0, facts: 0 });
+  // An empty register's own create button stands in for the header's (product owner, 23 Dec 2026).
+  const [createClaims, setCreateClaims] = useState(0);
+  const claimCreateAction = useCallback(() => {
+    setCreateClaims((claims) => claims + 1);
+    return () => setCreateClaims((claims) => claims - 1);
+  }, []);
   const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
   const [noticeSlot, setNoticeSlot] = useState<HTMLElement | null>(null);
   const [factsSlot, setFactsSlot] = useState<HTMLElement | null>(null);
@@ -452,8 +461,8 @@ function WorkspacePage({
   const isConnector = type === "connection" && mark?.kind === "connector";
   const propertiesPlacement = isConnector && !narrow && !plainFacts ? "strip" : "peek";
   const slots = useMemo<PageSlotsValue>(
-    () => ({ claim: claimSlot, propertiesPlacement, targets: { status: statusSlot, notice: noticeSlot, facts: factsSlot } }),
-    [claimSlot, propertiesPlacement, statusSlot, noticeSlot, factsSlot],
+    () => ({ claim: claimSlot, claimCreateAction, propertiesPlacement, targets: { status: statusSlot, notice: noticeSlot, facts: factsSlot } }),
+    [claimSlot, claimCreateAction, propertiesPlacement, statusSlot, noticeSlot, factsSlot],
   );
 
   useEffect(() => {
@@ -603,9 +612,10 @@ function WorkspacePage({
   const asideFacts = showHeader && (isRecord || type === "connection") && !factsOnTab && pageFacts ? pageFacts : undefined;
   // Keep the connector title and content aligned before and after setup adds Properties.
   const useRecordColumns = Boolean(asideFacts) || isConnector;
-  // Settings keep their own measure under area tabs so actions and fields share both edges.
-  const wideArea = resolvedAreaTabs && effectiveType !== "settings";
-  const frame = wideArea || useRecordColumns ? "wide" : FRAME_BY_TYPE[effectiveType];
+  // Every page under area tabs has the same frame, so the title and tabs stay put from tab to tab. Settings fields
+  // keep their readable width inside it (`page.css`).
+  const isUnderAreaTabs = Boolean(resolvedAreaTabs) || awaitsAreaTabs;
+  const frame = isUnderAreaTabs || useRecordColumns ? "wide" : FRAME_BY_TYPE[effectiveType];
   const recordSummary = showHeader && isRecord && pendingHeader !== undefined && pending?.summary ? (
     <div className="oc-record-summary">{pending.summary}</div>
   ) : showHeader && isRecord && summary ? (
@@ -667,7 +677,7 @@ function WorkspacePage({
           status={headerStatus}
           arrivalBack={resolvedArrivalBack}
           breadcrumbs={resolvedBreadcrumbs}
-          primaryAction={primaryAction}
+          primaryAction={createClaims > 0 ? undefined : primaryAction}
           secondaryActions={secondaryActions}
           actions={resolvedActions}
           headingId={resolvedHeadingId}
@@ -760,7 +770,7 @@ function WorkspacePage({
         "oc-page-layout",
         `oc-page-type-${effectiveType}`,
         `oc-page-width-${frame}`,
-        resolvedAreaTabs ? "oc-page-layout-area" : undefined,
+        isUnderAreaTabs ? "oc-page-layout-area" : undefined,
         effectiveType === "dashboard" ? "oc-page-layout-dashboard" : undefined,
         isDetailPage && showHeader ? "oc-detail-page" : undefined,
       ].filter(Boolean).join(" ")}

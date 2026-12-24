@@ -3,7 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
-import { expectBlockedWithReason } from "./support/submitReason";
+import { expectPressNamesMissingField } from "./support/submitReason";
 
 type Vendor = components["schemas"]["Vendor"];
 type VendorDetail = components["schemas"]["VendorDetail"];
@@ -124,8 +124,7 @@ test("operator approves a personal-data vendor only with a recorded reason, then
   await expect(page).toHaveTitle(/^Courier Mail · Vendors · /);
   await page.getByRole("button", { name: "Approve", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Approve vendor" });
-  await expect(drawer.getByText("Record why there is no data processing agreement.")).toBeVisible();
-  await expect(drawer.getByRole("button", { name: "Approve", exact: true })).toBeDisabled();
+  await expectPressNamesMissingField(drawer, drawer.getByRole("button", { name: "Approve", exact: true }));
   await drawer.getByRole("textbox", { name: /^Reason there is no data processing agreement/ }).fill("Covered by the master services agreement.");
   await drawer.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(drawer.getByRole("alert").filter({ hasText: "The vendor changed since you opened it." })).toBeVisible();
@@ -146,8 +145,7 @@ test("operator approves a personal-data vendor only with a recorded reason, then
   await expect(offboard.getByRole("radio", { name: "Data returned", exact: true })).not.toBeChecked();
   await expect(offboard.getByRole("radio", { name: "Data deleted", exact: true })).not.toBeChecked();
   await offboard.getByRole("textbox", { name: /^Confirmation/ }).fill("Deletion certificate received.");
-  await expectBlockedWithReason(offboard, offboardSubmit);
-  await offboardSubmit.dispatchEvent("click");
+  await expectPressNamesMissingField(offboard, offboardSubmit);
   await expect(page.getByRole("alertdialog", { name: "Offboard Courier Mail?" })).toHaveCount(0);
   expect(writes).toHaveLength(2);
   await offboard.getByRole("radio", { name: "Data deleted", exact: true }).check();

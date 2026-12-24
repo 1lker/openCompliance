@@ -851,6 +851,7 @@ export function PageSkeleton({
   settings = "rows",
   tiles = 6,
   hideHeader = false,
+  awaitsAreaTabs = false,
   headerActions,
   hasProperties = true,
   hasOutcome = false,
@@ -879,6 +880,8 @@ export function PageSkeleton({
   /** How many count tiles an `overview` shows. */
   tiles?: number;
   hideHeader?: boolean;
+  /** Whether a settings page will stand under area tabs, so it takes their frame before the area shell mounts. */
+  awaitsAreaTabs?: boolean;
   /**
    * The header actions the screen itself adds once it has loaded (`New policy`, `⋯`), in their order, as placeholders
    * level with the title. Only where the shell draws no action for the view; a record's header has its own.
@@ -982,6 +985,7 @@ export function PageSkeleton({
         ? <CountToolbarSkeleton />
         : headerTools !== "none" && <RegisterToolbarSkeleton variant={headerTools} filters={filters} hasSearch={hasSearch} />}
       hideHeader={hideHeader}
+      awaitsAreaTabs={awaitsAreaTabs}
       actions={pendingActions}
       overlays={overlays}
     >

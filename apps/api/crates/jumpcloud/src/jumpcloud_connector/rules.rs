@@ -1258,12 +1258,12 @@ fn judge_admin_mfa(judged: &Judged<'_>) -> Option<ContractOutcome> {
 }
 
 /// Fit the evidence first. A resource list may never displace observations or name
-/// only a subset of failures. Display the JumpCloud ID without personal labels.
+/// only a subset of failures. Matched by JumpCloud ID and named as the evidence names each.
 fn name_failures<'a>(
     workspace: &str,
     result: CheckResult,
     kind: &str,
-    ids: impl Iterator<Item = &'a str>,
+    failures: impl Iterator<Item = (&'a str, Option<&'a str>)>,
 ) -> CheckResult {
     if result.outcome() != ContractOutcome::Failed
         || result.collection().coverage.state() != CoverageState::Complete
@@ -1271,11 +1271,15 @@ fn name_failures<'a>(
         return result;
     }
     let mut resources = Vec::new();
-    for id in ids {
+    for (id, name) in failures {
         if resources.len() == FAILING_RESOURCES_MAX || !valid_jumpcloud_id(id) {
             return result;
         }
-        resources.push(FailingResource::new(format!("{kind}/{id}"), id));
+        resources.push(FailingResource::named_or_id(
+            format!("{kind}/{id}"),
+            name,
+            id,
+        ));
     }
     portable::without_unfit_resources(workspace, result.with_failing_resources(Some(resources)))
 }
@@ -1536,13 +1540,13 @@ fn admin_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
     if require_admin_mfa != Some(true) || !admin_listing_complete || active_admins_unknown_mfa > 0 {
         return result;
     }
-    let ids = inputs
+    let failures = inputs
         .administrators
         .iter()
         .flatten()
         .filter(|admin| !admin.suspended && admin.enable_multi_factor == Some(false))
-        .map(|admin| admin.id.as_str());
-    name_failures(workspace, result, "administrator", ids)
+        .map(|admin| (admin.id.as_str(), admin.email.as_deref()));
+    name_failures(workspace, result, "administrator", failures)
 }
 
 // ============================================================================
@@ -2119,11 +2123,23 @@ fn users_mfa_result_for(workspace: &str, inputs: &Inputs, rule: RuleIdentity) ->
     if is_v1 || incomplete_mfa || non_excluded_missing > 0 {
         return result;
     }
+    let names: BTreeMap<&str, Option<&str>> = inputs
+        .users
+        .iter()
+        .map(|user| {
+            (
+                user.id.as_str(),
+                user.email.as_deref().or(user.username.as_deref()),
+            )
+        })
+        .collect();
     name_failures(
         workspace,
         result,
         "user",
-        failing_non_excluded.iter().map(String::as_str),
+        failing_non_excluded
+            .iter()
+            .map(|id| (id.as_str(), names.get(id.as_str()).copied().flatten())),
     )
 }
 
@@ -2799,11 +2815,18 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
     if undecided_count > 0 || conflicts > 0 || waiting_grace_count > 0 {
         return result;
     }
-    let ids = leavers
+    let failures = leavers
         .iter()
         .filter(|leaver| leaver.standing == LeaverStanding::ActiveAfterGrace)
-        .map(|leaver| leaver.account.map_or("", |account| account.id.as_str()));
-    name_failures(workspace, result, "user", ids)
+        .map(|leaver| {
+            leaver.account.map_or(("", None), |account| {
+                (
+                    account.id.as_str(),
+                    account.email.as_deref().or(account.username.as_deref()),
+                )
+            })
+        });
+    name_failures(workspace, result, "user", failures)
 }
 
 // ============================================================================
@@ -4264,11 +4287,18 @@ fn disk_encryption_result(
     if assessment.undecided > 0 {
         return result;
     }
-    let ids = listed
+    let failures = listed
         .iter()
         .filter(|device| device.standing.failed())
-        .map(|device| device.system_id.as_str());
-    name_failures(workspace, result, "system", ids)
+        .map(|device| {
+            let name = device
+                .display_name
+                .as_deref()
+                .or(device.hostname.as_deref())
+                .or(device.serial_number.as_deref());
+            (device.system_id.as_str(), name)
+        });
+    name_failures(workspace, result, "system", failures)
 }
 
 /// The shared device roster one JumpCloud run read from `GET /api/systems`.

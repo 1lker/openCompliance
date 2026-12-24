@@ -43,6 +43,7 @@ import {
   type FrozenRiskEntry,
   type RiskAssessmentSnapshotHeader,
 } from "./types";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 function snapshotErrorMessage(error: unknown, fallback: string): string {
   if (!(error instanceof EngagementApiError)) return fallback;
@@ -149,6 +150,7 @@ function SelectRiskSnapshotDrawer({
     }
   }
 
+  const { showMissing, missingStatus } = useMissingInput(selectedId ? null : ["snapshot", auditT("chooseAFrozenRiskAssessmentSnapshot")]);
   return (
     <FormDrawer
       title={auditT("selectRiskAssessmentSnapshot")}
@@ -158,7 +160,7 @@ function SelectRiskSnapshotDrawer({
       submitLabel={auditT("selectSnapshot")}
       isSubmitting={selectMutation.isPending}
       isDirty={selectedId !== ""}
-      disabledReason={!selectedId ? auditT("chooseAFrozenRiskAssessmentSnapshot") : undefined}
+      onMissing={showMissing} disabledReason={snapshots.status !== "loading" && options.length === 0 ? auditT("chooseAFrozenRiskAssessmentSnapshot") : undefined}
       error={submitError || undefined}
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
@@ -170,7 +172,7 @@ function SelectRiskSnapshotDrawer({
         />
       )}
       <Selector
-        label={auditT("riskAssessmentSnapshot")}
+        label={auditT("riskAssessmentSnapshot")} status={missingStatus("snapshot")}
         labelTooltip={auditT("frozenSnapshotsPreserveRatingsTreatmentPlansAndAcceptancesAs")}
         placeholder={snapshots.status === "loading" ? auditT("loadingSnapshots") : snapshots.page && options.length === 0 ? auditT("noOtherFrozenSnapshots") : auditT("chooseAFrozenSnapshot")}
         options={options}

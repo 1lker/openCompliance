@@ -28,6 +28,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { STALE_TIME } from "../shared/queryTiming";
 import { saveBlob } from "../shared/download";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 type Policy = { id: string; revision: number; title: string };
 type Props = { personal?: boolean; access: WorkspaceAccess; policy?: Policy; onAuthFailure?: (error?: ApiError) => void };
@@ -55,20 +56,23 @@ function RequestDrawer({ access, policy, onAuthFailure, close, refresh }: Props 
     onSuccess: () => { toast.done(t("seals.sent")); refresh(); close(); },
   });
   const tooBig = file && file.size > 6 * 1024 * 1024;
-  const missing = !policy && (!title.trim() || !file);
   const incomplete = signers.includes("");
+  const { showMissing, missingStatus } = useMissingInput<string>(!policy && !title.trim() ? ["title", t("seals.missing")]
+    : !policy && !file ? ["file", t("seals.missing")]
+      : tooBig ? ["file", t("seals.size")]
+        : incomplete ? [`signer-${signers.indexOf("")}`, t("seals.pick")] : null);
   return (
     <FormDrawer title={t("seals.request")} cancelLabel={t("policies.cancel")} submitLabel={t("seals.send")}
       isDirty={Boolean(title || file || signers.some(Boolean))} onClose={close} onSubmit={() => create.mutate()}
-      isSubmitting={create.isPending} disabledReason={tooBig ? t("seals.size") : missing ? t("seals.missing") : incomplete ? t("seals.pick") : undefined}
+      isSubmitting={create.isPending} onMissing={showMissing}
       error={create.isError ? missingCharactersRefusal(create.error) ?? t(create.error instanceof ApiError && create.error.status === 503 && !isServerBusyError(create.error) ? "seals.unavailable" : policy ? "seals.createFailed" : "seals.uploadFailed") : undefined}>
       <FormSection title={t("document")}>
         {policy ? <TightStack>
           <Text weight="semibold">{policy.title}</Text>
           <Text color="secondary">{t("policies.numberedRevision", { value: policy.revision })}</Text>
         </TightStack> : <>
-          <TextInput label={t("seals.title")} value={title} onChange={setTitle} isDisabled={create.isPending} />
-          <FileInput label={t("seals.pdf")} value={file} accept=".pdf,application/pdf" labelTooltip={t("seals.limits")}
+          <TextInput label={t("seals.title")} status={missingStatus("title")} value={title} onChange={setTitle} isDisabled={create.isPending} />
+          <FileInput label={t("seals.pdf")} status={missingStatus("file")} value={file} accept=".pdf,application/pdf" labelTooltip={t("seals.limits")}
             isDisabled={create.isPending} onChange={(next) => { create.reset(); setFile(Array.isArray(next) ? next[0] ?? null : next); }} />
         </>}
       </FormSection>
@@ -76,7 +80,7 @@ function RequestDrawer({ access, policy, onAuthFailure, close, refresh }: Props 
         {signers.map((value, index) => (
           <TightStack key={index}>
             <PersonPicker access={access} roles={roles} onAuthFailure={(error) => onAuthFailure?.(error)} isDisabled={create.isPending}
-              label={t("seals.signer", { number: index + 1 })} value={value}
+              label={t("seals.signer", { number: index + 1 })} status={missingStatus(`signer-${index}`)} value={value}
               disabledMemberReason={(id) => value !== id && signers.includes(id) ? t("policies.alreadyAssigned") : undefined}
               onChange={(id) => setSigners((current) => current.map((item, i) => index === i ? id : item))} />
             {signers.length > 1 && <Button variant="ghost" label={t("policies.remove")} isDisabled={create.isPending}
@@ -122,12 +126,13 @@ function ReviewDrawer({ access, item, refresh, close }: RowProps & { close: () =
     mutationFn: () => postSignature(access, item.id, { action: "sign", fullName: name.trim(), sourceHash: preview.data?.hash, consent }),
     onSuccess: () => { toast.done(t("policies.signatureRecordedToast")); refresh(); close(); },
   });
-  const reason = !opened || !url ? t("seals.openFirst") : !/\p{L}/u.test(name) ? t("policies.enterYourFullName")
-    : Array.from(name.trim()).length > TITLE_MAX ? t("policies.signatureLimit", { limit: TITLE_MAX }) : !consent ? t("policies.confirmYourConsentToSign") : undefined;
+  const { showMissing, missingStatus } = useMissingInput(!/\p{L}/u.test(name) ? ["name", t("policies.enterYourFullName")]
+    : Array.from(name.trim()).length > TITLE_MAX ? ["name", t("policies.signatureLimit", { limit: TITLE_MAX })]
+      : !consent ? ["consent", t("policies.confirmYourConsentToSign")] : null);
   return (
     <FormDrawer title={t("policies.reviewAndSign")} size="wide" cancelLabel={t("policies.cancel")} submitLabel={t("seals.sign")}
       isSubmitting={sign.isPending} isDirty={Boolean(name || consent)} onClose={close} onSubmit={() => sign.mutate()}
-      disabledReason={reason} error={blocked ? t("seals.blocked") : preview.isError ? t("seals.previewFailed") : sign.isError ? missingCharactersRefusal(sign.error, name) ?? t("policies.signatureNotConfirmed") : undefined}>
+      onMissing={showMissing} disabledReason={!opened || !url ? t("seals.openFirst") : undefined} error={blocked ? t("seals.blocked") : preview.isError ? t("seals.previewFailed") : sign.isError ? missingCharactersRefusal(sign.error, name) ?? t("policies.signatureNotConfirmed") : undefined}>
       <FormSection title={t("document")}>
         <Text weight="semibold">{item.title}</Text>
         <InlineRow>
@@ -145,8 +150,8 @@ function ReviewDrawer({ access, item, refresh, close }: RowProps & { close: () =
           }} />
       </FormSection>
       <FormSection title={t("signature")}>
-        <TextInput label={t("policies.fullName")} value={name} onChange={setName} isDisabled={sign.isPending || !opened} />
-        <CheckboxInput label={t("seals.consent")} description={t("seals.record")} value={consent}
+        <TextInput label={t("policies.fullName")} status={missingStatus("name")} value={name} onChange={setName} isDisabled={sign.isPending || !opened} />
+        <CheckboxInput label={t("seals.consent")} status={missingStatus("consent")} description={t("seals.record")} value={consent}
           onChange={setConsent} isDisabled={sign.isPending || !opened} />
       </FormSection>
     </FormDrawer>

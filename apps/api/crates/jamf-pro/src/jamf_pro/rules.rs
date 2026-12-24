@@ -1701,9 +1701,13 @@ pub fn filevault_result(
         workspace,
         fit_check(workspace, listed.len(), keeping),
         assessment.coverage,
-        listed
-            .iter()
-            .map(|computer| (computer.computer_id.as_str(), computer.outcome)),
+        listed.iter().map(|computer| {
+            let name = computer
+                .name
+                .as_deref()
+                .or(computer.serial_number.as_deref());
+            (computer.computer_id.as_str(), name, computer.outcome)
+        }),
     )
 }
 
@@ -1801,9 +1805,13 @@ pub fn antimalware_result(
         workspace,
         fit_check(workspace, listed.len(), keeping),
         assessment.coverage,
-        listed
-            .iter()
-            .map(|computer| (computer.computer_id.as_str(), computer.outcome)),
+        listed.iter().map(|computer| {
+            let name = computer
+                .name
+                .as_deref()
+                .or(computer.serial_number.as_deref());
+            (computer.computer_id.as_str(), name, computer.outcome)
+        }),
     )
 }
 
@@ -1812,17 +1820,21 @@ fn with_failed_computers<'a>(
     workspace: &str,
     result: CheckResult,
     coverage: CoverageState,
-    computers: impl Iterator<Item = (&'a str, Option<Outcome>)>,
+    computers: impl Iterator<Item = (&'a str, Option<&'a str>, Option<Outcome>)>,
 ) -> CheckResult {
     if coverage != CoverageState::Complete || result.outcome() != ContractOutcome::Failed {
         return result;
     }
     let mut resources = Vec::new();
-    for (id, outcome) in computers {
+    for (id, name, outcome) in computers {
         match outcome {
             Some(Outcome::Passed) => continue,
             Some(Outcome::Failed) if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) => {
-                resources.push(FailingResource::new(format!("computer/{id}"), id));
+                resources.push(FailingResource::named_or_id(
+                    format!("computer/{id}"),
+                    name,
+                    id,
+                ));
             }
             _ => return result,
         }

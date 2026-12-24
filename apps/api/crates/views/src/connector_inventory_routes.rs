@@ -2035,6 +2035,7 @@ async fn set_connected(
                 &member.workspace_id,
                 &member.member_id,
                 row.disconnected_at.is_none(),
+                &platforms.gitlab,
             )
             .await
             .map_err(errors::database_unavailable)?;

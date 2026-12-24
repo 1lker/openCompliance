@@ -9,6 +9,7 @@ import { ReviewerFeedbackDrawers, type FeedbackDrawerKind } from "../audit-engag
 import { readAuditCheckRevision } from "../audit-engagements/transport";
 import type { AuditCheckEvidence, AuditEngagement } from "../audit-engagements/types";
 import { ControlScopeError } from "../controls/transport";
+import { testTitle } from "../i18n/testTitles";
 import { myWorkKeys } from "../my-work/queries";
 import { hrefForViewSearch } from "../routes/paths";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
@@ -144,7 +145,7 @@ export default function ReviewerSharedEvidence({
 
   const missingRequestedCheck = Boolean(requestedCheckId && sharedQuery.isSuccess && !activeItem);
   const canInspectActive = Boolean(activeItem && isReviewerInspectableSelection(activeItem.selection));
-  useRecordTitle(missingRequestedCheck ? t("evidence.checkNotFound") : requestedCheckId ? activeItem?.selection.title : undefined);
+  useRecordTitle(missingRequestedCheck ? t("evidence.checkNotFound") : requestedCheckId && activeItem ? testTitle(activeItem.selection.title) : undefined);
 
   const checkQuery = useQuery<AuditCheckEvidence>({
     queryKey: [

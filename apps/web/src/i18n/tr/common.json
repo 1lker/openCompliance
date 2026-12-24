@@ -451,7 +451,8 @@
       "on_time": "Zamanında",
       "late": "Geç",
       "open": "Açık",
-      "overdue": "Gecikmiş"
+      "overdue": "Gecikmiş",
+      "nothing_to_check": "Kontrol edilecek bir şey yok"
     },
     "new_hire": {
       "in_progress": "Sürüyor",
@@ -473,7 +474,8 @@
       "on_time": "Zamanında kaldırıldı",
       "late": "Geç kaldırıldı",
       "open": "Açık",
-      "overdue": "Gecikmiş"
+      "overdue": "Gecikmiş",
+      "nothing_to_check": "Kontrol edilecek bir şey yok"
     },
     "training": {
       "complete": "Tamamlandı",

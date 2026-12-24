@@ -1,4 +1,5 @@
 import { formatCount } from "../ui/format";
+import { testTitle } from "../i18n/testTitles";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -10,7 +11,7 @@ import { Facts, MachineText, PageFailure } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
-import { ActivityIdsCopyable, ActivityRecordDetails, type InlinePersonRenderer } from "./ActivityRecordCell";
+import { ActivityRecordDetails, type InlinePersonRenderer } from "./ActivityRecordCell";
 import {
   actionLabel,
   eventActor,
@@ -166,15 +167,12 @@ function ActivityEventPeekBody({
       </PeekBlock>
 
       <PeekBlock title={t("recordAndDetails")}>
-        <ActivityIdsCopyable.Provider value>
-          <ActivityRecordDetails
-            event={event}
-            renderPerson={renderPerson}
-            empty={<Text color="secondary">{t("workspace")}</Text>}
-            showExpandableDetails={false}
-            omitLinkHref={primaryLink?.href ?? null}
-          />
-        </ActivityIdsCopyable.Provider>
+        <ActivityRecordDetails
+          event={event}
+          renderPerson={renderPerson}
+          empty={<Text color="secondary">{t("workspace")}</Text>}
+          omitLinkHref={primaryLink?.href ?? null}
+        />
       </PeekBlock>
 
       {event.signInThrottle !== null && (
@@ -203,7 +201,7 @@ function ActivityEventPeekBody({
           <Facts placement="peek">
             {event.testTitle && (
               <MetadataListItem label={t("test")}>
-                <Text>{event.testTitle}</Text>
+                <Text>{testTitle(event.testTitle)}</Text>
               </MetadataListItem>
             )}
             {event.testSettingLabel && (

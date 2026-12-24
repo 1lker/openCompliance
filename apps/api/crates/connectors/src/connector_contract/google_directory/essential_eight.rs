@@ -1880,7 +1880,7 @@ fn chrome_policies_result(
         !evaluation.missing_ad_blocker_setting && !evaluation.missing_required_schemas_setting,
     );
     for ou in &evaluation.non_compliant_ous {
-        resources.add("orgUnits", &ou.org_unit_id);
+        resources.add("orgUnits", &ou.org_unit_id, None);
         let reasons: Vec<String> = ou.violations.iter().map(format_violation).collect();
         facts.push(obs(
             run,
@@ -2131,7 +2131,7 @@ fn device_os_eol_result(
             }
             let id = device.device_id.trim();
             if !failures.is_empty() {
-                resources.add("chromeos", &device.device_id);
+                resources.add("chromeos", &device.device_id, None);
                 failing_obs.push(obs(
                     run,
                     format!("device-fail-chromeos-{id}"),
@@ -2287,7 +2287,7 @@ fn device_os_eol_result(
             }
             let id = device.resource_id.trim();
             if !failures.is_empty() {
-                resources.add("mobile", &device.resource_id);
+                resources.add("mobile", &device.resource_id, None);
                 failing_obs.push(obs(
                     run,
                     format!("device-fail-mobile-{id}"),
@@ -2569,7 +2569,7 @@ fn device_os_currency_result(
             }
             let id = device.device_id.trim();
             if !failures.is_empty() {
-                resources.add("chromeos", &device.device_id);
+                resources.add("chromeos", &device.device_id, None);
                 failing_obs.push(obs(
                     run,
                     format!("device-fail-chromeos-{id}"),
@@ -2722,7 +2722,7 @@ fn device_os_currency_result(
             }
             let id = device.resource_id.trim();
             if !failures.is_empty() {
-                resources.add("mobile", &device.resource_id);
+                resources.add("mobile", &device.resource_id, None);
                 failing_obs.push(obs(
                     run,
                     format!("device-fail-mobile-{id}"),
@@ -3048,7 +3048,7 @@ fn chrome_reports_result(
         ));
     }
     for app in &evaluation.flagged_apps {
-        resources.add("chrome-app", &app.app_id);
+        resources.add("chrome-app", &app.app_id, app.display_name.as_deref());
         let reason_text = if app.flash_player {
             "Adobe Flash Player reached vendor end-of-life globally and must be removed (ISM-1704)"
         } else {

@@ -19,7 +19,7 @@ use open_compliance_controls::{
     security_questionnaires::form as questionnaire_form,
 };
 use open_compliance_core::release;
-use sqlx::PgPool;
+use sqlx::{PgPool, migrate::MigrateError};
 
 use crate::{
     access::{self, Role},
@@ -227,7 +227,7 @@ async fn run_command(arguments: Vec<String>) -> Result<(), Box<dyn Error>> {
         .connect_with(options)
         .await
         .map_err(unreachable)?;
-    migrate(&pool).await?;
+    migrate(&pool, copy.as_ref()).await?;
     if let Some(copy) = copy {
         copy.finish().await;
     }
@@ -266,11 +266,24 @@ async fn run_command(arguments: Vec<String>) -> Result<(), Box<dyn Error>> {
 /// Applies this build's migrations and records that this release has served the database. A
 /// database that a newer build has migrated is refused before anything is served or written: this
 /// build cannot know what the newer tables mean.
-async fn migrate(pool: &PgPool) -> Result<(), Box<dyn Error>> {
+async fn migrate(pool: &PgPool, copy: Option<&database_copy::Kept>) -> Result<(), Box<dyn Error>> {
     match open_compliance_migrations::MIGRATOR.run(pool).await {
-        Err(sqlx::migrate::MigrateError::VersionMissing(version)) => {
-            let newer = newer_release(pool, version).await;
-            eprintln!("{}", newer_database_message(version, newer.as_deref()));
+        Err(MigrateError::VersionMissing(version)) => {
+            let newest = newest_applied_migration(pool).await.unwrap_or(version);
+            let newer = newer_release(pool, newest).await;
+            let copy = database_copy::usable_by(pool, newest_known_migration()).await;
+            eprintln!(
+                "{}",
+                newer_database_message(newest, newer.as_deref(), copy.as_deref())
+            );
+            std::process::exit(1);
+        }
+        Err(MigrateError::ExecuteMigration(error, version)) => {
+            let newest = newest_applied_migration(pool).await;
+            eprintln!(
+                "{}",
+                failed_migration_message(version, &error, newest, copy.map(|copy| copy.name()))
+            );
             std::process::exit(1);
         }
         result => result?,
@@ -299,6 +312,48 @@ fn newest_known_migration() -> i64 {
         .unwrap_or(0)
 }
 
+/// The newest migration the database has, or `None` when it has none or cannot be read.
+async fn newest_applied_migration(pool: &PgPool) -> Option<i64> {
+    sqlx::query_scalar::<_, Option<i64>>("SELECT max(version) FROM _sqlx_migrations WHERE success")
+        .fetch_one(pool)
+        .await
+        .ok()
+        .flatten()
+}
+
+/// Says which migration failed, why, and how to go on or back. Of the database's error only the
+/// message and code: its detail can quote a row.
+fn failed_migration_message(
+    version: i64,
+    error: &sqlx::Error,
+    newest: Option<i64>,
+    copy: Option<&str>,
+) -> String {
+    let reason = error.as_database_error().map_or_else(
+        || "the connection to the database failed".to_owned(),
+        |database| match database.code() {
+            Some(code) => format!("{} ({code})", database.message()),
+            None => database.message().to_owned(),
+        },
+    );
+    let stopped = newest.map_or_else(String::new, |newest| {
+        format!(" The database stopped part way, at migration {newest}.")
+    });
+    let back = match copy {
+        Some(copy) => format!(
+            "use the copy of the database from before it, {copy} on the same server: see \"Undo an \
+             update\" in docs/workspace-recovery.md"
+        ),
+        None => "restore the backup taken before it into a new install \
+                 (docs/workspace-recovery.md)"
+            .to_owned(),
+    };
+    format!(
+        "Migration {version} failed: {reason}.{stopped} Once the cause is fixed, start again to \
+         finish the update. To go back to the version before the update, {back}."
+    )
+}
+
 /// The release that last served the database and knows migration `version`, if the database
 /// records one. Only reads: a missing table (a database from before releases were recorded) or any
 /// other error just leaves the release unnamed.
@@ -315,7 +370,7 @@ async fn newer_release(pool: &PgPool, version: i64) -> Option<String> {
     .filter(|name| release::is_release_name(name))
 }
 
-fn newer_database_message(version: i64, newer: Option<&str>) -> String {
+fn newer_database_message(version: i64, newer: Option<&str>, copy: Option<&str>) -> String {
     let known = newest_known_migration();
     let this = release::release();
     let (updated_by, start) = match newer {
@@ -325,10 +380,17 @@ fn newer_database_message(version: i64, newer: Option<&str>) -> String {
             "the newer version".to_owned(),
         ),
     };
+    let undo = copy.map_or_else(String::new, |copy| {
+        format!(
+            "go back to the copy of the database from before the update, {copy} on the same \
+             server (\"Undo an update\" in docs/workspace-recovery.md), or "
+        )
+    });
     format!(
         "This database was updated by {updated_by}: it has migration {version}, and this version \
-         ({this}) knows migrations up to {known}. Start {start} again, or restore the backup taken \
-         before the update into a new install (docs/workspace-recovery.md). Nothing was changed."
+         ({this}) knows migrations up to {known}. Start {start} again, or {undo}restore the backup \
+         taken before the update into a new install (docs/workspace-recovery.md). Nothing was \
+         changed."
     )
 }
 

@@ -130,8 +130,9 @@ extraEnv:
 Keep the quotes: without them YAML reads `off` as false. [Vendors' public signals](self-hosting.md#vendors-public-signals)
 lists what is contacted and what is sent.
 
-Each pod opens up to 20 database connections. To change that, set `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` in
-`extraEnv` ([Database connections](self-hosting.md#database-connections)).
+Each pod opens up to 5 database connections for each processor core it may use, and never more than 20. A CPU limit
+on the pod counts, and a node with less than 4 GB of memory lowers the number too. To change that, set
+`OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` in `extraEnv` ([Database connections](self-hosting.md#database-connections)).
 
 ## Try the bundled database locally
 

@@ -211,7 +211,6 @@ function EditDatesDrawer({ access, engagement, plan, isOpen, onClose, onSaved, o
       submitLabel={auditT("plan.saveDates")}
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={submitted ? firstProblem : undefined}
       error={error || undefined}
     >
       {dates.map((phase, index) => (

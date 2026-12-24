@@ -35,6 +35,7 @@ use crate::{
     control_register::{PAGE_SIZE, invalid, not_found, positive_id, text},
     errors, limits,
     people::{PersonRef, person_sql},
+    training::{self, AssignedIn},
     valid_id, validation,
 };
 
@@ -78,6 +79,10 @@ pub struct PolicyDirectoryPerson {
     pub department: Option<String>,
     pub active: bool,
     pub joined_on: NaiveDate,
+    /// The person's first day where one is known. `joinedOn` falls back to the day they were added.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub first_day: Option<NaiveDate>,
     #[schema(required = true)]
     pub left_on: Option<NaiveDate>,
     #[schema(required = true)]
@@ -389,6 +394,7 @@ struct PersonRow {
     department: Option<String>,
     active: bool,
     joined_on: NaiveDate,
+    first_day: Option<NaiveDate>,
     left_on: Option<NaiveDate>,
     left_at: Option<DateTime<Utc>>,
     app_membership: Option<AppMembership>,
@@ -404,7 +410,7 @@ fn person_select() -> String {
     format!(
         "SELECT p.id, p.member_id, wm.role AS member_role, p.external_ref,
                 p.display_name, p.email, p.department, p.active,
-                p.joined_on, p.left_on, p.left_at, {} AS app_membership,
+                p.joined_on, {} AS first_day, p.left_on, p.left_at, {} AS app_membership,
                 {} AS app_account,
                 (SELECT profile.contact_email FROM workspace_member_profiles profile
                  WHERE (profile.workspace_id, profile.member_id)
@@ -414,6 +420,7 @@ fn person_select() -> String {
          LEFT JOIN workspace_members wm
            ON (wm.workspace_id, wm.member_id) = (p.workspace_id, p.member_id)
          LEFT JOIN LATERAL (SELECT {} AS member_id) account ON TRUE",
+        crate::new_hires::known_start_sql("p"),
         membership_sql("p"),
         person_sql!("p.workspace_id", "account.member_id"),
         closed_role_sql("p"),
@@ -963,6 +970,7 @@ async fn hydrate_people(
             department: row.department,
             active: row.active,
             joined_on: row.joined_on,
+            first_day: row.first_day,
             left_on: row.left_on,
             left_at: row.left_at,
             app_membership: row.app_membership,
@@ -975,7 +983,8 @@ async fn hydrate_people(
         .collect())
 }
 
-async fn load_person(
+/// One directory person with their app membership, or not found in this workspace.
+pub async fn load_person(
     connection: &mut PgConnection,
     workspace_id: &str,
     person_id: i64,
@@ -1612,8 +1621,21 @@ pub(crate) async fn apply_roster_people_in_tx(
             .and_then(|day| validate_calendar_date(day).ok());
         match hr_person.status {
             HrStatus::Active => {
-                if let Some((person_id, _was_active)) = matched {
-                    sqlx::query(
+                if let Some((person_id, was_active)) = matched {
+                    if !was_active {
+                        // Waits for an erasure of this person to finish, so that the update below
+                        // reads the profile as the erasure left it.
+                        sqlx::query(
+                            "SELECT 1 FROM policy_directory_people
+                             WHERE workspace_id = $1 AND id = $2 FOR NO KEY UPDATE",
+                        )
+                        .bind(workspace_id)
+                        .bind(person_id)
+                        .execute(&mut *connection)
+                        .await
+                        .map_err(errors::database_unavailable)?;
+                    }
+                    let updated = sqlx::query(
                         "UPDATE policy_directory_people
                          SET external_ref = CASE
                                                  WHEN external_ref IS NULL
@@ -1638,7 +1660,14 @@ pub(crate) async fn apply_roster_people_in_tx(
                              joined_on_known = joined_on_known OR COALESCE($9::date = joined_on, false)
                                  OR COALESCE($10::date = joined_on, false),
                              updated_at = statement_timestamp()
-                         WHERE workspace_id = $1 AND id = $2",
+                         -- A former member whose details were erased stays without them.
+                         WHERE workspace_id = $1 AND id = $2
+                           AND (active OR NOT EXISTS (
+                               SELECT 1 FROM workspace_member_profiles erased
+                               WHERE erased.workspace_id = policy_directory_people.workspace_id
+                                 AND erased.member_id = policy_directory_people.member_id
+                                 AND erased.tombstoned_at IS NOT NULL
+                           ))",
                     )
                     .bind(workspace_id)
                     .bind(person_id)
@@ -1653,7 +1682,7 @@ pub(crate) async fn apply_roster_people_in_tx(
                     .execute(&mut *connection)
                     .await
                     .map_err(errors::database_unavailable)?;
-                    applied.updated += 1;
+                    applied.updated += updated.rows_affected() as i64;
                 } else {
                     let display: String = listed_name
                         .as_deref()
@@ -2408,9 +2437,15 @@ pub async fn add_group_members(
         .map_err(errors::database_unavailable)?;
     }
 
+    let had_trainings = training::assigned(
+        &mut tx,
+        &member.workspace_id,
+        AssignedIn::People(&resolved_people),
+    )
+    .await?;
     let mut added_count: i64 = 0;
     let mut propagated_rounds_count: i64 = 0;
-    for person_id in resolved_people {
+    for &person_id in &resolved_people {
         let inserted = sqlx::query(
             "INSERT INTO policy_audience_group_members
                  (workspace_id, group_id, person_id, added_by_member_id)
@@ -2438,6 +2473,13 @@ pub async fn add_group_members(
         .await?;
         propagated_rounds_count += propagated as i64;
     }
+    training::tell_assigned(
+        &mut tx,
+        &member,
+        AssignedIn::People(&resolved_people),
+        &had_trainings,
+    )
+    .await?;
 
     record_optional_policy_event(&mut tx, &member, None, "policy_audience_group_updated").await?;
 

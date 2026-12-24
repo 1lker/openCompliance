@@ -12,7 +12,7 @@ use crate::{
     connector_contract::{
         Outcome as ContractOutcome, Provider,
         github::pull_request_number_sql,
-        schedule::{FIRST_INTERVAL_HOURS, INTERVAL_HOURS, LEASE_SECONDS},
+        schedule::{FIRST_INTERVAL_HOURS, INTERVAL_HOURS, LEASE_SECONDS, may_claim},
         store::{CheckAlertSubject, check_failed_dedupe_key, emit_check_failed_if_eligible},
     },
     github_approval::{Outcome, RULE_VERSION},
@@ -100,6 +100,8 @@ pub struct ScheduleHistory {
     pub(crate) schedule: Option<ScheduleSettings>,
     pub coverage: Option<CoverageLag>,
     pub(crate) installation_id: Option<NonZeroU64>,
+    /// A run holds the schedule's lease now.
+    pub running: bool,
     pub runs: Vec<ScheduleRun>,
     pub(crate) next_before: Option<String>,
 }
@@ -224,19 +226,70 @@ pub async fn claim(
     workspace: &str,
     installation: NonZeroU64,
 ) -> Result<Option<Job>, sqlx::Error> {
-    let row: Option<(DateTime<Utc>, DateTime<Utc>, i64)> = sqlx::query_as(
-        "UPDATE github_check_schedules
+    let row: Option<(DateTime<Utc>, DateTime<Utc>, i64)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "UPDATE github_check_schedules
          SET claim_fence = claim_fence + 1,
              lease_expires_at = statement_timestamp() + make_interval(secs => $3)
          WHERE workspace_id = $1 AND installation_id = $2::text::numeric AND enabled
            AND next_due_at <= statement_timestamp()
+           AND {}
+         RETURNING start_at, next_due_at, claim_fence",
+            may_claim("lease_expires_at")
+        )))
+        .bind(workspace)
+        .bind(installation.to_string())
+        .bind(f64::from(LEASE_SECONDS))
+        .fetch_optional(&mut **transaction)
+        .await?;
+    Ok(row.map(|(from, due_at, fence)| Job {
+        workspace: workspace.to_owned(),
+        installation_id: installation,
+        from,
+        due_at,
+        fence,
+    }))
+}
+
+/// Claims a run now, for Run again. It stands in for the next scheduled run, which is due one
+/// interval later, and collects also while the schedule is off. `None` while a run is under way,
+/// or when the schedule belongs to another installation.
+pub(crate) async fn claim_now(
+    database: &mut sqlx::PgConnection,
+    workspace: &str,
+    installation: NonZeroU64,
+) -> Result<Option<Job>, sqlx::Error> {
+    lock_schedule(database, workspace).await?;
+    // Turned off before the first selection, the schedule has no row yet to hold the run.
+    sqlx::query(
+        "INSERT INTO github_check_schedules
+             (workspace_id, installation_id, repository_id, interval_hours, enabled, start_at, next_due_at)
+         SELECT $1, $2::text::numeric, (array_agg(repository_id ORDER BY decided_at, repository_id))[1],
+                $3, false, min(COALESCE(decided_at, observed_at)), statement_timestamp()
+         FROM github_repositories
+         WHERE workspace_id = $1 AND installation_id = $2::text::numeric AND decision = 'selected'
+         HAVING min(COALESCE(decided_at, observed_at)) < statement_timestamp()
+         ON CONFLICT (workspace_id) DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(installation.to_string())
+    .bind(FIRST_INTERVAL_HOURS)
+    .execute(&mut *database)
+    .await?;
+    let row: Option<(DateTime<Utc>, DateTime<Utc>, i64)> = sqlx::query_as(
+        "UPDATE github_check_schedules
+         SET claim_fence = claim_fence + 1,
+             next_due_at = statement_timestamp(),
+             lease_expires_at = statement_timestamp() + make_interval(secs => $3)
+         WHERE workspace_id = $1 AND installation_id = $2::text::numeric
+           AND start_at < statement_timestamp()
            AND (lease_expires_at IS NULL OR lease_expires_at <= statement_timestamp())
          RETURNING start_at, next_due_at, claim_fence",
     )
     .bind(workspace)
     .bind(installation.to_string())
     .bind(f64::from(LEASE_SECONDS))
-    .fetch_optional(&mut **transaction)
+    .fetch_optional(database)
     .await?;
     Ok(row.map(|(from, due_at, fence)| Job {
         workspace: workspace.to_owned(),
@@ -247,7 +300,7 @@ pub async fn claim(
     }))
 }
 
-/// Gives the next repository of a claimed job a full lease and run budget of its own.
+/// Gives the next repository of a claimed job, or its settings tests, a full lease of its own.
 /// False when the claim was lost.
 pub(crate) async fn renew_lease(
     transaction: &mut Transaction<'_, Postgres>,
@@ -288,6 +341,8 @@ pub(crate) async fn recorded(
     .await
 }
 
+/// Holds the claim until the transaction ends. Turning the schedule off, or saving it anew, moves
+/// the fence, so a claim on a schedule that was already off stands.
 pub(crate) async fn lock_claim(
     transaction: &mut Transaction<'_, Postgres>,
     job: &Job,
@@ -295,7 +350,7 @@ pub(crate) async fn lock_claim(
     sqlx::query_scalar::<_, bool>(
         "SELECT true FROM github_check_schedules
          WHERE workspace_id = $1 AND installation_id = $2::text::numeric
-           AND start_at = $3 AND next_due_at = $4 AND claim_fence = $5 AND enabled
+           AND start_at = $3 AND next_due_at = $4 AND claim_fence = $5
            AND next_due_at <= statement_timestamp() AND lease_expires_at > statement_timestamp()
          FOR UPDATE",
     )
@@ -526,7 +581,8 @@ pub async fn read(
 ) -> Result<ScheduleHistory, sqlx::Error> {
     let settings = sqlx::query(
         "SELECT enabled, interval_hours, CASE WHEN enabled THEN next_due_at END AS next_run_at,
-                installation_id::text AS installation_id
+                installation_id::text AS installation_id,
+                COALESCE(lease_expires_at > statement_timestamp(), false) AS running
          FROM github_check_schedules WHERE workspace_id = $1",
     )
     .bind(workspace)
@@ -535,13 +591,19 @@ pub async fn read(
             .try_get::<String, _>("installation_id")?
             .parse()
             .map_err(|_| sqlx::Error::Protocol("invalid scheduled installation ID".into()))?;
-        Ok((ScheduleSettings::from_row(&row)?, installation_id))
+        Ok((
+            ScheduleSettings::from_row(&row)?,
+            installation_id,
+            row.try_get("running")?,
+        ))
     })
     .fetch_optional(&mut **transaction)
     .await?;
-    let (schedule, installation_id) = match settings {
-        Some((schedule, installation_id)) => (Some(schedule), Some(installation_id)),
-        None => (None, None),
+    let (schedule, installation_id, running) = match settings {
+        Some((schedule, installation_id, running)) => {
+            (Some(schedule), Some(installation_id), running)
+        }
+        None => (None, None, false),
     };
     let coverage = read_coverage(transaction, workspace).await?;
     let mut runs = sqlx::query(
@@ -603,6 +665,7 @@ pub async fn read(
         schedule,
         coverage,
         installation_id,
+        running,
         runs,
         next_before,
     })
@@ -815,7 +878,7 @@ mod tests {
             .unwrap();
         assert!(lock_claim(&mut tx, &initial).await.unwrap());
         tx.commit().await.unwrap();
-        sqlx::query("UPDATE github_check_schedules SET lease_expires_at = statement_timestamp() - interval '1 second' WHERE workspace_id = $1")
+        sqlx::query("UPDATE github_check_schedules SET lease_expires_at = statement_timestamp() - interval '1 hour' WHERE workspace_id = $1")
             .bind(&workspace)
             .execute(&pool)
             .await
@@ -1121,7 +1184,7 @@ mod tests {
 
         // Its lease runs out meanwhile; the claim takes the job over without waiting.
         sqlx::query(
-            "UPDATE github_check_schedules SET lease_expires_at = statement_timestamp() - interval '1 second'
+            "UPDATE github_check_schedules SET lease_expires_at = statement_timestamp() - interval '1 hour'
              WHERE workspace_id = $1",
         )
         .bind(&workspace)

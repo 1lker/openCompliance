@@ -731,11 +731,11 @@ pub fn result(
     };
 
     let finish = |result| {
-        let ids = listed
+        let failures = listed
             .iter()
             .filter(|p| !p.missing_fields.is_empty())
-            .map(|p| p.id.as_str());
-        crate::with_failures(workspace, result, "employee", ids)
+            .map(|p| (p.id.as_str(), p.work_email.as_deref()));
+        crate::with_failures(workspace, result, "employee", failures)
     };
     let whole = keeping(listed.len());
     if listed.is_empty() || portable::fits(workspace, &whole) {

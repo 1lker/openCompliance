@@ -96,12 +96,8 @@ function SourceLine({ result, href }: { result: CustomRuleResult; href?: string 
   return (
     <InlineFacts>
       <InlineFact>{href ? <TextLink href={href}>{time}</TextLink> : time}</InlineFact>
-      {!result.conditions && (
-        <>
-          <InlineFact>{t("rules.selfReported")}</InlineFact>
-          <InlineFact><bdi>{result.tokenName}</bdi></InlineFact>
-        </>
-      )}
+      {!result.conditions && <InlineFact>{t("rules.selfReported")}</InlineFact>}
+      {!result.conditions && <InlineFact><bdi>{result.tokenName}</bdi></InlineFact>}
     </InlineFacts>
   );
 }

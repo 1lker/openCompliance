@@ -980,7 +980,16 @@ pub fn protection_result(
                 && id
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)))
-            .then(|| FailingResource::new(format!("agent/{id}"), id))
+            .then(|| {
+                FailingResource::named_or_id(
+                    format!("agent/{id}"),
+                    agent
+                        .computer_name
+                        .as_deref()
+                        .or(agent.serial_number.as_deref()),
+                    id,
+                )
+            })
         })
         .collect();
     portable::without_unfit_resources(workspace, result.with_failing_resources(resources))

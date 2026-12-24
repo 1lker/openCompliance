@@ -17,7 +17,7 @@ use crate::{
     connector_contract::{
         CoverageReason, Provider,
         health::{HealthChange, HealthState},
-        schedule::{FIRST_INTERVAL_HOURS, LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{FIRST_INTERVAL_HOURS, LEASE_SECONDS, POLL_INTERVAL, may_claim},
     },
     connector_inventory,
     google_routes::{Config, collect, grant, roster},
@@ -109,17 +109,18 @@ pub(crate) async fn claim(
     transaction: &mut Transaction<'_, Postgres>,
     workspace: &str,
 ) -> Result<Option<Job>, sqlx::Error> {
-    Ok(sqlx::query_as::<_, (DateTime<Utc>, i64, Option<String>)>(
+    Ok(sqlx::query_as::<_, (DateTime<Utc>, i64, Option<String>)>(sqlx::AssertSqlSafe(format!(
         "UPDATE google_workspace_schedules
          SET claim_fence = claim_fence + 1,
              lease_expires_at = statement_timestamp() + make_interval(secs => $2)
          WHERE workspace_id = $1
-           AND ((enabled AND next_due_at <= statement_timestamp())
+           AND ((enabled AND next_due_at <= statement_timestamp() AND {})
                 OR run_requested_at > statement_timestamp() - interval '15 minutes')
            AND (lease_expires_at IS NULL OR lease_expires_at <= statement_timestamp())
          RETURNING next_due_at, claim_fence,
              CASE WHEN run_requested_at > statement_timestamp() - interval '15 minutes' THEN run_requested_by_member_id END",
-    )
+        may_claim("lease_expires_at")
+    )))
     .bind(workspace)
     .bind(f64::from(LEASE_SECONDS))
     .fetch_optional(&mut **transaction)

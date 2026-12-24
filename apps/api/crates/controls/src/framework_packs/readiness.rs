@@ -35,8 +35,10 @@
 //!   evidence, one of a control's own tests fails or lacks evidence today, a pinned
 //!   check's custom rule is not reported (no result within its cadence), or a policy it needs is
 //!   not in force.
+//! - A requirement that a later release added to a shipped pack does not exist on the days before, so
+//!   a closed audit period keeps its requirements and its figure.
 //! - A requirement that a later release divided (ISO/IEC 27001 clauses 4 to 10) is judged whole on
-//!   the days before, so a closed audit period keeps its requirements and its figure.
+//!   the days before.
 //! - It is **not applicable** when every control mapped to it is excluded, as the Statement of
 //!   Applicability records it. It leaves the denominator.
 //!
@@ -75,6 +77,7 @@ use crate::{
             covering_evidence_recorded_sql, current_control_revision_join_sql,
             item_state_with_fallback, latest_covering_evidence_on_sql, parse_interval,
         },
+        evidence_links::{counted_link_join, recorded_link_join},
         evidence_schedule::{
             Freshness, FreshnessState, OnDay, already_said, control_test_rules, current_tests_cte,
             freshness_join_on, period_answer_on, recorded_test_results,
@@ -913,6 +916,15 @@ async fn finish_batch(
             ),
             Some(recorded) => recorded_test_results("c.workspace_id", "c.id", recorded, on_day),
         };
+        // A closed audit period's last day keeps the results its checks were linked with.
+        let is_closed_period = before.is_some() && recorded_tests.is_none();
+        let counted = |link: &str| {
+            if is_closed_period {
+                recorded_link_join(link)
+            } else {
+                counted_link_join(link, Some("$4::timestamptz"))
+            }
+        };
         let (control_freshness, freshness_join, checks) = match control_reads {
             ControlReads::Evidence => (
                 "jsonb_build_object('state', freshness.freshness, 'date', freshness.freshness_on)",
@@ -931,18 +943,19 @@ async fn finish_batch(
                                                             'notReported', pinned.not_reported)
                                          ORDER BY pinned.check_id)
                         FROM (
-                            SELECT DISTINCT ON (link.check_id)
-                                   link.check_id, link.check_title, link.result::text AS result, link.checked_at,
+                            SELECT DISTINCT ON (counted.check_id)
+                                   counted.check_id, link.check_title, counted.result::text AS result, counted.checked_at,
                                    {self_reported} AS self_reported,
                                    {not_reported} AS not_reported
                             FROM control_evidence_links link
+                            {counted}
                             WHERE (link.workspace_id, link.control_id, link.control_revision)
                                 = (c.workspace_id, c.id, COALESCE(latest.revision, 1))
                               AND ($4::timestamptz IS NULL OR link.linked_at < $4)
-                            ORDER BY link.check_id,
-                                     CASE link.result WHEN 'failed' THEN 0 WHEN 'insufficient_evidence' THEN 1
+                            ORDER BY counted.check_id,
+                                     CASE counted.result WHEN 'failed' THEN 0 WHEN 'insufficient_evidence' THEN 1
                                                       WHEN 'passed' THEN 2 ELSE 3 END,
-                                     link.checked_at DESC, link.id DESC
+                                     counted.checked_at DESC, link.id DESC
                         ) pinned
                     ), '[]'::jsonb)
                     || COALESCE((
@@ -953,17 +966,20 @@ async fn finish_batch(
                         FROM ({own_results}) own
                         WHERE NOT EXISTS (
                               SELECT 1 FROM control_evidence_links linked
-                              WHERE (linked.workspace_id, linked.control_id, linked.control_revision, linked.check_id)
+                              {counted_linked}
+                              WHERE (linked.workspace_id, linked.control_id, linked.control_revision, counted.check_id)
                                   = (c.workspace_id, c.id, COALESCE(latest.revision, 1), own.check_id)
                                 AND ($4::timestamptz IS NULL OR linked.linked_at < $4)
                                 AND {already_said}
                           )
                     ), '[]'::jsonb)",
-            already_said = already_said("own", "linked"),
-            self_reported = self_reported_json("link.workspace_id", "link.check_id"),
+            counted = counted("link"),
+            counted_linked = counted("linked"),
+            already_said = already_said("own", "counted"),
+            self_reported = self_reported_json("link.workspace_id", "counted.check_id"),
             not_reported = check_not_reported(
                 "link.workspace_id",
-                "link.check_id",
+                "counted.check_id",
                 "COALESCE($4::timestamptz, statement_timestamp())",
                 Some("$4::timestamptz"),
             ),

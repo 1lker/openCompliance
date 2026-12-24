@@ -354,7 +354,7 @@ impl KeyExpiryAssessment {
             .iter()
             .filter(|device| device.standing.failed())
             .map(|device| {
-                // Use the same node ID (or legacy device ID) as the receipt, never the owner.
+                // Matched by node ID (or legacy device ID) and named as the evidence names it, never by owner.
                 let id = &device.device_id;
                 if id.is_empty()
                     || id.len() > 256 - "device/".len()
@@ -364,7 +364,11 @@ impl KeyExpiryAssessment {
                 {
                     return None;
                 }
-                Some(FailingResource::new(format!("device/{id}"), id.as_str()))
+                Some(FailingResource::named_or_id(
+                    format!("device/{id}"),
+                    device.name.as_deref().or(device.hostname.as_deref()),
+                    id,
+                ))
             })
             .collect()
     }

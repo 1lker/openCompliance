@@ -1,4 +1,5 @@
 import type { UnprovenStatus } from "../trust-center/types";
+import { i18n } from "../i18n";
 import { translate } from "../i18n/activity-tokens";
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { assuranceTypes } from "../audit-engagements/assurance";
@@ -141,6 +142,7 @@ export type ActivityEvent = Omit<
   | "disclosureAcknowledgement"
   | "trustCenterDocumentUpdate"
   | "trustCenterUnprovenStatus"
+  | "trustCenterUnstamped"
   | "incidentId"
   | "incidentTitle"
   | "changeRecordId"
@@ -278,6 +280,8 @@ export type ActivityEvent = Omit<
   trustCenterDocumentUpdate: TrustCenterDocumentUpdateDetail | null;
   /** What visitors read about the frameworks a withdrawn Trust Center document proved. */
   trustCenterUnprovenStatus: UnprovenStatus | null;
+  /** The member accepted that an encrypted PDF is downloaded as uploaded, without its requester's name. */
+  trustCenterUnstamped: boolean;
   /** Incident, vulnerability, DSR, and governance targets resolved by the server. */
   incidentId: string | null;
   incidentTitle: string | null;
@@ -363,6 +367,8 @@ export const riskAcceptanceEventLabels = new Map([
 /** Risk events that name the risk but no acceptance. */
 export const riskRevisionEventLabels = new Map([
   ["risk_revised", () => translate("events.risk_revised")],
+  ["risk_reviewed", () => translate("events.risk_reviewed")],
+  ["risk_review_date_changed", () => translate("events.risk_review_date_changed")],
 ]);
 /** Risk close and reopen events carrying the risk and the recorded reason. */
 export const riskLifecycleEventLabels = new Map([
@@ -981,6 +987,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     disclosureAcknowledgement: decodeDisclosureAcknowledgement(kind, value),
     trustCenterDocumentUpdate: decodeTrustCenterDocumentUpdate(kind, value),
     trustCenterUnprovenStatus: decodeUnprovenStatus(value.trustCenterUnprovenStatus),
+    trustCenterUnstamped: value.trustCenterUnstamped === true,
     ...decodeExtendedTargets(value),
     recordComment: decodeRecordComment(kind, value),
   };
@@ -1379,7 +1386,10 @@ export async function listActivityRecords(
 ): Promise<{ records: ActivityRecord[]; hasMore: boolean }> {
   const params = new URLSearchParams({ recordType });
   if ("recordId" in wanted) params.set("recordId", wanted.recordId);
-  else if (wanted.search !== "") params.set("search", wanted.search);
+  else if (wanted.search !== "") {
+    params.set("search", wanted.search);
+    params.set("language", i18n.language);
+  }
   const { payload } = await readActivityPayload(`/api/workspace/activity/records?${params}`, access, signal);
   const { records, hasMore } = payload;
   if (!Array.isArray(records) || typeof hasMore !== "boolean") throw new Error("Invalid activity record list");

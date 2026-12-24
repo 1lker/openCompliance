@@ -106,6 +106,38 @@ async fn edits_name_the_version_they_read_and_contributors_reach_only_their_own_
         occurrence = next.0;
     }
 
+    // The member who asked for a task is told when its owner finishes it, also a later one of its
+    // series, and nobody is told of a task they finished themselves.
+    let owner = f.login(&w, "owner", Role::Operator, None).await;
+    let mut finished = id.clone();
+    for _ in 0..2 {
+        let (status, done) = f
+            .call(
+                &format!("/api/work-items/ad-hoc/{finished}/complete"),
+                &owner,
+                Some(json!({"workspaceId":w,"memberId":"owner"})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{done}");
+        finished = sqlx::query_scalar(
+            "SELECT id::text FROM ad_hoc_tasks WHERE workspace_id = $1 AND previous_task_id::text = $2",
+        )
+        .bind(&w)
+        .bind(&finished)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+    }
+    let told: Vec<Value> = sqlx::query_scalar(
+        "SELECT recipient_scope->'ids' FROM notification_events
+         WHERE workspace_id = $1 AND event_kind = 'requested_task_finished'",
+    )
+    .bind(&w)
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(told, [json!(["operator"]), json!(["operator"])]);
+
     // A contributor reads another member's task like a missing one, and cannot write tasks.
     let (status, missing) = f
         .call("/api/work-items/ad-hoc/999999999", &other, None)

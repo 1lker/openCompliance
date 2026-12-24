@@ -28,6 +28,9 @@
   "done": "Done",
   "requests": {
     "titles": "Asked for {{titles}}",
+    "unstamped": "Downloads don't name the requester because the PDF is encrypted: {{titles}}",
+    "unstampedOne": "Downloads don't name the requester because the PDF is encrypted.",
+    "unstampedAll": "Downloads don't name the requester because the PDFs are encrypted.",
     "automatic": "Approved on arrival for <value/>",
     "exempt": "Agreement skipped for <value/>",
     "accepted": "Agreement accepted",
@@ -190,6 +193,11 @@
     "in_progress": "In progress"
   },
   "document": {
+    "column": {
+      "access": "Access",
+      "published": "Published",
+      "downloads": "Downloads"
+    },
     "edit": "Edit published document",
     "subtitle": "{{title}} · Version {{version}}",
     "title": "Public title",
@@ -210,6 +218,8 @@
     "withdraw": "Withdraw document",
     "missing": "This Trust Center publication could not be found in this workspace.",
     "file": "File",
+    "requester": "Requester's name",
+    "unstamped": "Not on downloads. The PDF is encrypted and goes out as uploaded.",
     "publisher": "Published by",
     "editor": "Updated by",
     "remover": "Withdrawn by",
@@ -263,11 +273,9 @@
     "reload": "Retry loading Evidence documents to choose one.",
     "upload": "Upload an evidence document before publishing to the Trust Center.",
     "searchAgain": "Retry searching Evidence documents to choose one.",
-    "choose": "Choose an evidence document before publishing.",
     "waitVersions": "Wait for document versions to load.",
     "reloadVersions": "Retry loading document versions before publishing.",
     "noVersions": "This document has no uploaded versions to publish.",
-    "selectVersion": "Choose a version before publishing.",
     "select": "Choose an evidence document.",
     "versionRequired": "Choose a version.",
     "action": "Publish document",
@@ -313,6 +321,11 @@
       "action": "Publish on request",
       "renamed": "\"{{documentTitle}}\" (Version {{version}}, {{fileName}}) is classified {{classificationLabel}} and will be published as \"{{publicTitle}}\". The Trust Center lists it, and only people whose request is approved can download it. You can withdraw it later.",
       "disclosure": "\"{{documentTitle}}\" (Version {{version}}, {{fileName}}) is classified {{classificationLabel}}. The Trust Center lists it, and only people whose request is approved can download it. You can withdraw it later."
+    },
+    "unstamped": {
+      "confirm": "Share this PDF without the requester's name?",
+      "description": "This PDF is encrypted, so downloads can't carry the line that names each requester. People with approved access get the file exactly as you uploaded it. Their downloads still show in the access request.",
+      "action": "Share as uploaded"
     }
   },
   "filter": {
@@ -469,7 +482,7 @@
     "gone": "This request no longer exists.",
     "days": "Check the number of days, then try again.",
     "decision": "Could not save the decision. Try again.",
-    "encrypted": "This PDF is encrypted, so it can't carry the line that names each requester. Upload a copy that isn't encrypted to share it on request.",
+    "encrypted": "This PDF is encrypted, so it can't carry the line that names each requester. Try again and choose “Share as uploaded”, or upload a copy that isn't encrypted.",
     "unreadable": "This PDF couldn't be read to add the line that names each requester. Save it again as a PDF, upload it as a new version, and try again.",
     "large": "This PDF is too large to add the line that names each requester. Upload a smaller copy to share it on request.",
     "disclosure": "Confirm public disclosure of this non-public evidence document before publishing.",

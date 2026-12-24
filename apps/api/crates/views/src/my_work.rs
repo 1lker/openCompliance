@@ -28,6 +28,7 @@ use crate::{
         AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, JumpcloudConfig, OktaConfig,
         PlatformConfigs, RipplingConfig,
     },
+    test_title_search,
 };
 use sources::{SOURCES, exception_decisions, review_follow_ups, setup};
 
@@ -100,6 +101,8 @@ pub enum WorkKind {
     VulnerabilityDecision,
     /// An unfinished action of a risk's treatment plan.
     RiskTreatmentItem,
+    /// The periodic review of an open risk.
+    RiskReview,
     /// The periodic review of a policy in force.
     PolicyReview,
     /// An approved policy nobody published yet.
@@ -123,7 +126,7 @@ pub enum WorkKind {
 }
 
 impl WorkKind {
-    const ALL: [Self; 58] = [
+    const ALL: [Self; 59] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -172,6 +175,7 @@ impl WorkKind {
         Self::ChangeApproval,
         Self::VulnerabilityDecision,
         Self::RiskTreatmentItem,
+        Self::RiskReview,
         Self::PolicyReview,
         Self::PolicyPublication,
         Self::PolicyChanges,
@@ -234,6 +238,7 @@ impl WorkKind {
             Self::ChangeApproval => "change_approval",
             Self::VulnerabilityDecision => "vulnerability_decision",
             Self::RiskTreatmentItem => "risk_treatment_item",
+            Self::RiskReview => "risk_review",
             Self::PolicyReview => "policy_review",
             Self::PolicyPublication => "policy_publication",
             Self::PolicyChanges => "policy_changes",
@@ -331,6 +336,7 @@ pub(crate) enum WorkAction {
     DecideVulnerabilityAcceptance,
     ConfirmFalsePositive,
     OpenRiskTreatment,
+    ReviewRisk,
     RecordPolicyReview,
     RevisePolicy,
     SignDocument,
@@ -392,6 +398,7 @@ impl WorkAction {
             Self::DecideVulnerabilityAcceptance => "decide_vulnerability_acceptance",
             Self::ConfirmFalsePositive => "confirm_false_positive",
             Self::OpenRiskTreatment => "open_risk_treatment",
+            Self::ReviewRisk => "review_risk",
             Self::RecordPolicyReview => "record_policy_review",
             Self::RevisePolicy => "revise_policy",
             Self::SignDocument => "sign_document",
@@ -770,6 +777,7 @@ pub struct QueueQuery {
     scope: Option<WorkScope>,
     kind: Option<String>,
     q: Option<String>,
+    language: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -779,6 +787,7 @@ pub struct PageQuery {
     scope: Option<WorkScope>,
     kind: Option<String>,
     q: Option<String>,
+    language: Option<String>,
 }
 
 /// Parses a comma-separated list of `WorkKind` filters; absent or empty matches every kind.
@@ -811,8 +820,7 @@ pub enum Rows {
 
 const EMPTY_ITEMS: &str = "SELECT NULL::text AS kind,NULL::text AS action,NULL::text AS id,NULL::text AS parent_id,NULL::int AS revision,
     NULL::text AS check_id,NULL::text AS evidence_revision_digest,NULL::text AS title,NULL::text AS detail,
-    NULL::date AS due_on,NULL::timestamptz AS waiting_since,NULL::boolean AS self_reported,
-    NULL::timestamptz AS connector_disconnected_at,NULL::text AS owner_member_id,
+    NULL::date AS due_on,NULL::timestamptz AS waiting_since,NULL::text AS owner_member_id,
     NULL::boolean AS owner_active,NULL::boolean AS can_move_due_date,NULL::text AS state_override,
     NULL::jsonb AS check_account
     WHERE false AND $1::text IS NULL AND $2::text IS NULL AND $9::bigint[] IS NULL
@@ -827,37 +835,46 @@ const WAITING_SINCE_DAY: &str = "(waiting_since AT TIME ZONE 'UTC')::date";
 fn item_json() -> String {
     format!(
         "jsonb_build_object('kind',kind,'primaryAction',action,'id',id,'parentId',parent_id,'revision',revision,
-            'checkAccount',CASE WHEN NOT self_reported THEN check_account END,
+            'checkAccount',CASE WHEN NOT shown.self_reported THEN check_account END,
             'checkId',check_id,'evidenceRevisionDigest',evidence_revision_digest,'title',title,'detail',detail,
-            'dueOn',due_on,'waitingSince',{WAITING_SINCE_DAY},'waitingSinceAt',waiting_since,'count',count,'selfReported',self_reported,
-            'connectorDisconnected',connector_disconnected_at IS NOT NULL,'connectorDisconnectedAt',connector_disconnected_at,
+            'dueOn',due_on,'waitingSince',{WAITING_SINCE_DAY},'waitingSinceAt',waiting_since,'count',count,'selfReported',shown.self_reported,
+            'connectorDisconnected',shown.disconnected_at IS NOT NULL,'connectorDisconnectedAt',shown.disconnected_at,
             'owner',{owner},'ownerActive',owner_active,'canMoveDueDate',COALESCE(can_move_due_date,false))",
         owner = person_json("$1", "ranked.owner_member_id"),
     )
 }
 
-/// SQL: whether the check of a check result item is one a script pushed for a custom rule.
-const SELF_REPORTED_CHECK: &str = "EXISTS (SELECT 1 FROM custom_rule_results custom
-    WHERE (custom.workspace_id,custom.check_id)=($1,item.check_id)
-      AND custom.api_token_id IS NOT NULL)";
-
-/// SQL: when the connector of a remediation task item was disconnected, or NULL while connected.
-/// A connector removed from Open Compliance (migration 0573) counts as disconnected since then.
-const REMEDIATION_CONNECTOR_DISCONNECTED_AT: &str =
-    "(SELECT COALESCE(connector_disconnected_at(task.workspace_id,
-    CASE WHEN task.source_kind='connector_check'
-              AND record.provider IS NOT NULL
-              AND record.target_id NOT LIKE 'prowler:%' THEN record.provider
-         WHEN task.source_kind='github_scheduled_check'
-           OR (task.source_kind='connector_check' AND task.failure_run_id IS NOT NULL)
-         THEN 'github' END),
-    CASE WHEN task.source_kind IN ('connector_check','github_scheduled_check')
-         THEN (SELECT removed.removed_at FROM removed_connector_check_records removed
-               WHERE (removed.workspace_id,removed.check_id)=(task.workspace_id,task.failure_check_id)) END)
-    FROM remediation_tasks task
-    LEFT JOIN connector_check_records record
-      ON (record.workspace_id,record.check_id)=(task.workspace_id,task.failure_check_id)
-    WHERE task.workspace_id=$1 AND task.id::text=item.id)";
+/// SQL: what a listed row says of its connector: whether its check is one a script pushed for a custom
+/// rule, and when the connector of its remediation task was disconnected, or NULL while connected. A
+/// connector removed from Open Compliance (migration 0573) counts as disconnected since then. Read for
+/// the rows of a page and not for every item the totals count.
+fn shown_facts() -> String {
+    format!(
+        "SELECT ranked.kind IN ('{failed}','{insufficient}') AND EXISTS (
+                    SELECT 1 FROM custom_rule_results custom
+                    WHERE (custom.workspace_id,custom.check_id)=($1,ranked.check_id)
+                      AND custom.api_token_id IS NOT NULL) AS self_reported,
+                CASE WHEN ranked.kind='{task}' THEN (
+                    SELECT COALESCE(connector_disconnected_at(task.workspace_id,
+                    CASE WHEN task.source_kind='connector_check'
+                              AND record.provider IS NOT NULL
+                              AND record.target_id NOT LIKE 'prowler:%' THEN record.provider
+                         WHEN task.source_kind='github_scheduled_check'
+                           OR (task.source_kind='connector_check' AND task.failure_run_id IS NOT NULL)
+                         THEN 'github' END),
+                    CASE WHEN task.source_kind IN ('connector_check','github_scheduled_check')
+                         THEN (SELECT removed.removed_at FROM removed_connector_check_records removed
+                               WHERE (removed.workspace_id,removed.check_id)=(task.workspace_id,task.failure_check_id)) END)
+                    FROM remediation_tasks task
+                    LEFT JOIN connector_check_records record
+                      ON (record.workspace_id,record.check_id)=(task.workspace_id,task.failure_check_id)
+                    WHERE task.workspace_id=$1
+                      AND task.id=CASE WHEN ranked.kind='{task}' THEN ranked.id::bigint END) END AS disconnected_at",
+        failed = WorkKind::FailedCheck.as_str(),
+        insufficient = WorkKind::InsufficientEvidence.as_str(),
+        task = WorkKind::RemediationTask.as_str(),
+    )
+}
 
 /// The sources active for `member` in `scope`, in source order, with the SQL builder for each.
 fn sources_for<'a>(
@@ -914,7 +931,7 @@ pub(crate) fn queue_sql_for(
         .fold(EMPTY_ITEMS.to_owned(), |sql, (source, items_sql)| {
             format!(
                 "{sql} UNION ALL SELECT '{kind}','{action}',item.id,item.parent_id,item.revision,item.check_id,
-                    item.evidence_revision_digest,item.title,item.detail,item.due_on,item.waiting_since,{self_reported},{disconnected_at},
+                    item.evidence_revision_digest,item.title,item.detail,item.due_on,item.waiting_since,
                     item.owner_member_id,item.owner_active,item.can_move_due_date,{state_override},{check_account}
                  FROM ({items}) item",
                 kind = source.kind.as_str(),
@@ -927,16 +944,6 @@ pub(crate) fn queue_sql_for(
                 } else {
                     "NULL::jsonb"
                 },
-                self_reported = if matches!(source.kind, WorkKind::FailedCheck | WorkKind::InsufficientEvidence) {
-                    SELF_REPORTED_CHECK
-                } else {
-                    "FALSE"
-                },
-                disconnected_at = if matches!(source.kind, WorkKind::RemediationTask) {
-                    REMEDIATION_CONNECTOR_DISCONNECTED_AT
-                } else {
-                    "NULL::timestamptz"
-                },
                 state_override = if matches!(source.kind, WorkKind::ChangeRecord | WorkKind::ChangeApproval | WorkKind::SecurityIncident) {
                     "item.state_override"
                 } else {
@@ -947,6 +954,7 @@ pub(crate) fn queue_sql_for(
     // Date-based work due today leaves the window's group, so a day's work reads as due today.
     let dated_state = work_date_state("due_on", "$4::int");
     let item_json = item_json();
+    let shown = shown_facts();
     let group = |state: WorkState| {
         let state = state.as_str();
         format!(
@@ -954,7 +962,8 @@ pub(crate) fn queue_sql_for(
                 'total',(SELECT count(*) FROM collapsed WHERE state='{state}'),
                 'records',(SELECT COALESCE(sum(count),0)::bigint FROM collapsed WHERE state='{state}'),
                 'items',COALESCE((SELECT jsonb_agg({item_json} ORDER BY item_rank)
-                                  FROM ranked WHERE state='{state}' AND item_rank<=$3::bigint),'[]'::jsonb)
+                                  FROM ranked CROSS JOIN LATERAL ({shown}) shown
+                                  WHERE state='{state}' AND item_rank<=$3::bigint),'[]'::jsonb)
               ))"
         )
     };
@@ -969,6 +978,7 @@ pub(crate) fn queue_sql_for(
              FROM items
              WHERE $20::text IS NULL OR strpos(lower(title), lower($20)) > 0
                 OR (kind='audit_request' AND strpos(lower(detail), lower($20)) > 0)
+                OR (check_id IS NOT NULL AND title ^@ ANY($21::text[]))
          ), collapsed AS (
              SELECT classified.*,1::bigint AS count FROM classified
              WHERE kind <> ALL (ARRAY[{grouped}]::text[])
@@ -1022,6 +1032,7 @@ async fn read_queue(
     page: Option<(WorkState, Option<&Cursor>)>,
     inputs: &QueueInputs,
     search: Option<&str>,
+    language: Option<&str>,
     github_installation: Option<NonZeroU64>,
 ) -> Result<Snapshot, sqlx::Error> {
     let cursor = page.and_then(|(_, cursor)| cursor);
@@ -1050,6 +1061,7 @@ async fn read_queue(
     .bind(&inputs.setup.policy_unconditional)
     .bind(&inputs.setup.step_parent_ids)
     .bind(search.map(str::trim).filter(|q| !q.is_empty()))
+    .bind(test_title_search::english_titles(search, language))
     .fetch_one(connection)
     .await
 }
@@ -1064,6 +1076,8 @@ pub struct DueItem {
     pub leaver: bool,
     /// Whether the title is a new hire's name.
     pub new_hire: bool,
+    /// Whether nothing reads what the task is about any more, so it can be closed without proof.
+    pub source_gone: bool,
 }
 
 /// The first page of a member's overdue and due soon work, and how many items did not fit.
@@ -1096,6 +1110,7 @@ impl DueWork {
                         WorkKind::OffboardingOverdue | WorkKind::LeaverMembership
                     ),
                     new_hire: item.kind == WorkKind::NewHireStep,
+                    source_gone: item.connector_disconnected,
                 })
             }));
         }
@@ -1122,6 +1137,7 @@ pub async fn due_work(
         Rows::PerRecord,
         None,
         &inputs,
+        None,
         None,
         github_installation,
     )
@@ -1179,6 +1195,7 @@ async fn prepare_inputs(
     only_group: Option<WorkState>,
 ) -> Result<QueueInputs, AppError> {
     crate::skip_query_compilation(tx).await?;
+    crate::reuse_query_plans(tx).await?;
     let has_kind = |predicate: fn(WorkKind) -> bool| {
         sources_for(member, scope, kinds).any(|(source, _)| predicate(source.kind))
     };
@@ -1229,7 +1246,8 @@ fn rows_for_scope(scope: WorkScope) -> Rows {
     params(
         ("scope" = Option<WorkScope>, Query, description = "Queue scope: mine (default), everyone, or no_owner (program managers only)"),
         ("kind" = Option<String>, Query, description = "Comma-separated WorkKind values to include"),
-        ("q" = Option<String>, Query, description = "Case-insensitive substring of the work title")
+        ("q" = Option<String>, Query, description = "Case-insensitive substring of the work title"),
+        ("language" = Option<String>, Query, description = "Interface language code, for example tr. With it, q also matches a built-in test's title as that language shows it.")
     ),
     responses(
         (status = 200, description = "Open work grouped as overdue, due today, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group", body = MyWork),
@@ -1296,6 +1314,7 @@ pub async fn list(
         None,
         &inputs,
         query.q.as_deref(),
+        query.language.as_deref(),
         github_installation,
     )
     .await
@@ -1326,7 +1345,8 @@ pub async fn list(
         ("cursor" = Option<String>, Query, description = "Use nextCursor from the preceding page"),
         ("scope" = Option<WorkScope>, Query, description = "Queue scope: mine (default), everyone, or no_owner (program managers only)"),
         ("kind" = Option<String>, Query, description = "Comma-separated WorkKind values to include"),
-        ("q" = Option<String>, Query, description = "Case-insensitive substring of the work title")
+        ("q" = Option<String>, Query, description = "Case-insensitive substring of the work title"),
+        ("language" = Option<String>, Query, description = "Interface language code, for example tr. With it, q also matches a built-in test's title as that language shows it.")
     ),
     responses(
         (status = 200, description = "Up to 30 open items in one group, continuing after the cursor", body = MyWorkPage),
@@ -1400,6 +1420,7 @@ pub async fn list_group(
         Some((group, cursor.as_ref())),
         &inputs,
         query.q.as_deref(),
+        query.language.as_deref(),
         github_installation,
     )
     .await

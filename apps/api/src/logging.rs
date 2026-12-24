@@ -37,6 +37,13 @@ const REDACTED_SECRET: &str = "[REDACTED_SECRET]";
 const REDACTED_JWT: &str = "[REDACTED_JWT]";
 const REDACTED_HEX_SECRET: &str = "[REDACTED_HEX_SECRET]";
 
+/// Field in which sqlx writes the whole text of a slow statement.
+const STATEMENT_FIELD: &str = "db.statement";
+
+/// Characters of a slow statement kept in the log. The largest statements exceed 100,000, and a few
+/// of those would push everything else out of a log with a size limit.
+const STATEMENT_LOG_MAX: usize = 1_000;
+
 /// Output format for server logs written to `stderr`.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum LogFormat {
@@ -135,7 +142,13 @@ impl EventVisitor {
             self.message = Some(redact_str(value, false));
             return;
         }
-        let redacted = redact_field_value(name, value);
+        let mut redacted = redact_field_value(name, value);
+        if name == STATEMENT_FIELD
+            && let Some((end, _)) = redacted.char_indices().nth(STATEMENT_LOG_MAX)
+        {
+            redacted.truncate(end);
+            redacted.push('…');
+        }
         if name == "request_id" {
             self.request_id = Some(redacted);
             return;

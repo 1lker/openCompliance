@@ -7,6 +7,12 @@ use crate::evidence_store;
 /// rather than crashing decompression, while refusing gzip bombs.
 pub const MAX_ARCHIVE_TAR_BYTES: usize = 16 * 1024 * 1024;
 
+/// What the files of any staged migration archive may hold in memory together, in bytes.
+pub const HELD_BYTES_FLOOR: u64 = 256 * 1024 * 1024;
+
+/// How many times its compressed size a larger staged archive may hold in memory.
+pub const HELD_BYTES_PER_COMPRESSED: u64 = 4;
+
 /// Largest decompressed `backup.json.gz` or `drata-snapshot.json` payload accepted from a
 /// migration archive, in bytes. Reuses `evidence_store::MAX_OBJECT_BYTES` (8 MiB), matching
 /// `portable_bundle` `capture.json`.

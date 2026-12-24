@@ -537,7 +537,6 @@ function EditDrawer({ responsibility, busy, error, onClose, onSubmit }: {
       isSubmitting={busy}
       isDirty={isDirty}
       error={error}
-      disabledReason={submitted ? nameProblem ?? descriptionProblem : undefined}
     >
       <TextInput
         label={t("responsibilities.name")}

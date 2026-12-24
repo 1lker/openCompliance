@@ -109,6 +109,9 @@ pub enum OffboardingState {
     Open,
     /// Removed by the deadline.
     OnTime,
+    /// No system or task applies to the leaver, so nothing shows whether their access was removed.
+    /// Only a whole record stands here, never an item.
+    NothingToCheck,
 }
 
 /// Which leavers a list shows.
@@ -121,6 +124,7 @@ pub enum OffboardingStateFilter {
     Late,
     Open,
     OnTime,
+    NothingToCheck,
 }
 
 /// What kind of system an item is.
@@ -334,7 +338,7 @@ pub struct OffboardingRecord {
     pub reason: String,
     /// The last day access may still be in place (UTC).
     pub deadline_on: NaiveDate,
-    /// The worst state of its systems; on time when no system applies.
+    /// The worst state of its systems; nothing to check when no system applies.
     pub state: OffboardingState,
     pub counts: OffboardingCounts,
     pub items: Vec<OffboardingItem>,
@@ -373,6 +377,8 @@ pub struct OffboardingSummary {
     pub late: i64,
     pub open: i64,
     pub on_time: i64,
+    /// Leavers no system or task applies to.
+    pub nothing_to_check: i64,
 }
 
 /// A page of leavers, newest end date first.
@@ -1442,13 +1448,14 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
             OffboardingState::Late => counts.late += 1,
             OffboardingState::Open => counts.open += 1,
             OffboardingState::Overdue => counts.overdue += 1,
+            OffboardingState::NothingToCheck => {}
         }
     }
     let state = items
         .iter()
         .map(|item| item.state)
         .min()
-        .unwrap_or(OffboardingState::OnTime);
+        .unwrap_or(OffboardingState::NothingToCheck);
     OffboardingRecord {
         id: departure.id.to_string(),
         person: OffboardingPerson {
@@ -1491,6 +1498,7 @@ fn matches(filter: Option<OffboardingStateFilter>, record: &OffboardingRecord) -
         Some(OffboardingStateFilter::Late) => state == OffboardingState::Late,
         Some(OffboardingStateFilter::Open) => state == OffboardingState::Open,
         Some(OffboardingStateFilter::OnTime) => state == OffboardingState::OnTime,
+        Some(OffboardingStateFilter::NothingToCheck) => state == OffboardingState::NothingToCheck,
     }
 }
 
@@ -1557,6 +1565,7 @@ pub async fn list(
             OffboardingState::Late => summary.late += 1,
             OffboardingState::Open => summary.open += 1,
             OffboardingState::OnTime => summary.on_time += 1,
+            OffboardingState::NothingToCheck => summary.nothing_to_check += 1,
         }
     }
     let matching: Vec<OffboardingRecord> = all
@@ -2142,6 +2151,28 @@ async fn lock_departure(
         .ok_or_else(errors::not_found)
 }
 
+/// Whether `day` lies before the leaver had anything to remove: before their first day, where one is
+/// known, or before their end date when they withdrew earlier than that. The day somebody was only
+/// added to the directory is not their first day.
+async fn removed_before_start(
+    connection: &mut PgConnection,
+    workspace: &str,
+    departure: &DepartureRow,
+    day: NaiveDate,
+) -> Result<bool, AppError> {
+    let first_day: Option<NaiveDate> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT {} FROM policy_directory_people person
+         WHERE person.workspace_id = $1 AND person.id = $2",
+        crate::new_hires::known_start_sql("person"),
+    )))
+    .bind(workspace)
+    .bind(departure.person_id)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(first_day.is_some_and(|first| day < first.min(departure.left_on)))
+}
+
 /// Whether the signed-in member is a person of the directory: the same member, or a member whose
 /// contact email is the person's email.
 pub(crate) async fn is_person(
@@ -2179,7 +2210,7 @@ pub(crate) async fn is_person(
     request_body = ConfirmOffboardingRemoval,
     responses(
         (status = 201, description = "Item confirmed; the leaver's record as it stands now", body = OffboardingRecordResponse),
-        (status = 400, description = "Invalid item, reference, or a day in the future or before 2000 (offboarding_removal_date_invalid)", body = ApiError),
+        (status = 400, description = "Invalid item, reference, a day in the future or before 2000 (offboarding_removal_date_invalid), or a day before the person started (offboarding_removal_before_start)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or matching session required, or the leaver confirming their own removal (offboarding_self_confirmation)", body = ApiError),
         (status = 404, description = "Leaver or system unavailable in this scope", body = ApiError),
@@ -2213,6 +2244,11 @@ pub async fn confirm(
     .await?
     {
         return Err(errors::forbidden(ErrorCode::OffboardingSelfConfirmation));
+    }
+    if removed_before_start(&mut tx, &member.workspace_id, &row, input.removed_on).await? {
+        return Err(errors::invalid_code(
+            ErrorCode::OffboardingRemovalBeforeStart,
+        ));
     }
     let (system_id, connector_key, evidence_required) =
         if let Some(raw) = input.item_key.strip_prefix("system:") {
@@ -2352,6 +2388,7 @@ fn state_label(state: OffboardingState, checklist: bool) -> &'static str {
         OffboardingState::Late => "Removed late",
         OffboardingState::Open => "Open",
         OffboardingState::Overdue => "Overdue",
+        OffboardingState::NothingToCheck => "Nothing to check",
     }
 }
 
@@ -2421,7 +2458,11 @@ fn evidence_text(item: &OffboardingItem) -> String {
 pub fn render_csv(records: &[OffboardingRecord], removal_days: i32) -> Result<Vec<u8>, AppError> {
     let mut writer = csv::WriterBuilder::new()
         .terminator(csv::Terminator::CRLF)
-        .from_writer(Vec::new());
+        .from_writer(
+            open_compliance_core::attachment::CSV_BOM
+                .as_bytes()
+                .to_vec(),
+        );
     let fail = |_| AppError::internal(ErrorCode::AccessUnavailable);
     writer
         .write_record([

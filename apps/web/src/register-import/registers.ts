@@ -1,6 +1,6 @@
 import type { WorkspaceAccess } from "../api";
 import { i18n } from "../i18n";
-import { saveBlob } from "../shared/download";
+import { saveCsv } from "../shared/download";
 
 /** Look up the current language when a formatter or event handler runs. */
 export const translate = i18n.getFixedT(null, "register-import");
@@ -126,7 +126,7 @@ export function downloadTemplate(register: ImportRegister) {
     .map((row) => `${row.map(csvCell).join(separator)}\r\n`)
     .join("");
   // The byte order mark tells Excel that the file is UTF-8.
-  saveBlob(new Blob([`\uFEFF${text}`], { type: "text/csv;charset=utf-8" }), template);
+  saveCsv(text, template);
 }
 
 /** The file and the values that stand in where a row has none, as the preview and the import both send them. */

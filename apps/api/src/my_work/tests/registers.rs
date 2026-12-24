@@ -933,6 +933,42 @@ async fn security_incidents_breach_clock_and_follow_ups_appear_for_owner_without
             "INC-2026-008 · Marcus closing action".into(),
         )]
     );
+
+    // An incident whose owner can no longer open it asks the managers instead, a running clock once.
+    seed_incident(
+        &pool,
+        &ws,
+        "marcus-lee",
+        "INC-2026-009",
+        "Laptop left on a train",
+        "Internal details",
+        "security",
+        false,
+        "open",
+        "inc-stuck",
+    )
+    .await;
+    let (_, before) = call(&app, MY_WORK, Some(&priya), None).await;
+    assert_eq!(all_of_kind(&before, "security_incident").len(), 3);
+    sqlx::query(
+        "UPDATE workspace_members SET presets = ARRAY['contributor']::member_preset[]
+         WHERE workspace_id = $1 AND member_id = 'marcus-lee'",
+    )
+    .bind(&ws)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, after) = call(&app, MY_WORK, Some(&priya), None).await;
+    let shown = all_of_kind(&after, "security_incident");
+    assert_eq!(shown.len(), 5, "{after}");
+    for (bucket, title) in [
+        ("overdue", "INC-2026-007 · Marcus breach"),
+        ("waiting", "INC-2026-009 · Laptop left on a train"),
+    ] {
+        assert!(shown.contains(&(bucket.into(), title.into())), "{after}");
+    }
+    let (_, contributor) = call(&app, MY_WORK, Some(&marcus), None).await;
+    assert_eq!(all_of_kind(&contributor, "security_incident"), vec![]);
 }
 
 #[tokio::test]
@@ -1328,11 +1364,15 @@ async fn daily_digest_includes_all_five_registers_and_incident_follow_ups_withou
     let contrib_work = due_work(&mut conn, &contrib_member, Some(7), None)
         .await
         .unwrap();
-    assert!(
-        contrib_work.items.is_empty(),
-        "Contributor must not receive register items in due_work"
+    assert_eq!(
+        contrib_work
+            .items
+            .iter()
+            .map(|item| item.title.as_str())
+            .collect::<Vec<_>>(),
+        ["INC-2026-CONTRIB · Contributor overdue follow-up"],
+        "Contributor must receive their own follow-up and no register item in due_work"
     );
-    assert!(Message::digest(contrib_work, Vec::new(), 0).is_none());
 
     // A workspace with breach_due_soon_hours unset (NULL) keeps pre-deadline breaches out of the
     // digest even when due_soon_days = 7.
@@ -1396,7 +1436,6 @@ async fn members_lacking_register_view_permission_see_zero_register_items() {
                 "vulnerability",
                 "change_record",
                 "security_incident",
-                "incident_follow_up",
             ],
         ),
         (
@@ -1407,7 +1446,6 @@ async fn members_lacking_register_view_permission_see_zero_register_items() {
                 "vulnerability",
                 "change_record",
                 "security_incident",
-                "incident_follow_up",
             ],
         ),
         (
@@ -1419,7 +1457,6 @@ async fn members_lacking_register_view_permission_see_zero_register_items() {
                 "vulnerability",
                 "change_record",
                 "security_incident",
-                "incident_follow_up",
             ],
         ),
     ];
@@ -1538,9 +1575,14 @@ async fn members_lacking_register_view_permission_see_zero_register_items() {
 
         let member = Member::new(&ws, member_id, Role::Operator, &[*preset]);
         let work = due_work(&mut conn, &member, Some(7), None).await.unwrap();
-        assert!(
-            work.items.is_empty(),
-            "{member_id} ({preset:?}) must receive 0 register items in due_work"
+        // The follow-up is theirs to finish, whatever they may read of the register it belongs to.
+        assert_eq!(
+            work.items
+                .iter()
+                .map(|item| item.title.as_str())
+                .collect::<Vec<_>>(),
+            [format!("INC-NEG-F-{index} · Follow-up {member_id}")],
+            "{member_id} ({preset:?}) must receive only their own follow-up in due_work"
         );
     }
 

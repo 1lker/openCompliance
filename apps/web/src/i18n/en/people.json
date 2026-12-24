@@ -88,7 +88,6 @@
     "leavers": "Leavers",
     "leaverPages": "Leaver pages",
     "completed": "{{done}} of {{total}} completed",
-    "noSystem": "No system to check",
     "removed_one": "{{done}} of {{total}} system removed",
     "removed_other": "{{done}} of {{total}} systems removed"
   },
@@ -123,6 +122,8 @@
     "responsible": "Responsible: {{person}}",
     "handOverOrRevoke": "Hand over or revoke",
     "invalidDate": "Enter a day from 2000 up to today.",
+    "beforeStart": "Access cannot end before the person's first day. Check the day.",
+    "beforeLastDay": "This is before their last day, {{date}}.",
     "ownDeparture": "The person who left cannot confirm their own offboarding. Ask someone else.",
     "ownRemoval": "The person who left cannot confirm their own removal. Ask someone else.",
     "confirmedItem": "Someone already confirmed this item. Refresh to see it.",
@@ -180,10 +181,8 @@
     "withdrawRemoval": "The confirmation for {{name}} stays on record but no longer counts. The removal is open again.",
     "proof": "Proof",
     "auditSample": "Audit sample",
-    "proofOptional": "Proof (optional)",
     "proofHint": "A screenshot or an export from the system's admin console, up to {{size}}. It is stored as a confidential evidence document.",
     "proofTooLarge": "The file is larger than {{size}}.",
-    "chooseASmallerFile": "Choose a file within the size limit, or remove it.",
     "proofRefused": "This file type or size is not accepted. Choose another file.",
     "proofTitle": "Offboarding proof: {{person}}, {{item}}"
   },
@@ -328,6 +327,7 @@
     "ownChecklist": "You cannot remove your own checklist. Ask someone else.",
     "dismissReason": "Reason",
     "dismissReasonExample": "Joined years ago, added by mistake",
+    "reasonNeeded": "Enter a reason.",
     "trackOffHint": "The step closes where it is still open. Those checklists show that you removed it."
   },
   "managerDialog": {
@@ -763,10 +763,8 @@
     "archiveHint": "Nobody is asked to take it any more and it leaves My work. Completions already recorded are kept.",
     "archiveTraining": "Archive training",
     "proof": "Proof",
-    "proofOptional": "Proof (optional)",
     "proofHint": "A certificate or an export from the training tool, up to {{size}}. It is stored as a confidential evidence document.",
     "proofTooLarge": "This file is larger than {{size}}.",
-    "chooseASmallerFile": "Choose a smaller file.",
     "proofRefused": "This file type or size is not accepted. Choose another file.",
     "proofTitle": "Training completion: {{person}}, {{title}}",
     "activity": "Activity",
@@ -978,7 +976,7 @@
     "pciSuggestion": "You store, process or transmit payment card data.",
     "hipaaSuggestion": "You handle health information in the US.",
     "cyberEssentialsSuggestion": "UK public sector buyers ask for Cyber Essentials.",
-    "nis2Suggestion": "Companies of more than 50 people in covered EU sectors fall under NIS2.",
+    "nis2Suggestion": "Companies of 50 or more people in covered EU sectors fall under NIS2.",
     "upTo10": "1–10",
     "upTo50": "11–50",
     "upTo200": "51–200",
@@ -1095,13 +1093,15 @@
       "on_time": "Removed on time",
       "late": "Removed late",
       "open": "Open",
-      "overdue": "Overdue"
+      "overdue": "Overdue",
+      "nothing_to_check": "Nothing to check"
     },
     "offboarding_checklist": {
       "on_time": "On time",
       "late": "Late",
       "open": "Open",
-      "overdue": "Overdue"
+      "overdue": "Overdue",
+      "nothing_to_check": "Nothing to check"
     },
     "new_hire": {
       "in_progress": "In progress",
@@ -1218,6 +1218,7 @@
     "worksHereHint": "For example, someone on leave. We ask again if the account changes.",
     "notAPerson": "Not a person of this company",
     "notAPersonHint": "A shared mailbox, a service account or a guest. It is left out of the list.",
+    "chooseAnswer": "Choose an answer.",
     "lastDay": "Last day",
     "lastDayEach": "Each person's last day is the one already recorded, or the day their account was suspended or deleted.",
     "reviewAccounts": "Review accounts",

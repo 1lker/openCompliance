@@ -16,13 +16,17 @@ use tower::ServiceExt;
 
 use super::{
     WORKSPACE, assets, audit_requests, connectors, demo_pack, evidence_readiness, privacy, program,
-    program_content as text, prowler, public_signals, roster, samples, templates, test_owner,
+    program_content as text, prowler, public_signals, questionnaires, roster, samples, templates,
+    test_owner, trust_center,
 };
 use crate::{AppState, access, limits};
 
 /// The bundled approval snapshots were merged in December 2026.
 const PERIOD_FROM: &str = "2026-12-01";
 const PERIOD_UNTIL: &str = "2027-01-01";
+/// The four weeks before the audit period, in which the example's audit was planned.
+const PLANNING_FROM: &str = "2026-11-03";
+const PLANNING_UNTIL: &str = "2026-11-30";
 /// The example audit team keeps access for as long as the example runs: the last date the
 /// schema allows.
 const ACCESS_ENDS_ON: &str = "9999-12-31";
@@ -56,6 +60,13 @@ pub(super) struct Pending {
     pub(super) assets: bool,
     /// Imported Prowler scans, which need private document storage for the reports' bytes.
     pub(super) prowler: bool,
+    /// Google Workspace tests whose newest run failed.
+    pub(super) google_failures: bool,
+    /// The Trust Center's documents, which need private document storage for their bytes.
+    pub(super) disclosures: bool,
+    pub(super) trust_center: bool,
+    /// The security questionnaire, which needs private document storage for the customer's file.
+    pub(super) questionnaire: bool,
 }
 
 impl Pending {
@@ -77,6 +88,12 @@ impl Pending {
             signals: !public_signals::seeded(&state.pool).await?,
             assets: !assets::seeded(&state.pool).await?,
             prowler: state.evidence_store.is_some() && !prowler::seeded(&state.pool).await?,
+            google_failures: !connectors::google_failures_seeded(&state.pool).await?,
+            disclosures: state.evidence_store.is_some()
+                && !evidence_readiness::disclosed(&state.pool).await?,
+            trust_center: !trust_center::seeded(&state.pool).await?,
+            questionnaire: state.evidence_store.is_some()
+                && !questionnaires::seeded(&state.pool).await?,
         })
     }
 
@@ -94,7 +111,11 @@ impl Pending {
             || self.operations
             || self.signals
             || self.assets
-            || self.prowler)
+            || self.prowler
+            || self.google_failures
+            || self.disclosures
+            || self.trust_center
+            || self.questionnaire)
     }
 }
 
@@ -182,6 +203,21 @@ pub(super) async fn run_with_pack(
         if pending.prowler {
             prowler::seed(&app, &state.pool, &operator).await?;
         }
+        // After the connector results, so these runs are the newest.
+        if pending.google_failures {
+            connectors::seed_google_failures(&state.pool).await?;
+        }
+        // After the evidence, which opens the Trust Center.
+        if pending.disclosures {
+            evidence_readiness::disclose(&app, &state.pool, &operator).await?;
+        }
+        if pending.trust_center {
+            trust_center::seed(&app, &state.pool, &operator).await?;
+        }
+        // After the policies, so an open question can be suggested an answer from one.
+        if pending.questionnaire {
+            questionnaires::seed(&app, &state.pool, &operator).await?;
+        }
         Ok::<(), Box<dyn Error>>(())
     }
     .await;
@@ -192,6 +228,10 @@ pub(super) async fn run_with_pack(
     result
 }
 
+/// Home reads everyone's work for the operator, not only their own as My work does. Answers are kept
+/// per query string, so this read is warmed beside `CACHED_PATHS`.
+const HOME_QUEUE_PATH: &str = "/api/my-work?scope=everyone";
+
 /// Reads the public example's heavy reads once as the operator, whom a visitor enters as by
 /// default, so the first visitor finds them kept (`read_only_cache`) instead of waiting for them.
 /// `app` is the server's router, with every layer it serves with.
@@ -199,7 +239,10 @@ pub(crate) async fn warm(state: &AppState, app: &Router) -> Result<(), Box<dyn E
     let operator = open(state, roster::OPERATOR).await?;
     // Only the failure's text is held across the session's close, so the reads can run as a task.
     let mut failure = None;
-    for path in open_compliance_core::read_only_cache::CACHED_PATHS {
+    for path in open_compliance_core::read_only_cache::CACHED_PATHS
+        .into_iter()
+        .chain([HOME_QUEUE_PATH])
+    {
         if let Err(error) = request(app, &operator, Method::GET, path, None).await {
             failure = Some(format!("{path}: {error}"));
             break;
@@ -222,6 +265,41 @@ async fn seeded(state: &AppState) -> Result<bool, sqlx::Error> {
     .bind(roster::PARTICIPANT)
     .fetch_one(&state.pool)
     .await
+}
+
+/// Gives Planning its days before the audit period. A new plan moves phases that are already over
+/// to today, but the example's planning is finished once the engagement is released.
+async fn plan_before_period(
+    app: &Router,
+    operator: &Actor,
+    engagement_id: &str,
+) -> Result<(), Box<dyn Error>> {
+    let path = format!("/api/audit-engagements/{engagement_id}/phases");
+    let plan = request(app, operator, Method::GET, &path, None).await?;
+    let phases = plan["phases"]
+        .as_array()
+        .ok_or_else(|| io::Error::other("the example's audit plan lists no phases"))?
+        .iter()
+        .map(|phase| {
+            let (starts_on, ends_on) = if phase["kind"] == "planning" {
+                (json!(PLANNING_FROM), json!(PLANNING_UNTIL))
+            } else {
+                (phase["startsOn"].clone(), phase["endsOn"].clone())
+            };
+            json!({"kind": phase["kind"], "startsOn": starts_on, "endsOn": ends_on})
+        })
+        .collect::<Vec<_>>();
+    request(
+        app,
+        operator,
+        Method::PUT,
+        &path,
+        Some(json!({
+            "workspaceId": WORKSPACE, "memberId": operator.member_id, "phases": phases,
+        })),
+    )
+    .await?;
+    Ok(())
 }
 
 async fn seed_with(
@@ -247,6 +325,7 @@ async fn seed_with(
     )
     .await?;
     let engagement_id = string(&engagement, "id")?;
+    plan_before_period(app, operator, engagement_id).await?;
     send(
         app,
         operator,

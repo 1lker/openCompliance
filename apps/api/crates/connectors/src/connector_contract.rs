@@ -867,6 +867,23 @@ impl CheckResult {
         self
     }
 
+    /// The same result with its failing resources, and a finding made from them, named by their ID
+    /// at the source, for a record too large to carry the readable names.
+    fn with_failing_resources_by_id(mut self) -> Self {
+        if self.finding == CheckFinding::resources(&self.failing_resources) {
+            self.finding = None;
+        }
+        let by_id = self
+            .failing_resources
+            .iter()
+            .map(|resource| {
+                let name = resource.id.split_once('/').map_or("", |(_, id)| id);
+                FailingResource::named_or_id(&resource.id, Some(name), &resource.id)
+            })
+            .collect();
+        self.with_failing_resources(Some(by_id))
+    }
+
     pub fn failing_resources(&self) -> &[FailingResource] {
         &self.failing_resources
     }

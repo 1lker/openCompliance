@@ -6,6 +6,7 @@ import { formatInlineCount } from "../i18n/privacy";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { GDPR_ROLES, type GdprProfile, type GdprProfileInput, type GdprWorkspaceRole } from "./transport";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 /** A blank text is sent as `null`; anything else trimmed. */
 function textOrNull(value: string): string | null {
@@ -41,16 +42,9 @@ export default function GdprRoleDrawer({
     || dpo !== (profile?.dpoContact ?? "")
     || representative !== (profile?.representativeContact ?? "")
     || authority !== (profile?.leadSupervisoryAuthority ?? "");
-  const disabledReason = !role
-    ? t("gdpr.choose")
-    : tooLong(dpo, TEXT_MAX) || tooLong(representative, TEXT_MAX)
-      ? t("gdpr.contactLimit", { limit: formatInlineCount(TEXT_MAX) })
-      : tooLong(authority, TITLE_MAX)
-        ? t("gdpr.authorityLimit", { limit: formatInlineCount(TITLE_MAX) })
-        : undefined;
 
   function submit() {
-    if (busy || disabledReason || !role) return;
+    if (busy || !role) return;
     onSave({
       role,
       dpoContact: textOrNull(dpo),
@@ -59,6 +53,10 @@ export default function GdprRoleDrawer({
     });
   }
 
+  const { showMissing, missingStatus } = useMissingInput(!role ? ["role", t("gdpr.choose")]
+    : tooLong(dpo, TEXT_MAX) ? ["dpo", t("gdpr.contactLimit", { limit: formatInlineCount(TEXT_MAX) })]
+      : tooLong(representative, TEXT_MAX) ? ["representative", t("gdpr.contactLimit", { limit: formatInlineCount(TEXT_MAX) })]
+        : tooLong(authority, TITLE_MAX) ? ["authority", t("gdpr.authorityLimit", { limit: formatInlineCount(TITLE_MAX) })] : null);
   return (
     <FormDrawer
       title={t("gdpr.role")}
@@ -68,10 +66,10 @@ export default function GdprRoleDrawer({
       cancelLabel={t("actions.cancel")}
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={disabledReason}
+      onMissing={showMissing}
       error={error}
     >
-      <RadioList label={t("gdpr.yourRole")} labelTooltip={t("gdpr.roleHelp")} value={role} onChange={(value) => setRole(value as GdprWorkspaceRole)} isDisabled={busy}>
+      <RadioList label={t("gdpr.yourRole")} status={missingStatus("role")} labelTooltip={t("gdpr.roleHelp")} value={role} onChange={(value) => setRole(value as GdprWorkspaceRole)} isDisabled={busy}>
         {GDPR_ROLES.map((value) => (
           <RadioListItem
             key={value}
@@ -82,7 +80,7 @@ export default function GdprRoleDrawer({
         ))}
       </RadioList>
       <TextInput
-        label={t("gdpr.officer")}
+        label={t("gdpr.officer")} status={missingStatus("dpo")}
         labelTooltip={t("gdpr.officerHelp")}
         value={dpo}
         onChange={setDpo}
@@ -90,7 +88,7 @@ export default function GdprRoleDrawer({
         isOptional
       />
       <TextInput
-        label={t("gdpr.representative")}
+        label={t("gdpr.representative")} status={missingStatus("representative")}
         labelTooltip={t("gdpr.representativeHelp")}
         value={representative}
         onChange={setRepresentative}
@@ -98,7 +96,7 @@ export default function GdprRoleDrawer({
         isOptional
       />
       <TextInput
-        label={t("gdpr.authority")}
+        label={t("gdpr.authority")} status={missingStatus("authority")}
         value={authority}
         onChange={setAuthority}
         isDisabled={busy}

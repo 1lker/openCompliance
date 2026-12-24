@@ -57,6 +57,8 @@ struct RequirementRef<'a> {
     identifier: &'a str,
 }
 
+/// Every test this release ships. A rule's title is also a line of the web app's
+/// `src/i18n/en/test-titles.json`, word for word, where the other languages find its translation.
 pub const SHIPPED: &[CatalogRule] = &[
     CatalogRule {
         rule: github::RULE,

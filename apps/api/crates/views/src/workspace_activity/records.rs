@@ -29,7 +29,7 @@ use sqlx::FromRow;
 use utoipa::{IntoParams, ToSchema};
 
 use super::filters::{ActivityRecordType, RecordIdFilter, parse_record_id};
-use crate::checks;
+use crate::{checks, test_title_search};
 
 /// The most records one answer offers; an answer that left matches out says so.
 pub const RECORD_LIMIT: usize = 50;
@@ -45,6 +45,9 @@ pub struct ActivityRecordQuery {
     /// Words the record's title or identifying detail contains, in any order, or the record's exact
     /// ID, ignoring case; at most 160 characters. Cannot be combined with `recordId`.
     pub search: Option<String>,
+    /// Interface language code, for example tr. With it, a search for a test or a check also matches a
+    /// built-in test's title as that language shows it.
+    pub language: Option<String>,
     /// Answers this one record, to name a record that is already selected.
     pub record_id: Option<String>,
 }
@@ -342,8 +345,11 @@ fn source(record_type: ActivityRecordType) -> Option<String> {
 }
 
 /// The rows of a [`source`] the search `$5` names by ID, or whose text holds each of its words `$6`.
+///
+/// `$8` holds the built-in tests' titles the search finds in the reader's language, for checks only.
 const MATCHING: &str = "WHERE lower(record.id) = lower($5)
-    OR 0 < ALL (SELECT strpos(lower(record.search_text), lower(word)) FROM unnest($6::text[]) word)";
+    OR 0 < ALL (SELECT strpos(lower(record.search_text), lower(word)) FROM unnest($6::text[]) word)
+    OR record.title ^@ ANY($8::text[])";
 
 /// The one record `$4` of a [`source`], compared in the type of its key so the key's index finds it.
 fn named(record_type: ActivityRecordType) -> &'static str {
@@ -359,7 +365,11 @@ fn named(record_type: ActivityRecordType) -> &'static str {
 
 /// The shipped tests that match, in the order the registers' records are offered. The catalogue
 /// ships with the server, so no query reads it.
-fn tests(search: Option<&str>, record_id: Option<&str>) -> Vec<ActivityRecord> {
+fn tests(
+    search: Option<&str>,
+    record_id: Option<&str>,
+    shown_titles: &[String],
+) -> Vec<ActivityRecord> {
     let words: Vec<String> = search
         .into_iter()
         .flat_map(str::split_whitespace)
@@ -373,6 +383,7 @@ fn tests(search: Option<&str>, record_id: Option<&str>) -> Vec<ActivityRecord> {
         .filter(|entry| {
             let text = format!("{} {}", entry.rule.title, entry.rule.id).to_lowercase();
             words.iter().all(|word| text.contains(word))
+                || shown_titles.iter().any(|title| title == entry.rule.title)
         })
         .map(|entry| ActivityRecord {
             id: entry.rule.id.to_owned(),
@@ -434,8 +445,14 @@ pub async fn list(
         return Err(invalid());
     }
 
+    let shown_titles = match record_type {
+        ActivityRecordType::Check | ActivityRecordType::Test => {
+            test_title_search::english_titles(search.as_deref(), query.language.as_deref())
+        }
+        _ => Vec::new(),
+    };
     let mut records = match (source(record_type), reach(record_type, &member)?) {
-        (None, _) => tests(search.as_deref(), record_id.as_deref()),
+        (None, _) => tests(search.as_deref(), record_id.as_deref(), &shown_titles),
         (Some(_), None) => Vec::new(),
         (Some(source), Some(reach)) => {
             let words: Vec<&str> = search
@@ -479,6 +496,7 @@ pub async fn list(
             .bind(search.as_deref())
             .bind(words)
             .bind(RECORD_LIMIT as i64 + 1)
+            .bind(&shown_titles)
             .fetch_all(&mut *tx)
             .await
             .map_err(errors::database_unavailable)?

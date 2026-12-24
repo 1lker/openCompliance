@@ -1,4 +1,5 @@
 import { translate, inlineCount } from "../i18n/auditEngagements";
+import { testTitle } from "../i18n/testTitles";
 import { decodeSelfReported, isCheckStatus, isOptionalSelfReported, type Check, type Observation, type SelfReportedSource, type WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
@@ -896,7 +897,7 @@ export function pinnedStatementLabel(statement: { title: string }): string {
 /** A pinned check by its title, an external report by its finding's title and revision. */
 export function pinnedSelectionLabel(selection: PinnedSelection): string {
   return selection.kind === "check"
-    ? selection.title
+    ? testTitle(selection.title)
     : translate("externalReportTitleRevisionRevisionNumber", { title: selection.title, revisionNumber: inlineCount(selection.revisionNumber) });
 }
 

@@ -88,7 +88,6 @@
     "leavers": "Ayrılanlar",
     "leaverPages": "Ayrılanların sayfaları",
     "completed": "{{total}} maddeden {{done}} tanesi tamamlandı",
-    "noSystem": "Kontrol edilecek sistem yok",
     "removed_one": "{{total}} sistemden {{done}} tanesinde erişim kaldırıldı",
     "removed_other": "{{total}} sistemden {{done}} tanesinde erişim kaldırıldı"
   },
@@ -123,6 +122,8 @@
     "responsible": "Sorumlu: {{person}}",
     "handOverOrRevoke": "Devret ya da iptal et",
     "invalidDate": "2000 yılından bugüne kadar olan bir tarih girin.",
+    "beforeStart": "Erişim, kişinin işe başladığı günden önce kaldırılmış olamaz. Tarihi kontrol edin.",
+    "beforeLastDay": "Bu tarih, son çalışma gününden ({{date}}) önce.",
     "ownDeparture": "Ayrılan kişi kendi işten ayrılma sürecini onaylayamaz. Başka birinden onay isteyin.",
     "ownRemoval": "Ayrılan kişi kendi erişiminin kaldırıldığını onaylayamaz. Başka birinden onay isteyin.",
     "confirmedItem": "Bu madde zaten onaylandı. Görmek için yenileyin.",
@@ -180,10 +181,8 @@
     "withdrawRemoval": "{{name}} için verilen onay kayıtlarda kalır ancak artık sayılmaz. Kaldırma işlemi yeniden açılır.",
     "proof": "Kanıt",
     "auditSample": "Denetim örneklemi",
-    "proofOptional": "Kanıt (isteğe bağlı)",
     "proofHint": "Sistemin yönetim konsolundan alınmış bir ekran görüntüsü veya dışa aktarım, en fazla {{size}}. Gizli sınıfında bir kanıt belgesi olarak saklanır.",
     "proofTooLarge": "Dosya {{size}} sınırını aşıyor.",
-    "chooseASmallerFile": "Boyut sınırına uyan bir dosya seçin veya dosyayı kaldırın.",
     "proofRefused": "Bu dosya türü veya boyutu kabul edilmiyor. Başka bir dosya seçin.",
     "proofTitle": "İşten ayrılma kanıtı: {{person}}, {{item}}"
   },
@@ -328,6 +327,7 @@
     "ownChecklist": "Kendi kontrol listenizi çıkaramazsınız. Başka birinden isteyin.",
     "dismissReason": "Gerekçe",
     "dismissReasonExample": "Yıllar önce katılmış, yanlışlıkla eklenmiş",
+    "reasonNeeded": "Bir neden yazın.",
     "trackOffHint": "Adım, açık olduğu yerlerde kapanır. O listelerde adımı sizin kaldırdığınız görünür."
   },
   "managerDialog": {
@@ -763,10 +763,8 @@
     "archiveHint": "Artık kimsenin bu eğitimi alması gerekmez ve eğitim İşlerim bölümünden kaldırılır. Önceki tamamlanma kayıtları korunur.",
     "archiveTraining": "Eğitimi arşivle",
     "proof": "Kanıt",
-    "proofOptional": "Kanıt (isteğe bağlı)",
     "proofHint": "Bir sertifika veya eğitim aracından alınan bir dışa aktarım, en fazla {{size}}. Gizli bir kanıt belgesi olarak saklanır.",
     "proofTooLarge": "Bu dosya {{size}} sınırından büyük.",
-    "chooseASmallerFile": "Daha küçük bir dosya seçin.",
     "proofRefused": "Bu dosya türü veya boyutu kabul edilmiyor. Başka bir dosya seçin.",
     "proofTitle": "Eğitim tamamlama: {{person}}, {{title}}",
     "activity": "Etkinlik",
@@ -874,9 +872,9 @@
   },
   "imports": {
     "fileLimit": "{{value}} MiB",
-    "backgroundCheck": "Her yeni çalışanın geçmiş araştırması işe başlamadan önce tamamlandı",
-    "trainingOnHire": "İşe başlayan herkes güvenlik farkındalığı eğitimini işe uyum süresi içinde tamamladı",
-    "annualTraining": "Gerekli kıdemi dolduran tüm etkin kişiler periyodik güvenlik farkındalığı eğitimini tamamladı",
+    "backgroundCheck": "Tüm yeni çalışanların özgeçmiş taraması işe başlamadan önce tamamlanmış",
+    "trainingOnHire": "Tüm yeni çalışanlar güvenlik farkındalığı eğitimini işe uyum süresi içinde tamamlamış",
+    "annualTraining": "Gerekli kıdemi dolduran tüm etkin kişiler periyodik güvenlik farkındalığı eğitimini tamamlamış",
     "screeningCSV": "Tarama CSV dosyası",
     "knowBe4Export": "KnowBe4 dışa aktarımı",
     "hrTrainingExport": "İK eğitim verileri dışa aktarımı",
@@ -978,7 +976,7 @@
     "pciSuggestion": "Ödeme kartı verilerini saklıyor, işliyor veya iletiyorsunuz.",
     "hipaaSuggestion": "ABD’de sağlık bilgilerini işliyorsunuz.",
     "cyberEssentialsSuggestion": "Birleşik Krallık’ta kamu kurumları satın alımlarda Cyber Essentials ister.",
-    "nis2Suggestion": "AB’de ilgili sektörlerde faaliyet gösteren ve 50’den fazla çalışanı olan şirketler NIS2 kapsamındadır.",
+    "nis2Suggestion": "AB’de ilgili sektörlerde faaliyet gösteren ve 50 veya daha fazla çalışanı olan şirketler NIS2 kapsamındadır.",
     "upTo10": "1–10",
     "upTo50": "11–50",
     "upTo200": "51–200",
@@ -1095,13 +1093,15 @@
       "on_time": "Zamanında kaldırıldı",
       "late": "Geç kaldırıldı",
       "open": "Açık",
-      "overdue": "Gecikmiş"
+      "overdue": "Gecikmiş",
+      "nothing_to_check": "Kontrol edilecek bir şey yok"
     },
     "offboarding_checklist": {
       "on_time": "Zamanında",
       "late": "Geç",
       "open": "Açık",
-      "overdue": "Gecikmiş"
+      "overdue": "Gecikmiş",
+      "nothing_to_check": "Kontrol edilecek bir şey yok"
     },
     "new_hire": {
       "in_progress": "Sürüyor",
@@ -1204,7 +1204,7 @@
     "permission": "{{permission}} okuma iznini kullanır; bağlantıda bu izin zaten var.",
     "optionNotConnected": "Bağlı değil",
     "whatChanges": "Listedeki kişiler kalır. Bundan sonra kişileri yalnızca bu kaynak ekler, diğer sistemler bunun için okunmaz.",
-    "openConnectors": "Bağlantıları aç",
+    "openConnectors": "Entegrasyonları aç",
     "couldNotChange": "Kişi kaynağı değiştirilemedi. Yeniden deneyin.",
     "save": "Kaydet",
     "saved": "Yanıt kaydedildi.",
@@ -1218,6 +1218,7 @@
     "worksHereHint": "Örneğin izinde olan biri. Hesap değişirse yeniden sorarız.",
     "notAPerson": "Şirketten bir kişi değil",
     "notAPersonHint": "Ortak posta kutusu, hizmet hesabı ya da misafir. Liste dışında kalır.",
+    "chooseAnswer": "Bir yanıt seçin.",
     "lastDay": "Son günü",
     "lastDayEach": "Her kişinin son günü, zaten kayıtlı olan gün ya da hesabının askıya alındığı veya silindiği gün olur.",
     "reviewAccounts": "Hesapları incele",

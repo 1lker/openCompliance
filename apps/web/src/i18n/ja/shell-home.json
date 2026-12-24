@@ -8,7 +8,9 @@
   "refusedSave": {
     "expired": "セッションが終了しました",
     "denied": "これを保存する権限がありません",
-    "signIn": "必要な内容をコピーするか、別のタブでサインインしてからもう一度保存してください。",
+    "kept": "入力した内容は残っています。新しいタブで同じユーザーとしてもう一度サインインしてから、ここに戻ってください。",
+    "signIn": "サインイン",
+    "discardBody": "セッションが終了しました。入力した内容は失われます。",
     "checkRole": "閉じる前に必要な内容をコピーするか、管理者に役割を確認してもらってください。",
     "back": "保存が拒否されている間は戻れません。{{submit}} で再試行し、{{cancel}} でパネルを閉じます。",
     "saving": "保存中"
@@ -336,7 +338,7 @@
       "policies_in_force": "施行中のポリシー",
       "policies_acknowledged": "ポリシーの確認状況",
       "training_completed": "チーム研修",
-      "evidence_collected": "証跡の収集",
+      "evidence_collected": "証拠の収集",
       "reviews_scheduled": "管理策のレビュー",
       "vendors_tiered": "委託先の分類",
       "risks_assessed": "リスク評価",
@@ -591,7 +593,7 @@
     "setUpEmailOrAWebhook": "先にサーバーでメールか Webhook を設定してください。",
     "testQueueFailure": "テストメッセージを送信待ちにできませんでした。再試行してください。",
     "assignedToMe": "自分への割り当て",
-    "assignedHelp": "自分に割り当てられた証拠の提出依頼、タスク、方針、自分宛てのメンションを含むコメントです。",
+    "assignedHelp": "自分に割り当てられた証拠の提出依頼、タスク、アクセス権レビュー、研修、方針、自分宛てのメンションを含むコメント、自分のコメントへの返信、依頼したタスクの完了です。",
     "approvals": "承認",
     "approvalsHelp": "承認を求められたときや判断が記録されたときに通知します。",
     "remindersAboutWorkDueOrOverdue": "方針の確認など、期限が近い作業や期限を過ぎた作業をお知らせします。",
@@ -749,6 +751,9 @@
       "portStarttls": "{{port}} (STARTTLS)",
       "from": "送信元",
       "fromExample": "Open Compliance <compliance@yourcompany.com>",
+      "hostNeeded": "SMTPホストを入力してください。",
+      "fromNeeded": "送信元を入力してください。",
+      "passwordNeeded": "パスワードまたはキーを入力してください。",
       "fromHelp": "受信者に表示される送信元アドレスです。プロバイダーで検証済みのドメインを使ってください。",
       "username": "ユーザー名",
       "passwordKept": "保存したパスワードはそのまま保持されます。置き換えるには新しいパスワードを入力してください。",
@@ -770,7 +775,9 @@
     "auditRequestMessage": "監査依頼のメッセージ",
     "auditCompleted": "監査完了",
     "trustCenterProofExpiring": "Trust Center の根拠文書がまもなく期限切れ",
-    "trustCenterProofExpired": "Trust Center の根拠文書が期限切れ"
+    "trustCenterProofExpired": "Trust Center の根拠文書が期限切れ",
+    "commentReply": "コメントへの返信",
+    "requestedTaskFinished": "依頼したタスクの完了"
   },
   "inbox": {
     "accessEnded": "このレコードへのアクセス権がなくなりました",
@@ -804,12 +811,15 @@
     "failed_other": "チェック{{value}}件が不合格",
     "providerFailed_one": "チェック{{value}}件が不合格（{{provider}}）",
     "providerFailed_other": "チェック{{value}}件が不合格（{{provider}}）",
-    "digest": "ワークスペースに期限間近または期限超過の項目が{{value}}件あります。",
+    "digest_one": "ワークスペースに期限間近または期限超過の項目が{{value}}件あります。",
+    "digest_other": "ワークスペースに期限間近または期限超過の項目が{{value}}件あります。",
     "assigned": "{{value}}件の項目が割り当てられました",
     "vendorSignals": "ベンダー{{value}}社の公開情報に変更があります",
     "approvals": "{{value}} 件の承認を求められています",
     "updates_one": "ワークスペースに期限間近または期限超過の項目が{{value}}件、更新が{{updates}}件あります。",
-    "updates_other": "ワークスペースに期限間近または期限超過の項目が{{value}}件、更新が{{updates}}件あります。"
+    "updates_other": "ワークスペースに期限間近または期限超過の項目が{{value}}件、更新が{{updates}}件あります。",
+    "oneItemAndUpdates_one": "ワークスペースに期限間近または期限超過の項目が{{value}}件、更新が{{updates}}件あります。",
+    "oneItemAndUpdates_other": "ワークスペースに期限間近または期限超過の項目が{{value}}件、更新が{{updates}}件あります。"
   },
   "states": {
     "showingDataFrom": "表示データの取得日時",
@@ -1030,6 +1040,8 @@
     "risk_acceptance_withdrawn": "リスク受容を撤回",
     "risk_closed": "リスクを終了",
     "risk_reopened": "リスクを再開",
+    "risk_reviewed": "リスクをレビュー",
+    "risk_review_date_changed": "リスクのレビュー日を変更",
     "record_comment_added": "コメントを追加",
     "record_comment_edited": "コメントを編集",
     "record_comment_deleted": "コメントを削除",
@@ -1479,6 +1491,8 @@
     "risk_acceptance_withdrawn": "<target/>のリスク受容を撤回",
     "risk_closed": "<target/>を終了",
     "risk_reopened": "<target/>を再開",
+    "risk_reviewed": "<target/>をレビュー",
+    "risk_review_date_changed": "<target/>のレビュー日を変更",
     "record_comment_added": "<target/>にコメント",
     "record_comment_edited": "<target/>のコメントを編集",
     "record_comment_deleted": "<target/>のコメントを削除",
@@ -1678,11 +1692,11 @@
     "trust_center_document_published": "<target/>：トラストセンターで文書を公開",
     "trust_center_document_updated": "<target/>：トラストセンターの文書を更新",
     "trust_center_document_withdrawn": "<target/>：トラストセンターの文書の公開を取り下げ",
-    "trust_center_settings_updated": "<target/>：トラストセンター設定を更新",
-    "trust_center_access_approved": "<target/>：トラストセンターのアクセス申請を承認",
-    "trust_center_access_declined": "<target/>：トラストセンターのアクセス申請を不承認",
-    "trust_center_access_revoked": "<target/>：トラストセンターへのアクセス権を取り消し",
-    "trust_center_access_link_reissued": "<target/>：トラストセンターのアクセスリンクを再発行",
+    "trust_center_settings_updated": "<target/>設定を更新",
+    "trust_center_access_approved": "<target/>のアクセス申請を承認",
+    "trust_center_access_declined": "<target/>のアクセス申請を不承認",
+    "trust_center_access_revoked": "<target/>へのアクセス権を取り消し",
+    "trust_center_access_link_reissued": "<target/>のアクセスリンクを再発行",
     "connector_settings_saved": "<target/>：コネクタ設定を保存",
     "connector_turned_off": "<target/>：コネクタを無効化",
     "connector_turned_on": "<target/>：コネクタを有効化",
@@ -1958,7 +1972,8 @@
     "audit_request_message": "監査依頼「{{title}}」に新しいメッセージがあります",
     "audit_completed": "監査人が監査「{{title}}」を完了しました",
     "trust_center_proof_expiring": "{{title}}の有効期限は{{date}}です。その後、Trust Center にはフレームワークの名前だけが表示され、「準拠」は表示されません。",
-    "trust_center_proof_expired": "{{title}}の有効期限は{{date}}でした。現在、Trust Center にはフレームワークの名前だけが表示され、「準拠」は表示されません。"
+    "trust_center_proof_expired": "{{title}}の有効期限は{{date}}でした。現在、Trust Center にはフレームワークの名前だけが表示され、「準拠」は表示されません。",
+    "requested_task_finished": "依頼したタスクが完了しました: {{title}}"
   },
   "mention": {
     "control": "{{author}}さんが管理策「{{title}}」のコメントであなたに言及しました。",
@@ -1968,6 +1983,15 @@
     "vendor": "{{author}}さんがベンダー「{{title}}」のコメントであなたに言及しました。",
     "test": "{{author}}さんがテスト「{{title}}」のコメントであなたに言及しました。",
     "record": "{{author}}さんが記録「{{title}}」のコメントであなたに言及しました。"
+  },
+  "reply": {
+    "control": "{{author}}さんが管理策「{{title}}」のあなたのコメントスレッドに返信しました。",
+    "evidence_request_for": "{{author}}さんが「{{title}}」の証拠の提出依頼のあなたのコメントスレッドに返信しました。",
+    "policy": "{{author}}さんが方針「{{title}}」のあなたのコメントスレッドに返信しました。",
+    "risk": "{{author}}さんがリスク「{{title}}」のあなたのコメントスレッドに返信しました。",
+    "vendor": "{{author}}さんがベンダー「{{title}}」のあなたのコメントスレッドに返信しました。",
+    "test": "{{author}}さんがテスト「{{title}}」のあなたのコメントスレッドに返信しました。",
+    "record": "{{author}}さんが記録「{{title}}」のあなたのコメントスレッドに返信しました。"
   },
   "destinations": {
     "searchDestinations": "移動先を検索",
@@ -2008,7 +2032,7 @@
     "signedWebhook": "署名付き Webhook",
     "endpoint": "エンドポイント URL",
     "webhookHelp": "ご自身の HTTPS エンドポイントです。追加時に発行されるシークレットで各リクエストに署名します。",
-    "assignmentsHelp": "メンバーに割り当てられた証拠の提出依頼、タスク、方針です。",
+    "assignmentsHelp": "メンバーに割り当てられた証拠の提出依頼、タスク、アクセス権レビュー、研修、方針と、メンバーが依頼したタスクの完了です。",
     "approvalsHelp": "承認依頼とその判断です。",
     "dueHelp": "期限を迎える作業や期限を過ぎた作業です。",
     "accessHelp": "監査へのアクセス権が付与されたときに通知します。",

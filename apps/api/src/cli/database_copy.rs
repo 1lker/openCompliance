@@ -25,7 +25,7 @@ use std::{collections::HashSet, io, time::Duration};
 use open_compliance_core::{config, release};
 // Database names cannot be bound as parameters: every name below goes through `quote_identifier`
 // and every comment through `quote_literal`, which is what `AssertSqlSafe` vouches for.
-use sqlx::{AssertSqlSafe, Connection, PgConnection, postgres::PgConnectOptions};
+use sqlx::{AssertSqlSafe, Connection, PgConnection, PgPool, postgres::PgConnectOptions};
 
 /// Turns the copy off with `off`. It is on when unset.
 pub(crate) const SETTING: &str = "OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS";
@@ -233,7 +233,31 @@ pub(crate) async fn before_migrations(
     }
 }
 
+/// The newest copy of the pool's database that a build knowing migrations up to `known` can start on.
+pub(crate) async fn usable_by(pool: &PgPool, known: i64) -> Option<String> {
+    let mut connection = pool.acquire().await.ok()?;
+    let database = sqlx::query_scalar::<_, String>("SELECT current_database()::text")
+        .fetch_one(&mut *connection)
+        .await
+        .ok()?;
+    own_copies(
+        &mut connection,
+        &copy_prefix(&database),
+        &owner_tag(&database),
+    )
+    .await
+    .ok()?
+    .into_iter()
+    .filter(|copy| copy.migration <= known)
+    .max_by_key(|copy| copy.migration)
+    .map(|copy| copy.name)
+}
+
 impl Kept {
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
     /// Marks the copy finished once the migrations have applied, and lets the next start go.
     pub(crate) async fn finish(mut self) {
         if set_comment(&mut self.maintenance, &self.name, &self.finished)

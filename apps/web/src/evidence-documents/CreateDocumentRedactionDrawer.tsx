@@ -256,7 +256,6 @@ export function CreateDocumentRedactionDrawer({
       submitLabel={t("evidence.createRedactedCopy")}
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={submitted && missing ? missing : undefined}
       error={error ?? undefined}
     >
       <FormSection title={t("evidence.copy")} description={t("evidence.theOriginalStaysUnchanged")}>

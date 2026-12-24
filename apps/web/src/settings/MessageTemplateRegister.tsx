@@ -19,6 +19,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 type Action = { kind: "add"; row: null } | { kind: "edit" | "delete"; row: MessageTemplate };
 
@@ -105,6 +106,11 @@ function TemplateEditor({ access, action, close }: { access: WorkspaceAccess; ac
       : save.error instanceof ApiError && save.error.status === 400
         ? t("settings.unique")
         : t("settings.updateFailed");
+  const nameTooLong = [...title.trim()].length > TITLE_MAX;
+  const dirty = title !== (row?.title ?? "") || message !== (row?.message ?? "");
+  const { showMissing, missingStatus } = useMissingInput(!title.trim() ? ["name", t("settings.nameRequired")]
+    : nameTooLong ? ["name", t("settings.titleLimit", { limit: formatInlineCount(TITLE_MAX) })]
+      : !message.trim() ? ["message", t("settings.messageRequired")] : null);
   if (kind === "delete") {
     return (
       <ConfirmDialog
@@ -127,12 +133,6 @@ function TemplateEditor({ access, action, close }: { access: WorkspaceAccess; ac
     }
     set(text);
   }
-  const nameTooLong = [...title.trim()].length > TITLE_MAX;
-  const dirty = title !== (row?.title ?? "") || message !== (row?.message ?? "");
-  const disabledReason = !title.trim() ? t("settings.nameRequired")
-    : nameTooLong ? t("settings.shorter")
-    : !message.trim() ? t("settings.messageRequired")
-    : !dirty ? t("settings.change") : undefined;
   return (
     <FormDrawer
       cancelLabel={t("cancel")}
@@ -140,17 +140,17 @@ function TemplateEditor({ access, action, close }: { access: WorkspaceAccess; ac
       size="wide"
       title={row ? t("settings.editTemplate") : t("settings.addTemplate")}
       onClose={close}
-      onSubmit={() => { if (!disabledReason && !save.isPending) save.mutate(); }}
+      onSubmit={() => { if (dirty && !save.isPending) save.mutate(); }}
       submitLabel={t("settings.saveTemplate")}
       isSubmitting={save.isPending}
       isDirty={dirty}
-      disabledReason={disabledReason}
+      onMissing={showMissing} disabledReason={row && !dirty ? t("settings.change") : undefined}
       error={error}
     >
       <TextInput label={t("settings.templateName")} value={title} onChange={(text) => edit(setTitle, text)}
-        status={nameTooLong ? { type: "error", message: t("settings.titleLimit", { limit: formatInlineCount(TITLE_MAX) }) } : undefined}
+        status={missingStatus("name") ?? (nameTooLong ? { type: "error", message: t("settings.titleLimit", { limit: formatInlineCount(TITLE_MAX) }) } : undefined)}
         isDisabled={save.isPending} />
-      <TextArea label={t("settings.message")} description={t("settings.reminder")} value={message} onChange={(text) => edit(setMessage, text)}
+      <TextArea label={t("settings.message")} status={missingStatus("message")} description={t("settings.reminder")} value={message} onChange={(text) => edit(setMessage, text)}
         rows={5} maxLength={API_LIMITS.reviewMessageMax} isDisabled={save.isPending} />
     </FormDrawer>
   );

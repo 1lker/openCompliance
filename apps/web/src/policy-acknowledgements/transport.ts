@@ -516,7 +516,7 @@ function decodeExclusionSummary(value: unknown): PolicyDirectoryExclusionSummary
   return { id: raw.id, reason: raw.reason, excludedAt: raw.excludedAt };
 }
 
-function decodeDirectoryPerson(value: unknown): PolicyDirectoryPerson {
+export function decodeDirectoryPerson(value: unknown): PolicyDirectoryPerson {
   const raw = record(value);
   const {
     id,
@@ -528,6 +528,7 @@ function decodeDirectoryPerson(value: unknown): PolicyDirectoryPerson {
     department,
     active,
     joinedOn,
+    firstDay,
     leftOn,
     leftAt,
     appMembership,
@@ -548,6 +549,7 @@ function decodeDirectoryPerson(value: unknown): PolicyDirectoryPerson {
     !isNullableString(department) ||
     typeof active !== "boolean" ||
     !isControlDate(joinedOn) ||
+    !isNullableDate(firstDay) ||
     !isNullableDate(leftOn) ||
     (leftAt !== null && !isTimestamp(leftAt)) ||
     (appMembership !== null && !isOneOf(APP_MEMBERSHIPS, appMembership)) ||
@@ -568,6 +570,7 @@ function decodeDirectoryPerson(value: unknown): PolicyDirectoryPerson {
     department,
     active,
     joinedOn,
+    firstDay,
     leftOn,
     leftAt,
     appMembership,

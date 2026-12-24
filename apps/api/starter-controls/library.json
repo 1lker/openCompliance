@@ -13801,6 +13801,14 @@
           ]
         },
         {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-5",
+            "ART-16"
+          ]
+        },
+        {
           "framework": "iso-iec-27701",
           "edition": "2025",
           "requirements": [

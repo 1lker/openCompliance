@@ -1,4 +1,5 @@
 import { evidenceText } from "./messages";
+import { testTitle } from "../i18n/testTitles";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
@@ -126,6 +127,7 @@ export function ViewCheckRedactionDrawer({
   const tombstoned = apiErrorCode(query.error) === "evidence_tombstoned";
   const unavailable = query.isError && (isNotFoundError(query.error) || isAuthError(query.error));
   const parsed = query.data?.parsed ?? null;
+  const redactedTitle = testTitle((parsed && stringField(parsed, "title")) ?? "");
   const observations = parsed ? maskedObservations(parsed) : [];
 
   return (
@@ -198,9 +200,9 @@ export function ViewCheckRedactionDrawer({
               />
             ) : parsed ? (
               <Facts placement="peek">
-                {stringField(parsed, "title") && stringField(parsed, "title") !== checkTitle && (
+                {redactedTitle && redactedTitle !== checkTitle && (
                   <MetadataListItem label={t("evidence.title")}>
-                    <Text>{stringField(parsed, "title")}</Text>
+                    <Text>{redactedTitle}</Text>
                   </MetadataListItem>
                 )}
                 {stringField(parsed, "repository") && (

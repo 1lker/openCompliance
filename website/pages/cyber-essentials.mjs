@@ -31,7 +31,7 @@ export default guide({
 <tr><td>Firewalls</td><td>Block unsolicited inbound connections unless someone has approved a business reason for access.</td></tr>
 <tr><td>Secure configuration</td><td>Change default passwords and remove unused accounts and software.</td></tr>
 <tr><td>Security updates</td><td>Use supported software and enable automatic updates where possible.</td></tr>
-<tr><td>User access</td><td>Limit permissions to the job, separate administrator accounts and enable multi-factor authentication for cloud services where available.</td></tr>
+<tr><td>User access</td><td>Limit permissions to the job, separate administrator accounts and use multi-factor authentication for every cloud service.</td></tr>
 <tr><td>Malware protection</td><td>Use appropriate protection such as anti-malware software or restricting which applications can run.</td></tr>
 </tbody></table>`,
     },

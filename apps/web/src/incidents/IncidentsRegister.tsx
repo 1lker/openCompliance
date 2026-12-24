@@ -914,6 +914,7 @@ function IncidentsList({
                 : t("incidentsSharedThroughYourAuditEngagementsAppear"))}
             action={canManage ? (
               <Button
+                data-create-action="true" data-command-id="create-incident"
                 label={isExercises ? t("recordExercise") : t("recordIncident")}
                 variant="secondary"
                 onClick={() => setDrawer({ kind: "create", defaultExercise: isExercises })}

@@ -1022,8 +1022,12 @@ pub fn result(
                         ProductStatusVerdict::Unknown
                     )
             }),
-        listed
-            .iter()
-            .map(|device| (device.id.as_str(), device.outcome)),
+        listed.iter().map(|device| {
+            let name = device
+                .device_name
+                .as_deref()
+                .or(device.serial_number.as_deref());
+            (device.id.as_str(), name, device.outcome)
+        }),
     )
 }

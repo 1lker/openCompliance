@@ -1,5 +1,7 @@
 # Documentation
 
+How to install, run and use Open Compliance: frameworks, controls, evidence, connectors, audits and the upkeep of your own server.
+
 ## Get started
 
 1. [Install Open Compliance](install.md)

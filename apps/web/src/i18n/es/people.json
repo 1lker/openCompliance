@@ -90,7 +90,6 @@
     "leavers": "Bajas",
     "leaverPages": "Páginas de bajas",
     "completed": "{{done}} de {{total}} completados",
-    "noSystem": "No hay sistemas que comprobar",
     "removed_one": "Acceso retirado en {{done}} de {{total}} sistema",
     "removed_many": "Acceso retirado en {{done}} de {{total}} sistemas",
     "removed_other": "Acceso retirado en {{done}} de {{total}} sistemas"
@@ -127,6 +126,8 @@
     "responsible": "Responsable: {{person}}",
     "handOverOrRevoke": "Transferir o revocar",
     "invalidDate": "Introduzca una fecha entre el año 2000 y hoy.",
+    "beforeStart": "El acceso no puede terminar antes del primer día de la persona. Compruebe la fecha.",
+    "beforeLastDay": "Es anterior a su último día, {{date}}.",
     "ownDeparture": "Nadie puede confirmar su propia baja. Pídaselo a otra persona.",
     "ownRemoval": "Nadie puede confirmar la retirada de su propio acceso. Pídaselo a otra persona.",
     "confirmedItem": "Alguien ya confirmó este elemento. Actualice la página para verlo.",
@@ -184,10 +185,8 @@
     "withdrawItem": "La confirmación de {{name}} queda registrada pero deja de contar. El elemento se reabre.",
     "withdrawRemoval": "La confirmación de {{name}} queda registrada pero deja de contar. La retirada se reabre.",
     "auditSample": "Muestra de auditoría",
-    "chooseASmallerFile": "Seleccione un archivo que respete el límite de tamaño o retire el archivo.",
     "proof": "Prueba",
     "proofHint": "Captura de pantalla o exportación de la consola de administración del sistema de hasta {{size}}. Se guarda como documento de evidencia confidencial.",
-    "proofOptional": "Prueba (opcional)",
     "proofRefused": "No se admite el tipo o el tamaño de este archivo. Seleccione otro archivo.",
     "proofTitle": "Prueba de baja: {{person}}, {{item}}",
     "proofTooLarge": "El archivo supera el límite de {{size}}."
@@ -335,6 +334,7 @@
     "ownChecklist": "No puede quitar su propia lista. Pídaselo a otra persona.",
     "dismissReason": "Motivo",
     "dismissReasonExample": "Lleva años aquí, se añadió por error",
+    "reasonNeeded": "Introduzca un motivo.",
     "trackOffHint": "El paso se cierra donde siga abierto. Esas listas muestran que usted lo quitó."
   },
   "managerDialog": {
@@ -728,7 +728,7 @@
     "couldNotLoadTrainings": "No se pudieron cargar las formaciones.",
     "newTraining": "Nueva formación",
     "emptyTitle": "Aún no hay formaciones",
-    "emptyTrainings": "Añada una formación como enlace, vídeo o archivo y asígnela a todos o a grupos. Cada persona la completará desde Mi trabajo.",
+    "emptyTrainings": "Elija una formación incluida o añada un texto, un enlace, un vídeo o un archivo y asígnela a personas, a grupos o a todos. Se completa desde «Mi trabajo».",
     "couldNotRefreshTrainings": "No se pudieron actualizar las formaciones.",
     "trainings": "Formaciones"
   },
@@ -781,10 +781,8 @@
     "archiveHint": "Dejará de solicitarse y desaparecerá de Mi trabajo. Se conservan las finalizaciones registradas.",
     "archiveTraining": "Archivar formación",
     "proof": "Prueba",
-    "proofOptional": "Prueba (opcional)",
     "proofHint": "Un certificado o un archivo exportado de la herramienta de formación de hasta {{size}}. Se guarda como documento de evidencia confidencial.",
     "proofTooLarge": "Este archivo supera los {{size}}.",
-    "chooseASmallerFile": "Seleccione un archivo más pequeño.",
     "proofRefused": "No se admite el tipo o el tamaño de este archivo. Seleccione otro archivo.",
     "proofTitle": "Formación completada: {{person}}, {{title}}",
     "activity": "Actividad",
@@ -999,7 +997,7 @@
     "pciSuggestion": "Almacena, trata o transmite datos de tarjetas de pago.",
     "hipaaSuggestion": "Trata información de salud en EE. UU.",
     "cyberEssentialsSuggestion": "Los compradores del sector público británico solicitan Cyber Essentials.",
-    "nis2Suggestion": "Las empresas de más de 50 personas en los sectores de la UE cubiertos están sujetas a NIS2.",
+    "nis2Suggestion": "Las empresas de 50 personas o más en los sectores de la UE cubiertos están sujetas a NIS2.",
     "upTo10": "1–10",
     "upTo50": "11–50",
     "upTo200": "51–200",
@@ -1121,13 +1119,15 @@
       "on_time": "Retirado a tiempo",
       "late": "Retirado tarde",
       "open": "Abierto",
-      "overdue": "Fuera de plazo"
+      "overdue": "Fuera de plazo",
+      "nothing_to_check": "Nada que comprobar"
     },
     "offboarding_checklist": {
       "on_time": "A tiempo",
       "late": "Con retraso",
       "open": "Abierto",
-      "overdue": "Fuera de plazo"
+      "overdue": "Fuera de plazo",
+      "nothing_to_check": "Nada que comprobar"
     },
     "new_hire": {
       "in_progress": "En curso",
@@ -1244,6 +1244,7 @@
     "worksHereHint": "Por ejemplo, alguien de baja. Volvemos a preguntar si la cuenta cambia.",
     "notAPerson": "No es una persona de esta empresa",
     "notAPersonHint": "Un buzón compartido, una cuenta de servicio o un invitado. Queda fuera de la lista.",
+    "chooseAnswer": "Seleccione una respuesta.",
     "lastDay": "Último día",
     "lastDayEach": "El último día de cada persona es el que ya consta, o el día en que se suspendió o eliminó su cuenta.",
     "reviewAccounts": "Revisar las cuentas",

@@ -1,6 +1,6 @@
 //! Runtime access policy, PostgreSQL connection, and evidence directory configuration.
 
-use std::{env, fs, io};
+use std::{env, fs, io, num::NonZeroUsize, thread};
 
 use sqlx::{
     PgPool,
@@ -99,17 +99,57 @@ pub(crate) fn runtime_access_configuration() -> io::Result<RuntimeAccess> {
 /// Environment variable setting the most PostgreSQL connections one server process opens.
 const DATABASE_CONNECTIONS_SETTING: &str = "OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS";
 
-/// Connections one server opens at most when the setting is unset and the database admits enough
-/// ([`within_database_limit`]).
+/// Connections one server opens at most when the setting is unset, the machine is large enough
+/// ([`default_database_connections`]) and the database admits enough ([`within_database_limit`]).
 const DEFAULT_DATABASE_CONNECTIONS: u32 = 20;
+
+/// Connections per processor core when the setting is unset. With more of them the queries only
+/// wait for each other.
+const DATABASE_CONNECTIONS_PER_CORE: u32 = 5;
+
+/// Kilobytes of the machine's memory per connection when the setting is unset, so 10 connections
+/// on 2 GB. PostgreSQL runs on the same machine in the bundled setup and keeps 50 to 180 MB for
+/// each connection that has served the large screens.
+const MACHINE_KB_PER_DATABASE_CONNECTION: u64 = 190 * 1024;
 
 /// Fewest connections the setting allows, so scheduled work leaves some for people's requests.
 const MIN_DATABASE_CONNECTIONS: u32 = 5;
 
+/// The default for a server that may use `cores` processor cores, on a machine with `memory_kb` of
+/// memory when that is known.
+fn default_database_connections(cores: usize, memory_kb: Option<u64>) -> u32 {
+    let for_cores = u32::try_from(cores)
+        .unwrap_or(u32::MAX)
+        .saturating_mul(DATABASE_CONNECTIONS_PER_CORE);
+    let for_memory = memory_kb.map_or(u32::MAX, |kb| {
+        u32::try_from(kb / MACHINE_KB_PER_DATABASE_CONNECTION).unwrap_or(u32::MAX)
+    });
+    for_cores
+        .min(for_memory)
+        .clamp(MIN_DATABASE_CONNECTIONS, DEFAULT_DATABASE_CONNECTIONS)
+}
+
+/// The machine's memory in kilobytes, or none where the system has no `/proc/meminfo`. In a
+/// container this is the host's: the container's own limit says nothing about PostgreSQL, which
+/// runs outside it.
+fn machine_memory_kb() -> Option<u64> {
+    fs::read_to_string("/proc/meminfo")
+        .ok()?
+        .lines()
+        .find_map(|line| line.strip_prefix("MemTotal:"))?
+        .trim()
+        .strip_suffix("kB")?
+        .trim()
+        .parse()
+        .ok()
+}
+
 /// The most connections the pool opens: the setting, or its default.
 fn database_connections(lookup: config::Lookup<'_>) -> io::Result<u32> {
     let Some(value) = lookup(DATABASE_CONNECTIONS_SETTING) else {
-        return Ok(DEFAULT_DATABASE_CONNECTIONS);
+        // The cores this process may use: a container's processor limit counts, not only the host.
+        let cores = thread::available_parallelism().map_or(1, NonZeroUsize::get);
+        return Ok(default_database_connections(cores, machine_memory_kb()));
     };
     value
         .trim()
@@ -195,6 +235,11 @@ pub(crate) async fn within_database_limit(
             connections = share,
             admitted,
             "The database admits few connections, so this server opens fewer than its default"
+        );
+    } else {
+        tracing::info!(
+            connections = share,
+            "This server opens at most this many database connections"
         );
     }
     Ok(pool.max_connections(share))

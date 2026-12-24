@@ -1,9 +1,30 @@
+type TemplatePlaceholders = { placeholders: readonly string[]; translations: readonly { placeholders: readonly string[] }[] };
+
+/** "Set by the operator" as the templates write it in each language: a field on the form does not need to say it. */
+const SET_BY_OPERATOR = "(?:set by the operator|kuruluş belirler)";
+const leadingBoilerplate = new RegExp(`^${SET_BY_OPERATOR}\\s*[,;:-]?\\s*`, "i");
+const trailingBoilerplate = new RegExp(`\\s*[,;:-]?\\s*${SET_BY_OPERATOR}$`, "i");
+
 /**
- * Every placeholder the shipped templates declare, as the server reads them when it refuses a draft that still holds
- * one: text typed in square brackets is not a placeholder, only these exact strings are.
+ * Every placeholder the shipped templates declare in any language, as the server reads them when it refuses a draft
+ * that still holds one: text typed in square brackets is not a placeholder, only these exact strings are.
  */
-export function shippedPlaceholders(templates: readonly { placeholders: readonly string[] }[] | undefined): string[] {
-  return [...new Set((templates ?? []).flatMap((template) => template.placeholders))];
+export function shippedPlaceholders(templates: readonly TemplatePlaceholders[] | undefined): string[] {
+  return [...new Set((templates ?? []).flatMap(({ placeholders, translations }) => (
+    [...placeholders, ...translations.flatMap((translation) => translation.placeholders)]
+  )))];
+}
+
+/**
+ * The values typed for one language's placeholders, moved to another language's. Both list the same placeholders in
+ * the same order.
+ */
+export function carryPlaceholderValues(values: Record<string, string>, from: readonly string[], to: readonly string[]): Record<string, string> {
+  return Object.fromEntries(from.flatMap((token, index) => {
+    const value = values[token];
+    const target = to[index];
+    return value === undefined || target === undefined ? [] : [[target, value]];
+  }));
 }
 
 /** One editable placeholder field shown in the Start from a template drawer. */
@@ -33,8 +54,8 @@ function cleanPlaceholderHint(raw: string): string | undefined {
     .split(" - ")
     .map((segment) =>
       segment
-        .replace(/^set by the operator\s*[,;:-]?\s*/i, "")
-        .replace(/\s*[,;:-]?\s*set by the operator$/i, "")
+        .replace(leadingBoilerplate, "")
+        .replace(trailingBoilerplate, "")
         .trim(),
     )
     .filter((segment) => segment.length > 0);

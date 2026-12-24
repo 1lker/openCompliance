@@ -56,7 +56,6 @@ jobs:
         if: steps.source.outputs.ready == 'true'
         env:
           OC_SITE_OFFLINE: "1"
-          OC_SITE_ORIGIN: ${{ steps.pages.outputs.origin }}
           OC_SITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}
         run: |
           node website/build.mjs

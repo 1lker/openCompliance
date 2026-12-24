@@ -2,11 +2,12 @@ import { useTranslation } from "react-i18next";
 import { formatInlineCount } from "../../i18n/policiesRisksChecks";
 import { Button } from "@astryxdesign/core/Button";
 import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
+import { FieldStatus } from "@astryxdesign/core/FieldStatus";
 import { Text } from "@astryxdesign/core/Text";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node } from "@tiptap/pm/model";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { WorkspaceAccess } from "../../api";
 import { MarkdownEditor } from "./MarkdownEditor";
 import { tokenRanges } from "./markdownSource";
@@ -36,10 +37,8 @@ export default function PolicyEditor(props: Props) {
   const { t } = useTranslation("policies-risks-checks");
   const [source, setSource] = useState(false);
   return source ? (
-    <>
-      <Button variant="secondary" label={t("policies.editorVisual")} isDisabled={props.isDisabled} onClick={() => setSource(false)} />
-      <MarkdownEditor {...props} label={t("policies.policyText")} />
-    </>
+    <MarkdownEditor {...props} label={t("policies.policyText")}
+      switchAction={<Button variant="secondary" size="sm" label={t("policies.editorVisual")} isDisabled={props.isDisabled} onClick={() => setSource(false)} />} />
   ) : <VisualEditor {...props} showSource={() => setSource(true)} />;
 }
 
@@ -84,6 +83,19 @@ function VisualEditor({ value, onChange, onUnsafe, isDisabled, onBlur, status, p
     equalityFn: (a, b) => !!b && a.doc === b.doc && a.selection.eq(b.selection) && a.marks === b.marks && a.focused === b.focused,
   });
   useEffect(() => { editor.setEditable(!isDisabled, false); }, [editor, isDisabled]);
+  // The writing area is no input, so it is tied to its message by hand: a refused save moves focus here.
+  const statusId = useId();
+  const hasMessage = Boolean(status?.message);
+  useEffect(() => {
+    if (!hasMessage) return;
+    const area = editor.view.dom;
+    area.setAttribute("aria-invalid", "true");
+    area.setAttribute("aria-describedby", statusId);
+    return () => {
+      area.removeAttribute("aria-invalid");
+      area.removeAttribute("aria-describedby");
+    };
+  }, [editor, hasMessage, statusId]);
 
   if (!initial.doc) return (
     <>
@@ -120,9 +132,8 @@ function VisualEditor({ value, onChange, onUnsafe, isDisabled, onBlur, status, p
         <EditorContent editor={editor} className="pe-body" />
         {mention !== undefined && <PolicyMentions key={mention} query={mention} editor={editor} access={access} />}
       </div>
-      {(unsafe || status) && <div className="pe-error" role="status">{unsafe
-        ? t("policies.editorUnsafe")
-        : status?.message}</div>}
+      {unsafe ? <div className="pe-error" role="status">{t("policies.editorUnsafe")}</div>
+        : status?.message && <FieldStatus id={statusId} type={status.type} variant="detached" message={status.message} />}
     </div>
   );
 }

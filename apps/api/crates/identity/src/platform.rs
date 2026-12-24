@@ -68,6 +68,8 @@ pub struct CompanyRequest {
     possible_duplicate: bool,
     confirmed_at: Option<DateTime<Utc>>,
     expires_at: DateTime<Utc>,
+    /// The language the registration page was read in.
+    language: String,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -390,7 +392,7 @@ pub async fn pending(
         }
     };
     let mut rows = sqlx::query_as::<_, CompanyRequest>(
-        "SELECT id,company,administrator,email,expires_at,confirmed_at,possible_duplicate
+        "SELECT id,company,administrator,email,expires_at,confirmed_at,possible_duplicate,language
          FROM company_signup_requests WHERE confirmed_at IS NOT NULL
          AND ($1::timestamptz IS NULL OR (confirmed_at,id)>($1,$2))
          ORDER BY confirmed_at,id LIMIT $3",
@@ -420,7 +422,7 @@ pub async fn pending(
 
 async fn take(conn: &mut PgConnection, id: &str) -> Result<CompanyRequest, AppError> {
     sqlx::query_as("DELETE FROM company_signup_requests WHERE id=$1 AND confirmed_at IS NOT NULL AND expires_at>statement_timestamp()
-        RETURNING id,company,administrator,email,expires_at,confirmed_at,possible_duplicate").bind(id).fetch_optional(conn).await.map_err(db)?.ok_or_else(errors::not_found)
+        RETURNING id,company,administrator,email,expires_at,confirmed_at,possible_duplicate,language").bind(id).fetch_optional(conn).await.map_err(db)?.ok_or_else(errors::not_found)
 }
 
 async fn invite(
@@ -442,13 +444,16 @@ async fn invite(
     )
     .await?;
     // Written once, here: later directory edits never change who registered the company.
-    sqlx::query("UPDATE workspaces SET signup_email=$2,signup_member_id=$3 WHERE id=$1")
-        .bind(&invitation.id)
-        .bind(&email)
-        .bind(&member)
-        .execute(&mut *conn)
-        .await
-        .map_err(db)?;
+    sqlx::query(
+        "UPDATE workspaces SET signup_email=$2,signup_member_id=$3,default_language=$4 WHERE id=$1",
+    )
+    .bind(&invitation.id)
+    .bind(&email)
+    .bind(&member)
+    .bind(&request.language)
+    .execute(&mut *conn)
+    .await
+    .map_err(db)?;
     delivery::Delivery::enqueue(conn, invitation, &member, email, digest).await
 }
 

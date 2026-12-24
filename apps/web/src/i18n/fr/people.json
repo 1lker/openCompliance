@@ -89,7 +89,6 @@
     "leavers": "Départs",
     "leaverPages": "Pages des départs",
     "completed": "{{done}} sur {{total}} achevés",
-    "noSystem": "Pas de système à vérifier",
     "removed_one": "Systèmes dont l’accès a été retiré : {{done}} sur {{total}}",
     "removed_other": "Systèmes dont l’accès a été retiré : {{done}} sur {{total}}",
     "total_many": "{{value}} départs",
@@ -127,6 +126,8 @@
     "responsible": "Responsable : {{person}}",
     "handOverOrRevoke": "Transférer ou révoquer",
     "invalidDate": "Entrez un jour de 2000 à aujourd’hui.",
+    "beforeStart": "L’accès ne peut pas prendre fin avant le premier jour de la personne. Vérifiez la date.",
+    "beforeLastDay": "Cette date précède son dernier jour, le {{date}}.",
     "ownDeparture": "La personne partie ne peut pas confirmer son propre départ. Demandez à une autre personne de le faire.",
     "ownRemoval": "La personne partie ne peut pas confirmer elle-même le retrait de ses accès. Demandez à une autre personne.",
     "confirmedItem": "Cet élément a déjà été confirmé. Actualisez la page pour le consulter.",
@@ -184,10 +185,8 @@
     "withdrawRemoval": "La confirmation pour {{name}} reste enregistrée mais ne compte plus. Le retrait est à nouveau en attente.",
     "daysAfter_many": " · {{value}} jours après",
     "auditSample": "Échantillon d’audit",
-    "chooseASmallerFile": "Choisissez un fichier respectant la taille limite ou retirez le fichier.",
     "proof": "Preuve",
     "proofHint": "Capture d’écran ou export de la console d’administration du système, jusqu’à {{size}}. Le fichier est enregistré comme document de preuve confidentiel.",
-    "proofOptional": "Preuve (facultative)",
     "proofRefused": "Ce fichier est refusé en raison de son type ou de sa taille. Choisissez un autre fichier.",
     "proofTitle": "Preuve de départ : {{person}}, {{item}}",
     "proofTooLarge": "La taille du fichier dépasse {{size}}."
@@ -335,6 +334,7 @@
     "ownChecklist": "Vous ne pouvez pas retirer votre propre liste. Demandez à quelqu’un d’autre.",
     "dismissReason": "Motif",
     "dismissReasonExample": "Présent depuis des années, ajouté par erreur",
+    "reasonNeeded": "Saisissez un motif.",
     "trackOffHint": "L’étape est fermée là où elle reste ouverte. Ces listes indiquent que vous l’avez retirée."
   },
   "managerDialog": {
@@ -727,7 +727,7 @@
     "couldNotLoadTrainings": "Impossible de charger les formations.",
     "newTraining": "Nouvelle formation",
     "emptyTitle": "Aucune formation pour le moment",
-    "emptyTrainings": "Ajoutez une formation sous forme de lien, vidéo ou fichier et attribuez-la à tous ou à des groupes. Chaque personne la suit dans Mon travail.",
+    "emptyTrainings": "Choisissez une formation intégrée ou ajoutez un texte, un lien, une vidéo ou un fichier, puis attribuez-la à des personnes, à des groupes ou à tous. Elle se suit dans « Mon travail ».",
     "couldNotRefreshTrainings": "Impossible de rafraîchir les formations.",
     "trainings": "Formations",
     "peopleCount_many": "{{value}} personnes"
@@ -781,10 +781,8 @@
     "archiveTraining": "Archiver la formation",
     "assignmentDays_many": "{{value}} jours après attribution",
     "proof": "Preuve",
-    "proofOptional": "Preuve (facultative)",
     "proofHint": "Un certificat ou un export de l’outil de formation, jusqu’à {{size}}. Le fichier est enregistré comme document de preuve confidentiel.",
     "proofTooLarge": "La taille du fichier dépasse {{size}}.",
-    "chooseASmallerFile": "Choisissez un fichier plus petit.",
     "proofRefused": "Ce fichier est refusé en raison de son type ou de sa taille. Choisissez un autre fichier.",
     "proofTitle": "Formation terminée : {{person}}, {{title}}",
     "activity": "Activité",
@@ -999,7 +997,7 @@
     "pciSuggestion": "Vous stockez, traitez ou transmettez des données de cartes de paiement.",
     "hipaaSuggestion": "Vous traitez des données de santé aux États-Unis.",
     "cyberEssentialsSuggestion": "Les acheteurs du secteur public britannique demandent Cyber Essentials.",
-    "nis2Suggestion": "Les entreprises de plus de 50 personnes dans les secteurs concernés de l’UE relèvent de NIS2.",
+    "nis2Suggestion": "Les entreprises de 50 personnes ou plus dans les secteurs concernés de l’UE relèvent de NIS2.",
     "upTo10": "1-10",
     "upTo50": "11–50",
     "upTo200": "51–200",
@@ -1121,13 +1119,15 @@
       "on_time": "Retrait dans les délais",
       "late": "Retrait tardif",
       "open": "En attente",
-      "overdue": "En retard"
+      "overdue": "En retard",
+      "nothing_to_check": "Rien à vérifier"
     },
     "offboarding_checklist": {
       "on_time": "Dans les délais",
       "late": "Terminé en retard",
       "open": "En attente",
-      "overdue": "En retard"
+      "overdue": "En retard",
+      "nothing_to_check": "Rien à vérifier"
     },
     "new_hire": {
       "in_progress": "En cours",
@@ -1244,6 +1244,7 @@
     "worksHereHint": "Par exemple, une personne en congé. Nous redemandons si le compte change.",
     "notAPerson": "Pas une personne de cette entreprise",
     "notAPersonHint": "Une boîte partagée, un compte de service ou un invité. Il reste hors de la liste.",
+    "chooseAnswer": "Choisissez une réponse.",
     "lastDay": "Dernier jour",
     "lastDayEach": "Le dernier jour de chaque personne est celui déjà enregistré, ou celui où son compte a été suspendu ou supprimé.",
     "reviewAccounts": "Examiner les comptes",

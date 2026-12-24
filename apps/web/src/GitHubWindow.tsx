@@ -8,14 +8,13 @@ import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { collectionRefusals } from "./connectors/CollectionNotice";
 import { ApiError, apiErrorCode, errorCodeFromPayload } from "./shared/apiError";
 import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "./shared/decoders";
 import { DateText } from "./ui/DateText";
 import { DateFieldPair, FixedDateField } from "./ui/forms/FormSection";
 import { Actions, ContentStack, TightStack } from "./ui/layout";
-import { InfoDialog } from "./ui/overlay/Dialogs";
 import { CollectionResult } from "./ui/status/CollectionResult";
 import type { components } from "./generated/schema";
 import { repositoryTarget, RepositorySelect, type SelectedRepository } from "./github-connection/RepositorySelect";
@@ -139,7 +138,6 @@ export default function GitHubWindow({
   onAccessFailure,
   onHealthChanged,
   backfill,
-  dialog,
 }: {
   workspaceId: string;
   memberId: string;
@@ -150,8 +148,6 @@ export default function GitHubWindow({
   onAccessFailure: (error: unknown) => boolean | Promise<boolean>;
   onHealthChanged?: () => void;
   backfill?: { runId: string; from: string; until: string; repositoryId?: string };
-  /** Keep the same dialog mounted while its repository list loads or retries. */
-  dialog?: { title: string; onClose: () => void; placeholder?: ReactNode };
 }) {
   const { t } = useTranslation("evidence-connectors");
   const [chosen, setChosen] = useState("");
@@ -166,14 +162,12 @@ export default function GitHubWindow({
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
   const formId = useId();
-  const feedback = useRef<HTMLDivElement>(null);
   const fromField = useRef<HTMLInputElement>(null);
   const untilField = useRef<HTMLInputElement>(null);
   const focusNext = useRef<"from" | "until" | null>(null);
   const restoreFocus = useRef<HTMLElement | null>(null);
   const lifetime = useRef<AbortController | null>(null);
   const headingId = useId();
-  const isDialog = Boolean(dialog);
   const focusCutoff = backfill !== undefined;
   const fixedStart = startCheckpoint ?? backfill?.from;
   const start = fixedStart ?? (from ? `${from}T00:00:00Z` : undefined);
@@ -210,10 +204,6 @@ export default function GitHubWindow({
     focusNext.current = null;
     field.current?.focus();
   }, [startCheckpoint]);
-
-  useLayoutEffect(() => {
-    if (isDialog && (result || busy || error)) feedback.current?.scrollIntoView({ block: "nearest" });
-  }, [isDialog, result, busy, error]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -256,7 +246,7 @@ export default function GitHubWindow({
       form={formId}
       type="submit"
       label={backfill ? t("connectors.githubSchedule.collectBackfill") : t("connectors.githubSchedule.collectDates")}
-      variant={dialog || backfill ? "primary" : "secondary"}
+      variant={backfill ? "primary" : "secondary"}
       isLoading={busy}
       isDisabled={!valid || blocked || (choosing && repositoryId === undefined)}
     />
@@ -291,16 +281,12 @@ export default function GitHubWindow({
       ref={untilField} max={today} onChange={setUntil} isDisabled={busy}
       status={start && end && !valid ? { type: "error", message: t("connectors.githubSchedule.invalidEnd") } : undefined} />
   );
-  const form = (
+  return (
     <form id={formId} onSubmit={(event) => void submit(event)}
-      aria-label={dialog?.title} aria-labelledby={dialog ? undefined : headingId}>
+      aria-labelledby={headingId}>
       <ContentStack>
-        {!dialog && <Heading level={backfill ? 3 : 2} id={headingId}>{title}</Heading>}
-        {error && (
-          <ContentStack containerRef={feedback}>
-            <Banner status="error" role="alert" collapsible={false} title={error} />
-          </ContentStack>
-        )}
+        <Heading level={backfill ? 3 : 2} id={headingId}>{title}</Heading>
+        {error && <Banner status="error" role="alert" collapsible={false} title={error} />}
         {backfill && (
           <TightStack>
             <Text as="p" color="secondary">{t("connectors.githubSchedule.backfillHint")}</Text>
@@ -319,9 +305,9 @@ export default function GitHubWindow({
           )}
           {backfill ? <>{startField}{endField}</> : <DateFieldPair>{startField}{endField}</DateFieldPair>}
         </FormLayout>
-        {!dialog && <Actions stretchBelow="narrow">{collect}</Actions>}
+        <Actions stretchBelow="narrow">{collect}</Actions>
         {(busy || result) && (
-          <ContentStack role="status" containerRef={feedback}>
+          <ContentStack role="status">
             {busy ? (
               <Text as="p" color="secondary">{t("connectors.githubSchedule.collecting", { seconds: WINDOW_SECONDS })}</Text>
             ) : result && (
@@ -336,14 +322,6 @@ export default function GitHubWindow({
     </form>
   );
 
-  if (!dialog) return form;
-  return (
-    <InfoDialog title={dialog.title} onClose={dialog.onClose}
-      subtitle={dialog.placeholder ? undefined : t("connectors.githubSchedule.windowHint")}
-      primaryAction={dialog.placeholder ? undefined : collect}>
-      {dialog.placeholder ?? form}
-    </InfoDialog>
-  );
 }
 
 function WindowResultSummary({ result, start, requestedStart, onUseCheckpoint }: {

@@ -662,7 +662,10 @@ pub(super) fn leavers_result<'a>(
         if coverage.state() == CoverageState::Complete && undecided == 0 && conflicts == 0 {
             evaluation.leavers[..failing_count]
                 .iter()
-                .map(|leaver| failing_member(leaver.account?.user_id))
+                .map(|leaver| {
+                    let account = leaver.account?;
+                    failing_member(account.user_id, account.display_name)
+                })
                 .collect()
         } else {
             None

@@ -196,7 +196,6 @@ function GenerateDrawer({ access, engagement, sources, controls, isOpen, onClose
       submitLabel={auditT("generatePopulation")}
       isSubmitting={busy}
       isDirty={source !== "" || controlId !== null}
-      disabledReason={submitted ? missing : undefined}
       error={error || undefined}
     >
       <Text as="p" color="secondary">{auditT("thePopulationListsEveryItemOfOneKindIn")}</Text>
@@ -259,14 +258,16 @@ function DrawDrawer({ access, engagementId, population, isOpen, onClose, onDrawn
   }
   const picked = rows.split(/[\s,]+/).filter(Boolean).map(Number);
   const seedValid = seed === "" || /^[A-Za-z0-9_.:-]{1,128}$/.test(seed);
-  const missing = method === "random"
-    ? (!size || size < 1 ? auditT("enterHowManyRowsToDraw")
-      : size > left ? auditT("onlyQuantityLeftToSample", { quantity: translate("counts.row", { count: left, value: formatCount(left) }) })
-        : !seedValid ? auditT("useLettersDigitsOrInTheSeedUpTo") : undefined)
-    : (picked.length === 0 ? auditT("enterTheRowNumbersToSample")
+  const missing: { field: "size" | "seed" | "rows"; message: string } | undefined = method === "random"
+    ? (!size || size < 1 ? { field: "size", message: auditT("enterHowManyRowsToDraw") }
+      : size > left ? { field: "size", message: auditT("onlyQuantityLeftToSample", { quantity: translate("counts.row", { count: left, value: formatCount(left) }) }) }
+        : !seedValid ? { field: "seed", message: auditT("useLettersDigitsOrInTheSeedUpTo") } : undefined)
+    : (picked.length === 0 ? { field: "rows", message: auditT("enterTheRowNumbersToSample") }
       : picked.some((value) => !Number.isInteger(value) || value < 1 || value > population.rowCount)
-        ? auditT("useRowNumbersFrom1ToRowCount", { rowCount: formatCount(population.rowCount) })
-        : new Set(picked).size !== picked.length ? auditT("nameEachRowOnce") : undefined);
+        ? { field: "rows", message: auditT("useRowNumbersFrom1ToRowCount", { rowCount: formatCount(population.rowCount) }) }
+        : new Set(picked).size !== picked.length ? { field: "rows", message: auditT("nameEachRowOnce") } : undefined);
+  const statusOf = (field: "size" | "seed" | "rows") =>
+    (submitted && missing?.field === field ? { type: "error" as const, message: missing.message } : undefined);
 
   async function submit() {
     setSubmitted(true);
@@ -307,7 +308,6 @@ function DrawDrawer({ access, engagementId, population, isOpen, onClose, onDrawn
       submitLabel={auditT("recordSamples")}
       isSubmitting={busy}
       isDirty={size !== undefined || seed !== "" || rows !== ""}
-      disabledReason={submitted ? missing : undefined}
       error={error || undefined}
     >
       <Text as="p" color="secondary">
@@ -320,14 +320,14 @@ function DrawDrawer({ access, engagementId, population, isOpen, onClose, onDrawn
       </RadioList>
       {method === "random" ? (
         <>
-          <NumberInput label={auditT("rowsToDraw")} value={size} isIntegerOnly isRequired isDisabled={busy}
+          <NumberInput label={auditT("rowsToDraw")} status={statusOf("size")} value={size} isIntegerOnly isRequired isDisabled={busy}
             onChange={(value) => setSize(value ?? undefined)} />
-          <TextInput label={auditT("seed")} value={seed} isOptional isDisabled={busy}
+          <TextInput label={auditT("seed")} status={statusOf("seed")} value={seed} isOptional isDisabled={busy}
             labelTooltip={auditT("leaveBlankForARandomSeedEachRowIs")}
             onChange={setSeed} />
         </>
       ) : (
-        <TextInput label={auditT("rowNumbers")} value={rows} isRequired isDisabled={busy}
+        <TextInput label={auditT("rowNumbers")} status={statusOf("rows")} value={rows} isRequired isDisabled={busy}
           labelTooltip={auditT("separateWithCommasForExample417230")}
           onChange={setRows} />
       )}

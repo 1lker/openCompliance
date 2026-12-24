@@ -295,7 +295,7 @@ function DsrErasureDrawer({
       isSubmitting={busy}
       isSubmitDisabled={waitingForTarget}
       isDirty={isDirty}
-      disabledReason={waitingForTarget ? t("dsr.loadingVersions") : submitted && missing ? missing : undefined}
+      disabledReason={waitingForTarget ? t("dsr.loadingVersions") : undefined}
       error={errorKey ? t(errorKey) : undefined}
     >
       {blockedItems.length > 0 && (

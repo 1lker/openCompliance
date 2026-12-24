@@ -452,7 +452,8 @@
       "on_time": "Nei tempi",
       "late": "Completata in ritardo",
       "open": "Aperta",
-      "overdue": "In ritardo"
+      "overdue": "In ritardo",
+      "nothing_to_check": "Nulla da verificare"
     },
     "new_hire": {
       "in_progress": "In corso",
@@ -474,7 +475,8 @@
       "on_time": "Rimosso nei tempi",
       "late": "Rimosso in ritardo",
       "open": "Aperta",
-      "overdue": "In ritardo"
+      "overdue": "In ritardo",
+      "nothing_to_check": "Nulla da verificare"
     },
     "training": {
       "complete": "Completato",

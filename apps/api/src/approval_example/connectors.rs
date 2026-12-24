@@ -109,6 +109,21 @@ fn health_of(provider: Provider) -> HealthChange {
 }
 
 fn result(rule: &CatalogRule, run: i64, now: DateTime<Utc>) -> CheckResult {
+    let offset = i64::try_from(spread(rule.rule.id) % 300).unwrap_or(0);
+    let finished_at = now - Duration::days(RUNS - 1 - run) - Duration::minutes(20 + offset);
+    let started_at = finished_at - Duration::seconds(40 + offset % 60);
+    let (evaluated, coverage) = outcome(rule.rule.id, run);
+    recorded(rule, (started_at, finished_at), evaluated, coverage, None)
+}
+
+/// One synthetic run of a rule, with what it found when the example says more than the verdict.
+fn recorded(
+    rule: &CatalogRule,
+    (started_at, finished_at): (DateTime<Utc>, DateTime<Utc>),
+    evaluated: Outcome,
+    coverage: Coverage,
+    found: Option<&str>,
+) -> CheckResult {
     let provider = rule.provider();
     let target_name = example::resources(provider)
         .into_iter()
@@ -123,10 +138,6 @@ fn result(rule: &CatalogRule, run: i64, now: DateTime<Utc>) -> CheckResult {
         },
         name: target_name.clone(),
     };
-    let offset = i64::try_from(spread(rule.rule.id) % 300).unwrap_or(0);
-    let finished_at = now - Duration::days(RUNS - 1 - run) - Duration::minutes(20 + offset);
-    let started_at = finished_at - Duration::seconds(40 + offset % 60);
-    let (evaluated, coverage) = outcome(rule.rule.id, run);
     let version = rule.versions.first();
     let verdict = match evaluated {
         Outcome::Passed => version.map(|version| version.passes_when),
@@ -136,7 +147,7 @@ fn result(rule: &CatalogRule, run: i64, now: DateTime<Utc>) -> CheckResult {
         }
     }
     .unwrap_or(rule.rule.statement);
-    let observations = vec![
+    let mut observations = vec![
         Observation {
             key: "example-scope".to_owned(),
             label: "Read".to_owned(),
@@ -155,6 +166,15 @@ fn result(rule: &CatalogRule, run: i64, now: DateTime<Utc>) -> CheckResult {
             observed_at: finished_at,
         },
     ];
+    if let Some(found) = found {
+        observations.push(Observation {
+            key: "example-found".to_owned(),
+            label: "Found".to_owned(),
+            detail: found.to_owned(),
+            source: SOURCE.to_owned(),
+            observed_at: finished_at,
+        });
+    }
     let result = CheckResult::new(
         Collection {
             rule: rule.rule,
@@ -231,6 +251,57 @@ pub(super) async fn seed(pool: &PgPool) -> Result<(), Box<dyn Error>> {
     email_domain(&mut connection, now).await?;
     for provider in example::PROVIDERS {
         health::record(&mut connection, WORKSPACE, provider, health_of(provider)).await?;
+    }
+    Ok(())
+}
+
+/// The Google Workspace tests whose newest run fails, with what it found. Both failures have one
+/// cause: a group of accounts outside the 2-Step Verification policy. Neither rule has a failed run
+/// in [`outcome`], so a failed one means these were recorded.
+const GOOGLE_FAILURES: [(&str, &str); 2] = [
+    (
+        "google-workspace.2sv-enforced-policy",
+        "2-Step Verification is not enforced for the organizational unit Contractors.",
+    ),
+    (
+        "google-workspace.all-users-2sv",
+        "1 of 3 active users is not enrolled in 2-Step Verification: ren@example.com, in the \
+         organizational unit Contractors.",
+    ),
+];
+
+/// The Google Workspace failures are complete once the last of them is recorded.
+pub(super) async fn google_failures_seeded(pool: &PgPool) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM connector_check_records record
+             JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+             WHERE record.workspace_id = $1 AND record.rule_id = $2 AND checks.status = 'failed')",
+    )
+    .bind(WORKSPACE)
+    .bind(GOOGLE_FAILURES[GOOGLE_FAILURES.len() - 1].0)
+    .fetch_one(pool)
+    .await
+}
+
+/// Records one more run of each of the [`GOOGLE_FAILURES`], newer than every earlier one.
+pub(super) async fn seed_google_failures(pool: &PgPool) -> Result<(), Box<dyn Error>> {
+    let mut connection = pool.acquire().await?;
+    let finished_at = Utc::now() - Duration::minutes(5);
+    let run = (finished_at - Duration::seconds(45), finished_at);
+    for (rule_id, found) in GOOGLE_FAILURES {
+        let rule = SHIPPED
+            .iter()
+            .find(|rule| rule.rule.id == rule_id)
+            .ok_or_else(|| std::io::Error::other("a Google Workspace test is not shipped"))?;
+        let failed = recorded(
+            rule,
+            run,
+            Outcome::Failed,
+            Coverage::complete(),
+            Some(found),
+        );
+        store::record(&mut connection, WORKSPACE, &failed).await?;
     }
     Ok(())
 }

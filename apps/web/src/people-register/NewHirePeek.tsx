@@ -41,6 +41,8 @@ import { todayUtc } from "./today";
 import { NewHireChanges } from "./NewHireChanges";
 import NewHireChecklist from "./NewHireChecklist";
 import { useProofDocument } from "./useProofDocument";
+import { useMissingInput } from "../ui/forms/useMissingInput";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 
 type Opened = { kind: "confirm" | "withdraw"; step: NewHireStep } | { kind: "dismiss" };
 
@@ -90,8 +92,8 @@ export default function NewHirePeek({
 
   const fail = (failure: unknown, fallback: string) => {
     if (failure instanceof ControlScopeError || isAuthError(failure)) {
-      setOpened(null);
       onScopeError(failure);
+      closeAfterRefusal(failure, () => setOpened(null));
       return;
     }
     const code = apiErrorCode(failure);
@@ -142,6 +144,12 @@ export default function NewHirePeek({
     rememberNewHires(queryClient, access, { record: saved });
   }
 
+  const { showMissing, missingStatus } = useMissingInput(opened?.kind === "dismiss" ? (reason.trim() ? null : ["reason", t("newHires.reasonNeeded")])
+    : opened?.kind !== "confirm" ? null
+    : !completedOn ? ["day", t("leaverPeek.enterTheCompletionDate")]
+      : opened.step.evidenceRequired && !reference.trim() ? ["reference", t("leaverPeek.referenceRequired")]
+        : reference.trim().length > REFERENCE_MAX ? ["reference", t("leaverPeek.keepTheReferenceTo300Characters")]
+          : fileProblem ? ["file", fileProblem] : null, opened);
   return (
     <>
       <PeekPanel
@@ -204,15 +212,13 @@ export default function NewHirePeek({
             submitLabel={t("newHires.markDone")}
             isSubmitting={confirm.isPending}
             isDirty={Boolean(reference.trim() || file)}
-            disabledReason={!completedOn ? t("leaverPeek.enterTheCompletionDate")
-              : step.evidenceRequired && !reference.trim() ? t("leaverPeek.referenceRequired")
-                : reference.trim().length > REFERENCE_MAX ? t("leaverPeek.keepTheReferenceTo300Characters")
-                  : fileProblem ? t("leaverPeek.chooseASmallerFile") : undefined}
+            onMissing={showMissing}
             error={error || undefined}
           >
-            <DateField label={t("leaverPeek.completedOn")} value={completedOn} onChange={setCompletedOn} isDisabled={confirm.isPending} />
+            <DateField label={t("leaverPeek.completedOn")} status={missingStatus("day")} value={completedOn} onChange={setCompletedOn} isDisabled={confirm.isPending} />
             <TextInput
               label={step.evidenceRequired ? t("leaverPeek.reference") : t("leaverPeek.referenceOptional")}
+              status={missingStatus("reference")}
               labelTooltip={t("newHires.referenceHint")}
               placeholder={t("leaverPeek.forExampleIT1042")}
               value={reference}
@@ -221,12 +227,13 @@ export default function NewHirePeek({
             />
             {limits && (
               <FileInput
-                label={t("leaverPeek.proofOptional")}
+                label={t("leaverPeek.proof")}
+                isOptional
                 labelTooltip={t("newHires.proofHint", { size: formatBytes(limits.maxBytes) })}
                 value={file}
                 onChange={(next) => proofFile.setFile(Array.isArray(next) ? next[0] ?? null : next)}
                 accept={acceptedFiles(limits)}
-                status={fileProblem ? { type: "error", message: fileProblem } : undefined}
+                status={missingStatus("file") ?? (fileProblem ? { type: "error", message: fileProblem } : undefined)}
                 isDisabled={confirm.isPending}
               />
             )}
@@ -261,7 +268,8 @@ export default function NewHirePeek({
           actionLabel={t("newHires.notANewHire")}
           actionVariant="primary"
           isSubmitting={dismiss.isPending}
-          isSubmitDisabled={!reason.trim()}
+          onMissing={showMissing}
+          reasonError={missingStatus("reason")?.message}
           error={error || undefined}
           onClose={close}
           onSubmit={() => record && dismiss.mutate(record.id)}

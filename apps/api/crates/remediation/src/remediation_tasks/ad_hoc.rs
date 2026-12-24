@@ -387,6 +387,47 @@ async fn tell_owner(
     .map_err(database_unavailable)
 }
 
+/// Tells the member who asked for the task that its owner finished it. Completing a repeating task
+/// opens the next one in the owner's name, so the first task of the series names who asked.
+async fn tell_requester(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<(), AppError> {
+    let (title, requester): (String, String) = sqlx::query_as(
+        "WITH RECURSIVE series AS (
+             SELECT created_by, previous_task_id
+             FROM ad_hoc_tasks WHERE workspace_id = $1 AND id = $2
+             UNION ALL
+             SELECT previous.created_by, previous.previous_task_id
+             FROM series JOIN ad_hoc_tasks previous
+               ON previous.workspace_id = $1 AND previous.id = series.previous_task_id
+         )
+         SELECT task.title, series.created_by
+         FROM series JOIN ad_hoc_tasks task ON task.workspace_id = $1 AND task.id = $2
+         WHERE series.previous_task_id IS NULL",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(database_unavailable)?;
+    notices::finished(
+        connection,
+        Change {
+            workspace: &member.workspace_id,
+            actor: Some(&member.member_id),
+            kind: "ad_hoc_task",
+            id: &id.to_string(),
+            title: &title,
+            link: &format!("/my-work?peek=ad_hoc_task%3A{id}"),
+        },
+        &requester,
+    )
+    .await
+    .map_err(database_unavailable)
+}
+
 #[utoipa::path(
     post,
     path = "/api/work-items/ad-hoc",
@@ -696,6 +737,7 @@ pub async fn complete_owned(
         Some(_) => return Err(conflict(ErrorCode::RemediationConflict)),
         None => {
             close(tx, member, id, AdHocOutcome::Done, note.as_deref()).await?;
+            tell_requester(tx, member, id).await?;
             let today = today(tx).await?;
             let due_dates = series_due_dates(tx, member, id).await?;
             let month_day = series_month_day(&due_dates).unwrap_or_else(|| open.due_on.day());

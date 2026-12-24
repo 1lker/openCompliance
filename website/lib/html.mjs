@@ -119,3 +119,14 @@ export function faq(items) {
     ([q, a]) => markup`<details><summary><h3>${q}</h3><span class="faq-sign" aria-hidden="true"></span></summary><div class="faq-body">${raw(a)}</div></details>`,
   )}</div>`;
 }
+
+/** Plain text of an answer for structured data: removes tags until none is left, so a tag split
+ * around another (`<<b>i>`) cannot survive one pass. */
+export function stripTags(text) {
+  let previous;
+  do {
+    previous = text;
+    text = text.replace(/<[^>]*>/g, "");
+  } while (text !== previous);
+  return text;
+}

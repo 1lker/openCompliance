@@ -13,7 +13,9 @@ use super::types::{
 };
 use crate::{
     AppError, ErrorCode,
+    attachment::CSV_BOM,
     canonical_json::sha256_prefixed,
+    control_register::policies::roster::csv_safe_cell,
     errors::{invalid, unprocessable},
     evidence_store::MAX_OBJECT_BYTES,
 };
@@ -322,7 +324,7 @@ fn into_processor_row(row: ExportActivityRow) -> ProcessorExportRow {
 }
 
 fn render_controller_csv(rows: &[ExportActivityRow]) -> String {
-    let mut out = String::new();
+    let mut out = String::from(CSV_BOM);
     push_csv_row(
         &mut out,
         &[
@@ -405,7 +407,7 @@ fn render_controller_csv(rows: &[ExportActivityRow]) -> String {
 }
 
 fn render_processor_csv(rows: &[ExportActivityRow]) -> String {
-    let mut out = String::new();
+    let mut out = String::from(CSV_BOM);
     push_csv_row(
         &mut out,
         &[
@@ -498,12 +500,13 @@ fn format_owner(display_name: &str, member_id: &str) -> String {
     }
 }
 
-/// Appends one RFC 4180 CSV row terminated with `\n`.
+/// Appends one RFC 4180 CSV row terminated with `\n`, each field as text a spreadsheet never calculates.
 fn push_csv_row(out: &mut String, fields: &[&str]) {
     for (index, field) in fields.iter().enumerate() {
         if index > 0 {
             out.push(',');
         }
+        let field = csv_safe_cell(field);
         let needs_quotes = field.contains([',', '"', '\n', '\r']);
         if needs_quotes {
             out.push('"');
@@ -515,7 +518,7 @@ fn push_csv_row(out: &mut String, fields: &[&str]) {
             }
             out.push('"');
         } else {
-            out.push_str(field);
+            out.push_str(&field);
         }
     }
     out.push('\n');
@@ -630,5 +633,19 @@ mod tests {
         assert!(header.contains("categories_of_processing"));
         assert!(header.contains("subprocessors"));
         assert!(csv_text.contains("\"Invoicing, payments \"\"net-30\"\"\""));
+
+        let mut formula = sample_row("3", ProcessingActivityRole::Controller);
+        formula.name = "=1+1".to_owned();
+        formula.recipients = vec!["@SUM(1), 2".to_owned()];
+        let ctrl_csv = render_export(
+            ProcessingActivityRole::Controller,
+            ProcessingExportFormat::Csv,
+            None,
+            vec![formula],
+        )
+        .unwrap();
+        let csv_text = std::str::from_utf8(&ctrl_csv.bytes).unwrap();
+        assert!(csv_text.contains(",'=1+1,"));
+        assert!(csv_text.contains(",\"'@SUM(1), 2\","));
     }
 }

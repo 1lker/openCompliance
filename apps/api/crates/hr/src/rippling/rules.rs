@@ -1060,11 +1060,11 @@ pub fn result(
         if assessment.coverage != CoverageState::Complete || assessment.undecided != 0 {
             return result;
         }
-        let ids = listed
+        let failures = listed
             .iter()
             .filter(|device| device.standing == Standing::NotEncrypted)
-            .map(|device| device.device_id.as_str());
-        crate::with_failures(workspace, result, "device", ids)
+            .map(|device| (device.device_id.as_str(), device.serial_number.as_deref()));
+        crate::with_failures(workspace, result, "device", failures)
     };
     let whole = keeping(listed.len());
     if listed.is_empty() || portable::fits(workspace, &whole) {

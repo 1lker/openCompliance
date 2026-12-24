@@ -26,6 +26,7 @@ import { InfoDrawer } from "../overlay/InfoDrawer";
 import { PeekBlock } from "../overlay/PeekBlock";
 import { PeekPanel } from "../overlay/PeekPanel";
 import { RecordSections } from "../overlay/RecordSections";
+import { useMissingInput } from "../forms/useMissingInput";
 import { PersonPicker, type PickerPerson } from "../pickers/PersonPicker";
 import { CheckResultBadge } from "../status/CheckResultBadge";
 import { Group, Specimen } from "./catalogue";
@@ -165,6 +166,7 @@ export function OverlayGroups() {
   const [open, setOpen] = useState<Open>(null);
   const [reason, setReason] = useState("");
   const [name, setName] = useState("");
+  const { showMissing, missingStatus } = useMissingInput(name.trim() ? null : ["title", "Enter a title to add the risk."], open);
   const close = () => setOpen(null);
   return (
     <>
@@ -244,9 +246,9 @@ export function OverlayGroups() {
         submitLabel="Add risk"
         isSubmitting={false}
         isDirty={false}
-        disabledReason={name.trim() === "" ? "Enter a title to add the risk." : undefined}
+        onMissing={showMissing}
       >
-        <TextInput label="Title" value={name} onChange={setName} />
+        <TextInput label="Title" value={name} onChange={setName} status={missingStatus("title")} />
         <TextArea label="Risk statement" rows={3} value="" onChange={() => undefined} />
         <PersonPicker label="Risk owner" people={people} value="" onChange={() => undefined} />
         <ContentStack as="section" aria-labelledby="gallery-assessment-heading">

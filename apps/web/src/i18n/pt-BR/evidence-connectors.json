@@ -42,9 +42,9 @@
     "waiting_one": "{{total}} acompanhamento aguarda o operador",
     "waiting_other": "{{total}} acompanhamentos aguardam o operador",
     "waiting_many": "{{total}} acompanhamentos aguardam o operador",
-    "showing_one": "Exibindo {{total}} verificação, começando pela mais recente",
-    "showing_other": "Exibindo {{total}} verificações, começando pela mais recente",
-    "showing_many": "Exibindo {{total}} verificações, começando pela mais recente",
+    "showing_one": "Exibindo {{total}} verificação, a mais recente primeiro em cada resultado",
+    "showing_other": "Exibindo {{total}} verificações, as mais recentes primeiro em cada resultado",
+    "showing_many": "Exibindo {{total}} verificações, as mais recentes primeiro em cada resultado",
     "unloaded_one": "Não foi possível carregar um trabalho de auditoria",
     "unloaded_other": "Não foi possível carregar {{total}} trabalhos de auditoria",
     "unloaded_many": "Não foi possível carregar {{total}} trabalhos de auditoria",
@@ -283,12 +283,12 @@
     "uploadedLabel": "· Enviado",
     "downloadVersionLabel": "Baixar {{fileName}}, versão {{version}}",
     "checksPages": "Páginas de verificações",
-    "newestChecks": "Verificações mais recentes",
-    "olderChecks": "Verificações anteriores",
+    "newestChecks": "Primeira página",
+    "olderChecks": "Próxima página",
     "searchChecks": "Buscar verificações",
     "noChecksOnThisPage": "Nenhuma verificação nesta página",
     "noChecksMatch": "Nenhuma verificação encontrada",
-    "theChecksChangedSinceThisPageWas": "As verificações mudaram desde a leitura desta página. A lista recomeça na página mais recente.",
+    "theChecksChangedSinceThisPageWas": "As verificações mudaram. Volte à primeira página para ver a lista atualizada.",
     "tryAnotherSearchOrClearTheActive": "Tente outra busca ou limpe os filtros ativos.",
     "clearFilters": "Limpar filtros",
     "result": "Resultado",
@@ -524,6 +524,7 @@
     "dueSoon": "Vence em breve",
     "overdue": "Em atraso",
     "stale": "Desatualizado",
+    "notAccepted": "Ainda não aceito",
     "neverProvided": "Nunca fornecido",
     "notAvailable": "Indisponível",
     "dueLower": "prazo",
@@ -1396,7 +1397,7 @@
       },
       "ONEPASSWORD_CLIENT_ID": {
         "label": "ID do cliente",
-        "hint": "Integrations > Directory > OAuth Application, tipo de concessão Client credentials"
+        "hint": "Em Integrations, abra Directory se aparecer e depois OAuth Application > Client credentials"
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
         "label": "Segredo do cliente",
@@ -1484,7 +1485,7 @@
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "Token de API da conta",
-        "hint": "Somente leitura, de Manage account > Account API tokens"
+        "hint": "Somente leitura, de Manage account > Settings > Account settings > Access management > Account API tokens"
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "Endereço da API",
@@ -1500,7 +1501,7 @@
       },
       "DATADOG_SITE": {
         "label": "Site",
-        "hint": "O domínio do seu endereço do Datadog, como datadoghq.com ou datadoghq.eu"
+        "hint": "datadoghq.com para app.datadoghq.com ou datadoghq.eu para app.datadoghq.eu"
       },
       "DATADOG_API_KEY_FILE": {
         "label": "Chave de API",
@@ -1508,7 +1509,7 @@
       },
       "DATADOG_APP_KEY_FILE": {
         "label": "Chave do aplicativo",
-        "hint": "Nas Application Keys da conta de serviço, limitada às quatro permissões de leitura"
+        "hint": "Chave de aplicativo da conta de serviço com as quatro permissões de leitura. Este campo não aceita service access tokens"
       },
       "DEEL_TOKEN_FILE": {
         "label": "Token de API da organização",
@@ -1524,7 +1525,7 @@
       },
       "FLEET_TEAM_ID": {
         "label": "ID da equipe",
-        "hint": "O número depois de team_id= no endereço da página da equipe. Vazio verifica todos os hosts"
+        "hint": "Número da equipe no Fleet 4. No Fleet 5, deixe em branco e limite o acesso do usuário à frota desejada."
       },
       "FLEET_API_TOKEN_FILE": {
         "label": "Token de API",
@@ -1556,11 +1557,11 @@
       },
       "NOTION_NAME": {
         "label": "Nome do workspace do Notion",
-        "hint": "O nome do workspace ao qual a integração pertence"
+        "hint": "O workspace em que você criou a conexão interna"
       },
       "NOTION_TOKEN_FILE": {
         "label": "Token de integração",
-        "hint": "O Internal Integration Secret de uma integração que pode ler informações de usuários com e-mails"
+        "hint": "Selecione User information with email addresses e depois copie o token de API em Configuration."
       },
       "CONFLUENCE_SITE": {
         "label": "Site",
@@ -1588,11 +1589,11 @@
       },
       "ZENDESK_EMAIL": {
         "label": "E-mail do administrador",
-        "hint": "Do administrador ao qual o token de API pertence"
+        "hint": "E-mail do administrador proprietário do token existente"
       },
       "ZENDESK_API_TOKEN_FILE": {
         "label": "Token de API",
-        "hint": "Em Admin Center > Apps and integrations > APIs > Zendesk API"
+        "hint": "Use um token existente antes de 30 de abril de 2027"
       },
       "GITHUB_APP_ID": {
         "label": "ID do aplicativo",
@@ -1608,7 +1609,7 @@
       },
       "GITLAB_TOKEN_FILE": {
         "label": "Token de acesso",
-        "hint": "Em Settings > Access tokens, só com read_api"
+        "hint": "Use somente read_api. Para um grupo ou projeto, acesse Settings > Access tokens. Para um token pessoal, escolha Legacy token em Generate token"
       },
       "GCP_ORGANIZATION_ID": {
         "label": "ID da organização",
@@ -1624,7 +1625,7 @@
       },
       "GOOGLE_CUSTOMER": {
         "label": "ID do cliente",
-        "hint": "Google Admin Console > Configurações da conta > Perfil. Como C01234567, não my_customer"
+        "hint": "Google Admin Console > Account > Account settings > Profile. Como C01234567, não my_customer"
       },
       "GOOGLE_CLIENT_ID": {
         "label": "ID do cliente OAuth",
@@ -1640,7 +1641,7 @@
       },
       "JAMF_PRO_CLIENT_ID": {
         "label": "ID do cliente da API",
-        "hint": "Em Settings > API roles and clients no Jamf Pro"
+        "hint": "No Jamf Pro, abra Settings > System > API Roles and Clients > API Clients"
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
         "label": "Segredo do cliente da API",
@@ -1651,16 +1652,16 @@
         "hint": "Um UUID; abra https://<site>.atlassian.net/_edge/tenant_info para vê-lo"
       },
       "JIRA_TOKEN_FILE": {
-        "label": "Token de API",
-        "hint": "Um token de API com escopos de id.atlassian.com > Security > API tokens, ou um token de acesso OAuth"
+        "label": "Token de API ou token de acesso OAuth",
+        "hint": "Um token de API da Atlassian com escopos ou um token de acesso OAuth 2.0 (3LO)"
       },
       "JIRA_ACCOUNT_EMAIL": {
         "label": "E-mail da conta",
-        "hint": "Da conta Atlassian dona do token de API"
+        "hint": "Obrigatório para um token de API com escopos. Informe o e-mail do proprietário do token. Deixe em branco para OAuth 2.0"
       },
       "JIRA_SITE_URL": {
         "label": "Endereço do site",
-        "hint": "Por exemplo, https://example.atlassian.net"
+        "hint": "Somente para exibição, por exemplo https://example.atlassian.net sem caminho, consulta ou fragmento"
       },
       "JUMPCLOUD_API_KEY_FILE": {
         "label": "Chave de API de administrador",
@@ -1668,7 +1669,7 @@
       },
       "JUMPCLOUD_REGION": {
         "label": "Região",
-        "hint": "us (padrão) ou eu"
+        "hint": "us (padrão), eu ou in"
       },
       "KANDJI_URL": {
         "label": "Endereço da API",
@@ -1792,7 +1793,7 @@
       },
       "PAGERDUTY_API_KEY_FILE": {
         "label": "Chave de API somente para leitura",
-        "hint": "Em Integrations > API Access Keys, somente leitura; ou um app OAuth abaixo"
+        "hint": "Uma chave somente leitura de Integrations > Developer Tools > API Access Keys ou o aplicativo OAuth abaixo"
       },
       "PAGERDUTY_SUBDOMAIN": {
         "label": "Subdomínio",
@@ -1808,7 +1809,7 @@
       },
       "QUALYS_VMDR_PLATFORM": {
         "label": "Plataforma",
-        "hint": "Pelo endereço em que você entra: qualysguard.qualys.com é US1, qualysguard.qualys.eu é EU1"
+        "hint": "De acordo com a URL da plataforma no e-mail de registro: US1 para qualysguard.qualys.com ou EU1 para qualysguard.qualys.eu."
       },
       "QUALYS_VMDR_USERNAME_FILE": {
         "label": "Nome de usuário",
@@ -1848,11 +1849,11 @@
       },
       "SLACK_TOKEN_FILE": {
         "label": "Token OAuth do usuário",
-        "hint": "Na página Install App do app; começa com xoxp-"
+        "hint": "OAuth & Permissions > OAuth Tokens. Use o token de usuário que começa com xoxp-"
       },
       "SNOWFLAKE_ACCOUNT": {
         "label": "Identificador da conta",
-        "hint": "Como myorg-myaccount, no menu da conta > Account > View account details no Snowsight"
+        "hint": "No seletor de contas do Snowsight, escolha View account details e copie o identificador, como myorg-myaccount"
       },
       "SNOWFLAKE_USER": {
         "label": "Usuário",
@@ -1884,7 +1885,7 @@
       },
       "SOPHOS_CENTRAL_CLIENT_ID": {
         "label": "ID do cliente da API",
-        "hint": "Em Global Settings > API Credentials Management no Sophos Central"
+        "hint": "No Sophos Fusion Admin, abra Global Settings > Access Control > API Credentials"
       },
       "SOPHOS_CENTRAL_CLIENT_SECRET_FILE": {
         "label": "Segredo do cliente da API",
@@ -1896,11 +1897,11 @@
       },
       "SUPABASE_TOKEN_FILE": {
         "label": "Token de acesso com escopo definido",
-        "hint": "Somente leitura, começa com sbp_, de Account Settings > Access Tokens"
+        "hint": "Somente leitura, começa com sbp_fc, de Account Settings > Access Tokens"
       },
       "TENABLE_VM_ACCESS_KEY_FILE": {
         "label": "Chave de acesso",
-        "hint": "Em Settings > My Account > API Keys no Tenable Vulnerability Management"
+        "hint": "No Tenable VM, abra o menu do usuário > My Profile > API Keys"
       },
       "TENABLE_VM_SECRET_KEY_FILE": {
         "label": "Chave secreta",
@@ -2113,7 +2114,6 @@
       "githubUnavailable": "O GitHub está indisponível. Tente novamente mais tarde.",
       "collectionFailed": "Não foi possível coletar os dados deste intervalo. Tente novamente.",
       "dateCollection": "Coleta por período",
-      "windowHint": "Colete as pull requests do GitHub do período selecionado.",
       "backfillHint": "Esta coleta retroativa usa a conexão atual com o GitHub.",
       "cutoffBefore": "Escolha um limite anterior a <date/>.",
       "midnight": "As datas do calendário usam a meia-noite em UTC.",
@@ -2180,7 +2180,7 @@
       "noCurrentBesides_other": "Outros {{value}} testes não têm um resultado atual.",
       "noCurrentResult": "Sem resultado atual",
       "noneApplies": "Nenhum teste se aplica aos dados lidos.",
-      "noneNeeded": "Seus frameworks não precisam de nenhum destes testes.",
+      "noneNeeded": "Seus referenciais não precisam de nenhum destes testes.",
       "noApplicableResults": "Nenhum teste aplicável tem resultado ainda.",
       "noTests": "Este conector não tem testes próprios.",
       "unavailable": "Não foi possível carregar os resultados dos testes.",
@@ -2381,7 +2381,7 @@
       "completedWithoutAnIndependentApproval": "Concluído sem aprovação independente",
       "confirmOrganisationAuditingIsTurnedOff": "Confirmar que a auditoria da organização está desativada",
       "connectAndVerify": "Conectar e verificar",
-      "connectAzureDevOps": "Conectar o Azure DevOps",
+      "connectAzureDevOps": "Conectar Azure DevOps",
       "couldNotLoadTheAzureDevOpsConnection": "Não foi possível carregar a conexão com o Azure DevOps",
       "couldNotSaveTheSetting": "Não foi possível salvar a configuração.",
       "credentialsAreReadFromTheServerConfigurationNo": "Faz login com as credenciais guardadas no servidor. Este formulário não pede nenhum segredo.",
@@ -3419,7 +3419,7 @@
       "checkTheTeamSDigitalOceanPlanEntitlementsAnd": "Confira os recursos incluídos no plano da equipe na DigitalOcean e tente verificar novamente.",
       "collectionIsPaused": "Coleta pausada",
       "collectionStoppedSoEvidenceFromAnotherTeamIs": "A coleta parou para evitar que evidências de outra equipe sejam misturadas às desta conexão. Reconecte a DigitalOcean para trocar de conta.",
-      "connectDigitalOcean": "Conectar a DigitalOcean",
+      "connectDigitalOcean": "Conectar DigitalOcean",
       "connectDigitalOceanBeforeVerifyingTheConnection": "Conecte a DigitalOcean antes de verificar a conexão.",
       "connectVerifiesTheServerSCustomScopedRead": "A opção Conectar valida o token de acesso pessoal somente leitura com escopo personalizado do servidor junto à sua equipe da DigitalOcean e ativa os 32 testes automáticos de postura de segurança.",
       "connected": "Conectado",
@@ -3745,7 +3745,6 @@
       "checkLiveGitHubAppReachabilityAndInspectThe": "Verifique se o GitHub App está acessível agora e consulte a última janela de coleta registrada.",
       "checkpoint": "Ponto de controle",
       "chooseAScopeEntry": "Escolha um item de escopo.",
-      "chooseAScopeType": "Escolha um tipo de escopo.",
       "chooseAnEntryThatIsInScopeToday": "Escolha um item que esteja no escopo hoje.",
       "closeWithoutKey": "Fechar sem chave",
       "closeWithoutTheKey": "Fechar sem a chave?",
@@ -3790,7 +3789,6 @@
       "disconnected": "Desconectado",
       "doNotCollectItAndRecordWhy": "Não coletar e registrar o motivo.",
       "downloadKey": "Baixar chave",
-      "enterANameAndADescription": "Informe um nome e uma descrição.",
       "enterANameForTheApp": "Informe um nome para o aplicativo.",
       "enterAReason": "Informe um motivo.",
       "enterTheOrganizationAsItAppearsInIts": "Informe a organização como aparece no endereço do GitHub.",
@@ -3865,15 +3863,15 @@
       "appSavedToTheConnection": "ID do aplicativo e chave privada salvos na conexão do GitHub. Agora instale o aplicativo.",
       "connectStep1SaveTheAppIdAndKey": "1. Salve o ID do aplicativo e a chave privada na conexão do GitHub deste espaço de trabalho. O servidor guarda a chave criptografada.",
       "connectStep2InstallTheApp": "2. Instale o aplicativo nos repositórios do escopo.",
-      "connectStep3GitHubReturnsHere": "3. GitHub brings you back to this page and the connection finishes by itself. Then verify and select repositories.",
-      "appInstalledConnecting": "GitHub App installed. The server is connecting.",
-      "installTheAppToFinish": "Install the App on GitHub to finish",
-      "gitHubReturnsHereAndConnects": "After the install GitHub brings you back here and the connection finishes by itself. There is no number to copy.",
-      "iInstalledItConnect": "I installed it, connect",
+      "connectStep3GitHubReturnsHere": "3. O GitHub traz você de volta a esta página e a conexão é concluída automaticamente. Depois, verifique e selecione os repositórios.",
+      "appInstalledConnecting": "GitHub App instalado. O servidor está estabelecendo a conexão.",
+      "installTheAppToFinish": "Instale o aplicativo no GitHub para concluir",
+      "gitHubReturnsHereAndConnects": "Após a instalação, o GitHub traz você de volta para cá e a conexão é concluída automaticamente. Não é preciso copiar nenhum número.",
+      "iInstalledItConnect": "Já instalei, conectar",
       "iStoredThisPrivateKey": "Guardei esta chave privada",
-      "theAppIsInstalledOnSeveralAccounts": "The App is installed on several accounts",
-      "chooseConnectGitHubAndEnterTheInstallation": "Choose Connect GitHub and enter the ID of the installation this workspace uses.",
-      "couldNotAskGitHubWhereTheAppIsInstalled": "Could not ask GitHub where the App is installed. Try again.",
+      "theAppIsInstalledOnSeveralAccounts": "O aplicativo está instalado em várias contas",
+      "chooseConnectGitHubAndEnterTheInstallation": "Escolha “Conectar GitHub” e informe o ID da instalação usada por este espaço de trabalho.",
+      "couldNotAskGitHubWhereTheAppIsInstalled": "Não foi possível consultar no GitHub onde o aplicativo está instalado. Tente novamente.",
       "noCollectionWindowHasBeenRecorded": "Nenhuma janela de coleta foi registrada.",
       "noCollectionWindowRecorded": "Nenhuma janela de coleta registrada.",
       "noCompleteCheckpointRecorded": "Nenhum ponto de controle completo registrado.",
@@ -3989,14 +3987,14 @@
       "checkTheProjectMergeRequestIIDApproverUsername": "Confira o projeto, o IID do merge request, o nome de usuário do aprovador e o motivo.",
       "checkTheProjectSelectionDetailsAndTryAgain": "Confira os detalhes da seleção do projeto e tente novamente.",
       "chooseAGitLabProject": "Escolha um projeto do GitLab.",
-      "chooseConnectGitLabAboveToVerifyTheServer": "Selecione Conectar o GitLab acima para verificar o token read_api e detectar grupos e projetos acessíveis.",
+      "chooseConnectGitLabAboveToVerifyTheServer": "Selecione “Conectar GitLab” acima para verificar o token read_api e detectar grupos e projetos acessíveis.",
       "chooseWhetherThisProjectIsSelectedOrOut": "Escolha se o projeto está selecionado ou fora do escopo.",
       "chooseWhichDiscoveredGitLabProjectsAreInScope": "Escolha quais projetos detectados do GitLab estão no escopo e qual branch verificar como produção. Projetos fora do escopo têm o motivo registrado e são ignorados na coleta.",
       "collectMergeRequestApprovalAndBranchRuleEvidence": "Coletar evidências de aprovação de merge requests e regras de branch para este projeto.",
       "collectionDidNotCompleteCheckWorkspaceSettingsAnd": "A coleta não foi concluída. Confira as configurações do espaço de trabalho e execute novamente.",
       "confirmTheConfiguredTokenCanAccessEverySelected": "Confirme se o token configurado tem acesso a todos os projetos selecionados e execute novamente.",
       "connectAGitLabInstanceToDiscoverGroupsAnd": "Conecte uma instância do GitLab para detectar grupos e projetos e executar testes de conformidade.",
-      "connectGitLab": "Conectar o GitLab",
+      "connectGitLab": "Conectar GitLab",
       "connectGitLabToDiscoverGroupsAndProjectsVisible": "Conecte o GitLab para detectar grupos e projetos visíveis para o token do servidor.",
       "connectGitLabToRecordRetrospectiveApprovalsForEmergency": "Conecte o GitLab para registrar aprovações retroativas de merge requests de emergência.",
       "couldNotLoadTheGitLabConnection": "Não foi possível carregar a conexão com o GitLab",
@@ -4019,12 +4017,10 @@
       "enterAReasonForTheRetrospectiveApproval": "Informe um motivo para a aprovação retroativa.",
       "enterAValidGitLabOriginURLSuchAs": "Informe uma URL de origem válida do GitLab (como https://gitlab.com).",
       "enterAValidGitLabUsernameLettersDigitsOr": "Informe um nome de usuário válido do GitLab (letras, dígitos, '.', '_' ou '-', começando e terminando com uma letra ou um dígito).",
-      "enterAWellFormedGitLabUsername": "Informe um nome de usuário do GitLab no formato correto.",
       "enterAWholeNumberFrom0To": "Informe um número inteiro de 0 a {{v0}}.",
       "enterAWholeNumberFrom0ToOr": "Informe um número inteiro de 0 a {{v0}} ou deixe em branco para limpar.",
       "enterAWholeNumberOfDaysFrom0": "Informe um número inteiro de dias de 0 a {{v0}}.",
       "enterTheApproverSGitLabUsername": "Informe o nome de usuário do aprovador no GitLab.",
-      "enterTheMergeRequestIID": "Informe o IID do merge request.",
       "exactGitLabMergeRequestLabelNameMatchedCase": "Nome exato do rótulo do merge request no GitLab (a avaliação não diferencia maiúsculas de minúsculas).",
       "explainTheEmergencyChangeReviewUpToCharacters": "Explique a análise da mudança emergencial (até {{v0}} caracteres).",
       "fewest": "Mínimo",
@@ -4154,7 +4150,7 @@
       "theRunStoppedBeforeCatchingUpEveryWindow": "A execução parou antes de recuperar todas as janelas e continuará na próxima execução.",
       "theRunStoppedBeforeReadingEveryProjectWait": "A execução parou antes de ler todos os projetos. Aguarde um momento e execute novamente.",
       "theSealedGitLabTokenIsDeletedAndScheduled": "O token protegido do GitLab será excluído e as execuções agendadas serão interrompidas. Você poderá consultar e exportar todas as execuções, verificações e comprovantes anteriores e se reconectar depois nesta página.",
-      "theNewAddressNeedsItsOwnToken": "O endereço mudou. Escolha “Remover conexão” e configure o GitLab de novo com um token para o novo endereço. Se o ambiente do servidor indicar o arquivo de token, grave esse arquivo novamente.",
+      "theNewAddressNeedsItsOwnToken": "O endereço mudou. Escolha “Remover conexão” e configure o GitLab de novo com um token para o novo endereço. Se o ambiente do servidor indicar o arquivo de token, grave um novo token nesse arquivo.",
       "theServerCouldNotReadTheGitLabToken": "O servidor não conseguiu ler o arquivo de token do GitLab. Peça ao administrador do servidor para conferir o caminho e as permissões do arquivo e a sintaxe do token.",
       "theServerGitLabTokenMustHaveOnlyThe": "O token do GitLab no servidor deve ter apenas o escopo read_api.",
       "theServerStampsTheApprovalTimestampInUTC": "O servidor registra a data e a hora da aprovação em UTC. Não é possível registrar um horário anterior.",
@@ -4167,7 +4163,6 @@
       "tokenExpiryWarningCleared": "Aviso de vencimento do token removido",
       "tokenExpiryWarningDays": "Aviso de vencimento do token (dias)",
       "tokenExpiryWarningMustBeAWholeNumber": "O aviso de vencimento do token exige um número inteiro de 0 a {{v0}} dias.",
-      "tokenExpiryWarningMustBeAWholeNumber2": "O aviso de vencimento do token exige um número inteiro de 0 a {{v0}}.",
       "tokenExpiryWarningSaved": "Aviso de vencimento do token salvo",
       "tryAgainOrReviewEachSettingOnIts": "Tente novamente ou analise cada configuração na página do respectivo teste.",
       "undecidedProjects_one": "{{amount}} projeto do GitLab ainda sem decisão",
@@ -4228,7 +4223,7 @@
       "theConnectionCouldNotBeReadTryAgain": "Não foi possível ler a conexão. Tente novamente."
     },
     "googleWorkspace": {
-      "aReadOnlyScopeWasNotGrantedOr": "Um escopo somente leitura não foi concedido ou o Google negou uma leitura.",
+      "aReadOnlyScopeWasNotGrantedOr": "O Google negou uma leitura. Verifique se todos os escopos abaixo foram concedidos, se as APIs Admin SDK, Cloud Identity, Chrome Policy e Chrome Management estão ativadas no projeto do Google Cloud do cliente OAuth e se um superadministrador deu o consentimento. Depois, execute novamente.",
       "googleApisAreNotEnabled": "As APIs do Google não estão ativadas",
       "enableTheseApisInProjectThenRunAgain": "O Google negou as leituras porque estas APIs não estão ativadas no projeto do Google Cloud {{project}}, onde está o cliente OAuth. Ative cada uma e execute novamente.",
       "enableTheseApisThenRunAgain": "O Google negou as leituras porque estas APIs não estão ativadas no projeto do Google Cloud onde está o cliente OAuth. Ative cada uma e execute novamente.",
@@ -4252,7 +4247,7 @@
       "collection": "Coleta {{v0}}",
       "collectionNotFound": "Coleta não encontrada",
       "configuredTestSettingsOverlap": "Há sobreposição nas configurações do teste.",
-      "connectGoogleWorkspace": "Conectar o Google Workspace",
+      "connectGoogleWorkspace": "Conectar Google Workspace",
       "consented": "Consentimento dado",
       "continueToGoogle": "Continuar no Google",
       "couldNotDisableTheScheduleTryAgain": "Não foi possível desativar o agendamento. Tente novamente.",
@@ -4684,7 +4679,7 @@
       "activeUsersHaveMFAConfigured": "Os usuários ativos têm MFA configurada",
       "checkTheOrganizationIDAndProviderIDAnd": "Verifique o ID da organização e o ID do provedor e tente novamente.",
       "collectionIsPausedForThisWorkspace": "A coleta está pausada neste espaço de trabalho.",
-      "connectJumpCloud": "Conectar o JumpCloud",
+      "connectJumpCloud": "Conectar JumpCloud",
       "connectReadsTheAdministratorAPIKeyFromThe": "Ao conectar, o sistema lê a chave de API do administrador no arquivo configurado no servidor, verifica sua organização no JumpCloud e sela a chave em repouso.",
       "couldNotLoadTheJumpCloudConnection": "Não foi possível carregar a conexão com o JumpCloud",
       "directoryInsightsAndSystemInsightsAreNotEnabled": "O Directory Insights e o System Insights não estão ativos neste plano do JumpCloud",
@@ -4897,9 +4892,9 @@
       "peopleEnrolments": "Pessoas e inscrições",
       "readOnlyGETEndpointsCalledOnTheRegional": "Endpoints GET de somente leitura consultados na Reporting API regional do KnowBe4 (nunca na User Event API, que permite gravação).",
       "replaceTheReadOnlyReportingAPIBearerToken": "Substitua o token Bearer somente leitura da Reporting API em",
-      "reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT": "O acesso à Reporting API exige o KnowBe4 Platinum, Diamond, SAT Foundation ou SAT Advanced. A conclusão do treinamento permanece com evidência insuficiente até a ativação do acesso à Reporting API.",
+      "reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT": "O acesso à Reporting API exige o KnowBe4 Platinum, Diamond, SAT Foundations ou SAT Advanced. A conclusão do treinamento permanece com evidência insuficiente até a ativação do acesso à Reporting API.",
       "scheduledRunsReadKnowBe4AtThisIntervalIn": "As execuções agendadas consultam o KnowBe4 neste intervalo, em UTC, até você desativar o agendamento.",
-      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "As verificações de conclusão do treinamento de conscientização em segurança só podem ser executadas depois que um administrador conectar uma conta do KnowBe4 (plano Platinum, Diamond, SAT Foundation ou SAT Advanced) com um token Bearer somente leitura da Reporting API.",
+      "securityAwarenessTrainingCompletionChecksCannotRunUntil": "As verificações de conclusão do treinamento de conscientização em segurança só podem ser executadas depois que um administrador conectar uma conta do KnowBe4 (plano Platinum, Diamond, SAT Foundations ou SAT Advanced) com um token Bearer somente leitura da Reporting API.",
       "setBeforeDecidingTrainingCompletion": "Defina {{v0}} antes de avaliar a conclusão do treinamento",
       "startDateNotReported": "Data de início não informada",
       "started": "Iniciado",
@@ -5224,7 +5219,7 @@
       "clientID": "ID do cliente",
       "clientIDCannotContainSpacesOrColons": "O ID do cliente não pode conter espaços nem dois-pontos (:).",
       "connectAMongoDBAtlasOrganizationUsingARead": "Conecte uma organização do MongoDB Atlas usando uma conta de serviço OAuth 2.0 somente leitura. O segredo do cliente permanece no arquivo de segredo do servidor.",
-      "connectMongoDBAtlas": "Conectar o MongoDB Atlas",
+      "connectMongoDBAtlas": "Conectar MongoDB Atlas",
       "couldNotLoadTheMongoDBAtlasConnection": "Não foi possível carregar a conexão com o MongoDB Atlas",
       "databaseUsersAvoidUnapprovedStaticSCRAMPasswordsAnd": "Os usuários do banco de dados evitam senhas SCRAM estáticas sem aprovação e os certificados X.509 gerenciados pelo Atlas não estão próximos do vencimento",
       "databaseUsersFollowLeastPrivilegeWithBoundedAtlasAdmin": "Os usuários do banco de dados seguem o princípio do menor privilégio, com funções atlasAdmin/anyDatabase limitadas e acesso restrito ao cluster",
@@ -5740,7 +5735,7 @@
       "configureTheOrganizationAuditLogAPIKeyFile": "Adicione a chave de API do log de auditoria da organização antes de definir o ID da organização.",
       "confirmTheReadOnlyRenderAPIKeyFile": "Antes de conectar, confirme se o arquivo da chave de API somente leitura do Render está configurado e legível no servidor.",
       "confirmTheWorkspacePlanInRenderOrUpdate": "Confirme o plano do espaço de trabalho no Render ou atualize as configurações da conexão.",
-      "connectRender": "Conectar o Render",
+      "connectRender": "Conectar Render",
       "connectRenderAgainBeforeVerifyingTheConnection": "Conecte o Render novamente antes de verificar a conexão.",
       "connectRenderBeforeVerifyingTheConnection": "Conecte o Render antes de verificar a conexão.",
       "connectVerifiesTheServerSReadOnlyRender": "Ao conectar, o sistema verifica a chave de API somente leitura do Render no servidor e seleciona o espaço de trabalho do Render de onde coletará evidências.",
@@ -5912,7 +5907,7 @@
     "slack": {
       "accountsOfPeopleWhoLeftAreDeactivated": "As contas das pessoas desligadas são desativadas",
       "connectInstallsTheReadOnlyOpenComplianceApp": "Ao conectar, você instala o aplicativo Open Compliance somente leitura no espaço de trabalho do Slack. Ele lê apenas a lista de membros.",
-      "connectSlack": "Conectar o Slack",
+      "connectSlack": "Conectar Slack",
       "continueToSlack": "Continuar no Slack",
       "couldNotLoadSlack": "Não foi possível carregar o Slack",
       "couldNotRefreshSlack": "Não foi possível atualizar o Slack",
@@ -6378,5 +6373,34 @@
     "findProjectHint": "Esta conta acessa mais projetos do que a lista abaixo mostra.",
     "find": "Buscar projetos",
     "noneFound": "Nenhum projeto corresponde. Verifique o nome ou a chave."
+  },
+  "serverText": {
+    "slackAdminsTwoFactor_one": "Autenticação de dois fatores de {{total}} responsável ou administrador ativo no Slack {{team}}.",
+    "slackAdminsTwoFactor_other": "Autenticação de dois fatores de {{total}} responsáveis e administradores ativos no Slack {{team}}.",
+    "slackMembersTwoFactor_one": "Autenticação de dois fatores de {{total}} membro ativo no Slack {{team}}.",
+    "slackMembersTwoFactor_other": "Autenticação de dois fatores de {{total}} membros ativos no Slack {{team}}.",
+    "slackAdminsNoLimit_one": "{{total}} responsável ou administrador ativo no Slack {{team}} (sem limite definido).",
+    "slackAdminsNoLimit_other": "{{total}} responsáveis e administradores ativos no Slack {{team}} (sem limite definido).",
+    "slackAdminsLimit_one": "{{total}} responsável ou administrador ativo no Slack {{team}} (limite: {{limit}}).",
+    "slackAdminsLimit_other": "{{total}} responsáveis e administradores ativos no Slack {{team}} (limite: {{limit}}).",
+    "slackMembersUnread": "Não foi possível ler a lista de membros do Slack {{team}}, por isso ninguém foi contado.",
+    "slackLeavers_one": "Conta do Slack de {{total}} pessoa desligada, segundo a lista de pessoas de {{source}}, no Slack {{team}}.",
+    "slackLeavers_other": "Contas do Slack de {{total}} pessoas desligadas, segundo a lista de pessoas de {{source}}, no Slack {{team}}.",
+    "slackLeaversScope": "Não foi possível avaliar as contas das pessoas desligadas no Slack {{team}}: {{scope}} é necessário para identificar os membros por e-mail.",
+    "slackLeaversNoRoster": "Não foi possível avaliar as contas das pessoas desligadas no Slack {{team}}: nenhuma lista de pessoas foi lida por completo.",
+    "slackLeaversNotJudged": "Não foi possível avaliar as contas das pessoas desligadas no Slack {{team}}.",
+    "refusedInDemo": "{{name}} não está disponível em um espaço de trabalho de demonstração",
+    "refusedWithoutSignIn": "Configure o login OIDC compartilhado antes de ativar {{name}}",
+    "refusedBothSet": "{{first}} e {{second}} estão definidos ao mesmo tempo; defina apenas um",
+    "refusedWorkspace": "{{setting}} deve indicar o espaço de trabalho privado ao qual a conexão pertence",
+    "refusedFileUnfit": "{{setting}} deve indicar um arquivo legível que não esteja vazio nem seja grande demais",
+    "refusedFile": "{{setting}} deve indicar um arquivo no servidor",
+    "refusedUnread": "Não foi possível ler {{setting}}",
+    "refusedCredential": "{{setting}} não contém uma credencial válida",
+    "refusedMissing": "{{setting}} está ausente ou não é válido",
+    "refusedValue": "{{setting}} não é válido ({{detail}})",
+    "slackLeaversManyRosters": "Não foi possível avaliar as contas do Slack das pessoas que saíram em Slack {{team}}: várias fontes de RH têm listas de pessoas ({{sources}}). Desconecte as que não usa mais e execute o teste novamente.",
+    "refusedOneOf": "Defina exatamente uma das configurações {{first}} e {{second}}",
+    "refusedEitherFile": "{{first}} ou {{second}} deve indicar o arquivo de credenciais"
   }
 }

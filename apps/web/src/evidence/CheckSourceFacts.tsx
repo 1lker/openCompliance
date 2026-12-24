@@ -1,6 +1,5 @@
 import { Trans, useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
-import { translate as commonText } from "../i18n/common";
 import { i18n } from "../i18n";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -209,7 +208,7 @@ export function CheckSourceFacts({
           <Text>{t("selfReportedThroughTheAPIToken")} <bdi>{reported.tokenName}</bdi></Text>
         </MetadataListItem>
         <MetadataListItem label={t("coverage")}>
-          <CoverageText coverage={selfReportedCoverage[reported.coverage] ?? "not_assessed"} detail={reported.coverageReason ?? undefined} />
+          <CoverageText coverage={selfReportedCoverage[reported.coverage] ?? "not_assessed"} detail={omitGaps ? undefined : reported.coverageReason ?? undefined} />
         </MetadataListItem>
       </>
     );
@@ -223,12 +222,8 @@ export function CheckSourceFacts({
       <MetadataListItem label={t("outOfScope")}>
         <Text><Trans ns="controls-frameworks" i18nKey="outOfScopeSince" components={{ date: <DateText value={check.outOfScope.since} /> }} /></Text>
       </MetadataListItem>
-      {isScopeDecision(check) && (
-        <MetadataListItem label={t("outOfScopeBy")}>
-          {check.outOfScope.decidedBy
-            ? <Person person={check.outOfScope.decidedBy} inline />
-            : <Text color="secondary">{commonText("status.unknown")}</Text>}
-        </MetadataListItem>
+      {check.outOfScope.decidedBy && (
+        <MetadataListItem label={t("outOfScopeBy")}><Person person={check.outOfScope.decidedBy} inline /></MetadataListItem>
       )}
     </>
   );

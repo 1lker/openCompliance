@@ -289,7 +289,81 @@ pub(crate) async fn record_listing(
     reconcile_assets(database, workspace, installation, Some(listed)).await
 }
 
-/// Reconciles the installation's repositories in the asset inventory: every repository a
+/// Ends the results of the GitHub account the connection read before it was moved to another one: its
+/// organization, and its repositories the installation does not list. An installation lists the
+/// repositories of one account, so their owner tells the two apart. A repository of the same account
+/// that is not listed stays, because lost access looks the same.
+async fn note_former_account(
+    database: &mut PgConnection,
+    workspace: &str,
+    installation: NonZeroU64,
+    listed: &[InstalledRepository],
+) -> Result<(), sqlx::Error> {
+    let owners: Vec<String> = listed
+        .iter()
+        .filter_map(|repository| repository.full_name.split_once('/'))
+        .map(|(owner, _)| owner.to_lowercase())
+        .collect();
+    if owners.is_empty() {
+        return Ok(());
+    }
+    let ids: Vec<String> = listed.iter().map(|item| item.id.to_string()).collect();
+    let former: Vec<String> = sqlx::query_scalar(
+        "SELECT former.repository_id::text FROM github_repositories former
+         WHERE former.workspace_id = $1 AND former.installation_id <> $2::text::numeric
+           AND former.repository_id::text <> ALL($3)
+           AND lower(split_part(former.full_name, '/', 1)) <> ALL($4)
+           AND NOT EXISTS (SELECT 1 FROM github_repositories known
+                           WHERE (known.workspace_id, known.installation_id, known.repository_id)
+                                 = ($1, $2::text::numeric, former.repository_id))
+         UNION
+         SELECT record.target_id FROM live_connector_heads head
+         JOIN connector_check_records record USING (workspace_id, check_id)
+         JOIN github_organization_reads read USING (workspace_id, check_id)
+         WHERE head.workspace_id = $1 AND head.provider = 'github'
+           AND read.installation_id <> $2::text::numeric
+           AND lower(record.target_name) <> ALL($4)",
+    )
+    .bind(workspace)
+    .bind(installation.to_string())
+    .bind(&ids)
+    .bind(&owners)
+    .fetch_all(&mut *database)
+    .await?;
+    crate::checks::note_targets_gone(
+        database,
+        workspace,
+        crate::connector_contract::Provider::Github,
+        &former,
+    )
+    .await
+}
+
+/// Records that a run begun at `started_at` read these repositories and organizations: one of a former
+/// account is back. Nothing read it while it was gone, so whatever was read since it left counts.
+pub(crate) async fn note_read(
+    database: &mut PgConnection,
+    workspace: &str,
+    targets: &[String],
+    started_at: chrono::DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "SELECT connector_targets_back($1, 'github', ARRAY[known.repository_id], known.left_at)
+         FROM connector_repositories_left known
+         WHERE known.workspace_id = $1 AND known.provider = 'github'
+           AND known.repository_id = ANY($2) AND known.returned_at IS NULL
+           AND known.left_at <= $3",
+    )
+    .bind(workspace)
+    .bind(targets)
+    .bind(started_at)
+    .execute(database)
+    .await
+    .map(|_| ())
+}
+
+/// Reconciles the installation's repositories in the asset inventory, and what a former account left
+/// behind: every repository a
 /// listing returned, or, when the listing failed (`None`), only the note that it did.
 pub(crate) async fn reconcile_assets(
     database: &mut PgConnection,
@@ -297,6 +371,9 @@ pub(crate) async fn reconcile_assets(
     installation: NonZeroU64,
     listed: Option<&[InstalledRepository]>,
 ) -> Result<(), sqlx::Error> {
+    if let Some(listed) = listed {
+        note_former_account(database, workspace, installation, listed).await?;
+    }
     let observed: Option<Vec<asset_inventory::Observed>> = listed.map(|listed| {
         listed
             .iter()

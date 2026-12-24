@@ -22,7 +22,7 @@ Four steps are read from your records: policies acknowledged, trainings complete
 
 ## Record that someone left
 
-A departure comes from your source of people, or from **Mark left** in the person's menu under **Groups & exclusions**. When the person is also a member of the app, the form offers to close that membership, and the box is ticked. The last administrator, the SAML recovery account and your own membership stay open, and the form says so.
+A departure comes from your source of people, or from **Mark left** in the menu of the person's own page or of their row under **Groups & exclusions**. When a first day is on record, a leaving day before it is pointed out, since somebody may withdraw before they start. When the person is also a member of the app, the form offers to close that membership, and the box is ticked. The last administrator, the SAML recovery account and your own membership stay open, and the form says so.
 
 **Leavers** then lists what must end:
 
@@ -31,9 +31,9 @@ A departure comes from your source of people, or from **Mark left** in the perso
 - the checklist items you added, such as a returned laptop;
 - the service accounts the person answered for, until each is revoked, expires or is handed to someone else.
 
-**Offboarding settings** (named **Systems & deadline** until you add a checklist item) holds the systems, the items and the deadline for removing access. A removal after the deadline stays recorded as late.
+**Offboarding settings** (named **Systems & deadline** until you add a checklist item) holds the systems, the items and the deadline for removing access. A removal after the deadline stays recorded as late. A removal cannot be dated before a known first day. A leaver no system or item applies to reads **Nothing to check**, never as removed on time.
 
-If the departure was a mistake, use **Undo departure** in the leaver's side panel. It also opens the app membership that closed with the departure, unless something else ended it. [When somebody leaves](sign-in-and-access.md#when-somebody-leaves) lists what comes back and what does not.
+If the departure was a mistake, use **Undo departure** on the person's page or in the leaver's side panel. It also opens the app membership that closed with the departure, unless something else ended it. [When somebody leaves](sign-in-and-access.md#when-somebody-leaves) lists what comes back and what does not.
 
 ## Assign trainings
 

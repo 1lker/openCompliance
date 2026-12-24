@@ -5,66 +5,66 @@
     "gitlabTokens": "Apri i token di accesso personali di GitLab.com",
     "linearOAuth": "Crea un’app OAuth in Linear",
     "linearApi": "Apri le impostazioni API di Linear",
-    "notionIntegrations": "Apri le integrazioni di Notion",
+    "notionIntegrations": "Apri il portale per sviluppatori di Notion",
     "slackApps": "Apri le app di Slack"
   },
   "github": {
     "owner": "Occorre essere proprietario dell’organizzazione GitHub, oppure usare il proprio account personale.",
-    "create": "Scegliere «Crea GitHub App» in cima a questa pagina. Inserire il login dell’organizzazione (vuoto per un account personale) e un nome di App con quello della propria azienda, poi «Continua su GitHub».",
+    "create": "Scegliere «Crea GitHub App» in alto in questa pagina. Inserire il login dell’organizzazione (lasciare vuoto per un account personale) e un nome univoco per l’app, di massimo 34 caratteri. Scegliere «Continua su GitHub».",
     "save": "Su GitHub, controllare i permessi di sola lettura e scegliere Create GitHub App. Una volta tornati qui, scegliere «Salva nella connessione».",
-    "install": "Scegliere «Installa app», la propria organizzazione, poi Only select repositories con i repository nel perimetro, e Install.",
-    "connect": "Copiare l’ID di installazione: il numero alla fine dell’indirizzo GitHub su cui si arriva. Scegliere «{{button}}», incollarlo e salvare."
+    "install": "Scegliere «Installa app». Su GitHub, selezionare l’organizzazione o l’account personale, scegliere Only select repositories, selezionare i repository nell’ambito in Select repositories e scegliere Install.",
+    "connect": "GitHub riporta a questa pagina. Una singola installazione si connette automaticamente. Se richiesto, scegliere «App installata, connetti». Con più installazioni, scegliere «{{button}}» e inserire l’ID di installazione per questa area di lavoro."
   },
   "gitlab": {
-    "plan": "Su GitLab.com i token di accesso di gruppo e di progetto richiedono Premium o Ultimate. Su GitLab.com Free usare invece il token di accesso personale di un utente dedicato: i controlli sulle regole di approvazione leggono allora prove insufficienti.",
-    "openTokens": "Aprire il gruppo (o il progetto) da leggere, poi Settings > Access tokens > Add new token. Serve il ruolo Owner del gruppo (Maintainer di un progetto).",
-    "create": "Chiamarlo Open Compliance, impostare una scadenza, scegliere il ruolo Maintainer (con Reporter il controllo dei branch protetti legge prove insufficienti) e spuntare solo read_api: un token con un altro scope viene rifiutato. Copiare il token.",
+    "plan": "I token di gruppo e di progetto su GitLab.com richiedono Premium o Ultimate. Le versioni di prova consentono un token di progetto e nessun token di gruppo. Con GitLab.com Free, usare un utente dedicato: avatar > Edit profile > Access > Personal access tokens > Generate token > Legacy token. Free non include regole e impostazioni di approvazione dei progetti.",
+    "openTokens": "Con Self-Managed e Dedicated, tutte le licenze supportano i token di gruppo e di progetto. Per entrambi, aprire il gruppo (Owner) o il progetto (Maintainer o Owner) e scegliere Settings > Access tokens > Add new token.",
+    "create": "Assegnare al token il nome Open Compliance e impostare una scadenza. Per i token di gruppo o di progetto, scegliere Maintainer (Reporter fornisce evidenze insufficienti per i branch protetti). Selezionare solo read_api. Gli altri scope vengono rifiutati. Scegliere Create group access token, Create project access token o Generate token e copiare subito il token.",
     "connect": "Scegliere «Connetti GitLab», incollare il token e salvare.",
     "address": "Scegliere di nuovo «Connetti GitLab», inserire il proprio indirizzo GitLab se non è https://gitlab.com e decidere quali progetti sono nel perimetro."
   },
   "bitbucket": {
-    "admin": "Usare un account Atlassian dedicato che sia amministratore del workspace Bitbucket. Senza quel ruolo i controlli a due fattori e sugli amministratori leggono prove insufficienti.",
+    "admin": "Usare un account Atlassian dedicato con accesso di amministratore al workspace, per cercare i membri tramite email e leggere le autorizzazioni dei repository. Senza questo accesso, le verifiche sull’autenticazione in due passaggi e sugli amministratori possono indicare evidenze insufficienti.",
     "openTokens": "Con quell’account, scegliere Create API token with scopes.",
-    "create": "Assegnargli un nome e una scadenza, scegliere Bitbucket e spuntare solo read:pullrequest:bitbucket, read:repository:bitbucket e read:workspace:bitbucket. Copiare il token.",
+    "create": "Assegnare un nome al token, impostare una scadenza e selezionare Next. Scegliere Bitbucket, poi Next. Se possibile, limitare l’accesso al workspace previsto. Selezionare solo read:pullrequest:bitbucket, read:repository:bitbucket e read:workspace:bitbucket. Il primo scope consente anche i commenti, ma il connettore si limita a leggere. Scegliere Next, controllare, selezionare Create token e copiare subito il token. Viene mostrato una sola volta.",
     "connect": "Scegliere «Connetti Bitbucket Cloud», incollare il token e salvare.",
     "workspace": "Scegliere «Connetti area di lavoro» e inserire lo slug del workspace (dopo bitbucket.org/) e l’email dell’account Atlassian del token."
   },
   "azureDevOps": {
-    "permissions": "Usare un utente dedicato della propria organizzazione e assegnargli View audit log in Organization settings > Permissions. Se si usa Advanced Security, assegnargli anche Advanced Security: View alerts in Project settings > Repositories > Security.",
-    "auditing": "Attivare l’auditing in Organization settings > Policies > Log Audit Events (l’organizzazione deve essere collegata a Microsoft Entra ID). GitHub Advanced Security for Azure DevOps è un componente a pagamento: senza, quei controlli leggono prove insufficienti.",
-    "openTokens": "Con quell’utente, su dev.azure.com/<organizzazione> aprire User settings > Personal access tokens > New Token.",
+    "permissions": "Usare un membro dedicato dell’organizzazione che possa creare token di accesso personale e abbia accesso in lettura ai progetti e ai repository nell’ambito. In Organization settings > Permissions, consentire View audit log. Per Advanced Security, aprire Project settings > Repositories, selezionare il repository e consentire Advanced Security: Read alerts in Security.",
+    "auditing": "In un’organizzazione collegata a Microsoft Entra ID, attivare Organization settings > Policies > Log Audit Events. L’analisi dei segreti richiede GitHub Secret Protection. L’analisi del codice e delle dipendenze richiede GitHub Code Security. Le verifiche senza la copertura corrispondente indicano evidenze insufficienti.",
+    "openTokens": "Accedere a dev.azure.com/<la propria organizzazione> con quell’utente. Aprire User settings > Personal access tokens > + New Token. Assegnare un nome al token e impostare una data di scadenza.",
     "create": "In Organization scegliere solo la propria. In Scopes scegliere Custom defined e spuntare solo Code: Read, Project and Team: Read, Graph: Read, Member Entitlement Management: Read, Auditing: Read Audit Log e Advanced Security: Read. Creare e copiare il token.",
     "connect": "Scegliere «Connetti Azure DevOps», incollare il token come token di accesso personale e salvare.",
     "organization": "Scegliere di nuovo «Connetti Azure DevOps» e inserire il nome dell’organizzazione, la parte dopo dev.azure.com/."
   },
   "jira": {
     "cloudId": "Cloud ID: aprire questo indirizzo con il nome del proprio sito e copiare cloudId.",
-    "openTokens": "Accedere con un account Atlassian dedicato che veda ogni progetto con ticket di modifica o di accesso e scegliere Create API token with scopes.",
-    "create": "Impostare una scadenza, scegliere Jira e spuntare solo read:jira-work e read:jira-user (aggiungere read:servicedesk-request per Jira Service Management). Copiare il token.",
-    "plan": "I progetti Jira Service Management si controllano dai record di approvazione, forniti da Change Management su JSM Premium o Enterprise; su Free o Standard quei ticket possono leggere prove insufficienti. Gli altri progetti si controllano dagli stati del workflow con ogni piano.",
-    "connect": "Scegliere «Connetti Jira Cloud», compilare Cloud ID, il token, l’email dell’account e l’indirizzo del sito, e salvare. Poi indicare progetti e stati nelle impostazioni di ogni test Jira."
+    "openTokens": "Usare un account Atlassian dedicato con Browse spaces in ogni spazio pertinente e accesso ai ticket protetti. Per Jira Service Management (JSM), deve poter vedere anche le richieste dei clienti.",
+    "create": "Selezionare Create API token with scopes. Assegnare un nome al token, impostare una scadenza (da 1 a 365 giorni) e scegliere Jira. Selezionare read:jira-work e read:jira-user. Aggiungere read:servicedesk-request solo per JSM. Scegliere Create, poi Copy to clipboard.",
+    "plan": "Le verifiche JSM usano i record di approvazione. La gestione delle modifiche richiede Premium o Enterprise. Gli spazi Free e Standard esistenti mantengono i tipi di richiesta attuali. Se mancano approvazioni, le evidenze possono risultare insufficienti. Gli altri progetti usano gli stati del flusso di lavoro con qualsiasi piano.",
+    "connect": "Scegliere «Connetti Jira Cloud» e inserire il Cloud ID. Inserire il token API con scope e l’email del relativo account, oppure usare un token di accesso OAuth 2.0 e lasciare vuota l’email. L’indirizzo del sito è facoltativo. Scegliere «Salva e connetti», poi impostare progetti e stati nelle impostazioni di ogni test Jira."
   },
   "slack": {
     "role": "Occorre essere proprietario o amministratore del workspace Slack: solo il loro token mostra lo stato a due fattori di ogni membro.",
-    "create": "Scegliere Create New App > From a manifest e il proprio workspace.",
-    "manifest": "Incollare questo manifest e scegliere Create. Su HTTPS contiene già l’indirizzo di reindirizzamento di questo Open Compliance.",
-    "credentials": "Slack reindirizza solo a HTTPS. Se questo indirizzo è HTTPS, copiare Client ID e Client Secret da Basic Information > App Credentials. Altrimenti scegliere Install App > Install to Workspace e copiare lo User OAuth Token (xoxp-…).",
-    "teamId": "Team ID: aprire Slack in un browser. Nell’indirizzo app.slack.com/client/T…/ è la parte che inizia con T (E per un’organizzazione Enterprise).",
-    "connect": "Scegliere «Connetti Slack», compilare Team ID e i valori del passo 4, e salvare. Con un ID client, scegliere di nuovo «Connetti Slack» e approvare l’installazione."
+    "create": "Scegliere Create New App > From a manifest.",
+    "manifest": "Per un solo workspace, incollare questo manifest. Con HTTPS include l’indirizzo di reindirizzamento. Per un’organizzazione Enterprise, usare invece il manifest Enterprise della guida alla configurazione. Selezionare il workspace, scegliere Next, controllare le impostazioni e scegliere Create.",
+    "credentials": "Per OAuth su HTTPS, copiare Client ID e Client Secret da Basic Information > App Credentials. Per usare un token con qualsiasi indirizzo, aprire OAuth & Permissions > Install to Workspace, approvare e copiare lo User OAuth Token (xoxp-…) in OAuth Tokens. Per un’installazione Enterprise, un Org Owner o un Admin deve installare l’app per l’intera organizzazione.",
+    "teamId": "Per «ID team», copiare l’ID del workspace T… da app.slack.com/client/T…/ nel browser. Solo per un’installazione Enterprise a livello di organizzazione, usare l’ID organizzazione E… e includere admin.users:read insieme a users:read e users:read.email.",
+    "connect": "Scegliere «Connetti Slack», inserire «ID team» e le credenziali del passaggio 4, poi salvare. Scegliere di nuovo «Connetti Slack», selezionare «Organizzazione Enterprise» solo per un’installazione a livello di organizzazione e scegliere «Continua su Slack». Per OAuth, approvare e scegliere «Finish connecting Slack»."
   },
   "notion": {
-    "owner": "Per creare un’integrazione occorre essere Workspace Owner in Notion.",
-    "create": "Scegliere New integration: il proprio workspace, il nome Open Compliance e il tipo Internal.",
-    "capabilities": "In Capabilities togliere ogni capacità sui contenuti possibile e scegliere Read user information including email addresses. Salvare, poi copiare l’Internal Integration Secret. Nessuna pagina va condivisa.",
-    "connect": "Scegliere «Connetti Notion», inserire il nome del workspace Notion e il segreto, e salvare. Poi impostare i domini email consentiti nelle impostazioni del test."
+    "owner": "Con Free e Plus, solo i proprietari del workspace possono creare connessioni interne. Con Business ed Enterprise, i proprietari possono consentirlo anche a membri o gruppi.",
+    "create": "Passare al workspace corretto in Notion. Nel portale per sviluppatori, aprire Developer connections > New connection. Assegnare alla connessione il nome Open Compliance, scegliere API token in Authentication method e selezionare Create connection.",
+    "capabilities": "Nella scheda Configuration, deselezionare tutte le funzionalità sui contenuti che è possibile deselezionare e selezionare User information with email addresses. Salvare e copiare il token API. Non occorre condividere alcuna pagina.",
+    "connect": "Scegliere «Connetti Notion», inserire il nome del workspace Notion e incollare il token API in «Token di integrazione». Scegliere «Salva e connetti». Poi impostare «Domini email consentiti» nelle impostazioni del test."
   },
   "zendesk": {
-    "admin": "Serve il ruolo Admin in Zendesk: solo il token di un amministratore mostra lo stato a due fattori degli altri membri.",
-    "subdomain": "Sottodominio: la prima parte dell'indirizzo Zendesk, example per https://example.zendesk.com.",
-    "turnOn": "In Admin Center > Apps and integrations > APIs > Zendesk API attiva Token access.",
+    "admin": "Accedere come amministratore di Zendesk, così il connettore può leggere lo stato dell’autenticazione a due fattori di amministratori e agenti.",
+    "subdomain": "Usare la prima parte dell’indirizzo Zendesk come sottodominio. Ad esempio, inserire northwind per northwind.zendesk.com.",
+    "turnOn": "Nell’Admin Center, aprire Apps and integrations → APIs → OAuth clients. Aggiungere un client riservato e consentire solo users:read. Non serve alcun URL di reindirizzamento.",
     "guide": "Guida OAuth di Zendesk",
-    "token": "Scegliere Add API token e copiarlo (mostrato una volta).",
-    "connect": "Scegliere «Connetti Zendesk», compilare il sottodominio, l’email dell’amministratore e il token, e salvare.",
+    "token": "Salvare il client. Copiarne l’identificatore e il segreto, mostrato una sola volta.",
+    "connect": "Scegliere «Connetti Zendesk», selezionare OAuth e inserire il sottodominio, l’ID client e il segreto client. Scegliere «Salva e connetti».",
     "legacy": "Si si dispone già di un token API, usarlo con l’email dell’amministratore. Zendesk ha bloccato i nuovi token il 27 ottobre 2026. I token attivi smettono di funzionare il 30 aprile 2027 e possono scadere prima dopo 30 giorni di inattività."
   },
   "posthog": {
@@ -72,76 +72,76 @@
     "create": "In PostHog, aprire le impostazioni dell’account, selezionare Personal API keys, scegliere Create a personal API Key e inserire un’etichetta.",
     "permissions": "Limitare l’accesso all’organizzazione proprietaria del progetto. Selezionare solo organization:read, organization_member:read, project:read e access_control:read. Copiare subito la chiave.",
     "ids": "Copiare l’UUID dell’organizzazione dalle impostazioni dell’organizzazione e l’ID numerico del progetto dalle impostazioni del progetto.",
-    "connect": "Scegliere Connetti PostHog. Lasciare vuoto l’indirizzo per US Cloud, usare https://eu.posthog.com per EU Cloud oppure inserire l’origine HTTPS pubblica del proprio server. Inserire entrambi gli ID e la chiave, poi salvare."
+    "connect": "Scegliere «Connetti PostHog». Lasciare vuoto l’indirizzo per US Cloud, usare https://eu.posthog.com per EU Cloud oppure inserire l’origine HTTPS pubblica del proprio server. Inserire entrambi gli ID e la chiave, poi salvare."
   },
   "anthropic": {
     "role": "Accedere come amministratore di un’organizzazione Claude Console. Gli account individuali non possono creare chiavi Admin API.",
     "create": "In platform.claude.com/keys/admin-keys scegliere Create admin key. Assegnare un nome, selezionare una scadenza e scegliere Add. Copiare subito la chiave: viene mostrata una sola volta.",
     "permissions": "Non ci sono ambiti da selezionare. Una chiave Admin API di Claude Console può apportare modifiche all’intera organizzazione. Questo connettore invia solo richieste GET.",
     "organization": "Copiare l’ID dell’organizzazione da Settings > Organization nella stessa organizzazione Console.",
-    "connect": "Scegliere Connetti Anthropic e inserire l’ID dell’organizzazione e la chiave. In Test, impostare in giorni l’età massima della chiave, il periodo di tolleranza dopo l’uscita e l’età massima dell’elenco del personale."
+    "connect": "Scegliere «Connetti Anthropic» e inserire l’ID dell’organizzazione e la chiave. In Test, impostare in giorni l’età massima della chiave, il periodo di tolleranza dopo l’uscita e l’età massima dell’elenco del personale."
   },
   "openai": {
     "role": "Accedere come proprietario dell’organizzazione sull’API Platform. Qui non è possibile usare una chiave di un workspace ChatGPT.",
     "create": "Nelle impostazioni dell’organizzazione, aprire Admin keys e scegliere Create new admin key.",
     "permissions": "Impostare Organization Administration su Read. Lasciare disattivate tutte le altre autorizzazioni, compreso Audit Logs. Creare la chiave e copiarla.",
     "slug": "Aprire General e copiare l’ID dell’organizzazione che inizia con org- per la stessa organizzazione.",
-    "connect": "Scegliere Connetti OpenAI, inserire l’ID dell’organizzazione e la chiave di amministrazione, poi salvare. Nelle impostazioni del test, impostare i giorni di tolleranza dopo l’uscita, l’età massima della chiave e il numero massimo di proprietari."
+    "connect": "Scegliere «Connetti OpenAI», inserire l’ID dell’organizzazione e la chiave di amministrazione, poi salvare. Nelle impostazioni del test, impostare i giorni di tolleranza dopo l’uscita, l’età massima della chiave e il numero massimo di proprietari."
   },
   "clerk": {
     "role": "Selezionare l’applicazione e l’ambiente nella Clerk Dashboard. Usare il ruolo Owner o, con Business, Admin. Questa verifica copre solo gli utenti org:admin in Clerk Organizations.",
     "create": "Aprire Configure → API keys. Aggiungere una chiave segreta per Open Compliance e copiarla quando compare.",
     "permissions": "Clerk non offre una chiave di istanza in sola lettura. La chiave segreta consente anche la scrittura. Open Compliance invia solo richieste GET.",
     "instance": "Copiare l’ID istanza che inizia con ins_ dal campo id di GET /v1/instance sul proprio server.",
-    "connect": "Scegliere Connetti Clerk, inserire l’ID istanza e la chiave segreta, poi salvare ed eseguire il test."
+    "connect": "Scegliere «Connetti Clerk», inserire l’ID istanza e la chiave segreta, poi salvare ed eseguire il test."
   },
   "doppler": {
     "role": "Accedi a Doppler come Owner del workplace. Solo gli Owner gestiscono il token di audit, e l’Audit API richiede il piano Team o superiore.",
     "create": "Apri Tokens e scegli la scheda Audit. Copia il token di audit mostrato; se non ne vedi nessuno, scegli Roll per crearne uno. Inizia con dp.audit. Un token di audit è di sola lettura. Non vede i segreti e non modifica nulla; legge il workplace e i suoi membri.",
     "workplace": "Copia l’ID del workplace dalla barra degli indirizzi del browser: la parte dopo dashboard.doppler.com/workplace/.",
     "serviceAccount": "Facoltativo, per il test dei token (piano Team o Enterprise): in Team → Service Accounts crea un account, assegnagli un ruolo inline con solo View Service Accounts e View Service Account API Tokens e nessun accesso ai progetti, poi aggiungi un token API. Inizia con dp.sa.",
-    "connect": "Scegli Collega Doppler, inserisci l’ID del workplace e il token di audit (e il token dell’account di servizio se l’hai creato), poi salva ed esegui i test."
+    "connect": "Scegliere «Connetti Doppler», inserire l’ID del workplace e il token di audit (e il token dell’account di servizio, se è stato creato), poi salvare ed eseguire i test."
   },
   "kubernetes": {
     "role": "Chiedere a un amministratore del cluster di creare un ServiceAccount dedicato in un namespace gestito da voi.",
     "create": "Usare un ClusterRoleBinding per concedere la ClusterRole predefinita view in tutti i namespace. Il connettore elenca namespace, pod e NetworkPolicy.",
     "permissions": "Per i binding cluster-admin, associare una ClusterRole aggiuntiva che conceda solo list su clusterrolebindings in rbac.authorization.k8s.io. Non serve alcun accesso ai Secret.",
     "slug": "Dalla voce cluster attendibile del kubeconfig, prendere l’indirizzo HTTPS del server e il certificato CA PEM. Decodificare certificate-authority-data da base64 se incorporato.",
-    "connect": "Eseguire kubectl -n NAMESPACE create token NAME per l’account. Scegliere Connetti Kubernetes e inserire server, CA e token. Sostituire il token prima che scada."
+    "connect": "Eseguire kubectl -n NAMESPACE create token NAME per l’account. Scegliere «Connetti Kubernetes» e inserire server, CA e token. Sostituire il token prima che scada."
   },
   "sentry": {
     "role": "Per creare un’integrazione interna serve il ruolo Manager o Owner nell’organizzazione Sentry.",
-    "create": "In Sentry aprire il menu dell'organizzazione in alto a sinistra e scegliere Organization settings, non Account settings. Nel pannello laterale aprire Custom Integrations > Create New Integration > Internal Integration.",
+    "create": "In Sentry, aprire il menu dell’organizzazione in alto a sinistra e scegliere Settings per aprire Organization Settings (non Account Settings). Nel pannello laterale, scegliere Custom Integrations > Create New Integration, poi selezionare Get started accanto a Internal Integration.",
     "permissions": "Chiamarla Open Compliance, impostare Member su Read, lasciare ogni altro permesso su No Access e salvare. Copiare il token sotto Tokens.",
     "slug": "Slug dell’organizzazione: il nome nell'indirizzo Sentry, come example in example.sentry.io.",
     "connect": "Scegliere «Connetti Sentry», lasciare vuoto l’indirizzo Sentry per sentry.io, compilare slug e token, e salvare."
   },
   "pagerduty": {
     "role": "Per creare una chiave API serve il ruolo Admin o Account Owner in PagerDuty.",
-    "plan": "Il controllo dell’audit trail richiede il piano Business o Enterprise, le revisioni post-incidente Professional o superiore. Con gli altri piani quei controlli leggono prove insufficienti.",
-    "create": "In PagerDuty aprire Integrations > API Access Keys > Create New API Key.",
-    "key": "Spuntare Read-only API Key, chiamarla Open Compliance e copiare la chiave (mostrata una volta). Per un’app OAuth con scope seguire invece la guida.",
+    "plan": "Audit Trail richiede Business, Enterprise for Incident Management o il precedente piano Digital Operations. Post-Incident Reviews richiede Professional, Business o Enterprise for Incident Management, oppure PD Reliability Platform. Le verifiche delle funzionalità non disponibili indicano evidenze insufficienti.",
+    "create": "In PagerDuty, aprire Integrations > Developer Tools > API Access Keys e selezionare Create New API Key.",
+    "key": "Inserire Open Compliance in Description, spuntare Read-only API Key e selezionare Create Key. Copiare la chiave prima di chiudere la finestra. Per usare invece un’app Scoped OAuth, seguire la guida.",
     "connect": "Scegliere «Connetti PagerDuty». La regione è us, oppure eu se l'indirizzo PagerDuty finisce con .eu.pagerduty.com. Incollare la chiave e salvare."
   },
   "datadog": {
-    "admin": "Accedere a Datadog come amministratore: solo loro possono creare account di servizio e ruoli.",
-    "plan": "I controlli sui log richiedono Log Management. Senza, leggono prove insufficienti; Cloud SIEM è facoltativo.",
+    "admin": "Accedere a Datadog con Service Account Write. Per creare un ruolo serve User Access Manage. Per creare una chiave API serve API Keys Write.",
+    "plan": "Le verifiche dei log richiedono Log Management. Senza, l’esito è «Evidenze insufficienti». Cloud SIEM è facoltativo.",
     "role": "In Organization Settings > Roles > New Role, concedere solo logs_read_config, logs_read_archives, security_monitoring_rules_read e monitors_read. Includere questo ruolo negli archivi riservati da verificare.",
-    "serviceAccount": "In Organization Settings > Service Accounts crea open-compliance-read-only con un ruolo personalizzato che abbia solo logs_read_config, logs_read_archives, security_monitoring_rules_read e monitors_read.",
-    "appKey": "Su quell’account di servizio aprire Application Keys > New Key, limitarla a quei quattro permessi e copiarla. Una chiave non limitata con il Datadog Read Only Role può leggere i log grezzi.",
-    "apiKey": "In Organization Settings > API Keys scegliere New Key e copiarla.",
-    "connect": "Scegliere «Connetti Datadog». Il sito è il dominio dell'indirizzo Datadog, come datadoghq.com, datadoghq.eu o us5.datadoghq.com. Incollare le due chiavi e salvare."
+    "serviceAccount": "In Organization Settings > Service Accounts > New Service Account, inserire open-compliance-read-only e un indirizzo email. Selezionare il ruolo in Assign Roles, poi scegliere Create Service Account.",
+    "appKey": "Selezionare l’account di servizio. In Application Keys, scegliere New Key, assegnare un nome alla chiave e limitarla alle quattro autorizzazioni di lettura. Scegliere Create Key e copiarla prima di chiudere la finestra di dialogo. Una chiave senza scope con il Datadog Read Only Role può leggere i log grezzi.",
+    "apiKey": "In Organization Settings > API Keys, scegliere New Key, inserire un nome univoco e scegliere Create API key. Copiare la chiave.",
+    "connect": "Scegliere «Connetti Datadog». In «Sito», inserire un valore come datadoghq.com, datadoghq.eu o us5.datadoghq.com. Omettere i prefissi https:// e app. Incollare entrambe le chiavi e scegliere «Salva e connetti»."
   },
   "linear": {
-    "create": "In Linear aprire Settings > Account > Security & access (le impostazioni del proprio account, in fondo all’elenco delle impostazioni; non Administration dello spazio di lavoro) e, sotto Personal API keys, scegliere New API key. Chiamarla Open Compliance. Se non è possibile crearla, un amministratore di Linear lo consente in Settings > Administration > API > Member API keys.",
-    "scope": "Darle solo il permesso Read, non l’accesso completo, e se si desidera limitarla ai team di cui i test leggono le issue. Creare la chiave e copiarla. Legge a nome di chi l’ha creata, quindi smette di funzionare se quell’account Linear viene rimosso.",
+    "create": "Per una chiave API personale, aprire Settings > Account > Security & access in Linear (le impostazioni del proprio account, in fondo all’elenco, non Administration del workspace). In Personal API keys, scegliere New API key e assegnarle il nome Open Compliance. Se necessario, chiedere a un amministratore di attivare Settings > Administration > API > Member API keys.",
+    "scope": "Selezionare Read only. Se la chiave è limitata a team specifici, includere tutti i team necessari ai test. Creare e copiare la chiave. La chiave legge per conto dell’account che la crea e smette di funzionare se l’account viene sospeso o rimosso.",
     "oauth": "Per usare invece un’app OAuth, chiedere a un amministratore del workspace di aprire Settings > Administration > API, creare un’app OAuth e attivare Client credentials. Open Compliance richiede solo l’ambito di lettura.",
-    "connect": "Scegliere «Connetti Linear». L’organizzazione è la parte dopo linear.app/ nell’indirizzo Linear. Incollare la chiave in Chiave API, lasciare vuoti i campi OAuth e salvare.",
+    "connect": "Scegliere «Connetti Linear». In «Organizzazione», inserire la prima parte dell’indirizzo dopo linear.app/. Incollare la chiave in «Chiave API» e lasciare vuoti i campi OAuth, oppure inserire l’ID client e il segreto OAuth e lasciare vuoto «Chiave API». Scegliere «Salva e connetti».",
     "teams": "Con OAuth, l’app ha inizialmente accesso ai team pubblici. Dopo l’emissione del primo token, concedere l’accesso ai team privati necessari nella pagina dei dettagli dell’app."
   },
   "confluence": {
     "site": "Sito: la prima parte dell'indirizzo in cui si apre Confluence, example per https://example.atlassian.net/wiki. Atlassian Home non lo mostra: Atlassian Administration > Apps elenca ogni app con il suo indirizzo.",
-    "token": "Accedere con un account Atlassian dedicato che veda ogni spazio e scegliere Create API token (quello classico, senza scope). Copiarlo.",
-    "connect": "Scegliere «Connetti Confluence», compilare il sito, l’email dell’account e il token, e salvare."
+    "token": "Accedere con un account Atlassian dedicato che possa aprire il sito Confluence e vedere tutti gli spazi. Scegliere Create API token (senza scope). Assegnare un nome al token, scegliere una data di scadenza e selezionare Create. Selezionare subito Copy to clipboard. Il token non sarà più visibile.",
+    "connect": "Scegliere «Connetti Confluence», inserire il sito, l’email dell’account e il token API, poi selezionare «Salva e connetti»."
   }
 }

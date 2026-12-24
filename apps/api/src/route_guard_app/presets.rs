@@ -3874,7 +3874,7 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
     let foreign_risk_id = foreign_risk_res["risk"]["id"].as_str().unwrap().to_owned();
 
     // My work shows all three approval queue items to Alex and asks for nothing outside approval
-    // (plus owned residual risk acceptance).
+    // (plus owned residual risk acceptance, follow-ups and treatment actions).
     let (status, queue) = call(&app, Method::GET, "/api/my-work", &alex, None).await;
     assert_eq!(status, StatusCode::OK, "{queue}");
     assert_eq!(
@@ -3885,11 +3885,13 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
             "policy_approval",
             "risk_acceptance_decision",
             "risk_owner_acceptance",
+            "incident_follow_up",
             "training",
             "mention",
             "access_review",
             "change_approval",
             "vulnerability_decision",
+            "risk_treatment_item",
             "policy_publication",
             "document_signature"
         ]),

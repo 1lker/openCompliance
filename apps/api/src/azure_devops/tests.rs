@@ -792,6 +792,59 @@ async fn azure_devops_unified_disconnect_inventory_leases_and_different_org_purg
     assert_eq!(pr_authors_after, 0, "old org PR authors purged");
     assert_eq!(projects_after, vec!["proj-fab"]);
     assert_eq!(runs_after, runs_before, "historical runs preserved");
+
+    // Nothing reads the old organization again, so none of its results counts. A project list that
+    // could not be read holds the new one back only until it is read.
+    let list = "fabrikam/projects";
+    let mut left = vec![repo_id, "northwind", "proj-1"];
+    for (projects, gone) in [
+        (
+            ScriptedResponse::status_json(StatusCode::FORBIDDEN, json!({})),
+            false,
+        ),
+        (
+            ScriptedResponse::ok_json(json!({
+                "value": [{"id": "proj-fab", "name": "Platform", "visibility": "private", "state": "wellFormed"}]
+            })),
+            true,
+        ),
+        (
+            ScriptedResponse::status_json(StatusCode::FORBIDDEN, json!({})),
+            false,
+        ),
+    ] {
+        fake.set_path("/fabrikam/_apis/projects", projects);
+        let claim = {
+            let mut conn = pool.acquire().await.unwrap();
+            store::claim_now(&mut conn, &ws).await.unwrap().unwrap()
+        };
+        super::run(&pool, &cfg, &claim, Trigger::Manual, Some("op-ado"))
+            .await
+            .unwrap();
+        let recorded: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM live_connector_heads WHERE workspace_id = $1 AND target_id = $2",
+        )
+        .bind(&ws)
+        .bind(list)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(recorded, 1);
+        let now: Vec<String> = sqlx::query_scalar(
+            "SELECT repository_id FROM connector_repositories_left
+             WHERE workspace_id = $1 AND provider = 'azure_devops' AND returned_at IS NULL
+             ORDER BY repository_id COLLATE \"C\"",
+        )
+        .bind(&ws)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        left.retain(|target| *target != list);
+        if gone {
+            left.insert(1, list);
+        }
+        assert_eq!(now, left);
+    }
 }
 
 #[tokio::test]

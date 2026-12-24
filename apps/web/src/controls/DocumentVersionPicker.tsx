@@ -40,6 +40,7 @@ import { NotSetUp } from "../ui/NotSetUp";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
+import { useMissingInput, type MissingStatus } from "../ui/forms/useMissingInput";
 
 const STORAGE_UNAVAILABLE = "document_storage_unavailable";
 
@@ -87,6 +88,7 @@ export function DocumentVersionField({
   hasDocument = true,
   isLoading = false,
   isDisabled = false,
+  status,
   onLoadOlder,
 }: {
   versions: readonly DocumentVersion[] | undefined;
@@ -95,6 +97,7 @@ export function DocumentVersionField({
   hasDocument?: boolean;
   isLoading?: boolean;
   isDisabled?: boolean;
+  status?: MissingStatus;
   onLoadOlder?: () => void;
 }) {
   const { t } = useTranslation("controls-frameworks");
@@ -115,6 +118,7 @@ export function DocumentVersionField({
         options={(versions ?? []).map((item) => ({ value: String(item.version), label: documentVersionLabel(item) }))}
         renderOption={renderWrappedOption}
         renderValue={renderWrappedValue}
+        status={status}
         isDisabled={isDisabled || !versions || versions.length === 0}
       />
       {onLoadOlder && (
@@ -389,17 +393,22 @@ export function useDocumentVersionPicker(
 
   const waitingForVersions = Boolean(chosen) && loadingVersions && version === undefined;
 
-  const existingDisabledReason = !chosen
+  // What no choice in the fields can fix. Anything else that is missing shows under its field once the member submits.
+  const existingBlock = !chosen
     ? documents !== undefined && documents.length === 0 && !search.trim() && !loadError
       ? t("noDocumentsAreAvailableToChoose")
-      : t("chooseADocument")
+      : undefined
     : waitingForVersions
       ? t("loadingDocumentVersions")
-      : version === undefined
-        ? versions !== undefined && versions.length === 0
-          ? t("thisDocumentHasNoVersions")
-          : t("chooseAVersionText")
+      : version === undefined && versions !== undefined && versions.length === 0
+        ? t("thisDocumentHasNoVersions")
         : undefined;
+  const { showMissing, missingStatus } = useMissingInput(
+    mode === "upload" || existingBlock ? null
+      : !chosen ? ["document", t("chooseADocument")]
+        : version === undefined ? ["version", t("chooseAVersionText")] : null,
+    isOpen && mode,
+  );
 
   const fileProblem = file === null
     ? t("chooseAFileToUpload")
@@ -524,17 +533,17 @@ export function useDocumentVersionPicker(
     fileProblem: uploadSubmitted ? fileProblem : null,
     titleProblem: uploadSubmitted ? titleProblem : null,
     ownerProblem: uploadSubmitted ? ownerProblem : null,
-    uploadMissing: uploadSubmitted ? uploadMissing : null,
     uploading,
     uploadError,
     uploadedChoice,
     uploadAndSelect,
     onAccessChange,
     isDirty: isExistingDirty || isUploadDirty,
-    isSubmitDisabled: mode === "upload" ? storageSetUp !== true : !selectedChoice,
-    disabledReason: mode === "upload"
-      ? (storageSetUp === true && uploadSubmitted && uploadMissing ? uploadMissing : undefined)
-      : existingDisabledReason,
+    isSubmitDisabled: mode === "upload" ? storageSetUp !== true : existingBlock !== undefined,
+    disabledReason: mode === "upload" ? undefined : existingBlock,
+    /** For the drawer's `onMissing`: set while the member still has to choose the document or its version. */
+    showMissing,
+    missingStatus,
     selectedChoice,
   };
 }
@@ -546,13 +555,11 @@ export type DocumentVersionPickerState = ReturnType<typeof useDocumentVersionPic
  * `FormDrawer`, so picking or uploading never stacks a second drawer or detours to Evidence.
  * `children` are the caller's own fields, kept in the same stack below these.
  */
-export function DocumentVersionPickerFields({ picker, containerRef, isDisabled = false, documentProblem, children }: {
+export function DocumentVersionPickerFields({ picker, containerRef, isDisabled = false, children }: {
   picker: DocumentVersionPickerState;
   containerRef: RefObject<HTMLDivElement | null>;
   /** Locks every field, such as while the caller sends the chosen version. */
   isDisabled?: boolean;
-  /** Shown on the Document field after the caller's submit found no document chosen. */
-  documentProblem?: string | null;
   children?: ReactNode;
 }) {
   const { t } = useTranslation("controls-frameworks");
@@ -691,7 +698,7 @@ export function DocumentVersionPickerFields({ picker, containerRef, isDisabled =
             hasClear
             maxMenuItems={100}
             startIcon="search"
-            status={documentProblem ? { type: "error", message: documentProblem } : undefined}
+            status={picker.missingStatus("document")}
             emptySearchText={t("noDocumentsMatchText")}
             isDisabled={locked}
             renderItem={(item) => <TypeaheadItem item={item} />}
@@ -714,6 +721,7 @@ export function DocumentVersionPickerFields({ picker, containerRef, isDisabled =
             hasDocument={Boolean(picker.documentId)}
             isLoading={picker.loadingVersions}
             isDisabled={locked}
+            status={picker.missingStatus("version")}
             onLoadOlder={picker.documentId && picker.olderVersions ? picker.loadOlderVersions : undefined}
           />
         </>

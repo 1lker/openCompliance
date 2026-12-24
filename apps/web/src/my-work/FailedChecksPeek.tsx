@@ -1,5 +1,6 @@
 import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/workspaceAdmin";
+import { testTitle } from "../i18n/testTitles";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -81,7 +82,7 @@ export function FailedChecksPeek({ group, access, onOpen, onClose }: {
         {checks.map((check) => (
           <ListRow
             key={check.rowKey}
-            title={check.title}
+            title={testTitle(check.title)}
             meta={check.waitingSince ? (
               <Text type="supporting" color="secondary">
                 <Trans ns="workspace-admin" i18nKey="myWork.date.checkedOn"
@@ -96,7 +97,7 @@ export function FailedChecksPeek({ group, access, onOpen, onClose }: {
             }}
             selection={(
               <CheckboxInput
-                label={t("myWork.row.select", { title: check.title })}
+                label={t("myWork.row.select", { title: testTitle(check.title) })}
                 isLabelHidden
                 value={selected.has(check.rowKey)}
                 onChange={(checked) => setSelected((previous) => {

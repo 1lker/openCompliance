@@ -13,12 +13,12 @@ use std::collections::BTreeSet;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use super::{COLLECTOR_VERSION, SOURCE_NAME, fitting, non_empty};
+use super::{COLLECTOR_VERSION, CONFIRM_AUDITING_STEP, SOURCE_NAME, fitting, non_empty};
 use crate::{
     azure_devops::{
         client::{AuditLogSample, AuditStream},
         constants::{
-            AUDIT_STREAM_CONSUMER_TYPES, AUDIT_STREAM_STATUS_DELETED,
+            AUDIT_ACTIVITY_DAYS, AUDIT_STREAM_CONSUMER_TYPES, AUDIT_STREAM_STATUS_DELETED,
             AUDIT_STREAM_STATUS_DISABLED_BY_SYSTEM, AUDIT_STREAM_STATUS_DISABLED_BY_USER,
             AUDIT_STREAM_STATUS_ENABLED, PERM_VIEW_AUDIT_LOG, SCOPE_AUDIT_LOG,
         },
@@ -95,9 +95,9 @@ pub const CATALOG: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: RULE.version,
         checks: "A minimal enablement probe of GET /_apis/audit/auditlog?batchSize=1&api-version=7.1-preview.1 (and any operator confirmation that auditing is off) together with all configured Audit Streams from GET /_apis/audit/streams?api-version=7.1-preview.1, recording organisation name, probe status, when the newest audit entry the probe returned happened, and non-secret stream metadata (id, consumerType, status, statusReason, updatedTime). Stream display names, destination credentials (consumerInputs) and raw audit event bodies are never read or stored. Streams automatically disabled on delivery failures (disabledBySystem) fail this check; downstream destination immutability must be verified at the destination.",
-        passes_when: "Organisation auditing is enabled (the audit log probe returned at least one entry or hasMore=true; the evidence shows when the newest returned entry happened) and at least one Audit Stream has status enabled (satisfying every configured required_consumer_types target when set).",
+        passes_when: "Organisation auditing is enabled (the audit log probe returned at least one entry from the last 8 days or hasMore=true; the evidence shows when the newest returned entry happened) and at least one Audit Stream has status enabled (satisfying every configured required_consumer_types target when set).",
         fails_when: "The operator confirmed organisation auditing is off, zero Audit Streams are configured, every configured Audit Stream is disabled or deleted (including disabledBySystem after repeated delivery failures), or no enabled stream satisfies a configured required_consumer_types entry.",
-        insufficient_when: "The connector lacks vso.auditlog or View audit log (HTTP 401/403 or AuditLog Read denied), the Auditing API is unavailable (HTTP 404/5xx/timeout/429, which includes an organisation not backed by Microsoft Entra ID), the audit log probe returned zero entries while an enabled stream exists, a stream reports backfilling or unknown status with no qualifying enabled stream, or an enabled stream reports a consumer type this check does not recognise while a required type is unmatched.",
+        insufficient_when: "The connector lacks vso.auditlog or View audit log (HTTP 401/403 or AuditLog Read denied), the Auditing API is unavailable (HTTP 404/5xx/timeout/429, which includes an organisation not backed by Microsoft Entra ID), the audit log probe returned no entry from the last 8 days while an enabled stream exists, a stream reports backfilling or unknown status with no qualifying enabled stream, or an enabled stream reports a consumer type this check does not recognise while a required type is unmatched.",
         ..RuleVersion::BASE
     }],
 };
@@ -498,8 +498,9 @@ pub fn evaluate_auditing_and_streams(
     if judged.auditing_probe == AuditingProbeStatus::Empty {
         return Some((
             Outcome::InsufficientEvidence,
-            "At least one Azure DevOps Audit Stream is enabled, but the audit log probe returned zero entries over the 90-day retention window so auditing enablement could not be confirmed from the API alone."
-                .to_owned(),
+            format!(
+                "At least one Azure DevOps Audit Stream is enabled, but the audit log holds no entry from the last {AUDIT_ACTIVITY_DAYS} days, so auditing may be off: {CONFIRM_AUDITING_STEP}."
+            ),
         ));
     }
 
@@ -586,7 +587,7 @@ pub(crate) fn auditing_and_streams_check(
             non_empty(judged.probe_note.as_deref()).unwrap_or("Log Audit Events is turned off")
         ),
         AuditingProbeStatus::Empty => format!(
-            "organisation={}, status=empty (0 entries in 90-day retention window, hasMore=false)",
+            "organisation={}, status=empty (no entry from the last {AUDIT_ACTIVITY_DAYS} days, hasMore=false)",
             judged.organization
         ),
         AuditingProbeStatus::MissingPermission => format!(

@@ -158,7 +158,7 @@ function RoleDialog({ dialog, after, access, options, available, onClose }: {
         <CheckboxList label={t("settings.permissions")} description={t("settings.chooseReach")} value={selected} isRequired
           isDisabled={save.isPending} onChange={(values) => { setSelected(values); setProblem(""); }}>
           {options.map((grant) => (
-            <CheckboxListItem key={permissionId(grant)} label={<Text as="span">{permission(grant)}</Text>} value={permissionId(grant)} />
+            <CheckboxListItem key={permissionId(grant)} label={<Text as="span">{permission(grant)}</Text>} value={permissionId(grant)} align="first-line" />
           ))}
         </CheckboxList>
       </> : dialog.action === "delete" ? <Text>{t("settings.deleteConfirmation", { name: dialog.role.name })}</Text> : <>

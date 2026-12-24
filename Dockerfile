@@ -116,6 +116,22 @@ COPY apps/api/ apps/api/
 COPY apps/web/src/languages.json apps/web/src/
 COPY apps/web/src/i18n/en/trust-mail.json apps/web/src/i18n/en/
 COPY apps/web/src/i18n/tr/trust-mail.json apps/web/src/i18n/tr/
+COPY apps/web/src/i18n/en/test-titles.json apps/web/src/i18n/en/
+COPY apps/web/src/i18n/tr/test-titles.json apps/web/src/i18n/tr/
+COPY apps/web/src/i18n/de/test-titles.json apps/web/src/i18n/de/
+COPY apps/web/src/i18n/fr/test-titles.json apps/web/src/i18n/fr/
+COPY apps/web/src/i18n/es/test-titles.json apps/web/src/i18n/es/
+COPY apps/web/src/i18n/it/test-titles.json apps/web/src/i18n/it/
+COPY apps/web/src/i18n/pt-BR/test-titles.json apps/web/src/i18n/pt-BR/
+COPY apps/web/src/i18n/nl/test-titles.json apps/web/src/i18n/nl/
+COPY apps/web/src/i18n/ja/test-titles.json apps/web/src/i18n/ja/
+COPY apps/web/src/i18n/de/trust-mail.json apps/web/src/i18n/de/
+COPY apps/web/src/i18n/fr/trust-mail.json apps/web/src/i18n/fr/
+COPY apps/web/src/i18n/es/trust-mail.json apps/web/src/i18n/es/
+COPY apps/web/src/i18n/it/trust-mail.json apps/web/src/i18n/it/
+COPY apps/web/src/i18n/pt-BR/trust-mail.json apps/web/src/i18n/pt-BR/
+COPY apps/web/src/i18n/nl/trust-mail.json apps/web/src/i18n/nl/
+COPY apps/web/src/i18n/ja/trust-mail.json apps/web/src/i18n/ja/
 COPY deploy/github/app-manifest.json deploy/github/
 RUN cargo build --locked --release -p open-compliance-api
 
@@ -137,5 +153,8 @@ ENV OPEN_COMPLIANCE_RELEASE=$OPEN_COMPLIANCE_RELEASE
 RUN install -d -m 0700 -o 10001 -g 10001 /var/lib/open-compliance/evidence
 USER 10001:10001
 EXPOSE 3000
-HEALTHCHECK CMD ["open-compliance-api", "healthcheck"]
+# The server answers only after its migrations, which can take minutes on a large database: until the
+# start period ends the container stays "starting", not "unhealthy". It turns healthy with the first
+# good answer, and unhealthy at once when the process exits. compose.yaml inherits both periods.
+HEALTHCHECK --start-period=30m --start-interval=5s CMD ["open-compliance-api", "healthcheck"]
 ENTRYPOINT ["open-compliance-api"]

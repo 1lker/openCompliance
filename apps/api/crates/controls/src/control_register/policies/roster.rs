@@ -378,7 +378,11 @@ pub fn csv_safe_cell(value: &str) -> String {
 pub fn render_csv(snapshot: &RosterSnapshot) -> Result<Vec<u8>, AppError> {
     let mut writer = csv::WriterBuilder::new()
         .terminator(csv::Terminator::CRLF)
-        .from_writer(Vec::new());
+        .from_writer(
+            open_compliance_core::attachment::CSV_BOM
+                .as_bytes()
+                .to_vec(),
+        );
     writer
         .write_record([
             "policy_id",

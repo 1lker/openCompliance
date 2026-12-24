@@ -1917,9 +1917,10 @@ fn failing_resources(assessment: &Assessment) -> Option<Vec<FailingResource>> {
         .map(|person| {
             // An unmatched roster person must never be accepted via another user's ID.
             let id = person.knowbe4_user_id.filter(|id| *id > 0)?;
-            Some(FailingResource::new(
+            Some(FailingResource::named_or_id(
                 format!("user/{id}"),
-                format!("User {id}"),
+                person.work_email.as_deref(),
+                &format!("User {id}"),
             ))
         })
         .collect()

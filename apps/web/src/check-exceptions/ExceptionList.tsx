@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/policiesRisksChecks";
+import { testTitle } from "../i18n/testTitles";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -87,7 +88,7 @@ export default function ExceptionList({ access, search, onNavigateSearch, onAcce
       const facts = rowFacts(row);
       return (
         <RowSummary
-          title={<Link href={exceptionRecordHref(row)}><bdi>{row.checkTitle}</bdi></Link>}
+          title={<Link href={exceptionRecordHref(row)}><bdi>{testTitle(row.checkTitle)}</bdi></Link>}
           status={<ExceptionStateText state={row.state} expiresAt={row.expiresAt} />}
           meta={<InlineFacts items={facts} />}
           metaTitle={facts.join(", ")}

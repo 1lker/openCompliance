@@ -523,9 +523,10 @@ impl Facts {
         self.push_with(FactPriority::AlwaysKeep, key, label, detail, source);
     }
 
-    // Keep the original Render ID, never an observation key (which can be shortened or
-    // disambiguated), a member email or a database username. One bad ID voids the list.
-    fn record_failure(&mut self, kind: &str, id: &str) {
+    // Matched by the original Render ID, never an observation key (which can be shortened or
+    // disambiguated) or a database username, and named as the fact names it. One bad ID voids
+    // the list.
+    fn record_failure(&mut self, kind: &str, id: &str, name: Option<&str>) {
         let Some(resources) = &mut self.failures else {
             return;
         };
@@ -538,7 +539,11 @@ impl Facts {
             self.failures = None;
             return;
         }
-        resources.insert(FailingResource::new(format!("{kind}/{id}"), id));
+        resources.insert(FailingResource::named_or_id(
+            format!("{kind}/{id}"),
+            name,
+            id,
+        ));
         if resources.len() > FAILING_RESOURCES_MAX {
             self.failures = None;
         }
@@ -546,13 +551,13 @@ impl Facts {
 
     fn push_fail(
         &mut self,
-        (kind, id): (&str, &str),
+        (kind, id, name): (&str, &str, Option<&str>),
         key: impl AsRef<str>,
         label: impl Into<String>,
         detail: impl Into<String>,
         source: impl Into<String>,
     ) {
-        self.record_failure(kind, id);
+        self.record_failure(kind, id, name);
         self.push_with(FactPriority::FailingItem, key, label, detail, source);
     }
 
@@ -922,7 +927,7 @@ fn eval_admins_mfa(ctx: &Context<'_>) -> CheckResult {
                 )
             }
             Some(false) => {
-                facts.record_failure("member", &owner.id);
+                facts.record_failure("member", &owner.id, Some(&owner.name));
                 facts.push(
                     "owner-mfa",
                     "Workspace owner MFA disabled",
@@ -1050,7 +1055,7 @@ fn eval_admins_mfa(ctx: &Context<'_>) -> CheckResult {
             Some(false) => {
                 without_mfa = without_mfa.saturating_add(1);
                 facts.push_fail(
-                    ("member", &admin.user_id),
+                    ("member", &admin.user_id, Some(&admin.email)),
                     format!("admin-{}", admin.user_id),
                     "Active ADMIN without MFA",
                     format!("{} ({}) has mfaEnabled: false.", admin.name, admin.email),
@@ -1144,7 +1149,7 @@ fn eval_all_members_mfa(ctx: &Context<'_>) -> CheckResult {
                 )
             }
             Some(false) => {
-                facts.record_failure("member", &owner.id);
+                facts.record_failure("member", &owner.id, Some(&owner.name));
                 facts.push(
                     "owner-mfa",
                     "Workspace owner MFA disabled",
@@ -1273,7 +1278,7 @@ fn eval_all_members_mfa(ctx: &Context<'_>) -> CheckResult {
             Some(false) => {
                 without_mfa = without_mfa.saturating_add(1);
                 facts.push_fail(
-                    ("member", &member.user_id),
+                    ("member", &member.user_id, Some(&member.email)),
                     format!("member-{}", member.user_id),
                     "Active member without MFA",
                     format!(
@@ -1699,7 +1704,7 @@ fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
                         )
                     };
                     facts.push_fail(
-                        ("member", &member.user_id),
+                        ("member", &member.user_id, Some(&member.email)),
                         leaver_key(0, &person.id),
                         "Leaver still active after grace",
                         detail,
@@ -2244,7 +2249,7 @@ fn eval_admin_count(ctx: &Context<'_>, v1: bool) -> CheckResult {
     for admin in &admins {
         if confirmed_above_max {
             facts.push_fail(
-                ("member", &admin.user_id),
+                ("member", &admin.user_id, Some(&admin.email)),
                 format!("admin-{}", admin.user_id),
                 "Active ADMIN",
                 format!(
@@ -2556,7 +2561,7 @@ fn eval_members_linked_to_people(ctx: &Context<'_>, v1: bool) -> CheckResult {
         } else {
             unmatched = unmatched.saturating_add(1);
             facts.push_fail(
-                ("member", &member.user_id),
+                ("member", &member.user_id, Some(&member.email)),
                 format!("member-{}", member.user_id),
                 "Unmatched Render member",
                 format!(
@@ -2792,7 +2797,7 @@ fn eval_members_allowed_domains(ctx: &Context<'_>, v1: bool) -> CheckResult {
         } else {
             violations = violations.saturating_add(1);
             facts.push_fail(
-                ("member", &member.user_id),
+                ("member", &member.user_id, Some(&member.email)),
                 format!("member-{}", member.user_id),
                 "Outside allowed email domains",
                 format!(
@@ -2949,7 +2954,7 @@ fn eval_no_inactive_members(ctx: &Context<'_>, v1: bool) -> CheckResult {
         if is_inactive_member(member) {
             inactive = inactive.saturating_add(1);
             facts.push_fail(
-                ("member", &member.user_id),
+                ("member", &member.user_id, Some(&member.email)),
                 format!("member-{}", member.user_id),
                 "Inactive workspace member",
                 format!(
@@ -3074,7 +3079,7 @@ fn eval_postgres_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
         } else {
             failed = failed.saturating_add(1);
             facts.push_fail(
-                ("postgres", &pg.id),
+                ("postgres", &pg.id, Some(&pg.name)),
                 format!("pg-{}", pg.id),
                 "Postgres IP allow list unrestricted",
                 format!(
@@ -3180,7 +3185,7 @@ fn eval_key_value_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
         } else {
             failed = failed.saturating_add(1);
             facts.push_fail(
-                ("key-value", &kv.id),
+                ("key-value", &kv.id, Some(&kv.name)),
                 format!("kv-{}", kv.id),
                 "Key Value IP allow list unrestricted",
                 format!(
@@ -3400,7 +3405,7 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
                         {
                             failed = failed.saturating_add(1);
                             facts.push_fail(
-                                ("postgres", &pg.id),
+                                ("postgres", &pg.id, Some(&pg.name)),
                                 format!("pg-{}", pg.id),
                                 "PITR window shorter than required",
                                 format!(
@@ -3476,7 +3481,7 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
                 _ => {
                     failed = failed.saturating_add(1);
                     facts.push_fail(
-                        ("postgres", &pg.id),
+                        ("postgres", &pg.id, Some(&pg.name)),
                         format!("pg-{}", pg.id),
                         "PITR backup not ready",
                         format!(
@@ -3490,7 +3495,7 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
         } else if status.eq_ignore_ascii_case("NOT_AVAILABLE") {
             failed = failed.saturating_add(1);
             facts.push_fail(
-                ("postgres", &pg.id),
+                ("postgres", &pg.id, Some(&pg.name)),
                 format!("pg-{}", pg.id),
                 "PITR not available",
                 format!("{} ({}) reports recoveryStatus `{status}`.", pg.name, pg.id),
@@ -3586,7 +3591,7 @@ fn eval_postgres_supported_version(ctx: &Context<'_>) -> CheckResult {
             Some(major) => {
                 failed = failed.saturating_add(1);
                 facts.push_fail(
-                    ("postgres", &pg.id),
+                    ("postgres", &pg.id, Some(&pg.name)),
                     format!("pg-{}", pg.id),
                     "Unsupported PostgreSQL version",
                     format!(
@@ -3766,7 +3771,7 @@ fn eval_production_environments_protected(ctx: &Context<'_>) -> CheckResult {
             Some(status) if status.eq_ignore_ascii_case("unprotected") => {
                 failed = failed.saturating_add(1);
                 facts.push_fail(
-                    ("environment", &env.id),
+                    ("environment", &env.id, Some(&env.name)),
                     format!("env-{}", env.id),
                     "Unprotected production environment",
                     format!(
@@ -4009,7 +4014,7 @@ fn eval_log_stream_configured(ctx: &Context<'_>) -> CheckResult {
         if entry.setting.eq_ignore_ascii_case("drop") {
             dropped = dropped.saturating_add(1);
             facts.push_fail(
-                ("log-stream", &entry.resource_id),
+                ("log-stream", &entry.resource_id, None),
                 format!("stream-drop-{}", entry.resource_id),
                 "Resource log stream dropped",
                 format!(
@@ -4217,7 +4222,7 @@ fn eval_environment_network_isolation(ctx: &Context<'_>) -> CheckResult {
             Some(false) => {
                 failed = failed.saturating_add(1);
                 facts.push_fail(
-                    ("environment", &env.id),
+                    ("environment", &env.id, Some(&env.name)),
                     format!("env-{}", env.id),
                     "Network isolation disabled",
                     format!(
@@ -4330,7 +4335,7 @@ fn eval_public_services_approved(ctx: &Context<'_>) -> CheckResult {
         } else {
             unapproved = unapproved.saturating_add(1);
             facts.push_fail(
-                ("service", &svc.id),
+                ("service", &svc.id, Some(&svc.name)),
                 format!("svc-{}", svc.id),
                 "Unapproved internet-facing service",
                 format!(
@@ -4462,7 +4467,7 @@ fn eval_custom_domains_verified(ctx: &Context<'_>) -> CheckResult {
                     } else {
                         failed = failed.saturating_add(1);
                         facts.push_fail(
-                            ("custom-domain", &domain.id),
+                            ("custom-domain", &domain.id, Some(&domain.name)),
                             format!("domain-{}-{}", svc.id, domain.id),
                             "Unverified custom domain",
                             format!(
@@ -4604,7 +4609,7 @@ fn eval_postgres_high_availability(ctx: &Context<'_>) -> CheckResult {
                 Some(false) => {
                     failed = failed.saturating_add(1);
                     facts.push_fail(
-                        ("postgres", &pg.id),
+                        ("postgres", &pg.id, Some(&pg.name)),
                         format!("pg-{}", pg.id),
                         "High Availability disabled on eligible database",
                         format!(
@@ -4844,7 +4849,7 @@ fn eval_disks_snapshots_recent(ctx: &Context<'_>) -> CheckResult {
             Some(at) => {
                 failed = failed.saturating_add(1);
                 facts.push_fail(
-                    ("disk", &disk.id),
+                    ("disk", &disk.id, Some(&disk.name)),
                     format!("disk-{}", disk.id),
                     "Stale disk snapshot",
                     format!(
@@ -4859,7 +4864,7 @@ fn eval_disks_snapshots_recent(ctx: &Context<'_>) -> CheckResult {
             None => {
                 failed = failed.saturating_add(1);
                 facts.push_fail(
-                    ("disk", &disk.id),
+                    ("disk", &disk.id, Some(&disk.name)),
                     format!("disk-{}", disk.id),
                     "Missing disk snapshots",
                     format!(
@@ -4991,7 +4996,7 @@ fn eval_env_groups_scoped(ctx: &Context<'_>) -> CheckResult {
             None => {
                 unscoped = unscoped.saturating_add(1);
                 facts.push_fail(
-                    ("env-group", &group.id),
+                    ("env-group", &group.id, Some(&group.name)),
                     format!("evg-{}", group.id),
                     "Workspace-global environment group",
                     format!(
@@ -5079,7 +5084,7 @@ fn eval_key_value_supported_engine(ctx: &Context<'_>) -> CheckResult {
             Some(major) => {
                 failed = failed.saturating_add(1);
                 facts.push_fail(
-                    ("key-value", &kv.id),
+                    ("key-value", &kv.id, Some(&kv.name)),
                     format!("kv-{}", kv.id),
                     "Legacy Key Value engine",
                     format!(
@@ -5286,7 +5291,7 @@ fn eval_services_deploy_after_ci(ctx: &Context<'_>) -> CheckResult {
             Some(false) => {
                 failed = failed.saturating_add(1);
                 facts.push_fail(
-                    ("service", &svc.id),
+                    ("service", &svc.id, Some(&svc.name)),
                     format!("svc-{}", svc.id),
                     "Auto-deploys on raw commit",
                     format!(
@@ -5599,7 +5604,7 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>, v1: bool) -> CheckResult {
             } else {
                 unrestricted = unrestricted.saturating_add(1);
                 facts.push_fail(
-                    ("service", &svc.id),
+                    ("service", &svc.id, Some(&svc.name)),
                     format!("svc-{}", svc.id),
                     "Unrestricted inbound IP allow list",
                     format!(
@@ -5705,7 +5710,7 @@ fn eval_web_services_ip_allowlist(ctx: &Context<'_>, v1: bool) -> CheckResult {
             unrestricted = unrestricted.saturating_add(1);
             if scale_confirmed {
                 facts.push_fail(
-                    ("service", &svc.id),
+                    ("service", &svc.id, Some(&svc.name)),
                     format!("svc-{}", svc.id),
                     "Unrestricted inbound IP allow list",
                     format!(
@@ -5916,7 +5921,7 @@ fn eval_custom_domain_subdomain_disabled(ctx: &Context<'_>) -> CheckResult {
             Some(policy) if policy.eq_ignore_ascii_case("enabled") => {
                 failed = failed.saturating_add(1);
                 facts.push_fail(
-                    ("service", &svc.id),
+                    ("service", &svc.id, Some(&svc.name)),
                     format!("svc-{}", svc.id),
                     "onrender.com subdomain still enabled",
                     format!(
@@ -6093,7 +6098,7 @@ fn eval_static_sites_hsts(ctx: &Context<'_>) -> CheckResult {
             Some(age) => {
                 failed = failed.saturating_add(1);
                 facts.push_fail(
-                    ("service", &site.id),
+                    ("service", &site.id, Some(&site.name)),
                     format!("site-{}", site.id),
                     "HSTS max-age too low",
                     format!(
@@ -6106,7 +6111,7 @@ fn eval_static_sites_hsts(ctx: &Context<'_>) -> CheckResult {
             None => {
                 failed = failed.saturating_add(1);
                 facts.push_fail(
-                    ("service", &site.id),
+                    ("service", &site.id, Some(&site.name)),
                     format!("site-{}", site.id),
                     "HSTS header missing",
                     format!(
@@ -6253,7 +6258,7 @@ fn eval_key_value_persistence(ctx: &Context<'_>) -> CheckResult {
             Some(mode) => {
                 failed = failed.saturating_add(1);
                 facts.push_fail(
-                    ("key-value", &kv.id),
+                    ("key-value", &kv.id, Some(&kv.name)),
                     format!("kv-{}", kv.id),
                     "Key Value persistence disabled or unapproved",
                     format!(
@@ -6371,7 +6376,7 @@ fn eval_postgres_storage_autoscaling(ctx: &Context<'_>, v1: bool) -> CheckResult
                 Some(false) => {
                     failed = failed.saturating_add(1);
                     facts.push_fail(
-                        ("postgres", &pg.id),
+                        ("postgres", &pg.id, Some(&pg.name)),
                         format!("pg-{}", pg.id),
                         "Storage autoscaling disabled",
                         format!(
@@ -6551,7 +6556,7 @@ fn eval_postgres_credential_rotation(ctx: &Context<'_>) -> CheckResult {
         {
             failed = failed.saturating_add(1);
             facts.push_fail(
-                ("postgres", &pg.id),
+                ("postgres", &pg.id, Some(&pg.name)),
                 format!("pg-cred-{}-{}", pg.id, default_cred.username),
                 "Default credential overdue for rotation",
                 format!(
@@ -6597,7 +6602,7 @@ fn eval_postgres_credential_rotation(ctx: &Context<'_>) -> CheckResult {
                         if overdue {
                             failed = failed.saturating_add(1);
                             facts.push_fail(
-                                ("postgres", &pg.id),
+                                ("postgres", &pg.id, Some(&pg.name)),
                                 format!("pg-cred-{}-{}", pg.id, cred.username),
                                 "Stale non-default credential not removed",
                                 format!(

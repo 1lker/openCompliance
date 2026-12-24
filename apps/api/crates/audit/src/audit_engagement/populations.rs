@@ -28,6 +28,7 @@ use super::{AuditEngagement, AuditTarget, engagement_in_scope, event, team};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
+    attachment::CSV_BOM,
     canonical_json::sha256_prefixed,
     connector_contract::CoverageReason,
     errors::{self, conflict, invalid, not_found},
@@ -1324,7 +1325,7 @@ fn csv_field(value: &str) -> String {
 
 /// Every row as CSV, with the draw that sampled it.
 fn rows_csv(rows: &[PopulationRow]) -> String {
-    let mut csv = String::from("ordinal,item,label,occurred_at,sampled_by_draw,facts\r\n");
+    let mut csv = format!("{CSV_BOM}ordinal,item,label,occurred_at,sampled_by_draw,facts\r\n");
     for row in rows {
         csv.push_str(&format!(
             "{},{},{},{},{},{}\r\n",

@@ -5,6 +5,7 @@ import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 import { catalogResponse, catalogVendor, legalEntity, statedCertification } from "./support/vendorCatalog";
+import { expectPressNamesMissingField } from "./support/submitReason";
 
 type Vendor = components["schemas"]["Vendor"];
 type Tiering = components["schemas"]["Tiering"];
@@ -138,14 +139,15 @@ test("picking a catalog vendor fills what the catalog knows, leaves the operator
   await expect(drawer.getByRole("link", { name: /^https:\/\/paperlane\.example\/legal\/dpa/ })).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Use this link", exact: true })).toBeVisible();
   // Data shared and the processing role are the operator's own answers: nothing saves until both are given.
-  await expect(add).toBeDisabled();
+  await expectPressNamesMissingField(drawer, add);
 
   await field(drawer, "Service provided").fill("Document signing for the sales team");
   await field(drawer, "Legal entity").fill("Paperlane Inc.");
   await field(drawer, "Trust page").fill("https://paperlane.example/trust");
   await drawer.getByRole("combobox", { name: /^Data shared/ }).click();
   await page.getByRole("option", { name: "Personal data", exact: true }).click();
-  await expect(add).toBeDisabled();
+  await expectPressNamesMissingField(drawer, add);
+  expect(writes).toHaveLength(0);
   await drawer.getByRole("combobox", { name: /^Processing role/ }).click();
   await page.getByRole("option", { name: /^Processor\b/ }).click();
   await expect(add).toBeEnabled();

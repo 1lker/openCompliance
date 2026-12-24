@@ -160,35 +160,49 @@ const EVIDENCE: [Evidence; 12] = [
     },
 ];
 
-// Only these purpose-written files can be shared. Never select a workspace file by title.
+/// The documents the example's Trust Center publishes, with who may download each and its public
+/// summary. Only these purpose-written files are shared: never select a workspace file by title.
 const DISCLOSURES: [(Evidence, &str, &str); 2] = [
     (
         Evidence {
-            key: "dispatch-contact",
-            title: "Dispatch contact privacy notice",
-            content: "Larkfen Dispatch (synthetic example)\n\
-                  We use your email to sign you in and send route updates. A dispatcher can\n\
-                  also invite you by email. Decline the invitation to remove your address.\n\
-                  We delete account addresses on closure. Contact privacy@example.org for help.\n",
+            key: "demo-privacy",
+            title: "Privacy notice for the public demo",
+            content: "Open Compliance (example document)\n\
+                  The public demo shows an example workspace. Most of its records are examples.\n\
+                  It also shows public information about this project and its providers. You\n\
+                  enter it by choosing a role, without an account. A cookie keeps you in the\n\
+                  role you chose. The demo is read-only. It refuses every form you send, also a\n\
+                  request for a document, so please do not enter personal data.\n",
             items: &["privacy-notices/privacy-notices"],
         },
         "public",
-        "How Dispatch uses email for invitations and route updates.",
+        "What the public demo asks for, and what it keeps while you look around.",
     ),
     (
         Evidence {
-            key: "dispatch-recovery",
-            title: "Service recovery exercise summary",
-            content: "Larkfen Dispatch (synthetic example)\n\
-                  The operations team restored 120 sample routes in an isolated environment.\n\
-                  All route counts matched after 18 minutes against a 30-minute target.\n\
-                  The team added a check for duplicate notifications to the next exercise.\n",
+            key: "restore-test",
+            title: "Backup and restore test summary",
+            content: "Open Compliance (example document)\n\
+                  Every week a test upgrades a server with data to the current version, takes a\n\
+                  backup and restores it onto a new server. It then checks that the records and\n\
+                  documents are there. The steps are public: see the recovery drill in the\n\
+                  project's documentation.\n",
             items: &["backups/restore-tests"],
         },
         "on_request",
-        "Restore time, record counts and follow-up from the latest exercise.",
+        "How the project tests that a backup can be restored onto a new server.",
     ),
 ];
+/// The documents earlier versions published, about a service that is not Open Compliance, with
+/// the public title of each.
+const REPLACED: [(&str, &str); 2] = [
+    ("dispatch-contact", "Dispatch contact privacy notice"),
+    ("dispatch-recovery", "Service recovery exercise summary"),
+];
+
+fn publication_request_id(key: &str) -> String {
+    format!("{REQUEST_PREFIX}-publish-{key}")
+}
 
 /// Collected monthly; its last results are older than a month, so the request reads stale.
 const MONTHLY_ITEM: &str = "vulnerability-management/scan-results";
@@ -334,6 +348,128 @@ async fn upload_document(
     .await
 }
 
+/// Uploads a document and links it to the items it answers. Returns the upload's response.
+async fn upload_and_link(
+    app: &Router,
+    operator: &Actor,
+    evidence: &Evidence,
+    items: &HashMap<String, (String, Value)>,
+    evidence_on: NaiveDate,
+) -> Result<Value, Box<dyn Error>> {
+    let uploaded = upload_document(app, operator, evidence).await?;
+    let document = string(&uploaded["document"], "id")?;
+    for (index, library_id) in evidence.items.iter().enumerate() {
+        let Some((control, item)) = items
+            .get(*library_id)
+            .filter(|(_, item)| item["status"] == "active")
+        else {
+            continue;
+        };
+        send(
+            app,
+            operator,
+            &format!(
+                "/api/controls/{control}/evidence-items/{}/documents",
+                string(item, "id")?
+            ),
+            json!({
+                "workspaceId": WORKSPACE, "memberId": operator.member_id,
+                "requestId": link_request_id(evidence, index),
+                "documentId": document,
+                "version": uploaded["version"]["version"],
+                "evidenceOn": evidence_on,
+            }),
+        )
+        .await?;
+    }
+    Ok(uploaded)
+}
+
+/// The Trust Center's documents are complete once the last of them was published, also when it
+/// was withdrawn since.
+pub(super) async fn disclosed(pool: &PgPool) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM trust_center_documents
+                        WHERE workspace_id = $1 AND published_by_member_id = $2
+                          AND request_id = $3)",
+    )
+    .bind(WORKSPACE)
+    .bind(roster::OPERATOR)
+    .bind(publication_request_id(
+        DISCLOSURES[DISCLOSURES.len() - 1].0.key,
+    ))
+    .fetch_one(pool)
+    .await
+}
+
+/// Publishes the Trust Center's documents. In an example that already runs, those of an earlier
+/// version leave the page first and stay under Evidence. One that someone renamed, or chose as a
+/// framework's proof, stays published. A retired control gains nothing.
+pub(super) async fn disclose(
+    app: &Router,
+    pool: &PgPool,
+    operator: &Actor,
+) -> Result<(), Box<dyn Error>> {
+    let replaced: Vec<String> = sqlx::query_scalar(
+        "SELECT published.id FROM trust_center_documents published
+         JOIN unnest($3::text[], $4::text[]) AS replaced (request_id, title)
+           ON (replaced.request_id, replaced.title)
+              = (published.request_id, published.public_title)
+         WHERE published.workspace_id = $1 AND published.published_by_member_id = $2
+           AND published.withdrawn_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM trust_center_frameworks framework
+                           WHERE (framework.workspace_id, framework.certificate_publication_id)
+                                 = (published.workspace_id, published.id))",
+    )
+    .bind(WORKSPACE)
+    .bind(operator.member_id)
+    .bind(
+        REPLACED
+            .map(|(key, _)| publication_request_id(key))
+            .to_vec(),
+    )
+    .bind(REPLACED.map(|(_, title)| title).to_vec())
+    .fetch_all(pool)
+    .await?;
+    for publication in replaced {
+        send(
+            app,
+            operator,
+            &format!("/api/trust-center/documents/{publication}/withdraw"),
+            json!({"workspaceId": WORKSPACE, "memberId": operator.member_id}),
+        )
+        .await?;
+    }
+    let first_day = first_day(pool).await?;
+    let mut items = adopted_items(app, operator).await?;
+    let retired: Vec<String> = sqlx::query_scalar(
+        "SELECT id::text FROM program_controls
+         WHERE workspace_id = $1 AND retired_at IS NOT NULL",
+    )
+    .bind(WORKSPACE)
+    .fetch_all(pool)
+    .await?;
+    items.retain(|_, (control, _)| !retired.contains(control));
+    for (evidence, access, summary) in &DISCLOSURES {
+        let uploaded = upload_and_link(app, operator, evidence, &items, first_day).await?;
+        send(
+            app,
+            operator,
+            "/api/trust-center/documents",
+            json!({
+                "workspaceId": WORKSPACE, "memberId": operator.member_id,
+                "requestId": publication_request_id(evidence.key),
+                "documentId": uploaded["document"]["id"],
+                "version": uploaded["version"]["version"],
+                "publicTitle": evidence.title, "publicSummary": summary,
+                "access": access, "confirmNonPublicDisclosure": true,
+            }),
+        )
+        .await?;
+    }
+    Ok(())
+}
+
 pub(super) async fn seed(
     app: &Router,
     pool: &PgPool,
@@ -371,28 +507,7 @@ pub(super) async fn seed(
         .await?;
     }
 
-    for (evidence, disclosure) in DISCLOSURES
-        .iter()
-        .map(|(file, access, summary)| (file, Some((access, summary))))
-        .chain(EVIDENCE.iter().map(|file| (file, None)))
-    {
-        let uploaded = upload_document(app, operator, evidence).await?;
-        let document = string(&uploaded["document"], "id")?;
-        if let Some((access, summary)) = disclosure {
-            send(
-                app,
-                operator,
-                "/api/trust-center/documents",
-                json!({
-                    "workspaceId": WORKSPACE, "memberId": operator.member_id,
-                    "requestId": format!("{REQUEST_PREFIX}-publish-{}", evidence.key),
-                    "documentId": document, "version": uploaded["version"]["version"],
-                    "publicTitle": evidence.title, "publicSummary": summary,
-                    "access": access, "confirmNonPublicDisclosure": true,
-                }),
-            )
-            .await?;
-        }
+    for evidence in &EVIDENCE {
         let evidence_on = if evidence.items.contains(&MONTHLY_ITEM) {
             first_day
                 .checked_sub_days(Days::new(STALE_DAYS))
@@ -400,27 +515,7 @@ pub(super) async fn seed(
         } else {
             first_day
         };
-        for (index, library_id) in evidence.items.iter().enumerate() {
-            let Some((control, item)) = find(library_id) else {
-                continue;
-            };
-            send(
-                app,
-                operator,
-                &format!(
-                    "/api/controls/{control}/evidence-items/{}/documents",
-                    string(item, "id")?
-                ),
-                json!({
-                    "workspaceId": WORKSPACE, "memberId": operator.member_id,
-                    "requestId": link_request_id(evidence, index),
-                    "documentId": document,
-                    "version": uploaded["version"]["version"],
-                    "evidenceOn": evidence_on,
-                }),
-            )
-            .await?;
-        }
+        upload_and_link(app, operator, evidence, &items, evidence_on).await?;
     }
     // A new workspace's Trust Center starts closed; the example shows an open one.
     let trust_center = request(app, operator, Method::GET, "/api/trust-center", None).await?;

@@ -23,6 +23,7 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { severities, type DueDateDefaults, type RemediationTask, type Severity } from "./transport";
 import type { Assignment, WriteFailure } from "./useConnectorRemediation";
 import { TASK_OWNER } from "../shared/ownerEligibility";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 const FAILURE_TEXT: Record<WriteFailure, string> = {
   get conflict() { return connectorText("connectors.theTaskChangedSinceYouOpenedIt"); },
@@ -178,15 +179,9 @@ export default function AssignTaskDrawer({
     setReasonProblem("");
   }
 
-  const missing = !owner ? t("connectors.chooseAnOwner")
-    : existingTask && owner === initialOwner ? t("connectors.chooseADifferentOwner")
-    : !existingTask && !severity ? t("connectors.chooseASeverity")
-      : !existingTask && !due ? t("connectors.chooseADueDate")
-        : differs && !reason.trim() ? t("connectors.giveAReasonForTheDifferentDate")
-          : "";
 
   async function submit() {
-    if (missing || busy || (!existingTask && !severity)) return;
+    if (busy || (!existingTask && !severity)) return;
     // Astryx's `maxLength` counts the characters and lets a longer text through, so the limit is checked here.
     if (differs && !isValidText(reason.trim(), TEXT_MAX)) {
       setReasonProblem(t("connectors.useUpToCharactersForTheReason", { limit: formatNumber(TEXT_MAX) }));
@@ -212,12 +207,17 @@ export default function AssignTaskDrawer({
   const isDirty = owner !== initialOwner || severity !== (task?.severity ?? undefined)
     || due !== undefined || reason !== "";
   const title = recorded ? t("connectors.changeOwner") : copy.openTitle;
+  const { showMissing, missingStatus } = useMissingInput(!owner ? ["owner", t("connectors.chooseAnOwner")]
+    : existingTask && owner === initialOwner ? ["owner", t("connectors.chooseADifferentOwner")]
+      : !existingTask && !severity ? ["severity", t("connectors.chooseASeverity")]
+        : !existingTask && !due ? ["due", t("connectors.chooseADueDate")]
+          : differs && !reason.trim() ? ["reason", t("connectors.giveAReasonForTheDifferentDate")] : null, isOpen);
   return (
     <FormDrawer isOpen={isOpen} title={title} onClose={onClose} onSubmit={() => void submit()}
-      submitLabel={title} isSubmitting={busy} isDirty={isDirty} disabledReason={missing || undefined}
+      submitLabel={title} isSubmitting={busy} isDirty={isDirty} onMissing={showMissing} disabledReason={existingTask || ready ? undefined : t("connectors.chooseASeverity")}
       error={failure ? FAILURE_TEXT[failure] : undefined}>
       <Text color="secondary">{copy.subtitle}</Text>
-      <PersonPicker access={access} role="operator" {...TASK_OWNER} label={t("connectors.owner")} value={owner}
+      <PersonPicker access={access} role="operator" {...TASK_OWNER} label={t("connectors.owner")} status={missingStatus("owner")} value={owner}
         onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
         knownPeople={task?.owner ? [task.owner] : suggested ? [suggested] : undefined} />
       {existingTask ? (
@@ -247,7 +247,7 @@ export default function AssignTaskDrawer({
               onRetry={() => readDefaults(new AbortController().signal)}
             />
           )}
-          <RadioList label={t("connectors.severityLabel")} value={severity ?? ""} isRequired isDisabled={busy || !ready}
+          <RadioList label={t("connectors.severityLabel")} status={missingStatus("severity")} value={severity ?? ""} isRequired isDisabled={busy || !ready}
             labelTooltip={copy.severityDescription}
             onChange={(value) => { if ((severities as readonly string[]).includes(value)) chooseSeverity(value as Severity); }}>
             {severities.map((item) => {
@@ -263,7 +263,7 @@ export default function AssignTaskDrawer({
               <Trans ns="evidence-connectors" i18nKey="connectors.defaultExpired" components={{ date: <DateText value={defaultDue} /> }} />
             </Text>
           )}
-          <DateField label={t("connectors.dueDate")} labelTooltip={dueDescription}
+          <DateField label={t("connectors.dueDate")} status={missingStatus("due")} labelTooltip={dueDescription}
             value={due} onChange={setDue}
             min={(ready?.today ?? new Date().toISOString().slice(0, 10)) as DateInputProps["min"]}
             isDisabled={busy || !severity} />
@@ -271,7 +271,7 @@ export default function AssignTaskDrawer({
             <TextArea label={t("connectors.reasonForADifferentDate")} value={reason}
               onChange={(value) => { setReason(value); setReasonProblem(""); }} rows={2}
               maxLength={TEXT_MAX} isRequired isDisabled={busy}
-              status={reasonProblem ? { type: "error", message: reasonProblem } : undefined}
+              status={missingStatus("reason") ?? (reasonProblem ? { type: "error", message: reasonProblem } : undefined)}
               labelTooltip={defaultDue ? t("connectors.theDefaultForThisSeverityIs", { date: formatDate(defaultDue) }) : undefined} />
           )}
         </>

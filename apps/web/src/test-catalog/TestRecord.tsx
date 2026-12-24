@@ -1,4 +1,5 @@
 import { formatInlineCount, translate } from "../i18n/securityOperations";
+import { testTitle } from "../i18n/testTitles";
 import { Trans, useTranslation } from "react-i18next";
 import { TabCount } from "../ui/layout/TabCount";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
@@ -556,7 +557,7 @@ export default function TestRecord({
       && access.workspaceId !== "demo"
       && !lacksViewCapability(access, "connectors"),
   });
-  useRecordTitle(detail.notFound ? t("tests.notFound") : loaded?.entry.title);
+  useRecordTitle(detail.notFound ? t("tests.notFound") : loaded && testTitle(loaded.entry.title));
 
   useLayoutEffect(() => {
     if (loaded) heading.current?.focus();
@@ -740,8 +741,8 @@ export default function TestRecord({
   return (
     <Page
       type="record"
-      breadcrumbs={crumbs(entry.title)}
-      title={entry.title}
+      breadcrumbs={crumbs(testTitle(entry.title))}
+      title={testTitle(entry.title)}
       mark={{ kind: "connector", id: entry.provider }}
       status={reviewer && !showConnection ? undefined : <LifecycleText kind="test" state={entry.state === "disabled" ? "disabled" : "enabled"} />}
       primaryAction={connectorAction}

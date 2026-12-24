@@ -1,6 +1,6 @@
 import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { i18n } from "../i18n";
-import { saveBlob } from "../shared/download";
+import { saveCsv } from "../shared/download";
 import { LINKED_ITEMS_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 
 /**
@@ -89,6 +89,5 @@ export function buildVulnerabilityTemplateCsv(): string {
 
 /** Triggers a browser download of `vulnerabilities-template.csv`. */
 export function downloadVulnerabilityTemplateCsv() {
-  const blob = new Blob([buildVulnerabilityTemplateCsv()], { type: "text/csv;charset=utf-8" });
-  saveBlob(blob, "vulnerabilities-template.csv");
+  saveCsv(buildVulnerabilityTemplateCsv(), "vulnerabilities-template.csv");
 }

@@ -5,7 +5,7 @@ use sqlx::{PgConnection, Row, postgres::PgRow};
 
 use super::{resolver::Dnssec, rules::Domain};
 use crate::connector_contract::CoverageReason;
-use crate::connector_contract::schedule::LEASE_SECONDS;
+use crate::connector_contract::schedule::{LEASE_SECONDS, may_claim};
 use crate::connector_contract::{
     Provider,
     health::{self, HealthChange, HealthState},
@@ -268,11 +268,12 @@ pub(crate) async fn claim_due(connection: &mut PgConnection) -> Result<Option<Cl
          WHERE workspace_id = (
              SELECT workspace_id FROM email_domain_schedules AS due
              WHERE due.next_due_at <= statement_timestamp()
-               AND (due.lease_expires_at IS NULL OR due.lease_expires_at <= statement_timestamp())
+               AND {}
                AND EXISTS (SELECT 1 FROM email_domains WHERE workspace_id = due.workspace_id)
              ORDER BY due.next_due_at LIMIT 1 FOR UPDATE SKIP LOCKED
          )
-         RETURNING workspace_id, claim_fence"
+         RETURNING workspace_id, claim_fence",
+            may_claim("due.lease_expires_at")
         )))
         .bind(f64::from(LEASE_SECONDS))
         .fetch_optional(connection)

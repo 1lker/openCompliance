@@ -435,13 +435,13 @@ mod tests {
                 (
                     "tr-kvkk",
                     "6698-2024",
-                    "89982dae0d27a07dd5d0287db0cb064b4ad1156565b29e9f2a799c2ab05395f1",
-                    61
+                    "3c3ce0e90c8a19b5bb0b0635f89a1b3b971decc63903b2139a3853eaa75864b9",
+                    65
                 ),
                 (
                     "tr-big-rehberi",
                     "1.1-2026-03",
-                    "96fd1151ad1937c47f58bf846e694e148a37dae4558db819602da5cc16263976",
+                    "99269ad67f24dab39c37843fd5adeaae0f5088c06e219dbd74f24bc287aa9d3f",
                     661
                 ),
                 (
@@ -459,19 +459,19 @@ mod tests {
                 (
                     "eu-dora",
                     "2022-2554-l2-2024-2025",
-                    "0b7136684c42cfc1c828856f7b217108c70fed9a3728c6e274fe7026d6739fea",
+                    "571e202a70ac3851b2cbd5c8c8ec41b2f7771852058031fced2c7674e986a64d",
                     174
                 ),
                 (
                     "eu-ai-act",
                     "2024-1689-2026-07-27",
-                    "b48cba5f74c90183b8d64b805d2b81a007dc3e27499ac69e69009d5b76c90a64",
+                    "9d505d3dd432174d1c4e8d8a068bd8ae840f9f84c794f23071a74d9c5529f198",
                     178
                 ),
                 (
                     "eu-cra",
                     "2024-2847",
-                    "34def6b6e8b95e937ac0ed46cfe41e4ee8c98d6e2bf47297e6dff5468ac1b6e5",
+                    "2145e386edbb80954e687ea5f2e79fa42543c2a86df088caecf383b158ee9f5d",
                     116
                 ),
                 (
@@ -507,13 +507,13 @@ mod tests {
                 (
                     "cmmc",
                     "2.0-32cfr170",
-                    "ba26f93d839764f2f629b443b3c82a26740341e21cb2eb50a2c816ecb6746c32",
+                    "f782315a6f741d2d1b113957e0cd01a8d6ea5fb1edca74b0165bba5287af37d6",
                     149
                 ),
                 (
                     "fedramp",
                     "cr26-v33",
-                    "212c6b5ad55e6adf06b8323e0d7bcf2f27c37ca1d661d90a8928d8a5a2d0284f",
+                    "6136a3729886a10c3bf9b0266254a564cb18636c8760f458a4257a4b4572a243",
                     289
                 ),
                 (
@@ -531,13 +531,13 @@ mod tests {
                 (
                     "ccpa-cpra",
                     "2026",
-                    "2059bb0f076a1ee0af875a1e4733ad9057ab67f463754275cf4a9ea150178b5e",
+                    "b51e19b151753fc2b31c82c26c5fec5126323f9d8484c7ef067120874aeeff55",
                     67
                 ),
                 (
                     "nydfs-500",
                     "23nycrr500-2023",
-                    "aee4e5759b435bfeda4aa4e3afb6d8614f8b7224661df933b5817542aff55fba",
+                    "0bf7652eaa492be389d74ea5d2f8cea48cb976309a4cc1d3480d0a79c427e411",
                     75
                 ),
                 (
@@ -585,7 +585,7 @@ mod tests {
                 (
                     "fr-hds",
                     "2.0",
-                    "021b3d3281e1a76ff710b05770542bdf2cc857dfecae5bd9e634309b21acd012",
+                    "010ef36e505a4a161e3f4975fb41df4eb2a132b6e3abb29c8416a551b9f863f9",
                     31
                 ),
                 (

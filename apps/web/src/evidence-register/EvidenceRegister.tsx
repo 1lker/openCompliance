@@ -104,6 +104,7 @@ import {
 } from "./transport";
 import { EmptyState, Pager } from "../ui/states";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 
 const SKIP_REASONS = {
   get not_open() { return evidenceText("evidence.itNoLongerWaitsForEvidence"); },
@@ -267,6 +268,7 @@ function Filters({
     overdue: page.counts.overdue,
     stale: page.counts.stale,
     due_soon: page.counts.dueSoon,
+    not_accepted: page.counts.notAccepted,
     never_provided: page.counts.neverProvided,
     collected: page.counts.collected,
   };
@@ -861,9 +863,9 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
             onCancel={() => { if (!rowSubmitInflight.current) setSubmittingRequest(null); }}
             onConfirm={(choice) => saveRowSubmission(active, choice)}
             onScopeError={(failure) => {
-              setSubmittingRequest(null);
               if (failure instanceof ApiError) onAccessChange(failure);
               else onAccessChange();
+              closeAfterRefusal(failure, () => setSubmittingRequest(null));
             }}
           />
         )}
@@ -917,7 +919,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     <Page
       type="register"
       toolbar={filterToolbar}
-      primaryAction={canManage ? <Button label={t("evidence.requestEvidence")} variant="primary" onClick={() => setCreating(true)} /> : undefined}
+      primaryAction={canManage ? <Button data-create-action="true" label={t("evidence.requestEvidence")} variant="primary" onClick={() => setCreating(true)} /> : undefined}
       notice={notice}
       overlays={overlays}
     >
@@ -942,7 +944,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
               </EmptyState>
             ) : (
               <EmptyState variant="first-use"
-                action={canManage ? <Button label={t("evidence.requestEvidence")} variant="secondary" onClick={() => setCreating(true)} /> : undefined}>
+                action={canManage ? <Button data-create-action="true" label={t("evidence.requestEvidence")} variant="secondary" onClick={() => setCreating(true)} /> : undefined}>
                 {t("evidence.noEvidenceRequestsYet")}
               </EmptyState>
             )

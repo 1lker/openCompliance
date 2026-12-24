@@ -95,12 +95,12 @@ export function PinToControlDrawer({
       submitLabel={t("evidence.pinToControl")}
       isSubmitting={pinAction.busy}
       isDirty={selectedControlIds.length > 0 || selectedVersion !== defaultVersionNumber}
-      disabledReason={submitted && missing ? missing : undefined}
       error={error ?? (pinAction.error || undefined)}
     >
       <DocumentVersionField
         versions={versions}
         value={activeVersion?.version}
+        status={submitted && versionProblem ? { type: "error", message: versionProblem } : undefined}
         onChange={setSelectedVersion}
         isLoading={isLoadingMoreVersions}
         isDisabled={pinAction.busy}

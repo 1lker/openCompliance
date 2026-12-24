@@ -388,6 +388,9 @@ function PersonPeek({
         <MoreMenu label={t("peopleList.personActions")} alignment="end"
           items={personActionItems(person, setEditing)} />
       )}
+      footer={!loading && person && (
+        <Button label={t("personRecord.openFullRecord")} variant="secondary" href={personRecordHref(person.id)} />
+      )}
     >
       {loading ? (
         <RegionSkeleton label={t("peopleList.loadingPerson")} rows={4} />
@@ -437,9 +440,6 @@ function PersonPeek({
             </PeekBlock>
           )}
           <PersonTrainingRecords access={access} personId={person.id} hasEmail={person.email !== null} />
-          <PeekBlock>
-            <ActionLink isFlush href={personRecordHref(person.id)} label={t("personRecord.openFullRecord")} />
-          </PeekBlock>
           <PersonActionDialogs access={access} person={person} action={editing} onClose={() => setEditing(null)} onScopeError={onScopeError} />
         </>
       )}

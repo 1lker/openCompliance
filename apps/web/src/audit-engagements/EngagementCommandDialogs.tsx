@@ -167,7 +167,6 @@ function ReasonDialog({ isOpen, engagementId, title, description, submitLabel, b
         : currentEnd && !isOpenEnded(currentEnd) && endsOn <= currentEnd
           ? auditT("chooseADayAfterCurrentEnd", { currentEnd: formatDate(currentEnd) })
           : "";
-  const disabledReason = endError || reasonError || undefined;
 
   function submit() {
     setSubmitted(true);
@@ -183,7 +182,6 @@ function ReasonDialog({ isOpen, engagementId, title, description, submitLabel, b
       onSubmit={submit}
       submitLabel={submitLabel}
       isSubmitting={busy}
-      disabledReason={disabledReason}
       error={error || undefined}
       returnFocusFallbackRef={returnFocusFallbackRef}
     >

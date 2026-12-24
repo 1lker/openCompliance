@@ -55,7 +55,7 @@ export function QuestionnaireForm({ slug, onClose }: { slug: string; onClose: ()
   if (!validMailbox(email.trim())) {
     problems.email = t("invalidEmail");
   }
-  if (!file || !/\.(csv|xlsx|pdf)$/i.test(file.name) || !file.size || codePointLength(file.name) > TITLE_MAX) {
+  if (!file || !/\.(csv|xlsx|docx|pdf)$/i.test(file.name) || !file.size || codePointLength(file.name) > TITLE_MAX) {
     problems.file = t("upload.invalidFile");
   } else if (file.size > MAX_MB * 1024 * 1024) problems.file = t("upload.large", { size: MAX_MB });
 
@@ -113,7 +113,7 @@ export function QuestionnaireForm({ slug, onClose }: { slug: string; onClose: ()
         <FileInput
           label={t("upload.format", { size: MAX_MB })}
           description={t("upload.hint", { limit: MAX_QUESTIONS })}
-          accept=".csv,.xlsx,.pdf"
+          accept=".csv,.xlsx,.docx,.pdf"
           value={file}
           onChange={(value) => {
             setFile(Array.isArray(value) ? value[0] ?? null : value);

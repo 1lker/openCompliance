@@ -473,6 +473,9 @@ pub async fn replace_links(
 }
 
 /// Inserts a system-generated immutable timeline entry inside the caller's write transaction.
+/// The web app says these English sentences in the reader's language by matching them
+/// (`apps/web/src/incidents/timelineText.ts`): change both together, and keep the earlier wording
+/// there, because entries already written keep it.
 #[allow(clippy::too_many_arguments)]
 pub async fn append_system_timeline_entry(
     conn: &mut PgConnection,
