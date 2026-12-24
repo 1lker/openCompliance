@@ -182,7 +182,8 @@ export function hasOpenMenuOrListbox(): boolean {
   return false;
 }
 
-const TOAST_VIEWPORT_SELECTOR = '[role="region"][aria-label="Notifications"]';
+/** Astryx's toast area. Its name is in the reader's language, so its role and its popover tell it. */
+const TOAST_VIEWPORT_SELECTOR = '[role="region"][popover="manual"]';
 /** Astryx's side panels (`FormDrawer`, `InfoDrawer`, `PeekPanel`) and their pinned `LayoutFooter`. */
 const SIDE_PANEL_SELECTOR = "dialog.astryx-drawer";
 const PANEL_FOOTER_SELECTOR = ".astryx-layout-footer";
@@ -440,7 +441,7 @@ export function placeToastViewport(): void {
 }
 
 /**
- * Re-promotes Astryx's top-layer `ToastViewport` (`[role="region"][aria-label="Notifications"]`)
+ * Re-promotes Astryx's top-layer `ToastViewport` (`TOAST_VIEWPORT_SELECTOR`)
  * above any open non-modal `InfoDrawer` or `PeekPanel` (`popover="manual"`) so toasts remain
  * clickable even when a non-modal drawer opens on the same render a toast is raised or a previous
  * modal drawer is mid-exit, and places it above any open panel footer (`placeToastViewport`).

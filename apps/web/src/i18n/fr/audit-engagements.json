@@ -327,7 +327,6 @@
   "evidenceAddedToTheEngagement": "Preuve ajoutée à la mission",
   "theEngagementAlreadyHeldThisEvidence": "Cette mission contenait déjà cette preuve",
   "nameIsOnTheAuditTeam": "{{name}} fait partie de l’équipe d’audit.",
-  "nameIsInvitedTheInvitationCompletesAtTheirFirst": "{{name}} a reçu une invitation. Elle sera validée à sa première connexion.",
   "nonconformityRaised": "Non-conformité signalée",
   "noActiveReviewers": "Aucun examinateur actif",
   "applicabilityStatement": "Déclaration d’applicabilité",

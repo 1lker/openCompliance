@@ -6,8 +6,6 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { InternationalizationProvider } from "@astryxdesign/core/i18n";
-import trTR from "@astryxdesign/core/locales/tr-TR.generated.js";
 import type { WorkspaceAccess } from "../../api";
 import ApiTokenValueDialog from "../../api-tokens/ApiTokenValueDialog";
 import { apiTokenKeys } from "../../api-tokens/queries";
@@ -183,11 +181,6 @@ function Provisioning({ access }: { access: WorkspaceAccess }) {
 }
 
 export default function ScimScreen() {
-  const { i18n } = useTranslation("scim");
   const { access, sessionKey, verifyingNavigation } = useWorkspaceRoute();
-  return (
-    <InternationalizationProvider locale={i18n.language === "tr" ? "tr-TR" : "en"} messages={{ "tr-TR": trTR }}>
-      {access && !verifyingNavigation ? <Provisioning key={sessionKey} access={access} /> : <WorkspacePending view="scim" />}
-    </InternationalizationProvider>
-  );
+  return access && !verifyingNavigation ? <Provisioning key={sessionKey} access={access} /> : <WorkspacePending view="scim" />;
 }

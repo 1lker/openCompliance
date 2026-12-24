@@ -1669,6 +1669,7 @@
       "connector_attention": "接続",
       "risk_acceptance_decision": "リスク受容",
       "risk_acceptance_review": "リスク受容のレビュー",
+      "risk_review": "リスクのレビュー",
       "risk_owner_acceptance": "残留リスクの受容",
       "management_review": "マネジメントレビュー",
       "internal_audit": "内部監査",

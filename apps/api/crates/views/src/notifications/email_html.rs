@@ -59,12 +59,15 @@ fn shown_size(width: u32, height: u32) -> (u32, u32) {
     )
 }
 
-/// The page for `body` under a logo of `width` by `height` pixels described by `name`.
-pub(super) fn html(body: &str, name: &str, width: u32, height: u32) -> String {
+/// The page for `body`, written in `language`, under a logo of `width` by `height` pixels described
+/// by `name`.
+pub(super) fn html(body: &str, language: &str, name: &str, width: u32, height: u32) -> String {
     let (shown_width, shown_height) = shown_size(width, height);
     let mut page = String::with_capacity(body.len() * 2 + 1024);
+    page.push_str("<!doctype html>\n<html lang=\"");
+    escape(language, &mut page);
     page.push_str(
-        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n\
+        "\">\n<head>\n<meta charset=\"utf-8\">\n\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
          </head>\n<body style=\"margin:0;padding:0;background:#f5f6f8\">\n\
          <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" \
@@ -101,10 +104,11 @@ pub(super) fn html(body: &str, name: &str, width: u32, height: u32) -> String {
     page
 }
 
-/// The page for `body` under `logo`.
-pub(super) fn page(body: &str, logo: &PrintLogo) -> String {
+/// The page for `body`, written in `language`, under `logo`.
+pub(super) fn page(body: &str, language: &str, logo: &PrintLogo) -> String {
     html(
         body,
+        language,
         logo.workspace_name().unwrap_or("Logo"),
         logo.width(),
         logo.height(),

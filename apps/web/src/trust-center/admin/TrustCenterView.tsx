@@ -186,7 +186,7 @@ function peekHeadingOrClose(dialog: HTMLElement): HTMLElement | null {
     if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
     return heading;
   }
-  return dialog.querySelector<HTMLElement>('button[aria-label="Close"]');
+  return dialog.querySelector<HTMLElement>("button[data-peek-close]");
 }
 
 function focusElement(target: FocusTarget): HTMLElement | null {

@@ -74744,7 +74744,7 @@
         },
         "responses": {
           "200": {
-            "description": "Canonical JSON attachment of the frozen risk assessment snapshot",
+            "description": "The frozen risk assessment snapshot as an attachment: canonical JSON, or a report as PDF or DOCX",
             "headers": {
               "Content-Disposition": {
                 "schema": {
@@ -74763,6 +74763,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RiskAssessmentSnapshotExport"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
                 }
               }
             }
@@ -74808,11 +74828,11 @@
             }
           },
           "422": {
-            "description": "Snapshot exceeds 8 MiB export limit",
+            "description": "The PDF cannot show some characters of the text (pdf_characters_missing), or the file exceeds the 8 MiB export limit (export_too_large)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/MissingCharacters"
                 }
               }
             }
@@ -75551,6 +75571,108 @@
           },
           "500": {
             "description": "The risk could not be reopened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/risks/{id}/reviews": {
+      "post": {
+        "tags": [
+          "control_register::program_risks::reviews"
+        ],
+        "operationId": "recordProgramRiskReview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordProgramRiskReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Review or new review date recorded without a new risk revision; an exact retry answers the same",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramRiskResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields, or a next review date that is not after today (invalid_review_date)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Risk unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "risk_closed, revision_changed or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The review could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -123300,7 +123422,8 @@
           "administrator",
           "email",
           "possibleDuplicate",
-          "expiresAt"
+          "expiresAt",
+          "language"
         ],
         "properties": {
           "administrator": {
@@ -123326,6 +123449,10 @@
           "id": {
             "type": "string"
           },
+          "language": {
+            "type": "string",
+            "description": "The language the registration page was read in."
+          },
           "possibleDuplicate": {
             "type": "boolean",
             "description": "Another pending request or a signed-in administrator uses this address."
@@ -123345,6 +123472,14 @@
           },
           "email": {
             "type": "string"
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language the page is read in, such as `pt-BR`. English when it is missing or has no emails.",
+            "maxLength": 16
           },
           "name": {
             "type": "string"
@@ -129678,6 +129813,14 @@
           },
           "memberId": {
             "type": "string"
+          },
+          "nextReviewOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "UTC date after today on which the risk is reviewed next. On a reassessment, leaving the key\nout keeps the date the risk has, and sending it, also as null, records a review."
           },
           "ownerMemberId": {
             "type": "string"
@@ -141780,6 +141923,13 @@
               "null"
             ]
           },
+          "invitationIssued": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether a sign-in link was issued since the reviewer last became a member, as the member list says it. False\nfor a member a directory provisioned, whom nobody invited. Only in the engagement that an operator reads."
+          },
           "invitedAt": {
             "type": "string",
             "format": "date-time"
@@ -146715,6 +146865,14 @@
           "memberId"
         ],
         "properties": {
+          "allowMissingCharacters": {
+            "type": "boolean",
+            "description": "Take a PDF with a mark in the place of each character it cannot show. Without it such a file\nis refused with those characters named."
+          },
+          "format": {
+            "$ref": "#/components/schemas/RiskSnapshotExportFormat",
+            "description": "Leave it out for the JSON file."
+          },
           "memberId": {
             "type": "string"
           },
@@ -148892,6 +149050,16 @@
               }
             ]
           },
+          "impactScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Inherent impact from 1 to 5, absent like `likelihoodScore`.",
+            "maximum": 5,
+            "minimum": 1
+          },
           "likelihood": {
             "oneOf": [
               {
@@ -148902,11 +149070,29 @@
               }
             ]
           },
+          "likelihoodScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Inherent likelihood from 1 to 5; absent when not assessed, or on a snapshot frozen before\nscores were kept.",
+            "maximum": 5,
+            "minimum": 1
+          },
           "linkedControls": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/FrozenLinkedControl"
             }
+          },
+          "nextReviewOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day the risk's next review was due; absent when none was set, or on a snapshot frozen\nbefore review dates were kept."
           },
           "owner": {
             "$ref": "#/components/schemas/PersonRef"
@@ -148934,6 +149120,16 @@
               }
             ]
           },
+          "residualImpactScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Residual impact from 1 to 5, absent like `likelihoodScore`.",
+            "maximum": 5,
+            "minimum": 1
+          },
           "residualLikelihood": {
             "oneOf": [
               {
@@ -148943,6 +149139,16 @@
                 "type": "null"
               }
             ]
+          },
+          "residualLikelihoodScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Residual likelihood from 1 to 5, absent like `likelihoodScore`.",
+            "maximum": 5,
+            "minimum": 1
           },
           "riskId": {
             "type": "string"
@@ -163826,6 +164032,34 @@
           "workspaceDefault": {
             "type": "string",
             "description": "Used only on Auto when no browser language is available."
+          }
+        }
+      },
+      "LastRiskReview": {
+        "type": "object",
+        "required": [
+          "reviewedAt",
+          "reviewedByMemberId",
+          "reviewedBy",
+          "note"
+        ],
+        "properties": {
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the reviewer found, up to 2,000 characters."
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "reviewedByMemberId": {
+            "type": "string"
           }
         }
       },
@@ -184445,6 +184679,13 @@
           "templateId"
         ],
         "properties": {
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the template text to adapt; English when left out."
+          },
           "templateId": {
             "type": "string"
           }
@@ -185468,7 +185709,8 @@
           "placeholders",
           "guidance",
           "sources",
-          "content"
+          "content",
+          "translations"
         ],
         "properties": {
           "content": {
@@ -185535,6 +185777,13 @@
           },
           "title": {
             "type": "string"
+          },
+          "translations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TemplateTranslation"
+            },
+            "description": "The same template in other languages. The catalog file itself holds none: they come from\nthe language files."
           },
           "version": {
             "type": "integer",
@@ -185606,6 +185855,7 @@
         "required": [
           "id",
           "version",
+          "language",
           "title",
           "latestVersion"
         ],
@@ -185613,20 +185863,24 @@
           "id": {
             "type": "string"
           },
+          "language": {
+            "type": "string",
+            "description": "The language of the template text the policy was started from."
+          },
           "latestVersion": {
             "type": [
               "integer",
               "null"
             ],
             "format": "int32",
-            "description": "The version this release ships; null when this release no longer ships the template. Higher\nthan `version` when a newer template text is available to compare."
+            "description": "The version this release ships; null when `title` is. Higher than `version` when a newer\ntemplate text is available to compare."
           },
           "title": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The template's title in this release; null when this release no longer ships the template."
+            "description": "The template's title in that language in this release; null when this release no longer\nships the template in that language."
           },
           "version": {
             "type": "integer",
@@ -188071,7 +188325,8 @@
           "revisedBy",
           "exceptions",
           "acceptance",
-          "ownerAcceptance"
+          "ownerAcceptance",
+          "review"
         ],
         "properties": {
           "acceptance": {
@@ -188227,6 +188482,10 @@
             "maximum": 5,
             "minimum": 1
           },
+          "review": {
+            "$ref": "#/components/schemas/RiskReviewSchedule",
+            "description": "When the risk is reviewed next and when it last was."
+          },
           "revisedAt": {
             "type": "string",
             "format": "date-time"
@@ -188344,7 +188603,8 @@
           "revisions",
           "nextBefore",
           "lifecycleEvents",
-          "handovers"
+          "handovers",
+          "reviews"
         ],
         "properties": {
           "access": {
@@ -188369,6 +188629,13 @@
               "string",
               "null"
             ]
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskReviewRecord"
+            },
+            "description": "Reviews and changes of the review date recorded on the revisions in this page, newest first."
           },
           "revisions": {
             "type": "array",
@@ -193155,6 +193422,57 @@
           },
           "requestId": {
             "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RecordProgramRiskReview": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedRevision",
+          "kind",
+          "nextReviewOn"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The risk's current revision.",
+            "minimum": 1
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RiskReviewKind"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "nextReviewOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "UTC date after today on which the risk is reviewed next, or null for no planned review.\nThe key is required."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the reviewer found, up to 2,000 characters after trimming. Only for `reviewed`.",
+            "maxLength": 2000
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
           },
           "workspaceId": {
             "type": "string"
@@ -198307,6 +198625,14 @@
             "format": "date",
             "description": "The date it starts to apply to the products the source's Annex I lists."
           },
+          "appliesFromRev5": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The date it starts to apply to holders of a FedRAMP Rev5 certification, where the source\ngives them a later one than holders of a 20x certification."
+          },
           "baselines": {
             "type": [
               "array",
@@ -200698,6 +201024,14 @@
           "memberId": {
             "type": "string"
           },
+          "nextReviewOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "UTC date after today on which the risk is reviewed next, or null for no planned review. A\nreassessment that sends the key counts as a review; leaving it out keeps the date."
+          },
           "ownerMemberId": {
             "type": "string"
           },
@@ -202019,6 +202353,108 @@
           "closed"
         ]
       },
+      "RiskReviewKind": {
+        "type": "string",
+        "description": "What one record in a risk's review history says happened.",
+        "enum": [
+          "reviewed",
+          "scheduled"
+        ]
+      },
+      "RiskReviewRecord": {
+        "type": "object",
+        "description": "One review, or one change of the review date, in a risk's history.",
+        "required": [
+          "id",
+          "riskRevision",
+          "kind",
+          "note",
+          "nextReviewOn",
+          "recordedAt",
+          "recordedByMemberId",
+          "recordedBy",
+          "withRevision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RiskReviewKind"
+          },
+          "nextReviewOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The date it set for the next review; null when it left none planned."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "recordedByMemberId": {
+            "type": "string"
+          },
+          "riskRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The risk's revision when it was recorded."
+          },
+          "withRevision": {
+            "type": "boolean",
+            "description": "Whether it was saved together with the risk or its reassessment, not on its own."
+          }
+        }
+      },
+      "RiskReviewSchedule": {
+        "type": "object",
+        "description": "When a risk is reviewed next and when it last was.",
+        "required": [
+          "nextReviewOn",
+          "dueOn",
+          "lastReview"
+        ],
+        "properties": {
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The date that counts: the review date of the approved acceptance of this revision, otherwise\n`nextReviewOn`. A closed risk keeps it, but nothing is due on a closed risk."
+          },
+          "lastReview": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LastRiskReview",
+                "description": "The latest review; null when none was recorded."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextReviewOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The UTC date set on the risk itself; null when none is set."
+          }
+        }
+      },
       "RiskRevisionHandover": {
         "type": "object",
         "description": "The reason a member handover gave for the owner change a risk revision records.",
@@ -202122,6 +202558,15 @@
           }
         },
         "additionalProperties": false
+      },
+      "RiskSnapshotExportFormat": {
+        "type": "string",
+        "description": "The file a risk assessment snapshot is downloaded as.",
+        "enum": [
+          "json",
+          "pdf",
+          "docx"
+        ]
       },
       "RiskTreatment": {
         "type": "object",
@@ -212153,7 +212598,14 @@
         "type": "string",
         "enum": [
           "en",
-          "tr"
+          "tr",
+          "de",
+          "fr",
+          "es",
+          "it",
+          "pt-BR",
+          "nl",
+          "ja"
         ]
       },
       "SubscriptionToken": {
@@ -213498,6 +213950,10 @@
           "id": {
             "type": "string"
           },
+          "language": {
+            "type": "string",
+            "description": "The language of the template text the draft was started from; English when left out."
+          },
           "version": {
             "type": "integer",
             "format": "int32",
@@ -213505,6 +213961,54 @@
           }
         },
         "additionalProperties": false
+      },
+      "TemplateTranslation": {
+        "type": "object",
+        "description": "One template's texts in another language. Its controls, frameworks and sources are the\ntemplate's own.",
+        "required": [
+          "language",
+          "title",
+          "purpose",
+          "scope",
+          "ownerRole",
+          "placeholders",
+          "guidance",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "guidance": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "language": {
+            "type": "string",
+            "description": "Language code of these texts, such as `tr`."
+          },
+          "ownerRole": {
+            "type": "string"
+          },
+          "placeholders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The template's placeholders in this language, in the template's own order."
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "TenableVmAssetScanStatus": {
         "type": "string",
@@ -225957,6 +226461,7 @@
           "decide_vulnerability_acceptance",
           "confirm_false_positive",
           "open_risk_treatment",
+          "review_risk",
           "record_policy_review",
           "revise_policy",
           "sign_document",
@@ -226282,6 +226787,7 @@
           "change_approval",
           "vulnerability_decision",
           "risk_treatment_item",
+          "risk_review",
           "policy_review",
           "policy_publication",
           "policy_changes",

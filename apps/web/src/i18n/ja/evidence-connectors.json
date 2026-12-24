@@ -3051,7 +3051,7 @@
       "couldNotLoadTheCrowdStrikeFalconConnection": "CrowdStrike Falconの接続情報を読み込めませんでした",
       "covered": "対象内",
       "crowdStrikeThresholds": "CrowdStrikeはしきい値の既定値を示していません。<part0/>でこれらのパラメータを設定し、もう一度実行してください。",
-      "crowdstrikeFalconAlertsAreTriagedWithinTheOperator": "CrowdStrike Falconのアラートを運用担当者のSLA内にトリアージ",
+      "crowdstrikeFalconAlertsAreTriagedWithinTheOperator": "CrowdStrike Falconのアラートを運用担当者のSLA内に確認している",
       "crowdstrikeFalconChecksCannotRunUntilAnAdministrator": "管理者が読み取り専用のAPIクライアントでテナントに接続するまで、CrowdStrike Falconのチェックは実行できません。",
       "crowdstrikeFalconConnectionActions": "CrowdStrike Falcon接続の操作",
       "crowdstrikeFalconConnectionDetailsAreShownBelowBut": "CrowdStrike Falconの接続詳細は以下のとおりですが、テストカタログへのリンクを取得できませんでした。もう一度お試しください。",

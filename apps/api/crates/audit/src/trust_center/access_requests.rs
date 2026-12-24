@@ -31,7 +31,7 @@ use crate::{
     limits::{BODY_LIMIT_2K, BODY_LIMIT_8K, TEXT_MAX, TITLE_MAX},
     notices::{self, Approvers, Change},
     notification_events::{ACCESS_REQUEST_TARGET, NotificationEventKind},
-    outbound_mail::Mailer,
+    outbound_mail::{Mailer, UNTRANSLATED},
     people::{PersonRef, person_json},
     route_guard::MANAGE_PROGRAM,
     valid_id,
@@ -995,7 +995,11 @@ pub async fn create(
             Some(stored) => stored.print().await,
             None => None,
         };
-        if mailer.send(&email, subject, body, logo).await.is_err() {
+        if mailer
+            .send(&email, UNTRANSLATED, subject, body, logo)
+            .await
+            .is_err()
+        {
             // The visitor never received the link: the request waits for a member instead.
             return_to_pending(&state, &slug, &request_id, &approval.digest).await?;
         }

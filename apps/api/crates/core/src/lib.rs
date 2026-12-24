@@ -3,6 +3,7 @@
 //! feature crate.
 
 pub mod access;
+pub mod account_mail;
 pub mod api_core;
 pub mod api_tokens;
 pub mod attachment;
@@ -38,6 +39,7 @@ pub mod scratch_database;
 pub mod secret_wipe;
 mod security_headers;
 pub use security_headers::FrameOrigins;
+pub mod server_page;
 pub mod server_secret;
 pub mod signin_throttle;
 #[cfg(any(test, feature = "test-support"))]

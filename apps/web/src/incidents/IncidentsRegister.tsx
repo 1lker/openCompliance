@@ -2,7 +2,6 @@ import { PersonCell } from "../ui/layout/RowFacts";
 import { sortHeader } from "../ui/layout/RegisterSort";
 import { visibleProperties } from "../ui/listDisplay";
 import { GroupedRegister, usePageGroups } from "../ui/layout/GroupedRegister";
-import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { Icon } from "@astryxdesign/core/Icon";
 import { overflowLabels, formatCount, translate } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
@@ -646,7 +645,7 @@ function IncidentsList({
 
   // The overlays stay when the register withdraws: a drawer that holds a refused save keeps what was entered.
   if (list.unavailable) {
-    return withRegisterLocale(
+    return (
       <Page type="register" title={t("incidents")} overlays={drawer !== null ? overlays : undefined}>
         <PageUnavailable />
       </Page>
@@ -774,7 +773,7 @@ function IncidentsList({
     <SelectionToolbarSlot filterBar={listTabs} selectionToolbar={!isAutoHeight ? ownerBatch.selectionToolbar : undefined} />
   ) : undefined;
 
-  return withRegisterLocale(
+  return (
     <Page
       type="register"
       title={t("incidents")}

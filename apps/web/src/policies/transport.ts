@@ -143,11 +143,11 @@ function positiveVersion(value: unknown): value is number {
 /** The template a policy came from: absent for a policy written from scratch, and refused when malformed. */
 function decodeTemplateOrigin(value: unknown): PolicyTemplateOrigin | undefined {
   if (value === undefined || value === null) return undefined;
-  const { id, version, title, latestVersion } = record(value);
-  if (typeof id !== "string" || id === "" || !positiveVersion(version)) throw new ControlScopeError();
+  const { id, version, language, title, latestVersion } = record(value);
+  if (typeof id !== "string" || id === "" || typeof language !== "string" || language === "" || !positiveVersion(version)) throw new ControlScopeError();
   if ((title !== null && !validTitle(title)) || (latestVersion !== null && !positiveVersion(latestVersion))) throw new ControlScopeError();
   if ((title === null) !== (latestVersion === null)) throw new ControlScopeError();
-  return { id, version, title, latestVersion };
+  return { id, version, language, title, latestVersion };
 }
 
 /** True when this release ships a newer text of the template the policy was started from. */

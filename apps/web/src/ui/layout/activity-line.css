@@ -43,15 +43,21 @@
   outline-color: var(--color-accent);
 }
 
-/* On phones whom the event was done to takes a second line, so neither the action nor the name is cut. */
+/* On phones a long action wraps and whom it was done to takes a line of its own, so neither is cut. */
 @media (width < 40rem) {
+  .oc-activity-line {
+    align-items: flex-start;
+  }
+
   .oc-activity-line .oc-activity-event {
     flex-wrap: wrap;
     row-gap: 0;
     white-space: normal;
   }
 
-  .oc-activity-line {
-    align-items: flex-start;
+  .oc-activity-line .oc-activity-event a,
+  .oc-activity-line .oc-activity-event a > .astryx-text {
+    overflow: visible;
+    white-space: normal;
   }
 }

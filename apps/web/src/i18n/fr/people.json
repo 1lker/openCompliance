@@ -998,7 +998,7 @@
     "pciSuggestion": "Vous stockez, traitez ou transmettez des données de cartes de paiement.",
     "hipaaSuggestion": "Vous traitez des données de santé aux États-Unis.",
     "cyberEssentialsSuggestion": "Les acheteurs du secteur public britannique demandent Cyber Essentials.",
-    "nis2Suggestion": "Les entreprises de plus de 50 personnes dans les secteurs concernés de l’UE relèvent de NIS2.",
+    "nis2Suggestion": "Les entreprises de 50 personnes ou plus dans les secteurs concernés de l’UE relèvent de NIS2.",
     "upTo10": "1-10",
     "upTo50": "11–50",
     "upTo200": "51–200",

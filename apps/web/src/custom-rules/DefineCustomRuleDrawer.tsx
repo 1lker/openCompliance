@@ -38,7 +38,7 @@ function textProblem(value: string, max: number, message: string): string | null
 function cadenceProblem(hours: number | undefined, rejected: boolean): string | null {
   return !rejected && hours !== undefined && Number.isSafeInteger(hours) && hours > 0 && hours <= CADENCE_MAX_HOURS
     ? null
-    : translate("rules.invalidInterval", { limit: formatInlineCount(CADENCE_MAX_HOURS) });
+    : translate("rules.invalidInterval");
 }
 
 /**

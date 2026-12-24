@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::Sha256;
 
+use open_compliance_core::account_mail::fill;
+
 use crate::{
     my_work::DueWork,
     notification_events::{NotificationCategory, NotificationEventKind},
@@ -37,23 +39,6 @@ static POLICY_MAIL: std::sync::LazyLock<std::collections::HashMap<String, Policy
         serde_json::from_str(include_str!("policy-link.json")).expect("policy email catalogue")
     });
 
-/// Fills the `{{name}}` places of a policy mail text. Only the original template is
-/// substituted: a title containing a placeholder is literal.
-fn fill_policy_mail(template: &str, values: &[(&str, &str)]) -> String {
-    let mut parts = template.split("{{");
-    let mut text = parts.next().unwrap_or_default().to_owned();
-    for part in parts {
-        let (key, rest) = part.split_once("}}").expect("checked mail placeholder");
-        let (_, value) = values
-            .iter()
-            .find(|(name, _)| *name == key)
-            .expect("checked mail placeholder");
-        text.push_str(value);
-        text.push_str(rest);
-    }
-    text
-}
-
 /// The workspace supplies the language for a reader without an account. One mail names every
 /// policy that waits for its reader, each with its own link.
 pub(super) fn policy_links_email(
@@ -78,7 +63,7 @@ pub(super) fn policy_links_email(
         let policy = sanitize_single_line(&delivery.title);
         let revision = delivery.revision.to_string();
         let render = |template: &str, workspace: &str, policy: &str| {
-            fill_policy_mail(
+            fill(
                 template,
                 &[
                     ("workspace", workspace),
@@ -106,7 +91,7 @@ pub(super) fn policy_links_email(
     }
     let count = deliveries.len().to_string();
     let render = |template: &str, workspace: &str| {
-        fill_policy_mail(
+        fill(
             template,
             &[
                 ("workspace", workspace),
@@ -120,7 +105,7 @@ pub(super) fn policy_links_email(
     let subject = render(&copy.subject_many, &clamp_chars(&workspace, budget));
     let mut body = render(&copy.body_many, &workspace);
     for delivery in deliveries {
-        let item = fill_policy_mail(
+        let item = fill(
             &copy.item_many,
             &[
                 ("policy", &sanitize_single_line(&delivery.title)),
@@ -868,12 +853,15 @@ impl Message {
         let header_text = clamp_chars(&title, SLACK_HEADER_MAX);
         let summary = sanitize_single_line(&self.summary());
         let link = self.link(origin);
-        let fallback = format!("{title} — {summary} ({link})");
-        let section_text = format!(
-            "{}\n<{}|Open in {PRODUCT}>",
-            escape_slack_mrkdwn(&summary),
-            escape_slack_mrkdwn(&link),
-        );
+        let open = format!("<{}|Open in {PRODUCT}>", escape_slack_mrkdwn(&link));
+        let (fallback, section_text) = if says_the_same(&header_text, &summary) {
+            (format!("{title} ({link})"), open)
+        } else {
+            (
+                format!("{title} — {summary} ({link})"),
+                format!("{}\n{open}", escape_slack_mrkdwn(&summary)),
+            )
+        };
         let context_text = format!(
             "{PRODUCT} · Workspace `{}` · Event `{}`",
             escape_slack_mrkdwn(workspace),
@@ -915,9 +903,30 @@ impl Message {
     /// Microsoft Teams Workflows (Power Automate) Adaptive Card v1.4 envelope. Never emits the
     /// retired legacy Office 365 Connector `MessageCard` format.
     pub fn teams(&self, origin: &str, workspace: &str) -> Vec<u8> {
-        let title = escape_card_markdown(&sanitize_single_line(&self.title()));
-        let summary = escape_card_markdown(&sanitize_single_line(&self.summary()));
+        let title = sanitize_single_line(&self.title());
+        let summary = sanitize_single_line(&self.summary());
         let link = self.link(origin);
+        let mut body = vec![json!({
+            "type": "TextBlock",
+            "size": "Medium",
+            "weight": "Bolder",
+            "text": escape_card_markdown(&title),
+            "wrap": true,
+        })];
+        if !says_the_same(&title, &summary) {
+            body.push(json!({
+                "type": "TextBlock",
+                "text": escape_card_markdown(&summary),
+                "wrap": true,
+            }));
+        }
+        body.push(json!({
+            "type": "FactSet",
+            "facts": [
+                { "title": "Workspace", "value": workspace },
+                { "title": "Event", "value": self.event() },
+            ],
+        }));
         json!({
             "type": "message",
             "attachments": [
@@ -928,27 +937,7 @@ impl Message {
                         "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
                         "type": "AdaptiveCard",
                         "version": "1.4",
-                        "body": [
-                            {
-                                "type": "TextBlock",
-                                "size": "Medium",
-                                "weight": "Bolder",
-                                "text": title,
-                                "wrap": true,
-                            },
-                            {
-                                "type": "TextBlock",
-                                "text": summary,
-                                "wrap": true,
-                            },
-                            {
-                                "type": "FactSet",
-                                "facts": [
-                                    { "title": "Workspace", "value": workspace },
-                                    { "title": "Event", "value": self.event() },
-                                ],
-                            },
-                        ],
+                        "body": body,
                         "actions": [
                             {
                                 "type": "Action.OpenUrl",
@@ -963,6 +952,15 @@ impl Message {
         .to_string()
         .into_bytes()
     }
+}
+
+/// Whether a chat message's heading already says its summary: one event is its own headline, so the
+/// message would read the same sentence twice.
+fn says_the_same(heading: &str, summary: &str) -> bool {
+    heading
+        .strip_prefix(PRODUCT)
+        .and_then(|rest| rest.strip_prefix(": "))
+        .is_some_and(|rest| rest.trim_end_matches('.') == summary.trim_end_matches('.'))
 }
 
 /// Strips CR, LF, NUL, C0/C1 control characters, and Unicode line/paragraph separators
@@ -1097,6 +1095,7 @@ mod tests {
         // an address the server wrote becomes a link.
         let page = super::super::email_html::html(
             "<img src=x onerror=alert(1)> \"quoted\" & javascript:alert(1)\n\nhttps://app.example/a?b=1&c=\"2\".",
+            "en",
             "Acme\"><script>",
             400,
             100,

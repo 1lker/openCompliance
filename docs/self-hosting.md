@@ -132,6 +132,24 @@ The bundled PostgreSQL accepts 100 connections, which leaves room for backups an
 
 With PgBouncer in between, count against its pool size instead. The metrics `open_compliance_db_pool_connections` and `open_compliance_db_pool_max_connections` show how much is in use ([Operations](operations.md)).
 
+## Rights of the app in the bundled database
+
+On a new install with Docker Compose, the cloud templates or the Helm trial, the app signs in to PostgreSQL as `portable`. That role owns the app's database and may create databases, which the [copy before an update](workspace-recovery.md#undo-an-update) needs. It is no superuser: it can't read files on the database server, change other roles or run programs there. The superuser, `postgres`, has no password and signs in only inside the database container:
+
+```sh
+docker compose exec db psql -U postgres -d portable
+```
+
+An install made with 0.3.0 or earlier keeps `portable` as superuser, also after updates, and works as before. To change that, [take a backup](workspace-recovery.md#take-a-backup) and run this in the folder of the install:
+
+```sh
+docker compose stop app
+scripts/restrict-database-role.sh
+docker compose up -d --wait
+```
+
+It takes seconds, and data, password and settings stay the same. If it is interrupted, run it again before you start the app, which may not start until then. On a cloud install, run the same from `/opt/opencompliance/src` with `sudo opencompliance compose stop app`, `sudo scripts/restrict-database-role.sh` and `sudo opencompliance compose up -d --wait`. For an existing Helm trial, restore a backup into a new release instead.
+
 ## Run shared deployments over HTTPS
 
 Use the HTTPS Compose reference to publish a non-root TLS proxy (UID/GID `101`, `nginx`) on the `frontend` network while keeping the app off host ports and PostgreSQL isolated on the internal `backend` network. Supply the certificate chain and its matching unencrypted private key as PEM files. Keep the key outside the checkout, restrict host access to it, and give UID/GID `101` read access. Compose mounts both files read-only.
@@ -265,7 +283,7 @@ Set `OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES` to the largest control list impor
 
 ### New release notice
 
-Administrators see a row above **Settings** in the sidebar when a newer release is out, such as "0.2.1 is available", and the newest release with a link to its notes under **About**. The server asks GitHub's public API for the newest release (`api.github.com/repos/1lker/openCompliance/releases/latest`) at most twice a day, and the request carries nothing about the installation: no identifier, no count and not its own version. Only a release build (`0.1.5`, not `main` or a local build) is compared. A shared installation (`multi`) and the public demo never ask.
+Administrators see a row above **Settings** in the sidebar when a newer release is out, such as "0.3.1 is available", and the newest release with a link to its notes under **About**. The server asks GitHub's public API for the newest release (`api.github.com/repos/1lker/openCompliance/releases/latest`) at most twice a day, and the request carries nothing about the installation: no identifier, no count and not its own version. Only a release build (`0.1.5`, not `main` or a local build) is compared. A shared installation (`multi`) and the public demo never ask.
 
 Set `OPEN_COMPLIANCE_UPDATE_CHECK=off` on a server without internet access, or one that must not reach out, and the notice never shows. The server does not start with a value other than on or off. [Keep Open Compliance up to date](updates.md) explains how to update.
 

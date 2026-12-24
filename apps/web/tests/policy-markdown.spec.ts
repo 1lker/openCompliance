@@ -34,9 +34,9 @@ test("unsupported Markdown stays in source mode instead of losing content on imp
 
 test("shipped policy templates keep their content after editing and reopening", () => {
   const schema = getSchema(extensions);
-  const templates: { id: string; content: string }[] = JSON.parse(
-    readFileSync("../api/policy-templates/policy-templates.json", "utf8"),
-  ).templates;
+  const templates: { id: string; content: string }[] = ["policy-templates.json", "tr.json"].flatMap(
+    (file) => JSON.parse(readFileSync(`../api/policy-templates/${file}`, "utf8")).templates,
+  );
   for (const { id, content } of templates) {
     const original = openMarkdown(content);
     expect(original, id).not.toBeNull();

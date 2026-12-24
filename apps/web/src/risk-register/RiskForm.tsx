@@ -12,6 +12,8 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
+import { aYearFromToday } from "../shared/reviewDates";
+import { DateField, toDateValue } from "../ui/DateField";
 import { clearFieldProblem, fieldStatus, useServerError, type FieldProblems } from "../ui/feedback";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -19,7 +21,7 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import RiskScopePicker from "./RiskScopePicker";
 import { useIso27001Active } from "./useIso27001Active";
 import {
-  ANNEX_A_CODES, impactScores, likelihoodScores, normalizeRisk, RISK_SCORES, riskScoresOf, treatmentStrategies,
+  ANNEX_A_CODES, impactScores, isFutureReviewDate, likelihoodScores, normalizeRisk, RISK_SCORES, riskScoresOf, treatmentStrategies,
   type Risk, type RiskLevel, type RiskDefinition, type RiskField, type RiskScopeSelection,
 } from "./transport";
 
@@ -38,6 +40,12 @@ function sameCodeSet(left: readonly string[], right: readonly string[]): boolean
   if (left.length !== right.length) return false;
   const rightSet = new Set(right);
   return left.every((code) => rightSet.has(code));
+}
+
+/** Saving is a review, so a risk with no later review planned is offered one in a year. */
+function offeredReviewDate(initial?: Risk): string {
+  const planned = initial?.review?.nextReviewOn;
+  return isFutureReviewDate(planned) ? planned : aYearFromToday();
 }
 
 export default function RiskForm({
@@ -80,6 +88,8 @@ export default function RiskForm({
   const asksAnnexA = useIso27001Active(access) || (initial?.annexACodes?.length ?? 0) > 0;
   const [strategy, setStrategy] = useState<string | null>(initial?.treatment?.strategy ?? null);
   const [rationale, setRationale] = useState(initial?.treatment?.rationale ?? "");
+  const [initialReviewOn] = useState(() => offeredReviewDate(initial));
+  const [nextReviewOn, setNextReviewOn] = useState(() => toDateValue(initialReviewOn));
   const [problems, setProblems] = useState<FieldProblems<RiskField>>({});
   const formRef = useRef<HTMLFormElement>(null);
   const previousStrategy = useRef(strategy);
@@ -121,6 +131,7 @@ export default function RiskForm({
       strategy,
       rationale,
       annexACodes,
+      nextReviewOn: nextReviewOn ?? null,
     });
     if ("errors" in input) {
       setProblems(input.errors);
@@ -142,7 +153,8 @@ export default function RiskForm({
     || residualImpact !== scoreText(initialScores.residualImpact)
     || !sameCodeSet(annexACodes, initial?.annexACodes ?? [])
     || strategy !== (initial?.treatment?.strategy ?? null)
-    || rationale !== (initial?.treatment?.rationale ?? "");
+    || rationale !== (initial?.treatment?.rationale ?? "")
+    || nextReviewOn !== initialReviewOn;
 
   return (
     <FormDrawer
@@ -281,6 +293,15 @@ export default function RiskForm({
           isDisabled={locked}
           status={fieldStatus(problems, "annexACodes")}
         />}
+        <DateField
+          label={t("risks.nextReview")}
+          value={nextReviewOn}
+          onChange={(value) => { setNextReviewOn(value); clearProblem("nextReviewOn"); }}
+          hasClear
+          isOptional
+          isDisabled={locked}
+          status={fieldStatus(problems, "nextReviewOn")}
+        />
       </FormSection>
       <FormSection title={t("risks.treatmentPlan")}>
         <Selector

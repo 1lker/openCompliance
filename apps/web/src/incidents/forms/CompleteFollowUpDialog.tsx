@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { formatCount } from "../../i18n/incidents-actions-registers";
-import { withRegisterLocale } from "../../i18n/RegisterLocale";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import { FormDialog } from "../../ui/overlay/Dialogs";
 import { completeIncidentFollowUp } from "../transport";
@@ -65,7 +64,7 @@ export function CompleteFollowUpDialog({
     );
   }
 
-  return withRegisterLocale(
+  return (
     <FormDialog
       cancelLabel={t("cancel")}
       title={t("completeFollowUpItem")}

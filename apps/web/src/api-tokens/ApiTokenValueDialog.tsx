@@ -34,6 +34,7 @@ export default function ApiTokenValueDialog({ token, value, onClose }: {
       hasHeaderClose={false}
       onClose={() => undefined}
       footer={<Button label={t("done")} variant={stored ? "primary" : "secondary"} isDisabled={!stored} onClick={onClose} />}
+      confirmation={<CheckboxInput label={t("stored")} value={stored} onChange={setStored} />}
     >
       <Banner
         status="warning"
@@ -56,7 +57,6 @@ export default function ApiTokenValueDialog({ token, value, onClose }: {
           date: <DateText value={token.expiresAt} />,
         }} />
       </Text>
-      <CheckboxInput label={t("stored")} value={stored} onChange={setStored} />
     </InfoDialog>
   );
 }

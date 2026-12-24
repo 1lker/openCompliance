@@ -2,13 +2,15 @@
 
 The interface ships in nine languages: English, Turkish, German, French, Spanish, Italian, Brazilian Portuguese, Dutch and Japanese. Every one of them is complete: the checks fail when a language misses a key that English has.
 
-Records you write, such as control wording, policy text and comments, stay in the language you wrote them in.
+Records you write, such as control wording, policy text and comments, stay in the language you wrote them in. The starter policy templates are in English and Turkish ([Policies and acknowledgements](policies.md#draft-a-policy)).
 
 ## Languages of the public Trust Center
 
 Visitors of your public Trust Center choose their own language from the globe menu in its top bar. The page opens in the language of the visitor's browser, remembers a choice in that browser, and a link can ask for a language with `?lang=`, such as `/trust/acme?lang=de`. The choice never changes a member's interface language. A browser that asks for Traditional Chinese is not given Simplified Chinese: the page opens in the visitor's next language, or in English.
 
 The public pages are translated into fourteen languages: the nine above, and Simplified Chinese, Korean, Polish, Indonesian and Ukrainian. Those five cover the public pages only (`apps/web/src/visitor-languages.json`, with `trust-visitor.json` and `trust-center.json` under `apps/web/src/i18n/<code>/`), so Settings does not offer them. The text you write yourself, such as your summary, document titles and answers, is shown as you wrote it.
+
+A visitor who subscribes to your updates gets the confirmation and update emails in the language the page was in, when it is one of the nine, and otherwise in English. The update itself is sent as you wrote it.
 
 ## Choose your language
 
@@ -23,6 +25,10 @@ Dates and numbers follow the language you see. The sample under the picker shows
 
 A workspace administrator sets **Default language** in **Settings** under the workspace. It applies to every member who keeps **Auto** and whose browser asks for a language the interface does not ship in. It never overrides a language a member picked.
 
+## The language of emails about an account
+
+Invitation, sign-in link and password reset emails come in the language the member picked, and in the workspace default while the member keeps **Auto**. A company that registers gets its emails in the language of the registration page, and that becomes the default language of its new workspace.
+
 ## Add or improve a translation
 
 Translations live in `apps/web/src/i18n`:
@@ -32,6 +38,7 @@ Translations live in `apps/web/src/i18n`:
 | `en.json` and `en/*.json` | The English text. Every key starts here. |
 | `<code>.json` and `<code>/*.json` | One language's translations, under the same file names and keys. |
 | `apps/web/src/languages.json` | The language codes and the names the picker shows. The server reads the same file to accept a saved language. |
+| `apps/api/crates/core/src/account-mail.json` | The words of those emails, one entry per language code. A language without an entry gets them in English. |
 | `docs/translation/<code>.md` | The glossary for one language: tone, and the agreed word for each compliance term. |
 
 To improve a language, edit its files and keep the keys as they are. Follow its glossary, so a control, a check and an evidence request have the same name on every screen. Keep product, connector, framework and standard names, API identifiers and paths unchanged. Plural forms use the `_one` and `_other` key endings; French, Spanish, Italian and Brazilian Portuguese also keep a `_many` copy of `_other`.
