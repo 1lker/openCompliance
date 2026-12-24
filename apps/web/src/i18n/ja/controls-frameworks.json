@@ -1963,6 +1963,7 @@
   "sayReviewLate": "レビューが遅れています。",
   "sayReviewSoon": "レビュー期限が近づいています。",
   "sayNoReview": "レビュー日が設定されていません。",
+  "sayMissingOnly": "必須の証拠1件が不足または期限切れです。",
   "sayMissing_one": "必須の証拠{{total}}件中{{formattedCount}}件が不足または期限切れです。",
   "sayMissing_other": "必須の証拠{{total}}件中{{formattedCount}}件が不足または期限切れです。",
   "sayNeedsWork_one": "是正タスク{{formattedCount}}件が未完了です。",

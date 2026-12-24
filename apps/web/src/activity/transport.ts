@@ -367,6 +367,8 @@ export const riskAcceptanceEventLabels = new Map([
 /** Risk events that name the risk but no acceptance. */
 export const riskRevisionEventLabels = new Map([
   ["risk_revised", () => translate("events.risk_revised")],
+  ["risk_reviewed", () => translate("events.risk_reviewed")],
+  ["risk_review_date_changed", () => translate("events.risk_review_date_changed")],
 ]);
 /** Risk close and reopen events carrying the risk and the recorded reason. */
 export const riskLifecycleEventLabels = new Map([

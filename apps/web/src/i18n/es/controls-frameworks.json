@@ -2003,6 +2003,7 @@
   "sayReviewLate": "La revisión está vencida.",
   "sayReviewSoon": "La revisión vence pronto.",
   "sayNoReview": "No hay fecha de revisión.",
+  "sayMissingOnly": "La única evidencia requerida falta o está desactualizada.",
   "sayMissing_one": "{{formattedCount}} de {{total}} evidencias requeridas falta o está desactualizada.",
   "sayMissing_other": "{{formattedCount}} de {{total}} evidencias requeridas faltan o están desactualizadas.",
   "sayMissing_many": "{{formattedCount}} de {{total}} evidencias requeridas faltan o están desactualizadas.",

@@ -13,18 +13,46 @@ pub(super) struct MailCopy {
     unsubscribe: String,
 }
 
-pub(super) static ENGLISH: LazyLock<MailCopy> = LazyLock::new(|| {
-    serde_json::from_str(include_str!(
-        "../../../../../web/src/i18n/en/trust-mail.json"
-    ))
-    .expect("English Trust Center messages")
-});
-static TURKISH: LazyLock<MailCopy> = LazyLock::new(|| {
-    serde_json::from_str(include_str!(
-        "../../../../../web/src/i18n/tr/trust-mail.json"
-    ))
-    .expect("Turkish Trust Center messages")
-});
+/// The words of each language in the web catalogues, read once.
+macro_rules! mail_copy {
+    ($($name:ident = $language:literal;)+) => {$(
+        pub(super) static $name: LazyLock<MailCopy> = LazyLock::new(|| {
+            serde_json::from_str(include_str!(concat!(
+                "../../../../../web/src/i18n/",
+                $language,
+                "/trust-mail.json"
+            )))
+            .expect(concat!("Trust Center messages in ", $language))
+        });
+    )+};
+}
+
+mail_copy! {
+    ENGLISH = "en";
+    TURKISH = "tr";
+    GERMAN = "de";
+    FRENCH = "fr";
+    SPANISH = "es";
+    ITALIAN = "it";
+    BRAZILIAN_PORTUGUESE = "pt-BR";
+    DUTCH = "nl";
+    JAPANESE = "ja";
+}
+
+/// The words for a subscriber's stored language, English when it has none.
+fn mail_words(language: &str) -> &'static MailCopy {
+    match language {
+        "tr" => &TURKISH,
+        "de" => &GERMAN,
+        "fr" => &FRENCH,
+        "es" => &SPANISH,
+        "it" => &ITALIAN,
+        "pt-BR" => &BRAZILIAN_PORTUGUESE,
+        "nl" => &DUTCH,
+        "ja" => &JAPANESE,
+        _ => &ENGLISH,
+    }
+}
 
 #[derive(FromRow)]
 struct Delivery {
@@ -39,11 +67,7 @@ struct Delivery {
 
 impl Delivery {
     fn message(&self, policy: &access::AccessPolicy, token: &str) -> (String, String) {
-        let copy = if self.language == "tr" {
-            &TURKISH
-        } else {
-            &ENGLISH
-        };
+        let copy = mail_words(&self.language);
         let url = public_url(policy, &self.workspace_id);
         let site = &self.site;
         if let (Some(title), Some(body)) = (&self.title, &self.body) {
@@ -131,7 +155,7 @@ async fn deliver_one(state: &AppState, mailer: &Mailer) -> Result<bool, AppError
         None => None,
     };
     if mailer
-        .send(&delivery.email, subject, body, logo)
+        .send(&delivery.email, &delivery.language, subject, body, logo)
         .await
         .is_ok()
     {

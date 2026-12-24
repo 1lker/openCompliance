@@ -1963,6 +1963,7 @@
   "sayReviewLate": "De beoordeling is te laat.",
   "sayReviewSoon": "De beoordeling is binnenkort nodig.",
   "sayNoReview": "Er is geen beoordelingsdatum ingesteld.",
+  "sayMissingOnly": "Het enige vereiste bewijsstuk ontbreekt of is verouderd.",
   "sayMissing_one": "{{formattedCount}} van {{total}} vereiste bewijsstukken ontbreekt of is verouderd.",
   "sayMissing_other": "{{formattedCount}} van {{total}} vereiste bewijsstukken ontbreken of zijn verouderd.",
   "sayNeedsWork_one": "{{formattedCount}} hersteltaak staat nog open.",

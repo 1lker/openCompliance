@@ -8,6 +8,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { Text } from "@astryxdesign/core/Text";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import RecordComments from "../comments/RecordComments";
@@ -20,10 +21,13 @@ import {
   InlineFacts,
   Page,
   PageFailure,
+  PageHeaderMenu,
   Region,
   RequirementCode,
+  TightStack,
   useTabPanelIds,
 } from "../ui/layout";
+import { DateText } from "../ui/DateText";
 import { WrittenText } from "../ui/WrittenText";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
@@ -33,12 +37,13 @@ import RiskExceptions from "./RiskExceptions";
 import RiskHistory from "./RiskHistory";
 import { RiskOutcome } from "./RiskOutcome";
 import { RiskRatingFact } from "./RiskRatingFact";
+import { isReviewedByAcceptance, RiskReviewDate, riskReviewTiming } from "./RiskReviewDate";
 import RiskVendorFindings from "./RiskVendorFindings";
 import { riskListHref, type RiskList, type RiskTab } from "./route";
 import { RiskStatusCell, RiskTreatmentCell } from "./riskStatus";
 import TreatmentControls from "./TreatmentControls";
 import TreatmentItemsSection from "./TreatmentItemsSection";
-import type { Risk } from "./transport";
+import type { Risk, RiskReviewKind } from "./transport";
 import type { AcceptanceHost } from "./useRiskAcceptance";
 import { RecordNotFound } from "../ui/states";
 
@@ -71,6 +76,7 @@ export default function RiskRecordPage({
   onReassess,
   onCloseRisk,
   onReopenRisk,
+  onReview,
   onPeekControl,
   onAccessError,
   onStaleTreatmentPin,
@@ -94,6 +100,7 @@ export default function RiskRecordPage({
   onReassess: (risk: Risk, buttonId: string) => void;
   onCloseRisk?: (risk: Risk) => void;
   onReopenRisk?: (risk: Risk) => void;
+  onReview: (risk: Risk, kind: RiskReviewKind) => void;
   onPeekControl?: (controlId: string, revision?: number) => void;
   onAccessError: (failure: unknown) => void;
   onStaleTreatmentPin: (pin: string) => void;
@@ -211,8 +218,38 @@ export default function RiskRecordPage({
           <RiskStatusCell risk={risk} />
         </MetadataListItem>
       )}
+      {risk.review && !isClosed && (
+        <MetadataListItem label={t("risks.nextReview")}>
+          <RiskReviewDate risk={risk} />
+        </MetadataListItem>
+      )}
+      {risk.review?.lastReview && (
+        <MetadataListItem label={t("risks.lastReviewed")}>
+          <TightStack>
+            <MemberPerson person={risk.review.lastReview.reviewedBy} inline />
+            <Text type="supporting" color="secondary"><DateText value={risk.review.lastReview.reviewedAt} /></Text>
+          </TightStack>
+        </MetadataListItem>
+      )}
     </Facts>
   );
+
+  const reviewTiming = riskReviewTiming(risk);
+  const isReviewDueOrLate = reviewTiming === "due_today" || reviewTiming === "overdue";
+  const canReview = canManage && risk.review !== undefined && !isClosed && !isReviewedByAcceptance(risk);
+  // A review that is due is the next thing to do, so its action stands in the open; otherwise it waits in the menu.
+  const isReviewDue = canReview && isReviewDueOrLate;
+  const reviewMenu = canReview ? (
+    <PageHeaderMenu
+      label={t("risks.moreActions")}
+      items={[
+        ...(isReviewDue ? [] : [{
+          label: t("risks.markReviewed"), isDisabled: formOpen || loading, onClick: () => onReview(risk, "reviewed"),
+        }]),
+        { label: t("risks.changeReviewDate"), isDisabled: formOpen || loading, onClick: () => onReview(risk, "scheduled") },
+      ]}
+    />
+  ) : null;
 
   const primaryAction = canManage ? (
     isClosed ? (
@@ -258,6 +295,11 @@ export default function RiskRecordPage({
               }]}
             />
           )}
+          {reviewMenu}
+          {isReviewDue && (
+            <Button label={t("risks.markReviewed")} variant="secondary" isDisabled={formOpen || loading}
+              onClick={() => onReview(risk, "reviewed")} />
+          )}
           {primaryAction}
         </>
       )}
@@ -275,7 +317,7 @@ export default function RiskRecordPage({
       ) : undefined}
       facts={facts}
       plainFacts
-      leadFacts={[t("risks.owner"), t("risks.treatment")]}
+      leadFacts={[t("risks.owner"), t("risks.treatment"), ...(isReviewDueOrLate ? [t("risks.nextReview")] : [])]}
       overlays={overlays}
     >
       {activeTab === "controls" && (

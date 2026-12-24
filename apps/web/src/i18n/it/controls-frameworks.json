@@ -2003,6 +2003,7 @@
   "sayReviewLate": "Il riesame è in ritardo.",
   "sayReviewSoon": "Il riesame è in scadenza.",
   "sayNoReview": "Nessuna data di riesame impostata.",
+  "sayMissingOnly": "L’unica evidenza richiesta manca o è scaduta.",
   "sayMissing_one": "{{formattedCount}} evidenza richiesta su {{total}} manca o è scaduta.",
   "sayMissing_other": "{{formattedCount}} evidenze richieste su {{total}} mancano o sono scadute.",
   "sayMissing_many": "{{formattedCount}} evidenze richieste su {{total}} mancano o sono scadute.",
