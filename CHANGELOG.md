@@ -7,9 +7,16 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Administrators can add or change a member's email under Members. Replacing an address signs the member out and ends the
+  links sent to the old one.
 - The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,
   on the record and in the lists. Anyone on the team can still be chosen as owner. New vulnerabilities from Snyk,
   Tenable and Qualys go to a member who can open them, and that member is told.
+- Approving a Trust Center request emails the visitor their link, as approval by work domain already did, and so does a
+  new link. The email is in the language the visitor read the page in, for approval by work domain too. When email is
+  not set up or cannot be sent, the approval stands and the app says so and shows the link to copy
+  ([Trust Center](docs/trust-center.md#choose-what-visitors-can-download)). In the API, `linkEmail` says what became of
+  the email. Migration `0655_trust_center_request_language`.
 - An incident counts the reports NIS2 and DORA ask for, next to the 72 hours for personal data breaches. A person says
   whether each law applies and when the team became aware; the incident then shows every deadline with its article, and
   the next report is in the owner's My work ([Incidents](docs/response.md#count-the-reports-nis2-and-dora-ask-for)).
@@ -114,6 +121,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   after 90. To keep doing so, choose a period for **Notices** on **Settings > Evidence retention**. Migration `0648`.
   Erasing a person's details now takes their name out of notices about their departure and first weeks too. Someone
   erased earlier whose name is still in one can be erased again from a privacy request.
+- Erasing a person's details also replaces the lines about leavers and new hires in the stored copies of summary emails
+  with a general one, such as "Offboarding is overdue". The emails already in members' mailboxes do not change.
+- Cookie consent records are kept until you choose a period for **Cookie consent records** on **Settings > Evidence
+  retention**. Until now only the latest 10,000 choices of a website stayed. A website takes up to 300 choices a
+  minute; the banner sends the rest again while the visitor stays on the website or when they return. Migration `0654`.
 - More forms in the registers, Settings and the connectors' setup name the field they still need. Two of them
   answered an empty form as if it had saved: adding a Trust Center domain said that the domain was removed, and
   connecting Azure DevOps closed the form.

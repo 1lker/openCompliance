@@ -88,6 +88,7 @@ export default function AccessRequestsSection({
   status,
   refreshFailed,
   hasOnRequestDocuments,
+  emailAvailable,
   busy,
   loadedAt,
   onRetry,
@@ -102,6 +103,8 @@ export default function AccessRequestsSection({
   /** The list on screen is older than the last attempt to read it. */
   refreshFailed: boolean;
   hasOnRequestDocuments: boolean;
+  /** Whether this server emails a new link to the requester. */
+  emailAvailable: boolean;
   busy: boolean;
   loadedAt: string | undefined;
   onRetry: () => void;
@@ -190,7 +193,7 @@ export default function AccessRequestsSection({
                   label={t("requests.actions", { name: requesterLabel(request) })}
                   alignment="end"
                   items={[
-                    { label: t("requests.newLink"), isDisabled: busy, onClick: () => onNewLink(request) },
+                    { label: t(emailAvailable ? "requests.newLinkEmail" : "requests.newLink"), isDisabled: busy, onClick: () => onNewLink(request) },
                     { label: t("requests.revoke"), variant: "destructive", isDisabled: busy, onClick: () => onRevoke(request) },
                     erase(request),
                   ]}

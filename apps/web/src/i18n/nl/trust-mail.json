@@ -3,5 +3,12 @@
   "confirm": "Bevestig je abonnement",
   "instructions": "Open de link hieronder om te bevestigen dat je updates per e-mail wilt ontvangen. De link verloopt over 24 uur.",
   "ignore": "Heb je je niet aangemeld? Dan kun je dit bericht negeren.",
-  "unsubscribe": "Afmelden voor updates"
+  "unsubscribe": "Afmelden voor updates",
+  "access": {
+    "subject": "Je toegang: {{site}}",
+    "body": "De documenten die je op deze pagina hebt aangevraagd, staan klaar: {{site}}. Open ze met de onderstaande link. De link is geldig tot {{expires}}.",
+    "replaced": "Deze link vervangt je vorige link, die niet meer werkt.",
+    "terms": "Voor de eerste download wordt je gevraagd de geheimhoudingsovereenkomst te accepteren.",
+    "ignore": "Als je deze documenten niet hebt aangevraagd, kun je deze e-mail negeren."
+  }
 }

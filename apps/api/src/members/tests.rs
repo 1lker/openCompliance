@@ -137,6 +137,13 @@ fn role_body_as(workspace: &str, actor: &str, role: &str, request: &str) -> Valu
     json!({ "workspaceId": workspace, "memberId": actor, "role": role, "requestId": request })
 }
 
+fn email_body(workspace: &str, actor: &str, email: &str) -> Value {
+    json!({
+        "workspaceId": workspace, "memberId": actor, "requestId": fresh_request_id(),
+        "contactEmail": email,
+    })
+}
+
 async fn redeem_status(app: &Router, code: &str) -> StatusCode {
     app.clone()
         .oneshot(
@@ -653,6 +660,235 @@ async fn repeated_reissue_role_change_and_deactivation_return_the_member() {
     assert_eq!(status, StatusCode::OK, "{used}");
     assert_eq!(used["member"]["memberId"], "ana");
     assert!(used["accessCode"].is_null());
+
+    // A first email ends nothing. Another one in its place ends the member's sessions and every
+    // link the old mailbox may hold, once, and Activity says who changed it.
+    let path = "/api/members/ana/email";
+    let ana = redeem(
+        &app,
+        call(
+            &app,
+            "POST",
+            "/api/members/ana/access-code",
+            &operator,
+            Some(binding(&workspace, "owner")),
+        )
+        .await
+        .1["accessCode"]["code"]
+            .as_str()
+            .unwrap(),
+    )
+    .await;
+    let activity = "/api/session/activity";
+    let (status, first) = call(
+        &app,
+        "POST",
+        path,
+        &operator,
+        Some(email_body(&workspace, "owner", "ana@example.test")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    assert_ne!(
+        call(&app, "POST", activity, &ana, None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let (_, unused) = call(
+        &app,
+        "POST",
+        "/api/members/ana/access-code",
+        &operator,
+        Some(binding(&workspace, "owner")),
+    )
+    .await;
+    sqlx::query(
+        "WITH kept AS (
+             INSERT INTO member_passwords (workspace_id, member_id, password_hash, password_salt,
+                 memory_kib, passes, lanes, totp_secret, totp_sealed, confirmed_at)
+             VALUES ($1, 'ana', sha256('synthetic'), substr(sha256('salt'), 1, 16), 8, 1, 1,
+                 'synthetic', false, now())
+             RETURNING workspace_id, member_id)
+         INSERT INTO password_resets (workspace_id, member_id, digest, email)
+         SELECT workspace_id, member_id, sha256(convert_to($1, 'UTF8')), 'ana@example.test'
+         FROM kept",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for started in [
+        "INSERT INTO sign_in_challenges (digest, workspace_id, member_id)
+         VALUES (sha256(convert_to($1 || 'step', 'UTF8')), $1, 'ana')",
+        "INSERT INTO oidc_identities (workspace_id, member_id, issuer, subject)
+         VALUES ($1, 'ana', 'https://accounts.example.test', 'ana-old')",
+    ] {
+        sqlx::query(started)
+            .bind(&workspace)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    // An administrator by a custom role changes nobody who may do more than they may.
+    sqlx::query(
+        "WITH made AS (
+             INSERT INTO workspace_custom_roles (workspace_id, id, name, grants)
+             VALUES ($1, 'help-desk', 'Help desk',
+                 '[{\"capability\": \"workspace_administration\", \"reach\": \"workspace\"}]')
+             RETURNING id)
+         INSERT INTO workspace_members (workspace_id, member_id, role, presets, custom_role_id)
+         SELECT $1, 'desk', 'operator', ARRAY['contributor']::member_preset[], id FROM made",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let desk = redeem(
+        &app,
+        call(
+            &app,
+            "POST",
+            "/api/members/desk/access-code",
+            &operator,
+            Some(binding(&workspace, "owner")),
+        )
+        .await
+        .1["accessCode"]["code"]
+            .as_str()
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(
+        call(
+            &app,
+            "POST",
+            "/api/members/owner/email",
+            &desk,
+            Some(email_body(&workspace, "desk", "desk@example.test"))
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "member_has_more_rights"})
+        )
+    );
+    let mut replacing = email_body(&workspace, "owner", " Ana.New@example.test ");
+    replacing["requestId"] = json!("email-ana");
+    for _ in 0..2 {
+        let (status, changed) = call(&app, "POST", path, &operator, Some(replacing.clone())).await;
+        assert_eq!(status, StatusCode::OK, "{changed}");
+        assert_eq!(changed["member"]["contactEmail"], "Ana.New@example.test");
+        assert!(changed["accessCode"].is_null());
+        assert!(changed["member"]["codeExpiresAt"].is_null());
+    }
+    assert_eq!(
+        call(&app, "POST", activity, &ana, None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        redeem_status(&app, unused["accessCode"]["code"].as_str().unwrap()).await,
+        StatusCode::UNAUTHORIZED
+    );
+    let left: (i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM password_resets WHERE workspace_id = $1),
+                (SELECT count(*) FROM member_passwords WHERE workspace_id = $1),
+                (SELECT count(*) FROM access_events
+                 WHERE workspace_id = $1 AND member_id = 'ana' AND kind = 'member_email_changed'
+                   AND actor_member_id = 'owner'),
+                (SELECT count(*) FROM sign_in_challenges WHERE workspace_id = $1)
+                 + (SELECT count(*) FROM oidc_identities WHERE workspace_id = $1)",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        left,
+        (0, 1, 2, 0),
+        "no reset link, the password kept, one event for each change, no started step or account"
+    );
+    // Nobody else in the workspace may have it, in any letter case, and only an administrator
+    // of the member's own workspace changes it.
+    assert_eq!(
+        call(
+            &app,
+            "POST",
+            "/api/members/rex/email",
+            &operator,
+            Some(email_body(&workspace, "owner", "ana.new@EXAMPLE.test"))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error": "member_exists"}))
+    );
+    // A member with a password passes the check of setting one, which asks the whole server.
+    let next_door = access::random_token().unwrap();
+    sign_in(&pool, &app, &next_door, "neighbour", Role::Operator).await;
+    let neighbour = format!("{next_door}@example.test");
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, contact_email)
+         VALUES ($1, 'neighbour', $2)
+         ON CONFLICT (workspace_id, member_id) DO UPDATE SET contact_email = EXCLUDED.contact_email",
+    )
+    .bind(&next_door)
+    .bind(&neighbour)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let theirs = email_body(&workspace, "owner", &neighbour.to_uppercase());
+    assert_eq!(
+        call(&app, "POST", path, &operator, Some(theirs)).await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "member_email_unavailable"})
+        )
+    );
+    // Nor does a sign-in through a provider record it for somebody else.
+    crate::oidc_store::sync_sign_in_profile(
+        &mut pool.acquire().await.unwrap(),
+        &workspace,
+        "rex",
+        None,
+        Some("ana.new@example.test"),
+    )
+    .await
+    .unwrap();
+    let recorded: Option<String> = sqlx::query_scalar(
+        "SELECT max(contact_email) FROM workspace_member_profiles
+         WHERE workspace_id = $1 AND member_id = 'rex'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(recorded, None);
+    // Administrators who replace their own stay signed in where they do it.
+    for own in ["owner@example.test", "owner.new@example.test"] {
+        let own = email_body(&workspace, "owner", own);
+        let (status, body) = call(
+            &app,
+            "POST",
+            "/api/members/owner/email",
+            &operator,
+            Some(own),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let elsewhere = access::random_token().unwrap();
+    let stranger = sign_in(&pool, &app, &elsewhere, "owner", Role::Operator).await;
+    let theirs = email_body(&elsewhere, "owner", "taken@example.test");
+    let missing = call(
+        &app,
+        "POST",
+        "/api/members/nobody/email",
+        &stranger,
+        Some(theirs.clone()),
+    )
+    .await;
+    assert_eq!(missing.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        call(&app, "POST", path, &stranger, Some(theirs)).await,
+        missing
+    );
 
     let promote = role_body_as(&workspace, "owner", "reviewer", "role-rex");
     let path = "/api/members/rex/role";
@@ -1985,16 +2221,17 @@ async fn signs_in_with_a_password_and_a_second_step(pool: PgPool) {
             json!({"error": "member_email_missing"})
         )
     );
-    sqlx::query(
-        "INSERT INTO workspace_member_profiles (workspace_id, member_id, contact_email)
-         VALUES ($1, 'pat', $2)
-         ON CONFLICT (workspace_id, member_id) DO UPDATE SET contact_email = EXCLUDED.contact_email",
+    // An administrator without one adds their own, and stays signed in.
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/api/members/pat/email",
+        &by_link,
+        Some(email_body(&workspace, "pat", &email)),
     )
-    .bind(&workspace)
-    .bind(&email)
-    .execute(&pool)
-    .await
-    .unwrap();
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["member"]["contactEmail"], json!(email));
 
     let (status, body) = call(
         &app,

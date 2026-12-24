@@ -3,9 +3,10 @@
 use super::*;
 use crate::validation::valid_mailbox;
 
-#[derive(Deserialize, ToSchema)]
+/// A language the Trust Center's emails are written in.
+#[derive(Clone, Copy, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
-enum SubscriptionLanguage {
+pub(super) enum SubscriptionLanguage {
     En,
     Tr,
     De,
@@ -16,6 +17,23 @@ enum SubscriptionLanguage {
     PtBr,
     Nl,
     Ja,
+}
+
+impl SubscriptionLanguage {
+    /// The code the database keeps and the message catalogues go by.
+    pub(super) fn code(self) -> &'static str {
+        match self {
+            Self::En => "en",
+            Self::Tr => "tr",
+            Self::De => "de",
+            Self::Fr => "fr",
+            Self::Es => "es",
+            Self::It => "it",
+            Self::PtBr => "pt-BR",
+            Self::Nl => "nl",
+            Self::Ja => "ja",
+        }
+    }
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -52,17 +70,6 @@ pub async fn subscribe(
 ) -> Result<StatusCode, AppError> {
     let Json(input) = payload.map_err(|_| invalid())?;
     let email = valid_mailbox(&input.email).ok_or_else(invalid)?;
-    let language = match input.language {
-        SubscriptionLanguage::En => "en",
-        SubscriptionLanguage::Tr => "tr",
-        SubscriptionLanguage::De => "de",
-        SubscriptionLanguage::Fr => "fr",
-        SubscriptionLanguage::Es => "es",
-        SubscriptionLanguage::It => "it",
-        SubscriptionLanguage::PtBr => "pt-BR",
-        SubscriptionLanguage::Nl => "nl",
-        SubscriptionLanguage::Ja => "ja",
-    };
     let mut tx = public_intake(&state, &slug).await?;
     limit_intake(&mut tx, &slug, IntakeForm::Subscription, &visitor).await?;
     if mailer.is_none() {
@@ -80,7 +87,7 @@ pub async fn subscribe(
     )
     .bind(&slug)
     .bind(email)
-    .bind(language)
+    .bind(input.language.code())
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_input)?;

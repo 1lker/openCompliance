@@ -15,7 +15,10 @@
     "subject": "{{title}}: documentos solicitados",
     "body": "Hola, {{name}}:\n\nPuede abrir los documentos solicitados aquí:\n{{link}}\n",
     "title": "Enlace de acceso para {{name}}",
-    "once": "Este enlace solo se muestra una vez",
+    "sent": "El enlace se envió por correo",
+    "failedEmail": "No se pudo enviar el correo. Copie el enlace ahora.",
+    "noEmail": "Este servidor aún no puede enviar correos. Copie el enlace ahora.",
+    "pausedEmail": "Esta copia restaurada aún no envía correos. Copie el enlace ahora.",
     "replace": "No podrá volver a verlo. Cada enlace nuevo sustituye al anterior.",
     "label": "Enlace de acceso",
     "copy": "Copiar enlace",
@@ -23,7 +26,8 @@
     "failed": "No se pudo copiar el enlace. Selecciónelo y cópielo manualmente.",
     "write": "Redactar correo",
     "confirm": "He copiado o enviado este enlace",
-    "instructions": "Es válido hasta el <date/>. Envíeselo a {{name}} por un canal privado."
+    "instructions": "Es válido hasta el <date/>. Envíeselo a {{name}} por un canal privado.",
+    "works": "Es válido hasta el <date/>."
   },
   "done": "Listo",
   "requests": {
@@ -59,6 +63,7 @@
     "decline": "Denegar",
     "actions": "Acciones para {{name}}",
     "newLink": "Nuevo enlace",
+    "newLinkEmail": "Enviar un enlace nuevo por correo",
     "revoke": "Revocar acceso",
     "erase": "Suprimir datos de contacto",
     "erased": "Datos de contacto suprimidos",
@@ -70,6 +75,7 @@
     "approve": "¿Aprobar el acceso de {{name}}?",
     "contact": "{{organisation}}, {{email}}",
     "create": "Aprobar y crear enlace",
+    "createEmail": "Aprobar y enviar enlace",
     "days": "Días de validez del enlace",
     "invalidExempt": "Introduzca direcciones o dominios completos, como legal@example.com o example.com. Revise {{invalid}}.",
     "invalidDomains": "Introduzca dominios completos, como example.com. Revise {{invalid}}.",

@@ -299,7 +299,7 @@ export default function EvidenceRetentionPage({
     })
     : undefined;
 
-  const subjects: RetentionSubject[] = overview ? [...overview.rules, overview.notices] : [];
+  const subjects: RetentionSubject[] = overview ? [...overview.rules, overview.cookieConsents, overview.notices] : [];
   const classCount = subjects.length;
   const ruleCount = subjects.filter((rule) => rule.retentionDays !== null).length;
   const rulesFilterCount = overview

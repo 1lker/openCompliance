@@ -15,7 +15,10 @@
     "subject": "{{title}} : documents demandés",
     "body": "Bonjour {{name}},\n\nVous pouvez consulter les documents demandés ici :\n{{link}}\n",
     "title": "Lien d’accès pour {{name}}",
-    "once": "Ce lien ne s’affiche qu’une fois",
+    "sent": "Le lien a été envoyé par e-mail",
+    "failedEmail": "L’e-mail n’a pas pu être envoyé. Copiez le lien maintenant.",
+    "noEmail": "Ce serveur ne peut pas encore envoyer d’e-mails. Copiez le lien maintenant.",
+    "pausedEmail": "Cette copie restaurée n’envoie pas encore d’e-mails. Copiez le lien maintenant.",
     "replace": "Vous ne pourrez plus l’afficher. Tout nouveau lien le remplace.",
     "label": "Lien d’accès",
     "copy": "Copier le lien",
@@ -23,7 +26,8 @@
     "failed": "Impossible de copier le lien. Sélectionnez-le et copiez-le manuellement.",
     "write": "Rédiger l’e-mail",
     "confirm": "J’ai copié ou envoyé ce lien",
-    "instructions": "Ce lien est valable jusqu’au <date/>. Transmettez-le à {{name}} par un canal privé."
+    "instructions": "Ce lien est valable jusqu’au <date/>. Transmettez-le à {{name}} par un canal privé.",
+    "works": "Ce lien est valable jusqu’au <date/>."
   },
   "done": "Terminé",
   "requests": {
@@ -59,6 +63,7 @@
     "decline": "Refuser",
     "actions": "Actions pour {{name}}",
     "newLink": "Nouveau lien",
+    "newLinkEmail": "Envoyer un nouveau lien par e-mail",
     "revoke": "Révoquer l’accès",
     "erase": "Effacer les coordonnées",
     "erased": "Coordonnées effacées",
@@ -70,6 +75,7 @@
     "approve": "Approuver l’accès de {{name}} ?",
     "contact": "{{organisation}}, {{email}}",
     "create": "Approuver et créer le lien",
+    "createEmail": "Approuver et envoyer le lien",
     "days": "Durée de validité du lien en jours",
     "invalidExempt": "Saisissez des adresses ou des domaines complets, comme legal@example.com ou example.com. Vérifiez {{invalid}}.",
     "invalidDomains": "Saisissez des domaines complets, comme example.com. Vérifiez {{invalid}}.",

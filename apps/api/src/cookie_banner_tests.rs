@@ -71,8 +71,9 @@ async fn cookie_banner_binds_the_publisher_and_bounds_public_records() {
     assert_eq!(dashboard["access"]["workspaceId"], workspace);
     let site = dashboard["notice"]["site_key"].as_str().unwrap();
     sqlx::query(
-        "INSERT INTO cookie_decisions (site_key, version, visitor, language, accepted)
-         SELECT $1, 1, repeat('a', 32), 'en', '{}' FROM generate_series(1, 10000)",
+        "INSERT INTO cookie_decisions (site_key, version, visitor, language, accepted, recorded_at)
+         SELECT $1, 1, repeat('a', 32), 'en', '{}', now() - interval '400 days'
+         FROM generate_series(1, 10000)",
     )
     .bind(site)
     .execute(&pool)
@@ -92,13 +93,27 @@ async fn cookie_banner_binds_the_publisher_and_bounds_public_records() {
         let response = app.clone().oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
     }
-    let retained: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM cookie_decisions WHERE site_key = $1")
-            .bind(site)
-            .fetch_one(&pool)
+    // Every choice stays until the workspace sets a period, then only the older ones go.
+    for (period, kept) in [
+        (serde_json::Value::Null, 10_001),
+        (json!(401), 10_001),
+        (json!(399), 1),
+    ] {
+        let request = Request::put("/api/retention/cookie-consents")
+            .header(header::COOKIE, &cookie)
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(json!({"retentionDays": period}).to_string()))
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        crate::evidence_retention::kept_records::prune_cookie_consents(&pool)
             .await
             .unwrap();
-    assert_eq!(retained, 10_000);
+        let (_, overview) = call(&app, "/api/retention/overview", Some(&cookie), None).await;
+        assert_eq!(overview["cookieConsents"]["retentionDays"], period);
+        assert_eq!(overview["cookieConsents"]["recordCount"], kept);
+    }
     let (_, result) = call(&app, path, Some(&cookie), None).await;
     assert_eq!(result["decisions"][0]["visitor"], "b".repeat(32));
     assert_eq!(result["observations"].as_array().unwrap().len(), 2);
