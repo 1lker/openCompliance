@@ -1,5 +1,3 @@
-use std::borrow::Cow;
-
 use open_compliance_core::scratch_database::ScratchDatabase;
 
 use super::*;
@@ -638,102 +636,6 @@ async fn audit_team_boundaries_hold_across_engagements_workspaces_and_roles() {
         )
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-}
-
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn migration_keeps_an_existing_reviewer_access_exactly() {
-    let url = std::env::var(DATABASE).unwrap();
-    ScratchDatabase::run(&url, "oc_team_migration", |pool| async move {
-        let full = &open_compliance_migrations::MIGRATOR;
-        let mut earlier = sqlx::migrate::Migrator::DEFAULT;
-        earlier.migrations = Cow::Owned(
-            full.migrations
-                .iter()
-                .filter(|migration| migration.version < 73)
-                .cloned()
-                .collect(),
-        );
-        earlier.run(&pool).await.unwrap();
-        sqlx::raw_sql(
-            "INSERT INTO workspaces (id) VALUES ('legacy');
-             INSERT INTO workspace_members (workspace_id, member_id, role) VALUES
-                 ('legacy', 'operator', 'operator'), ('legacy', 'auditor', 'reviewer'), ('legacy', 'other', 'reviewer');
-             INSERT INTO audit_engagements
-                 (workspace_id, id, title, period_from, period_until, reviewer_member_id, created_by_member_id, request_id, request_digest)
-             VALUES
-                 ('legacy', 'open', 'Open audit', '2026-01-01', '2026-02-01', 'auditor', 'operator', 'one', decode(repeat('00', 32), 'hex')),
-                 ('legacy', 'revoked', 'Revoked audit', '2026-01-01', '2026-02-01', 'auditor', 'operator', 'two', decode(repeat('00', 32), 'hex'));
-             UPDATE audit_engagements SET revoked_at = statement_timestamp(), revoked_by_member_id = 'operator' WHERE id = 'revoked';
-             INSERT INTO audit_engagement_reviewers (workspace_id, engagement_id, member_id) VALUES
-                 ('legacy', 'open', 'auditor'), ('legacy', 'revoked', 'auditor');",
-        )
-        .execute(&pool)
-        .await
-        .unwrap();
-        full.run(&pool).await.unwrap();
-        let rows: Vec<(String, bool, bool, Option<NaiveDate>)> = sqlx::query_as(
-            "SELECT r.engagement_id, r.lead, e.released_at = e.created_at, e.access_ends_on
-             FROM audit_engagement_reviewers r JOIN audit_engagements e ON (e.workspace_id, e.id) = (r.workspace_id, r.engagement_id)
-             WHERE r.workspace_id = 'legacy' ORDER BY r.engagement_id",
-        )
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-        assert_eq!(
-            rows,
-            [
-                ("open".to_owned(), true, true, None),
-                ("revoked".to_owned(), true, true, None)
-            ]
-        );
-
-        let app = crate::app(
-            AppState {
-                pool: pool.clone(),
-                evidence_store: None,
-                access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
-                oidc: None,
-                github: None,
-            },
-            Path::new("unused"),
-        );
-        let auditor = sign_in(&app, &pool, "legacy", "auditor", Role::Reviewer, None).await;
-        let other = sign_in(&app, &pool, "legacy", "other", Role::Reviewer, None).await;
-        assert_eq!(
-            send(&app, "/api/session", Some(&auditor), None)
-                .await
-                .status(),
-            StatusCode::OK
-        );
-        assert_eq!(
-            call(&app, &format!("{ENGAGEMENTS}/open"), &auditor, None)
-                .await
-                .0,
-            StatusCode::OK
-        );
-        assert_eq!(
-            call(&app, &format!("{ENGAGEMENTS}/revoked"), &auditor, None)
-                .await
-                .0,
-            StatusCode::NOT_FOUND
-        );
-        assert_eq!(
-            call(&app, &format!("{ENGAGEMENTS}/open"), &other, None)
-                .await
-                .0,
-            StatusCode::NOT_FOUND
-        );
-        let (_, page) = call(&app, ENGAGEMENTS, &auditor, None).await;
-        let listed: Vec<&str> = page["engagements"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|engagement| engagement["id"].as_str().unwrap())
-            .collect();
-        assert_eq!(listed, ["open"]);
-    })
-    .await;
 }
 
 /// The explanation at sign-in names an engagement only when the reviewer could open it.

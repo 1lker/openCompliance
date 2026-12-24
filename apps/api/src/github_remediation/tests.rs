@@ -250,6 +250,45 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
         &left_behind,
     )
     .await;
+    // One pull request read twice, two checks of the same work, then another pull request.
+    let mut unapproved = Vec::new();
+    for (run, number, merged_at, from, due) in [
+        (
+            4,
+            74,
+            "2026-01-04T12:00:00Z",
+            "2026-01-04T00:00:00Z",
+            "2026-01-05T00:00:00Z",
+        ),
+        (
+            5,
+            74,
+            "2026-01-04T13:00:00Z",
+            "2026-01-05T00:00:00Z",
+            "2026-01-06T00:00:00Z",
+        ),
+        (
+            6,
+            75,
+            "2026-01-06T12:00:00Z",
+            "2026-01-06T00:00:00Z",
+            "2026-01-07T00:00:00Z",
+        ),
+    ] {
+        let check = fixture_check(
+            &mut tx,
+            &evidence_store,
+            &workspace,
+            "remediation",
+            number,
+            None,
+            merged_at,
+        )
+        .await;
+        fixture_run(&mut tx, &workspace, run, from, due, "failed", &check).await;
+        unapproved.push(check);
+    }
+    assert_ne!(unapproved[0], unapproved[1]);
     let artifacts: Vec<(String, String)> = sqlx::query_as(
         "SELECT check_id, artifact_digest FROM github_change_captures
          WHERE workspace_id = $1 AND record IS NULL",
@@ -258,7 +297,7 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
     .fetch_all(&mut *tx)
     .await
     .unwrap();
-    assert_eq!(artifacts.len(), 3);
+    assert_eq!(artifacts.len(), 6);
     let artifact = |check: &str| {
         let (_, digest) = artifacts.iter().find(|(id, _)| id == check).unwrap();
         evidence_directory.path().join("objects").join(digest)
@@ -596,9 +635,10 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
     assert_eq!(refused["error"], "connector_connected");
     decide("out_of_scope").await.unwrap();
-    crate::members::codes::issue_code(&pool, &workspace, "erin", Role::Operator, None)
-        .await
-        .unwrap();
+    let erin_code =
+        crate::members::codes::issue_code(&pool, &workspace, "erin", Role::Operator, None)
+            .await
+            .unwrap();
     let mut to_erin = third("to-erin");
     to_erin["ownerMemberId"] = "erin".into();
     let (status, moved) = call(&app, HISTORY, cookie, Some(to_erin)).await;
@@ -617,6 +657,81 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
     assert_eq!(closed["status"], "closed_without_proof");
     let (status, refused) = call(&app, HISTORY, cookie, Some(third("again"))).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{refused}");
+
+    // A later reading of the same pull request finds the open task instead of opening a second one.
+    decide("selected").await.unwrap();
+    let mut opened = Vec::new();
+    for (request, check) in ["first-reading", "second-reading", "other"]
+        .iter()
+        .zip(&unapproved)
+    {
+        let mut body = json!({
+            "workspaceId": workspace, "memberId": "alice", "requestId": request,
+            "sourceKind": "connector_check", "sourceId": check, "ownerMemberId": "alice",
+        });
+        if *request != "second-reading" {
+            body["severity"] = "high".into();
+            body["dueOn"] = "2999-01-01".into();
+            body["dueReason"] = "Agreed with the owner.".into();
+        }
+        let (status, task) = call(&app, "/api/remediations", cookie, Some(body)).await;
+        assert_eq!(status, StatusCode::OK, "{task}");
+        opened.push(task["id"].clone());
+    }
+    assert_eq!(opened[0], opened[1]);
+    assert_ne!(opened[0], opened[2]);
+
+    // A merge without approval can't be undone, so its task closes by a decision with a note, or by
+    // a fix document that another member verifies.
+    let document: i64 = sqlx::query_scalar(
+        "WITH document AS (
+             INSERT INTO evidence_documents (workspace_id, title, classification, owner_member_id,
+                                             created_by_member_id, request_id)
+             VALUES ($1, 'Later review', 'internal', 'alice', 'alice', 'later-review')
+             RETURNING id)
+         INSERT INTO evidence_document_versions (workspace_id, document_id, version,
+             content_digest, size_bytes, content_type, file_name, uploaded_by_member_id, request_id)
+         SELECT $1, id, 1, repeat('d', 64), 32, 'text/plain', 'review.txt', 'alice', 'later-review-1'
+         FROM document
+         RETURNING document_id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let erin_cookie = &sign_in(&app, &erin_code).await;
+    for (task, step) in [(&opened[0], "send-back"), (&opened[2], "verify")] {
+        let path = format!("/api/remediations/{}", task.as_str().unwrap());
+        let fix = json!({
+            "workspaceId": workspace, "memberId": "alice",
+            "documentId": document.to_string(), "documentVersion": 1,
+        });
+        let (status, fixed) = call(&app, &format!("{path}/fix"), cookie, Some(fix)).await;
+        assert_eq!(status, StatusCode::OK, "{fixed}");
+        assert_eq!(fixed["status"], "fixed");
+        let mut answer = json!({
+            "workspaceId": workspace, "memberId": "erin", "expectedFixedAt": fixed["fixedAt"],
+        });
+        if step == "send-back" {
+            answer["reason"] = "Decide it with a note.".into();
+        }
+        let (status, answered) =
+            call(&app, &format!("{path}/{step}"), erin_cookie, Some(answer)).await;
+        assert_eq!(status, StatusCode::OK, "{answered}");
+        if step == "verify" {
+            assert_eq!(answered["status"], "verified");
+            assert_eq!(answered["closedBy"], "evidence");
+            continue;
+        }
+        assert_eq!(answered["status"], "open");
+        let note = json!({
+            "workspaceId": workspace, "memberId": "alice", "note": "Reviewed after the merge.",
+        });
+        let (status, decided) = call(&app, &format!("{path}/close"), cookie, Some(note)).await;
+        assert_eq!(status, StatusCode::OK, "{decided}");
+        assert_eq!(decided["status"], "verified");
+        assert_eq!(decided["closedBy"], "decision");
+    }
 }
 
 mod exception_retest;

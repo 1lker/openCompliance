@@ -72,7 +72,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 290] {
+fn writers() -> [Writer; 291] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -1603,6 +1603,18 @@ fn writers() -> [Writer; 290] {
                 json!({
                     "workspaceId": workspace, "memberId": member, "requestId": "asset-owner-lock-1",
                     "assetIds": ["1"], "ownerMemberId": member,
+                })
+            },
+            event: Some("asset_updated"),
+        },
+        Writer {
+            name: "set asset scopes",
+            method: Method::POST,
+            path: "/api/assets/assign-scope",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "asset-scope-lock-1",
+                    "assetIds": ["1"], "scopeEntryId": "1",
                 })
             },
             event: Some("asset_updated"),

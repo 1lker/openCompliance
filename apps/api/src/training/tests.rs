@@ -703,6 +703,16 @@ const CHART: &str = "/api/program/people/org-chart";
 
 impl Fixture {
     async fn manager(&self, person: &str, manager: Option<&str>) -> (StatusCode, Value) {
+        self.manager_read_as(person, None, manager).await
+    }
+
+    /// Sets the manager of a person who was read with the manager `expected`, empty for none.
+    async fn manager_read_as(
+        &self,
+        person: &str,
+        expected: Option<&str>,
+        manager: Option<&str>,
+    ) -> (StatusCode, Value) {
         send(
             &self.app,
             Method::PUT,
@@ -710,6 +720,7 @@ impl Fixture {
             &self.priya,
             Some(json!({
                 "workspaceId": self.workspace, "memberId": "priya", "managerId": manager,
+                "expectedManagerId": expected,
             })),
         )
         .await
@@ -723,6 +734,15 @@ async fn org_chart_concurrent_reversals_cannot_both_commit() {
     f.get(CHART, &f.priya).await;
     let sam = f.person_id("sam").await;
     let lee = f.person_id("lee").await;
+    // Two managers chosen for a person who had none: the later choice does not replace the earlier.
+    let priya = f.person_id("priya").await;
+    let (a, b) = tokio::join!(
+        f.manager_read_as(&priya, Some(""), Some(&lee)),
+        f.manager_read_as(&priya, Some(""), Some(&sam)),
+    );
+    let mut statuses = [a.0, b.0];
+    statuses.sort();
+    assert_eq!(statuses, [StatusCode::NO_CONTENT, StatusCode::CONFLICT]);
     let (a, b) = tokio::join!(f.manager(&sam, Some(&lee)), f.manager(&lee, Some(&sam)));
     let mut statuses = [a.0, b.0];
     statuses.sort();
