@@ -28,6 +28,7 @@ const NO_OWNER_KINDS: readonly WorkKind[] = [
   "corrective_action",
   "expired_exception",
   "risk_acceptance_review",
+  "risk_review",
   "vendor_review",
   "vendor_certificate",
   "vendor_signal_change",

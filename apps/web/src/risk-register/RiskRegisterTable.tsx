@@ -16,6 +16,7 @@ import { PersonCell } from "../ui/layout/RowFacts";
 import { LevelMark } from "../ui/status/LevelMark";
 import { personStatus, unknownMemberLabel } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
+import { RiskReviewFact, riskReviewTiming } from "./RiskReviewDate";
 import { riskPeekHref, riskRecordHref, type RiskFacets, type RiskList } from "./route";
 import { riskRatingCompact, RiskStatusCell, riskTreatmentLabel, treatmentActivitySummary } from "./riskStatus";
 import { riskRating, riskRatingLabel, withMatrix, type MatrixCell } from "./RiskMatrix";
@@ -57,14 +58,17 @@ function RiskRow({ risk, title, menu, columns, threads, hasLifecycle }: {
   const wide = useRowColumns();
   const lifecycle = showLifecycle(risk);
   const rating = columns.find(({ key }) => key === "rating")?.content;
-  const meta = columns.filter(({ key }) => key === "owner" || key === "treatment" || (lifecycle && key === "rating"));
+  const timing = riskReviewTiming(risk);
+  const meta = columns
+    .filter(({ key }) => key === "owner" || key === "treatment" || (lifecycle && key === "rating")
+      || (key === "review" && (timing === "overdue" || timing === "due_today")));
   return (
     <RowSummary
       title={title}
       menu={menu}
       statusSize={hasLifecycle ? undefined : "none"}
       status={lifecycle ? <RiskStatusCell risk={risk} isOneLine /> : !wide && rating}
-      meta={<InlineFacts items={meta.map(({ content }) => content)} />}
+      meta={<InlineFacts items={meta.map(({ key, content }) => (key === "review" ? <RiskReviewFact key={key} risk={risk} /> : content))} />}
       columns={columns}
       date={threads}
     />
@@ -75,6 +79,7 @@ export default function RiskRegisterTable({
   sortHeaders,
   factHeaders,
   groups,
+  hasReviewDates,
   onAddRating,
   selectAll,
   risks,
@@ -100,6 +105,8 @@ export default function RiskRegisterTable({
   /** Every column's name, in order. */
   factHeaders: { key: string; label: string }[];
   groups: PageGroups<Risk>;
+  /** Whether a row of the page has a next review, so the list gives reviews a column. */
+  hasReviewDates: boolean;
   onAddRating?: (rating: RiskLevel, openerId: string) => void;
   selectAll?: SelectAllState;
   risks: readonly Risk[];
@@ -151,6 +158,7 @@ export default function RiskRegisterTable({
       { key: "rating", size: "rating", content: facts.rating },
       { key: "treatment", size: "short", content: facts.treatment },
       { key: "owner", size: "person", content: facts.owner },
+      ...(hasReviewDates ? [{ key: "review", size: "due" as const, content: <RiskReviewFact risk={risk} inColumn /> }] : []),
       // A place for comments only while a row of the list has one, so no register carries an empty column.
       ...(commentCounts && commentCounts.size > 0
         ? [commentColumn(commentCounts.get(risk.id))]

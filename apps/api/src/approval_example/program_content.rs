@@ -132,6 +132,8 @@ pub(super) struct Risk {
     pub(super) impact: &'static str,
     /// Likelihood and impact from 1 to 5 once the treatment is in place.
     pub(super) residual: (i16, i16),
+    /// Days from today until the risk is reviewed next.
+    pub(super) review_in_days: u64,
     pub(super) rationale: &'static str,
 }
 
@@ -142,6 +144,7 @@ pub(super) const UNAPPROVED_CHANGE: Risk = Risk {
     likelihood: "medium",
     impact: "high",
     residual: (2, 4),
+    review_in_days: 12,
     rationale: "The main branch ruleset in .github/rulesets now requires a code owner approval of the latest commit and the required checks. The change approval check flags any merge without an independent approval.",
 };
 pub(super) const DEPARTED_ACCESS: Risk = Risk {
@@ -151,6 +154,7 @@ pub(super) const DEPARTED_ACCESS: Risk = Risk {
     likelihood: "low",
     impact: "high",
     residual: (1, 4),
+    review_in_days: 28,
     rationale: "Review repository collaborators, the OpenComplianceAdmins group and deploy keys every quarter, and remove access that is no longer needed.",
 };
 pub(super) const SUPPLY_CHAIN: Risk = Risk {
@@ -160,6 +164,7 @@ pub(super) const SUPPLY_CHAIN: Risk = Risk {
     likelihood: "medium",
     impact: "high",
     residual: (2, 5),
+    review_in_days: 75,
     rationale: "Lockfiles, Actions pinned by commit SHA, grouped Dependabot updates, daily OSV and Trivy scans, and a signed build provenance attestation on every release image.",
 };
 pub(super) const KEY_PERSON: Risk = Risk {
@@ -169,6 +174,7 @@ pub(super) const KEY_PERSON: Risk = Risk {
     likelihood: "medium",
     impact: "medium",
     residual: (2, 3),
+    review_in_days: 160,
     rationale: "Document release and recovery steps in docs/maintainers.md, keep break-glass access for both maintainers, and grow the list of code owners as contributors join.",
 };
 pub(super) const DEMO_EXPOSURE: Risk = Risk {
@@ -178,6 +184,7 @@ pub(super) const DEMO_EXPOSURE: Risk = Risk {
     likelihood: "low",
     impact: "medium",
     residual: (1, 2),
+    review_in_days: 240,
     rationale: "The public demo runs read-only with demo data on its own VM, separate from the maintainers' own workspace, and resets with every rebuild.",
 };
 

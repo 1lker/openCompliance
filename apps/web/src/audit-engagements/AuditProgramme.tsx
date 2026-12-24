@@ -129,7 +129,14 @@ export function AuditProgramme({ access, toolbar }: {
       ) : !query.data ? (
         <DividerRowsSkeleton label={t("programme.loading")} rows={4} />
       ) : query.data.length === 0 ? (
-        <EmptyState variant="first-use">{t("programme.empty")}</EmptyState>
+        <EmptyState
+          variant="first-use"
+          headingLevel={2}
+          hint={t("programme.emptyHint")}
+          action={<Button data-create-action="true" variant="secondary" label={t("programme.new")} onClick={add} />}
+        >
+          {t("programme.empty")}
+        </EmptyState>
       ) : (
         <RowSections>
           {Array.from(byStartYear(query.data), ([year, plans]) => (
@@ -184,12 +191,12 @@ function PlanDrawer({ editor, access, frameworks, onClose, onSave, saving, error
   const update = (patch: Partial<Plan>) => setPlan((current) => ({ ...current, ...patch }));
   const linking = editor.mode === "link";
   const { showMissing, missingStatus } = useMissingInput(linking ? (plan.engagementId ? null : ["engagement", t("programme.choose")])
-    : !plan.framework ? ["framework", t("programme.required")]
-      : !plan.scope.trim() ? ["scope", t("programme.required")]
-        : !plan.auditType.trim() ? ["type", t("programme.required")]
+    : !plan.framework ? ["framework", t("programme.missingFramework")]
+      : !plan.scope.trim() ? ["scope", t("programme.missingScope")]
+        : !plan.auditType.trim() ? ["type", t("programme.missingType")]
           : plan.auditType.length > 100 ? ["type", t("programme.typeLimit")]
-            : !plan.targetStart ? ["start", t("programme.required")]
-              : !plan.targetEnd ? ["end", t("programme.required")]
+            : !plan.targetStart ? ["start", t("programme.missingStart")]
+              : !plan.targetEnd ? ["end", t("programme.missingEnd")]
                 : plan.targetEnd < plan.targetStart ? ["end", t("programme.order")] : null);
   return (
     <FormDrawer
