@@ -1,7 +1,6 @@
 import { registerIcons } from "@astryxdesign/core/Icon";
 import { statusGlyphs } from "./status/statusGlyphs";
 import {
-  Activity,
   Archive,
   ArchiveX,
   ArrowRight,
@@ -68,7 +67,6 @@ import {
   Stamp,
   Sun,
   Target,
-  TextQuote,
   Undo2,
   Unplug,
   Users,
@@ -159,8 +157,6 @@ const ocIcons = {
   "oc:add": <Plus {...iconProps} />,
   ...statusGlyphs,
   "oc:tests": <FlaskConical {...iconProps} />,
-  "oc:partDetails": <TextQuote {...iconProps} />,
-  "oc:partActivity": <Activity {...iconProps} />,
   "oc:factOwner": <CircleUserRound {...iconProps} />,
   "oc:factHealth": <HeartPulse {...iconProps} />,
   "oc:factDate": <CalendarClock {...iconProps} />,

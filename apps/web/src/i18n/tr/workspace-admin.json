@@ -946,6 +946,32 @@
       "viewer": "Görüntüleyici",
       "no_access": "Erişim yok"
     },
+    "hetznerAdminPortsRule": "Hetzner sunucularında SSH ve RDP internete kapalı",
+    "hetznerFirewallRule": "Hetzner sunucuları güvenlik duvarı arkasında",
+    "hetznerBackupsRule": "Hetzner sunucu yedekleri",
+    "hetznerHttpsRule": "Hetzner yük dengeleyicilerinde HTTPS",
+    "hetznerCertificatesRule": "Hetzner sertifikaları geçerli",
+    "hetznerProjects": "Projeler",
+    "hetznerProject": "Proje",
+    "hetznerServers": "Sunucular",
+    "hetznerFirewalls": "Güvenlik duvarları",
+    "hetznerLoadBalancers": "Yük dengeleyiciler",
+    "hetznerCertificatesHeader": "Sertifikalar",
+    "hetznerSetup": "Read izinli bir belirteç tek bir projeyi okur ve hiçbir şeyi değiştiremez. Kimlerin oturum açabildiğini ve iki adımlı doğrulama kullanıp kullanmadıklarını göstermez.",
+    "hetznerRefused": "Her belirtecin kendi projesinde hâlâ durduğunu kontrol edin, ardından testleri yeniden çalıştırın.",
+    "hetznerRequired": "Sunucularını, güvenlik duvarlarını, yük dengeleyicilerini ve sertifikalarını kontrol etmek için bir Hetzner Cloud projesi bağlayın.",
+    "hetznerSummary": "{{total}} kaynaktan {{number}} tanesi geçti",
+    "hetznerBackupLabels": "Yedeklenmeyecek sunucuların etiketleri",
+    "hetznerMinDays": "Sertifikanın bitişine kalması gereken en az gün",
+    "hetznerRead": {
+      "complete": "Tamamı okundu",
+      "pending": "Henüz okunmadı",
+      "secret_unreadable": "Belirteç sunucuda okunamadı",
+      "authentication": "Belirteç reddedildi",
+      "permission_denied": "İzin eksik",
+      "duplicate_project": "Başka bir belirteçle aynı proje",
+      "incomplete": "Tamamı okunamadı"
+    },
     "kubernetesCluster": "Küme",
     "kubernetesBindings": "Cluster-admin rol bağlamaları",
     "kubernetesPolicies": "Her ad alanında ağ ilkesi",
@@ -1414,6 +1440,10 @@
     "dopplerServiceAccounts": {
       "label": "Hizmet hesabı token'ı (isteğe bağlı)",
       "purpose": "Hizmet hesaplarını ve API token'larının bitiş tarihini ve son kullanımını listeler. Gizli değerleri okuyamaması için hesaba hiçbir proje erişimi vermeyin."
+    },
+    "hetzner": {
+      "label": "Projede Read izni",
+      "purpose": "Belirtecin oluşturulduğu projenin sunucularını, güvenlik duvarlarını, yük dengeleyicilerini ve sertifikalarını okur. Read izinli bir belirteç hiçbir şeyi değiştiremez."
     },
     "fleet": {
       "label": "Observer",

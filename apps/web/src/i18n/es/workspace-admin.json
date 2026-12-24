@@ -956,6 +956,32 @@
       "viewer": "Lector",
       "no_access": "Sin acceso"
     },
+    "hetznerAdminPortsRule": "SSH y RDP de los servidores de Hetzner cerrados a Internet",
+    "hetznerFirewallRule": "Servidores de Hetzner protegidos por un firewall",
+    "hetznerBackupsRule": "Copias de seguridad de los servidores de Hetzner",
+    "hetznerHttpsRule": "HTTPS en los balanceadores de carga de Hetzner",
+    "hetznerCertificatesRule": "Certificados de Hetzner válidos",
+    "hetznerProjects": "Proyectos",
+    "hetznerProject": "Proyecto",
+    "hetznerServers": "Servidores",
+    "hetznerFirewalls": "Firewalls",
+    "hetznerLoadBalancers": "Balanceadores de carga",
+    "hetznerCertificatesHeader": "Certificados",
+    "hetznerSetup": "Un token con el permiso Read lee un solo proyecto y no puede cambiar nada. No muestra quién puede iniciar sesión ni si usa la autenticación de dos factores.",
+    "hetznerRefused": "Compruebe que cada token sigue existiendo en su proyecto y vuelva a ejecutar las pruebas.",
+    "hetznerRequired": "Conecte un proyecto de Hetzner Cloud para comprobar sus servidores, firewalls, balanceadores de carga y certificados.",
+    "hetznerSummary": "{{number}} de {{total}} superados",
+    "hetznerBackupLabels": "Etiquetas de los servidores sin copias de seguridad",
+    "hetznerMinDays": "Días mínimos antes de que caduque un certificado",
+    "hetznerRead": {
+      "complete": "Leído por completo",
+      "pending": "Aún sin leer",
+      "secret_unreadable": "Token ilegible en el servidor",
+      "authentication": "Token rechazado",
+      "permission_denied": "Falta un permiso",
+      "duplicate_project": "Mismo proyecto que otro token",
+      "incomplete": "No leído por completo"
+    },
     "kubernetesCluster": "Clúster",
     "kubernetesBindings": "Vinculaciones de cluster-admin",
     "kubernetesPolicies": "NetworkPolicies en cada namespace",
@@ -1435,6 +1461,10 @@
     "dopplerServiceAccounts": {
       "label": "Token de cuenta de servicio (opcional)",
       "purpose": "Lista las cuentas de servicio y la caducidad y el último uso de sus tokens de API. No des a la cuenta acceso a proyectos, para que no pueda leer secretos."
+    },
+    "hetzner": {
+      "label": "Permiso Read en el proyecto",
+      "purpose": "Lee los servidores, firewalls, balanceadores de carga y certificados del proyecto en el que se creó el token. Un token Read no puede cambiar nada."
     },
     "fleet": {
       "label": "Observer",

@@ -42,6 +42,13 @@
     "scopes": "Dê um nome ao token e defina a expiração. Escolha Custom Scopes. Os escopos disponíveis dependem da sua função na equipe. Escolha somente os de leitura abaixo. Ignore insights:read ou microvm:read se não estiverem disponíveis. Evite Read Only e secret:read, pois podem expor valores secretos.",
     "connect": "Selecione Generate Token e copie o token (dop_v1_…) enquanto estiver visível. Escolha “Conectar DigitalOcean”, cole o token e salve. Depois, escolha “Conectar DigitalOcean” mais uma vez nesta página."
   },
+  "hetzner": {
+    "openConsole": "Abrir o Hetzner Console",
+    "project": "Entre no Hetzner Console como Owner ou Admin do projeto que quer ler e abra-o.",
+    "createToken": "Abra Security > API tokens e escolha Generate API token. Informe uma descrição, escolha Read como permissão e copie o token. A Hetzner o mostra apenas uma vez.",
+    "connect": "Escolha “Conectar Hetzner”, informe o nome do projeto e cole o token; depois salve e execute os testes.",
+    "moreProjects": "Para mais projetos, escolha “Adicionar outro projeto” no mesmo formulário. Cada projeto precisa do próprio token. É possível conectar até cinco."
+  },
   "render": {
     "createKey": "No Render Dashboard, acesse Account Settings > API Keys > Create API key. Dê um nome à chave e selecione seu workspace.",
     "openApiKeys": "Abrir chaves de API",

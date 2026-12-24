@@ -27,6 +27,7 @@ import {
 import { canPinDocumentToControl } from "./pinAccess";
 import {
   acceptedFiles,
+  classificationHelp,
   classificationLabels,
   declaredContentType,
   formatBytes,
@@ -271,6 +272,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
           <Selector
             label={t("evidence.classification")}
             value={classification}
+            description={classificationHelp(classification)}
             onChange={(value) => { if (value) setClassification(value as Classification); }}
             options={(Object.keys(classificationLabels) as Classification[]).map((value) => ({
               value,
