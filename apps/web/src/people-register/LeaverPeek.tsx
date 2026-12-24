@@ -33,6 +33,7 @@ import { isRouteRestricted } from "../workspace-session/selectors";
 import { meets } from "../workspace-session/capabilities";
 import { PeopleStatus } from "./PeopleStatus";
 import UndoDepartureDialog from "./UndoDepartureDialog";
+import { contactLine } from "./PersonParts";
 import { undoDepartureItem } from "./undoDepartureItem";
 import {
   confirmRemoval,
@@ -236,7 +237,7 @@ export default function LeaverPeek({
     <>
       <PeekPanel
         title={record?.person.displayName ?? t("leaverPeek.leaver")}
-        subtitle={record ? [record.person.email, record.person.department].filter(Boolean).join(" · ") || removalText(record) : undefined}
+        subtitle={record ? contactLine(record.person) ?? removalText(record) : undefined}
         isOpen={opened === null}
         wholeTimes
         onClose={onClose}

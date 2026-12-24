@@ -35,6 +35,7 @@ import {
   type NewHireStep,
 } from "./newHiresTransport";
 import { PeopleStatus } from "./PeopleStatus";
+import { contactLine } from "./PersonParts";
 import { peopleKeys, rememberNewHires } from "./queries";
 import { peopleHref } from "./route";
 import { todayUtc } from "./today";
@@ -154,7 +155,7 @@ export default function NewHirePeek({
     <>
       <PeekPanel
         title={record?.person.displayName ?? t("newHires.newHire")}
-        subtitle={record && ([record.person.email, record.person.department].filter(Boolean).join(" · ") || undefined)}
+        subtitle={record && contactLine(record.person)}
         isOpen={opened === null}
         wholeTimes
         onClose={onClose}

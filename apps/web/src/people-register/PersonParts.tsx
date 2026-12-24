@@ -23,6 +23,11 @@ function PersonBlock({ isPage, title, children }: { isPage: boolean; title: stri
     : <PeekBlock title={title}>{children}</PeekBlock>;
 }
 
+/** The email address and department under a person's name; when the department wraps, no dot starts its line. */
+export function contactLine({ email, department }: Pick<RegisterPerson, "email" | "department">): ReactNode {
+  return email || department ? <InlineFacts items={[email, department]} /> : undefined;
+}
+
 /** Whether the person works here, since when or until when. */
 export function PersonStanding({ person }: { person: RegisterPerson }) {
   const { t } = useTranslation("people");
