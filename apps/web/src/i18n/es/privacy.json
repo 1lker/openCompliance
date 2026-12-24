@@ -623,6 +623,7 @@
       "completed": "EIPD completada"
     },
     "assessmentHint": "Registre la evaluación de impacto, los riesgos vinculados, las medidas de mitigación, el asesoramiento del DPD y la decisión de aprobación.",
+    "noDpiaYet": "Aún no hay ninguna EIPD registrada",
     "loadingEvents": "Cargando actividad",
     "eventsFailed": "No se pudieron cargar algunos eventos de actividad.",
     "loadingOlderEvents": "Cargando actividad anterior",

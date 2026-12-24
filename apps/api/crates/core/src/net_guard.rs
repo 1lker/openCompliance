@@ -737,6 +737,48 @@ pub fn parse_and_validate_http_url(
     Ok(parsed)
 }
 
+/// Validate an address that only a person's browser opens, such as the sign-in page of a company's
+/// identity provider. That page may stand in the company's own network, so private addresses and
+/// internal names pass. The server must never request the answer: use
+/// [`resolve_and_validate_http_url`] for an address it opens itself.
+pub fn parse_browser_https_url(raw_url: &str) -> Result<Url, NetGuardError> {
+    if raw_url.chars().any(char::is_control) {
+        return Err(NetGuardError::InvalidUrl);
+    }
+    let parsed = Url::parse(raw_url.trim()).map_err(|_| NetGuardError::InvalidUrl)?;
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err(NetGuardError::EmbeddedCredentials);
+    }
+    if parsed.fragment().is_some() {
+        return Err(NetGuardError::DisallowedFragment);
+    }
+    if parsed.scheme() != "https" {
+        return Err(NetGuardError::DisallowedScheme);
+    }
+    if parsed.port_or_known_default().is_none_or(|port| port == 0) {
+        return Err(NetGuardError::MissingPort);
+    }
+    let ip = match parsed.host().ok_or(NetGuardError::MissingHost)? {
+        Host::Ipv4(ip) => IpAddr::V4(ip),
+        Host::Ipv6(ip) => IpAddr::V6(ip).to_canonical(),
+        Host::Domain(domain) => {
+            let name = domain.strip_suffix('.').unwrap_or(domain);
+            if name.split('.').any(str::is_empty) {
+                return Err(NetGuardError::InvalidHost);
+            }
+            let last = name.rsplit('.').next().unwrap_or(name);
+            if last.eq_ignore_ascii_case("localhost") {
+                return Err(NetGuardError::DisallowedHost);
+            }
+            return Ok(parsed);
+        }
+    };
+    if ip.is_loopback() || (is_non_public_ip(ip) && !is_own_network_ip(ip)) {
+        return Err(NetGuardError::NonPublicIp);
+    }
+    Ok(parsed)
+}
+
 async fn resolve_parsed_http_url<F, Fut>(
     parsed: Url,
     policy: HttpGuardPolicy,
@@ -1227,6 +1269,32 @@ mod tests {
             ),
             Err(NetGuardError::MissingPort)
         );
+
+        // An address only the browser opens may be inside the company's network, but never this machine.
+        for (address, allowed) in [
+            ("https://sso.example.com/saml?tenant=1", true),
+            ("https://adfs.company.local/adfs/ls", true),
+            ("https://keycloak/realms/a", true),
+            ("https://10.1.2.3:8443/sso", true),
+            ("https://[fd00::12]/sso", true),
+            ("http://sso.example.com/saml", false),
+            ("https://user@sso.example.com/saml", false),
+            ("https://sso.example.com/saml#part", false),
+            ("https://sso.example.com/\nsaml", false),
+            ("https://localhost/sso", false),
+            ("https://app.localhost./sso", false),
+            ("https://127.0.0.1/sso", false),
+            ("https://[::ffff:127.0.0.1]/sso", false),
+            ("https://169.254.169.254/sso", false),
+            ("https://[fe80::1]/sso", false),
+            ("https://0.0.0.0/sso", false),
+        ] {
+            assert_eq!(
+                parse_browser_https_url(address).is_ok(),
+                allowed,
+                "{address}"
+            );
+        }
 
         // Forbidden suffixes, single-label hosts, malformed dot labels, and non-public literal IPs.
         for host in [

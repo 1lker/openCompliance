@@ -39,6 +39,7 @@ import {
   PageFailure,
   PageHeaderMenu,
   RowSummary,
+  TightStack,
   type RowColumn,
   SelectionToolbarSlot,
   ViewTabs,
@@ -71,6 +72,8 @@ import {
   TimelineEntryDrawer,
   type SingleFactAction,
 } from "./forms";
+import { NextReportFact } from "./reporting/ReportClock";
+import { reportIsDueFirst } from "./reporting/words";
 import IncidentFollowUps from "./IncidentFollowUps";
 import IncidentPeek from "./IncidentPeek";
 import { incidentListTabs, isListMode, listTabRoute } from "./listTabs";
@@ -371,13 +374,22 @@ function IncidentsList({
   // One column of two-line rows at every width (list-row spec): the title with its status at the end of the title
   // line, over reference, owner and severity, with the breach notification clock at the end of that line, under the
   // status, and the row's actions in its "…".
-  // What the end slot says: a breach's clock, or whether a closed exercise is approved.
-  const endFact = (incident: IncidentSummary) => (isBreachKind(incident.kind)
-    ? (incident.breach ? <BreachClockFact breach={incident.breach} /> : t("notABreach"))
-    : incident.isExercise && incident.state === "closed"
-      ? (incident.exerciseApproved ? t("approvedStatus") : t("waitingForApproval"))
-      : undefined);
+  // What the end slot says: the next report to an authority and a breach's clock, the one due first on top, or whether a closed exercise is approved.
+  const endFact = (incident: IncidentSummary) => {
+    const breach = isBreachKind(incident.kind)
+      ? (incident.breach ? <BreachClockFact breach={incident.breach} /> : t("notABreach"))
+      : undefined;
+    if (incident.nextReport) {
+      const report = <NextReportFact next={incident.nextReport} />;
+      if (!breach) return report;
+      return reportIsDueFirst(incident.nextReport, incident.breach) ? <TightStack>{report}{breach}</TightStack> : <TightStack>{breach}{report}</TightStack>;
+    }
+    if (breach) return breach;
+    if (!incident.isExercise || incident.state !== "closed") return undefined;
+    return incident.exerciseApproved ? t("approvedStatus") : t("waitingForApproval");
+  };
 
+  const endLabel = isExercises ? t("endProperty") : t("reporting.tab");
   const hasEndFact = incidents.some((incident) => Boolean(endFact(incident)));
 
   const columns: TableColumn<IncidentSummary>[] = [{
@@ -407,7 +419,7 @@ function IncidentsList({
           { key: "severity", size: "rating", content: <IncidentSeverityMark severity={incident.severity} settings={page?.settings} /> },
           { key: "owner", size: "person", content: <PersonCell person={incident.owner} label={personFact(incident.owner, [], incident.ownerActive ? undefined : false)} /> },
           // A place for the end fact only while a row of the list has one, so the title keeps the room.
-          ...(hasEndFact ? [{ key: "end", size: "date" as const, content: endFact(incident) }] : []),
+          ...(hasEndFact ? [{ key: "end", size: "deadline" as const, content: endFact(incident) }] : []),
         ] satisfies RowColumn[]).filter(({ key }) => shown(key))}
         menu={(
           <MoreMenu
@@ -680,7 +692,7 @@ function IncidentsList({
     ...(isExercises ? [{ key: "type" as const, label: t("exerciseProperty") }] : []),
     { key: "severity", label: t("severity") },
     { key: "owner", label: t("owner") },
-    ...(hasEndFact ? [{ key: "end" as const, label: t("endProperty") }] : []),
+    ...(hasEndFact ? [{ key: "end" as const, label: endLabel }] : []),
   ] as const).filter(({ key }) => shown(key)), { key: "status", label: t("status") }];
   const sortControl = (
     <SortMenu
@@ -693,7 +705,7 @@ function IncidentsList({
           owner: t("owner"),
           ...(!route.grouped ? { severity: t("severity") } : {}),
           ...(isExercises ? { type: t("exerciseProperty") } : {}),
-          end: t("endProperty"),
+          end: endLabel,
         },
         onDisplayChange: (display) => updateRoute(display, { replace: true, settled: true }),
       }}

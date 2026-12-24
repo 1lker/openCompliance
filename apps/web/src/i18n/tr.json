@@ -457,7 +457,7 @@
     "wrongPassword": "E-posta veya şifre yanlış.",
     "wrongCode": "Bu kod kabul edilmedi. Bir sonraki kodu bekleyin; yine olmazsa baştan başlayın.",
     "wrongRecoveryCode": "Bu kurtarma kodu kabul edilmedi.",
-    "passwordBlocked": "Devam etmek için e-postanızı ve şifrenizi girin.",
+    "passwordBlocked": "Devam etmek için şifrenizi girin.",
     "codeBlocked": "Devam etmek için kodu girin.",
     "usePasskey": "Geçiş anahtarı kullan",
     "wrongPasskey": "Bu geçiş anahtarıyla giriş yapılamadı.",

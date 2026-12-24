@@ -77,6 +77,8 @@ pub enum WorkKind {
     Vulnerability,
     ChangeRecord,
     SecurityIncident,
+    /// The next report of a law to an authority about an incident.
+    IncidentReport,
     IncidentFollowUp,
     PolicyAcknowledgementsOverdue,
     PolicyAcknowledgementRenewal,
@@ -128,7 +130,7 @@ pub enum WorkKind {
 }
 
 impl WorkKind {
-    const ALL: [Self; 59] = [
+    const ALL: [Self; 60] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -162,6 +164,7 @@ impl WorkKind {
         Self::Vulnerability,
         Self::ChangeRecord,
         Self::SecurityIncident,
+        Self::IncidentReport,
         Self::IncidentFollowUp,
         Self::PolicyAcknowledgementsOverdue,
         Self::PolicyAcknowledgementRenewal,
@@ -225,6 +228,7 @@ impl WorkKind {
             Self::Vulnerability => "vulnerability",
             Self::ChangeRecord => "change_record",
             Self::SecurityIncident => "security_incident",
+            Self::IncidentReport => "incident_report",
             Self::IncidentFollowUp => "incident_follow_up",
             Self::PolicyAcknowledgementsOverdue => "policy_acknowledgements_overdue",
             Self::PolicyAcknowledgementRenewal => "policy_acknowledgement_renewal",
@@ -978,7 +982,7 @@ pub(crate) fn queue_sql_for(
                 } else {
                     "NULL::jsonb"
                 },
-                state_override = if matches!(source.kind, WorkKind::ChangeRecord | WorkKind::ChangeApproval | WorkKind::SecurityIncident) {
+                state_override = if matches!(source.kind, WorkKind::ChangeRecord | WorkKind::ChangeApproval | WorkKind::SecurityIncident | WorkKind::IncidentReport) {
                     "item.state_override"
                 } else {
                     "NULL::text"

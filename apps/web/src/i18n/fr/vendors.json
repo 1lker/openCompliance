@@ -727,5 +727,35 @@
       "security_txt_lost": "security.txt désormais non satisfait",
       "security_page_gone": "Page de sécurité introuvable"
     }
+  },
+  "suggestions": {
+    "tab": "Suggérés",
+    "list": "Fournisseurs suggérés",
+    "add": "Ajouter",
+    "addName": "Ajouter {{name}}",
+    "dismiss": "Ignorer",
+    "dismissName": "Ignorer {{name}}",
+    "restore": "Rétablir",
+    "restoreName": "Rétablir {{name}}",
+    "connected": "Connecté",
+    "signInApp": "Parmi les applications de {{provider}}",
+    "sendsMail": "Envoie des e-mails pour {{domain}}",
+    "dismissDone": "{{name}} ignoré",
+    "restoreDone": "{{name}} rétabli",
+    "dismissFailed": "Impossible d’ignorer {{name}}",
+    "restoreFailed": "Impossible de rétablir {{name}}",
+    "dismissedCount": "Ignorés : {{number}}",
+    "dismissedList": "Fournisseurs ignorés",
+    "loading": "Chargement des fournisseurs suggérés",
+    "loadFailed": "Impossible de charger les fournisseurs suggérés",
+    "empty": "Aucun fournisseur à suggérer",
+    "emptyHint": "Les suggestions proviennent des services connectés, des services qui envoient des e-mails pour vos domaines et des applications de votre fournisseur d’identité.",
+    "allowGuide": "Comment l’autoriser",
+    "unreadDomains": "L’enregistrement SPF de {{domains}} n’a pas encore été lu : les services qui envoient ses e-mails ne sont donc pas suggérés.",
+    "appList": {
+      "not_granted": "{{provider}} peut suggérer d’autres fournisseurs à partir de sa liste d’applications. Il faut pour cela une autorisation de lecture supplémentaire, qui ne sert à rien d’autre.",
+      "failed": "Les applications de {{provider}} n’ont pas pu être lues lors de la dernière exécution. La prochaine réessaiera.",
+      "not_read_yet": "La prochaine exécution de {{provider}} lira sa liste d’applications."
+    }
   }
 }

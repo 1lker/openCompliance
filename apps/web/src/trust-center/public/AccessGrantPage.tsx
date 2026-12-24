@@ -119,7 +119,10 @@ export function AccessGrantPage({
         <PageFailure kind="load" headingLevel={2} title={state.acceptError} />
       ) : undefined}
     >
-      <Text color="secondary">{t("grant.shared", { name: grant.requesterName, organisation: grant.organisation })}</Text>
+      <Text color="secondary">
+        {/* A name that ends in a full stop, such as "A.Ş.", ends the sentence too. */}
+        {t("grant.shared", { name: grant.requesterName, organisation: grant.organisation }).replace(/\.\.$/, ".")}
+      </Text>
 
       <Facts placement="page">
         <MetadataListItem label={t("grant.ends")}>

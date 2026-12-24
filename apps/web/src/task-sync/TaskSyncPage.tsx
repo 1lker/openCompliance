@@ -306,7 +306,7 @@ function ProviderPage({ access, search, onNavigateSearch, onAccessChange }: Task
         {() => (
           <ConfirmDialog
             onClose={() => setOverlay(undefined)}
-            title={t("taskSync.disconnect", { name })}
+            title={t("connectors.disconnect", { name })}
             description={t(provider === "slack" ? "taskSync.disconnectSlackConsequence" : "taskSync.disconnectConsequence", { name })}
             actionLabel={t("taskSync.disconnectAction")}
             isBusy={busy}
