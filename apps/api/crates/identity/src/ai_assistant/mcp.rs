@@ -316,7 +316,13 @@ pub async fn serve(
                 name,
                 arguments,
                 reads_only,
+                misplaced,
             } = catalog::called(params);
+            let misplaced = misplaced.map(|argument| {
+                tool_failure(&format!(
+                    "Invalid arguments. {argument}: put it inside arguments."
+                ))
+            });
             if name == catalog::FIND {
                 // Like tools/list, it reads no record of the workspace.
                 let found = catalog::find(arguments, changer, records, extended);
@@ -334,6 +340,9 @@ pub async fn serve(
             if let Some(tool) =
                 tools::find(name).filter(|tool| tool.available(extended, Some(&token.creator)))
             {
+                if let Some(refused) = misplaced {
+                    return Ok(called(&id, refused));
+                }
                 let address = match tools::address(tool, arguments) {
                     Ok(address) if internal.matches_template(tool.path, &address) => address,
                     Ok(_) => {
@@ -398,6 +407,9 @@ pub async fn serve(
                     ),
                 )
                 .await;
+            }
+            if let Some(why) = misplaced {
+                return refused_write(tx, &token, tool.name, called(&id, why)).await;
             }
             let request_id = format!("mcp-{}", api_tokens::draw()?.public_id);
             let caller = Caller {
@@ -592,6 +604,18 @@ mod tests {
             catalog::find(Some(&search), Some(&member(Role::Operator)), true, true).unwrap();
         assert_eq!(found["tools"][0]["name"], "update_training");
         assert_eq!(found["tools"][0]["runWith"], "use_change_tool");
+        for (query, wanted) in [
+            ("update vulnerabilities", "update_vulnerability"),
+            ("update nonconformities", "update_corrective_action"),
+            ("update policies", "update_policy"),
+        ] {
+            let search = json!({ "query": query });
+            let found =
+                catalog::find(Some(&search), Some(&member(Role::Operator)), true, true).unwrap();
+            let named = found["tools"].as_array().unwrap();
+            let place = named.iter().position(|tool| tool["name"] == wanted);
+            assert!(place.is_some_and(|place| place < 3), "{query}: {named:?}");
+        }
         let nothing = catalog::find(None, None, false, false).unwrap();
         assert_eq!(nothing["changeTools"], json!([]));
         // A participant takes part in discussions and does not manage the program.

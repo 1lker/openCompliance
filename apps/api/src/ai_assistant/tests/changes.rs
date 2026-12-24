@@ -179,6 +179,10 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
         let denied = rpc(&app, key, 2, "tools/call", json!({"name": name})).await;
         assert_eq!(denied.body["error"]["code"], -32602, "{name}");
     }
+    // A filter given beside the tool's own arguments is refused, never dropped.
+    let beside = json!({"tool": "list_check_results", "result": "failed"});
+    let (failed, text) = call(&app, key, "use_read_tool", beside).await;
+    assert!(failed && text.contains("result: put it inside"), "{text}");
     // No change runs behind the tool that only reads.
     let run = json!({"tool": "create_policy", "arguments": policy});
     let denied = rpc(

@@ -177,7 +177,9 @@ Assistants take a limited number of tools, so `tools/list` holds the everyday on
 - `use_read_tool` runs a tool that reads. It refuses one that changes the workspace.
 - `use_change_tool` runs a tool that changes the workspace. It is listed only when the connection may make changes.
 
-A tool run this way has the same permissions and the same Activity record as a direct call. Every tool can still be called by its own name, listed or not. For a client that takes any number of tools, add `?tools=all` to the server address and `tools/list` holds them all. This works with a pasted token.
+A tool run this way has the same permissions and the same Activity record as a direct call. The server still answers every tool called by its own name, listed or not, but many assistants call only the tools they see in the list. If a saved assistant setup names a tool that is no longer listed, or your client takes any number of tools, add `?tools=all` to the server address and `tools/list` holds them all. `?tools=all` works with a pasted token.
+
+Keep your assistant's confirmation on for `use_change_tool`: allowing it always allows every change the connection may make.
 
 Use `find_tools` or `tools/list` for the arguments and available transitions. Controls, policies, risks, vendors, tasks, corrective actions, incidents, evidence requests, audits and access reviews support list, get and create. Access reviews support recording a completed removal. Other records also have update tools. Tasks are ad hoc work items, corrective actions belong to nonconformities, evidence requests are scoped to a control, and audits are engagements. For example, read a task with `get_task`, pass its version as `expected_version` to `update_task`, then use `complete_task` when the work is done. To save a policy draft in place or submit it, pass the `draftEdits` that `get_policy` shows as `expected_draft_edits`. Changing an incident's state, submitting a change, updating a Trust Center document and changing an audit's details, plan or request assignment also need the state, time or values you read. A refused change says when the record must be read again first.
 

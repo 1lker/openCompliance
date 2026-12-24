@@ -152,25 +152,44 @@ pub(super) fn list(changer: Option<&Member>, records: bool, extended: bool, all:
     json!({"tools": listed})
 }
 
-/// How well a tool answers a search: a word in its name counts more than one in its description.
-fn score(tool: &Value, words: &[String]) -> usize {
-    let holds = |field: &str, word: &str| {
+/// The shortest word a search uses: "a" and the "s" of "vendor's" stand in every tool.
+const WORD_MIN: usize = 3;
+
+/// A search word without its plural ending: "trainings" also finds `create_training`, and
+/// "policies" finds `update_policy`.
+fn stem(word: &str) -> &str {
+    word.strip_suffix("ies")
+        .filter(|stem| stem.chars().count() >= WORD_MIN)
+        .or_else(|| word.strip_suffix('s'))
+        .unwrap_or(word)
+}
+
+/// How well a tool holds a word: its name counts more than its title and description.
+fn holds(tool: &Value, word: &str) -> usize {
+    let within = |field: &str| {
         tool[field]
             .as_str()
             .is_some_and(|text| text.to_lowercase().contains(word))
     };
-    words
-        .iter()
-        .map(|word| {
-            // "trainings" also finds create_training.
-            let stem = word.strip_suffix('s').unwrap_or(word);
-            if holds("name", stem) {
-                3
-            } else {
-                usize::from(holds("title", stem) || holds("description", stem))
-            }
-        })
-        .sum()
+    if within("name") {
+        3
+    } else {
+        usize::from(within("title") || within("description"))
+    }
+}
+
+/// Every tool with its score for the search. A word few tools hold counts more than one many do,
+/// so in "update nonconformities" the record outweighs the action.
+fn scored(tools: Vec<Value>, words: &[String]) -> Vec<(usize, Value)> {
+    let mut scores = vec![0; tools.len()];
+    for word in words {
+        let held: Vec<usize> = tools.iter().map(|tool| holds(tool, stem(word))).collect();
+        let holders = held.iter().filter(|held| **held > 0).count().max(1);
+        for (score, held) in scores.iter_mut().zip(held) {
+            *score += held * tools.len() / holders;
+        }
+    }
+    scores.into_iter().zip(tools).collect()
 }
 
 /// What `find_tools` answers, or why its arguments are refused.
@@ -180,6 +199,12 @@ pub(super) fn find(
     records: bool,
     extended: bool,
 ) -> Result<Value, &'static str> {
+    if arguments
+        .and_then(Value::as_object)
+        .is_some_and(|arguments| arguments.keys().any(|name| name != "query"))
+    {
+        return Err("find_tools takes only query");
+    }
     let query = match arguments.and_then(|arguments| arguments.get("query")) {
         None | Some(Value::Null) => "",
         Some(Value::String(query)) if query.chars().count() <= QUERY_MAX => query,
@@ -187,7 +212,7 @@ pub(super) fn find(
     };
     let words: Vec<String> = query
         .split(|letter: char| !letter.is_alphanumeric())
-        .filter(|word| !word.is_empty())
+        .filter(|word| word.chars().count() >= WORD_MIN)
         .map(str::to_lowercase)
         .collect();
     let usable = usable(changer, records, extended);
@@ -201,9 +226,8 @@ pub(super) fn find(
         };
         return Ok(json!({"readTools": names(true), "changeTools": names(false)}));
     }
-    let mut found: Vec<(usize, Value)> = usable
+    let mut found: Vec<(usize, Value)> = scored(usable, &words)
         .into_iter()
-        .map(|tool| (score(&tool, &words), tool))
         .filter(|(score, _)| *score > 0)
         .collect();
     // A stable sort: equal matches stay in the registry's order.
@@ -231,6 +255,8 @@ pub(super) struct Called<'a> {
     pub arguments: Option<&'a Value>,
     /// The call came through the tool that only reads.
     pub reads_only: bool,
+    /// An argument given beside the tool's own ones, which would otherwise be lost without a word.
+    pub misplaced: Option<&'a str>,
 }
 
 fn text<'a>(value: Option<&'a Value>, key: &str) -> Option<&'a str> {
@@ -246,12 +272,19 @@ pub(super) fn called(params: Option<&Value>) -> Called<'_> {
             name: text(arguments, "tool").unwrap_or_default(),
             arguments: arguments.and_then(|arguments| arguments.get("arguments")),
             reads_only: direct == READ,
+            misplaced: arguments.and_then(Value::as_object).and_then(|given| {
+                given
+                    .keys()
+                    .map(String::as_str)
+                    .find(|name| !["tool", "arguments"].contains(name))
+            }),
         }
     } else {
         Called {
             name: direct,
             arguments,
             reads_only: false,
+            misplaced: None,
         }
     }
 }

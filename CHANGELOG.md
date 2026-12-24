@@ -327,6 +327,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Message templates and the AI drafting settings: when a colleague changed them while your form was open, both changes are
   kept, and the form names what you both changed. A deleted template can be saved again as a new one. A typed API key is
   never sent to an address that a colleague changed meanwhile.
+- An AI assistant is shown about 35 everyday tools instead of all of them, so clients that limit the number of tools can
+  connect. It finds and runs the others itself, with the same permissions and Activity records
+  ([AI assistants](docs/api.md#ai-assistants-mcp-server)). If a saved assistant setup names a tool that is no longer
+  listed, add `?tools=all` to the server address.
 
 ## 0.3.1 (2026-12-24)
 
@@ -371,9 +375,6 @@ update".
 
 - Every file of a release is signed, and one lists the app's dependencies (`open-compliance-0.3.1-sbom.cdx.json`).
 - The image tags `latest` and `0.3` move only to a newer release, never back to an older one.
-- An AI assistant is shown about 35 everyday tools instead of all of them, so clients that limit the number of tools can
-  connect. It finds and runs the others itself, with the same permissions and Activity records
-  ([AI assistants](docs/api.md#ai-assistants-mcp-server)).
 
 ## 0.3.0 (2026-12-24)
 
