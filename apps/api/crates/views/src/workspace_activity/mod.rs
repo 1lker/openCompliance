@@ -478,6 +478,14 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(crate) new_hire_name: Option<String>,
+    /// Current name of the processing activity an event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) processing_activity_name: Option<String>,
+    /// Current title of the governance record (an obligation or an AI system) an event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) governance_record_title: Option<String>,
     /// Program scope entry ID and current name when the event concerns a scope entry.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
@@ -808,6 +816,8 @@ impl ActivityEvent {
             risk_treatment_item_title: None,
             isms_objective_title: None,
             new_hire_name: None,
+            processing_activity_name: None,
+            governance_record_title: None,
             scope_entry_id: None,
             access_review_id: None,
             scope_entry_name: None,
@@ -855,6 +865,8 @@ impl ActivityEvent {
             record.current_name = None;
         }
         self.new_hire_name = None;
+        self.processing_activity_name = None;
+        self.governance_record_title = None;
     }
 
     fn retain_target_ids(&mut self) {
@@ -1173,6 +1185,8 @@ fn select_prefix() -> String {
                 resolved.risk_treatment_item_title,
                 resolved.isms_objective_title,
                 resolved.new_hire_name,
+                resolved.processing_activity_name,
+                resolved.governance_record_title,
                 a.access_review_id::text AS access_review_id, a.scope_entry_id::text AS scope_entry_id,
                 scope_entry.name AS scope_entry_name,
                 scope_correction.previous_in_scope_from,
@@ -1398,6 +1412,19 @@ fn select_prefix() -> String {
                              ON (person.workspace_id, person.id) = (hire.workspace_id, hire.person_id)
                            WHERE (hire.workspace_id, hire.id) = (a.workspace_id, a.audit_item_id::bigint))
                 END AS new_hire_name,
+                CASE WHEN a.kind IN ('processing_activity_created', 'processing_activity_revised',
+                                     'processing_activity_reviewed', 'processing_dpia_screened',
+                                     'processing_dpia_recorded')
+                      AND a.audit_item_id ~ '^[1-9][0-9]*$'
+                     THEN (SELECT rev.name FROM processing_activity_revisions rev
+                           WHERE (rev.workspace_id, rev.activity_id) = (a.workspace_id, a.audit_item_id::bigint)
+                           ORDER BY rev.revision DESC LIMIT 1)
+                END AS processing_activity_name,
+                CASE WHEN a.kind = 'governance_recorded' AND a.audit_item_id ~ '^[1-9][0-9]*$'
+                     THEN (SELECT rev.title FROM governance_revisions rev
+                           WHERE (rev.workspace_id, rev.record_id) = (a.workspace_id, a.audit_item_id::bigint)
+                           ORDER BY rev.revision DESC LIMIT 1)
+                END AS governance_record_title,
                 CASE WHEN a.sync_record ~ '^task [1-9][0-9]{{0,17}}$'
                      THEN (SELECT task.title FROM ad_hoc_tasks task
                            WHERE (task.workspace_id, task.id)
