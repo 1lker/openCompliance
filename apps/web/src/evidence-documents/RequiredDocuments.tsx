@@ -53,6 +53,8 @@ export function RequiredDocuments({ access, onUpload, empty, data }: {
   const due = (item: RequiredDocument, compact = false) => item.dueOn ? (
     <DueText size={compact ? "supporting" : "body"} date={item.dueOn} state={item.state === "stale" || item.state === "due_soon" ? item.state : "none"} />
   ) : "—";
+  // The section's title already says that these documents are required.
+  const need = (item: RequiredDocument) => item.need === "required" ? null : ITEM_NEED_LABELS[item.need];
   const upload = (item: RequiredDocument) => onUpload && item.canPin && canPinDocumentToControl(access) ? (
     <RegisterUpload label={t("evidence.uploadForItem")} accessibleLabel={t("evidence.uploadNamedItem", { name: item.name })}
       onClick={() => onUpload(item)} />
@@ -63,15 +65,18 @@ export function RequiredDocuments({ access, onUpload, empty, data }: {
   const columns: TableColumn<RequiredDocument>[] = [
     {
       key: "document", header: t("evidence.document"), width: proportional(3, { minWidth: 0 }),
-      renderCell: (item) => <RegisterTitle name={item.name} note={ITEM_NEED_LABELS[item.need]} />,
+      renderCell: (item) => <RegisterTitle name={item.name} note={need(item)} />,
     },
     {
       key: "control", header: t("evidence.control"), width: proportional(2, { minWidth: 0 }),
       renderCell: control,
     },
     { key: "role", header: t("evidence.role"), renderCell: (item) => <bdi>{item.providingRole}</bdi> },
-    { key: "due", header: t("evidence.due"), renderCell: (item) => due(item) },
   ];
+  // The groups are separate tables, so one date on the page gives all of them the column.
+  if (items.some((item) => item.dueOn)) {
+    columns.push({ key: "due", header: t("evidence.due"), renderCell: (item) => due(item) });
+  }
   if (onUpload && canPinDocumentToControl(access)) {
     columns.push({ key: "action", header: <VisuallyHidden>{t("evidence.uploadForItem")}</VisuallyHidden>,
       align: "end", renderCell: upload });
@@ -80,7 +85,7 @@ export function RequiredDocuments({ access, onUpload, empty, data }: {
     key: "document", header: t("evidence.document"), width: proportional(1, { minWidth: 0 }),
     renderCell: (item) => (
       <RegisterTitle name={item.name} action={upload(item)}
-        facts={[control(item), item.providingRole, ...(item.dueOn ? [due(item, true)] : []), ITEM_NEED_LABELS[item.need]]} />
+        facts={[control(item), item.providingRole, ...(item.dueOn ? [due(item, true)] : []), need(item)]} />
     ),
   }];
   const title = t("evidence.requiredDocuments");

@@ -278,7 +278,6 @@ export default function RiskRecordPage({
       type="record"
       breadcrumbs={crumbs(risk.title)}
       title={risk.title}
-      summary={activeTab === "controls" ? undefined : risk.riskStatement}
       headingRef={heading}
       status={!canTransition && <RiskStatusCell risk={risk} />}
       primaryAction={(

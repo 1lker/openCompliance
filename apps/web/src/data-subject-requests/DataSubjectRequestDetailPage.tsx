@@ -11,7 +11,6 @@ import { myWorkKeys } from "../my-work/queries";
 import { ApiError } from "../shared/apiError";
 import { isProgramRecordId } from "../program-scope/transport";
 import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
-import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, Facts, Page, PageFailure, PageHeaderMenu } from "../ui/layout";
@@ -32,7 +31,7 @@ import {
   ResumeClockDialog,
   VerifyIdentityDialog,
 } from "./DsrActionDialogs";
-import { DsrDetailDeadlineSection } from "./DsrDetailDeadlineSection";
+import { DsrDetailDeadlineSection, hasDeadlineRecord } from "./DsrDetailDeadlineSection";
 import { DsrDetailEngagementsSection } from "./DsrDetailEngagementsSection";
 import { DsrDetailOutcomeSection } from "./DsrDetailOutcomeSection";
 import { DsrDetailRequesterSection } from "./DsrDetailRequesterSection";
@@ -195,6 +194,10 @@ export function DataSubjectRequestDetailPage({
   const { canManage, canReadRequesterDetails, settings } = detailResponse;
   const closed = isDsrClosed(request);
   const hasOpenTasks = openSystemTaskCount(request) > 0;
+  // The panel's steps give the deadline of an open request and the state of its identity check. Once the request is closed
+  // they no longer say what the deadline was, or that the identity was never verified, so those stay beside the content.
+  const identity = request.identityVerificationStatus;
+  const hasUnverifiedIdentity = closed && identity !== "verified" && identity !== "not_needed";
   const primary = dsrPrimaryAction(request, canManage);
   const canReadAllTasks = meets(access, "contribution:workspace");
   const canReadAssignedTasks = meets(access, "contribution:assigned_work");
@@ -405,16 +408,16 @@ export function DataSubjectRequestDetailPage({
           <MetadataListItem label={t("dsr.requestType")}>
             <Text>{formatRightTypes(request.requestTypes)}</Text>
           </MetadataListItem>
-          <MetadataListItem label={t("dsr.statutoryDeadline")}>
-            <DsrDeadlineText request={request} />
-          </MetadataListItem>
-          <MetadataListItem label={t("dsr.identityVerification")}>
-            <DsrVerificationText
-              status={request.identityVerificationStatus}
-              closed={closed}
-              detail={request.identityVerifiedOn ? <DateText value={request.identityVerifiedOn} /> : undefined}
-            />
-          </MetadataListItem>
+          {closed && (
+            <MetadataListItem label={t("dsr.statutoryDeadline")}>
+              <DsrDeadlineText request={request} />
+            </MetadataListItem>
+          )}
+          {hasUnverifiedIdentity && (
+            <MetadataListItem label={t("dsr.identityVerification")}>
+              <DsrVerificationText status={identity} closed />
+            </MetadataListItem>
+          )}
           <MetadataListItem label={t("dsr.owner")}>
             <OwnerField
               access={access}
@@ -433,7 +436,7 @@ export function DataSubjectRequestDetailPage({
     >
       <RequestOutcome request={request} />
 
-      <DsrDetailDeadlineSection request={request} />
+      {hasDeadlineRecord(request) && <DsrDetailDeadlineSection request={request} />}
 
       <DsrDetailRequesterSection
         request={request}

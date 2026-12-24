@@ -41,6 +41,18 @@ async fn essential_eight_test_settings_routes_enforce_provider_bounds_roles_and_
     let participant = sign_in(&pool, &app, &workspace, "participant", Role::Participant).await;
     let other_operator = sign_in(&pool, &app, &other_workspace, "other", Role::Operator).await;
 
+    // Two owners chosen for a test that had none: the later choice does not replace the earlier.
+    sign_in(&pool, &app, &workspace, "successor", Role::Operator).await;
+    let owner_path = "/api/test-catalog/aws-backup-plan-coverage-and-jobs/owner";
+    let choose = |owner| json!({"ownerMemberId": owner, "expectedOwnerMemberId": ""});
+    let (a, b) = tokio::join!(
+        put(&app, owner_path, &operator, choose("operator")),
+        put(&app, owner_path, &operator, choose("successor")),
+    );
+    let mut statuses = [a.0, b.0];
+    statuses.sort();
+    assert_eq!(statuses, [StatusCode::OK, StatusCode::CONFLICT]);
+
     let too_many_securityhub_products: Vec<String> =
         (1..=21).map(|index| format!("Product{index:02}")).collect();
 

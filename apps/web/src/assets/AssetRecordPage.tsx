@@ -491,6 +491,8 @@ function AssetRecordPage({ access, assetId, search, onNavigateSearch, onAccessCh
     { label: t("retireAction"), variant: "destructive" as const, onClick: () => setTask("retire") },
   ];
 
+  // The panel on the history tab dates the last listing or the next review; a retired asset has no review step.
+  const hasPanelDate = route.tab === "history" && !(manual && retired);
   const facts = (
     <Facts
       placement="page"
@@ -523,9 +525,9 @@ function AssetRecordPage({ access, assetId, search, onNavigateSearch, onAccessCh
           value: <ScopeFact asset={asset} access={access} />,
         },
         { label: t("classification"), value: <Classification tags={asset.classification} /> },
-        manual
+        ...(hasPanelDate ? [] : [manual
           ? { label: t("nextReview"), value: asset.reviewDueOn ? <DateText value={asset.reviewDueOn} /> : <Text color="secondary">{t("noDate")}</Text> }
-          : { label: t("lastListed"), value: <DateText value={asset.lastSeenAt} /> },
+          : { label: t("lastListed"), value: <DateText value={asset.lastSeenAt} /> }]),
       ]}
     />
   );

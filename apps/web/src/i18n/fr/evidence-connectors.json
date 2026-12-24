@@ -170,6 +170,7 @@
     "internal": "Interne",
     "confidential": "Confidentiel",
     "restricted": "Diffusion restreinte",
+    "restrictedHelp": "N’est jamais envoyé à un modèle d’IA. Toute personne ayant accès à Documents peut toujours l’ouvrir.",
     "document": "Document",
     "recordKeptAsWorkHappens": "Enregistrement au fil de l’activité",
     "recurringEvidence": "Preuve récurrente",
@@ -893,8 +894,12 @@
     "anthropicResources": "Membres, invitations, espaces de travail et clés API",
     "openClerk": "Ouvrir Clerk",
     "openDoppler": "Ouvrir Doppler",
+    "openHetzner": "Ouvrir Hetzner",
     "clerkResources": "Administrateurs d’organisation et MFA",
     "dopplerResources": "Workplace",
+    "hetznerResources": "Serveurs, pare-feu et répartiteurs de charge",
+    "addProject": "Ajouter un autre projet",
+    "removeProject": "Retirer le projet {{name}}",
     "openKubernetes": "Ouvrir Kubernetes",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Accès au cluster, namespaces et pods",
@@ -925,6 +930,7 @@
     "openOpenai": "Ouvrir OpenAI",
     "clerk": "Clerk",
     "doppler": "Doppler",
+    "hetzner": "Hetzner",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -2012,6 +2018,42 @@
         "label": "Jeton de compte de service",
         "hint": "Commence par dp.sa. Uniquement pour le test des jetons ; son rôle n’a besoin que de View Service Accounts et View Service Account API Tokens."
       },
+      "HETZNER_PROJECT": {
+        "label": "Nom du projet",
+        "hint": "Le nom affiché dans Hetzner Console. Hetzner ne l’envoie pas : les résultats utilisent donc le nom saisi ici."
+      },
+      "HETZNER_TOKEN_FILE": {
+        "label": "Jeton d’API",
+        "hint": "Créé dans ce projet sous Security, API tokens, avec l’autorisation Read."
+      },
+      "HETZNER_PROJECT_2": {
+        "label": "Nom du projet 2"
+      },
+      "HETZNER_TOKEN_2_FILE": {
+        "label": "Jeton d’API du projet 2",
+        "hint": "Créé dans ce projet-là, avec l’autorisation Read."
+      },
+      "HETZNER_PROJECT_3": {
+        "label": "Nom du projet 3"
+      },
+      "HETZNER_TOKEN_3_FILE": {
+        "label": "Jeton d’API du projet 3",
+        "hint": "Créé dans ce projet-là, avec l’autorisation Read."
+      },
+      "HETZNER_PROJECT_4": {
+        "label": "Nom du projet 4"
+      },
+      "HETZNER_TOKEN_4_FILE": {
+        "label": "Jeton d’API du projet 4",
+        "hint": "Créé dans ce projet-là, avec l’autorisation Read."
+      },
+      "HETZNER_PROJECT_5": {
+        "label": "Nom du projet 5"
+      },
+      "HETZNER_TOKEN_5_FILE": {
+        "label": "Jeton d’API du projet 5",
+        "hint": "Créé dans ce projet-là, avec l’autorisation Read."
+      },
       "KUBERNETES_URL": {
         "label": "Serveur d’API",
         "hint": "Adresse HTTPS avec un nom DNS et un port facultatif"
@@ -2259,7 +2301,7 @@
       "disconnectAWS": "Déconnecter AWS ?",
       "everyRegionEnabledForTheAccount": "Toutes les régions activées pour le compte",
       "iamIdentity": "AWS IAM Identity Center",
-      "importAWSSecurityScanReportsFromProwlerOpen": "Tant que le connecteur AWS n’est pas configuré, importez les rapports d’analyse de sécurité AWS de Prowler (outil d’analyse AWS open source).",
+      "importAWSSecurityScanReportsFromProwlerOpen": "Importez les rapports d’analyse de sécurité AWS de Prowler (outil d’analyse AWS open source).",
       "leaverGraceDays": "Délai de grâce après le départ (jours)",
       "logPlaceholder": "<log-group-name>",
       "loggingPolicy": "Ajout facultatif au rôle par défaut en lecture seule (<code>SecurityAudit</code> et <code>OpenComplianceBackupRestoreReadOnly</code>). Ce rôle exclut <code>ssm:GetParameter</code> et <code>logs:FilterLogEvents</code>, qui lisent les valeurs des paramètres SSM et le contenu des événements des journaux CloudWatch. N’associez cette politique intégrée à portée limitée (<policy/>) à <role/> que si vous activez le test ISM-1660 de journalisation du contrôle des applications dans CloudWatch.",
@@ -2298,7 +2340,8 @@
       "theTestsThatNeedRecordInsufficientEvidenceUntil": "Les tests qui nécessitent {{v0}} indiquent des preuves insuffisantes tant que le rôle n’a pas ces autorisations.",
       "tryAgainWorkspaceSettingsNamesTheReason": "Réessayez. Le motif figure dans les paramètres de l’espace de travail.",
       "usersAllowedToHoldAdministratorPermissionSets": "Utilisateurs autorisés à détenir des ensembles d’autorisations d’administration.",
-      "verifiedRegions": "Régions vérifiées"
+      "verifiedRegions": "Régions vérifiées",
+      "policyText": "Texte de la politique"
     },
     "azure": {
       "aReadOnlyIdentityReadsEachConfiguredSubscription": "Une identité en lecture seule lit chaque abonnement configuré. Open Compliance ne conserve aucun jeton Azure.",
@@ -3726,7 +3769,9 @@
       "throughAGroup": "Via un groupe",
       "throughAGroup2": "via un groupe",
       "until": "Jusqu’au",
-      "until2": "· Jusqu’au"
+      "until2": "· Jusqu’au",
+      "permissionsAndLicences": "Autorisations et licences",
+      "otherPermissionsAndLicences": "Autres autorisations et licences"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "Un écart avec la liste reste à trancher.",

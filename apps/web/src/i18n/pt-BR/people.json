@@ -63,7 +63,7 @@
     "incomplete": "Incompleto",
     "notRemovedYet": "Ainda não removido",
     "overdue": "Em atraso",
-    "late": "Em atraso",
+    "late": "Fora do prazo",
     "removedLate": "Removido com atraso",
     "onTime": "No prazo",
     "removedOnTime": "Removido no prazo",
@@ -1133,7 +1133,7 @@
     },
     "offboarding_checklist": {
       "on_time": "No prazo",
-      "late": "Em atraso",
+      "late": "Fora do prazo",
       "open": "Em aberto",
       "overdue": "Em atraso",
       "nothing_to_check": "Nada para verificar"

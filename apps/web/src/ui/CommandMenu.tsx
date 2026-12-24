@@ -6,12 +6,13 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { SearchableItem, SearchSource } from "@astryxdesign/core/Typeahead";
-import { useCallback, useEffect, useMemo, useRef, type ComponentProps } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { useIsNarrow } from "./breakpoints";
 import { followHref } from "./commandActions";
 import { InfoDialog } from "./overlay/Dialogs";
 import { hasOpenMenuOrListbox } from "./overlay/OverlayPresence";
+import { CommandRowSkeleton } from "./states/PageSkeleton";
 import { commandShortcut, listKeyLabel, listShortcuts, matchesSearch, previewShortcuts, searchShortcuts, shortcuts } from "./shortcuts";
 
 type CommandIcon = ComponentProps<typeof Icon>["icon"];
@@ -41,7 +42,21 @@ export type RecordCommand = {
   group: string;
   icon?: CommandIcon;
   hint?: string;
+  /** What stands after the hint, such as how late the work is. */
+  note?: ReactNode;
   href: string;
+  /** The id of the record the row opens, when its own id is not that: work on a record has an id of its own. */
+  opens?: string;
+};
+
+/** A list the menu shows before anything is typed, while its records may still be on their way. */
+export type OpeningSection = {
+  id: string;
+  group: string;
+  /** How many rows stand in for the records until they are here. */
+  rows: number;
+  /** Never fails: a refused or failed read is an empty list. */
+  records: Promise<RecordCommand[]>;
 };
 
 /** Words shorter than this search pages and commands only. */
@@ -59,10 +74,71 @@ function waitOrAbort(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+/** The start of the id of a command that presses a control of the open page. Those stand first in the list. */
+export const SCREEN_ACTION_PREFIX = "screen:";
+
 /** How many create commands typing lists while records match too, so the records stay in sight. */
 const CREATE_BESIDE_RECORDS = 5;
 
-type CommandItem = SearchableItem<{ group: string; icon?: CommandIcon; hint?: string; current?: boolean; isDestructive?: boolean; keywords: readonly string[] }>;
+/** A row without a record: one that is still being read, or one that keeps its place so the rows under it stay put. */
+type StandIn = "loading" | "blank";
+
+type CommandItem = SearchableItem<{ group: string; icon?: CommandIcon; hint?: string; note?: ReactNode; standIn?: StandIn; current?: boolean; isDestructive?: boolean; keywords: readonly string[] }>;
+
+function recordItem({ id, label, group, icon, hint, note }: RecordCommand): CommandItem {
+  return { id, label, auxiliaryData: { group, icon, hint, note, keywords: [] } };
+}
+
+/** Records the server or the browser gives within this time show at once, with no placeholder before them. */
+const OPENING_GRACE_MS = 50;
+
+/** One opening of the menu: its sections and the records that have arrived. */
+type Opening = {
+  from: () => OpeningSection[];
+  sections: OpeningSection[];
+  records: Map<string, RecordCommand[]>;
+  /** What each section with records showed last: those records, and how many rows it took with its blank ones. */
+  listed: Map<string, { shown: RecordCommand[]; height: number }>;
+  /** Resolves when every section is here or the grace is over. */
+  isDue: Promise<void>;
+};
+
+function startOpening(from: () => OpeningSection[], onLateRecords: () => void): Opening {
+  const sections = from();
+  const records = new Map<string, RecordCommand[]>();
+  let isLate = false;
+  const reads = Promise.all(sections.map(async (section) => {
+    records.set(section.id, await section.records);
+    if (isLate) onLateRecords();
+  }));
+  const grace = new Promise<void>((resolve) => window.setTimeout(resolve, OPENING_GRACE_MS));
+  const isDue = Promise.race([reads.then(() => undefined), grace]).then(() => { isLate = true; });
+  return { from, sections, records, listed: new Map(), isDue };
+}
+
+/**
+ * The rows of an opening as it stands. A record is listed once, told by its id. With `keepsPlaces` every section keeps the
+ * height it was last shown at and the records it had, so the row the member has chosen does not move or change.
+ */
+function openingItems({ sections, records, listed }: Opening, keepsPlaces: boolean): CommandItem[] {
+  const opened = new Set<string>();
+  return sections.flatMap(({ id: sectionId, group, rows }) => {
+    const standIns = (from: number, to: number, standIn: StandIn) => Array.from({ length: Math.max(0, to - from) }, (_, index): CommandItem => ({
+      id: `${standIn}:${sectionId}:${from + index}`,
+      label: "",
+      auxiliaryData: { group, standIn, keywords: [] },
+    }));
+    const found = records.get(sectionId);
+    if (!found) return standIns(0, rows, "loading");
+    const last = keepsPlaces ? listed.get(sectionId) : undefined;
+    const shown = last?.shown ?? found.filter(({ id, opens = id }) => !opened.has(opens));
+    // A section that had no records yet stood as tall as its placeholders.
+    const height = keepsPlaces ? last?.height ?? rows : shown.length;
+    listed.set(sectionId, { shown, height });
+    for (const { id, opens = id } of shown) opened.add(opens);
+    return [...shown.map(recordItem), ...standIns(shown.length, height, "blank")];
+  });
+}
 
 /** Lower case without accents, so `erisim` finds `Erişim` and `İ` matches `i` in every language. */
 export function fold(text: string): string {
@@ -183,13 +259,20 @@ export function ShortcutsDialog({ isOpen, onClose, commands }: {
 
 function CommandRow({ item }: { item: CommandItem }) {
   const aux = item.auxiliaryData;
+  const { t } = useTranslation("controls-frameworks");
   const shortcut = commandShortcut(item.id);
+  if (aux?.standIn) return <CommandRowSkeleton label={t("loading")} isBlank={aux.standIn === "blank"} />;
   return (
     <HStack gap={3} vAlign="center" className="oc-command-row" data-current={aux?.current || undefined} data-destructive={aux?.isDestructive || undefined}>
       {aux?.icon !== undefined && <Icon icon={aux.icon} size="sm" color="secondary" />}
       <HStack as="span" gap={3} vAlign="center" className="oc-command-text">
         <Text as="span" type="label" className="oc-command-label">{item.label}</Text>
-        {aux?.hint && <Text as="span" type="supporting" color="secondary">{aux.hint}</Text>}
+        {(aux?.hint || aux?.note) && (
+          <HStack as="span" gap={2} vAlign="center" wrap="wrap">
+            {aux.hint && <Text as="span" type="supporting" color="secondary">{aux.hint}</Text>}
+            {aux.note && <Text as="span" type="supporting" color="secondary">{aux.note}</Text>}
+          </HStack>
+        )}
       </HStack>
       {shortcut && <kbd className="oc-command-shortcut oc-sb-kbd">{shortcut}</kbd>}
     </HStack>
@@ -208,6 +291,45 @@ function FirstResultHighlight() {
   useEffect(() => {
     if (isDue) highlight?.(0);
   }, [isDue, highlight]);
+  return null;
+}
+
+/** Lists the records that arrived after the menu opened. The row the member has chosen stays chosen, in its place. */
+function LateRecords({ arrivals, onList }: { arrivals: number; onList: (keepsPlaces: boolean) => void }) {
+  const palette = useCommandPaletteContext();
+  const current = useRef(palette);
+  current.current = palette;
+  useLayoutEffect(() => {
+    const menu = current.current;
+    // While words are typed the list answers them; clearing them reads the opening again.
+    if (arrivals === 0 || !menu?.isOpen || menu.search !== "") return;
+    const chosen = menu.highlightedIndex;
+    onList(chosen >= 0);
+    menu.setSearch("");
+    if (chosen >= 0) menu.setHighlightedIndex(chosen);
+  }, [arrivals, onList]);
+  return null;
+}
+
+/** Takes the arrow keys past the rows that hold no record. */
+function StandInSkip() {
+  const palette = useCommandPaletteContext();
+  const last = useRef(-1);
+  const highlighted = palette?.highlightedIndex ?? -1;
+  const results = palette?.searchResults;
+  const highlight = palette?.setHighlightedIndex;
+  useLayoutEffect(() => {
+    const items = (results ?? []) as readonly CommandItem[];
+    const isRecord = (item: CommandItem | undefined) => item !== undefined && !item.auxiliaryData?.standIn;
+    if (highlighted < 0 || !items[highlighted] || isRecord(items[highlighted])) {
+      last.current = highlighted;
+      return;
+    }
+    const after = items.findIndex((item, index) => index > highlighted && isRecord(item));
+    const before = items.reduce((nearest, item, index) => (index < highlighted && isRecord(item) ? index : nearest), -1);
+    const [first, second] = highlighted > last.current ? [after, before] : [before, after];
+    highlight?.(first >= 0 ? first : second);
+  }, [highlighted, results, highlight]);
   return null;
 }
 
@@ -258,12 +380,15 @@ export function CommandMenu({
   isOpen,
   onOpenChange,
   searchRecords,
+  openingRecords,
 }: {
   commands: readonly ShellCommand[];
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   /** Finds records for the typed words; their groups follow the matching pages and commands. */
   searchRecords?: (query: string, signal: AbortSignal) => Promise<RecordCommand[]>;
+  /** The records the menu lists before anything is typed, after the open page's own actions and before the rest. */
+  openingRecords?: () => OpeningSection[];
 }) {
   const { t } = useTranslation("shell-home");
   const narrow = useIsNarrow();
@@ -271,6 +396,13 @@ export function CommandMenu({
   const fieldLabel = searchRecords ? t("shell.searchPagesRecordsAndCommands") : t("shell.searchPagesAndCommands");
   const byId = useMemo(() => new Map(commands.map((command) => [command.id, command])), [commands]);
   const foundRecords = useRef(new Map<string, RecordCommand>());
+  const opening = useRef<Opening | null>(null);
+  const keepsPlaces = useRef(false);
+  const [arrivals, setArrivals] = useState(0);
+  const onList = useCallback((keeps: boolean) => { keepsPlaces.current = keeps; }, []);
+  useEffect(() => {
+    if (!isOpen) opening.current = null;
+  }, [isOpen]);
   /** The words the listed results answer: the list trails the typing while records are looked up. */
   const answeredQuery = useRef("");
   const items = useMemo(() => commands.map((command): CommandItem => ({
@@ -297,7 +429,22 @@ export function CommandMenu({
     if (!searchRecords) return staticSource;
     let controller: AbortController | null = null;
     return {
-      bootstrap: () => staticSource.bootstrap(),
+      async bootstrap() {
+        const keeps = keepsPlaces.current;
+        keepsPlaces.current = false;
+        if (openingRecords && opening.current?.from !== openingRecords) {
+          const started: Opening = startOpening(openingRecords, () => {
+            if (opening.current === started) setArrivals((count) => count + 1);
+          });
+          opening.current = started;
+        }
+        const now = openingRecords ? opening.current : null;
+        const atRest = await Promise.resolve(staticSource.bootstrap());
+        await now?.isDue;
+        const ownActions = atRest.filter(({ id }) => id.startsWith(SCREEN_ACTION_PREFIX));
+        for (const record of [...(now?.records.values() ?? [])].flat()) foundRecords.current.set(record.id, record);
+        return [...ownActions, ...(now ? openingItems(now, keeps) : []), ...atRest.slice(ownActions.length)];
+      },
       cancel() {
         controller?.abort();
         controller = null;
@@ -326,15 +473,11 @@ export function CommandMenu({
         return [
           ...(records.length === 0 ? local : local.filter(({ auxiliaryData }) =>
             auxiliaryData?.group !== createGroup || ++created <= CREATE_BESIDE_RECORDS)),
-          ...records.map((record) => ({
-            id: record.id,
-            label: record.label,
-            auxiliaryData: { group: record.group, icon: record.icon, hint: record.hint, keywords: [] },
-          })),
+          ...records.map(recordItem),
         ];
       },
     };
-  }, [staticSource, searchRecords, t]);
+  }, [staticSource, searchRecords, openingRecords, t]);
 
   const handleValueChange = useCallback((value: string) => {
     const command = byId.get(value);
@@ -386,6 +529,8 @@ export function CommandMenu({
       input={(
         <>
           <FirstResultHighlight />
+          <LateRecords arrivals={arrivals} onList={onList} />
+          <StandInSkip />
           <CommandPaletteInput
             // A phone has no room for the whole sentence beside the close button; the field's name still says it.
             placeholder={narrow ? t("shell.search") : fieldLabel}
@@ -403,6 +548,7 @@ export function CommandMenu({
         </>
       )}
       footer={<CommandPaletteFooter className="oc-command-footer" />}
+      emptyBootstrapText={<></>}
       emptySearchText={<NoMatch>{searchRecords ? t("shell.noPageRecordOrCommandMatches") : t("shell.noPageOrCommandMatches")}</NoMatch>}
       renderItem={(item) => <CommandRow item={item} />}
       onValueChange={handleValueChange}

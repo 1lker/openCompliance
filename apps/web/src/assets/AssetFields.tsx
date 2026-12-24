@@ -75,7 +75,7 @@ export function ScopeEntryField({ access, value, onChange, isDisabled, isRequire
     <Selector
       label={t("programScopeEntry")}
       isRequired={isRequired}
-      placeholder={isRequired ? t("chooseAScopeEntry") : undefined}
+      placeholder={isRequired ? t("scopeEntryPlaceholder") : undefined}
       value={value ?? (isRequired ? undefined : NO_SCOPE)}
       isDisabled={isDisabled || entries.status === "loading"}
       options={[
