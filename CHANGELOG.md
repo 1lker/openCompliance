@@ -346,6 +346,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Vendor agreements, services, subprocessors and stakeholders: when a colleague changed the same section while your form
   was open, a change to another entry no longer stops you, and the form names what you both changed in yours. An entry
   they removed stays in your form and can be saved again as a new one.
+- The answer to an audit request and **Mark vulnerability fixed** search all evidence documents and load older ones.
+  Until now they offered only the newest 30.
 
 ## 0.3.1 (2026-12-24)
 

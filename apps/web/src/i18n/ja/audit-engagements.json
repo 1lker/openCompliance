@@ -661,8 +661,6 @@
   "linkOrReference": "リンクまたは参照情報",
   "whereTheAuditTeamFindsItSuchAsAn": "HTTPSリンクやチケット番号など、監査チームが参照できる場所です。",
   "evidenceDocument": "証拠文書",
-  "noDocument": "文書なし",
-  "evidenceDocumentsCouldNotBeLoaded": "証拠文書を読み込めませんでした。",
   "sayWhatIsMissing": "不足している内容を入力してください。",
   "theAnswerCouldNotBeReturnedTryAgain": "回答を差し戻せませんでした。再試行してください。",
   "returnAnswer": "回答を差し戻す",
