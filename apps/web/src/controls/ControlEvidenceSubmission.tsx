@@ -10,7 +10,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { classificationLabels, type Classification } from "../evidence-documents/transport";
+import { classificationHelp, classificationLabels, type Classification } from "../evidence-documents/transport";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
 import { isValidText, trimProgramText } from "../shared/decoders";
@@ -190,6 +190,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
           <TextInput label={t("evidenceTitle")} value={title} onChange={setTitle} status={status("title")} isDisabled={busy} />
           {method === "file" && (
             <Selector label={t("classification")} value={classification} isDisabled={busy}
+              description={classificationHelp(classification)}
               onChange={(value) => { if (value) setClassification(value as Classification); }}
               options={(Object.keys(classificationLabels) as Classification[]).map((value) => ({ value, label: classificationLabels[value] }))} />
           )}
