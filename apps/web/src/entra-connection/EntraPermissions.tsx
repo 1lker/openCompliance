@@ -9,6 +9,7 @@ import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
 import { Identifier } from "../ui/Identifier";
 import { Facts, FoldedRows, Region, Rows, TightStack } from "../ui/layout";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CoverageText } from "../ui/status/CoverageText";
 import type { NotObservedRead, UnreadPermission } from "./notObserved";
 import type { EntraCredentialSource, EntraPermission } from "./transport";
@@ -30,11 +31,13 @@ function NotObservedState({ state }: { state: NotObservedRead["state"] }) {
  * A read the latest run did not observe is marked on its own row. A connected page folds the list (`isFolded`); the
  * `unread` permissions stay in view.
  */
-export default function EntraPermissions({ permissions, description, unread = [], isFolded = false, clientId, credentialSource }: {
+export default function EntraPermissions({ permissions, description, unread = [], isFolded = false, isLoading = false, clientId, credentialSource }: {
   permissions: EntraPermission[];
   description: string;
   unread?: UnreadPermission[];
   isFolded?: boolean;
+  /** The tests, which say what must stay in view, are still loading: a placeholder stands for the list. */
+  isLoading?: boolean;
   clientId?: string | null;
   credentialSource?: EntraCredentialSource | null;
 }) {
@@ -44,6 +47,8 @@ export default function EntraPermissions({ permissions, description, unread = []
   const readOf = (item: EntraPermission) => unread.find((read) => read.permission === item.permission);
   const inView = permissions.filter((item) => readOf(item));
   const rest = permissions.filter((item) => !readOf(item));
+
+  const restLabel = t(inView.length > 0 ? "providers.entra.otherPermissionsAndLicences" : "providers.entra.permissionsAndLicences");
 
   function permissionRow(item: EntraPermission) {
     const read = readOf(item);
@@ -81,12 +86,14 @@ export default function EntraPermissions({ permissions, description, unread = []
           )}
         </Facts>
       )}
-      {isFolded ? (
+      {isLoading ? (
+        <RegionSkeleton rows={1} label={t("providers.entra.microsoftEntraIDPermissions")} />
+      ) : isFolded ? (
         <>
           {inView.length > 0 && <Rows aria-label={t("providers.entra.microsoftEntraIDPermissions")}>{inView.map(permissionRow)}</Rows>}
           {rest.length > 0 && (
-            <FoldedRows label={t(inView.length > 0 ? "providers.entra.otherPermissionsAndLicences" : "providers.entra.permissionsAndLicences")}>
-              <Rows aria-label={t("providers.entra.microsoftEntraIDPermissions")}>{rest.map(permissionRow)}</Rows>
+            <FoldedRows label={restLabel}>
+              <Rows aria-label={restLabel}>{rest.map(permissionRow)}</Rows>
             </FoldedRows>
           )}
         </>

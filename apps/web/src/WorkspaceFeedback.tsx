@@ -105,6 +105,7 @@ const labels: Record<WorkspaceView, string> = {
   get openai() { return t("loading.openai"); },
   get clerk() { return t("loading.clerk"); },
   get doppler() { return t("loading.doppler"); },
+  get hetzner() { return t("loading.hetzner"); },
   get kubernetes() { return t("loading.kubernetes"); },
   get sentry() { return t("loading.sentry"); },
   get posthog() { return t("loading.posthog"); },
@@ -148,7 +149,7 @@ type SkeletonLayout = {
   settings?: SettingsSkeletonLayout;
   /** A settings page under area tabs, which the area shell may not have drawn yet. */
   awaitsAreaTabs?: boolean;
-  /** Its records open with a summary line (a control's objective, an incident's summary). */
+  /** Its records open with a summary line (a processing purpose, a privacy request's description). */
   recordSummary?: boolean;
   /** A record of the view opens with its `OutcomePanel`. */
   recordOutcome?: boolean;
@@ -242,6 +243,7 @@ const skeletonKind: Record<WorkspaceView, SkeletonLayout> = {
   openai: { kind: "connection" },
   clerk: { kind: "connection" },
   doppler: { kind: "connection" },
+  hetzner: { kind: "connection" },
   kubernetes: { kind: "connection" },
   sentry: { kind: "connection" },
   posthog: { kind: "connection" },

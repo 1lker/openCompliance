@@ -1260,6 +1260,7 @@
     "csvHint": "ヘッダー行付き UTF-8 CSV、上限 {{limit}} MiB。",
     "requiredColumns": "必須列：{{columns}}。",
     "optionalColumns": "任意列：{{columns}}。",
+    "timeToFix": "修正までの期間",
     "policyDays_one": "記録時に{{number}}日と設定",
     "policyDays_other": "記録時に{{number}}日と設定",
     "scopeKind": "{{name}} ({{kind}})",
