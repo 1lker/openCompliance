@@ -7,9 +7,9 @@ import { ACCOUNT_FILTERS, DEVICE_FILTERS, SOURCE_VIEWS } from "./listFilters";
 import type { SourceView } from "./sourceTransport";
 import type { PeopleQuery, PeopleStatus } from "./transport";
 
-export type PeopleTab = "people" | "accounts" | "devices" | "org-chart" | "trainings" | "new-hires" | "leavers" | "source";
+export type PeopleTab = "people" | "devices" | "org-chart" | "trainings" | "new-hires" | "leavers" | "source" | "accounts";
 
-const TABS: readonly PeopleTab[] = ["people", "accounts", "devices", "org-chart", "trainings", "new-hires", "leavers", "source"];
+const TABS: readonly PeopleTab[] = ["people", "devices", "org-chart", "trainings", "new-hires", "leavers", "source", "accounts"];
 
 export function isPeopleTab(value: string | null): value is PeopleTab {
   return TABS.includes(value as PeopleTab);

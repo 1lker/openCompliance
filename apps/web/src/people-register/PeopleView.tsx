@@ -38,13 +38,14 @@ import { saveBlob } from "../shared/download";
 
 const TABS: readonly { id: PeopleTab; label: string }[] = [
   { id: "people", get label() { return translate("peopleView.people"); } },
-  { id: "accounts", get label() { return translate("peopleView.accounts"); } },
   { id: "devices", get label() { return translate("peopleView.devices"); } },
   { id: "org-chart", get label() { return translate("peopleView.organisationChart"); } },
   { id: "trainings", get label() { return translate("peopleView.trainings"); } },
   { id: "new-hires", get label() { return translate("newHires.title"); } },
   { id: "leavers", get label() { return translate("peopleView.leavers"); } },
   { id: "source", get label() { return translate("peopleView.source"); } },
+  // Last, so that no tab before it moves into the menu of a narrow row.
+  { id: "accounts", get label() { return translate("peopleView.accounts"); } },
 ];
 
 /**
