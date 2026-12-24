@@ -65,7 +65,7 @@ pub fn rule_parameters() -> &'static [RuleParameters] {
     &essential_eight_settings::PARAMETERS
 }
 
-/// Offline replay judges for the eighteen judged AWS rules (ten `@2` rules and six `@1` rules).
+/// Offline replay judges for the eighteen judged AWS rules (ten `@2` rules and eight `@1` rules).
 pub fn replay_judges() -> &'static [Judge] {
     &essential_eight_settings::JUDGES
 }

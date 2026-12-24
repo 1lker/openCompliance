@@ -127,7 +127,8 @@ pub(crate) struct AccessKeys {
     pub(crate) read_incomplete: bool,
 }
 
-/// Whole days since an access key was created or last replaced.
+/// Whole days since an access key was created or last replaced; negative for a date more than a day
+/// ahead of the run.
 pub(crate) fn key_age_days(rotated: DateTime<Utc>, now: DateTime<Utc>) -> i64 {
     (now - rotated).num_days()
 }
@@ -187,9 +188,13 @@ fn judge_access_keys(judged: &Judged<'_>) -> Option<Outcome> {
         if (facts.active == 0) != facts.oldest_rotated.is_none() {
             return None;
         }
-        let fails = facts
+        let age = facts
             .oldest_rotated
-            .is_some_and(|rotated| key_age_days(rotated, judged.finished_at) > most);
+            .map(|rotated| key_age_days(rotated, judged.finished_at));
+        if age.is_some_and(|age| age < 0) {
+            return None;
+        }
+        let fails = age.is_some_and(|age| age > most);
         Some(verdict(fails, facts.read_incomplete, facts.active))
     })
 }

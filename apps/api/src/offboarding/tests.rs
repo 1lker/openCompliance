@@ -461,18 +461,25 @@ async fn an_incomplete_run_proves_nothing() {
     assert_eq!(google_item(&record)["evidence"], "observed", "{record}");
 
     // A leaver test that arrives after the departure was finished asks nothing about it, unless
-    // it finds the account open.
-    for (hour, facts, expected) in [
-        (26, vec![], None),
+    // it finds the account open or could not judge it, also in a run that did not read everything.
+    for (hour, complete, facts, expected) in [
+        (26, true, vec![], None),
         (
             27,
+            false,
+            vec![("who-left-1-1003".to_owned(), "Undecided", "Leaver")],
+            Some("not_verified"),
+        ),
+        (
+            28,
+            true,
             vec![("who-left-0-1003".to_owned(), "Leaver", "Leaver")],
             Some("still_active"),
         ),
     ] {
         let finished = at(left_on, hour);
         fixture
-            .connector_run("northwind", finished, true, "okta", OKTA_RULE, &facts)
+            .connector_run("northwind", finished, complete, "okta", OKTA_RULE, &facts)
             .await;
         let record = fixture.record(departure).await;
         let mut items = record["items"].as_array().unwrap().iter();

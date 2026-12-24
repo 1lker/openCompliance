@@ -344,6 +344,8 @@ pub(crate) fn access_keys_rotated(
             match key {
                 AccessKey::NotActive => {}
                 AccessKey::Unread => unread.push(name),
+                // A date in the future says nothing about the key's age.
+                AccessKey::Active(rotated) if key_age_days(rotated, now) < 0 => unread.push(name),
                 AccessKey::Active(rotated) => {
                     judged.active += 1;
                     judged.oldest_rotated = Some(
@@ -400,7 +402,7 @@ pub(crate) fn access_keys_rotated(
                 plural(judged.active, "active access key", "active access keys"),
                 judged
                     .oldest_rotated
-                    .map_or(0, |oldest| key_age_days(oldest, now).max(0)),
+                    .map_or(0, |oldest| key_age_days(oldest, now)),
             )
         },
     );

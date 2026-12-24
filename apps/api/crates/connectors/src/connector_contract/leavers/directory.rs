@@ -31,6 +31,8 @@ pub struct DirectoryAccount {
     pub name: String,
     /// Every address that reaches the account.
     pub emails: Vec<String>,
+    /// Whether the directory left out an address field, so another address may reach the account.
+    pub address_unstated: bool,
     /// Whether nobody can use the account; `None` when the directory did not say so in a way this
     /// release knows.
     pub closed: Option<bool>,
@@ -300,7 +302,10 @@ impl Directory<'_> {
         let failing = count(Standing::ActiveAfterGrace);
         let unmatchable = accounts
             .iter()
-            .filter(|account| account.closed == Some(false) && account.emails.is_empty())
+            .filter(|account| {
+                account.closed == Some(false)
+                    && (account.emails.is_empty() || account.address_unstated)
+            })
             .count();
 
         let mut coverage = Coverage::complete();
@@ -349,7 +354,7 @@ impl Directory<'_> {
             facts.push(gap(
                 "evidence-gap-addresses",
                 format!(
-                    "Open {directory} accounts without an address, which cannot be matched to a person: {unmatchable}."
+                    "Open {directory} accounts without an address, or with an address {directory} left out, which cannot be matched to a person: {unmatchable}."
                 ),
             ));
         }
