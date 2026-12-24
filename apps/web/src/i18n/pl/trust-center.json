@@ -26,7 +26,7 @@
     "accept": "Zaakceptuj ją, aby pobrać dokumenty. Twoje imię i nazwisko oraz czas zostaną zapisane.",
     "after": "Po akceptacji",
     "agree": "Przeczytałem(-am) tę umowę i ją akceptuję",
-    "ask": "Poproś organizację, która go udostępniła, o nowy link.",
+    "ask": "Otwórz Centrum zaufania i ponownie poproś o dostęp.",
     "check": "Sprawdź, czy skopiowano cały link, albo poproś organizację, która go udostępniła, o nowy.",
     "confirm": "Potwierdź, że akceptujesz umowę.",
     "continue": "Zaakceptuj i przejdź dalej",
@@ -44,8 +44,9 @@
     "shared": "Dokumenty udostępnione: {{name}}, {{organisation}}.",
     "sign": "Wpisz imię i nazwisko, aby podpisać.",
     "title": "Udostępnione dokumenty",
-    "withdrawn": "Udostępnione Ci dokumenty zostały wycofane. Poproś organizację o nowy link.",
-    "nameCharacters": "Zapis PDF nie może pokazać tych znaków z imienia i nazwiska: {{characters}}. Wpisz imię i nazwisko literami łacińskimi."
+    "withdrawn": "Udostępnione Ci dokumenty zostały wycofane. W Centrum zaufania widać, co organizacja udostępnia teraz.",
+    "nameCharacters": "Zapis PDF nie może pokazać tych znaków z imienia i nazwiska: {{characters}}. Wpisz imię i nazwisko literami łacińskimi.",
+    "pageTitle": "{{title}}: udostępnione dokumenty"
   },
   "loadHint": "Nie udało się pobrać ustawień Centrum zaufania i opublikowanych dokumentów. Spróbuj ponownie.",
   "loading": "Wczytywanie Centrum zaufania",
@@ -102,5 +103,10 @@
     "unavailable": "Wybrany dokument nie jest już udostępniany na prośbę. Odśwież stronę i spróbuj ponownie.",
     "updated": "Ostatnia aktualizacja",
     "vendors": "Dostawcy przetwarzający dane w imieniu tej organizacji."
+  },
+  "document": {
+    "column": {
+      "published": "Opublikowano"
+    }
   }
 }

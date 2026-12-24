@@ -202,6 +202,40 @@ pub async fn evaluate_blockers(
                     });
                 }
 
+                // A private link keeps opening the version it was approved with after a newer
+                // one is published.
+                let shared: Vec<IdLabelRow> = sqlx::query_as(
+                    "SELECT t.id, t.public_title AS label
+                     FROM trust_center_documents t
+                     WHERE t.workspace_id = $1
+                       AND t.withdrawn_at IS NULL
+                       AND (t.document_id, t.document_version) IS DISTINCT FROM ($2, $3)
+                       AND EXISTS (
+                           SELECT 1 FROM trust_center_access_request_documents rd
+                           JOIN trust_center_access_requests r
+                             ON (r.workspace_id, r.id) = (rd.workspace_id, rd.request_id)
+                           WHERE (rd.workspace_id, rd.trust_center_document_id)
+                               = (t.workspace_id, t.id)
+                             AND (rd.document_id, rd.document_version) = ($2, $3)
+                             AND r.status = 'approved'
+                             AND r.expires_at > statement_timestamp()
+                       )
+                     ORDER BY t.id",
+                )
+                .bind(workspace_id)
+                .bind(document_id)
+                .bind(version)
+                .fetch_all(&mut *connection)
+                .await?;
+                for row in shared {
+                    blockers.push(RetentionBlocker {
+                        kind: BlockerKind::TrustCenterPublication,
+                        id: row.id,
+                        label: row.label,
+                        reason: Some("Opened by a private Trust Center link".to_owned()),
+                    });
+                }
+
                 let signed: Vec<IdLabelRow> = sqlx::query_as(
                     "SELECT DISTINCT ON (signed.document_id) signed.document_id::text AS id,
                             written.title AS label

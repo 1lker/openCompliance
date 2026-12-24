@@ -9,7 +9,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use open_compliance_connectors::people_list;
-use open_compliance_core::people;
+use open_compliance_core::people::{self, NamesPeople, PersonRef};
 use serde::Serialize;
 use sqlx::PgConnection;
 use utoipa::ToSchema;
@@ -46,6 +46,36 @@ pub struct Basis {
     /// Null when nothing was ever decided about the check's test.
     #[schema(required = true)]
     applicability: Option<Applicability>,
+}
+
+impl Basis {
+    /// The decisions as an audit handoff carries them: the people they name without whether they
+    /// still belong to the workspace, which only operators see. None when nothing was decided.
+    pub fn for_handoff(mut self) -> Option<Self> {
+        if self.people_list.is_none() && self.applicability.is_none() {
+            return None;
+        }
+        for person in self.people() {
+            person.active = None;
+        }
+        Some(self)
+    }
+}
+
+impl NamesPeople for Basis {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        let confirmations = self
+            .people_list
+            .iter_mut()
+            .flat_map(|list| std::iter::once(&mut list.confirmation).chain(&mut list.others))
+            .flat_map(NamesPeople::people);
+        let decisions = self
+            .applicability
+            .iter_mut()
+            .flat_map(|applicability| &mut applicability.decisions)
+            .flat_map(NamesPeople::people);
+        confirmations.chain(decisions).collect()
+    }
 }
 
 #[utoipa::path(
@@ -119,14 +149,6 @@ pub async fn of_check(
             .map_err(errors::database_unavailable)?;
         basis.applicability = (!applicability.decisions.is_empty()).then_some(applicability);
     }
-    if let Some(list) = &mut basis.people_list {
-        people::as_seen_by(
-            member.role,
-            std::iter::once(&mut list.confirmation).chain(&mut list.others),
-        );
-    }
-    if let Some(applicability) = &mut basis.applicability {
-        people::as_seen_by(member.role, &mut applicability.decisions);
-    }
+    people::as_seen_by(member.role, [&mut basis]);
     Ok(basis)
 }

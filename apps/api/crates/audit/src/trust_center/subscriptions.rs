@@ -1,7 +1,7 @@
 //! Email ownership is proved by an expiring, single-use link. Visiting a link never writes.
 //! Neither the public API nor the operator response reveals any subscriber address.
 use super::*;
-use crate::validation::valid_email;
+use crate::validation::valid_mailbox;
 
 /// A language the Trust Center's emails are written in.
 #[derive(Clone, Copy, Deserialize, ToSchema)]
@@ -69,9 +69,7 @@ pub async fn subscribe(
     payload: Result<Json<TrustCenterSubscription>, JsonRejection>,
 ) -> Result<StatusCode, AppError> {
     let Json(input) = payload.map_err(|_| invalid())?;
-    let email = valid_email(&input.email)
-        .filter(|s| !s.contains(['<', '>', ',', ';']))
-        .ok_or_else(invalid)?;
+    let email = valid_mailbox(&input.email).ok_or_else(invalid)?;
     let mut tx = public_intake(&state, &slug).await?;
     limit_intake(&mut tx, &slug, IntakeForm::Subscription, &visitor).await?;
     if mailer.is_none() {

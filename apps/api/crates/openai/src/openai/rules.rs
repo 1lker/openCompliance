@@ -312,10 +312,9 @@ impl Evidence {
         for i in self.read(&data.invites) {
             match i.status.as_str() {
                 "expired" | "accepted" => {}
-                "pending"
-                    if valid_email(&i.email)
-                        && i.expires_at.is_some_and(|t| t > at.timestamp()) =>
-                {
+                // OpenAI can still call an invitation pending just after it expired.
+                "pending" if i.expires_at.is_some_and(|t| t <= at.timestamp()) => {}
+                "pending" if valid_email(&i.email) && i.expires_at.is_some() => {
                     accounts.push(Account {
                         id: &i.id,
                         email: &i.email,
@@ -325,7 +324,11 @@ impl Evidence {
             }
         }
         let Some(recorded) = roster.filter(|r| r.roster.complete && r.roster.as_of <= at) else {
-            self.gaps.push(CoverageReason::UnconfirmedRoster);
+            self.gaps.push(if roster.is_none() {
+                CoverageReason::NoPeopleRoster
+            } else {
+                CoverageReason::UnconfirmedRoster
+            });
             self.facts.push((
                 "People roster".into(),
                 "A complete HR roster is required.".into(),

@@ -290,6 +290,8 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
         crate::access::AccessPolicy::new("http://127.0.0.1:3000", true, true).unwrap();
     let dir = tempfile::tempdir().unwrap();
     {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
         use crate::{
             connector_contract::{Outcome, portable},
             oci::{
@@ -299,7 +301,11 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
         };
         let key = dir.path().join("oci.pem");
         std::fs::write(&key, crate::test_support::rsa_private_key_pem()).unwrap();
-        let server = serve(Router::new().fallback(|req: axum::extract::Request| async move {
+        let empty = Arc::new(AtomicBool::new(false));
+        let no_bucket = empty.clone();
+        let server = serve(Router::new().fallback(move |req: axum::extract::Request| {
+ let no_bucket = no_bucket.load(Ordering::Relaxed);
+ async move {
             assert_eq!(req.method(), "GET");
             assert!(req.headers()["authorization"].to_str().unwrap().starts_with("Signature "));
             assert!(req.headers().contains_key("date"));
@@ -323,6 +329,7 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
                 "/20160918/users/ocid1.user.oc1..federated/apiKeys" => json!([]),
                 "/20160918/compartments" => json!([]),
                 "/n/" => json!("example"),
+                "/n/example/b" if no_bucket => json!([]),
                 "/n/example/b" => json!([{"name": "public"}]),
                 "/n/example/b/public" => json!({
                     "name": "public", "id": "bucket1", "compartmentId": "ocid1.tenancy.oc1..example",
@@ -333,7 +340,7 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
                 _ => return StatusCode::NOT_FOUND.into_response(),
             };
             Json(body).into_response()
-        })).await;
+        }})).await;
         let config = test_support::fixture(
             "northwind".into(),
             Url::parse(&format!("http://{}", server.address)).unwrap(),
@@ -374,6 +381,15 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
         for i in [1, 3] {
             assert_eq!(unset[i].outcome(), Outcome::InsufficientEvidence);
         }
+        // A complete read that finds no bucket has nothing to judge, and its record says the same.
+        empty.store(true, Ordering::Relaxed);
+        let (without_buckets, _) = test_support::checks(&config, true).await;
+        assert_eq!(without_buckets[2].outcome(), Outcome::NotApplicable);
+        let bundle = portable::export("northwind", &without_buckets[2]).unwrap();
+        assert_eq!(
+            bundle.replay_judged(RULES, &JUDGES).unwrap().outcome,
+            Outcome::NotApplicable
+        );
     }
     let render_file = dir.path().join("render-token");
     let do_file = dir.path().join("do-token");

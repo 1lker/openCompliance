@@ -3053,7 +3053,8 @@
       "member": "Member currently belongs to the workspace",
       "reviewer": "Assigned reviewer on an open audit engagement",
       "expected": "Account is listed as expected in the administrator roster",
-      "worksHere": "Person is recorded in People as working here"
+      "worksHere": "Person is recorded in People as working here",
+      "sharedLink": "Opened by a private Trust Center link"
     }
   },
   "confirmation": "Confirmation",

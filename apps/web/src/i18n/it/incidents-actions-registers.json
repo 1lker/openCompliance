@@ -2319,6 +2319,7 @@
   "tooManyAssetsToDownload": "Troppe risorse per un solo file. Filtrare l’elenco e scaricarlo di nuovo.",
   "assetsNotDownloaded": "Impossibile scaricare le risorse. Riprovare.",
   "chooseAScopeEntry": "Scegliere una voce dell’ambito.",
+  "scopeEntryPlaceholder": "Scegliere una voce dell’ambito",
   "assetsOrScopeUnavailable": "La voce dell’ambito o una delle risorse non è più disponibile. Ricaricare e riprovare.",
   "couldNotSetScope": "Impossibile impostare l’ambito. Riprovare.",
   "chooseTheirOwner_one": "Scegliere un nuovo responsabile per {{number}} risorsa selezionata. Se il membro ne è già responsabile o la risorsa è ritirata, non verrà modificata.",

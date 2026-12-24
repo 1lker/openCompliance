@@ -420,12 +420,12 @@ pub const CATALOG: [CatalogRule; 32] = [
     CatalogRule {
         rule: SQL_PUBLIC_NETWORK,
         resource_scope: "Azure SQL servers and their firewall rules in each configured Azure subscription.",
-        how_to_fix: "Disable public network access, or remove the firewall rule that spans 0.0.0.0 to 255.255.255.255 and the allow-Azure-services rule; a server that needs Azure services can be listed as an accepted exception. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
+        how_to_fix: "Disable public network access, or remove the firewall rules that let every address in (0.0.0.0 to 255.255.255.255, for example) and the allow-Azure-services rule; a server that needs Azure services can be listed as an accepted exception. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
         versions: &[version(
             SQL_PUBLIC_NETWORK,
             "Reads publicNetworkAccess of every SQL server and, where public access is on, its firewall rules.",
-            "Every server has public network access Disabled or SecuredByPerimeter, or no firewall rule spans 0.0.0.0 to 255.255.255.255 and the allow-Azure-services rule (start and end 0.0.0.0) appears only on accepted servers.",
-            "A server with public access on has a rule spanning every address, or the allow-Azure-services rule on a server that is not accepted; each server and rule is listed.",
+            "Every server has public network access Disabled or SecuredByPerimeter, or no firewall rule, alone or together with the server's other rules, lets every internet address in (0.0.0.0 to 255.255.255.255, for example) and the allow-Azure-services rule (start and end 0.0.0.0) appears only on accepted servers.",
+            "A server with public access on has one or more rules that let every internet address in, or the allow-Azure-services rule on a server that is not accepted; each server and rule is listed.",
             UNREAD,
         )],
     },
@@ -1071,9 +1071,17 @@ fn nsg_exposure(
     eval
 }
 
-/// The allow-Azure-services firewall rule and the rule that opens every address.
+/// The firewall rule that lets every Azure service in.
 const ANY_AZURE_SERVICE: (&str, &str) = ("0.0.0.0", "0.0.0.0");
-const EVERY_ADDRESS: (&str, &str) = ("0.0.0.0", "255.255.255.255");
+
+/// The first and last address of a SQL firewall rule.
+fn firewall_range(rule: &Value) -> (&str, &str) {
+    let props = properties(rule);
+    (
+        props["startIpAddress"].as_str().unwrap_or_default(),
+        props["endIpAddress"].as_str().unwrap_or_default(),
+    )
+}
 
 fn sql_public_network(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
     let mut eval = Evaluation::new();
@@ -1106,14 +1114,21 @@ fn sql_public_network(snapshot: &Snapshot, parameters: &Parameters) -> Evaluatio
             continue;
         };
         eval.gap(rules, &format!("firewall rules of {name}"));
+        let one_opens = rules
+            .items
+            .iter()
+            .any(|rule| address_ranges::ranges_hold_internet([firewall_range(rule)]));
+        // Rules that only together let every address in open the server too.
+        let all_open = !one_opens
+            && address_ranges::ranges_hold_internet(rules.items.iter().map(firewall_range));
         let mut open = Vec::new();
         for rule in &rules.items {
-            let props = properties(rule);
-            let span = (
-                props["startIpAddress"].as_str().unwrap_or_default(),
-                props["endIpAddress"].as_str().unwrap_or_default(),
-            );
-            if span == EVERY_ADDRESS || (span == ANY_AZURE_SERVICE && !accepted) {
+            let span = firewall_range(rule);
+            let azure_services = span == ANY_AZURE_SERVICE;
+            if (azure_services && !accepted)
+                || (!azure_services && all_open)
+                || address_ranges::ranges_hold_internet([span])
+            {
                 open.push(format!(
                     "{} ({} to {})",
                     resource_name(rule),

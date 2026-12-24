@@ -3053,7 +3053,8 @@
       "member": "Mitglied gehört derzeit zum Arbeitsbereich",
       "reviewer": "Zugewiesener Prüfer eines offenen Auditauftrags",
       "expected": "Konto ist in der Administratorliste als erwartet aufgeführt",
-      "worksHere": "Person ist unter „Personen“ als hier arbeitend erfasst"
+      "worksHere": "Person ist unter „Personen“ als hier arbeitend erfasst",
+      "sharedLink": "Wird über einen privaten Trust-Center-Link geöffnet"
     }
   },
   "confirmation": "Bestätigung",

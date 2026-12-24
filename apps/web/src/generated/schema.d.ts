@@ -21258,6 +21258,12 @@ export interface components {
         };
         /** @description Request body for `PUT /api/test-catalog/{ruleId}/owner`. */
         ChangeTestOwner: {
+            /**
+             * @description The test's owner when it was read, whether chosen or its main control's, empty for none. When
+             *     it is somebody else by now, nothing changes and the answer is 409 `revision_changed`. Without
+             *     it, any owner is replaced.
+             */
+            expectedOwnerMemberId?: string | null;
             /** @description A member who may own remediation work; null returns the test to its main control's owner. */
             ownerMemberId: string | null;
         };
@@ -28928,6 +28934,13 @@ export interface components {
         };
         /** @enum {string} */
         ExerciseType: "tabletop" | "technical_restore" | "failover";
+        /** @description The values of a finding that an edit was made on. */
+        ExpectedFinding: {
+            remediationOwnerMemberId: string;
+            scope: string;
+            testerMemberId: string;
+            title: string;
+        };
         ExportAccessReview: {
             memberId: string;
             workspaceId: string;
@@ -35437,6 +35450,8 @@ export interface components {
             /** @description Cloud providers extracted for private networking lookups (`AWS`, `AZURE`, `GCP`). */
             cloudProviders?: string[];
             clusterType?: string;
+            /** Format: date-time */
+            createDate?: string | null;
             effectiveDatabaseEdition?: string | null;
             employeeAccessGrant?: components["schemas"]["MongodbAtlasSupportGrant"] | null;
             encryptionAtRestProvider?: string | null;
@@ -36877,7 +36892,7 @@ export interface components {
             workspaceId: string;
         };
         /** @enum {string} */
-        OciOutcome: "passed" | "failed" | "insufficient_evidence";
+        OciOutcome: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
         OciPermission: {
             /**
              * @description Whether the latest run was allowed under the permission; null before the first run, or when
@@ -42399,6 +42414,11 @@ export interface components {
         ReassignEvidenceRequest: {
             /** @description An active operator or participant other than the current assignee. */
             assigneeMemberId: string;
+            /**
+             * @description The assignee when the request was read. When somebody else has it by now, nothing changes and
+             *     the answer is 409 `revision_changed`. Without it, the request moves whoever has it.
+             */
+            expectedAssigneeMemberId?: string | null;
             memberId: string;
             reason: string;
             requestId: string;
@@ -46207,6 +46227,7 @@ export interface components {
             workspaceId: string;
         };
         SelectedCheck: components["schemas"]["Receipt"] & {
+            basis?: components["schemas"]["CheckBasis"] | null;
             checkId: string;
             coveredBy?: components["schemas"]["CoveringException"] | null;
             exception?: components["schemas"]["CheckException"] | null;
@@ -46423,6 +46444,11 @@ export interface components {
             effectiveFrom: string;
             /** @description True when frozen immediately at selection in `audit_engagement_policy_versions`. */
             frozen: boolean;
+            /**
+             * @description The language of the text that was marked as possibly out of date when the revision was
+             *     approved; absent when neither was, and wherever `secondText` is.
+             */
+            outdatedLanguage?: string | null;
             policyId: string;
             /** Format: int32 */
             revision: number;
@@ -46853,6 +46879,11 @@ export interface components {
             workspaceId: string;
         };
         SetDirectoryManager: {
+            /**
+             * @description The manager when the person was read, empty for none. When it is somebody else by now, nothing
+             *     changes and the answer is 409 `revision_changed`. Without it, any manager is replaced.
+             */
+            expectedManagerId?: string | null;
             /** @description Explicit null removes the current assignment. Omission is invalid. */
             managerId: string | null;
             memberId: string;
@@ -50932,6 +50963,7 @@ export interface components {
          *     the remediation owner change at any time. A recorded report revision never changes.
          */
         UpdateFinding: components["schemas"]["FindingRequestBinding"] & {
+            expected?: components["schemas"]["ExpectedFinding"] | null;
             /**
              * @description An operator who owns the finding's remediation. The finding's open remediation task moves with it while
              *     the previous owner holds it and no fix is recorded on it.
@@ -83999,7 +84031,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Request ID reused, or the request does not wait for a submission */
+            /** @description Request ID reused, another assignee than the expected one, or the request does not wait for a submission */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -91186,7 +91218,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Title or scope changed after the original report, or request ID already used for different inputs */
+            /** @description Title or scope changed after the original report, a field to change no longer has its expected value, or request ID already used for different inputs */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -99572,7 +99604,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Email saved. When it replaced another address, the member's unused sign-in links, invitation, password reset link and sessions ended, except the session that made the change, and so did the link to their account of a provider connected in the workspace; their password, second step and passkeys stay. Saving the email they already have changes nothing. Repeating a request ID with the same request returns the member. */
+            /** @description Email saved. When it replaced another address, the member's unused sign-in links, invitation, password reset link and sessions ended, except the session that made the change, and so did the link to their account of a provider connected in the workspace; their password, second step and passkeys stay. Both addresses are then told by email that it changed, without the other address, when the server can send email. Saving the email they already have changes nothing. Repeating a request ID with the same request returns the member. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -108669,6 +108701,15 @@ export interface operations {
             };
             /** @description Active person or manager unavailable */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The person has another manager than the expected one */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -125654,6 +125695,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description The test has another owner than the expected one */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description The owner could not be changed */
             500: {
                 headers: {
@@ -126664,7 +126714,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Every waiting access request, then the most recent decided ones, with the documents each names and their downloads */
+            /** @description Every waiting access request and every one whose link is open, with the most recent decided ones, the documents each names and their downloads */
             200: {
                 headers: {
                     [name: string]: unknown;

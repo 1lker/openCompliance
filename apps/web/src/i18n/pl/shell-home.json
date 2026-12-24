@@ -24,5 +24,13 @@
     "kiB": "{{value}} KiB",
     "miB": "{{value}} MiB"
   },
-  "languageFailed": "Nie udało się wczytać języka: {{language}}. Załaduj stronę ponownie, aby spróbować jeszcze raz. Niezapisane zmiany zostaną utracone."
+  "languageFailed": "Nie udało się wczytać języka: {{language}}. Załaduj stronę ponownie, aby spróbować jeszcze raz. Niezapisane zmiany zostaną utracone.",
+  "dialog": {
+    "cancel": "Anuluj",
+    "close": "Zamknij",
+    "discardTitle": "Odrzucić zmiany?",
+    "discardBody": "Zmiany w „{{subject}}” zostaną utracone.",
+    "discard": "Odrzuć zmiany",
+    "keep": "Kontynuuj edycję"
+  }
 }

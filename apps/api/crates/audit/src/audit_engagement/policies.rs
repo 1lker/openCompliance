@@ -115,6 +115,10 @@ pub struct SelectedPolicy {
     /// The same policy in a second language; absent for a policy with one text and wherever `content` is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub second_text: Option<SecondText>,
+    /// The language of the text that was marked as possibly out of date when the revision was
+    /// approved; absent when neither was, and wherever `secondText` is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outdated_language: Option<String>,
 }
 
 impl NamesPeople for SelectedPolicy {
@@ -155,6 +159,16 @@ pub struct AuditEngagementPolicyResponse {
     pub policy: SelectedPolicyDetail,
 }
 
+/// SQL: the mark on one text of the frozen version `held`. An approved revision can't be edited, so
+/// the revision still holds the mark it was approved with.
+macro_rules! outdated_language_sql {
+    () => {
+        "(SELECT approved.outdated_language FROM program_policy_revisions approved
+          WHERE (approved.workspace_id, approved.policy_id, approved.revision)
+              = (held.workspace_id, held.policy_id, held.revision))"
+    };
+}
+
 #[derive(FromRow)]
 struct FrozenPolicyRow {
     policy_id: i64,
@@ -164,6 +178,9 @@ struct FrozenPolicyRow {
     content: Option<String>,
     #[sqlx(json(nullable))]
     second_text: Option<SecondText>,
+    /// Read only for a package.
+    #[sqlx(default)]
+    outdated_language: Option<String>,
     effective_from: NaiveDate,
     superseded_on: Option<NaiveDate>,
     #[sqlx(json)]
@@ -178,6 +195,7 @@ struct PinnedPolicyRow {
     content: String,
     #[sqlx(json(nullable))]
     second_text: Option<SecondText>,
+    outdated_language: Option<String>,
     effective_from: NaiveDate,
     superseded_on: Option<NaiveDate>,
     #[sqlx(json)]
@@ -523,7 +541,7 @@ async fn load_pinned_rows(
     let (policies, revisions): (Vec<i64>, Vec<i32>) = pairs.iter().copied().unzip();
     let query = format!(
         "SELECT pin.policy_id, pin.revision, r.title, r.content, {second_text} AS second_text,
-                p.effective_from,
+                r.outdated_language, p.effective_from,
                 least(
                     (SELECT min(q.effective_from)
                      FROM program_policy_publications q
@@ -581,6 +599,7 @@ async fn load_pinned_rows(
                 frozen: false,
                 content: with_content.then_some(row.content),
                 second_text: row.second_text.filter(|_| with_content),
+                outdated_language: row.outdated_language.filter(|_| with_content),
             },
         ));
     }
@@ -601,6 +620,9 @@ pub(super) async fn selected(
                 CASE WHEN $3 THEN ",
         second_text_sql!("held"),
         " END AS second_text,
+                CASE WHEN $3 THEN ",
+        outdated_language_sql!(),
+        " END AS outdated_language,
                 effective_from, superseded_on, approval
          FROM audit_engagement_policy_versions held
          WHERE workspace_id = $1 AND engagement_id = $2
@@ -628,6 +650,7 @@ pub(super) async fn selected(
                 frozen: true,
                 content: row.content,
                 second_text: row.second_text,
+                outdated_language: row.outdated_language,
             },
         );
     }

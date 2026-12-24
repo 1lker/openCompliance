@@ -78,6 +78,7 @@ pub mod governance_records;
 pub mod handoff;
 pub mod handoff_history;
 pub mod handoff_records;
+mod handoff_summary;
 pub mod iso27001_soa;
 pub mod manual_evidence;
 pub mod not_included;

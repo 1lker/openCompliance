@@ -23,6 +23,7 @@ import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { Actions, ContentStack, Facts, InlineFacts, InlineRow, MachineText, PageFailure, ProseMeasure, Region, Rows, TightStack } from "../ui/layout";
 import { personName, personStatus } from "../ui/Person";
+import { ReferenceText } from "../ui/ReferenceText";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { AuditLifecycleText } from "./AuditStatus";
@@ -431,7 +432,10 @@ export function PinnedEvidencePanel({
             </MetadataListItem>
           ) : (
             <MetadataListItem label={auditT("documentReference")}>
-              <Code size="inherit"><bdi>{report.documentReference}</bdi></Code>
+              <ReferenceText
+                value={report.documentReference}
+                plain={<Code size="inherit"><bdi>{report.documentReference}</bdi></Code>}
+              />
             </MetadataListItem>
           )}
           <MetadataListItem label={report.file ? auditT("fingerprint") : auditT("documentDigest")}>

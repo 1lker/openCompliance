@@ -48,7 +48,8 @@ export function AccessGrantPage({
   const [name, setName] = useState("");
   const [accepted, setAccepted] = useState(false);
   const [problem, setProblem] = useState<FieldProblem<Field> | null>(null);
-  const isSigning = state.kind === "ready" && state.grant.ndaText !== null && state.grant.ndaAcceptedAt === null;
+  const isSigning = state.kind === "ready" && state.grant.documents.length > 0
+    && state.grant.ndaText !== null && state.grant.ndaAcceptedAt === null;
   useTrackUnsavedChanges(isSigning && (name !== "" || accepted), t("access.nda"));
 
   if (state.kind === "loading") {
@@ -95,6 +96,7 @@ export function AccessGrantPage({
   }
 
   const { grant } = state;
+  const nameProblem: FieldProblem<Field> | null = state.nameError ? { field: "name", message: state.nameError } : null;
 
   function accept(form: HTMLFormElement) {
     if (state.kind !== "ready" || state.isAccepting) return;
@@ -115,9 +117,6 @@ export function AccessGrantPage({
       tagline={namesThePage(grant.title, tv("trustCenter")) ? undefined : tv("trustCenter")}
       languageMenu={languageMenu} appearanceMenu={appearanceMenu}
       pageHeader={<PageHeader title={grant.title} />}
-      notice={state.acceptError ? (
-        <PageFailure kind="load" headingLevel={2} title={state.acceptError} />
-      ) : undefined}
     >
       <Text color="secondary">
         {/* A name that ends in a full stop, such as "A.Ş.", ends the sentence too. */}
@@ -146,8 +145,9 @@ export function AccessGrantPage({
               onChange={(value) => {
                 setName(value);
                 if (problem?.field === "name") setProblem(null);
+                state.clearErrors();
               }}
-              status={fieldStatus(problem, "name")}
+              status={fieldStatus(problem ?? nameProblem, "name")}
             />
             <CheckboxInput
               label={t("grant.agree")}
@@ -159,6 +159,7 @@ export function AccessGrantPage({
               }}
               status={fieldStatus(problem, "accepted")}
             />
+            {state.acceptError && <PageFailure kind="load" headingLevel={3} title={state.acceptError} />}
             <Actions>
               <Button
                 type="submit"
@@ -185,6 +186,7 @@ export function AccessGrantPage({
             headingLevel={3}
             title={t("grant.none")}
             description={t("grant.withdrawn")}
+            actions={<ActionLink href={trustCenterHref} label={t("grant.open")} />}
           />
         ) : (
           <PublicRows aria-label={t("grant.title")}>
@@ -196,6 +198,7 @@ export function AccessGrantPage({
                   <PublicDownload
                     href={doc.downloadPath}
                     fileName={doc.fileName}
+                    onDownload={state.refresh}
                     label={t("download")}
                     aria-label={t("downloadTitle", { title: doc.title })}
                   />

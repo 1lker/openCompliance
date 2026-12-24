@@ -1504,3 +1504,21 @@
     align-items: stretch;
   }
 }
+
+/* ── On paper ── */
+/* A visitor files the page or a signed link's list: the text in ink on white, without the bar that follows the reader. */
+@media print {
+  .oc-portal {
+    color-scheme: light;
+  }
+
+  .oc-portal-bar,
+  .oc-portal-side {
+    position: static;
+  }
+
+  .oc-skip-link,
+  .oc-portal :is(.oc-portal-controls, .oc-portal-nav, .oc-portal-actions, .oc-portal-section-actions, .oc-portal-row-action) {
+    display: none;
+  }
+}
