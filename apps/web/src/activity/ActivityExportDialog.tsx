@@ -2,7 +2,6 @@ import { formatCount, formatDate, translate } from "../i18n/incidents-actions-re
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
@@ -296,31 +295,28 @@ export function ActivityExportDialog({
       </Facts>
 
       {receipt && (
-        <>
-          <Divider />
-          <PeekBlock title={t("exportReceipt")}>
-            <Facts placement="peek">
-              <MetadataListItem label={t("file")}>
-                <MachineText>{receipt.filename}</MachineText>
-              </MetadataListItem>
-              <MetadataListItem label={t("size")}>
-                <Text hasTabularNumbers>{formatByteSize(receipt.byteSize)}</Text>
-              </MetadataListItem>
-              <MetadataListItem label={t("exported")}>
-                <DateText value={receipt.exportedAt} withTime />
-              </MetadataListItem>
-              {receipt.contentDigest && (
-                <MetadataListItem label={t("sha256Fingerprint")}>
-                  <Identifier value={receipt.contentDigest} label={t("sha256Fingerprint")} />
-                </MetadataListItem>
-              )}
-            </Facts>
+        <PeekBlock title={t("exportReceipt")}>
+          <Facts placement="peek">
+            <MetadataListItem label={t("file")}>
+              <MachineText>{receipt.filename}</MachineText>
+            </MetadataListItem>
+            <MetadataListItem label={t("size")}>
+              <Text hasTabularNumbers>{formatByteSize(receipt.byteSize)}</Text>
+            </MetadataListItem>
+            <MetadataListItem label={t("exported")}>
+              <DateText value={receipt.exportedAt} withTime />
+            </MetadataListItem>
             {receipt.contentDigest && (
-              <Text type="supporting" color="secondary">
-                {t("matchThisSHA256FingerprintToCheck")}</Text>
+              <MetadataListItem label={t("sha256Fingerprint")}>
+                <Identifier value={receipt.contentDigest} label={t("sha256Fingerprint")} />
+              </MetadataListItem>
             )}
-          </PeekBlock>
-        </>
+          </Facts>
+          {receipt.contentDigest && (
+            <Text type="supporting" color="secondary">
+              {t("matchThisSHA256FingerprintToCheck")}</Text>
+          )}
+        </PeekBlock>
       )}
     </FormDialog>
   );

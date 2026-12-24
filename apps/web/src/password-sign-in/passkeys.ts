@@ -92,7 +92,7 @@ function makePasskey(options: Record<string, unknown>): Promise<unknown> {
 }
 
 /** Asks the device to sign in with a passkey it holds for this site. The server's options name none. */
-function usePasskey(options: Record<string, unknown>): Promise<unknown> {
+function askForPasskey(options: Record<string, unknown>): Promise<unknown> {
   const publicKey = {
     ...options,
     challenge: bytes(options.challenge),
@@ -132,7 +132,7 @@ async function signedOut(path: string, body: unknown): Promise<Response> {
 export async function signInWithPasskey(): Promise<void> {
   const started = await signedOut("/api/sign-in/passkey", {});
   if (!started.ok) throw new ApiError(started.status, await readErrorCode(started));
-  const credential = await usePasskey(publicKeyOf(await started.json()));
+  const credential = await askForPasskey(publicKeyOf(await started.json()));
   const response = await signedOut("/api/sign-in/passkey/finish", { credential });
   if (!response.ok) {
     // A reviewer whose audit access ended is told why, as after a link.

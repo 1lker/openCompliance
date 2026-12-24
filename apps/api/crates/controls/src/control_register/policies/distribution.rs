@@ -1492,10 +1492,15 @@ async fn create_round_internal_in_tx(
     }
 
     let detail = format!(
-        "Issued round {} for revision {} ({} recipients)",
+        "Issued round {} for revision {} ({} {})",
         next_round_number,
         spec.revision,
-        spec.targets.len()
+        spec.targets.len(),
+        if spec.targets.len() == 1 {
+            "recipient"
+        } else {
+            "recipients"
+        }
     );
     sqlx::query(
         "INSERT INTO policy_distribution_events

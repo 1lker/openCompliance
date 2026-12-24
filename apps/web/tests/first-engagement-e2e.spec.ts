@@ -373,7 +373,7 @@ test(
       await importDrawer.getByLabel(/^Framework name/i).fill("Internal operations");
       await importDrawer.getByLabel(/^Edition/i).fill("2026");
       await importDrawer.getByLabel(/^Source note/i).fill("Workspace operations baseline");
-      await importDrawer.getByLabel(/^Licence note/i).fill("Internal use");
+      await importDrawer.getByLabel(/^License note/i).fill("Internal use");
       await importDrawer.getByRole("button", { name: "Check file", exact: true }).click();
       const importSubmit = importDrawer.getByRole("button", { name: "Import and activate", exact: true });
       await expect(importSubmit).toBeVisible();
@@ -537,7 +537,7 @@ test(
       // 4. Evidence -> add a required evidence item on the control, upload a PDF document and link it.
       await clickStepAction(page, setup.step.evidence_collected, /\/controls$/);
       await openRecord(page, controlTitle);
-      await page.getByRole("button", { name: "Add evidence", exact: true }).click();
+      await page.getByRole("button", { name: "Add evidence item", exact: true }).click();
       const itemDrawer = page.getByRole("dialog", { name: "Add evidence item", exact: true });
       await expect(itemDrawer).toBeVisible();
       await itemDrawer.getByLabel(/^Name/).fill(evidenceItemName);
@@ -604,14 +604,13 @@ test(
       }
       await expect(page.getByRole("heading", { level: 1, name: policyTitle, exact: true })).toBeVisible();
       await page.getByRole("tab", { name: /^Acknowledgements\b/ }).click();
-      await page.getByRole("button", { name: "More policy actions", exact: true }).click();
       const peopleRead = page.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === "/api/program/policy-audience/people"
           && response.request().method() === "GET"
           && response.status() === 200,
       );
-      await page.getByRole("menuitem", { name: "Assign policy", exact: true }).click();
+      await page.getByRole("button", { name: "Assign policy", exact: true }).click();
       await peopleRead;
       const assignDrawer = page.getByRole("dialog", { name: "Assign policy", exact: true });
       await expect(assignDrawer).toBeVisible();

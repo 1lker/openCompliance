@@ -161,7 +161,7 @@ fn recorded(
             key: "example-scope".to_owned(),
             label: "Read".to_owned(),
             detail: format!(
-                "{} of the example account {target_name}. Synthetic data: no real account was read.",
+                "{}. Example account: {target_name}. Synthetic data: no real account was read.",
                 rule.resource_scope.trim_end_matches('.')
             ),
             source: SOURCE.to_owned(),

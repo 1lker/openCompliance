@@ -21,7 +21,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { createContext, useId, useState, type MouseEvent, type ReactNode, type SVGProps } from "react";
+import { createContext, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode, type SVGProps } from "react";
 import { ShortcutTooltip } from "../ShortcutTooltip";
 import { goShortcut, shortcuts } from "../shortcuts";
 import { WorkspaceBrandMark } from "./BrandMark";
@@ -161,8 +161,21 @@ function Section({
   if (!collapsed && menuOpen) setMenuOpen(false);
   const holdsCurrent = group.items.some((item) => item.isSelected);
   const showsSub = isOpen && !collapsed;
+  const sectionRef = useRef<HTMLLIElement>(null);
+  const openedByHand = useRef(false);
+  // Opened near the foot of a full sidebar, the pages would unfold below its edge and the press would seem to do nothing.
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!showsSub || !section || !openedByHand.current) return;
+    openedByHand.current = false;
+    let current = true;
+    void Promise.allSettled(section.getAnimations({ subtree: true }).map((animation) => animation.finished)).then(() => {
+      if (current) section.scrollIntoView({ block: "nearest" });
+    });
+    return () => { current = false; };
+  }, [showsSub]);
   return (
-    <li className="oc-sb-item" data-open={showsSub ? "true" : undefined}>
+    <li ref={sectionRef} className="oc-sb-item" data-open={showsSub ? "true" : undefined}>
       <DropdownMenu
         placement="end"
         alignment="start"
@@ -182,7 +195,7 @@ function Section({
               data-active={holdsCurrent && !showsSub ? "true" : undefined}
               {...(collapsed
                 ? { ...triggerProps, "aria-label": group.title }
-                : { ref: triggerProps.ref, id: triggerProps.id, "aria-expanded": isOpen, "aria-controls": subId, onClick: onToggle })}
+                : { ref: triggerProps.ref, id: triggerProps.id, "aria-expanded": isOpen, "aria-controls": subId, onClick: () => { openedByHand.current = !isOpen; onToggle(); } })}
             >
               <Glyph icon={SECTION_ICONS[group.id] ?? FileSearch} />
               <span className="oc-sb-body">

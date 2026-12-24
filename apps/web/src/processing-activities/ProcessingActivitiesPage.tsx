@@ -17,6 +17,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { PrivacyListTabs } from "../privacy/PrivacyShell";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
@@ -746,6 +747,16 @@ export default function ProcessingActivitiesPage({
       </OverlayPresence>
     </>
   );
+
+  if (query.status === "unavailable") {
+    return (
+      <PageHostProvider areaTabs={<PrivacyListTabs view="processing-activities" />}>
+        <Page type="register">
+          <PageUnavailable />
+        </Page>
+      </PageHostProvider>
+    );
+  }
 
   return (
     <PageHostProvider
