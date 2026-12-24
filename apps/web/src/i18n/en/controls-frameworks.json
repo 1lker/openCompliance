@@ -1963,6 +1963,7 @@
   "sayReviewLate": "The review is overdue.",
   "sayReviewSoon": "The review is due soon.",
   "sayNoReview": "No review date is set.",
+  "sayMissingOnly": "The one required piece of evidence is missing or out of date.",
   "sayMissing_one": "{{formattedCount}} of {{total}} required pieces of evidence is missing or out of date.",
   "sayMissing_other": "{{formattedCount}} of {{total}} required pieces of evidence are missing or out of date.",
   "sayNeedsWork_one": "{{formattedCount}} corrective task is still open.",

@@ -564,6 +564,8 @@
     "risk_method_updated": "Méthode d’appréciation du risque mise à jour",
     "risk_reopened": "Risque rouvert",
     "risk_revised": "Risque révisé",
+    "risk_reviewed": "Risque examiné",
+    "risk_review_date_changed": "Date d’examen du risque modifiée",
     "risk_snapshot_created": "Instantané de l’appréciation du risque figé",
     "risk_snapshot_exported": "Instantané de l’appréciation du risque exporté",
     "risk_treatment_item_created": "Élément ajouté au plan de traitement du risque",
