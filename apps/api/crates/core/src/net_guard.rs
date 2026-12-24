@@ -519,6 +519,112 @@ impl Resolve for PinnedDnsResolver {
     }
 }
 
+/// Whether `ip` is refused as the address of a server the company runs itself and an administrator
+/// names in the app, such as GitLab or Fleet: this machine, unspecified, link-local, cloud
+/// metadata, broadcast and multicast addresses, and the IPv6 forms that carry an IPv4 address.
+/// Private network addresses (RFC 1918 and IPv6 ULA) stay allowed, because such servers often run
+/// there.
+pub fn is_forbidden_server_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => is_forbidden_server_ipv4(v4),
+        IpAddr::V6(v6) => is_forbidden_server_ipv6(v6),
+    }
+}
+
+fn is_forbidden_server_ipv4(ip: Ipv4Addr) -> bool {
+    ip.octets()[0] == 0
+        || ip.is_loopback()
+        || ip.is_link_local()
+        || ip.is_broadcast()
+        || ip.is_multicast()
+        || ip == METADATA_V4
+}
+
+fn is_forbidden_server_ipv6(ip: Ipv6Addr) -> bool {
+    if ip.is_loopback() || ip.is_unspecified() || ip.is_multicast() || METADATA_V6.contains(&ip) {
+        return true;
+    }
+    let segments = ip.segments();
+    // fe80::/10 unicast link-local.
+    if (segments[0] & 0xffc0) == 0xfe80 {
+        return true;
+    }
+    // RFC 6052 NAT64 well-known prefix `64:ff9b::/96`: on an IPv6-only network every server with an
+    // IPv4 address resolves to one, so the address it carries decides.
+    if segments[..6] == [0x0064, 0xff9b, 0, 0, 0, 0] {
+        let [.., a, b, c, d] = ip.octets();
+        return is_forbidden_server_ipv4(Ipv4Addr::new(a, b, c, d));
+    }
+    // RFC 2765 / RFC 6052 SIIT IPv4-translated `::ffff:0:0:0/96` and IPv4-mapped `::ffff:0:0/96`.
+    if segments[..6] == [0, 0, 0, 0, 0xffff, 0] || segments[..6] == [0, 0, 0, 0, 0, 0xffff] {
+        return true;
+    }
+    // Deprecated IPv4-compatible (`::a.b.c.d`) addresses.
+    if let Some(compat) = ip.to_ipv4()
+        && !ip.is_unspecified()
+        && !ip.is_loopback()
+    {
+        return is_forbidden_server_ipv4(compat);
+    }
+    false
+}
+
+/// Whether `url` names a [forbidden](is_forbidden_server_ip) address itself, without a host name to
+/// look up.
+pub fn has_forbidden_server_ip(url: &Url) -> bool {
+    match url.host() {
+        Some(Host::Ipv4(ip)) => is_forbidden_server_ip(IpAddr::V4(ip)),
+        Some(Host::Ipv6(ip)) => is_forbidden_server_ip(IpAddr::V6(ip)),
+        Some(Host::Domain(_)) | None => false,
+    }
+}
+
+/// Looks up host names for a client that reads one server the company runs itself. The server's
+/// own name is refused when any of its addresses [is forbidden](is_forbidden_server_ip); it is
+/// checked at every connection, so a name that is later pointed elsewhere is refused too. Any
+/// other name is the outbound proxy's and resolves as usual.
+pub struct ServerResolver {
+    host: String,
+}
+
+impl ServerResolver {
+    pub fn new(host: &str) -> Self {
+        Self {
+            host: host.to_owned(),
+        }
+    }
+}
+
+impl Resolve for ServerResolver {
+    fn resolve(&self, name: Name) -> Resolving {
+        let is_server = name.as_str().eq_ignore_ascii_case(&self.host);
+        Box::pin(async move {
+            // The client puts the port of the URL in place of this one.
+            let addresses: Vec<SocketAddr> =
+                tokio::net::lookup_host((name.as_str(), 0)).await?.collect();
+            if is_server
+                && addresses
+                    .iter()
+                    .any(|address| is_forbidden_server_ip(address.ip()))
+            {
+                return Err(NetGuardError::ResolvedToNonPublicIp.into());
+            }
+            Ok(Box::new(addresses.into_iter()) as Addrs)
+        })
+    }
+}
+
+/// Whether a request failed because [`ServerResolver`] refused the server's address, and not because
+/// the name did not resolve or the server did not answer.
+pub fn is_refused_address(error: &(dyn std::error::Error + 'static)) -> bool {
+    std::iter::successors(Some(error), |error| error.source()).any(|error| {
+        matches!(
+            error.downcast_ref::<NetGuardError>(),
+            Some(NetGuardError::ResolvedToNonPublicIp)
+        )
+    })
+}
+
 /// Builds a `reqwest::Client` with env/system proxies disabled (`.no_proxy()`), redirects
 /// disabled (`Policy::none()`), shared connect and request timeouts ([`CONNECT_TIMEOUT`],
 /// [`REQUEST_TIMEOUT`]), and a fail-closed [`reqwest::dns::Resolve`] implementation that only
@@ -1418,6 +1524,16 @@ mod tests {
                 .admitted("http://10.0.0.5:8000")
                 .is_none()
         );
+
+        // A server the company runs itself may be in a private network, never on this machine.
+        let client = Client::builder()
+            .no_proxy()
+            .dns_resolver(Arc::new(ServerResolver::new("localhost")))
+            .build()
+            .unwrap();
+        let refused = client.get("https://localhost").send().await.unwrap_err();
+        assert!(is_refused_address(&refused));
+        assert!(!is_forbidden_server_ip("10.0.0.5".parse().unwrap()));
 
         // Static rejections must short-circuit before DNS lookup runs.
         for (kind, bad_url) in [
