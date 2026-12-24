@@ -68,6 +68,11 @@ pub const READERS: &[Provider] = &[
     Provider::Snowflake,
     Provider::Supabase,
     Provider::Vercel,
+    Provider::Sentry,
+    Provider::Notion,
+    Provider::Zendesk,
+    Provider::Anthropic,
+    Provider::Doppler,
 ];
 
 pub fn provider(key: &str) -> Option<Provider> {

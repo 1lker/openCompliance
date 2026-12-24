@@ -327,6 +327,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Message templates and the AI drafting settings: when a colleague changed them while your form was open, both changes are
   kept, and the form names what you both changed. A deleted template can be saved again as a new one. A typed API key is
   never sent to an address that a colleague changed meanwhile.
+- Access reviews can start from the accounts of Sentry, Notion, Zendesk, Anthropic and Doppler, with the list the
+  connector already keeps. It must be complete and less than seven days old, as for the other systems. A role or second
+  factor the system does not report shows as unknown. No connection needs a new permission
+  ([Access reviews](docs/access-reviews.md#choose-the-account-source)).
 
 ## 0.3.1 (2026-12-24)
 

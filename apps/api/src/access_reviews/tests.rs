@@ -2593,7 +2593,55 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
     ] {
         sqlx::query(insert).bind(&fixture.workspace).execute(&mut *db).await.unwrap();
     }
+    // Go through the connector's own type, so a renamed field fails here.
+    macro_rules! stored {
+        ($name:ident, $inputs:tt) => {
+            json!(serde_json::from_value::<crate::$name::rules::Inputs>(json!($inputs)).unwrap())
+        };
+    }
     for (provider, inputs, expected_roles) in [
+        (
+            Provider::Sentry,
+            stored!(sentry, {"target":"test","observedAt":"2026-12-24T09:00:00Z","sourceError":null,
+                "parameters":{"excludedMembers":[],"ssoEnforcesMfa":false},"members":[
+                {"id":"1","name":null,"email":"a@example.com","role":"owner","pending":false,"twoFactor":false,"ssoLinked":false},
+                {"id":"2","name":null,"email":"b@example.com","role":"member","pending":false,"twoFactor":false,"ssoLinked":true},
+                {"id":"3","name":null,"email":"c@example.com","role":"member","pending":true,"twoFactor":null,"ssoLinked":false}]}),
+            vec![vec!["owner"], vec!["member"]],
+        ),
+        (
+            Provider::Notion,
+            stored!(notion, {"target":"test","observedAt":"2026-12-24T09:00:00Z","sourceError":null,
+                "parameters":{"allowedEmailDomains":[]},"members":[
+                {"id":"1","name":"Ana","email":null,"bot":false},
+                {"id":"2","name":"Sync","email":null,"bot":true}]}),
+            vec![vec![]],
+        ),
+        (
+            Provider::Zendesk,
+            stored!(zendesk, {"target":"test","observedAt":"2026-12-24T09:00:00Z","sourceError":null,
+                "parameters":{"excludedMembers":[]},"members":[
+                {"id":"1","name":null,"email":"a@example.com","role":"admin","suspended":false,"twoFactor":true},
+                {"id":"2","name":null,"email":"b@example.com","role":"agent","suspended":false,"twoFactor":null},
+                {"id":"3","name":null,"email":"c@example.com","role":"agent","suspended":true,"twoFactor":null}]}),
+            vec![vec!["admin"], vec!["agent"]],
+        ),
+        (
+            Provider::Anthropic,
+            stored!(anthropic, {"target":"test","observed_at":"2026-12-24T09:00:00Z","source_error":null,"roster":null,
+                "parameters":{"leaverGraceDays":null,"maxRosterAgeDays":null,"maxKeyAgeDays":null},
+                "data":{"invites":[{"id":"i","email":"c@example.com","role":"user","status":"pending","expires_at":null}],"keys":[],
+                    "users":[{"id":"u","email":"a@example.com","role":"admin","status":null,"expires_at":null}]}}),
+            vec![vec!["admin"]],
+        ),
+        (
+            Provider::Doppler,
+            stored!(doppler, {"target":"test","observed_at":"2026-12-24T09:00:00Z","source_error":null,"tokens_error":null,
+                "parameters":{"maxIdleDays":null},"data":{"workplace":null,"service_accounts":null,"members":[
+                {"id":"1","email":"a@example.com","name":null,"access":"owner","mfa":false,"saml_sso":false,"thirdparty_sso":false},
+                {"id":"2","email":"b@example.com","name":null,"access":"collaborator","mfa":false,"saml_sso":false,"thirdparty_sso":true}]}}),
+            vec![vec!["owner"], vec!["collaborator"]],
+        ),
         (
             Provider::Supabase,
             json!({"members":[{"id":"a","roles":[{"name":"Owner"},{"name":"Admin","projects":[{"name":"Web"}]}]}]}),
@@ -2618,6 +2666,11 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
         let insert = match provider {
             Provider::Knowbe4 => "INSERT INTO knowbe4_runs(workspace_id,base_url,trigger,started_at,finished_at,outcome,complete,check_id,receipt)
                 VALUES ($1,'test','scheduled',now(),now(),'passed',true,'check',$2)".to_owned(),
+            Provider::Sentry | Provider::Notion | Provider::Zendesk => format!("INSERT INTO {}_runs(workspace_id,target,trigger,started_at,finished_at,outcome,complete,check_id,receipt)
+                VALUES ($1,'test','scheduled',now(),now(),'passed',true,'check',$2)", provider.as_str()),
+            // Incomplete for a test that needs more than the members, whose list is whole.
+            Provider::Anthropic | Provider::Doppler => format!("INSERT INTO {}_runs(workspace_id,target,trigger,started_at,finished_at,outcome,complete,check_ids,receipt)
+                VALUES ($1,'test','scheduled',now(),now(),'insufficient_evidence',false,'{{a,b}}',$2)", provider.as_str()),
             _ => {
                 let key = if matches!(provider, Provider::MongodbAtlas) {"target_id"} else {"target"};
                 format!("INSERT INTO {}_runs(workspace_id,{key},trigger,started_at,finished_at,complete,checks,receipt)
@@ -2650,6 +2703,17 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
             reader.source.expires_at,
             Some(receipt.fetched_at + chrono::Duration::days(7))
         );
+        // A second factor the system does not report, or leaves to single sign-on, stays unknown.
+        let expected_mfa = match provider {
+            Provider::Sentry | Provider::Doppler => vec![Some(false), None],
+            Provider::Zendesk => vec![Some(true), None],
+            _ => vec![None],
+        };
+        assert_eq!(
+            receipt.rows.iter().map(|r| r.mfa).collect::<Vec<_>>(),
+            expected_mfa,
+            "{provider:?}"
+        );
         assert_eq!(
             receipt
                 .rows
@@ -2660,6 +2724,35 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
             "{provider:?}"
         );
     }
+
+    // Members read before the source stopped answering are no list.
+    sqlx::query(
+        "INSERT INTO doppler_runs(workspace_id,target,trigger,started_at,finished_at,outcome,complete,check_ids,receipt)
+         SELECT workspace_id,target,trigger,now(),now(),outcome,complete,check_ids,
+                jsonb_set(receipt,'{inputs,source_error}','\"rate_limited\"')
+         FROM doppler_runs WHERE workspace_id = $1",
+    )
+    .bind(&fixture.workspace)
+    .execute(&mut *db)
+    .await
+    .unwrap();
+    let reader = Reader::open(
+        &mut db,
+        &fixture.workspace,
+        Provider::Doppler,
+        Some(vec!["test".into()]),
+        false,
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(
+        reader
+            .receipt(&mut db, &fixture.workspace)
+            .await
+            .unwrap()
+            .is_none()
+    );
 }
 
 /// The reviewer of a system reads and decides its accounts and cannot sign the review off; the

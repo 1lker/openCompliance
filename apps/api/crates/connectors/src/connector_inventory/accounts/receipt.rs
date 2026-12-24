@@ -14,12 +14,25 @@ struct Projection {
     target: &'static str,
     list: &'static str,
     failure: &'static str,
+    /// SQL for whether the run read everything the account list needs.
+    complete: &'static str,
 }
+
+/// A run that reads only what its tests need is as complete as its account list.
+const WHOLE_RUN: &str = "complete";
+
+/// A Doppler run without the optional service account token, or an Anthropic run that may not list
+/// every kind of API key, is incomplete although every member was read. `source_error` is what
+/// stopped the member read.
+const MEMBERS_READ: &str = "COALESCE(receipt->'inputs'->'source_error' = 'null'::jsonb, false)";
 
 fn projection(provider: Provider) -> Option<Projection> {
     use Provider::*;
     let (target, list, failure) = match provider {
         Supabase | Vercel | Cloudflare | Netlify => ("target", "members", "membersError"),
+        Sentry | Notion | Zendesk => ("target", "members", "sourceError"),
+        Anthropic => ("target", "users", "source_error"),
+        Doppler => ("target", "members", "source_error"),
         Jumpcloud => ("org_id", "users", "usersError"),
         Render => ("target_id", "members", "membersError"),
         MongodbAtlas => ("target_id", "orgUsers", "orgUsersError"),
@@ -34,6 +47,10 @@ fn projection(provider: Provider) -> Option<Projection> {
         target,
         list,
         failure,
+        complete: match provider {
+            Anthropic | Doppler => MEMBERS_READ,
+            _ => WHOLE_RUN,
+        },
     })
 }
 
@@ -61,11 +78,12 @@ pub(super) async fn latest(
     let Some(spec) = projection(provider) else {
         return Ok(None);
     };
-    // Both identifiers are constants selected by the closed provider enum.
+    // Every part put into the statement is a constant selected by the closed provider enum.
     let statement = format!(
-        "SELECT started_at, finished_at, complete AND failure IS NULL AS complete,
+        "SELECT started_at, finished_at, {} AND failure IS NULL AS complete,
                 CASE WHEN $3 THEN receipt->'inputs' END AS inputs
          FROM {}_runs WHERE workspace_id = $1 AND {} = $2 ORDER BY id DESC LIMIT 1",
+        spec.complete,
         provider.as_str(),
         spec.target
     );
@@ -98,12 +116,12 @@ impl Run {
 }
 
 fn project(provider: Provider, spec: &Projection, inputs: &Value) -> Option<Vec<ReviewIdentity>> {
-    let data = if provider == Provider::Snowflake {
-        &inputs["collection"]
-    } else {
-        inputs
+    let data = match provider {
+        Provider::Snowflake => &inputs["collection"],
+        Provider::Anthropic | Provider::Doppler => &inputs["data"],
+        _ => inputs,
     };
-    if !data[spec.failure].is_null() {
+    if !data[spec.failure].is_null() || !inputs[spec.failure].is_null() {
         return None;
     }
     let entries = data[spec.list].as_array()?;
@@ -130,6 +148,9 @@ fn current(provider: Provider, row: &Value) -> Option<bool> {
         Vercel => row["confirmed"].as_bool()?,
         Render => state("status", "active")?,
         MongodbAtlas => state("orgMembershipStatus", "active")?,
+        Sentry => !row["pending"].as_bool()?,
+        Notion => !row["bot"].as_bool()?,
+        Zendesk => !row["suspended"].as_bool()?,
         _ => true,
     })
 }
@@ -144,6 +165,7 @@ fn roles(provider: Provider, row: &Value) -> Option<Vec<String>> {
     };
     match provider {
         Provider::MongodbAtlas => strings(&row["orgRoles"]),
+        Provider::Doppler => Some(vec![row["access"].as_str()?.to_owned()]),
         Provider::Supabase | Provider::Cloudflare => {
             let mut result = Vec::new();
             for role in row["roles"].as_array()? {
@@ -169,6 +191,27 @@ fn roles(provider: Provider, row: &Value) -> Option<Vec<String>> {
     }
 }
 
+/// Whether the account has a second factor, `None` when the system does not say. A second factor
+/// that is off in the system says nothing about an account that signs in through another provider.
+fn mfa(provider: Provider, row: &Value) -> Option<bool> {
+    let flag = |key: &str| row[key].as_bool();
+    match provider {
+        Provider::Zendesk => flag("twoFactor"),
+        Provider::Sentry => flag("twoFactor").filter(|on| *on || flag("ssoLinked") == Some(false)),
+        Provider::Doppler => flag("mfa").filter(|on| {
+            *on || (flag("saml_sso") == Some(false) && flag("thirdparty_sso") == Some(false))
+        }),
+        _ => [
+            "mfaEnabled",
+            "twoFactorEnabled",
+            "twoFactorAuthentication",
+            "hasMfa",
+        ]
+        .into_iter()
+        .find_map(flag),
+    }
+}
+
 fn identity(provider: Provider, row: &Value) -> Option<ReviewIdentity> {
     let text = |keys: &[&str]| {
         keys.iter()
@@ -188,14 +231,7 @@ fn identity(provider: Provider, row: &Value) -> Option<ReviewIdentity> {
         email,
         display_name: text(&["displayName", "fullName", "name"]),
         roles: roles(provider, row)?,
-        mfa: [
-            "mfaEnabled",
-            "twoFactorEnabled",
-            "twoFactorAuthentication",
-            "hasMfa",
-        ]
-        .iter()
-        .find_map(|key| row[*key].as_bool()),
+        mfa: mfa(provider, row),
         ..Default::default()
     })
 }
