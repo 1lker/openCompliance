@@ -1,8 +1,8 @@
 {
   "googleCloud": {
-    "openCloudShell": "Open Cloud Shell met machtigingen om API's in te schakelen, aangepaste rollen, serviceaccounts en sleutels te maken en projecttoegang te verlenen. Blokkeert je organisatie sleutels, gebruik dan impersonatie aan de serverkant.",
+    "openCloudShell": "Open Cloud Shell met machtigingen om API’s in te schakelen, aangepaste rollen, serviceaccounts en sleutels te maken en projecttoegang te verlenen. Blokkeert je organisatie sleutels, gebruik dan impersonatie aan de serverkant.",
     "openCloudShellLink": "Cloud Shell openen",
-    "runScript": "Om een nieuw project te verbinden, vervang je PROJECT_ID op de eerste regel en plak je de opdrachten in Cloud Shell. Ze schakelen de basis-API's in, maken een apart serviceaccount met een aangepaste alleen-lezenrol en downloaden key.json. Schakel in dat project de API's in van de services die je controleert.",
+    "runScript": "Om een nieuw project te verbinden, vervang je PROJECT_ID op de eerste regel en plak je de opdrachten in Cloud Shell. Ze schakelen de basis-API’s in, maken een apart serviceaccount met een aangepaste alleen-lezenrol en downloaden key.json. Schakel in dat project de API’s in van de services die je controleert.",
     "organization": "Gebruik voor een hele organisatie het installatiescript met --organization en --host-project. Bekijk eerst de rollen, want die zijn ruimer. Security Reviewer geeft ook toegang tot logvermeldingen.",
     "connect": "Kies „Verbinding maken met Google Cloud”, vul het project- of organisatie-ID in, selecteer key.json en sla op. Wis daarna de kopieën op je computer en in Cloud Shell."
   },
@@ -18,15 +18,15 @@
     "openCloudShell": "Meld je met die gebruiker aan bij de AWS-console en open CloudShell.",
     "openCloudShellLink": "CloudShell openen",
     "runCommands": "Plak dit in CloudShell. Het maakt de IAM-gebruiker open-compliance-reader met het alleen-lezen beleid SecurityAudit van AWS en één leesrecht op hersteltaken, en toont de account-ID en een nieuwe toegangssleutel. Het stopt bij de eerste fout.",
-    "connect": "Kies „Verbinding maken met AWS”. Vul de account-ID, de toegangssleutel-ID, de geheime toegangssleutel en de regio's die je gebruikt in, zoals eu-central-1,us-east-1. Laat de rolvelden leeg en sla op.",
+    "connect": "Kies „Verbinding maken met AWS”. Vul de account-ID, de toegangssleutel-ID, de geheime toegangssleutel en de regio’s die je gebruikt in, zoals eu-central-1,us-east-1. Laat de rolvelden leeg en sla op.",
     "role": "Om in plaats daarvan via een rol in een ander account te lezen, maak je de rol zoals de installatiehandleiding laat zien."
   },
   "azure": {
     "access": "Gebruik één tenant. Je hebt machtigingen nodig om apps te registreren en in elk abonnement rollen toe te wijzen (bijvoorbeeld Role Based Access Control Administrator). Een Global Administrator kan in de CLI toestemming geven voor Graph. Een Privileged Role Administrator kan dat in het Microsoft Entra-beheercentrum doen.",
     "openCloudShell": "Open Azure Cloud Shell en kies Bash.",
     "openCloudShellLink": "Cloud Shell openen",
-    "runCommands": "Vervang SUBSCRIPTION_ID op de tweede regel (meerdere ID's met komma's; az account list -o table toont ze) en plak dan alles. Het maakt de app-registratie open-compliance-read-only met Reader op elk abonnement en de alleen-lezen Graph-machtiging User.Read.All, toont de tenant-ID en client-ID en schrijft een nieuw clientgeheim naar het bestand open-compliance-azure-client-secret.",
-    "connect": "Kies „Verbinding maken met Azure”. Kopieer de tenant-ID en client-ID uit de uitvoer en het geheim met cat open-compliance-azure-client-secret, vul dezelfde abonnements-ID's in en sla op. Wis daarna het bestand."
+    "runCommands": "Vervang SUBSCRIPTION_ID op de tweede regel (meerdere ID’s met komma’s; az account list -o table toont ze) en plak dan alles. Het maakt de app-registratie open-compliance-read-only met Reader op elk abonnement en de alleen-lezen Graph-machtiging User.Read.All, toont de tenant-ID en client-ID en schrijft een nieuw clientgeheim naar het bestand open-compliance-azure-client-secret.",
+    "connect": "Kies „Verbinding maken met Azure”. Kopieer de tenant-ID en client-ID uit de uitvoer en het geheim met cat open-compliance-azure-client-secret, vul dezelfde abonnements-ID’s in en sla op. Wis daarna het bestand."
   },
   "cloudflare": {
     "access": "Gebruik een Super Administrator-account of een lid met API Token Provisioning. Je kunt alleen machtigingen geven die je zelf hebt.",

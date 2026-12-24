@@ -21,11 +21,11 @@
     "access_review_overdue": "Erişim incelemesi gecikti: {{title}}",
     "work_digest": "İş özetiniz: {{title}}",
     "access_review_not_started": "Planlanan erişim incelemesi başlamadı: {{title}}",
-    "audit_request_asked": "Denetçi bir istekte bulundu: {{title}}",
-    "audit_requests_added": "Denetçi bu denetime istek ekledi: {{title}}",
-    "audit_request_answered": "Denetim isteğiniz yanıtlandı: {{title}}",
+    "audit_request_asked": "Denetçi bir talepte bulundu: {{title}}",
+    "audit_requests_added": "Denetçi bu denetime talep ekledi: {{title}}",
+    "audit_request_answered": "Denetim talebiniz yanıtlandı: {{title}}",
     "audit_request_returned": "Denetçi yanıtı geri gönderdi: {{title}}",
-    "audit_request_message": "Denetim isteğinde yeni mesaj var: {{title}}",
+    "audit_request_message": "Denetim talebinde yeni mesaj var: {{title}}",
     "audit_completed": "Denetçi denetimi tamamladı: {{title}}",
     "trust_center_proof_expiring": "{{title}} için geçerlilik sonu {{date}}. O günden sonra Güven Merkezi’niz çerçevenin yalnızca adını gösterir, “Uyum beyan edildi” yazmaz.",
     "trust_center_proof_expired": "{{title}} için geçerlilik sonu {{date}} idi. Güven Merkezi’niz artık çerçevenin yalnızca adını gösteriyor, “Uyum beyan edildi” yazmıyor.",
@@ -60,8 +60,8 @@
     "providerUndecided_other": "{{provider}} için {{value}} doğrulamada yetersiz kanıt var",
     "assigned": "Size {{value}} öğe atandı",
     "approvals": "{{value}} öğe için onayınız istendi",
-    "trustAccess_one": "Güven Merkezi’nde yeni bir erişim isteği var",
-    "trustAccess_other": "Güven Merkezi’nde {{value}} yeni erişim isteği var",
+    "trustAccess_one": "Güven Merkezi’nde yeni bir erişim talebi var",
+    "trustAccess_other": "Güven Merkezi’nde {{value}} yeni erişim talebi var",
     "vendorSignals": "{{value}} tedarikçinin kamuya açık sinyalleri değişti"
   }
 }
