@@ -985,7 +985,6 @@
     "keepTheSavedValue": "Opgeslagen waarde behouden",
     "removeTheSavedValueOf": "Opgeslagen waarde van {{name}} verwijderen",
     "keepTheSavedValueOf": "Opgeslagen waarde van {{name}} behouden",
-    "savedLeaveEmptyToKeepItOr": "Opgeslagen. Laat het veld leeg om de huidige waarde te behouden of voer een nieuwe waarde in om deze te vervangen.",
     "settingsRefused": "Instellingen geweigerd",
     "settingsSavedTheServerIsConnectingIt": "Instellingen voor {{name}} opgeslagen. De server maakt verbinding.",
     "settingsCouldNotBeSaved": "Kan de instellingen voor {{name}} niet opslaan.",
@@ -1000,7 +999,6 @@
     "aSavedKeyCannotBeRead": "Een opgeslagen sleutel is onleesbaar",
     "secretChanged": "Het versleutelingsgeheim van de server is sinds het opslaan gewijzigd. Voer de sleutel opnieuw in.",
     "keysAreEncryptedOnTheServerAnd": "De server versleutelt de sleutels en toont ze daarna nooit meer.",
-    "accountStaysOnReplacement": "Verwijder eerst deze verbinding om het account of het adres ervan te wijzigen.",
     "fillInOneOf": "Een van deze is nodig: {{names}}.",
     "turnOff": "Uitschakelen",
     "enterEachRepositoryAsOwnerNameOne": "Voer elke repository in als owner/name, één per regel.",
@@ -2158,6 +2156,10 @@
     "aws": {
       "accountPlaceholder": "<account-id>",
       "accounts": {
+        "edit": "Account bewerken",
+        "save": "Account opslaan",
+        "saveFailed": "Het account kon niet worden opgeslagen. Probeer het opnieuw.",
+        "saved": "Account opgeslagen. De volgende uitvoering leest het.",
         "add": "Account toevoegen",
         "addFailed": "Kan het account niet toevoegen. Probeer het opnieuw.",
         "added": "Account toegevoegd. De volgende uitvoering leest het uit.",
@@ -5238,7 +5240,7 @@
       "noAdminRole": "Geen beheerdersrol",
       "notDecided": "Niet bepaald",
       "nothingWasReadASuperAdministratorGrantsThe": "Er is niets gelezen. Een hoofdbeheerder moet de vier bereiken met alleen leesrechten aan de service-app toekennen.",
-      "privateKeyUnreadableNextStep": "Er is niets gelezen. Voer de privésleutel opnieuw in bij het wijzigen van de inloggegevens. Als de server de sleutel instelt, moet de beheerder het sleutelbestand controleren.",
+      "privateKeyUnreadableNextStep": "Er is niets gelezen. Voer de privésleutel opnieuw in onder Verbinding bewerken. Als de server de sleutel instelt, moet de beheerder het sleutelbestand controleren.",
       "nothingWasReadRunAgainConnectionHealthShows2": "Er is niets gelezen. Voer de controle opnieuw uit. Je ziet de verbindingsstatus zodra Okta reageert.",
       "nothingWasReadTheKeyMayHaveExpired2": "Er is niets gelezen. De sleutel is mogelijk verlopen of gedeactiveerd. Roteer de sleutel volgens de installatiehandleiding en voer de controle opnieuw uit.",
       "oktaAccess": "Toegang tot Okta",
@@ -6044,7 +6046,6 @@
       "asana": "Sla een willekeurige waarde van minstens 32 tekens op, registreer de webhook en sla daarna het X-Hook-Secret op dat Asana teruggaf.",
       "slack": "Het ondertekeningsgeheim van de Slack-app."
     },
-    "savedLeaveEmptyToKeep": "Opgeslagen. Laat leeg om het te behouden.",
     "secretTooShort": "Voer minstens 16 tekens in.",
     "workflowStates": "Workflowstatussen",
     "workflowStatesHint": "De ID’s van de teamstatussen voor open en afgerond werk. Een issue in een andere status wordt niet gesynchroniseerd.",
@@ -6246,6 +6247,7 @@
     "refusedCredential": "{{setting}} bevat geen geldige inloggegevens",
     "refusedMissing": "{{setting}} ontbreekt of is ongeldig",
     "refusedValue": "{{setting}} is ongeldig ({{detail}})",
+    "refusedOtherGithub": "{{setting}} is een andere GitHub dan die waarmee deze installatie-ID is gebruikt. Voer de installatie-ID in die de App op deze GitHub heeft",
     "slackLeaversManyRosters": "De Slack-accounts van vertrokken personen in Slack {{team}} konden niet worden beoordeeld: meerdere HR-bronnen hebben personenlijsten ({{sources}}). Verbreek de verbinding met bronnen die je niet meer gebruikt en voer de test opnieuw uit.",
     "refusedOneOf": "Stel precies één van {{first}} en {{second}} in",
     "refusedEitherFile": "{{first}} of {{second}} moet het bestand met inloggegevens aangeven"

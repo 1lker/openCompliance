@@ -12,7 +12,7 @@ The server seals the saved secret. Each run uses the [client credentials grant](
 
 **Existing API tokens.** Keep the existing [admin email and API token](https://developer.zendesk.com/api-reference/introduction/security-and-auth/#api-token-deprecated) together. [Zendesk’s retirement timeline](https://developer.zendesk.com/documentation/authentication/oauth-migration/#migration-timeline) blocks API tokens for accounts created from July 28, 2026 and deactivates tokens after 30 days of inactivity. New token creation was blocked for all accounts on October 27, 2026. All remaining tokens stop working on April 30, 2027.
 
-Use **Change credentials** to verify and replace the current secret with the same client ID or admin email. To switch methods, use **Remove connection** and connect again. For server-managed settings, replace both settings of the old method together and restart. Never configure both pairs.
+Use **Edit connection** to change the subdomain, the client ID, the admin email or the secret, or to switch between the two methods. A new secret for the same account is checked with Zendesk before it is saved. For server-managed settings, replace both settings of the old method together and restart. Never configure both pairs.
 
 ## Zendesk settings
 

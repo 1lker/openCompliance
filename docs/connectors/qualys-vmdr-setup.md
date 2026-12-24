@@ -17,7 +17,7 @@ Connected looks like this: the **Qualys VMDR** row on **Connectors** reads **Con
 
 - **Required role:** Assign **`Reader`** with **API access enabled**, scoped to all in-scope hosts/tags, to read both `/api/2.0/fo/asset/host/` and `/api/2.0/fo/asset/host/vm/detection/`.
 - **NEVER use `Auditor`:** Qualys primary documentation states that *"Auditors have no permission to view VM scanned hosts."* Using `Auditor` returns HTTP `403` or Qualys XML error code `1901` (`missing_permission`) and fails closed to `insufficient_evidence`. Never assign `Scanner`, `Unit Manager`, or `Manager` write/admin roles either.
-- **Changing the credentials later:** Before it replaces a saved username and password, Open Compliance asks Qualys which subscription they belong to. [Qualys answers that request to a Manager only](https://cdn2.qualys.com/docs/qualys-subscription-api-user-guide.pdf), so with a `Reader` account choose **Remove connection** and connect again with the new credentials. Don't raise the account's role for this; no check needs it.
+- **Changing the credentials later:** Before it replaces a saved username and password, Open Compliance asks Qualys which subscription they belong to. [Qualys answers that request to a Manager only](https://cdn2.qualys.com/docs/qualys-subscription-api-user-guide.pdf), so with a `Reader` account the new credentials are saved unchecked, and earlier results stop counting until the next run has read the subscription. Don't raise the account's role for this; no check needs it.
 
 ## Qualys VMDR settings
 

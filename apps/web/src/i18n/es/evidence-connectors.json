@@ -1000,7 +1000,6 @@
     "keepTheSavedValue": "Conservar el valor guardado",
     "removeTheSavedValueOf": "Quitar el valor guardado de {{name}}",
     "keepTheSavedValueOf": "Conservar el valor guardado de {{name}}",
-    "savedLeaveEmptyToKeepItOr": "Valor guardado. Deje el campo en blanco para conservarlo o introduzca otro valor para sustituirlo.",
     "settingsRefused": "Configuración rechazada",
     "settingsSavedTheServerIsConnectingIt": "Configuración de {{name}} guardada. El servidor está estableciendo la conexión.",
     "settingsCouldNotBeSaved": "No se pudo guardar la configuración de {{name}}.",
@@ -1015,7 +1014,6 @@
     "aSavedKeyCannotBeRead": "No se puede leer una clave guardada",
     "secretChanged": "El secreto de cifrado del servidor cambió desde que se guardó la clave. Vuelva a introducirla.",
     "keysAreEncryptedOnTheServerAnd": "Las claves se cifran en el servidor y no se vuelven a mostrar.",
-    "accountStaysOnReplacement": "Para cambiar la cuenta o su dirección, elimine primero esta conexión.",
     "fillInOneOf": "Se necesita uno de estos: {{names}}.",
     "turnOff": "Desactivar",
     "enterEachRepositoryAsOwnerNameOne": "Introduzca un repositorio por línea con el formato owner/name.",
@@ -2207,6 +2205,10 @@
     "aws": {
       "accountPlaceholder": "<account-id>",
       "accounts": {
+        "edit": "Editar cuenta",
+        "save": "Guardar cuenta",
+        "saveFailed": "No se pudo guardar la cuenta. Inténtelo de nuevo.",
+        "saved": "Cuenta guardada. La próxima ejecución la leerá.",
         "add": "Añadir cuenta",
         "addFailed": "No se pudo añadir la cuenta. Inténtelo de nuevo.",
         "added": "Cuenta añadida. La próxima ejecución la leerá.",
@@ -5336,7 +5338,7 @@
       "noAdminRole": "Sin rol de administrador",
       "notDecided": "Sin determinar",
       "nothingWasReadASuperAdministratorGrantsThe": "No se leyeron datos. Un superadministrador debe conceder los cuatro permisos de solo lectura a la aplicación de servicio.",
-      "privateKeyUnreadableNextStep": "No se leyeron datos. Introduzca de nuevo la clave privada al cambiar las credenciales. Si el servidor define la clave, su administrador debe revisar el archivo de clave.",
+      "privateKeyUnreadableNextStep": "No se leyeron datos. Introduzca de nuevo la clave privada en Editar conexión. Si el servidor define la clave, su administrador debe revisar el archivo de clave.",
       "nothingWasReadRunAgainConnectionHealthShows2": "No se leyeron datos. Repita la ejecución. El estado de la conexión se mostrará cuando Okta responda.",
       "nothingWasReadTheKeyMayHaveExpired2": "No se leyeron datos. La clave puede haber caducado o haberse desactivado. Rótela como indica la guía de configuración y repita la ejecución.",
       "oktaAccess": "Acceso a Okta",
@@ -6164,7 +6166,6 @@
       "asana": "Guarde un valor aleatorio de al menos 32 caracteres, registre el webhook y luego guarde el X-Hook-Secret que devolvió Asana.",
       "slack": "El secreto de firma de la aplicación de Slack."
     },
-    "savedLeaveEmptyToKeep": "Guardado. Déjelo vacío para conservarlo.",
     "secretTooShort": "Introduzca al menos 16 caracteres.",
     "workflowStates": "Estados del flujo de trabajo",
     "workflowStatesHint": "Los ID de los estados del equipo para trabajo abierto y completado. Una incidencia en otro estado no se sincroniza.",
@@ -6372,6 +6373,7 @@
     "refusedCredential": "{{setting}} no contiene una credencial válida",
     "refusedMissing": "{{setting}} falta o no es válido",
     "refusedValue": "{{setting}} no es válido ({{detail}})",
+    "refusedOtherGithub": "{{setting}} es otro GitHub, distinto del que se usó con este ID de instalación. Introduzca el ID de instalación que la App tiene en este GitHub",
     "slackLeaversManyRosters": "No se pudieron evaluar las cuentas de Slack de las personas que se fueron en Slack {{team}}: varias fuentes de RR. HH. tienen listas de personas ({{sources}}). Desconecta las que ya no uses y vuelve a ejecutar la prueba.",
     "refusedOneOf": "Configura exactamente uno de estos ajustes: {{first}} o {{second}}",
     "refusedEitherFile": "{{first}} o {{second}} debe indicar el archivo de credenciales"

@@ -1000,7 +1000,6 @@
     "keepTheSavedValue": "Mantieni il valore salvato",
     "removeTheSavedValueOf": "Rimuovi il valore salvato di {{name}}",
     "keepTheSavedValueOf": "Mantieni il valore salvato di {{name}}",
-    "savedLeaveEmptyToKeepItOr": "Valore salvato. Lasciare vuoto per mantenerlo o inserirne uno nuovo per sostituirlo.",
     "settingsRefused": "Impostazioni rifiutate",
     "settingsSavedTheServerIsConnectingIt": "Impostazioni di {{name}} salvate. Il server sta stabilendo la connessione.",
     "settingsCouldNotBeSaved": "Impossibile salvare le impostazioni di {{name}}.",
@@ -1015,7 +1014,6 @@
     "aSavedKeyCannotBeRead": "Impossibile leggere una chiave salvata",
     "secretChanged": "Il segreto di crittografia del server è cambiato dopo il salvataggio. Inserire di nuovo la chiave.",
     "keysAreEncryptedOnTheServerAnd": "Le chiavi vengono cifrate sul server e non vengono più mostrate.",
-    "accountStaysOnReplacement": "Per cambiare l’account o il suo indirizzo, rimuovere prima questa connessione.",
     "fillInOneOf": "Ne serve uno: {{names}}.",
     "turnOff": "Disattiva",
     "enterEachRepositoryAsOwnerNameOne": "Inserire un repository per riga nel formato owner/name.",
@@ -2207,6 +2205,10 @@
     "aws": {
       "accountPlaceholder": "<account-id>",
       "accounts": {
+        "edit": "Modifica account",
+        "save": "Salva account",
+        "saveFailed": "Impossibile salvare l’account. Riprovare.",
+        "saved": "Account salvato. La prossima esecuzione lo leggerà.",
         "add": "Aggiungi account",
         "addFailed": "Impossibile aggiungere l’account. Riprovare.",
         "added": "Account aggiunto. Verrà letto alla prossima esecuzione.",
@@ -5336,7 +5338,7 @@
       "noAdminRole": "Nessun ruolo amministrativo",
       "notDecided": "Da decidere",
       "nothingWasReadASuperAdministratorGrantsThe": "Nessun dato letto. Un super amministratore deve concedere all’app di servizio i quattro ambiti in sola lettura.",
-      "privateKeyUnreadableNextStep": "Nessun dato letto. Inserire di nuovo la chiave privata modificando le credenziali. Se la chiave è impostata dal server, il suo amministratore deve controllare il file della chiave.",
+      "privateKeyUnreadableNextStep": "Nessun dato letto. Inserire di nuovo la chiave privata in Modifica connessione. Se la chiave è impostata dal server, il suo amministratore deve controllare il file della chiave.",
       "nothingWasReadRunAgainConnectionHealthShows2": "Nessun dato letto. Ripetere l’esecuzione. Lo stato della connessione apparirà quando Okta risponde.",
       "nothingWasReadTheKeyMayHaveExpired2": "Nessun dato letto. La chiave potrebbe essere scaduta o disattivata. Sostituirla come descritto nella guida alla configurazione, quindi ripetere l’esecuzione.",
       "oktaAccess": "Accesso a Okta",
@@ -6164,7 +6166,6 @@
       "asana": "Salva un valore casuale di almeno 32 caratteri, registra il webhook, poi salva l'X-Hook-Secret restituito da Asana.",
       "slack": "Il segreto di firma dell'app Slack."
     },
-    "savedLeaveEmptyToKeep": "Salvato. Lascia vuoto per mantenerlo.",
     "secretTooShort": "Inserisci almeno 16 caratteri.",
     "workflowStates": "Stati del flusso di lavoro",
     "workflowStatesHint": "Gli ID degli stati del team per il lavoro aperto e completato. Una issue in un altro stato non viene sincronizzata.",
@@ -6372,6 +6373,7 @@
     "refusedCredential": "{{setting}} non contiene credenziali valide",
     "refusedMissing": "{{setting}} manca o non è valido",
     "refusedValue": "{{setting}} non è valido ({{detail}})",
+    "refusedOtherGithub": "{{setting}} è un GitHub diverso da quello usato con questo ID di installazione. Inserisca l’ID di installazione che l’App ha su questo GitHub",
     "slackLeaversManyRosters": "Impossibile valutare gli account Slack delle persone uscite in Slack {{team}}: più fonti HR hanno elenchi di persone ({{sources}}). Scollegare quelle non più usate ed eseguire di nuovo il test.",
     "refusedOneOf": "Impostare esattamente uno tra {{first}} e {{second}}",
     "refusedEitherFile": "{{first}} o {{second}} deve indicare il file delle credenziali"

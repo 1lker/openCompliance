@@ -8,7 +8,9 @@
   },
   "field": {
     "changeToSave": "Kaydetmek için bir değişiklik yapın.",
-    "fillIn": "{{name}} alanını doldurun."
+    "fillIn": "{{name}} alanını doldurun.",
+    "savedSecret": "Kayıtlı. Değiştirmek istemiyorsanız boş bırakın.",
+    "secretAgain": "Adres veya kullanıcı adı değişti. Yeniden girin."
   },
   "change": {
     "notConfirmed": "İşlem doğrulanamadı. Tekrar deneyin."

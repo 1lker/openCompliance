@@ -4,10 +4,11 @@ use serde::Serialize;
 use sqlx::{Connection as _, PgConnection, PgPool};
 use utoipa::ToSchema;
 
-use std::{num::NonZeroU64, sync::Arc};
+use std::{io, num::NonZeroU64, sync::Arc};
 
 use crate::{
     AppState,
+    config::invalid_setting,
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
@@ -276,39 +277,64 @@ async fn schedule_existing(
     tx.commit().await
 }
 
-/// Records which GitHub the connection's installation is on. Returns false, recording nothing, when
-/// this workspace already holds records the same installation number brought from another GitHub: the
-/// two would be read as one. A key rotated in the inventory was given for the GitHub used before, so
-/// a move to another one goes back to the key in the connection's own settings.
-pub async fn use_server(pool: &PgPool, connection: &Connection) -> Result<bool, sqlx::Error> {
-    const GITHUB_COM: &str = "github.com";
+const GITHUB_COM: &str = "github.com";
+
+/// Whether this workspace already holds records the connection's installation number brought from
+/// another GitHub: the two would be read as one.
+async fn installed_on_another_server(
+    database: &mut PgConnection,
+    connection: &Connection,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT COALESCE((SELECT host FROM github_installation_servers
+                          WHERE workspace_id = $1 AND installation_id = $2::text::numeric), $4) <> $3
+                AND (EXISTS (SELECT 1 FROM github_repositories
+                             WHERE workspace_id = $1 AND installation_id = $2::text::numeric)
+                     OR EXISTS (SELECT 1 FROM github_collection_runs
+                                WHERE workspace_id = $1 AND installation_id = $2::text::numeric)
+                     OR EXISTS (SELECT 1 FROM github_scheduled_check_runs
+                                WHERE workspace_id = $1 AND installation_id = $2::text::numeric)
+                     OR EXISTS (SELECT 1 FROM github_organization_reads
+                                WHERE workspace_id = $1 AND installation_id = $2::text::numeric))",
+    )
+    .bind(connection.workspace())
+    .bind(connection.installation_id().to_string())
+    .bind(connection.transport().server().host())
+    .bind(GITHUB_COM)
+    .fetch_one(database)
+    .await
+}
+
+/// What the server says of an installation number it used with another GitHub.
+fn other_server_refusal() -> io::Error {
+    invalid_setting(
+        github_routes::ADDRESS_SETTING,
+        "is another GitHub than the one this installation ID was used with; enter the installation ID the App has on this GitHub",
+    )
+}
+
+/// Records which GitHub the connection's installation is on, or refuses it, recording nothing, when
+/// the installation number belongs to another GitHub. A key rotated in the inventory was given for
+/// the GitHub used before, so a move to another one goes back to the key in the connection's own
+/// settings.
+pub async fn use_server(
+    pool: &PgPool,
+    connection: &Connection,
+) -> Result<io::Result<()>, sqlx::Error> {
     let workspace = connection.workspace();
-    let installation = connection.installation_id().to_string();
     let host = connection.transport().server().host();
     let mut tx = pool.begin().await?;
     lock_provider(&mut tx, workspace, Provider::Github).await?;
-    let (recorded, has_records, previous) =
-        sqlx::query_as::<_, (Option<String>, bool, Option<String>)>(
-            "SELECT (SELECT host FROM github_installation_servers
-                     WHERE workspace_id = $1 AND installation_id = $2::text::numeric),
-                    EXISTS (SELECT 1 FROM github_repositories
-                            WHERE workspace_id = $1 AND installation_id = $2::text::numeric)
-                    OR EXISTS (SELECT 1 FROM github_collection_runs
-                               WHERE workspace_id = $1 AND installation_id = $2::text::numeric)
-                    OR EXISTS (SELECT 1 FROM github_scheduled_check_runs
-                               WHERE workspace_id = $1 AND installation_id = $2::text::numeric)
-                    OR EXISTS (SELECT 1 FROM github_organization_reads
-                               WHERE workspace_id = $1 AND installation_id = $2::text::numeric),
-                    (SELECT host FROM github_installation_servers WHERE workspace_id = $1
-                     ORDER BY connected_at DESC, installation_id LIMIT 1)",
-        )
-        .bind(workspace)
-        .bind(&installation)
-        .fetch_one(&mut *tx)
-        .await?;
-    if has_records && recorded.as_deref().unwrap_or(GITHUB_COM) != host {
-        return Ok(false);
+    if installed_on_another_server(&mut tx, connection).await? {
+        return Ok(Err(other_server_refusal()));
     }
+    let previous = sqlx::query_scalar::<_, String>(
+        "SELECT host FROM github_installation_servers WHERE workspace_id = $1
+         ORDER BY connected_at DESC, installation_id LIMIT 1",
+    )
+    .bind(workspace)
+    .fetch_optional(&mut *tx)
+    .await?;
     sqlx::query(
         "INSERT INTO github_installation_servers (workspace_id, installation_id, host)
          VALUES ($1, $2::text::numeric, $3)
@@ -316,23 +342,78 @@ pub async fn use_server(pool: &PgPool, connection: &Connection) -> Result<bool, 
          SET host = EXCLUDED.host, connected_at = EXCLUDED.connected_at",
     )
     .bind(workspace)
-    .bind(&installation)
+    .bind(connection.installation_id().to_string())
     .bind(host)
     .execute(&mut *tx)
     .await?;
     if previous.as_deref().unwrap_or(GITHUB_COM) != host {
-        sqlx::query(
-            "UPDATE connector_inventory
-             SET secret_reference = NULL, previous_secret_reference = NULL
-             WHERE workspace_id = $1 AND provider = $2 AND secret_reference IS NOT NULL",
-        )
-        .bind(workspace)
-        .bind(Provider::Github.as_str())
-        .execute(&mut *tx)
-        .await?;
+        use_settings_key(&mut tx, workspace).await?;
     }
     tx.commit().await?;
-    Ok(true)
+    Ok(Ok(()))
+}
+
+/// Puts the key of the connection's own settings back in force, in place of one rotated in the
+/// inventory.
+pub async fn use_settings_key(
+    database: &mut PgConnection,
+    workspace: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE connector_inventory
+         SET secret_reference = NULL, previous_secret_reference = NULL
+         WHERE workspace_id = $1 AND provider = $2 AND secret_reference IS NOT NULL",
+    )
+    .bind(workspace)
+    .bind(Provider::Github.as_str())
+    .execute(database)
+    .await?;
+    Ok(())
+}
+
+/// Whether an edited connection may be saved.
+pub enum EditCheck {
+    Accepted,
+    /// The server would refuse the settings, for this reason.
+    Refused(io::Error),
+    /// GitHub does not accept the new private key for this App and installation.
+    KeyUnverified,
+}
+
+/// Checks an edit of a connected GitHub before it is saved. `edited` is what
+/// [`github_routes::configure_with`] makes of the settings with the edit in them. `new_key` says that
+/// it replaces the private key and nothing else, so the key has to open the App's installation now.
+pub async fn check_edit(
+    pool: &PgPool,
+    edited: io::Result<Option<Connection>>,
+    new_key: bool,
+) -> Result<EditCheck, sqlx::Error> {
+    let connection = match edited {
+        Ok(Some(connection)) => connection,
+        // Without an installation the App is still being set up, which is no longer this connection.
+        Ok(None) => {
+            return Ok(EditCheck::Refused(invalid_setting(
+                "OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID",
+                "must be the numeric ID of the App's installation",
+            )));
+        }
+        Err(refused) => return Ok(EditCheck::Refused(refused)),
+    };
+    let mut database = pool.acquire().await?;
+    if installed_on_another_server(&mut database, &connection).await? {
+        return Ok(EditCheck::Refused(other_server_refusal()));
+    }
+    drop(database);
+    let Ok(credentials) = connection.active().credentials else {
+        return Ok(EditCheck::Refused(invalid_setting(
+            "OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE",
+            "does not hold a private key GitHub gave for the App",
+        )));
+    };
+    if new_key && !validate(&connection, &credentials, &[]).await.verified() {
+        return Ok(EditCheck::KeyUnverified);
+    }
+    Ok(EditCheck::Accepted)
 }
 
 /// Load the active key before attempting the optional schedule backfill. An unreadable key

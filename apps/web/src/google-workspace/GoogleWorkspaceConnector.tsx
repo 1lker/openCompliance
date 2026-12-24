@@ -10,7 +10,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { collectionBlock, CollectionNotice } from "../connectors/CollectionNotice";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { useCredentialChange } from "../connectors/connectionMenu";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { ConnectionStateText } from "../connectors/ConnectionStateText";
 import { connectionState, lastRunIncomplete } from "../connectors/connectionState";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
@@ -324,6 +325,13 @@ export default function GoogleWorkspaceConnector({
     setConsenting(true);
   }, []);
 
+  const storedGrant = viewState.kind === "ready" && Boolean(viewState.status?.grant);
+  const removal = useConnectionRemoval(access, "google_workspace");
+  // A sign-in belongs to the customer and the OAuth client it was given to: only a new client secret goes on with it.
+  const credentials = useCredentialChange(access, "google_workspace", storedGrant, (keys) => {
+    if (storedGrant && keys.some((key) => key !== "OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE")) openConsent();
+  });
+
   if (viewState.kind === "loading") {
     return <WorkspacePending view="google-workspace" />;
   }
@@ -418,11 +426,13 @@ export default function GoogleWorkspaceConnector({
       ...(canEditSchedule ? [{ label: t("providers.common.editSchedule"), isDisabled: busy, onClick: openSchedule }] : []),
       ...(canDisableSchedule ? [{ label: t("providers.common.disableSchedule"), isDisabled: busy, onClick: () => disableSchedule(intervalHours) }] : []),
       ...((canEnableSchedule || canEditSchedule || canDisableSchedule) ? [{ type: "divider" as const }] : []),
-      ...connectionHeaderLinks,
+      ...(credentials.items ?? []),
       ...(canDisconnect ? [
         { type: "divider" as const },
         { label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: busy, onClick: openDisconnect },
       ] : []),
+      // A stored sign-in is disconnected first, which withdraws it at Google.
+      ...(hasGrant ? [] : removal.items(blocked, true) ?? []),
     ],
   };
 
@@ -492,6 +502,8 @@ export default function GoogleWorkspaceConnector({
 
   const overlays = (
     <>
+      {removal.dialog}
+      {credentials.dialog}
       <ConsentDrawer
         isOpen={consenting && consentState.kind !== "unconfigured"}
         unattended={unattended}

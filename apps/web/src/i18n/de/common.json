@@ -8,7 +8,9 @@
   },
   "field": {
     "changeToSave": "Nehmen Sie zum Speichern eine Änderung vor.",
-    "fillIn": "Füllen Sie das Feld „{{name}}“ aus."
+    "fillIn": "Füllen Sie das Feld „{{name}}“ aus.",
+    "savedSecret": "Gespeichert. Zum Beibehalten leer lassen.",
+    "secretAgain": "Die Adresse oder der Benutzername hat sich geändert. Bitte erneut eingeben."
   },
   "change": {
     "notConfirmed": "Nicht bestätigt. Versuchen Sie es erneut."

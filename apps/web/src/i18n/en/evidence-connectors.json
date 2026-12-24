@@ -985,7 +985,6 @@
     "keepTheSavedValue": "Keep the saved value",
     "removeTheSavedValueOf": "Remove the saved value of {{name}}",
     "keepTheSavedValueOf": "Keep the saved value of {{name}}",
-    "savedLeaveEmptyToKeepItOr": "Saved. Leave empty to keep it, or enter a new one to replace it.",
     "settingsRefused": "Settings refused",
     "settingsSavedTheServerIsConnectingIt": "{{name}} settings saved. The server is connecting it.",
     "settingsCouldNotBeSaved": "{{name}} settings could not be saved.",
@@ -1000,7 +999,6 @@
     "aSavedKeyCannotBeRead": "A saved key cannot be read",
     "secretChanged": "The server's encryption secret changed since it was saved. Enter the key again.",
     "keysAreEncryptedOnTheServerAnd": "Keys are encrypted on the server and never shown again.",
-    "accountStaysOnReplacement": "To change the account or its address, remove this connection first.",
     "fillInOneOf": "One of these is needed: {{names}}.",
     "turnOff": "Turn off",
     "enterEachRepositoryAsOwnerNameOne": "Enter each repository as owner/name, one per line.",
@@ -2158,6 +2156,10 @@
     "aws": {
       "accountPlaceholder": "<account-id>",
       "accounts": {
+        "edit": "Edit account",
+        "save": "Save account",
+        "saveFailed": "The account could not be saved. Try again.",
+        "saved": "Account saved. The next run reads it.",
         "add": "Add account",
         "addFailed": "The account could not be added. Try again.",
         "added": "Account added. The next run reads it.",
@@ -5238,7 +5240,7 @@
       "noAdminRole": "No admin role",
       "notDecided": "Not decided",
       "nothingWasReadASuperAdministratorGrantsThe": "Nothing was read. A super administrator grants the four read-only scopes to the service app.",
-      "privateKeyUnreadableNextStep": "Nothing was read. Enter the private key again under Change credentials. If the server sets the key, its administrator has to check the key file.",
+      "privateKeyUnreadableNextStep": "Nothing was read. Enter the private key again under Edit connection. If the server sets the key, its administrator has to check the key file.",
       "nothingWasReadRunAgainConnectionHealthShows2": "Nothing was read. Run again; connection health shows when Okta answers.",
       "nothingWasReadTheKeyMayHaveExpired2": "Nothing was read. The key may have expired or been deactivated: rotate it as the setup guide describes, then run again.",
       "oktaAccess": "Okta access",
@@ -6044,7 +6046,6 @@
       "asana": "Save a random value of at least 32 characters, register the webhook, then save the X-Hook-Secret Asana returned.",
       "slack": "The signing secret of the Slack app."
     },
-    "savedLeaveEmptyToKeep": "Saved. Leave empty to keep it.",
     "secretTooShort": "Enter at least 16 characters.",
     "workflowStates": "Workflow states",
     "workflowStatesHint": "The IDs of the team's states for open and completed work. An issue in any other state is not synced.",
@@ -6246,6 +6247,7 @@
     "refusedCredential": "{{setting}} does not hold a valid credential",
     "refusedMissing": "{{setting}} is missing or not valid",
     "refusedValue": "{{setting}} is not valid ({{detail}})",
+    "refusedOtherGithub": "{{setting}} is another GitHub than the one this installation ID was used with. Enter the installation ID the App has on this GitHub",
     "slackLeaversManyRosters": "The Slack accounts of the people who left could not be judged in Slack {{team}}: several HR sources have people rosters ({{sources}}). Disconnect the ones you no longer use and run the test again.",
     "refusedOneOf": "Set exactly one of {{first}} and {{second}}",
     "refusedEitherFile": "{{first}} or {{second}} must name the credential file"

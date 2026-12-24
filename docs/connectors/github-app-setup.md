@@ -38,7 +38,9 @@ What to know:
 
 - The address must be `https`. Your GitHub may be on a private network that the Open Compliance server can reach. An address that leads to the server itself, or to a link-local or cloud metadata address, is refused each time the server connects.
 - If **Verify repositories** says GitHub is unavailable, check that the server reaches the address and that **Certificate authority** holds the authority of your GitHub's certificate.
-- The private key belongs to the address it was entered for. Changing **GitHub address** asks for the private key again.
+- To change the App ID, installation ID, private key, address or certificate authority later, choose **Edit connection** in the menu of the GitHub page. The server checks the change before it saves it, and a new private key alone also has to open the installation on your GitHub.
+- The private key belongs to the address it was entered for. Changing **GitHub address** or **Certificate authority** asks for the private key again.
+- Another installation has repositories of its own: after a change of **Installation ID**, verify and select them again. What the former installation brought stays as evidence.
 - GitHub numbers installations and repositories separately on each address. Each installation is recorded with the GitHub it belongs to, and the same number from another GitHub is refused rather than mixed with the earlier results. After a move to another address, results already recorded stay in the history.
 - A test whose data your GitHub Enterprise Server version or license does not offer shows insufficient evidence, never a pass.
 

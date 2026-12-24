@@ -1000,7 +1000,6 @@
     "keepTheSavedValue": "Conserver la valeur enregistrée",
     "removeTheSavedValueOf": "Supprimer la valeur enregistrée de {{name}}",
     "keepTheSavedValueOf": "Conserver la valeur enregistrée de {{name}}",
-    "savedLeaveEmptyToKeepItOr": "Valeur enregistrée. Laissez le champ vide pour la conserver ou saisissez-en une nouvelle pour la remplacer.",
     "settingsRefused": "Paramètres refusés",
     "settingsSavedTheServerIsConnectingIt": "Paramètres de {{name}} enregistrés. Connexion en cours sur le serveur.",
     "settingsCouldNotBeSaved": "Impossible d’enregistrer les paramètres de {{name}}.",
@@ -1015,7 +1014,6 @@
     "aSavedKeyCannotBeRead": "Impossible de lire une clé enregistrée",
     "secretChanged": "Le secret de chiffrement du serveur a changé depuis l’enregistrement de la clé. Saisissez-la à nouveau.",
     "keysAreEncryptedOnTheServerAnd": "Les clés sont chiffrées sur le serveur et ne seront plus affichées.",
-    "accountStaysOnReplacement": "Pour changer de compte ou d’adresse, supprimez d’abord cette connexion.",
     "fillInOneOf": "L’un de ces champs est nécessaire : {{names}}.",
     "turnOff": "Désactiver",
     "enterEachRepositoryAsOwnerNameOne": "Saisissez un dépôt par ligne au format owner/name.",
@@ -2207,6 +2205,10 @@
     "aws": {
       "accountPlaceholder": "<account-id>",
       "accounts": {
+        "edit": "Modifier le compte",
+        "save": "Enregistrer le compte",
+        "saveFailed": "Impossible d’enregistrer le compte. Réessayez.",
+        "saved": "Compte enregistré. La prochaine exécution le lira.",
         "add": "Ajouter un compte",
         "addFailed": "Impossible d’ajouter le compte. Réessayez.",
         "added": "Compte ajouté. La prochaine exécution le lira.",
@@ -5336,7 +5338,7 @@
       "noAdminRole": "Aucun rôle d’administrateur",
       "notDecided": "Sans décision",
       "nothingWasReadASuperAdministratorGrantsThe": "Aucune donnée lue. Un superadministrateur doit accorder les quatre autorisations en lecture seule à l’application de service.",
-      "privateKeyUnreadableNextStep": "Aucune donnée lue. Saisissez à nouveau la clé privée en modifiant les identifiants. Si le serveur définit la clé, son administrateur doit vérifier le fichier de clé.",
+      "privateKeyUnreadableNextStep": "Aucune donnée lue. Saisissez à nouveau la clé privée sous Modifier la connexion. Si le serveur définit la clé, son administrateur doit vérifier le fichier de clé.",
       "nothingWasReadRunAgainConnectionHealthShows2": "Aucune donnée lue. Relancez l’exécution. L’état de la connexion s’affichera dès que Okta répondra.",
       "nothingWasReadTheKeyMayHaveExpired2": "Aucune donnée lue. La clé a peut-être expiré ou été désactivée. Renouvelez-la comme indiqué dans le guide de configuration, puis relancez l’exécution.",
       "oktaAccess": "Accès à Okta",
@@ -6164,7 +6166,6 @@
       "asana": "Enregistrez une valeur aléatoire d'au moins 32 caractères, déclarez le webhook, puis enregistrez le X-Hook-Secret renvoyé par Asana.",
       "slack": "Le secret de signature de l'application Slack."
     },
-    "savedLeaveEmptyToKeep": "Enregistré. Laissez vide pour le conserver.",
     "secretTooShort": "Saisissez au moins 16 caractères.",
     "workflowStates": "États du workflow",
     "workflowStatesHint": "Les identifiants des états de l'équipe pour le travail ouvert et terminé. Un ticket dans un autre état n'est pas synchronisé.",
@@ -6372,6 +6373,7 @@
     "refusedCredential": "{{setting}} ne contient pas d’identifiants valides",
     "refusedMissing": "{{setting}} est manquant ou non valide",
     "refusedValue": "{{setting}} n’est pas valide ({{detail}})",
+    "refusedOtherGithub": "{{setting}} est un autre GitHub que celui utilisé avec cet ID d’installation. Saisissez l’ID d’installation de l’App sur ce GitHub",
     "slackLeaversManyRosters": "Les comptes Slack des personnes parties n’ont pas pu être évalués dans Slack {{team}} : plusieurs sources RH ont des listes de personnes ({{sources}}). Déconnectez celles que vous n’utilisez plus et relancez le test.",
     "refusedOneOf": "Définissez exactement l’un des deux réglages {{first}} et {{second}}",
     "refusedEitherFile": "{{first}} ou {{second}} doit indiquer le fichier d’identifiants"

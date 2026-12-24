@@ -142,12 +142,9 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended,
             });
         // Connectors start without shared sign-in (see `cli::schedulers`).
         let github = match github_routes::configure(&access, true) {
-            Ok(Some(connection)) if !github_inventory::use_server(&pool, &connection).await? => {
-                Err(config::invalid_setting(
-                    github_routes::ADDRESS_SETTING,
-                    "is another GitHub than the one this installation ID was used with; enter the installation ID the App has on this GitHub",
-                ))
-            }
+            Ok(Some(connection)) => github_inventory::use_server(&pool, &connection)
+                .await?
+                .map(|()| Some(connection)),
             loaded => loaded,
         };
         let github_refused = github.is_err();
