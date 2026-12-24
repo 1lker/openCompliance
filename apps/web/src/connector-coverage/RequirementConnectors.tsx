@@ -55,6 +55,7 @@ export default function RequirementConnectors({ access, framework, edition, iden
         <ContentStack>
           {connected.length > 0 && (
             <ConnectionTests
+              key={identifier}
               items={connected}
               providerOf={({ connector }) => connector.provider}
               connectionOf={({ connector }) => connectionStatus(connector)}

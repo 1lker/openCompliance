@@ -99,6 +99,7 @@ export default function RequirementControlTests({
       ))}
       {tests && (
         <ConnectionTests
+          key={identifier}
           items={tests}
           providerOf={(test) => test.provider}
           connectionOf={(test) => connectorStateByProvider.get(test.provider)}
