@@ -90570,7 +90570,7 @@ export interface operations {
                 q?: string;
                 owner?: string;
                 status?: string;
-                /** @description overdue, upcoming (next 30 days), or unscheduled */
+                /** @description overdue, upcoming (today or due soon), or unscheduled */
                 due?: string;
                 /** @description Read the selected revision in this engagement */
                 engagement?: string;

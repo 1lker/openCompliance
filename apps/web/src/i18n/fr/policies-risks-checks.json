@@ -92,7 +92,7 @@
     "invalidDate": "Utilisez une date d’examen passée ou actuelle et planifiez le prochain examen après celle-ci.",
     "due": "Examen à échéance",
     "overdue": "En retard",
-    "upcoming": "Aujourd’hui ou dans les 30 prochains jours",
+    "upcoming": "Échéance aujourd’hui ou proche",
     "unscheduled": "Non planifié",
     "links": "Fiches liées",
     "policies": "Politiques",

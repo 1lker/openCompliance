@@ -47792,7 +47792,7 @@
           {
             "name": "due",
             "in": "query",
-            "description": "overdue, upcoming (next 30 days), or unscheduled",
+            "description": "overdue, upcoming (today or due soon), or unscheduled",
             "required": false,
             "schema": {
               "type": "string"

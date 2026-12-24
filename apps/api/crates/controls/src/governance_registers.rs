@@ -1,6 +1,7 @@
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
+    config::DueSoonWindow,
     control_register::{PAGE_SIZE, current_control_definitions_including_retired},
     errors::{conflict, database_unavailable, forbidden, invalid, not_found},
     limits,
@@ -9,7 +10,7 @@ use crate::{
     validation::{positive_id, text},
 };
 use axum::{
-    Json,
+    Extension, Json,
     extract::{
         Path, Query, State,
         rejection::{JsonRejection, QueryRejection},
@@ -24,6 +25,10 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 mod details;
+
+/// Days before its date a review is due soon when neither the workspace nor the server sets a
+/// window.
+const DEFAULT_DUE_SOON_DAYS: i32 = 30;
 
 // Apply the same revision boundary to owner names, searches, and record reads.
 macro_rules! visible_revisions {
@@ -131,7 +136,7 @@ pub struct GovernancePage {
         ("q" = Option<String>, Query),
         ("owner" = Option<String>, Query),
         ("status" = Option<String>, Query),
-        ("due" = Option<String>, Query, description="overdue, upcoming (next 30 days), or unscheduled"),
+        ("due" = Option<String>, Query, description="overdue, upcoming (today or due soon), or unscheduled"),
         ("engagement" = Option<String>, Query, description="Read the selected revision in this engagement")
     ),
     responses(
@@ -145,6 +150,7 @@ pub struct GovernancePage {
 )]
 pub async fn list(
     State(state): State<AppState>,
+    window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     query: Result<Query<RegisterQuery>, QueryRejection>,
 ) -> Result<Json<GovernancePage>, AppError> {
@@ -182,6 +188,9 @@ pub async fn list(
             owner: query.owner,
             status: query.status,
             due: query.due,
+            due_soon_days: window.map_or(DEFAULT_DUE_SOON_DAYS, |Extension(window)| {
+                i32::from(window.days())
+            }),
             engagement: query.engagement.as_deref(),
             limit: PAGE_SIZE as i64 + 1,
             offset: i64::from(query.page) * PAGE_SIZE as i64,
@@ -505,6 +514,8 @@ struct Read<'a> {
     owner: Option<String>,
     status: Option<String>,
     due: Option<String>,
+    /// Unused for an engagement, whose pinned revisions carry no review state.
+    due_soon_days: i32,
     engagement: Option<&'a str>,
     limit: i64,
     offset: i64,
@@ -546,7 +557,7 @@ async fn load(
         "SELECT r.record_id::text AS id,r.revision,r.kind,r.title,r.source,r.requirement,r.details,
           r.provider,r.purpose,r.risk_category,r.data_used,r.links,r.related,r.recorded_at,
           CASE WHEN due_on<today THEN 'overdue' WHEN due_on=today THEN 'due_today'
-               WHEN due_on<=today+30 THEN 'due_soon' ELSE 'none' END AS review_state, ",
+               WHEN due_on<=today+$12::integer THEN 'due_soon' ELSE 'none' END AS review_state, ",
         person_sql!("r.workspace_id","r.owner_member_id")," AS owner,",
         person_sql!("r.workspace_id","r.actor_member_id")," AS actor
         FROM latest r
@@ -555,7 +566,7 @@ async fn load(
           AND ($7::text IS NULL OR owner_member_id=$7)
           AND ($8::text IS NULL OR details->>'status'=$8)
           AND ($9::text IS NULL OR ($4 IS NULL AND $5 IS NULL AND (
-            ($9='overdue' AND due_on<today) OR ($9='upcoming' AND due_on BETWEEN today AND today+30)
+            ($9='overdue' AND due_on<today) OR ($9='upcoming' AND due_on BETWEEN today AND today+$12::integer)
             OR ($9='unscheduled' AND due_on IS NULL AND details->>'status' IS DISTINCT FROM 'retired'))))
         ORDER BY record_id DESC LIMIT $10 OFFSET $11"
     ))
@@ -570,6 +581,7 @@ async fn load(
     .bind(filter.due)
     .bind(filter.limit)
     .bind(filter.offset)
+    .bind(filter.due_soon_days)
     .fetch_all(db)
     .await
     .map_err(database_unavailable)?;
