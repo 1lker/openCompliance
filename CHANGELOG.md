@@ -7,6 +7,19 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Find accounts** on the AWS page lists the accounts of your AWS organization, and an administrator picks which to
+  add. Each account's read-only role is opened before the account is saved, and the limit stays at 20 added accounts.
+  It works when the connected account is the organization's management account or a delegated administrator. The
+  `SecurityAudit` policy already allows it. A policy of your own needs `organizations:ListAccounts` for the list only;
+  without it everything else works as before. The guide shows how to create the role in all accounts at once
+  ([Find the accounts of an organization](docs/connectors/aws-account-setup.md#find-the-accounts-of-an-organization)).
+- **Find subscriptions** on the Azure page lists the subscriptions the app can already read in its tenant and adds the
+  ones an administrator picks. It needs no new permission. Where the server's environment names the subscriptions, the
+  list is shown and the setting is changed there ([Azure setup](docs/connectors/azure-setup.md#connect-azure-step-by-step)).
+- When Google Cloud reads an organization, an administrator can leave out projects or whole folders, each with a
+  reason. Their resources are not read, their last results stop counting, and every check of the other projects says
+  what was left out and why. It needs no new permission. Migration `0810`
+  ([Leave out projects or folders](docs/connectors/google-cloud-setup.md#leave-out-projects-or-folders)).
 - An incident counts the reports NIS2 and DORA ask for, next to the 72 hours for personal data breaches. A person says
   whether each law applies and when the team became aware; the incident then shows every deadline with its article, and
   the next report is in the owner's My work ([Incidents](docs/response.md#count-the-reports-nis2-and-dora-ask-for)).

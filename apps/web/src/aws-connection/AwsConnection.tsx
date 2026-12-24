@@ -45,6 +45,7 @@ import { ISM_1660_POLICY_NAME, ISM_1660_RULE_ID, ISM_1660_SCOPED_POLICY } from "
 import { awsConnectionKeys, awsRunRefetchInterval } from "./queries";
 import AccountsRegion from "./AccountsRegion";
 import AddAccountDrawer from "./AddAccountDrawer";
+import FindAccountsDrawer from "./FindAccountsDrawer";
 import { accountName, testRow, unreadReason, unreadRegions } from "./accounts";
 import {
   loadAwsConnection,
@@ -222,6 +223,7 @@ export default function AwsConnection({ access }: {
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
   const [disconnectError, setDisconnectError] = useState("");
   const [addingAccount, setAddingAccount] = useState(false);
+  const [findingAccounts, setFindingAccounts] = useState(false);
   const [removing, setRemoving] = useState<AwsAccount | null>(null);
   const [removeError, setRemoveError] = useState("");
 
@@ -436,6 +438,13 @@ export default function AwsConnection({ access }: {
     toast.clearFailures();
     setAddingAccount(true);
   };
+  const findAccounts = () => {
+    toast.clearFailures();
+    setFindingAccounts(true);
+  };
+  /** Adding the first account turns on a schedule nobody had set. */
+  const startedInterval = (next: Connection) =>
+    !scheduleOn && next.schedule?.enabled ? intervalText(next.schedule.intervalHours) : null;
   const headerActions: ConnectorActions = {
     label: t("providers.aws.awsConnectionActions"),
     primary: {
@@ -451,7 +460,11 @@ export default function AwsConnection({ access }: {
       edit: openSchedule,
       disable: () => saveSchedule(intervalHours, false, false),
     },
-    beforeSchedule: disconnected ? [] : [{ label: t("providers.aws.accounts.add"), onClick: addAccount }, { type: "divider" }],
+    beforeSchedule: disconnected ? [] : [
+      { label: t("providers.aws.accounts.find.title"), onClick: findAccounts },
+      { label: t("providers.aws.accounts.add"), onClick: addAccount },
+      { type: "divider" },
+    ],
     items: credentials.items,
     lifecycle: {
       disconnected,
@@ -551,10 +564,27 @@ export default function AwsConnection({ access }: {
           onAdded={(next) => {
             setConnection(next);
             setAddingAccount(false);
-            // Adding the first account turns on a schedule nobody had set.
-            toast.done(!scheduleOn && next.schedule?.enabled
-              ? t("providers.aws.accounts.addedAndScheduled", { interval: intervalText(next.schedule.intervalHours) })
+            const interval = startedInterval(next);
+            toast.done(interval
+              ? t("providers.aws.accounts.addedAndScheduled", { interval })
               : t("providers.aws.accounts.added"));
+          }}
+        />
+      </OverlayPresence>
+      <OverlayPresence value={findingAccounts}>
+        <FindAccountsDrawer
+          access={access}
+          startedInterval={startedInterval}
+          onClose={() => setFindingAccounts(false)}
+          onConnection={setConnection}
+          onAdded={(next, count) => {
+            setConnection(next);
+            setFindingAccounts(false);
+            const interval = startedInterval(next);
+            const amount = connectorCount(count);
+            toast.done(interval
+              ? t("providers.aws.accounts.find.addedAndScheduled", { count, amount, interval })
+              : t("providers.aws.accounts.find.added", { count, amount }));
           }}
         />
       </OverlayPresence>
@@ -582,6 +612,7 @@ export default function AwsConnection({ access }: {
       disconnected={disconnected}
       busy={verifying || removingAccount}
       onAdd={addAccount}
+      onFind={findAccounts}
       onVerify={(account) => verify(account.addedAt ? account : null)}
       onRemove={(account) => {
         toast.clearFailures();

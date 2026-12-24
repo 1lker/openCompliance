@@ -19,6 +19,7 @@ use super::{
     auth::{self, AuthError, CredentialSource},
     collect,
     essential_eight::EssentialEightSettings,
+    exclusions::{self, Exclusion},
     rules, schedule,
     source::{Fetch, Google, RESOURCE_MANAGER, Request, SourceError, TokenScope},
 };
@@ -125,6 +126,8 @@ pub struct Connection {
     /// organization stops showing its last result. Until a walk completes, every project a run
     /// has recorded. A project no run has read has its ID for a name and no tests.
     projects: Vec<ProjectResults>,
+    /// Organization scope: the projects and folders an administrator left out, each with a reason.
+    left_out: Vec<exclusions::ExclusionView>,
 }
 
 #[derive(FromRow)]
@@ -206,7 +209,7 @@ pub async fn read(
     Ok(Json(connection))
 }
 
-async fn read_connection(
+pub(super) async fn read_connection(
     tx: &mut PgConnection,
     config: Option<&Config>,
     member: Member,
@@ -225,6 +228,7 @@ async fn read_connection(
             disconnected: false,
             last_run: None,
             projects: Vec::new(),
+            left_out: Vec::new(),
         });
     };
     let workspace = &member.workspace_id.clone();
@@ -251,15 +255,26 @@ async fn read_connection(
         HealthState::NotConfigured => HealthState::Configured,
         recorded => recorded,
     };
+    let left_out = match &config.scope {
+        Scope::Projects(_) => Vec::new(),
+        Scope::Organization(_) => exclusions::views(&mut *tx, workspace).await?,
+    };
     let in_scope = match &config.scope {
         Scope::Projects(ids) => Some(ids.clone()),
         Scope::Organization(_) => {
             sqlx::query_scalar::<_, Vec<String>>(
-                "SELECT listed_projects FROM google_cloud_runs
-             WHERE workspace_id = $1 AND listed_projects IS NOT NULL
-             ORDER BY id DESC LIMIT 1",
+                "SELECT ARRAY(
+                     SELECT project FROM unnest(run.listed_projects) project
+                     WHERE NOT EXISTS (
+                         SELECT 1 FROM connector_repositories_left known
+                         WHERE (known.workspace_id, known.provider, known.repository_id)
+                               = ($1, $2, project) AND known.returned_at IS NULL))
+                 FROM google_cloud_runs run
+                 WHERE workspace_id = $1 AND listed_projects IS NOT NULL
+                 ORDER BY id DESC LIMIT 1",
             )
             .bind(workspace)
+            .bind(Provider::GoogleCloud.as_str())
             .fetch_optional(&mut *tx)
             .await?
         }
@@ -370,6 +385,7 @@ async fn read_connection(
             requested: run.requested,
         }),
         projects: projects.into_values().collect(),
+        left_out,
     })
 }
 
@@ -448,16 +464,17 @@ async fn granted_on(
 /// also checks the permission to read the policy of each folder and of the organization above the
 /// project, once per folder, because the basic-roles test reads them.
 pub async fn verify_with(fetch: &impl Fetch, scope: &Scope) -> (Vec<ProjectAccess>, bool) {
-    verify_with_parameters(fetch, scope, &EssentialEightSettings::defaults()).await
+    verify_with_parameters(fetch, scope, &EssentialEightSettings::defaults(), &[]).await
 }
 
 /// Checks each permission Verify probes for `scope` and `e8_settings` on each project with
 /// `testIamPermissions`. Opt-in `logging.logEntries.list` is probed only when
 /// `app_control_log_window_hours` is set on `google-cloud.cloud-logging-app-control-events`.
-pub async fn verify_with_parameters(
+pub(crate) async fn verify_with_parameters(
     fetch: &impl Fetch,
     scope: &Scope,
     e8_settings: &EssentialEightSettings,
+    left_out: &[Exclusion],
 ) -> (Vec<ProjectAccess>, bool) {
     let required = rules::permissions_for(scope, e8_settings);
     let on_project: Vec<&str> = required
@@ -465,7 +482,7 @@ pub async fn verify_with_parameters(
         .copied()
         .filter(|permission| !rules::is_inherited(permission))
         .collect();
-    let listed = collect::projects(fetch, scope).await;
+    let listed = collect::projects_leaving_out(fetch, scope, left_out).await;
     let mut ancestors: BTreeMap<String, Option<Vec<String>>> = BTreeMap::new();
     let mut projects = Vec::new();
     for project in listed.projects {
@@ -585,7 +602,7 @@ async fn verify_inner(
     let config = configured_for(config, &member.workspace_id).ok_or_else(errors::not_found)?;
     // A disconnected connector is not read. The inventory row's change time fences the health
     // write against a disconnect, or a disconnect and reconnect, during the reads.
-    let (e8_settings, fence) = {
+    let (e8_settings, left_out, fence) = {
         let mut conn = state
             .pool
             .acquire()
@@ -605,7 +622,10 @@ async fn verify_inner(
             EssentialEightSettings::resolve_cloud_logging(&mut conn, &member.workspace_id)
                 .await
                 .map_err(errors::database_unavailable)?;
-        (settings, fence)
+        let left_out = exclusions::standing(&mut conn, &member.workspace_id)
+            .await
+            .map_err(errors::database_unavailable)?;
+        (settings, left_out, fence)
     };
     let client =
         schedule::client().map_err(|_| AppError::internal(ErrorCode::ConnectorUnavailable))?;
@@ -621,7 +641,7 @@ async fn verify_inner(
                 #[cfg(not(any(test, feature = "test-support")))]
                 let _ = origin_override;
                 let (projects, complete) =
-                    verify_with_parameters(&google, &config.scope, &e8_settings).await;
+                    verify_with_parameters(&google, &config.scope, &e8_settings, &left_out).await;
                 (
                     CredentialState::Accepted,
                     verified.identity,

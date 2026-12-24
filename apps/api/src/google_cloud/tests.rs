@@ -3180,6 +3180,7 @@ mod routes {
         google_cloud::{
             Config, Parameters, Scope,
             auth::Credentials,
+            collect, exclusions,
             routes::{read, run_now, verify},
             run, schedule,
             source::SourceError,
@@ -4077,6 +4078,72 @@ mod routes {
             assert_eq!(to_read().await.len(), reads.len());
             assert!(!failures_counted().await);
         }
+
+        // An administrator leaves the other project out: no run reads it, every check says so with
+        // the reason, and nothing waits for it.
+        let member = crate::route_guard_app::serving(
+            &state.access,
+            axum::http::Method::POST,
+            "/connectors/google-cloud/exclusions",
+            access::current_member(&state, &operator),
+        )
+        .await
+        .ok()
+        .unwrap();
+        let walk = collect::projects(&incomplete, &config.scope).await;
+        let mut tx = pool.begin().await.unwrap();
+        exclusions::leave_out_found(
+            &mut tx,
+            &member,
+            &walk,
+            &std::collections::BTreeSet::from([format!("projects/{NEW_PROJECT}")]),
+            "Sandbox for training",
+        )
+        .await
+        .ok()
+        .unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(left().await, [NEW_PROJECT]);
+        assert_eq!(to_read().await, [PROJECT]);
+        let before = records().await;
+        walked(&incomplete, claim().await).await;
+        assert_eq!(records().await, before);
+        assert_eq!(left().await, [NEW_PROJECT]);
+        let connection = shown(&state, &config, &operator).await;
+        assert_eq!(connection["leftOut"][0]["projects"], json!([NEW_PROJECT]));
+        assert_eq!(connection["projects"].as_array().unwrap().len(), 1);
+        let silent: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM live_connector_heads head
+             JOIN connector_check_records record USING (workspace_id, check_id)
+             WHERE head.workspace_id = $1 AND head.target_id = $2
+               AND record.record::text NOT LIKE '%Sandbox for training%'",
+        )
+        .bind(&workspace)
+        .bind(PROJECT)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(silent, 0);
+
+        // Read again, it is waited for at once, before any run has read it.
+        let request =
+            serde_json::from_value(json!({ "resource": format!("projects/{NEW_PROJECT}") }));
+        let _ = crate::route_guard_app::serving(
+            &state.access,
+            axum::http::Method::POST,
+            "/connectors/google-cloud/exclusions/remove",
+            exclusions::remove(
+                State(state.clone()),
+                Some(Extension(config.clone())),
+                operator.clone(),
+                Ok(Json(request.unwrap())),
+            ),
+        )
+        .await
+        .ok()
+        .unwrap();
+        assert!(left().await.is_empty());
+        assert_eq!(to_read().await, [NEW_PROJECT, PROJECT]);
     }
 
     #[tokio::test]

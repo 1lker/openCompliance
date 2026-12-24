@@ -659,7 +659,9 @@
     "access_review_signed_off": "Riesame degli accessi convalidato",
     "access_review_signed_off_by_participant": "Riesame degli accessi convalidato da chi vi ha partecipato",
     "access_review_repeat_started": "Ripetizione del riesame degli accessi attivata",
-    "access_review_repeat_stopped": "Ripetizione del riesame degli accessi interrotta"
+    "access_review_repeat_stopped": "Ripetizione del riesame degli accessi interrotta",
+    "google_cloud_exclusion_added": "Progetto o cartella Google Cloud escluso",
+    "google_cloud_exclusion_removed": "Lettura di un progetto o cartella Google Cloud ripresa"
   },
   "evidenceClass": "Classe di evidenza",
   "evidenceRequest": "Richiesta di evidenze",

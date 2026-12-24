@@ -658,7 +658,9 @@
     "access_review_signed_off": "Erişim incelemesi onaylandı",
     "access_review_signed_off_by_participant": "Erişim incelemesini, incelemede yer alan biri onayladı",
     "access_review_repeat_started": "Erişim incelemesi tekrarlanacak",
-    "access_review_repeat_stopped": "Erişim incelemesinin tekrarı durduruldu"
+    "access_review_repeat_stopped": "Erişim incelemesinin tekrarı durduruldu",
+    "google_cloud_exclusion_added": "Google Cloud projesi veya klasörü dışarıda bırakıldı",
+    "google_cloud_exclusion_removed": "Google Cloud projesi veya klasörü yeniden okunuyor"
   },
   "evidenceClass": "Kanıt sınıfı",
   "evidenceRequest": "Kanıt talebi",

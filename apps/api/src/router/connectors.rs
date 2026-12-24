@@ -75,6 +75,18 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::post_collecting(DirectMembers(ADMINISTER), google_cloud::routes::run_now),
         )
         .route(
+            "/connectors/google-cloud/resources/find",
+            route_guard::post_collecting(DirectMembers(ADMINISTER), google_cloud::exclusions::find),
+        )
+        .route(
+            "/connectors/google-cloud/exclusions",
+            route_guard::post_collecting(DirectMembers(ADMINISTER), google_cloud::exclusions::add),
+        )
+        .route(
+            "/connectors/google-cloud/exclusions/remove",
+            route_guard::post(DirectMembers(ADMINISTER), google_cloud::exclusions::remove),
+        )
+        .route(
             "/connectors/google-cloud/schedule",
             route_guard::put(
                 DirectMembers(ADMINISTER),
@@ -92,6 +104,14 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/connectors/azure/runs",
             route_guard::post_collecting(DirectMembers(ADMINISTER), azure::routes::run_now),
+        )
+        .route(
+            "/connectors/azure/subscriptions/find",
+            route_guard::post_collecting(DirectMembers(ADMINISTER), azure::subscriptions::find),
+        )
+        .route(
+            "/connectors/azure/subscriptions",
+            route_guard::post_collecting(DirectMembers(ADMINISTER), azure::subscriptions::add),
         )
         .route(
             "/connectors/azure/schedule",

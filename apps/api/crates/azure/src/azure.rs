@@ -12,6 +12,7 @@ pub mod rules;
 pub mod run;
 pub mod schedule;
 pub mod source;
+pub mod subscriptions;
 
 #[cfg(test)]
 mod tests;

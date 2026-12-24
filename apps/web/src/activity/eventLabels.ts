@@ -303,6 +303,8 @@ const labels = new Map<string, () => string>([
   ["github_repository_selected", () => translate("events.github_repository_selected")],
   ["github_schedule_configured", () => translate("events.github_schedule_configured")],
   ["github_window_collected", () => translate("events.github_window_collected")],
+  ["google_cloud_exclusion_added", () => translate("events.google_cloud_exclusion_added")],
+  ["google_cloud_exclusion_removed", () => translate("events.google_cloud_exclusion_removed")],
   ["google_cloud_schedule_configured", () => translate("events.google_cloud_schedule_configured")],
   ["google_roster_changed", () => translate("events.google_roster_changed")],
   ["google_schedule_configured", () => translate("events.google_schedule_configured")],

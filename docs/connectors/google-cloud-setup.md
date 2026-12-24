@@ -1,6 +1,6 @@
 # Google Cloud setup
 
-The Google Cloud connector reads the configuration of the selected projects, or of every project in an organization, through a read-only service account, and runs its tests when an operator chooses **Run now** and on the schedule the operator sets on the Google Cloud screen. Each test records one result per project, with connection health, source coverage and outcome kept apart. A project, API or permission that could not be read leaves that project's test as insufficient evidence; it never passes. The connector calls only read methods (list, get, `getIamPolicy` and `testIamPermissions`) and never stores a Google token: each run mints short-lived tokens and forgets them.
+The Google Cloud connector reads the configuration of the selected projects, or of every project in an organization except [those you leave out](#leave-out-projects-or-folders), through a read-only service account, and runs its tests when an operator chooses **Run now** and on the schedule the operator sets on the Google Cloud screen. Each test records one result per project, with connection health, source coverage and outcome kept apart. A project, API or permission that could not be read leaves that project's test as insufficient evidence; it never passes. The connector calls only read methods (list, get, `getIamPolicy` and `testIamPermissions`) and never stores a Google token: each run mints short-lived tokens and forgets them.
 
 Google Cloud holds provider credentials, so the server refuses its settings in public demo mode, and **Setup check** names the reason.
 
@@ -11,7 +11,7 @@ In **Connect Google Cloud**, choose the scope with **Organization ID** or **Proj
 **1. Choose what Open Compliance reads**
 
 - **A few projects:** you fill **Projects**. In the [Google Cloud console](https://console.cloud.google.com), open the project picker at the top of the page. Copy the value in the **ID** column, such as `my-app-prod`. Do not use the project name or the project number.
-- **Every project of an organization:** you fill **Organization ID**. Open the project picker, select the organization (the row with the building icon) and copy its **ID**, a number such as `123456789012`. `gcloud organizations list` shows it too.
+- **Every project of an organization:** you fill **Organization ID**. Open the project picker, select the organization (the row with the building icon) and copy its **ID**, a number such as `123456789012`. `gcloud organizations list` shows it too. You can [leave out projects or folders](#leave-out-projects-or-folders) later.
 - Enter at most one of these two fields. If you leave both blank, the server uses the valid `project_id` in the service account key. Enter the scope explicitly when the key belongs to a different project.
 
 **2. Create the read-only service account and its key**
@@ -80,7 +80,7 @@ If the script stops because Google does not allow key creation, your organizatio
 | --- | --- |
 | `OPEN_COMPLIANCE_GCP_WORKSPACE` | The workspace that receives the results |
 | `OPEN_COMPLIANCE_GCP_PROJECTS` | Comma-separated project IDs, for an account with no organization |
-| `OPEN_COMPLIANCE_GCP_ORGANIZATION_ID` | Instead of projects: the numeric organization ID; every active project under it that the service account can see is read |
+| `OPEN_COMPLIANCE_GCP_ORGANIZATION_ID` | Instead of projects: the numeric organization ID; every active project under it that the service account can see is read, except [what an administrator leaves out](#leave-out-projects-or-folders) |
 | `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` | The read-only service account that Application Default Credentials (or the host identity when `OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY=true`) impersonate (preferred) |
 | `OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE` | Instead of impersonation or host identity: a service account key file on the server. Its `token_uri` must be the one Google wrote into the file |
 | `OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY` | Set to `true` (or `1`) on a Google Cloud host to authenticate via the host metadata server (`metadata.google.internal`) instead of an Application Default Credentials file. May be paired with `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` to impersonate that account from the host identity, or used alone; cannot be combined with `OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE` |
@@ -97,6 +97,20 @@ If the script stops because Google does not allow key creation, your organizatio
 | `OPEN_COMPLIANCE_GCP_SQL_MIN_RETAINED_BACKUPS` | Optional positive integer minimum retained automated backups required on primary Cloud SQL instances; leave unset to check only that automated backups are enabled (no default) |
 
 Set exactly one of the projects or the organization, and configure one credential mode (`OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` with an Application Default Credentials file, `OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE`, `OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY=true`, or `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` paired with `OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY=true`). An incomplete or malformed set keeps the Google Cloud connector off while the server starts, and the startup log names the setting or the reason; `check-deployment` reports `googleCloud: invalid` until it is fixed. Essential Eight organization parameters are configured per workspace on each test's **Settings** page below, not as deployment environment variables. The schedule is not a setting: an operator sets it on the Google Cloud screen.
+
+## Leave out projects or folders
+
+With **Organization ID**, the connector reads every active project the service account can see. An administrator can leave out projects or folders on the Google Cloud page, such as a folder of test projects. Each one needs a reason of up to 200 characters. A workspace can leave out up to 100 projects and folders.
+
+- A folder leaves out everything inside it, also projects added to it later.
+- What is left out is still listed by name, but the resources of its projects are not read. Their last results stop counting at once. The recorded results stay readable.
+- Every check of the other projects says what was left out, since when and why. It names up to ten projects and folders and counts the rest. An auditor can see that the organization was not read in full.
+- Firewall policies that a left out folder owns are still read, because such a policy can apply to a project that is read.
+- When you stop leaving something out, the next run reads it again, and its results count from that run.
+
+Both changes are recorded in Activity. If a schedule is on, they make the next run due right away. Otherwise choose **Run now**.
+
+This needs no new permission. With **Projects** there is nothing to leave out: the list itself says what is read.
 
 ## Essential Eight per-workspace test settings
 
@@ -303,6 +317,6 @@ Start from an installation with the settings above in place.
 
 1. Sign in as a workspace operator and open **Setup check**. The **Google Cloud service account** probe mints a token with the configured credential and names what is wrong if it cannot.
 2. Open **Google Cloud** in the navigation and choose **Verify connection**. It checks every permission the tests need with `testIamPermissions` for each project and names any that are missing; `POST /api/connectors/google-cloud/verify` also returns `identity` (and `sourceIdentity` when impersonating), and the **Google Cloud** screen shows them under **Access** as **Identity used** and **Source identity**. With `OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY=true`, **Credential** reads **Host metadata identity** and **Identity used** is the service account the host answered as; if `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` is also set, **Identity used** is that impersonated account and **Source identity** is the host's own account. With an organization it also checks the permission to read the policy of the organization and of each folder above the projects, because the basic-roles, audit-logs, and service-account-admin tests read those policies.
-3. Choose **Run now**. It reads every project once.
+3. Choose **Run now**. It reads every project once, except those left out.
 4. Choose **Enable schedule**, keep or change the interval (24 hours unless you change it, 1 to 168), and save. The first scheduled run is one interval later; nothing runs on a schedule until you save one.
 5. The results appear on the **Google Cloud** screen, one row per test and project, and in **Tests**, where each test shows its controls and framework requirements. Each result is also an Evidence check that can be reviewed and selected for an audit engagement.

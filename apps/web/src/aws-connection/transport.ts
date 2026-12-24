@@ -16,6 +16,11 @@ export type AwsNotCheckedPermission = components["schemas"]["AwsNotCheckedPermis
 export type AwsTest = components["schemas"]["AwsTest"];
 export type AwsAccount = components["schemas"]["AwsAccount"];
 export type NewAwsAccount = Omit<components["schemas"]["AwsAccountRequest"], "workspaceId" | "memberId">;
+export type AwsOrganizationAccount = components["schemas"]["AwsOrganizationAccount"];
+export type AwsOrganizationAccounts = components["schemas"]["AwsOrganizationAccounts"];
+export type AwsAccountResult = components["schemas"]["AwsAccountResult"];
+export type AwsOrganizationAccountsAdded = components["schemas"]["AwsOrganizationAccountsAdded"];
+export type PickedAwsAccounts = Omit<components["schemas"]["AwsOrganizationAccountsRequest"], "workspaceId" | "memberId">;
 
 export const AWS_PATH = "/api/connectors/aws";
 
@@ -23,6 +28,8 @@ const outcomes = new Set(["passed", "failed", "insufficient_evidence", "not_appl
 const healthStates = new Set(["not_configured", "configured", "verified", "degraded", "revoked"]);
 
 const runFailures = new Set(["assume_role_failed", "account_mismatch", "regions_unreadable"]);
+
+const accountOutcomes = new Set(["added", "already_connected", "not_in_organization", "role_refused", "unavailable"]);
 
 function isCheck(value: unknown): boolean {
   return value === null || (isRecord(value) && typeof value.checkId === "string"
@@ -87,6 +94,33 @@ function decodeVerification(payload: Record<string, unknown>): AwsVerification {
   };
 }
 
+function isOrganizationAccount(value: unknown): value is AwsOrganizationAccount {
+  return isRecord(value) && isNonBlankString(value.accountId) && typeof value.name === "string"
+    && typeof value.connected === "boolean" && typeof value.active === "boolean";
+}
+
+function decodeOrganizationAccounts(payload: unknown): AwsOrganizationAccounts {
+  if (!isRecord(payload) || !Array.isArray(payload.accounts) || !payload.accounts.every(isOrganizationAccount)
+    || typeof payload.placesLeft !== "number" || !isNullableString(payload.roleName)) {
+    throw new Error("Invalid AWS organization accounts");
+  }
+  return payload as unknown as AwsOrganizationAccounts;
+}
+
+function isAccountResult(value: unknown): value is AwsAccountResult {
+  return isRecord(value) && isNonBlankString(value.accountId)
+    && typeof value.outcome === "string" && accountOutcomes.has(value.outcome);
+}
+
+function decodeAccountsAdded(payload: unknown): AwsOrganizationAccountsAdded {
+  if (!isRecord(payload) || !Array.isArray(payload.results) || !payload.results.every(isAccountResult)
+    || !isRecord(payload.connection)) {
+    throw new Error("Invalid AWS accounts answer");
+  }
+  decodeConnection(payload.connection);
+  return payload as unknown as AwsOrganizationAccountsAdded;
+}
+
 function post(access: WorkspaceAccess, path: string, body: object, signal?: AbortSignal) {
   return requestControlPayload(path, access, {
     method: "POST",
@@ -112,6 +146,20 @@ export async function addAwsAccount(
   signal: AbortSignal,
 ): Promise<AwsConnection> {
   return decodeConnection(await post(access, `${AWS_PATH}/accounts`, account, signal) as Record<string, unknown>);
+}
+
+/** The accounts of the connection's AWS organization; nothing is added. */
+export async function findAwsAccounts(access: WorkspaceAccess, signal: AbortSignal): Promise<AwsOrganizationAccounts> {
+  return decodeOrganizationAccounts(await post(access, `${AWS_PATH}/organization/accounts/find`, {}, signal));
+}
+
+/** Connects the picked accounts of the organization whose role opens, and says what became of each. */
+export async function addFoundAwsAccounts(
+  access: WorkspaceAccess,
+  picked: PickedAwsAccounts,
+  signal: AbortSignal,
+): Promise<AwsOrganizationAccountsAdded> {
+  return decodeAccountsAdded(await post(access, `${AWS_PATH}/organization/accounts`, picked, signal));
 }
 
 /** Stops reading an added account. */

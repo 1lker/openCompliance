@@ -130,6 +130,7 @@ The default role shipped in [`deploy/aws/open-compliance-read-only-role.yaml`](.
 
 - **Covered by AWS managed `SecurityAudit` (127 required actions):** `account:GetAlternateContact`, `iam:ListRoles`, `organizations:DescribeOrganization`, `autoscaling:DescribeLaunchConfigurations`, `bedrock-agentcore:ListAgentRuntimes`, `bedrock-agentcore:GetAgentRuntime`, `bedrock-agentcore:ListGateways`, `bedrock-agentcore:GetGateway`, `bedrock-agentcore:ListBrowsers`, `bedrock-agentcore:GetBrowser`, `bedrock-agentcore:ListCodeInterpreters`, `bedrock-agentcore:GetCodeInterpreter`, `codebuild:ListProjects`, `codebuild:BatchGetProjects`, `dms:DescribeReplicationInstances`, `elasticmapreduce:ListClusters`, `elasticmapreduce:DescribeCluster`, `elasticmapreduce:ListInstances`, `elasticmapreduce:GetBlockPublicAccessConfiguration`, `kafka:ListClustersV2`, `sagemaker:ListNotebookInstances`, `sagemaker:DescribeNotebookInstance`, `s3:GetAccountPublicAccessBlock`, `s3:ListAllMyBuckets`, `s3:GetBucketObjectLockConfiguration`, `s3:GetBucketVersioning`, `s3:GetBucketPublicAccessBlock`, `s3:GetBucketPolicyStatus`, `s3:GetBucketPolicy`, `s3:GetBucketAcl`, `ec2:DescribeRegions`, `ec2:DescribeInstances`, `ec2:GetEbsEncryptionByDefault`, `ec2:DescribeSecurityGroupRules`, `ec2:DescribeNetworkInterfaces`, `ec2:DescribeVolumes`, `ec2:DescribeSnapshots`, `ec2:GetSnapshotBlockPublicAccessState`, `ec2:DescribeImages`, `ec2:GetImageBlockPublicAccessState`, `elasticloadbalancing:DescribeLoadBalancers`, `elasticloadbalancing:DescribeTargetGroups`, `elasticloadbalancing:DescribeTargetHealth`, `rds:DescribeDBInstances`, `rds:DescribeDBClusters`, `rds:DescribeDBSnapshots`, `rds:DescribeDBSnapshotAttributes`, `rds:DescribeDBClusterSnapshots`, `rds:DescribeDBClusterSnapshotAttributes`, `cloudtrail:DescribeTrails`, `cloudtrail:GetTrailStatus`, `cloudtrail:GetEventSelectors`, `iam:GenerateCredentialReport`, `iam:GetCredentialReport`, `iam:GetAccountSummary`, `iam:GetAccountPasswordPolicy`, `iam:GetAccountAuthorizationDetails`, `guardduty:ListDetectors`, `guardduty:GetDetector`, `guardduty:ListCoverage`, `guardduty:ListFindings`, `guardduty:GetFindings`, `access-analyzer:ListAnalyzers`, `config:DescribeConfigurationRecorders`, `config:DescribeConfigurationRecorderStatus`, `config:DescribeDeliveryChannels`, `securityhub:DescribeHub`, `securityhub:GetEnabledStandards`, `securityhub:BatchGetSecurityControls`, `securityhub:GetFindings`, `inspector2:BatchGetAccountStatus`, `inspector2:ListFindings`, `inspector2:ListCoverage`, `inspector2:GetConfiguration`, `sqs:ListQueues`, `sqs:GetQueueAttributes`, `sns:ListTopics`, `sns:GetTopicAttributes`, `kms:ListKeys`, `kms:DescribeKey`, `kms:GetKeyPolicy`, `lambda:ListFunctions`, `lambda:GetPolicy`, `lambda:ListFunctionUrlConfigs`, `ecr:DescribeRepositories`, `ecr:GetRepositoryPolicy`, `ssm:ListDocuments`, `ssm:DescribeDocumentPermission`, `ssm:GetServiceSetting`, `ssm:DescribeInstanceInformation`, `ssm:ListInventoryEntries`, `ssm:ListComplianceItems`, `ssm:ListAssociations`, `ssm:DescribeAssociation`, `logs:DescribeLogGroups`, `logs:DescribeMetricFilters`, `logs:DescribeSubscriptionFilters`, `cloudwatch:DescribeAlarms`, `elasticfilesystem:DescribeFileSystems`, `elasticache:DescribeReplicationGroups`, `es:ListDomainNames`, `es:DescribeDomain`, `redshift:DescribeClusters`, `dax:DescribeClusters`, `backup:ListBackupVaults`, `backup:DescribeBackupVault`, `backup:GetBackupVaultAccessPolicy`, `backup:ListRecoveryPointsByBackupVault`, `backup:ListBackupPlans`, `backup:GetBackupPlan`, `backup:ListBackupSelections`, `backup:GetBackupSelection`, `backup:ListProtectedResources`, `backup:ListBackupJobs`, `redshift-serverless:ListWorkgroups`, `sso:ListInstances`, `sso:DescribeInstance`, `sso:ListPermissionSets`, `sso:DescribePermissionSet`, `sso:ListManagedPoliciesInPermissionSet`, `sso:GetInlinePolicyForPermissionSet`, `sso:ListCustomerManagedPolicyReferencesInPermissionSet`, `sso:ListAccountsForProvisionedPermissionSet`, `sso:ListAccountAssignments`, `identitystore:ListUsers`, `identitystore:ListGroups`, and `identitystore:ListGroupMemberships`.
 - **Covered by inline policy `OpenComplianceBackupRestoreReadOnly` (1 required action):** `backup:ListRestoreJobs`, which `SecurityAudit` does not grant and which `aws-backup-restore-testing` uses to verify completed restore jobs.
+- **Optional, covered by `SecurityAudit`:** `organizations:ListAccounts`, which only [Find accounts](#find-the-accounts-of-an-organization) uses. No test needs it.
 - **Opt-in log inspection permissions (excluded from the default role):** `ssm:GetParameter` and `logs:FilterLogEvents` can read SSM parameter values and CloudWatch log event bodies, so the shipped CloudFormation template and setup script intentionally omit them. **Verify connection** probes `ssm:GetParameter` on the workspace's configured `cw_app_control_parameter` only when that setting is set on `aws-cloudwatch-app-control-event-logging`'s **Settings** page, and probes `logs:FilterLogEvents` on each configured CloudWatch log group named in that parameter's CloudWatch Agent configuration only when both `cw_app_control_parameter` and `cw_app_control_event_window_hours` are set and the parameter can be read. While a setting or target log group is not configured yet, that probe is not run and **Verify connection** reports the permission as not checked yet rather than missing. When an opt-in setting is configured without its permission, only `aws-cloudwatch-app-control-event-logging` records insufficient evidence; connector health stays healthy rather than degraded. To opt in, attach the scoped inline policy below.
 
 No write permissions and no credential or secret reads are required. AWS-owned keys (the default) require no `kms:Decrypt` permission; customer managed KMS keys (CMKs) — which AWS requires for multi-Region IAM Identity Center — require KMS key policy access and, for cross-account or delegated administrator roles, scoped `kms:Decrypt` (see **AWS IAM Identity Center** below). Amazon Inspector is an optional paid service: when Inspector is not enabled in the account, all four Inspector probes treat the inactive service consistently without failing verification. A service control policy or permissions boundary can still deny a required action; **Verify connection** names every action that is refused. [SecurityAudit policy](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/SecurityAudit.html)
@@ -298,6 +299,8 @@ For each account to add:
 2. Let that identity call `sts:AssumeRole` on the new role.
 3. On the AWS page, under **Accounts**, choose **Add account** and enter a name, the role ARN, the external ID and, if only some Regions count, the Regions. The account ID comes from the role ARN. An account is saved only when its role can be assumed.
 
+If the accounts belong to one AWS organization, you can pick several from a list instead: see [Find the accounts of an organization](#find-the-accounts-of-an-organization).
+
 Open Compliance stores no new credential for an added account. The external ID is not a secret; it is still never shown again, exported or logged, and it is deleted with the account.
 
 How results stay honest across accounts:
@@ -311,7 +314,7 @@ How results stay honest across accounts:
 
 **Remove account** in an account's row menu stops reading it. Its recorded evidence and history stay, its last results no longer count, its systems in **Assets** read **Not seen**, and an open task on one of its results can be closed without proof. The connection's own account is changed only in the AWS settings. Removing the whole AWS connection in the app removes the added accounts the same way: setting AWS up again reads only the account in its settings until you add the others again.
 
-[Test settings](#per-workspace-test-settings) and the password standard apply to every account of the workspace. A setting that names something in one account, such as `s3_backup_buckets`, is looked for in each of them. The [Prowler import](../connector-setup.md#import-a-prowler-report) still takes the reports of one account. Listing the accounts of an AWS Organization is not supported yet.
+[Test settings](#per-workspace-test-settings) and the password standard apply to every account of the workspace. A setting that names something in one account, such as `s3_backup_buckets`, is looked for in each of them. The [Prowler import](../connector-setup.md#import-a-prowler-report) still takes the reports of one account.
 
 Member accounts of one organization: people often reach a member account through the IAM Identity Center of its organization, and that account lists no instance of its own. Connect the management account or a delegated administrator too. The three Identity Center tests then do not apply to the member account in a run where all of this holds:
 
@@ -320,6 +323,44 @@ Member accounts of one organization: people often reach a member account through
 - `organizations:DescribeOrganization` gave both accounts the same organization ID. Names and settings are never used for this.
 
 In every other case the member account stays at insufficient evidence. This follows AWS's documentation and was not tried on a real organization yet: if AWS shows the member account the organization's own instance, that account is judged by what it can read, as before. The account that read the instance is judged as before, so an unapproved administrator or an active leaver there still fails the test.
+
+### Find the accounts of an organization
+
+When the connection's own account belongs to an AWS organization, an administrator can add several accounts at once. Nothing is added on its own, also not an account that joins the organization later.
+
+AWS answers this list only to the organization's management account or a [delegated administrator](https://docs.aws.amazon.com/organizations/latest/APIReference/API_ListAccounts.html), so the connection's own account must be one of the two. The connection needs the read permission `organizations:ListAccounts`. `SecurityAudit` [includes it](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/SecurityAudit.html), so the role from [Create the role](#create-the-role) needs no change. With a policy of your own, add that one action if you want the list. It is optional: without it every test runs as before, and you can still add accounts one by one.
+
+1. Create the read-only role in each account, with the same name, trusted principal and external ID everywhere. A StackSet does this [in all accounts at once](#create-the-role-in-every-account-with-a-stackset).
+2. Let the identity the connection runs as call `sts:AssumeRole` on these roles, for example on `arn:aws:iam::*:role/OpenComplianceReadOnly`.
+3. On the AWS page, choose **Find accounts**. The list shows the ID and name of each account and whether it is already added. An account that is not active in the organization cannot be added.
+4. Tick the accounts to read and enter the name of the role, such as `OpenComplianceReadOnly`. If the role has a path, put it before the name, such as `audit/OpenComplianceReadOnly`.
+5. Leave the external ID empty to use the connection's own. A connection that reads with an access key alone has none, so enter the one in the roles' trust policies.
+6. Add them. Open Compliance opens each role first and saves only the accounts whose role opened. The others are named with the reason, and you can try them again.
+
+The limit stays at 20 added accounts. Checks call an account by its name in the organization, followed by its ID when another account has that name.
+
+| What you see | What to do |
+| --- | --- |
+| AWS refused the list | Connect the management account or a delegated administrator, and check that the connection's policy allows `organizations:ListAccounts`. AWS gives the same answer in both cases. |
+| The account belongs to no organization | Add accounts one by one with **Add account**. |
+| AWS refused the role of an account | Check that the role exists there under this name, trusts the identity the connection runs as and has the same external ID, and that this identity may call `sts:AssumeRole` on it. |
+
+### Create the role in every account with a StackSet
+
+An AWS CloudFormation StackSet creates the same role in all accounts of the organization from [`deploy/aws/open-compliance-read-only-role.yaml`](../../deploy/aws/open-compliance-read-only-role.yaml). Run it from the management account, or from an account that is a delegated administrator for CloudFormation StackSets.
+
+1. Open **CloudFormation** > **StackSets** > **Create StackSet**.
+2. Choose **Service-managed permissions**. AWS asks an administrator of the management account to activate trusted access with AWS Organizations if it is off.
+3. Choose **Template is ready** and upload the template.
+4. Name the StackSet and fill the parameters. They are the same for every account:
+   - **TrustedPrincipalArn**: the identity the connection runs as, the same one the first role trusts. This is the IAM user of the saved access key, or the server's own role. Do not enter each account's own ID.
+   - **ExternalId**: the external ID of the connection's own role.
+   - **RoleName**: keep `OpenComplianceReadOnly`, or use one other name everywhere.
+5. Acknowledge that the template creates IAM resources.
+6. Deploy to the organization, or to the organizational units you want to read. With automatic deployment on, an account that joins later gets the role too. You still add that account in Open Compliance yourself.
+7. Choose exactly one Region. IAM roles are not regional, and the same role name in a second Region [can fail](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-iam-role.html).
+
+A StackSet with service-managed permissions [does not deploy to the management account](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-orgs-associate-stackset-with-org.html). To read that account too, create its role with a normal stack as in [Create the role](#create-the-role).
 
 ## Local setup with an SSO or default profile
 

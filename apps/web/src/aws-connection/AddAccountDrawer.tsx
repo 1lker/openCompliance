@@ -9,6 +9,7 @@ import { VERIFICATION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts"
 import { clearFieldProblem, fieldStatus, useServerError, type FieldProblems } from "../ui/feedback";
 import { formatCount } from "../ui/format";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { areRegionsValid, isExternalIdValid, regionNames } from "./accountFields";
 import { ACCOUNT_NAME_MAX, ROLE_ARN_EXAMPLE } from "./constants";
 import { addAwsAccount, type AwsConnection } from "./transport";
 
@@ -16,12 +17,6 @@ type Field = "name" | "roleArn" | "externalId" | "regions";
 
 /** The server checks the whole ARN again; this catches a pasted account ID or role name. */
 const ROLE_ARN = /^arn:aws[a-z-]*:iam::\d{12}:role\/\S+$/;
-const EXTERNAL_ID = /^[\w+=,.@:/-]{2,1224}$/;
-const REGION = /^[a-z]{2}(-[a-z0-9]+)+-\d+$/;
-
-function regionNames(value: string): string[] {
-  return value.split(",").map((region) => region.trim()).filter(Boolean);
-}
 
 /** The field a refusal belongs to, or the form as a whole. */
 function refusal(error: unknown): { field?: Field; message: string } {
@@ -90,10 +85,10 @@ export default function AddAccountDrawer({ access, onClose, onAdded }: {
     if (!ROLE_ARN.test(values.roleArn.trim())) {
       found.roleArn = t("providers.aws.accounts.roleInvalid", { example: ROLE_ARN_EXAMPLE });
     }
-    if (!EXTERNAL_ID.test(values.externalId.trim())) {
+    if (!isExternalIdValid(values.externalId)) {
       found.externalId = t("providers.aws.accounts.externalIdInvalid");
     }
-    if (!regionNames(values.regions).every((region) => REGION.test(region))) {
+    if (!areRegionsValid(values.regions)) {
       found.regions = t("providers.aws.accounts.regionsInvalid");
     }
     setProblems(found);

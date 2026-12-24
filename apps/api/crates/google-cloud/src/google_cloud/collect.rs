@@ -14,6 +14,7 @@ use super::{
         LOGGING_ENTRIES_MAX_PAGE_SIZE, extract_zone, log_window_bounds, normalize_enum_upper,
         normalize_token_lower,
     },
+    exclusions::{Exclusion, LeftOut, LeftOutProjects},
     source::{
         APP_ENGINE, BACKUP_DR, BIGQUERY, CLOUD_FUNCTIONS, CLOUD_FUNCTIONS_V1, CLOUD_KMS,
         CLOUD_RUN_V1, CLOUD_RUN_V2, COMPUTE, CONTAINER, ESSENTIAL_CONTACTS, Fetch, IAM, LOGGING,
@@ -66,8 +67,23 @@ pub struct Project {
 pub struct Projects {
     pub projects: Vec<Project>,
     pub gaps: Vec<SourceError>,
-    /// The organization and every folder the walk reached; empty for listed projects.
+    /// The organization and every folder the walk reached; empty for listed projects. A folder left
+    /// out is one of them: a firewall policy it owns can apply to a project that is read.
     pub containers: Vec<String>,
+    /// The folders the walk reached.
+    pub(crate) folders: Vec<Folder>,
+    /// What an administrator left out and the walk found, with the projects that go unread for it.
+    pub(crate) left_out: Vec<LeftOut>,
+}
+
+/// A folder of the organization.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Folder {
+    /// Its resource name, such as `folders/77`.
+    pub(crate) resource: String,
+    pub(crate) name: String,
+    /// The folders and the organization above it, nearest first.
+    pub(crate) above: Vec<String>,
 }
 
 /// Extracts the numeric project number from Resource Manager v3 `Project.name`
@@ -118,6 +134,17 @@ fn valid_folder_name(raw: &str) -> Option<&str> {
 /// https://docs.cloud.google.com/resource-manager/reference/rest/v3/projects/get
 /// https://docs.cloud.google.com/resource-manager/reference/rest/v3/projects/list
 pub async fn projects(fetch: &impl Fetch, scope: &Scope) -> Projects {
+    projects_leaving_out(fetch, scope, &[]).await
+}
+
+/// [`projects`] without the projects and folders of the organization that `exclusions` name. The
+/// walk still lists them, so that what goes unread has a name; a listing that fails inside one is
+/// no gap in what the tests read.
+pub(crate) async fn projects_leaving_out(
+    fetch: &impl Fetch,
+    scope: &Scope,
+    exclusions: &[Exclusion],
+) -> Projects {
     let mut result = Projects::default();
     match scope {
         Scope::Projects(ids) => {
@@ -147,8 +174,9 @@ pub async fn projects(fetch: &impl Fetch, scope: &Scope) -> Projects {
         Scope::Organization(organization) => {
             let root = format!("organizations/{organization}");
             let mut visited_folders: BTreeSet<String> = BTreeSet::from([root.clone()]);
-            let mut parents = vec![(root.clone(), vec![root])];
-            while let Some((parent, chain)) = parents.pop() {
+            let mut left_out = LeftOutProjects::new(exclusions);
+            let mut parents = vec![(root.clone(), vec![root], Vec::new())];
+            while let Some((parent, chain, excluded)) = parents.pop() {
                 let projects = list_all(
                     fetch,
                     &format!("{RESOURCE_MANAGER}/projects?parent={parent}"),
@@ -156,22 +184,27 @@ pub async fn projects(fetch: &impl Fetch, scope: &Scope) -> Projects {
                     TokenScope::ReadOnly,
                 )
                 .await;
-                result.gaps.extend(projects.gaps);
+                let mut gaps = projects.gaps;
                 for item in projects
                     .items
                     .iter()
                     .filter(|item| item["state"].as_str().is_none_or(|state| state == "ACTIVE"))
                 {
                     match project(item) {
-                        Some(project) => result.projects.push(Project {
-                            ancestors: Some(chain.clone()),
-                            ..project
-                        }),
-                        None => {
-                            if !result.gaps.contains(&SourceError::Unavailable) {
-                                result.gaps.push(SourceError::Unavailable);
+                        Some(project) => {
+                            let own = left_out.find(&format!("projects/{}", project.id));
+                            if own.is_none() && excluded.is_empty() {
+                                result.projects.push(Project {
+                                    ancestors: Some(chain.clone()),
+                                    ..project
+                                });
+                            } else {
+                                for index in excluded.iter().copied().chain(own) {
+                                    left_out.add(index, project.clone());
+                                }
                             }
                         }
+                        None => gaps.push(SourceError::Unavailable),
                     }
                 }
                 let folders = list_all(
@@ -181,7 +214,7 @@ pub async fn projects(fetch: &impl Fetch, scope: &Scope) -> Projects {
                     TokenScope::ReadOnly,
                 )
                 .await;
-                result.gaps.extend(folders.gaps);
+                gaps.extend(folders.gaps);
                 let mut seen_children = BTreeSet::new();
                 for item in folders
                     .items
@@ -189,9 +222,7 @@ pub async fn projects(fetch: &impl Fetch, scope: &Scope) -> Projects {
                     .filter(|item| item["state"].as_str().is_none_or(|state| state == "ACTIVE"))
                 {
                     let Some(folder) = item["name"].as_str().and_then(valid_folder_name) else {
-                        if !result.gaps.contains(&SourceError::Unavailable) {
-                            result.gaps.push(SourceError::Unavailable);
-                        }
+                        gaps.push(SourceError::Unavailable);
                         continue;
                     };
                     if !seen_children.insert(folder.to_owned()) {
@@ -207,9 +238,33 @@ pub async fn projects(fetch: &impl Fetch, scope: &Scope) -> Projects {
                     }
                     let mut above = vec![folder.to_owned()];
                     above.extend(chain.iter().cloned());
-                    parents.push((folder.to_owned(), above));
+                    let mut excluded = excluded.clone();
+                    excluded.extend(left_out.find(folder));
+                    result.folders.push(Folder {
+                        resource: folder.to_owned(),
+                        name: item["displayName"]
+                            .as_str()
+                            .map(str::trim)
+                            .filter(|name| !name.is_empty())
+                            .unwrap_or(folder)
+                            .to_owned(),
+                        above: chain.clone(),
+                    });
+                    parents.push((folder.to_owned(), above, excluded));
+                }
+                if excluded.is_empty() {
+                    for gap in gaps {
+                        if !result.gaps.contains(&gap) {
+                            result.gaps.push(gap);
+                        }
+                    }
+                } else if !gaps.is_empty() {
+                    for index in excluded {
+                        left_out.cut_short(index);
+                    }
                 }
             }
+            result.left_out = left_out.finish();
             result.containers = visited_folders.into_iter().collect();
             result.projects.sort_by(|a, b| a.id.cmp(&b.id));
             result.projects.dedup_by(|a, b| a.id == b.id);

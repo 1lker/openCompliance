@@ -22,6 +22,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
 import {
+  Actions,
   ContentStack,
   Facts,
   MachineText,
@@ -45,6 +46,7 @@ import type {
   AzureVerification,
 } from "./transport";
 import { useAzureConnection, type AzureVerificationState } from "./useAzureConnection";
+import FindSubscriptionsDrawer from "./FindSubscriptionsDrawer";
 import { ConnectorTestList } from "../connectors/ConnectorResults";
 import type { ConnectorTestRow } from "../connectors/connectorTestRow";
 import { summarizeTargets } from "../connectors/targetResults";
@@ -253,11 +255,13 @@ export default function AzureConnection({ access }: {
 }) {
   const removal = useConnectionRemoval(access, "azure");
   const { t } = useTranslation("evidence-connectors");
+  const { isExampleWorkspace, settled } = useExampleIdentity(access);
   const {
     viewState, verification, starting, savingSchedule, togglingConnection,
-    retry, verify, runNow, saveSchedule, setConnectionState,
+    retry, verify, runNow, saveSchedule, setConnectionState, showAdded,
   } = useAzureConnection(access);
   const [editingSchedule, setEditingSchedule] = useState(false);
+  const [findingSubscriptions, setFindingSubscriptions] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
   const [disconnectError, setDisconnectError] = useState("");
@@ -292,6 +296,9 @@ export default function AzureConnection({ access }: {
   const running = connection.lastRun?.running ?? false;
   const scheduleOn = connection.schedule?.enabled ?? false;
   const intervalHours = connection.schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
+
+  // The example workspace has no real connection to ask.
+  const canFind = settled && !isExampleWorkspace && !connection.disconnected;
 
   function openSchedule() {
     toast.clearFailures();
@@ -336,7 +343,10 @@ export default function AzureConnection({ access }: {
       edit: openSchedule,
       disable: () => void submitSchedule(false, intervalHours),
     },
-    items: credentials.items,
+    items: [
+      ...(canFind ? [{ label: t("providers.azure.find.title"), onClick: () => setFindingSubscriptions(true) }] : []),
+      ...credentials.items,
+    ],
     lifecycle: {
       disconnected: connection.disconnected,
       busy: togglingConnection,
@@ -353,6 +363,10 @@ export default function AzureConnection({ access }: {
     <>
       {credentials.isOpen && <ConnectorConnect provider="azure" access={access} onReplacementClose={credentials.close} />}
       {removal.dialog}
+      <OverlayPresence value={findingSubscriptions}>
+        <FindSubscriptionsDrawer access={access} onClose={() => setFindingSubscriptions(false)}
+          onAdded={(subscriptionIds) => void showAdded(subscriptionIds)} />
+      </OverlayPresence>
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}
@@ -408,8 +422,13 @@ export default function AzureConnection({ access }: {
         title={t("providers.common.access")}
         description={t("providers.azure.aReadOnlyIdentityReadsEachConfiguredSubscription")}
         actions={
-          <Button label={t("providers.common.verifyConnection")} variant="secondary" isLoading={verification.kind === "checking"}
-            onClick={() => void verify()} />
+          <Actions>
+            {canFind && (
+              <Button label={t("providers.azure.find.title")} variant="secondary" onClick={() => setFindingSubscriptions(true)} />
+            )}
+            <Button label={t("providers.common.verifyConnection")} variant="secondary" isLoading={verification.kind === "checking"}
+              onClick={() => void verify()} />
+          </Actions>
         }
       >
         <Facts placement="page">

@@ -46,8 +46,8 @@ use crate::{
 #[serde(rename_all = "camelCase")]
 #[schema(as = AwsOperatorRequest)]
 pub struct OperatorRequest {
-    workspace_id: String,
-    member_id: String,
+    pub(super) workspace_id: String,
+    pub(super) member_id: String,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -211,24 +211,28 @@ pub struct Verification {
     health: HealthState,
 }
 
-type Aws = Option<Extension<Arc<Config>>>;
+pub(super) type Aws = Option<Extension<Arc<Config>>>;
 
 /// The configuration of the member's own workspace; any other workspace sees none.
-fn config_for(aws: &Aws, member: &Member) -> Option<Arc<Config>> {
+pub(super) fn config_for(aws: &Aws, member: &Member) -> Option<Arc<Config>> {
     aws.as_ref()
         .map(|Extension(config)| config.clone())
         .filter(|config| config.workspace() == member.workspace_id)
 }
 
 /// The request names the signed-in member; one naming anyone else is refused.
-fn same_member(member: &Member, workspace: &str, member_id: &str) -> Result<(), AppError> {
+pub(super) fn same_member(
+    member: &Member,
+    workspace: &str,
+    member_id: &str,
+) -> Result<(), AppError> {
     if member.workspace_id != workspace || member.member_id != member_id {
         return Err(errors::forbidden(ErrorCode::PermissionDenied));
     }
     Ok(())
 }
 
-async fn read_connection(
+pub(super) async fn read_connection(
     tx: &mut Transaction<'_, Postgres>,
     config: Option<&Config>,
     member: Member,
@@ -454,7 +458,7 @@ pub async fn read(
     Ok(Json(connection))
 }
 
-fn session_error(error: SessionError) -> AppError {
+pub(super) fn session_error(error: SessionError) -> AppError {
     match error {
         SessionError::NoRegion => AppError::bad_gateway(ErrorCode::AwsRegionMissing),
         SessionError::AssumeRole(_) | SessionError::Identity(_) => {
@@ -1302,8 +1306,8 @@ pub struct AccountRequest {
 }
 
 /// An account request whose fields have the right shape.
-struct NewAccount {
-    account_id: String,
+pub(super) struct NewAccount {
+    pub(super) account_id: String,
     name: String,
     role_arn: String,
     external_id: String,
@@ -1311,11 +1315,15 @@ struct NewAccount {
 }
 
 impl NewAccount {
-    fn read(request: AccountRequest) -> Option<Self> {
-        let role_arn = request.role_arn.trim().to_owned();
-        let external_id = request.external_id.trim().to_owned();
-        let mut regions: Vec<String> = request
-            .regions
+    pub(super) fn read(
+        name: &str,
+        role_arn: &str,
+        external_id: &str,
+        regions: &[String],
+    ) -> Option<Self> {
+        let role_arn = role_arn.trim().to_owned();
+        let external_id = external_id.trim().to_owned();
+        let mut regions: Vec<String> = regions
             .iter()
             .map(|region| region.trim().to_owned())
             .collect();
@@ -1331,17 +1339,28 @@ impl NewAccount {
         }
         Some(Self {
             account_id: super::role_account(&role_arn)?.to_owned(),
-            name: validation::person_name(&request.name, accounts::NAME_MAX)?,
+            name: validation::person_name(name, accounts::NAME_MAX)?,
             role_arn,
             external_id,
             regions: (!regions.is_empty()).then_some(regions),
         })
     }
+
+    /// The settings that read the account.
+    pub(super) fn config(&self, connection: &Config) -> Config {
+        connection.for_role(
+            &self.account_id,
+            Some(&self.name),
+            &self.role_arn,
+            &self.external_id,
+            self.regions.clone(),
+        )
+    }
 }
 
 /// The longest role ARN STS AssumeRole takes.
 /// https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html
-const ROLE_ARN_MAX: usize = 2048;
+pub(super) const ROLE_ARN_MAX: usize = 2048;
 /// More Regions than AWS has, so a request cannot name an unbounded list.
 const REGIONS_MAX: usize = 60;
 
@@ -1373,7 +1392,10 @@ async fn room_for(
     Ok(())
 }
 
-async fn require_connected(connection: &mut PgConnection, workspace: &str) -> Result<(), AppError> {
+pub(super) async fn require_connected(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<(), AppError> {
     if connector_inventory::collection_state(connection, workspace, Provider::Aws, true)
         .await
         .map_err(errors::database_unavailable)?
@@ -1411,7 +1433,13 @@ pub async fn add_account(
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
     let config = config_for(&aws, &member).ok_or_else(errors::not_found)?;
-    let account = NewAccount::read(payload).ok_or_else(errors::invalid)?;
+    let account = NewAccount::read(
+        &payload.name,
+        &payload.role_arn,
+        &payload.external_id,
+        &payload.regions,
+    )
+    .ok_or_else(errors::invalid)?;
     {
         let mut connection = state
             .pool
@@ -1421,21 +1449,29 @@ pub async fn add_account(
         require_connected(&mut connection, &member.workspace_id).await?;
         room_for(&mut connection, &config, &account).await?;
     }
-    let candidate = config.for_role(
-        &account.account_id,
-        Some(&account.name),
-        &account.role_arn,
-        &account.external_id,
-        account.regions.clone(),
-    );
     // Only a role that opens the account it names is saved.
-    Session::open(&candidate).await.map_err(session_error)?;
+    Session::open(&account.config(&config))
+        .await
+        .map_err(session_error)?;
+    save_opened(&state, &headers, member, &config, &[account])
+        .await
+        .map(Json)
+}
+
+/// Saves accounts whose roles opened, all or none, and makes one run that reads them due.
+pub(super) async fn save_opened(
+    state: &AppState,
+    headers: &HeaderMap,
+    member: Member,
+    config: &Config,
+    opened: &[NewAccount],
+) -> Result<Connection, AppError> {
     let mut tx = state
         .pool
         .begin()
         .await
         .map_err(errors::database_unavailable)?;
-    access::require_same_member(&mut tx, &state, &headers, &member).await?;
+    access::require_same_member(&mut tx, state, headers, &member).await?;
     let scheduled = schedule_on(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?;
@@ -1449,10 +1485,12 @@ pub async fn add_account(
     .await
     .map_err(errors::database_unavailable)?;
     require_connected(&mut tx, &member.workspace_id).await?;
-    room_for(&mut tx, &config, &account).await?;
-    save_account(&mut tx, &member, &account)
-        .await
-        .map_err(errors::database_input)?;
+    for account in opened {
+        room_for(&mut tx, config, account).await?;
+        save_account(&mut tx, &member, account)
+            .await
+            .map_err(errors::database_input)?;
+    }
     // The first account added also turns on a schedule nobody had set.
     if !scheduled
         && schedule_on(&mut tx, &member.workspace_id)
@@ -1469,11 +1507,11 @@ pub async fn add_account(
         .await
         .map_err(errors::database_unavailable)?;
     }
-    let connection = read_connection(&mut tx, Some(&config), member)
+    let connection = read_connection(&mut tx, Some(config), member)
         .await
         .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(connection))
+    Ok(connection)
 }
 
 /// Whether AWS tests run on a schedule.

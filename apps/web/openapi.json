@@ -17302,6 +17302,198 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/connectors/aws/organization/accounts": {
+      "post": {
+        "tags": [
+          "aws_connector::organization"
+        ],
+        "operationId": "addAwsOrganizationAccounts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AwsOrganizationAccountsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What became of each account; those whose role opened are connected, and the next run, due now, reads them with the others",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwsOrganizationAccountsAdded"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, or no external ID where the connection has none of its own",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope, role, or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No AWS account is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The workspace has no room for this many accounts (aws_account_limit_reached), an account or name was added meanwhile (aws_account_already_connected, aws_account_name_taken), the account belongs to no organization (aws_organization_not_in_use), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The accounts could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "AWS refused to list the organization or did not answer, or the connection's own role could not be assumed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/aws/organization/accounts/find": {
+      "post": {
+        "tags": [
+          "aws_connector::organization"
+        ],
+        "operationId": "findAwsOrganizationAccounts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AwsOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The accounts of the organization; nothing is added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwsOrganizationAccounts"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope, role, or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No AWS account is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The account belongs to no organization (aws_organization_not_in_use), the credentials belong to another account (aws_account_mismatch), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "AWS refused the list, because the permission organizations:ListAccounts is missing or the account is neither the management account nor a delegated administrator (aws_organization_access_denied), AWS did not answer (aws_organization_unavailable), or the role could not be assumed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/connectors/aws/runs": {
       "post": {
         "tags": [
@@ -18274,6 +18466,168 @@
           },
           "409": {
             "description": "The connector is disconnected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/azure/subscriptions": {
+      "post": {
+        "tags": [
+          "azure::subscriptions"
+        ],
+        "operationId": "addAzureSubscriptions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AzureSubscriptionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What became of each subscription; the server loads the connector again and reads the added ones with the others",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AzureSubscriptionsAdded"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, or more subscriptions than the setting holds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-origin request refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The connector is not configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The server's environment names the subscriptions (connector_setting_set_by_environment), the connection changed meanwhile (connector_scope_changed), the connector is disconnected, or Azure refused its credential; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Azure did not answer with the whole list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/azure/subscriptions/find": {
+      "post": {
+        "tags": [
+          "azure::subscriptions"
+        ],
+        "operationId": "findAzureSubscriptions",
+        "responses": {
+          "200": {
+            "description": "The subscriptions the identity can read; nothing is added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AzureFoundSubscriptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-origin request refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The connector is not configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected, or Azure refused its credential (credential_refused, credential_unreadable); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Azure did not answer with the whole list",
             "content": {
               "application/json": {
                 "schema": {
@@ -23772,6 +24126,239 @@
           },
           "403": {
             "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/google-cloud/exclusions": {
+      "post": {
+        "tags": [
+          "google_cloud::exclusions"
+        ],
+        "operationId": "leaveOutGoogleCloudResources",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleCloudExclusionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "They are left out; the next run, due now where a schedule is on, reads without them, and their last results stop counting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleCloudConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No resource, no reason, one that is too long, or more than a workspace may leave out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-origin request refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The connector does not read an organization for this workspace, or the organization does not list one of them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected, or Google refused its credential; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Google did not answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/google-cloud/exclusions/remove": {
+      "post": {
+        "tags": [
+          "google_cloud::exclusions"
+        ],
+        "operationId": "readGoogleCloudResourceAgain",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleCloudExclusionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "It is no longer left out; the next run, due now where a schedule is on, reads it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleCloudConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-origin request refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The connector does not read an organization for this workspace, or it is not left out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/google-cloud/resources/find": {
+      "post": {
+        "tags": [
+          "google_cloud::exclusions"
+        ],
+        "operationId": "findGoogleCloudResources",
+        "responses": {
+          "200": {
+            "description": "The projects and folders of the organization; nothing is changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleCloudResources"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cross-origin request refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The connector does not read an organization for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected, or Google refused its credential (credential_refused, credential_unreadable); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Google did not answer",
             "content": {
               "application/json": {
                 "schema": {
@@ -116459,6 +117046,17 @@
           }
         }
       },
+      "AwsAccountOutcome": {
+        "type": "string",
+        "description": "What became of one picked account.",
+        "enum": [
+          "added",
+          "already_connected",
+          "not_in_organization",
+          "role_refused",
+          "unavailable"
+        ]
+      },
       "AwsAccountRequest": {
         "type": "object",
         "required": [
@@ -116493,6 +117091,21 @@
           },
           "workspaceId": {
             "type": "string"
+          }
+        }
+      },
+      "AwsAccountResult": {
+        "type": "object",
+        "required": [
+          "accountId",
+          "outcome"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/AwsAccountOutcome"
           }
         }
       },
@@ -116611,6 +117224,131 @@
         "properties": {
           "memberId": {
             "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "AwsOrganizationAccount": {
+        "type": "object",
+        "description": "One account of the organization.",
+        "required": [
+          "accountId",
+          "name",
+          "connected",
+          "active"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean",
+            "description": "False for an account that is suspended, closed or not yet active: its role cannot be read."
+          },
+          "connected": {
+            "type": "boolean",
+            "description": "Whether the workspace reads the account already."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name the organization gave the account."
+          }
+        }
+      },
+      "AwsOrganizationAccounts": {
+        "type": "object",
+        "description": "The accounts of the organization the connection's own account belongs to.",
+        "required": [
+          "access",
+          "accounts",
+          "placesLeft",
+          "roleName"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AwsOrganizationAccount"
+            }
+          },
+          "placesLeft": {
+            "type": "integer",
+            "description": "How many more accounts the workspace may add.",
+            "minimum": 0
+          },
+          "roleName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The role the connection itself reads with, offered as the role of the other accounts; null\nwhen it reads with an access key alone."
+          }
+        }
+      },
+      "AwsOrganizationAccountsAdded": {
+        "type": "object",
+        "description": "What became of each picked account, and the connection after it.",
+        "required": [
+          "access",
+          "results",
+          "connection"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "connection": {
+            "$ref": "#/components/schemas/AwsConnection"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AwsAccountResult"
+            }
+          }
+        }
+      },
+      "AwsOrganizationAccountsRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "accountIds",
+          "roleName"
+        ],
+        "properties": {
+          "accountIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The accounts to add, each one the organization lists."
+          },
+          "externalId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The external ID the roles' trust policies require. Left out, the connection's own is used,\nwhich only a connection that reads with a role has. It is stored and never returned."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The Regions to read; left out or empty reads every Region enabled for each account."
+          },
+          "roleName": {
+            "type": "string",
+            "description": "The name of the read-only role, the same in every account; a path may come before it."
           },
           "workspaceId": {
             "type": "string"
@@ -117937,6 +118675,62 @@
           }
         }
       },
+      "AzureFoundSubscription": {
+        "type": "object",
+        "description": "One subscription the identity can read.",
+        "required": [
+          "subscriptionId",
+          "name",
+          "connected",
+          "enabled"
+        ],
+        "properties": {
+          "connected": {
+            "type": "boolean",
+            "description": "Whether the tests read the subscription already."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "False for a subscription that is disabled or past due: the tests refuse it."
+          },
+          "name": {
+            "type": "string"
+          },
+          "subscriptionId": {
+            "type": "string"
+          }
+        }
+      },
+      "AzureFoundSubscriptions": {
+        "type": "object",
+        "description": "The subscriptions of the connection's tenant the identity can read.",
+        "required": [
+          "access",
+          "subscriptions",
+          "placesLeft",
+          "canAdd"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "canAdd": {
+            "type": "boolean",
+            "description": "False when the server's environment names the subscriptions, so the app cannot add one."
+          },
+          "placesLeft": {
+            "type": "integer",
+            "description": "How many more subscriptions the setting has room for.",
+            "minimum": 0
+          },
+          "subscriptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AzureFoundSubscription"
+            }
+          }
+        }
+      },
       "AzureRun": {
         "type": "object",
         "required": [
@@ -118064,6 +118858,30 @@
           "not_enabled"
         ]
       },
+      "AzureSubscriptionOutcome": {
+        "type": "string",
+        "description": "What became of one picked subscription.",
+        "enum": [
+          "added",
+          "already_connected",
+          "not_readable"
+        ]
+      },
+      "AzureSubscriptionResult": {
+        "type": "object",
+        "required": [
+          "subscriptionId",
+          "outcome"
+        ],
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/AzureSubscriptionOutcome"
+          },
+          "subscriptionId": {
+            "type": "string"
+          }
+        }
+      },
       "AzureSubscriptionVerification": {
         "type": "object",
         "required": [
@@ -118095,6 +118913,40 @@
             "type": "string"
           }
         }
+      },
+      "AzureSubscriptionsAdded": {
+        "type": "object",
+        "description": "What became of each picked subscription. The server loads the connector again after a save, so\nthe connection lists the added ones a moment later.",
+        "required": [
+          "access",
+          "results"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AzureSubscriptionResult"
+            }
+          }
+        }
+      },
+      "AzureSubscriptionsRequest": {
+        "type": "object",
+        "required": [
+          "subscriptionIds"
+        ],
+        "properties": {
+          "subscriptionIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
       },
       "AzureTest": {
         "type": "object",
@@ -144031,6 +144883,9 @@
           "aws_account_mismatch",
           "aws_account_name_taken",
           "aws_assume_role_failed",
+          "aws_organization_access_denied",
+          "aws_organization_not_in_use",
+          "aws_organization_unavailable",
           "aws_region_missing",
           "aws_regions_unreadable",
           "aws_run_in_progress",
@@ -152468,7 +153323,8 @@
           "health",
           "disconnected",
           "lastRun",
-          "projects"
+          "projects",
+          "leftOut"
         ],
         "properties": {
           "access": {
@@ -152503,6 +153359,13 @@
                 "type": "null"
               }
             ]
+          },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleCloudExclusion"
+            },
+            "description": "Organization scope: the projects and folders an administrator left out, each with a reason."
           },
           "projects": {
             "type": "array",
@@ -152570,6 +153433,77 @@
           "unavailable"
         ]
       },
+      "GoogleCloudExclusion": {
+        "type": "object",
+        "description": "A project or folder that is left out, as the connection shows it.",
+        "required": [
+          "resource",
+          "name",
+          "reason",
+          "addedBy",
+          "addedAt",
+          "projects"
+        ],
+        "properties": {
+          "addedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "addedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "name": {
+            "type": "string"
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The projects left out for it: those the latest run found, or, before one did, those it held\nwhen it was left out."
+          },
+          "reason": {
+            "type": "string"
+          },
+          "resource": {
+            "type": "string",
+            "description": "`projects/<project ID>` or `folders/<folder number>`."
+          }
+        }
+      },
+      "GoogleCloudExclusionRequest": {
+        "type": "object",
+        "required": [
+          "resource"
+        ],
+        "properties": {
+          "resource": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "GoogleCloudExclusionsRequest": {
+        "type": "object",
+        "required": [
+          "resources",
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Why, at most 200 characters. Every check names it."
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`projects/<project ID>` or `folders/<folder number>`, each one the organization lists."
+          }
+        },
+        "additionalProperties": false
+      },
       "GoogleCloudProject": {
         "type": "object",
         "required": [
@@ -152617,6 +153551,60 @@
           "reachable": {
             "type": "boolean",
             "description": "False when Google refused or could not answer the permission check."
+          }
+        }
+      },
+      "GoogleCloudResource": {
+        "type": "object",
+        "description": "One project or folder of the organization.",
+        "required": [
+          "resource",
+          "name",
+          "path",
+          "leftOut"
+        ],
+        "properties": {
+          "leftOut": {
+            "type": "boolean",
+            "description": "Whether it, or a folder above it, is left out already."
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names of the folders above it, the outermost first."
+          },
+          "resource": {
+            "type": "string",
+            "description": "`projects/<project ID>` or `folders/<folder number>`."
+          }
+        }
+      },
+      "GoogleCloudResources": {
+        "type": "object",
+        "description": "The projects and folders of the organization.",
+        "required": [
+          "access",
+          "resources",
+          "complete"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "False when Google did not list everything, so a project or folder may be missing."
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleCloudResource"
+            }
           }
         }
       },

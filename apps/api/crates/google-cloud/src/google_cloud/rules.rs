@@ -44,7 +44,9 @@ pub use super::security_operations::{
 use super::{
     Parameters, RDP_PROTOCOL_PORTS, SSH_PROTOCOL_PORTS, Scope,
     collect::{InheritedPolicy, Snapshot, resources::Resources},
-    critical_tests, essential_eight, normalize_firewall_protocol, security_operations,
+    critical_tests, essential_eight,
+    exclusions::{self, LeftOut},
+    normalize_firewall_protocol, security_operations,
     source::{Listing, SourceError},
 };
 use crate::{
@@ -965,6 +967,25 @@ pub fn results_with_settings(
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> Vec<CheckResult> {
+    results_leaving_out(
+        snapshot,
+        parameters,
+        e8_settings,
+        &[],
+        started_at,
+        finished_at,
+    )
+}
+
+/// [`results_with_settings`], each check naming what of the organization was left out.
+pub(crate) fn results_leaving_out(
+    snapshot: &Snapshot,
+    parameters: &Parameters,
+    e8_settings: &EssentialEightSettings,
+    left_out: &[LeftOut],
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+) -> Vec<CheckResult> {
     RULES
         .iter()
         .filter_map(|rule| {
@@ -976,7 +997,11 @@ pub fn results_with_settings(
             } else {
                 finished_at
             };
-            let evaluation = evaluate(rule, snapshot, parameters, e8_settings, now)?;
+            let mut evaluation = evaluate(rule, snapshot, parameters, e8_settings, now)?;
+            evaluation
+                .evaluation
+                .facts
+                .extend(exclusions::facts(left_out));
             Some(check(rule, snapshot, evaluation, started_at, finished_at))
         })
         .collect()
@@ -1005,6 +1030,18 @@ pub fn unread_with_settings(
     project: &super::collect::Project,
     error: SourceError,
     e8_settings: &EssentialEightSettings,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+) -> Vec<CheckResult> {
+    unread_leaving_out(project, error, e8_settings, &[], started_at, finished_at)
+}
+
+/// [`unread_with_settings`], each check naming what of the organization was left out.
+pub(crate) fn unread_leaving_out(
+    project: &super::collect::Project,
+    error: SourceError,
+    e8_settings: &EssentialEightSettings,
+    left_out: &[LeftOut],
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> Vec<CheckResult> {
@@ -1080,7 +1117,11 @@ pub fn unread_with_settings(
             ) {
                 return Some(result);
             }
-            let evaluation = evaluate(rule, &snapshot, &parameters, e8_settings, finished_at)?;
+            let mut evaluation = evaluate(rule, &snapshot, &parameters, e8_settings, finished_at)?;
+            evaluation
+                .evaluation
+                .facts
+                .extend(exclusions::facts(left_out));
             Some(check(rule, &snapshot, evaluation, started_at, finished_at))
         })
         .collect()

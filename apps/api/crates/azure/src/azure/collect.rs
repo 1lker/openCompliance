@@ -51,7 +51,7 @@ pub(crate) const PATCH_SOFTWARE_PATCHES_QUERY: &str = "patchassessmentresources 
 pub(crate) const PATCH_ASSESSMENT_RESULTS_QUERY: &str = "patchassessmentresources | where type =~ 'microsoft.compute/virtualmachines/patchassessmentresults' | project id, type, properties";
 
 /// The state Azure reports for a subscription the tests can read.
-const ENABLED: &str = "Enabled";
+pub(super) const ENABLED: &str = "Enabled";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Subscription {

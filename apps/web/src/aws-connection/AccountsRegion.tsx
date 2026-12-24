@@ -3,6 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { formatDate } from "../ui/format";
 import { InlineFacts, MachineText } from "../ui/layout";
+import { Actions } from "../ui/layout/Actions";
 import { DecisionGroup } from "../ui/layout/DecisionRows";
 import type { GroupTone } from "../ui/layout/GroupMark";
 import { ProofRow } from "../ui/layout/ProofRows";
@@ -29,11 +30,12 @@ function urgency(account: AwsAccount): number {
 }
 
 /** The AWS accounts this workspace reads, each with whether the last run could read it. */
-export default function AccountsRegion({ accounts, disconnected, busy, onAdd, onVerify, onRemove }: {
+export default function AccountsRegion({ accounts, disconnected, busy, onAdd, onFind, onVerify, onRemove }: {
   accounts: readonly AwsAccount[];
   disconnected: boolean;
   busy: boolean;
   onAdd: () => void;
+  onFind: () => void;
   onVerify: (account: AwsAccount) => void;
   onRemove: (account: AwsAccount) => void;
 }) {
@@ -44,7 +46,12 @@ export default function AccountsRegion({ accounts, disconnected, busy, onAdd, on
       title={t("providers.aws.accounts.title")}
       count={rows.length}
       preview={ACCOUNTS_PREVIEW}
-      action={disconnected ? undefined : <Button label={t("providers.aws.accounts.add")} variant="secondary" onClick={onAdd} />}
+      action={disconnected ? undefined : (
+        <Actions>
+          <Button label={t("providers.aws.accounts.find.title")} variant="secondary" onClick={onFind} />
+          <Button label={t("providers.aws.accounts.add")} variant="secondary" onClick={onAdd} />
+        </Actions>
+      )}
     >
       {rows.map((account) => {
         const state = health(account, disconnected);

@@ -37,7 +37,16 @@ The server reads every subscription right after the save and then every 24 hours
 | What you see | What to do |
 | --- | --- |
 | A subscription is refused | It belongs to another tenant, or the app has no **Reader** role on it. |
+| **Find subscriptions** does not show a subscription | Give the app **Reader** on it or on a management group above it, and check that it is in the connection's tenant. |
 | The secret is refused | Secrets expire. Create a new one in **Certificates & secrets** and save it again. |
+
+**4. Add more subscriptions**
+
+An administrator can add subscriptions without copying their IDs. On the Azure page, choose **Find subscriptions**. The list shows the subscriptions of the connection's tenant that the app can already read. Tick the ones to add. Only those are added, and a subscription you create later is not added on its own.
+
+This needs no new permission. A subscription appears once the app has the **Reader** role on it or on a management group above it, because subscriptions [inherit the roles of their management group](https://learn.microsoft.com/en-us/azure/role-based-access-control/scope-overview). A subscription that is not enabled in Azure cannot be added.
+
+When `OPEN_COMPLIANCE_AZURE_SUBSCRIPTIONS` is set in the server's environment, the app shows the list but cannot add to it. Change the setting there and recreate the application service.
 
 ## Create the read-only identity
 
@@ -80,7 +89,7 @@ To use a certificate instead of a secret, create one with `az ad app credential 
 | --- | --- |
 | `OPEN_COMPLIANCE_AZURE_WORKSPACE` | The workspace the checks are recorded in |
 | `OPEN_COMPLIANCE_AZURE_TENANT_ID` | The directory (tenant) ID. A listed subscription of another tenant is refused and its tests record insufficient evidence |
-| `OPEN_COMPLIANCE_AZURE_SUBSCRIPTIONS` | Comma-separated subscription IDs. Only these are read; there is no tenant-wide discovery |
+| `OPEN_COMPLIANCE_AZURE_SUBSCRIPTIONS` | Comma-separated subscription IDs. Only these are read. **Find subscriptions** on the Azure page lists the others the app can read, and an administrator [picks which to add](#connect-azure-step-by-step). When this is set in the server's environment, change it there |
 | `OPEN_COMPLIANCE_AZURE_CLIENT_ID` | The app registration's application (client) ID. Required with a secret or certificate file unless `OPEN_COMPLIANCE_AZURE_USE_AZURE_CLI=true` is set |
 | `OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE` or `OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE` | Exactly one, with a client ID: a server-side file holding the client secret, or a PEM file with the certificate and its private key. With Docker Compose, set it in `.env` to the host file path and add `deploy/compose/azure.yaml` (mounts it read-only inside the container at `/run/secrets/azure_client_secret`) or `deploy/compose/azure-certificate.yaml` (mounts it read-only inside the container at `/run/secrets/azure_client_certificate`). The file is read when a token is needed and is never stored or logged |
 | `OPEN_COMPLIANCE_AZURE_USE_AZURE_CLI` | Set to `true` (or `1`) to sign in with the host's Azure CLI login (`az login`) instead of an app registration. Cannot be combined with `OPEN_COMPLIANCE_AZURE_CLIENT_ID`, `OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE`, or `OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE` |

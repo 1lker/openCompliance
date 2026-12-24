@@ -95,6 +95,7 @@ const googleCloudPage: GoogleCloud = {
   scope: ["northwind-prod-421"],
   serviceAccount: "open-compliance-reader@northwind-prod-421.iam.gserviceaccount.com",
   credentialSource: "application_default",
+  leftOut: [],
   health: "verified",
   lastRun: { startedAt: "2026-12-04T08:59:00Z", finishedAt: "2026-12-04T09:00:00Z", complete: true, projects: 1, requested: false },
   projects: [{

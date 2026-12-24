@@ -658,7 +658,9 @@
     "access_review_signed_off": "Toegangsbeoordeling afgetekend",
     "access_review_signed_off_by_participant": "Toegangsbeoordeling afgetekend door iemand die meewerkte",
     "access_review_repeat_started": "Herhaling van toegangsbeoordeling ingesteld",
-    "access_review_repeat_stopped": "Herhaling van toegangsbeoordeling gestopt"
+    "access_review_repeat_stopped": "Herhaling van toegangsbeoordeling gestopt",
+    "google_cloud_exclusion_added": "Google Cloud-project of -map weggelaten",
+    "google_cloud_exclusion_removed": "Google Cloud-project of -map wordt weer uitgelezen"
   },
   "evidenceClass": "Bewijsklasse",
   "evidenceRequest": "Bewijsverzoek",

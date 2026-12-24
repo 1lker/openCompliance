@@ -7,6 +7,7 @@ pub mod collect;
 pub mod critical_tests;
 pub mod essential_eight;
 pub mod essential_eight_constants;
+pub mod exclusions;
 pub mod routes;
 pub mod rules;
 pub mod run;

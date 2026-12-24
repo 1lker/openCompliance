@@ -659,7 +659,9 @@
     "access_review_signed_off": "Análise de acesso assinada",
     "access_review_signed_off_by_participant": "Análise de acesso assinada por alguém que participou",
     "access_review_repeat_started": "Repetição da análise de acesso ativada",
-    "access_review_repeat_stopped": "Repetição da análise de acesso interrompida"
+    "access_review_repeat_stopped": "Repetição da análise de acesso interrompida",
+    "google_cloud_exclusion_added": "Projeto ou pasta do Google Cloud excluído da leitura",
+    "google_cloud_exclusion_removed": "Leitura de projeto ou pasta do Google Cloud retomada"
   },
   "evidenceClass": "Classe de evidências",
   "evidenceRequest": "Solicitação de evidência",

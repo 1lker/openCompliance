@@ -8,5 +8,5 @@ use open_compliance_connectors::{
     test_settings,
 };
 use open_compliance_core::{
-    ApiError, AppError, AppState, ErrorCode, access, config, errors, valid_id,
+    ApiError, AppError, AppState, ErrorCode, access, config, errors, people, valid_id, validation,
 };
