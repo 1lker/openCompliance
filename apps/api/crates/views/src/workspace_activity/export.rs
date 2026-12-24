@@ -823,10 +823,12 @@ fn event_summary(event: &ActivityEvent) -> String {
         let version = removed
             .version
             .map_or_else(String::new, |version| format!(" version {version}"));
+        let linked_by = removed.linked_by.as_ref().map_or_else(String::new, |by| {
+            format!(" by {}", csv_person_name(&by.id, &by.display_name))
+        });
         parts.push(format!(
-            "Evidence: {}{version}, linked by {} on {}",
+            "Evidence: {}{version}, linked{linked_by} on {}",
             removed.title,
-            csv_person_name(&removed.linked_by.id, &removed.linked_by.display_name),
             removed.linked_at.date_naive()
         ));
     }

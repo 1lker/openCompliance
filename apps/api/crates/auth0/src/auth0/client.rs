@@ -2,16 +2,18 @@
 //! (`POST /oauth/token`) for a short-lived access token, then `GET /api/v2/guardian/policies`
 //! and `GET /api/v2/guardian/factors`.
 //!
-//! Redirects are disabled (`Policy::none()`) so neither the client secret nor the access token
+//! Redirects are disabled (`build_server_client`) so neither the client secret nor the access token
 //! leaks cross-origin. The token exchange is the only request that is not a `GET`; it changes
 //! nothing in the tenant. Never reads users, enrollments, signing keys, or any other endpoint.
 
 use std::{fmt, time::Duration};
 
 use chrono::Utc;
-use open_compliance_connectors::{http::retry_after_header, secret_file};
+use open_compliance_connectors::{
+    http::retry_after_header, http_support::build_server_client, secret_file,
+};
 use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
-use reqwest::{Client, RequestBuilder, StatusCode, header, redirect::Policy};
+use reqwest::{Client, RequestBuilder, StatusCode, header};
 use serde::Deserialize;
 use tokio::time::Instant;
 use url::Url;
@@ -142,13 +144,8 @@ impl fmt::Debug for Auth0 {
 
 impl Auth0 {
     pub fn new(origin: Url, client_id: String) -> Result<Self, SourceError> {
-        let client = Client::builder()
-            .https_only(true)
-            .redirect(Policy::none())
-            .timeout(REQUEST_TIMEOUT)
-            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
-            .build()
-            .map_err(|_| SourceError::Unavailable)?;
+        let client =
+            build_server_client(&origin, REQUEST_TIMEOUT).map_err(|_| SourceError::Unavailable)?;
         Ok(Self {
             client,
             origin,

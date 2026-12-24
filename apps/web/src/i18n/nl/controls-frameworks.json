@@ -2031,5 +2031,19 @@
   "coveredByOwnControl": "Gedekt door een eigen maatregel",
   "thatScopeEntry": "dat onderdeel van het toepassingsgebied",
   "changeScope": "toepassingsgebied wijzigen",
-  "scopeDecidedOnGitHub": "Het toepassingsgebied wordt op het GitHub-scherm bepaald: {{value}}."
+  "scopeDecidedOnGitHub": "Het toepassingsgebied wordt op het GitHub-scherm bepaald: {{value}}.",
+  "linkApprovedPolicy": "Goedgekeurd beleid koppelen",
+  "usePolicy": "Beleid gebruiken",
+  "policyOrStatement": "Beleid of verklaring",
+  "theItemAlwaysCountsTheApprovedVersion": "Het item telt altijd de goedgekeurde versie en ontbreekt weer zodra die is ingetrokken.",
+  "noApprovedVersion": "geen goedgekeurde versie",
+  "chooseAPolicyOrStatement": "Kies een beleidsdocument of verklaring",
+  "publishAPolicyFirst": "Er is geen ander goedgekeurd beleid van kracht. Publiceer er eerst een.",
+  "couldNotLoadApprovedPolicies": "Kan het goedgekeurde beleid niet laden.",
+  "thatPolicyIsNoLongerInForce": "Dat beleid is niet meer van kracht. Kies een ander.",
+  "unlinkRecordQuestion": "{{value}} ontkoppelen?",
+  "theItemNoLongerCountsItAsEvidence": "Het item telt het niet meer als bewijs. Het record zelf verandert niet en de koppeling blijft in de geschiedenis.",
+  "alreadyOnThisControl": "Al bij deze maatregel",
+  "chooseAnAttachedDocument": "Kies een document",
+  "documentOnThisControl": "Document bij deze maatregel"
 }

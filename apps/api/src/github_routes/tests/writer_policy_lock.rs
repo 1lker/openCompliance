@@ -810,6 +810,13 @@ fn writers() -> [Writer; 285] {
             event: Some("member_language_changed"),
         },
         Writer {
+            name: "change a member's email",
+            method: Method::POST,
+            path: "/api/members/operator/email",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "requestId": "email-lock-1", "contactEmail": "operator@example.test"}),
+            event: Some("member_email_changed"),
+        },
+        Writer {
             name: "set my name",
             method: Method::PUT,
             path: "/api/me/name",
@@ -3124,6 +3131,13 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
         body: |_, _| json!({"retentionDays":180}),
         event: Some("retention_rule_updated"),
     };
+    let cookie_consents = Writer {
+        name: "set how long cookie choices are kept",
+        method: Method::PUT,
+        path: "/api/retention/cookie-consents",
+        body: |_, _| json!({"retentionDays":180}),
+        event: Some("retention_rule_updated"),
+    };
     let session_activity = Writer {
         name: "record session activity",
         method: Method::POST,
@@ -3228,6 +3242,7 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             session_length,
             periods,
             notices,
+            cookie_consents,
             session_activity,
             connect_provider,
             sign_in_provider,

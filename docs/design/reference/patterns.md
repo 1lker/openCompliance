@@ -180,6 +180,7 @@ Use for tokens, invite links and signing secrets shown once.
 - Loading: the dialog opens only once the value exists; the opener shows a busy label meanwhile.
 - States: a failed creation shows the error and no partial value; denied for roles that cannot create secrets.
 - Focus: focus starts on the copy control; the dialog cannot be dismissed by Escape or scrim; `Done` returns focus to the opener.
+- Already delivered: when the server has emailed the value to the person it is for (`AccessLinkDialog`), the Banner is `info`, says so and keeps the warning that the value is not shown again. There is no checkbox, and the dialog closes like any other. When the email did not go out, the Banner says why and the rules above hold.
 - Reference: none yet; first built by IAN-83.
 
 ### 13. Export and handoff

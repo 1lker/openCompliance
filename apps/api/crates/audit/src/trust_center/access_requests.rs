@@ -19,12 +19,13 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    IntakeForm, MAX_ACCESS_DAYS, Visitor, bind_actor, branding, extras, limit_intake, nda_pdf,
-    record_download,
+    DEFAULT_TITLE, IntakeForm, MAX_ACCESS_DAYS, Visitor, bind_actor, branding, extras,
+    limit_intake, mail, nda_pdf, record_download, subscriptions::SubscriptionLanguage,
 };
 use crate::{
     AppError, AppState, ErrorCode,
     access::{self, Member},
+    account_mail,
     control_register::policies::pdf::require_printable,
     errors::{self, conflict, invalid, not_found},
     evidence_documents,
@@ -40,6 +41,7 @@ use crate::{
     route_guard::MANAGE_PROGRAM,
     valid_id,
     validation::{optional_text, single_line_text, valid_email},
+    workspace_logo::{self, StoredLogo},
 };
 
 pub mod watermark;
@@ -204,6 +206,20 @@ pub struct AccessRequestAction {
     member_id: String,
 }
 
+/// What became of the email that carries a new access link to the requester.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LinkEmail {
+    /// The mail server took the message.
+    Sent,
+    /// The message was not sent; the member passes the link on.
+    Failed,
+    /// This server has no outgoing email.
+    NotSetUp,
+    /// This server is a restored copy that nobody confirmed yet, so it mails no visitor.
+    Paused,
+}
+
 /// Response after an operator decision. `accessUrl` is present once, after an approval or a new
 /// link: only its digest is stored, so it cannot be read again.
 #[derive(Serialize, ToSchema)]
@@ -214,6 +230,10 @@ pub struct AccessRequestDecision {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     access_url: Option<String>,
+    /// Whether the link was also emailed to the requester; present with `accessUrl`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    link_email: Option<LinkEmail>,
 }
 
 /// Request body a visitor sends to ask for documents shared on request.
@@ -231,6 +251,10 @@ pub struct CreateAccessRequest {
     purpose: Option<String>,
     /// Trust Center publication IDs, 1 to 50, each published on request.
     document_ids: Vec<String>,
+    /// Language the visitor reads the page in; the email with their link is written in it, and in
+    /// English without one.
+    #[serde(default)]
+    language: Option<SubscriptionLanguage>,
 }
 
 /// Response to a visitor's request. The same answer is given whether the address already had a
@@ -538,7 +562,7 @@ pub async fn list(
     params(("id" = String, Path, description = "Access request ID")),
     request_body = ApproveAccessRequest,
     responses(
-        (status = 200, description = "Request approved; the documents' current versions are pinned and the link is returned once", body = AccessRequestDecision),
+        (status = 200, description = "Request approved; the documents' current versions are pinned. The link is returned once and emailed to the requester; linkEmail says whether it was sent, and an email that fails does not undo the approval", body = AccessRequestDecision),
         (status = 400, description = "Invalid approval", body = crate::ApiError),
         (status = 404, description = "Access request not found in this workspace", body = crate::ApiError),
         (status = 409, description = "The request was already decided, changed since expectedRequestedAt (revision_changed), or none of its documents is still published", body = crate::ApiError),
@@ -549,6 +573,7 @@ pub async fn approve(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
+    mailer: Option<Extension<Mailer>>,
     payload: Result<Json<ApproveAccessRequest>, JsonRejection>,
 ) -> Result<Json<AccessRequestDecision>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -645,12 +670,15 @@ pub async fn approve(
     let request = load_request(&mut tx, &member.workspace_id, &id)
         .await?
         .ok_or_else(not_found)?;
+    let delivery = LinkDelivery::prepare(&mut tx, mailer, &request, &member.workspace_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     let access_url = access_url(&state.access, &member.workspace_id, &token);
+    let link_email = delivery.send(&request, &access_url, false).await;
     Ok(Json(AccessRequestDecision {
         access: member,
         request,
         access_url: Some(access_url),
+        link_email: Some(link_email),
     }))
 }
 
@@ -709,6 +737,7 @@ pub async fn decline(
         access: member,
         request,
         access_url: None,
+        link_email: None,
     }))
 }
 
@@ -763,6 +792,7 @@ pub async fn revoke(
         access: member,
         request,
         access_url: None,
+        link_email: None,
     }))
 }
 
@@ -772,7 +802,7 @@ pub async fn revoke(
     params(("id" = String, Path, description = "Access request ID")),
     request_body = AccessRequestAction,
     responses(
-        (status = 200, description = "A new link replaces the earlier one, which stops working; it is returned once and keeps the same end date", body = AccessRequestDecision),
+        (status = 200, description = "A new link replaces the earlier one, which stops working; it is returned once, emailed to the requester as linkEmail says, and keeps the same end date", body = AccessRequestDecision),
         (status = 400, description = "Invalid request", body = crate::ApiError),
         (status = 404, description = "Access request not found in this workspace", body = crate::ApiError),
         (status = 409, description = "The request is not approved, or its access has ended", body = crate::ApiError),
@@ -783,6 +813,7 @@ pub async fn reissue_link(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
+    mailer: Option<Extension<Mailer>>,
     payload: Result<Json<AccessRequestAction>, JsonRejection>,
 ) -> Result<Json<AccessRequestDecision>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -814,12 +845,15 @@ pub async fn reissue_link(
     let request = load_request(&mut tx, &member.workspace_id, &id)
         .await?
         .ok_or_else(not_found)?;
+    let delivery = LinkDelivery::prepare(&mut tx, mailer, &request, &member.workspace_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     let access_url = access_url(&state.access, &member.workspace_id, &token);
+    let link_email = delivery.send(&request, &access_url, true).await;
     Ok(Json(AccessRequestDecision {
         access: member,
         request,
         access_url: Some(access_url),
+        link_email: Some(link_email),
     }))
 }
 
@@ -900,7 +934,7 @@ pub async fn erase_requester(
              status = CASE WHEN status = 'pending' THEN 'declined'
                  WHEN status = 'approved' AND expires_at > now() THEN 'revoked'
                  ELSE status END,
-             requester_name = NULL, requester_email = NULL, purpose = NULL,
+             requester_name = NULL, requester_email = NULL, purpose = NULL, language = NULL,
              decline_reason = NULL,
              nda_accepted_name = NULL, nda_pdf = NULL,
              nda_exempt_match = CASE WHEN nda_exempt_match LIKE '%@%' THEN $4 ELSE nda_exempt_match END,
@@ -933,6 +967,7 @@ pub async fn erase_requester(
         access: member,
         request,
         access_url: None,
+        link_email: None,
     }))
 }
 
@@ -970,6 +1005,7 @@ pub async fn create(
     let organisation = single_line_text(&input.organisation, TITLE_MAX).ok_or_else(invalid)?;
     let email = valid_email(&input.email).ok_or_else(invalid)?;
     let purpose = optional_text(input.purpose.as_deref(), TEXT_MAX)?;
+    let language = input.language.map(SubscriptionLanguage::code);
     let mut document_ids = input.document_ids;
     document_ids.sort();
     document_ids.dedup();
@@ -1052,7 +1088,7 @@ pub async fn create(
             sqlx::query(
                 "UPDATE trust_center_access_requests
                  SET requester_name = $3, organisation = $4, purpose = $5,
-                     requested_at = statement_timestamp()
+                     requested_at = statement_timestamp(), language = coalesce($6, language)
                  WHERE workspace_id = $1 AND id = $2",
             )
             .bind(&slug)
@@ -1060,6 +1096,7 @@ pub async fn create(
             .bind(&name)
             .bind(&organisation)
             .bind(&purpose)
+            .bind(language)
             .execute(&mut *tx)
             .await
             .map_err(errors::database_input)?;
@@ -1071,8 +1108,9 @@ pub async fn create(
             let id = token[..REQUEST_ID_LEN].to_owned();
             sqlx::query(
                 "INSERT INTO trust_center_access_requests
-                     (workspace_id, id, requester_name, requester_email, organisation, purpose)
-                 VALUES ($1, $2, $3, $4, $5, $6)",
+                     (workspace_id, id, requester_name, requester_email, organisation, purpose,
+                      language)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7)",
             )
             .bind(&slug)
             .bind(&id)
@@ -1080,6 +1118,7 @@ pub async fn create(
             .bind(&email)
             .bind(&organisation)
             .bind(&purpose)
+            .bind(language)
             .execute(&mut *tx)
             .await
             .map_err(errors::database_input)?;
@@ -1111,7 +1150,7 @@ pub async fn create(
         tell_managers(&mut tx, &slug, &request_id).await?;
     }
     let logo = match &approval {
-        Some(_) => open_compliance_core::workspace_logo::load(&mut tx, &slug)
+        Some(_) => workspace_logo::load(&mut tx, &slug)
             .await
             .map_err(errors::database_unavailable)?,
         None => None,
@@ -1119,14 +1158,22 @@ pub async fn create(
     tx.commit().await.map_err(errors::database_unavailable)?;
     if let (Some(Extension(mailer)), Some(approval)) = (mailer, approval) {
         let link = access_url(&state.access, &slug, &approval.token);
-        let (subject, body) = approval_message(&name, &approval, &link);
+        let (subject, body) = LinkMessage {
+            language: &approval.language,
+            site: &approval.title,
+            name: &name,
+            expires_at: approval.expires_at,
+            terms: approval.nda,
+            replaces: false,
+        }
+        .write(&link);
         // Decoded only now, with the transaction and its workspace lock gone.
         let logo = match logo {
             Some(stored) => stored.print().await,
             None => None,
         };
         if mailer
-            .send(&email, UNTRANSLATED, subject, body, logo)
+            .send(&email, &approval.language, subject, body, logo)
             .await
             .is_err()
         {
@@ -1140,7 +1187,6 @@ pub async fn create(
     ))
 }
 
-/// A request approved on arrival, with the link's token, which is never stored.
 /// The terms a new grant must accept, and the exemption that waives them: none apply when the
 /// workspace set none, and none when the requester's address or work domain is exempt.
 fn terms_for<'a>(
@@ -1154,8 +1200,10 @@ fn terms_for<'a>(
     }
 }
 
+/// A request approved on arrival, with the link's token, which is never stored.
 struct DomainApproval {
     token: String,
+    language: String,
     digest: [u8; 32],
     title: String,
     expires_at: DateTime<Utc>,
@@ -1218,7 +1266,7 @@ async fn approve_by_domain(
     .await
     .map_err(errors::database_input)?;
     let (token, digest) = new_token()?;
-    let expires_at: DateTime<Utc> = sqlx::query_scalar(
+    let (expires_at, language): (DateTime<Utc>, String) = sqlx::query_as(
         "UPDATE trust_center_access_requests
          SET status = 'approved',
              auto_approved_domain = $3,
@@ -1229,7 +1277,7 @@ async fn approve_by_domain(
              nda_version = $6,
              nda_exempt_match = $7
          WHERE workspace_id = $1 AND id = $2 AND status = 'pending'
-         RETURNING expires_at",
+         RETURNING expires_at, coalesce(language, $8)",
     )
     .bind(slug)
     .bind(id)
@@ -1238,12 +1286,14 @@ async fn approve_by_domain(
     .bind(digest.as_slice())
     .bind(nda_version)
     .bind(nda_exempt_match)
+    .bind(UNTRANSLATED)
     .fetch_one(&mut *connection)
     .await
     .map_err(errors::database_input)?;
     drop_waiting_notice(connection, slug, id).await?;
     Ok(Some(DomainApproval {
         token,
+        language,
         digest,
         title,
         expires_at,
@@ -1359,21 +1409,144 @@ async fn drop_waiting_notice(
     Ok(())
 }
 
-/// The subject and plain-text body of the email that carries a link approved by domain.
-fn approval_message(name: &str, approval: &DomainApproval, link: &str) -> (String, String) {
-    let expires = approval.expires_at.format("%-d %B %Y");
-    let terms = if approval.nda {
-        " You will be asked to accept the confidentiality terms before the first download."
-    } else {
-        ""
-    };
-    (
-        format!("Your access to {}", approval.title),
-        format!(
-            "Hello {name},\n\nYou can now open the documents you asked for on {title}. The link works until {expires}.{terms}\n\n{link}\n\nIf you did not ask for these documents, you can ignore this email.\n",
-            title = approval.title,
-        ),
-    )
+/// The email that carries an access link.
+struct LinkMessage<'a> {
+    language: &'a str,
+    /// Trust Center heading.
+    site: &'a str,
+    name: &'a str,
+    expires_at: DateTime<Utc>,
+    /// Whether the confidentiality terms are still to be accepted.
+    terms: bool,
+    /// Whether an earlier link stopped working with this one.
+    replaces: bool,
+}
+
+impl LinkMessage<'_> {
+    /// The subject and the plain-text body, in the visitor's language.
+    fn write(&self, link: &str) -> (String, String) {
+        let copy = &mail::mail_words(self.language).access;
+        let account = account_mail::words(self.language);
+        let mut about = vec![account_mail::fill(
+            &copy.body,
+            &[
+                ("site", self.site),
+                ("expires", &account.moment(self.expires_at)),
+            ],
+        )];
+        if self.replaces {
+            about.push(copy.replaced.clone());
+        }
+        if self.terms {
+            about.push(copy.terms.clone());
+        }
+        (
+            account_mail::fill(&copy.subject, &[("site", self.site)]),
+            format!(
+                "{greeting}{about}\n\n{link}\n\n{ignore}\n",
+                greeting = account.greeting(Some(self.name)),
+                about = about.join("\n\n"),
+                ignore = copy.ignore,
+            ),
+        )
+    }
+}
+
+/// How the link a member issued reaches the requester. It is read in the transaction that stores
+/// the link, and used once that has ended.
+enum LinkDelivery {
+    NotSetUp,
+    Paused,
+    Ready {
+        mailer: Mailer,
+        language: String,
+        site: String,
+        logo: Option<StoredLogo>,
+    },
+}
+
+impl LinkDelivery {
+    async fn prepare(
+        connection: &mut PgConnection,
+        mailer: Option<Extension<Mailer>>,
+        request: &TrustCenterAccessRequest,
+        workspace_id: &str,
+    ) -> Result<Self, AppError> {
+        let Some(Extension(mailer)) = mailer else {
+            return Ok(Self::NotSetUp);
+        };
+        if open_compliance_core::installation_identity::is_paused_held(&mut *connection)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            return Ok(Self::Paused);
+        }
+        let (language, site): (String, String) = sqlx::query_as(
+            "SELECT coalesce(r.language, $3), coalesce(s.title, $4)
+             FROM trust_center_access_requests r
+             LEFT JOIN trust_center_settings s ON s.workspace_id = r.workspace_id
+             WHERE r.workspace_id = $1 AND r.id = $2",
+        )
+        .bind(workspace_id)
+        .bind(&request.id)
+        .bind(UNTRANSLATED)
+        .bind(DEFAULT_TITLE)
+        .fetch_one(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+        let logo = workspace_logo::load(connection, workspace_id)
+            .await
+            .map_err(errors::database_unavailable)?;
+        Ok(Self::Ready {
+            mailer,
+            language,
+            site,
+            logo,
+        })
+    }
+
+    /// Emails `link` to the requester. A failure is answered, never raised: the link is issued.
+    async fn send(
+        self,
+        request: &TrustCenterAccessRequest,
+        link: &str,
+        replaces: bool,
+    ) -> LinkEmail {
+        let (mailer, language, site, logo) = match self {
+            Self::NotSetUp => return LinkEmail::NotSetUp,
+            Self::Paused => return LinkEmail::Paused,
+            Self::Ready {
+                mailer,
+                language,
+                site,
+                logo,
+            } => (mailer, language, site, logo),
+        };
+        let (Some(email), Some(name), Some(expires_at)) = (
+            &request.requester_email,
+            &request.requester_name,
+            request.expires_at,
+        ) else {
+            return LinkEmail::Failed;
+        };
+        let (subject, body) = LinkMessage {
+            language: &language,
+            site: &site,
+            name,
+            expires_at,
+            terms: request.nda_version.is_some() && request.nda_accepted_at.is_none(),
+            replaces,
+        }
+        .write(link);
+        let logo = match logo {
+            Some(stored) => stored.print().await,
+            None => None,
+        };
+        match mailer.send(email, &language, subject, body, logo).await {
+            Ok(()) => LinkEmail::Sent,
+            Err(_) => LinkEmail::Failed,
+        }
+    }
 }
 
 #[derive(FromRow)]

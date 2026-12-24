@@ -2082,5 +2082,19 @@
   "coveredByOwnControl": "Coperto da un vostro controllo",
   "thatScopeEntry": "quella voce dell’ambito",
   "changeScope": "cambiare ambito",
-  "scopeDecidedOnGitHub": "L’ambito si decide nella schermata GitHub: {{value}}."
+  "scopeDecidedOnGitHub": "L’ambito si decide nella schermata GitHub: {{value}}.",
+  "linkApprovedPolicy": "Collega politica approvata",
+  "usePolicy": "Usa politica",
+  "policyOrStatement": "Politica o dichiarazione",
+  "theItemAlwaysCountsTheApprovedVersion": "L’elemento conta sempre la versione approvata e torna mancante quando questa viene ritirata.",
+  "noApprovedVersion": "nessuna versione approvata",
+  "chooseAPolicyOrStatement": "Scegli una politica o una dichiarazione",
+  "publishAPolicyFirst": "Nessun’altra politica approvata è in vigore. Pubblicane prima una.",
+  "couldNotLoadApprovedPolicies": "Impossibile caricare le politiche approvate.",
+  "thatPolicyIsNoLongerInForce": "Questa politica non è più in vigore. Scegline un’altra.",
+  "unlinkRecordQuestion": "Scollegare {{value}}?",
+  "theItemNoLongerCountsItAsEvidence": "L’elemento non la conta più come evidenza. Il record non cambia e il collegamento resta nella cronologia.",
+  "alreadyOnThisControl": "Già su questo controllo",
+  "chooseAnAttachedDocument": "Scegli un documento",
+  "documentOnThisControl": "Documento su questo controllo"
 }
