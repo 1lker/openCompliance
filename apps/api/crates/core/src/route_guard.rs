@@ -734,6 +734,18 @@ pub struct Endpoint {
     refusal_answer: RefusalAnswer,
 }
 
+/// Puts the guard in front of `router`. Not generic, so the guard's closure is one type for every
+/// handler and the compiler generates the layer's code once instead of once per handler.
+fn behind_guard(
+    router: MethodRouter<AppState>,
+    requirement: Requirement,
+    require_active_collection: bool,
+) -> MethodRouter<AppState> {
+    router.layer(middleware::from_fn(move |request: Request, next: Next| {
+        enforce(requirement, require_active_collection, request, next)
+    }))
+}
+
 fn method<H, T>(
     method: Method,
     requirement: Requirement,
@@ -755,11 +767,11 @@ where
         .expect("Guarded routes use standard methods");
     let handler_name = std::any::type_name::<H>();
     Endpoint {
-        router: routing::on(filter, handler).layer(middleware::from_fn(
-            move |request: Request, next: Next| {
-                enforce(requirement, require_active_collection, request, next)
-            },
-        )),
+        router: behind_guard(
+            routing::on(filter, handler),
+            requirement,
+            require_active_collection,
+        ),
         methods: vec![(method, requirement, require_active_collection, handler_name)],
         refusal_answer: RefusalAnswer::Json,
     }

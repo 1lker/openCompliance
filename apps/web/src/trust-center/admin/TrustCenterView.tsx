@@ -32,6 +32,7 @@ import type { NavigateSearchOptions } from "../../workspace-session/useWorkspace
 import {
   brandAccentLabels,
   pageDesignLabels,
+  requesterLabel,
   type CustomDomain,
   TRUST_CENTER_FAQ_MAX,
   type FrameworkSetting,
@@ -56,6 +57,7 @@ import EditFaqDialog from "./EditFaqDialog";
 import EditFrameworksDialog from "./EditFrameworksDialog";
 import FrameworksSection from "./FrameworksSection";
 import ReadyToPublishSection, { type ReadyStep } from "./ReadyToPublishSection";
+import type { AccessRequestAction } from "../transport";
 import { isDecisionFailure, useAccessRequests } from "./useAccessRequests";
 import EditPublishedDocumentDialog, {
   type EditPublishedDocumentInput,
@@ -97,7 +99,8 @@ export const EDIT_CUSTOM_DOMAIN_BUTTON_ID = "edit-trust-center-custom-domain";
 type AccessTask =
   | { kind: "approve"; request: TrustCenterAccessRequest; error?: string }
   | { kind: "decline"; request: TrustCenterAccessRequest; error?: string }
-  | { kind: "revoke"; request: TrustCenterAccessRequest; error?: string };
+  | { kind: "revoke"; request: TrustCenterAccessRequest; error?: string }
+  | { kind: "erase-requester"; request: TrustCenterAccessRequest; error?: string };
 
 type ActionSource = "table" | "peek";
 
@@ -451,7 +454,7 @@ export default function TrustCenterView({
 
   async function handleAccessDecision(
     request: TrustCenterAccessRequest,
-    action: "approve" | "decline" | "revoke" | "link",
+    action: AccessRequestAction,
     extra: { days?: number; reason?: string } = {},
   ) {
     const result = await requestsVm.decide({ id: request.id, action, expectedRequestedAt: request.requestedAt, ...extra });
@@ -471,7 +474,8 @@ export default function TrustCenterView({
       setIssuedLink({ request: result.request, link: result.accessUrl });
       return;
     }
-    toast.done(action === "decline" ? tc("feedback.declined") : tc("feedback.revoked"));
+    toast.done(action === "erase-requester" ? tc("feedback.erased")
+      : action === "decline" ? tc("feedback.declined") : tc("feedback.revoked"));
   }
 
   async function handleSaveAccessSettings(
@@ -753,6 +757,7 @@ export default function TrustCenterView({
       onDecline={(request) => { toast.clearFailures(); setDeclineReason(""); setAccessTask({ kind: "decline", request }); }}
       onNewLink={(request) => void handleAccessDecision(request, "link")}
       onRevoke={(request) => { toast.clearFailures(); setAccessTask({ kind: "revoke", request }); }}
+      onErase={(request) => { toast.clearFailures(); setAccessTask({ kind: "erase-requester", request }); }}
     />
   );
 
@@ -928,7 +933,7 @@ export default function TrustCenterView({
               <ApproveAccessDialog
                 request={activeTask.request}
                 defaultDays={overview.settings.accessDays ?? 30}
-                ndaSet={Boolean(overview.settings.ndaText) && !onSkipList(activeTask.request.requesterEmail, overview.settings.ndaExempt)}
+                ndaSet={Boolean(overview.settings.ndaText) && !onSkipList(activeTask.request.requesterEmail ?? "", overview.settings.ndaExempt)}
                 busy={requestsVm.isDeciding}
                 error={activeTask.error ?? ""}
                 onClose={() => { if (!requestsVm.isDeciding) setAccessTask(undefined); }}
@@ -941,7 +946,7 @@ export default function TrustCenterView({
             {(activeTask) => (
               <ReasonDialog
                 cancelLabel={tc("cancel")}
-                title={tc("confirm.decline", { name: activeTask.request.requesterName })}
+                title={tc("confirm.decline", { name: requesterLabel(activeTask.request) })}
                 consequence={tc("confirm.declineHint")}
                 reasonLabel={tc("confirm.note")}
                 reasonValue={declineReason}
@@ -967,12 +972,29 @@ export default function TrustCenterView({
                 cancelLabel={tc("cancel")}
                 isOpen
                 onClose={() => { if (!requestsVm.isDeciding) setAccessTask(undefined); }}
-                title={tc("confirm.revoke", { name: activeTask.request.requesterName })}
+                title={tc("confirm.revoke", { name: requesterLabel(activeTask.request) })}
                 error={activeTask.error}
                 description={tc("confirm.revokeHint")}
                 actionLabel={activeTask.error ? tc("retry") : tc("requests.revoke")}
                 isBusy={requestsVm.isDeciding}
                 onConfirm={() => void handleAccessDecision(activeTask.request, "revoke")}
+              />
+            )}
+          </OverlayPresence>
+
+          <OverlayPresence value={accessTask?.kind === "erase-requester" ? accessTask : null}>
+            {(activeTask) => (
+              <ConfirmDialog
+                cancelLabel={tc("cancel")}
+                isOpen
+                onClose={() => { if (!requestsVm.isDeciding) setAccessTask(undefined); }}
+                title={tc("confirm.erase", { name: requesterLabel(activeTask.request) })}
+                error={activeTask.error}
+                description={tc("confirm.eraseHint")}
+                actionLabel={activeTask.error ? tc("retry") : tc("requests.erase")}
+                actionVariant="destructive"
+                isBusy={requestsVm.isDeciding}
+                onConfirm={() => void handleAccessDecision(activeTask.request, "erase-requester")}
               />
             )}
           </OverlayPresence>

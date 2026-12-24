@@ -589,6 +589,7 @@
     "trust_center_access_approved": "トラストセンターのアクセス申請を承認",
     "trust_center_access_declined": "トラストセンターのアクセス申請を不承認",
     "trust_center_access_link_reissued": "トラストセンターのアクセスリンクを再発行",
+    "trust_center_requester_erased": "トラストセンター申請者の連絡先を消去",
     "trust_center_access_revoked": "トラストセンターへのアクセス権を取り消し",
     "trust_center_document_published": "トラストセンターで文書を公開",
     "trust_center_document_updated": "トラストセンターの文書を更新",

@@ -181,28 +181,19 @@ export default function VulnerabilitiesView({
     setSearchDraft(route.filters.q ?? "");
   }, [route.filters.q]);
 
-  // Remember cursors for visited pages under the current filter key so Previous works across page 3 -> 2 -> 1.
   const filterKey = useMemo(() => JSON.stringify(route.filters), [route.filters]);
-  const savedRowScopeKey = JSON.stringify([filterKey, route.before, route.page]);
+  const savedRowScopeKey = JSON.stringify([filterKey, route.page]);
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(savedRowScopeKey);
-  const pageCursorsRef = useRef<{ filterKey: string; byPage: Map<number, string | null> }>({
-    filterKey,
-    byPage: new Map([[1, null]]),
-  });
-  if (pageCursorsRef.current.filterKey !== filterKey) {
-    pageCursorsRef.current = { filterKey, byPage: new Map([[1, null]]) };
-  }
-  pageCursorsRef.current.byPage.set(route.page, route.before);
 
   const sort = route.filters.sort;
   const listFilters = useMemo(
-    () => (route.filters.sort ? { ...route.filters, page: route.page } : route.filters),
+    () => ({ ...route.filters, page: route.page }),
     [route.filters, route.page],
   );
   // Without a status or timeliness filter the register is read and shown in sections by need; with one, as one list.
   const shownProperty = visibleProperties(route);
   const sectioned = route.grouped !== false && isSectionedRegister(route.filters);
-  const list = useVulnerabilityList(access, listFilters, route.before, onAccessChange, !sectioned);
+  const list = useVulnerabilityList(access, listFilters, onAccessChange, !sectioned);
   const sectionList = useVulnerabilitySections(access, route.filters, sectioned, onAccessChange);
   const shown = sectioned ? sectionList : list;
   // A section shows its first rows whatever page the address names.
@@ -277,7 +268,7 @@ export default function VulnerabilitiesView({
     [canBulk, stacked, bulkSelection.plugin],
   );
   // What a dialog or the notice under the register was opened for ends with the workspace, member, role or page.
-  const bulkScopeKey = JSON.stringify([access.workspaceId, access.memberId, access.role, canBulk, filterKey, route.before, route.page]);
+  const bulkScopeKey = JSON.stringify([access.workspaceId, access.memberId, access.role, canBulk, filterKey, route.page]);
   const [shownBulkScope, setShownBulkScope] = useState(bulkScopeKey);
   if (shownBulkScope !== bulkScopeKey) {
     setShownBulkScope(bulkScopeKey);
@@ -350,8 +341,7 @@ export default function VulnerabilitiesView({
     if (result.updated.length === 1) markSaved(result.updated[0]!.id);
     if (result.updated.length > 0) toast.done(bulkToast(result.updated.length, outcome));
   }
-  const nextBefore = currentData?.nextBefore ?? null;
-  const hasMore = sort ? (currentData?.hasMore ?? false) : nextBefore !== null;
+  const hasMore = currentData?.hasMore ?? false;
   const hasFilters = hasActiveVulnerabilityFilters(route.filters);
   const isEmptyRegister = Boolean(
     currentData && !hasFilters && page === 1 && currentData.summary.total === 0 && currentData.vulnerabilities.length === 0,
@@ -398,16 +388,16 @@ export default function VulnerabilitiesView({
 
   const updateFilters = (patch: Partial<VulnerabilityListFilters>) => {
     const merged: VulnerabilityListFilters = { ...route.filters, ...patch };
-    navigateRoute({ ...route, filters: merged, before: null, page: 1, peekId: null }, true);
+    navigateRoute({ ...route, filters: merged, page: 1, peekId: null }, true);
   };
 
   const clearFilters = () => {
     setSearchDraft("");
-    navigateRoute({ ...route, filters: sort ? { sort } : {}, before: null, page: 1, peekId: null }, true);
+    navigateRoute({ ...route, filters: sort ? { sort } : {}, page: 1, peekId: null }, true);
   };
 
   const goToFirstPage = () => {
-    navigateRoute({ ...route, before: null, page: 1, peekId: null }, true);
+    navigateRoute({ ...route, page: 1, peekId: null }, true);
   };
 
   const openPeek = (id: string) => {
@@ -422,22 +412,8 @@ export default function VulnerabilitiesView({
     navigateRoute({ ...route, peekId: null }, { unwindPeek: true, settled: true });
   };
 
-  const getPageHref = (targetPage: number): string => {
-    if (targetPage <= 1) {
-      return vulnerabilityRegisterHref({ ...route, before: null, page: 1, peekId: null });
-    }
-    if (sort) {
-      return vulnerabilityRegisterHref({ ...route, before: null, page: targetPage, peekId: null });
-    }
-    if (targetPage > route.page && nextBefore) {
-      return vulnerabilityRegisterHref({ ...route, before: nextBefore, page: targetPage, peekId: null });
-    }
-    const knownCursor = pageCursorsRef.current.byPage.get(targetPage) ?? null;
-    if (knownCursor) {
-      return vulnerabilityRegisterHref({ ...route, before: knownCursor, page: targetPage, peekId: null });
-    }
-    return vulnerabilityRegisterHref({ ...route, before: null, page: 1, peekId: null });
-  };
+  const getPageHref = (targetPage: number): string =>
+    vulnerabilityRegisterHref({ ...route, page: targetPage, peekId: null });
 
   const peekIndex = route.peekId ? shownRows.findIndex((item) => item.id === route.peekId) : -1;
   const previousId = peekIndex > 0 ? shownRows[peekIndex - 1]?.id ?? null : null;
@@ -548,7 +524,7 @@ export default function VulnerabilitiesView({
             countText,
             <Link
               key="open-past-due"
-              href={vulnerabilityRegisterHref({ ...route, filters: { ...route.filters, timeliness: "open_past_due" }, before: null, page: 1, peekId: null })}
+              href={vulnerabilityRegisterHref({ ...route, filters: { ...route.filters, timeliness: "open_past_due" }, page: 1, peekId: null })}
               type="supporting"
               color="inherit"
               onClick={(event) => {
@@ -718,7 +694,7 @@ export default function VulnerabilitiesView({
               return (
                 <ActionLink
                   key={part.timeliness ?? part.status}
-                  href={vulnerabilityRegisterHref({ ...route, filters: { ...route.filters, ...listed }, before: null, page: 1, peekId: null })}
+                  href={vulnerabilityRegisterHref({ ...route, filters: { ...route.filters, ...listed }, page: 1, peekId: null })}
                   label={text}
                   aria-label={t("vulnerabilities.inSection", { action: text, section: section.label })}
                   onClick={(event) => {
@@ -745,7 +721,7 @@ export default function VulnerabilitiesView({
   // The summary already applies the date range. A truncated section without a count is not a total.
   const complete = sectioned
     ? sectionList.sections.every((section) => section.count !== null)
-    : !route.before && page === 1 && !currentData?.hasMore && !nextBefore;
+    : page === 1 && !hasMore;
   const showFooter = hasFilters && !route.filters.foundFrom && !route.filters.foundTo
     && complete && currentData && listedCount < currentData.summary.total;
   const clearFiltersButton = hasFilters && !showFooter && !showFilteredEmpty
@@ -768,7 +744,7 @@ export default function VulnerabilitiesView({
         },
         onDisplayChange: (display) => navigateRoute({
           ...route, ...display,
-          ...(display.grouped !== route.grouped ? { page: 1, before: null } : {}),
+          ...(display.grouped !== route.grouped ? { page: 1 } : {}),
         }, { replace: true, settled: true }),
       }}
       options={VULNERABILITY_SORT_OPTIONS}

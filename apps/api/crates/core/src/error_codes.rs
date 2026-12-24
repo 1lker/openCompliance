@@ -477,6 +477,7 @@ define_error_codes! {
     Knowbe4RunInProgress => "knowbe4_run_in_progress",
     LastOperator => "last_operator",
     LeadReviewerRequired => "lead_reviewer_required",
+    LegalHoldActive => "legal_hold_active",
     LegalHoldAlreadyReleased => "legal_hold_already_released",
     LibraryChanged => "library_changed",
     LinearRunInProgress => "linear_run_in_progress",

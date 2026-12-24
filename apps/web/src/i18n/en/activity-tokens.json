@@ -589,6 +589,7 @@
     "trust_center_access_approved": "Trust Center access request approved",
     "trust_center_access_declined": "Trust Center access request declined",
     "trust_center_access_link_reissued": "Trust Center access link reissued",
+    "trust_center_requester_erased": "Trust Center requester details erased",
     "trust_center_access_revoked": "Trust Center access revoked",
     "trust_center_document_published": "Trust Center document published",
     "trust_center_document_updated": "Trust Center document updated",

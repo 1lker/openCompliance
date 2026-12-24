@@ -326,6 +326,8 @@ pub fn standing_failure(
              JOIN live_connector_heads head
                ON (head.workspace_id, head.provider, head.rule_id, head.target_id, head.scope)
                 = (own.workspace_id, own.provider, own.rule_id, own.target_id, live_connector_scope(own))
+              -- Follows from the same target; it lets `live_connector_heads_repository` find the row directly.
+              AND split_part(head.target_id, '#', 1) = split_part(own.target_id, '#', 1)
               AND head.checked_at > {checked_at}
              JOIN checks newest ON (newest.workspace_id, newest.id) = (head.workspace_id, head.check_id)
              CROSS JOIN LATERAL (SELECT {head_known} AND newest.status <> 'insufficient_evidence' AS value) answered
@@ -1241,11 +1243,22 @@ pub async fn summaries(
     } else {
         "NULL::jsonb"
     };
+    // A page with totals reads `filtered` twice. For a member who reads every check that is
+    // faster than writing them all down once, but not when a filter reads their connector records too.
+    // PostgreSQL drops the unused join only when it plans with the values given, so never force a generic plan here.
+    let costly = reviewer.is_some()
+        || filters.current
+        || filters.search.is_some()
+        || filters.providers.is_some()
+        || filters.repository.is_some();
+    let kept = if filters.group_by_result && costly {
+        "MATERIALIZED"
+    } else {
+        "NOT MATERIALIZED"
+    };
     let sql = format!(
-        "WITH {latest_runs}, filtered AS (
-         SELECT checks.workspace_id, checks.id, checks.title, checks.repository, checks.checked_at,
-                checks.status, checks.retention_due_at, record.provider, {band} AS band, {finding} AS finding,
-                {explanation} AS explanation
+        "WITH {latest_runs}, filtered AS {kept} (
+         SELECT checks.workspace_id, checks.id, checks.checked_at, checks.status, {band} AS band
          FROM checks
          LEFT JOIN connector_check_records record
            ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id
@@ -1282,11 +1295,14 @@ pub async fn summaries(
          SELECT coalesce(jsonb_agg(jsonb_build_object(
                     'id', checks.id, 'title', checks.title, 'repository', checks.repository,
                     'checkedAt', checks.checked_at, 'status', checks.status,
-                    'provider', checks.provider, 'finding', checks.finding,
-                    'explanation', checks.explanation, 'selfReported', {self_reported},
+                    'provider', record.provider, 'finding', {finding},
+                    'explanation', {explanation}, 'selfReported', {self_reported},
                     'retentionDueAt', checks.retention_due_at, 'newerResult', {newer_result}
-                ) ORDER BY band, checked_at DESC, id), '[]'::jsonb), {counts}
-         FROM page checks",
+                ) ORDER BY page.band, checks.checked_at DESC, checks.id), '[]'::jsonb), {counts}
+         FROM page
+         JOIN checks ON (checks.workspace_id, checks.id) = (page.workspace_id, page.id)
+         LEFT JOIN connector_check_records record
+           ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id",
         self_reported = self_reported_json("checks.workspace_id", "checks.id"),
         check_scope = check_scope(),
         current = current_check(),

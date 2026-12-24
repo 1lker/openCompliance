@@ -246,6 +246,7 @@ define_openapi! {
         trust_center::access_requests::decline,
         trust_center::access_requests::revoke,
         trust_center::access_requests::reissue_link,
+        trust_center::access_requests::erase_requester,
         trust_center::access_requests::create,
         trust_center::access_requests::public_grant,
         trust_center::access_requests::accept_terms,

@@ -12,6 +12,13 @@ on:
   push:
     branches: [main]
     tags: ["v*.*.*"]
+    # Nothing here goes into the image. GitHub does not apply path filters to tags, so a release
+    # always builds.
+    paths-ignore:
+      - "website/**"
+      - "docs/**"
+      - "CHANGELOG.md"
+      - "README.md"
   workflow_dispatch:
 
 permissions:

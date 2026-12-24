@@ -44,7 +44,7 @@ fn due_soon_days(window: Option<Extension<DueSoonWindow>>) -> Option<i32> {
     params(ListActivitiesQuery),
     responses(
         (status = 200, description = "Paged processing activities (newest first) and workspace summary counts for active records", body = ProcessingActivityPage),
-        (status = 400, description = "Invalid filter, search, or page cursor", body = ApiError),
+        (status = 400, description = "Invalid filter, search, page cursor, or page", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role or capability not allowed", body = ApiError),
         (status = 500, description = "Processing activities could not be read", body = ApiError)
@@ -58,15 +58,9 @@ pub async fn list(
 ) -> Result<Json<ProcessingActivityPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
-    let before = query.before.as_deref().map(positive_id).transpose()?;
-    let (summary, activities, next_before) = store::list_activities(
-        &mut tx,
-        &member.workspace_id,
-        &query,
-        before,
-        due_soon_days(window),
-    )
-    .await?;
+    let (summary, activities, next_before) =
+        store::list_activities(&mut tx, &member.workspace_id, &query, due_soon_days(window))
+            .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProcessingActivityPage {
         access: member,

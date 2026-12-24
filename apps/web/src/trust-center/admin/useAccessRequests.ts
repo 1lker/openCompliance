@@ -28,6 +28,7 @@ function failureMessage(action: AccessRequestAction, error: unknown): AccessDeci
     if (error.code === "conflict" && action === "approve") {
       return { message: translate("failure.none"), changed: true };
     }
+    if (error.code === "legal_hold_active") return { message: translate("failure.held") };
     if (error.status === 404) return { message: translate("failure.gone"), changed: true };
     if (error.code === "invalid_request") return { message: translate("failure.days") };
   }

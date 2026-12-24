@@ -2565,7 +2565,7 @@ pub(super) const TABLES: &[Table] = &[
         Export(Portable) => [workspace_id, id, requester_name, requester_email, organisation,
             purpose, requested_at, decided_by_member_id, decided_at, decline_reason, expires_at,
             link_issued_at, nda_version, nda_accepted_at, nda_accepted_name, revoked_by_member_id,
-            revoked_at, auto_approved_domain, nda_exempt_match],
+            revoked_at, auto_approved_domain, nda_exempt_match, requester_erased_at],
         Export(Project) => [status, nda_pdf],
         Never(SignIn) => [token_digest],
     ),
