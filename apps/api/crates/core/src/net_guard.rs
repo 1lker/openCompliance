@@ -213,6 +213,8 @@ pub const PRIVATE_MODEL_SETTING: &str = "OPEN_COMPLIANCE_AI_PRIVATE_ENDPOINTS";
 /// Addresses inside the ranges private networks use where a cloud serves a machine's credentials:
 /// Alibaba Cloud, then AWS and Google Cloud.
 const METADATA_V4: Ipv4Addr = Ipv4Addr::new(100, 100, 100, 200);
+/// The older cloud metadata address in the IETF protocol range (`192.0.0.0/24`).
+const METADATA_V4_IETF: Ipv4Addr = Ipv4Addr::new(192, 0, 0, 192);
 const METADATA_V6: [Ipv6Addr; 2] = [
     Ipv6Addr::new(0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x254),
     Ipv6Addr::new(0xfd20, 0xce, 0, 0, 0, 0, 0, 0x254),
@@ -521,7 +523,7 @@ impl Resolve for PinnedDnsResolver {
 
 /// Whether `ip` is refused as the address of a server the company runs itself and an administrator
 /// names in the app, such as GitLab or Fleet: this machine, unspecified, link-local, cloud
-/// metadata, broadcast and multicast addresses, and the IPv6 forms that carry an IPv4 address.
+/// metadata, broadcast and multicast addresses, and the IPv6 forms that carry one of them.
 /// Private network addresses (RFC 1918 and IPv6 ULA) stay allowed, because such servers often run
 /// there.
 pub fn is_forbidden_server_ip(ip: IpAddr) -> bool {
@@ -538,6 +540,7 @@ fn is_forbidden_server_ipv4(ip: Ipv4Addr) -> bool {
         || ip.is_broadcast()
         || ip.is_multicast()
         || ip == METADATA_V4
+        || ip == METADATA_V4_IETF
 }
 
 fn is_forbidden_server_ipv6(ip: Ipv6Addr) -> bool {
@@ -549,10 +552,15 @@ fn is_forbidden_server_ipv6(ip: Ipv6Addr) -> bool {
     if (segments[0] & 0xffc0) == 0xfe80 {
         return true;
     }
-    // RFC 6052 NAT64 well-known prefix `64:ff9b::/96`: on an IPv6-only network every server with an
-    // IPv4 address resolves to one, so the address it carries decides.
-    if segments[..6] == [0x0064, 0xff9b, 0, 0, 0, 0] {
+    // NAT64, the well-known prefix `64:ff9b::/96` (RFC 6052) and local-use `64:ff9b:1::/48` (RFC
+    // 8215): on an IPv6-only network every server with an IPv4 address resolves to one, so the
+    // address it carries decides.
+    if segments[..6] == [0x0064, 0xff9b, 0, 0, 0, 0] || segments[..3] == [0x0064, 0xff9b, 1] {
         let [.., a, b, c, d] = ip.octets();
+        return is_forbidden_server_ipv4(Ipv4Addr::new(a, b, c, d));
+    }
+    // 6to4 `2002::/16` carries its IPv4 address right after the prefix.
+    if let [0x20, 0x02, a, b, c, d, ..] = ip.octets() {
         return is_forbidden_server_ipv4(Ipv4Addr::new(a, b, c, d));
     }
     // RFC 2765 / RFC 6052 SIIT IPv4-translated `::ffff:0:0:0/96` and IPv4-mapped `::ffff:0:0/96`.
@@ -1601,7 +1609,20 @@ mod tests {
             .unwrap();
         let refused = client.get("https://localhost").send().await.unwrap_err();
         assert!(is_refused_address(&refused));
-        assert!(!is_forbidden_server_ip("10.0.0.5".parse().unwrap()));
+        for (address, refused) in [
+            ("10.0.0.5", false),
+            ("64:ff9b:1::10.0.0.5", false),
+            ("2002:5db8:d822::1", false),
+            ("192.0.0.192", true),
+            ("64:ff9b:1::169.254.169.254", true),
+            ("2002:7f00:1::1", true),
+        ] {
+            assert_eq!(
+                is_forbidden_server_ip(address.parse().unwrap()),
+                refused,
+                "{address}"
+            );
+        }
 
         // Static rejections must short-circuit before DNS lookup runs.
         for (kind, bad_url) in [
