@@ -16,6 +16,8 @@ A pass stops counting when it is more than 8 days old, or when its connector was
 
 A test that needs a value of yours, such as the days allowed for a fix, shows it under **Settings** on its page. A setting without a published default starts empty, and the test records insufficient evidence until you set it. A change applies from the next run.
 
+A test your plan or setup can never answer, for example because the product is not in use, can be decided instead: a member who may approve chooses **Mark as not applicable** on the test or its check and writes why. It then counts as neither passed nor failed. The decision, its reason and its history stay on the test and on each of its checks, also for an auditor. A test that only waits for a setting, a permission or a list of people cannot be marked. **Take back** undoes it, and it ends by itself when a later run passes or fails.
+
 ## Choose which tests count
 
 By default only the tests your active frameworks need count, together with the tests that support no framework. An administrator changes this in **Settings → Workspace → Which tests count**:
