@@ -33,6 +33,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   else out of a log with a size limit.
 - When you add checks while creating an audit engagement, the form says that unredacted checks can show names and email
   addresses of people, as the Add evidence panel does. It does not when you limit the engagement to redacted check copies.
+- A server installed with a cloud template checks who built the image before it runs it and before every update.
+  An update that fails the check leaves the running server as it is, also after a restart. A server you have
+  already keeps its setting: add `OC_VERIFY_IMAGE='true'` to `/etc/opencompliance/deploy.env` to turn it on.
+  The check now also requires the release tag or branch that belongs to the image's version.
 
 ## 0.3.0 (2026-12-24)
 
