@@ -5,7 +5,7 @@ import { VERIFICATION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts"
 import { useActionToast } from "../ui/feedback";
 import { verificationFailureMessage, verifyConnection, type VerificationScope } from "./verification";
 
-/** Asks GitHub whether the installation answers. A yes is a toast and the page's own health; a no is a notice on the page. */
+/** Asks GitHub whether the installation answers. It says so while it waits. A yes is a toast and the page's own health; a no is a notice on the page. */
 export function useConnectionVerification({ scope, signal, onAccessFailure, onHealthChanged }: {
   scope: VerificationScope;
   signal: AbortSignal;
@@ -23,6 +23,7 @@ export function useConnectionVerification({ scope, signal, onAccessFailure, onHe
     pending.current = true;
     setChecking(true);
     setFailure("");
+    const hideProgress = toast.lasting("github-verify", t("providers.github.verifyingConnection"));
     try {
       await verifyConnection(scope, withRequestTimeout(signal, VERIFICATION_TIMEOUT_MS));
       if (signal.aborted) return;
@@ -33,6 +34,7 @@ export function useConnectionVerification({ scope, signal, onAccessFailure, onHe
       setFailure(verificationFailureMessage(error));
       onHealthChanged();
     } finally {
+      hideProgress();
       pending.current = false;
       if (!signal.aborted) setChecking(false);
     }

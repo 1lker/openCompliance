@@ -17,7 +17,7 @@ import { useHomeRead } from "./home/homeReads";
 import ScheduleDrawer, { DEFAULT_INTERVAL_HOURS, isInterval } from "./github-schedule/ScheduleDrawer";
 import { DateText } from "./ui/DateText";
 import { useActionToast } from "./ui/feedback";
-import { Actions, ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, PageFailure, Region, RowWithAction } from "./ui/layout";
+import { Actions, ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, MachineText, PageFailure, Region, RowWithAction } from "./ui/layout";
 import { ProofList, ProofRow } from "./ui/layout/ProofRows";
 import type { ConnectorActions } from "./connector-screen/ConnectorActions";
 import { focusAfterClosingModals, OverlayPresence } from "./ui/overlay/OverlayPresence";
@@ -26,7 +26,7 @@ import ScheduleDialog, { intervalText } from "./connectors/ScheduleDialog";
 import "./ui/icons";
 import { evidenceHref } from "./WorkspaceOverview";
 import { CHECK_RESULT_FORMS, CheckResultBadge } from "./ui/status/CheckResultBadge";
-import { COVERAGE_FORMS, coverageBesideResult, CoverageText, type Coverage } from "./ui/status/CoverageText";
+import { COVERAGE_FORMS, CoverageText, type Coverage } from "./ui/status/CoverageText";
 import { RESULT_TONES } from "./ui/status/resultTones";
 import { LifecycleText } from "./ui/status/LifecycleText";
 import { reachesSection } from "./workspace-session/capabilities";
@@ -667,10 +667,14 @@ export function GitHubScheduleDialog({ state }: { state: GitHubScheduleState }) 
   );
 }
 
-/** One scheduled run in one row: when it was due, why it stopped short, and what it found. It opens the check it wrote. */
-function RunLine({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
+/**
+ * One repository's scheduled run in one row: when it was due, what it read, why it stopped short, and what it found. It
+ * opens the check it wrote.
+ */
+function RunLine({ run, repository, onBackfill }: { run: Run; repository?: string; onBackfill?: () => void }) {
   const { t } = useTranslation("evidence-connectors");
   const coverage = runCoverage(run);
+  const reason = run.reason && RUN_REASONS.get(run.reason);
   const [first, ...others] = run.checkIds;
   return (
     <ProofRow
@@ -678,13 +682,15 @@ function RunLine({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
       title={<DateText value={run.dueAt} withTime />}
       href={first && evidenceHref(first)}
       openHint={first && t("connectors.githubSchedule.checkLink", { id: first })}
-      detail={run.reason && RUN_REASONS.get(run.reason)}
+      detail={(repository || reason) && (
+        <InlineFacts items={[repository && <MachineText key="repository" type="inherit" color="inherit">{repository}</MachineText>, reason].filter(Boolean)} />
+      )}
       body={others.length > 0 && (
         <InlineFacts items={others.map((id) => (
           <TextLink key={id} href={evidenceHref(id)}>{t("connectors.githubSchedule.checkLink", { id })}</TextLink>
         ))} />
       )}
-      state={[CHECK_RESULT_FORMS[run.result].label, coverageBesideResult(run.result, coverage) && COVERAGE_FORMS[coverage].label].filter(Boolean).join(" · ")}
+      state={[CHECK_RESULT_FORMS[run.result].label, !run.complete && COVERAGE_FORMS[coverage].label].filter(Boolean).join(" · ")}
       action={onBackfill && { label: t("connectors.githubSchedule.backfill"), onClick: onBackfill }}
     />
   );
@@ -694,7 +700,11 @@ function RunLine({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
  * The GitHub page's scheduled runs, newest first, each with its result, the check it wrote and a shorter backfill where
  * a run hit the source's window limit. A failed first read says so here, with Retry.
  */
-export function GitHubRunHistory({ state }: { state: GitHubScheduleState }) {
+export function GitHubRunHistory({ state, repositoryNames }: {
+  state: GitHubScheduleState;
+  /** Repository names by ID: a schedule writes one run per selected repository. */
+  repositoryNames: ReadonlyMap<string, string>;
+}) {
   const { t } = useTranslation("evidence-connectors");
   const {
     workspaceId, memberId, summary, initialError, busy, older, backfill, setBackfill, canBackfill, backfillSignal,
@@ -769,6 +779,7 @@ export function GitHubRunHistory({ state }: { state: GitHubScheduleState }) {
                 <RunLine
                   key={item.id}
                   run={item}
+                  repository={(item.sourceScope && repositoryNames.get(item.sourceScope.repositoryId)) ?? item.checks?.[0]?.repository}
                   onBackfill={canBackfill && item.reason === "source_window_limit" ? () => setBackfill(item) : undefined}
                 />
               ))}

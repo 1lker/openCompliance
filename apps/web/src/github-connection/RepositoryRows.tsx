@@ -26,19 +26,27 @@ function tone(repository: Repository, change: NotCovered | undefined): GroupTone
   return repository.coverage === "complete" ? "good" : "attention";
 }
 
-/** The repository's tests by result, in the words of the page's own test rows. */
+/** The repository's tests by result, in the words of the page's own test rows; or that none ran, or that nobody knows. */
 function testCounts({ rows }: RepositoryResults): string[] {
-  if (!rows || rows.every((row) => row.checkedAt === null)) return [];
-  const counted = rows.filter((row) => !row.isUncounted && row.result !== null && row.result !== "not_applicable");
+  if (!rows) return [connectorText("providers.common.notAvailable")];
+  if (rows.every((row) => row.checkedAt === null)) return [connectorText("providers.common.notRunYet")];
+  const relevant = rows.filter((row) => !row.isUncounted && row.result !== null);
+  const counted = relevant.filter((row) => row.result !== "not_applicable");
+  const notApplicable = relevant.length - counted.length;
   const summary = summarizeTargets({ ruleId: "", title: "" }, counted.map((row) => ({ result: row.result!, checkedAt: row.checkedAt, lapsed: row.isLapsed })), counted.length);
-  return (summary.facts ?? []).filter((fact): fact is string => typeof fact === "string");
+  return [
+    ...(summary.facts ?? []).filter((fact): fact is string => typeof fact === "string"),
+    ...(notApplicable > 0 ? [connectorText("providers.common.notApplicableCount", { v0: notApplicable })] : []),
+  ];
 }
 
 /** Every repository the installation reaches, once: whether it is collected, why not in full, and what its tests say. */
-export default function RepositoryRows({ repositories, notCovered, results, onDecide, onOpenTests }: {
+export default function RepositoryRows({ repositories, notCovered, results, isReadingResults, onDecide, onOpenTests }: {
   repositories: readonly Repository[];
   notCovered: readonly NotCovered[];
   results: readonly RepositoryResults[];
+  /** The results are still being read, so a row says nothing about its tests yet. */
+  isReadingResults: boolean;
   onDecide: (repositoryId: string) => void;
   onOpenTests: (repositoryId: string) => void;
 }) {
@@ -60,7 +68,7 @@ export default function RepositoryRows({ repositories, notCovered, results, onDe
         const renamedFrom = change?.previousName ?? (repository.previousNames.join(", ") || null);
         const facts = [
           decision === "selected" && (repository.scopeEntry?.name ?? (change?.change === "no_scope_entry" ? null : t("providers.github.noScopeEntry"))),
-          ...(target ? testCounts(target) : []),
+          ...(target && !isReadingResults ? testCounts(target) : []),
           renamedFrom && `${t("providers.common.previously2")} ${renamedFrom}`,
           repository.archived && change?.change !== "archived" && t("providers.github.archivedOnGitHub"),
           !repository.accessible && change?.change !== "no_longer_accessible" && t("providers.github.noLongerListedByGitHub"),

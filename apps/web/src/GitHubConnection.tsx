@@ -333,6 +333,9 @@ function ConfiguredView({
     name,
     rows: isOutdated ? undefined : catalog.data && repositoryTestRows({ targetId, name }, report, catalog.data.entries),
   }));
+  const repositoryNames = new Map(repositories.state.kind === "ready"
+    ? repositories.state.report.repositories.map(({ repositoryId, fullName }) => [repositoryId, fullName])
+    : []);
   const canRunTests = !blocked && settingsTests.state.kind === "ready" && (testedRepositories?.length ?? 0) > 0;
   const showFacts = (connector && connector.collection !== "disconnected") || Boolean(connection.repository && bootstrapRead);
 
@@ -549,10 +552,11 @@ function ConfiguredView({
         headingId={repositoriesHeading}
         disconnected={disconnected}
         results={repositoryResults}
+        isReadingResults={catalog.isPending}
         onSelectRepository={setDecidingRepositoryId}
         onOpenTests={(repositoryId) => onNavigateSearch(withOpenTests(search, repositoryId))}
       />
-      <GitHubRunHistory state={schedule} />
+      <GitHubRunHistory state={schedule} repositoryNames={repositoryNames} />
     </ConnectorScreen>
   );
 }

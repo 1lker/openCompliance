@@ -80,6 +80,7 @@ export default function GitHubRepositories({
   headingId,
   disconnected = false,
   results,
+  isReadingResults,
   onSelectRepository,
   onOpenTests,
 }: {
@@ -88,6 +89,7 @@ export default function GitHubRepositories({
   disconnected?: boolean;
   /** The selected repositories with their settings tests. */
   results: readonly RepositoryResults[];
+  isReadingResults: boolean;
   onSelectRepository: (repositoryId: string) => void;
   onOpenTests: (repositoryId: string) => void;
 }) {
@@ -127,7 +129,7 @@ export default function GitHubRepositories({
       )}
       {report && (report.repositories.length > 0
         ? (
-          <RepositoryRows repositories={report.repositories} notCovered={report.notCovered} results={results}
+          <RepositoryRows repositories={report.repositories} notCovered={report.notCovered} results={results} isReadingResults={isReadingResults}
             onDecide={onSelectRepository} onOpenTests={onOpenTests} />
         ) : (
           <EmptyState variant="first-use" placement="region" hint={t("providers.github.verifyRepositoriesToListWhatTheGitHubApp")}>
