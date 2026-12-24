@@ -3,9 +3,9 @@ import { ControlScopeError, isControlDate } from "../controls/transport";
 import { isPersonOf } from "../people/personRecord";
 import { sameMemberScope } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
-import { isNonNegativeSafeInteger, isNullableTimestamp, isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
-import { withRequestTimeout } from "../shared/timeouts";
-import { isTrustCenterUpdate } from "./types";
+import { isNonNegativeSafeInteger, isNullableTimestamp, isOneOf, isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
+import { EMAILED_WRITE_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
+import { ACCESS_LINK_EMAILS, isTrustCenterUpdate } from "./types";
 import type {
   AccessRequestDecisionResult,
   PublicSubprocessor,
@@ -188,9 +188,14 @@ function requireOperatorScope(payload: unknown, access: WorkspaceAccess): assert
   }
 }
 
-async function requestJson(path: string, access: WorkspaceAccess, options: RequestInit & { signal: AbortSignal }) {
+async function requestJson(
+  path: string,
+  access: WorkspaceAccess,
+  options: RequestInit & { signal: AbortSignal },
+  timeoutMs?: number,
+) {
   if (access.role !== "operator") throw new TrustCenterScopeError();
-  const response = await fetch(path, { ...options, cache: "no-store", signal: withRequestTimeout(options.signal) });
+  const response = await fetch(path, { ...options, cache: "no-store", signal: withRequestTimeout(options.signal, timeoutMs) });
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
     throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
@@ -452,16 +457,20 @@ export async function decideAccessRequest(
       body: JSON.stringify(body),
       signal,
     },
+    // An approval and a new link answer once the server has tried to email the link. It is shown only in that answer.
+    action === "approve" || action === "link" ? EMAILED_WRITE_TIMEOUT_MS : undefined,
   );
   if (
     !isAccessRequest(payload.request)
     || payload.request.id !== id
     || (payload.accessUrl !== undefined && (typeof payload.accessUrl !== "string" || !/^https?:\/\/\S+$/.test(payload.accessUrl)))
+    || (payload.linkEmail !== undefined && !isOneOf(ACCESS_LINK_EMAILS, payload.linkEmail))
+    || (payload.accessUrl === undefined) !== (payload.linkEmail === undefined)
   ) {
     throw new Error("Invalid Trust Center access request decision");
   }
   return {
     request: payload.request,
-    ...(typeof payload.accessUrl === "string" ? { accessUrl: payload.accessUrl } : {}),
+    ...(typeof payload.accessUrl === "string" ? { accessUrl: payload.accessUrl, linkEmail: payload.linkEmail } : {}),
   };
 }

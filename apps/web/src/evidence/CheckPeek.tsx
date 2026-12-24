@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import AssignTaskDrawer from "../connector-remediation/AssignTaskDrawer";
 import type { RemediationTask } from "../connector-remediation/transport";
-import { useConnectorRemediation, type Assignment } from "../connector-remediation/useConnectorRemediation";
+import { changesOwnerOnly, useConnectorRemediation, type Assignment } from "../connector-remediation/useConnectorRemediation";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { PeekBand, PeekDetails } from "../ui/overlay/ResultCard";
@@ -144,7 +144,7 @@ export default function CheckPeek({
     const failure = await remediation.assign(choice);
     if (!failure) {
       setAssignOpen(false);
-      onAssigned?.(evidenceText("evidence.ownerAssigned"));
+      onAssigned?.(changesOwnerOnly(choice) ? t("security-operations:remediation.ownerChanged") : evidenceText("evidence.ownerAssigned"));
     }
     return failure;
   }
@@ -257,6 +257,8 @@ export default function CheckPeek({
           task={null}
           onClose={() => setAssignOpen(false)}
           onAssign={handleAssign}
+          readOpenTask={remediation.readOpenTask}
+          onOutdated={() => void remediation.reload()}
           loadDueDates={remediation.dueDates}
           onAccessChange={onAccessError ?? NOOP}
         />

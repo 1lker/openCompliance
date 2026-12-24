@@ -43,6 +43,7 @@ import {
   type TrustCenterDocument,
   type TrustCenterDocumentFilter,
   type TrustCenterOverview,
+  type AccessLinkEmail,
   type UnprovenStatus,
 } from "../types";
 import { WithdrawDocumentDialog } from "./WithdrawDocumentDialog";
@@ -257,7 +258,7 @@ export default function TrustCenterView({
   const [focusTarget, setFocusTarget] = useState<FocusTarget>();
   const [accessTask, setAccessTask] = useState<AccessTask>();
   const [declineReason, setDeclineReason] = useState("");
-  const [issuedLink, setIssuedLink] = useState<{ request: TrustCenterAccessRequest; link: string }>();
+  const [issuedLink, setIssuedLink] = useState<{ request: TrustCenterAccessRequest; link: string; email: AccessLinkEmail }>();
   const [editingAccess, setEditingAccess] = useState(false);
   const [accessSettingsError, setAccessSettingsError] = useState("");
   const [editingContact, setEditingContact] = useState(false);
@@ -470,8 +471,8 @@ export default function TrustCenterView({
     setAccessTask(undefined);
     setDeclineReason("");
     toast.clearFailures();
-    if (result.accessUrl) {
-      setIssuedLink({ request: result.request, link: result.accessUrl });
+    if (result.accessUrl && result.linkEmail) {
+      setIssuedLink({ request: result.request, link: result.accessUrl, email: result.linkEmail });
       return;
     }
     toast.done(action === "erase-requester" ? tc("feedback.erased")
@@ -751,6 +752,7 @@ export default function TrustCenterView({
       requests={requestsVm.requests}
       status={requestsVm.status}
       hasOnRequestDocuments={overview.documents.some((doc) => doc.status === "published" && doc.access === "on_request")}
+      emailAvailable={overview.emailAvailable}
       busy={requestsVm.isDeciding}
       onRetry={requestsVm.retry}
       onApprove={(request) => { toast.clearFailures(); setAccessTask({ kind: "approve", request }); }}
@@ -934,6 +936,7 @@ export default function TrustCenterView({
                 request={activeTask.request}
                 defaultDays={overview.settings.accessDays ?? 30}
                 ndaSet={Boolean(overview.settings.ndaText) && !onSkipList(activeTask.request.requesterEmail ?? "", overview.settings.ndaExempt)}
+                emailAvailable={overview.emailAvailable}
                 busy={requestsVm.isDeciding}
                 error={activeTask.error ?? ""}
                 onClose={() => { if (!requestsVm.isDeciding) setAccessTask(undefined); }}
@@ -1004,6 +1007,7 @@ export default function TrustCenterView({
               <AccessLinkDialog
                 request={issued.request}
                 link={issued.link}
+                email={issued.email}
                 trustCenterTitle={overview.settings.title}
                 onClose={() => setIssuedLink(undefined)}
               />

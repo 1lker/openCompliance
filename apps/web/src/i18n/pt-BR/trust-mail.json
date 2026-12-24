@@ -3,5 +3,12 @@
   "confirm": "Confirme sua assinatura",
   "instructions": "Abra o link abaixo para confirmar que deseja receber atualizações por e-mail. O link expira em 24 horas.",
   "ignore": "Se você não solicitou a assinatura, ignore esta mensagem.",
-  "unsubscribe": "Cancelar assinatura de atualizações"
+  "unsubscribe": "Cancelar assinatura de atualizações",
+  "access": {
+    "subject": "Seu acesso: {{site}}",
+    "body": "Os documentos que você solicitou nesta página estão disponíveis: {{site}}. Abra-os pelo link abaixo, válido até {{expires}}.",
+    "replaced": "Este link substitui o anterior, que não funciona mais.",
+    "terms": "Antes do primeiro download, você precisará aceitar o acordo de confidencialidade.",
+    "ignore": "Se você não solicitou estes documentos, pode ignorar este e-mail."
+  }
 }
