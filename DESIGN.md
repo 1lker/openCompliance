@@ -111,6 +111,8 @@ These stand until the product owner changes them. The dates are the days of the 
 - **The way back stands in the top row**, before the workspace's name, never above the title (18 Dec).
 - **One thing scrolls** on a page (16 Dec).
 - **Evidence > Requests** has no words beside its select-all box (18 Dec).
+- **A window that is no side panel stands in the middle**, both ways, over a dim: dialogs, Settings and the search window. Side panels stay at the side (24 Dec). On a phone the search window stands at the top, clear of the keyboard.
+- **A key is flat**: a hairline and no fill, the same everywhere (24 Dec).
 - **A panel** closes on a press outside it, asks before it drops typed input, and from 1024 px a side preview stands beside the page and not over it (18 Dec).
 - **The GDPR and ISO 27001 overview tiles** keep their content; a change is shown to the owner first.
 - **A new sidebar item** needs the owner's yes.

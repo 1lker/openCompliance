@@ -44,11 +44,15 @@
 }
 
 /*
- * A drawer or dialog a section opens draws over Settings with no scrim of its own: the Settings dim is the one
- * backdrop, so the page never darkens twice.
+ * A drawer a section opens draws over Settings with no scrim of its own: the Settings dim is the one backdrop. A window
+ * in the middle (a dialog, the command menu) stands on Settings itself, white on white, so it dims Settings softly.
  */
 :root:has(.oc-settings-layer) dialog::backdrop {
   background-color: transparent;
+}
+
+:root:has(.oc-settings-layer) dialog.astryx-dialog::backdrop {
+  background-color: color-mix(in srgb, var(--color-overlay) 60%, transparent);
 }
 
 .oc-settings-dialog {
