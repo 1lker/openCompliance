@@ -17,7 +17,8 @@ import { useUpdateRetentionRuleMutation } from "./queries";
 import { isRetentionScopeFailure, retentionErrorKey, RetentionScopeError } from "./transport";
 import {
   formatRetentionDays,
-  MAX_NOTICE_RETENTION_DAYS,
+  isKeptRecordsKind,
+  MAX_KEPT_RECORDS_DAYS,
   MAX_RETENTION_DAYS,
   MIN_RETENTION_DAYS,
   RETENTION_REASON_MAX,
@@ -86,7 +87,8 @@ export function ConfigureRetentionDrawer({
     ),
   );
 
-  const daysError = keepIndefinitely ? null : validateDays(daysText, rule?.evidenceClass === "notices" ? MAX_NOTICE_RETENTION_DAYS : MAX_RETENTION_DAYS);
+  const keptRecords = rule !== null && isKeptRecordsKind(rule.evidenceClass) ? rule.evidenceClass : null;
+  const daysError = keepIndefinitely ? null : validateDays(daysText, keptRecords ? MAX_KEPT_RECORDS_DAYS : MAX_RETENTION_DAYS);
   const reasonError = codePointLength(reason.trim()) > RETENTION_REASON_MAX
     ? t("retention.error.limit", { limit: formatNumber(RETENTION_REASON_MAX) })
     : null;
@@ -148,10 +150,10 @@ export function ConfigureRetentionDrawer({
       formRef={formRef}
     >
       <FormSection title={t("connections.schedule")} description={rule ? t(`retention.classesHint.${rule.evidenceClass}`) : undefined}>
-      {rule?.evidenceClass !== "notices" ? (
+      {keptRecords ? !keepIndefinitely && (
+        <Text color="secondary">{t(`retention.configure.olderHint.${keptRecords}`)}</Text>
+      ) : (
         <Text color="secondary">{t("retention.configure.hint")}</Text>
-      ) : !keepIndefinitely && (
-        <Text color="secondary">{t("retention.configure.noticesHint")}</Text>
       )}
 
       <RadioList

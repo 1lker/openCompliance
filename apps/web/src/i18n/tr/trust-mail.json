@@ -3,5 +3,12 @@
   "confirm": "Aboneliğinizi onaylayın",
   "instructions": "Güncellemeleri e-postayla almak istediğinizi onaylamak için aşağıdaki bağlantıyı açın. Bağlantı 24 saat geçerlidir.",
   "ignore": "Abonelik talebinde bulunmadıysanız bu e-postayı dikkate almayın.",
-  "unsubscribe": "Güncelleme aboneliğinden çık"
+  "unsubscribe": "Güncelleme aboneliğinden çık",
+  "access": {
+    "subject": "Belgeleriniz hazır: {{site}}",
+    "body": "Şu sayfada talep ettiğiniz belgeler hazır: {{site}}. Belgeleri aşağıdaki bağlantıdan açabilirsiniz. Son geçerlilik zamanı: {{expires}}.",
+    "replaced": "Bu bağlantı öncekinin yerine geçer. Önceki bağlantı artık çalışmaz.",
+    "terms": "İlk indirmeden önce gizlilik sözleşmesini kabul etmeniz istenecek.",
+    "ignore": "Bu belgeleri siz talep etmediyseniz bu e-postayı dikkate almayabilirsiniz."
+  }
 }

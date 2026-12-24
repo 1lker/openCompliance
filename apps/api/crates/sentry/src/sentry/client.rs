@@ -7,12 +7,12 @@
 use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::Utc;
+use open_compliance_connectors::http_support::build_server_client;
 use open_compliance_connectors::{http::retry_after_header, secret_file};
 use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{
     Client, StatusCode,
     header::{self, HeaderMap},
-    redirect::Policy,
 };
 use serde::Deserialize;
 use tokio::time::Instant;
@@ -199,13 +199,8 @@ impl fmt::Debug for Sentry {
 
 impl Sentry {
     pub fn new(origin: Url) -> Result<Self, SourceError> {
-        let client = Client::builder()
-            .https_only(origin.scheme() == "https")
-            .redirect(Policy::none())
-            .timeout(REQUEST_TIMEOUT)
-            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
-            .build()
-            .map_err(|_| SourceError::Unavailable)?;
+        let client =
+            build_server_client(&origin, REQUEST_TIMEOUT).map_err(|_| SourceError::Unavailable)?;
         Ok(Self {
             client,
             origin,

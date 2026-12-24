@@ -17,8 +17,8 @@ pub mod activity;
 pub mod engine;
 pub mod holders;
 pub mod job;
+pub mod kept_records;
 pub mod legal_holds;
-pub mod notices;
 pub mod redactions;
 pub mod rules;
 pub mod types;
@@ -34,17 +34,17 @@ pub use holders::{
 pub use legal_holds::{list_holds, place_hold, release_hold};
 pub use rules::{overview, update_rule};
 pub use types::{
-    BlockerKind, CanonicalLockKey, ConnectorReceiptRecordRef, DEFAULT_PREVIEW_LIMIT,
-    DeletionTrigger, EVIDENCE_RETENTION_LIMITS_EXTENSION, EvidenceRetentionClass,
-    EvidenceRetentionLimits, LegalHold, LegalHoldPage, LegalHoldQuery, LegalHoldResponse,
-    LegalHoldStatusFilter, MAX_PREVIEW_LIMIT, MAX_RECORD_ID_LEN, MIN_RETENTION_DAYS,
-    NoticeRetention, NoticeRetentionResponse, PAGE_SIZE, PeopleRecordRef, PlaceLegalHoldRequest,
+    BlockerKind, CanonicalLockKey, ConnectorReceiptRecordRef, CookieConsentRetentionResponse,
+    DEFAULT_PREVIEW_LIMIT, DeletionTrigger, EVIDENCE_RETENTION_LIMITS_EXTENSION,
+    EvidenceRetentionClass, EvidenceRetentionLimits, KeptRecords, LegalHold, LegalHoldPage,
+    LegalHoldQuery, LegalHoldResponse, LegalHoldStatusFilter, MAX_PREVIEW_LIMIT, MAX_RECORD_ID_LEN,
+    MIN_RETENTION_DAYS, NoticeRetentionResponse, PAGE_SIZE, PeopleRecordRef, PlaceLegalHoldRequest,
     RecordRetentionStatusResponse, ReleaseLegalHoldRequest, RestrictedExportClass,
     RetentionBlocker, RetentionHeldItem, RetentionOverviewResponse, RetentionPreviewItem,
     RetentionPreviewQuery, RetentionPreviewResponse, RetentionRuleResponse, RetentionRuleSummary,
     RetentionRunResponse, RetentionRunSummary, RetentionTombstone, RetentionTombstonePage,
     RunRetentionRequest, SYSTEM_RETENTION_ACTOR, TextKeyRef, TombstoneQuery,
-    UpdateNoticeRetentionRequest, UpdateRetentionRuleRequest, bind_actor, canonical_request_digest,
+    UpdateKeptRecordsRequest, UpdateRetentionRuleRequest, bind_actor, canonical_request_digest,
     canonical_sha256_prefixed, document_limits, format_azure_devops_identity_record_id,
     format_azure_devops_pr_author_record_id, format_bitbucket_identity_record_id,
     format_gitlab_identity_record_id, parse_connector_receipt_record_id,

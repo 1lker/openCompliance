@@ -27,6 +27,8 @@ pub(crate) enum Error {
     FixVersionRequired,
     /// A decision on a fix that was replaced after it was read.
     FixChanged,
+    /// The task has another owner than the one the request says it was read with.
+    OwnerChanged,
     /// A fix recorded by a member who is not the task's assignee: only the assignee records one.
     NotAssignee,
     /// A new owner asked for a task whose fix is recorded: it waits for verification instead.
@@ -197,6 +199,8 @@ pub(crate) struct Opening {
     pub(crate) due_on: Option<NaiveDate>,
     /// Why the chosen due date differs from the default.
     pub(crate) due_reason: Option<String>,
+    /// The open task's owner as the member read it, empty for none; `None` skips the comparison.
+    pub(crate) expected_owner_member_id: Option<String>,
     /// Opened by the job that follows failing tests, for the test's owner: it never takes an
     /// open task over from the owner someone assigned.
     pub(crate) automatic: bool,

@@ -43,6 +43,16 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/program/people-source/by-hand",
+            route_guard::put(Members(MANAGE_PROGRAM), people_source::confirm_by_hand)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/program/people-source/by-hand/withdraw",
+            route_guard::post(Members(MANAGE_PROGRAM), people_source::withdraw_by_hand)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/program/people-source/read",
             route_guard::post_collecting(Members(MANAGE_PROGRAM), people_source::read_now)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),

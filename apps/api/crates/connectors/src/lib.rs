@@ -18,6 +18,7 @@ pub mod http_support;
 pub mod lifecycle_catalog;
 pub mod microsoft_graph;
 pub mod oauth_return_page;
+pub mod people_list;
 pub mod people_source;
 pub mod repeated_completion;
 pub mod repository_scope;

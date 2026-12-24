@@ -16,7 +16,7 @@ use axum::{
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use open_compliance_connectors::{
-    hr_roster,
+    hr_roster, people_list,
     people_source::{self as store, AccountState, Decision, LeftOutReason, ReadFailure, Standing},
 };
 use serde::{Deserialize, Serialize};
@@ -36,7 +36,7 @@ use crate::{
         distribution,
     },
     errors,
-    limits::TITLE_MAX,
+    limits::{TEXT_MAX, TITLE_MAX},
     new_hires,
     people::PersonRef,
     people_register::PAGE_SIZE,
@@ -70,6 +70,50 @@ pub struct PeopleSource {
     /// The connected HR systems. They are not read while an identity provider is the source.
     pub hr_systems: Vec<Provider>,
     pub options: Vec<PeopleSourceOption>,
+    pub by_hand: PeopleListByHand,
+}
+
+/// The people list kept by hand, which the people tests judge by while a member's confirmation of
+/// it is in force and the workspace has no source of people.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PeopleListByHand {
+    /// People recorded as working here.
+    pub people: i64,
+    /// People recorded as having left.
+    pub left: i64,
+    /// How many days a confirmation holds.
+    pub confirmed_days: i32,
+    /// The confirmation in force; null when there is none.
+    #[schema(required = true)]
+    pub confirmation: Option<people_list::Confirmation>,
+    /// Every other confirmation, newest first.
+    pub earlier: Vec<people_list::Confirmation>,
+}
+
+async fn by_hand(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<PeopleListByHand, sqlx::Error> {
+    let (people, left): (i64, i64) = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE active), count(*) FILTER (WHERE NOT active)
+         FROM policy_directory_people WHERE workspace_id = $1 AND details_erased_at IS NULL",
+    )
+    .bind(workspace)
+    .fetch_one(&mut *connection)
+    .await?;
+    let now = Utc::now();
+    let (in_force, earlier): (Vec<_>, Vec<_>) = people_list::confirmations(connection, workspace)
+        .await?
+        .into_iter()
+        .partition(|confirmation| confirmation.in_force_at(now));
+    Ok(PeopleListByHand {
+        people,
+        left,
+        confirmed_days: people_list::CONFIRMED_DAYS,
+        confirmation: in_force.into_iter().next(),
+        earlier,
+    })
 }
 
 /// The chosen identity provider and what its last read gave.
@@ -177,6 +221,9 @@ async fn describe(
     }
     Ok(PeopleSource {
         source,
+        by_hand: by_hand(&mut *connection, &workspace)
+            .await
+            .map_err(errors::database_unavailable)?,
         hr_systems: hr_roster::connected_hr_systems(connection, &workspace)
             .await
             .map_err(errors::database_unavailable)?,
@@ -308,6 +355,124 @@ pub async fn choose(
     .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     read_and_describe(&state, &directories, &headers, member).await
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConfirmPeopleList {
+    workspace_id: String,
+    member_id: String,
+    /// Why the list can be relied on, such as how it is kept.
+    #[schema(min_length = 1, max_length = 2000)]
+    reason: String,
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/program/people-source/by-hand",
+    operation_id = "confirmPeopleList",
+    request_body = ConfirmPeopleList,
+    responses(
+        (status = 200, description = "The people list kept by hand is confirmed for 90 days, and the people tests judge by it from their next run", body = PeopleSource),
+        (status = 400, description = "The reason is missing or too long", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management required, or the session changed", body = ApiError),
+        (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
+        (status = 409, description = "The workspace has a source of people, or its list names nobody", body = ApiError),
+        (status = 500, description = "The confirmation could not be saved", body = ApiError)
+    )
+)]
+pub async fn confirm_by_hand(
+    State(state): State<AppState>,
+    directories: Directories,
+    headers: HeaderMap,
+    payload: Result<Json<ConfirmPeopleList>, JsonRejection>,
+) -> Result<Json<PeopleSource>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    bind(&member, &input.workspace_id, &input.member_id)?;
+    let reason = validation::text(&input.reason, TEXT_MAX)?;
+    let workspace = member.workspace_id.clone();
+    // Not while someone else chooses a source.
+    access::lock_workspace(&mut tx, &workspace)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let has_source = store::chosen(&mut tx, &workspace)
+        .await
+        .map_err(errors::database_unavailable)?
+        .is_some()
+        || !hr_roster::connected_hr_systems(&mut tx, &workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+            .is_empty();
+    if has_source {
+        return Err(errors::conflict(ErrorCode::PeopleSourceInUse));
+    }
+    if by_hand(&mut tx, &workspace)
+        .await
+        .map_err(errors::database_unavailable)?
+        .people
+        == 0
+    {
+        return Err(errors::conflict(ErrorCode::PeopleListEmpty));
+    }
+    people_list::confirm(&mut tx, &workspace, &member.member_id, &reason)
+        .await
+        .map_err(errors::database_input)?;
+    access::event(
+        &mut tx,
+        &workspace,
+        &member.member_id,
+        "people_list_confirmed",
+        None,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    let answer = describe(&mut tx, &state, &directories, member).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(answer))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/program/people-source/by-hand/withdraw",
+    operation_id = "withdrawPeopleListConfirmation",
+    request_body = ReadPeopleSource,
+    responses(
+        (status = 200, description = "No confirmation is in force, so the people tests have no people list from their next run. The confirmation stays in the history", body = PeopleSource),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management required, or the session changed", body = ApiError),
+        (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
+        (status = 500, description = "The confirmation could not be withdrawn", body = ApiError)
+    )
+)]
+pub async fn withdraw_by_hand(
+    State(state): State<AppState>,
+    directories: Directories,
+    headers: HeaderMap,
+    payload: Result<Json<ReadPeopleSource>, JsonRejection>,
+) -> Result<Json<PeopleSource>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    bind(&member, &input.workspace_id, &input.member_id)?;
+    if people_list::withdraw(&mut tx, &member.workspace_id, &member.member_id)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
+        access::event(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            "people_list_confirmation_withdrawn",
+            None,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
+    let answer = describe(&mut tx, &state, &directories, member).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(answer))
 }
 
 #[derive(Deserialize, ToSchema)]

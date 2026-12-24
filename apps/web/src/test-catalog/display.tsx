@@ -441,6 +441,7 @@ export function testEntryNotNeeded(entry: CountedEntry, reviewer = false): boole
  */
 export function matchesTestStatus(entry: TestCatalogEntry, statuses: readonly TestStatusFilter[], reviewer = false): boolean {
   if (statuses.length === 0) return true;
+  if (entry.notApplicable) return statuses.includes("not_applicable");
   if (testEntryNotNeeded(entry, reviewer)) return false;
   if (statuses.includes("disabled") && testEntryDisabled(entry)) return true;
   const result = testEntryResult(entry);
@@ -486,6 +487,7 @@ export const TEST_STATUS_OPTIONS: readonly { value: TestStatusFilter; label: str
 /** Concise one-line status for narrow register rows (DESIGN.md 4.3, three-layer row). */
 export function NarrowEntryState({ entry, reviewer = false }: { entry: TestCatalogEntry; reviewer?: boolean }) {
   const { t } = useTranslation("security-operations");
+  if (entry.notApplicable) return <CheckResultBadge result="not_applicable" />;
   if (testEntryNotNeeded(entry, reviewer)) return <Text color="secondary">{t("tests.notCounted")}</Text>;
   const result = testEntryResult(entry);
   if (result) return <CheckResultBadge result={result} />;
