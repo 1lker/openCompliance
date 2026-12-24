@@ -1059,6 +1059,37 @@ async fn every_export_route_sets_attachment_nosniff_and_sandbox_csp() {
         "iso-27001-soa-v1.json",
         "iso 27001 soa export",
     );
+    for (format, language) in [
+        ("docx", "en"),
+        ("docx", "tr"),
+        ("docx", "de"),
+        ("docx", "fr"),
+        ("docx", "es"),
+        ("docx", "it"),
+        ("docx", "pt-BR"),
+        ("docx", "nl"),
+        ("docx", "ja"),
+        ("pdf", "tr"),
+        ("pdf", "ja"),
+    ] {
+        let mut request = actor_binding.clone();
+        request["format"] = json!(format);
+        request["language"] = json!(language);
+        let resp = send(
+            &app,
+            Method::POST,
+            &format!("/api/iso-27001/soa-versions/{soa_id}/export"),
+            Some(&operator),
+            Some(request),
+        )
+        .await;
+        assert_eq!(resp.status(), StatusCode::OK, "{format} in {language}");
+        assert_attachment_headers(
+            resp.headers(),
+            &format!("iso-27001-soa-v1.{format}"),
+            "iso 27001 soa document export",
+        );
+    }
 
     // 6. Risk assessment snapshot export
     let (status, snap) = call_json(

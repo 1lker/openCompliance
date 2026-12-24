@@ -738,6 +738,7 @@
     "empty": "Geen leveranciers om voor te stellen",
     "emptyHint": "Voorstellen komen van verbonden diensten, diensten die e-mail voor uw domeinen versturen en de apps van uw identiteitsprovider.",
     "allowGuide": "Zo staat u dit toe",
+    "openProvider": "{{provider}} openen",
     "unreadDomains": "De SPF-record van {{domains}} is nog niet gelezen. Diensten die hiervoor e-mail versturen, worden daarom niet voorgesteld.",
     "appList": {
       "not_granted": "{{provider}} kan op basis van de lijst met apps meer leveranciers voorstellen. Daarvoor is één extra leesmachtiging nodig, die nergens anders voor wordt gebruikt.",

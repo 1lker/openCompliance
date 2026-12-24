@@ -72,7 +72,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 286] {
+fn writers() -> [Writer; 290] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -503,6 +503,27 @@ fn writers() -> [Writer; 286] {
                 })
             },
             event: Some("people_source_decided"),
+        },
+        Writer {
+            name: "confirm the people list kept by hand",
+            method: Method::PUT,
+            path: "/api/program/people-source/by-hand",
+            body: |_, _| json!({"reason": "Checked with payroll."}),
+            event: Some("people_list_confirmed"),
+        },
+        Writer {
+            name: "withdraw the confirmation of the people list",
+            method: Method::POST,
+            path: "/api/program/people-source/by-hand/withdraw",
+            body: |_, _| json!({}),
+            event: Some("people_list_confirmation_withdrawn"),
+        },
+        Writer {
+            name: "decide whether a test applies",
+            method: Method::PUT,
+            path: "/api/test-catalog/slack.owner-admin-count/applicability",
+            body: |_, _| json!({"applies": false, "reason": "Slack is not in use."}),
+            event: Some("test_not_applicable"),
         },
         Writer {
             name: "record a remediation fix",
@@ -1572,6 +1593,18 @@ fn writers() -> [Writer; 286] {
             method: Method::PUT,
             path: "/api/assets/1",
             body: |_, _| json!({"classification": ["production"]}),
+            event: Some("asset_updated"),
+        },
+        Writer {
+            name: "reassign asset owners",
+            method: Method::POST,
+            path: "/api/assets/reassign-owner",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "asset-owner-lock-1",
+                    "assetIds": ["1"], "ownerMemberId": member,
+                })
+            },
             event: Some("asset_updated"),
         },
         Writer {

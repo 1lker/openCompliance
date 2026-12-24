@@ -124,6 +124,26 @@ pub fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
         .route(
+            "/assets/export",
+            route_guard::get(Members(ADMINISTER_OR_MANAGE_PROGRAM), asset_routes::export::export),
+        )
+        .route(
+            "/assets/reassign-owner",
+            route_guard::post(
+                Members(ADMINISTER_OR_MANAGE_PROGRAM),
+                asset_routes::bulk::reassign_owner,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/assets/assign-scope",
+            route_guard::post(
+                Members(ADMINISTER_OR_MANAGE_PROGRAM),
+                asset_routes::bulk::assign_scope,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
             "/assets/import/preview",
             route_guard::post(Members(ADMINISTER_OR_MANAGE_PROGRAM), asset_routes::import::preview)
                 .layer(DefaultBodyLimit::disable())

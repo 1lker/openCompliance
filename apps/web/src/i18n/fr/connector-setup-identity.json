@@ -14,7 +14,7 @@
   "googleWorkspace": {
     "apis": "Dans le projet Google Cloud de votre organisation, activez les API Admin SDK, Cloud Identity, Chrome Policy et Chrome Management. Le lien et la commande activent aussi l’API facultative Alert Center, qui nécessite un compte de service distinct. Dans Cloud Shell, remplacez d’abord PROJECT_ID.",
     "enableApis": "Activer les cinq API",
-    "consentScreen": "Dans Google Auth Platform > Branding, choisissez Get Started si vous y êtes invité. Réglez Audience sur Internal. Sous Data Access > Add or Remove Scopes, ajoutez ces neuf autorisations en lecture seule.",
+    "consentScreen": "Dans Google Auth Platform > Branding, choisissez Get Started si vous y êtes invité. Réglez Audience sur Internal. Sous Data Access > Add or Remove Scopes, ajoutez ces neuf autorisations en lecture seule. admin.reports.audit.readonly est facultatif : il sert uniquement à suggérer des fournisseurs à partir des applications utilisées avec la connexion Google.",
     "openAuthPlatform": "Ouvrir Google Auth Platform",
     "client": "Ouvrez Clients > Create Client et sélectionnez Web application. Sous Authorized redirect URIs, choisissez Add URI et collez l’adresse de redirection du formulaire de connexion. Choisissez Create et copiez immédiatement l’ID client et le secret. Google n’affiche le secret qu’une fois.",
     "openClients": "Ouvrir Clients",

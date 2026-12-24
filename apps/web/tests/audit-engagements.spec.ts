@@ -258,7 +258,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
       captureDigest: null,
       evidence: sampleCheck,
       exception: null,
-      coveredBy: null,
+      coveredBy: null, basis: { ruleId: null, peopleList: null, applicability: null },
     },
   }));
   await page.route("**/api/audit-engagements/*/findings/*/reports/*", (route) => route.fulfill({
@@ -532,7 +532,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
         captureDigest,
         evidence: sampleCheck,
         exception: null,
-        coveredBy: null,
+        coveredBy: null, basis: { ruleId: null, peopleList: null, applicability: null },
       },
     });
   });

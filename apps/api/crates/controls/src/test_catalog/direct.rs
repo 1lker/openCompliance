@@ -14,7 +14,10 @@ use serde::Deserialize;
 use crate::{
     AppError, ErrorCode,
     control_register::starter_controls::library::EntryMapping,
-    framework_packs::{catalogue, format::ValidPack},
+    framework_packs::{
+        catalogue,
+        format::{RequirementEntry, ValidPack},
+    },
 };
 
 use super::{CatalogRule, find};
@@ -122,6 +125,9 @@ fn resolve(
         problems.push("test requirement mappings: version must be positive".to_owned());
     }
     let mut by_rule = HashMap::new();
+    // Each pack's mappable requirements with their place in the pack, read once: the file names the
+    // same packs hundreds of times, and every start of the server checks it.
+    let mut read_packs: HashMap<usize, HashMap<&str, (usize, &RequirementEntry)>> = HashMap::new();
     for entry in &file.rules {
         let rule = entry.rule.as_str();
         if find(rules, rule).is_none() {
@@ -156,17 +162,21 @@ fn resolve(
                 ));
                 continue;
             };
-            let mappable = pack.mappable();
-            for code in &mapping.requirements {
-                let requirement = pack
-                    .file
+            let requirements = read_packs.entry(pack_position).or_insert_with(|| {
+                let mappable = pack.mappable();
+                pack.file
                     .requirements
                     .iter()
                     .enumerate()
-                    .find(|(_, requirement)| requirement.identifier == *code)
-                    .filter(|(_, requirement)| mappable.contains(requirement.identifier.as_str()));
-                match requirement {
-                    Some((position, requirement)) => {
+                    .map(|(position, requirement)| {
+                        (requirement.identifier.as_str(), (position, requirement))
+                    })
+                    .filter(|(identifier, _)| mappable.contains(identifier))
+                    .collect()
+            });
+            for code in &mapping.requirements {
+                match requirements.get(code.as_str()) {
+                    Some(&(position, requirement)) => {
                         let item = Supported {
                             framework: pack.file.framework.as_str(),
                             framework_name: pack.file.name.as_str(),
