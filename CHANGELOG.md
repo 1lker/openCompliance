@@ -10,7 +10,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **People > Accounts** lists the accounts people hold in the connected systems, read once a day: whose each one is, its
   role, whether MFA is on, and when its access ended. Accounts still open for someone who left come first. What a system
   does not report shows as unknown ([People](docs/people.md#see-every-account-in-one-list)). Upgrade applies migration
-  `0662_system_accounts`.
+  `0663_system_accounts`.
 - Administrators can add or change a member's email under Members. Replacing an address signs the member out and ends the
   links sent to the old one. Both addresses are told by email, in the member's language, and neither email names the other.
 - The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,
