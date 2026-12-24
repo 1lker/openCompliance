@@ -5,7 +5,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { Code } from "@astryxdesign/core/Code";
 import { Text } from "@astryxdesign/core/Text";
-import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -36,6 +35,7 @@ import { NoEncryptionSecretBanner } from "./NoEncryptionSecretBanner";
 import { providerDisplay } from "./providerDisplay";
 import { connectorRedirectPath, serverSetupQueryOptions } from "./serverSetup";
 import type { ConnectorProvider } from "./transport";
+import { SecretField } from "../ui/forms/SecretField";
 
 /** Let the connection header arrange setup actions alongside any provider-specific action. */
 export const SetupActionsContext = createContext<((actions: ReactNode) => void) | undefined>(undefined);
@@ -129,7 +129,6 @@ function fieldDescription(field: ConnectorSettingField, name: string, isRemoved:
   const notes = [field.hint ? connectorText(`connectors.fields.${name}.hint`, { defaultValue: field.hint }) : ""];
   if (field.source === "environment") notes.push(connectorText("connectors.setOnTheServerSoItIs"));
   else if (isRemoved) notes.push(connectorText("connectors.savedValueRemovedWhenYouSave"));
-  else if (field.secret && field.source === "app") notes.push(connectorText("connectors.savedLeaveEmptyToKeepItOr"));
   // A hint has no closing period of its own, so one is added before the note that follows it.
   return notes.filter((note) => note.length > 0).map((note, index, all) => index < all.length - 1 && !/[.!?。]$/.test(note) ? `${note}.` : note).join(" ");
 }
@@ -511,6 +510,14 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
               ? { type: "error" as const, message: isAlternative ? t("connectors.fillInOneOf", { names: alternativeNames }) : t("common:field.fillIn", { name: label }) }
               : undefined,
           };
+          const { description, ...rest } = shared;
+          const isKept = field.source === "app" && !isRemoved && !isMoved;
+          const secret = {
+            ...rest,
+            isSaved: isKept || field.source === "environment",
+            hint: description,
+            note: isKept || field.source === "unset" ? undefined : description,
+          };
           // A connector that takes one of two credentials refuses both: the saved one must be removable here.
           const removal = isRemovable(field) && (
             <Actions>
@@ -528,12 +535,14 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
             </Actions>
           );
           if (!isMultilineSecret(field)) {
-            const input = <TextInput key={field.key} {...shared} type={field.secret ? "password" : "text"} autoComplete="off" />;
+            const input = field.secret
+              ? <SecretField key={field.key} {...secret} />
+              : <TextInput key={field.key} {...shared} type="text" autoComplete="off" />;
             return removal ? <TightStack key={field.key}>{input}{removal}</TightStack> : input;
           }
           return (
             <TightStack key={field.key}>
-              <TextArea {...shared} data-oc-secret />
+              <SecretField {...secret} isMultiline />
               {removal}
               <SecretFileButton
                 label={label}

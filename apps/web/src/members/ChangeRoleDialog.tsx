@@ -5,10 +5,11 @@ import { useState } from "react";
 import { hasDisplayName } from "../people/personRecord";
 import { memberLabel } from "./memberText";
 import { FormDialog } from "../ui/overlay/Dialogs";
-import { memberRoles, type MemberRole, type MemberRow } from "./transport";
+import { mayGiveUnchosenPresets, memberRoles, type MemberPreset, type MemberRole, type MemberRow } from "./transport";
 
-export default function ChangeRoleDialog({ member, busy, error, onSubmit, onClose }: {
+export default function ChangeRoleDialog({ member, givable, busy, error, onSubmit, onClose }: {
   member: MemberRow & { role: MemberRole };
+  givable: readonly MemberPreset[];
   busy: boolean;
   error: string;
   onSubmit: (role: MemberRole) => void;
@@ -17,9 +18,11 @@ export default function ChangeRoleDialog({ member, busy, error, onSubmit, onClos
   const { t } = useTranslation("workspace-admin");
   const [role, setRole] = useState<MemberRole>();
   const [invalid, setInvalid] = useState(false);
-  const options = Object.entries(memberRoles).map(([value, label]) => (
-    value === member.role ? { value, label, description: t("members.currentRole"), disabled: true } : { value, label }
-  ));
+  const options = Object.entries(memberRoles)
+    .filter(([value]) => value !== "operator" || member.role === "operator" || mayGiveUnchosenPresets(givable))
+    .map(([value, label]) => (
+      value === member.role ? { value, label, description: t("members.currentRole"), disabled: true } : { value, label }
+    ));
 
   function submit() {
     if (busy) return;

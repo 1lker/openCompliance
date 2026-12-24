@@ -111,8 +111,14 @@ export function alignSortHeader(container: HTMLElement, inColumns: boolean) {
   const row = [title, ...headers];
   row.forEach((header) => { header.style.width = "auto"; });
   // Measured at the headings' even widths, before any of them is narrowed.
-  const buttonEnd = (header: HTMLElement) =>
-    (header.querySelector<HTMLElement>(".oc-register-sort > *") ?? header).getBoundingClientRect().right;
+  const buttonEnd = (header: HTMLElement) => {
+    const button = header.querySelector<HTMLElement>(".oc-register-sort > *");
+    if (button) return button.getBoundingClientRect().right;
+    // A heading that does not sort is text in a box as wide as the cell, so the text itself is measured.
+    const text = document.createRange();
+    text.selectNodeContents(header.querySelector(".oc-register-sort") ?? header);
+    return text.getBoundingClientRect().right;
+  };
   const titleEnd = buttonEnd(title);
   const widths = row.map((header) => buttonEnd(header) - header.getBoundingClientRect().left
     + parseFloat(getComputedStyle(header).paddingInlineEnd) + SORT_BUTTON_GAP_PX);

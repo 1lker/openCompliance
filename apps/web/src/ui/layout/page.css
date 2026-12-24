@@ -2110,6 +2110,26 @@ ol.oc-rows {
   white-space: normal;
 }
 
+/* A name, its deadline with the time, and a second one below (`NIS2 due 24 Dec 2026, 15:00 GMT+3`). A longer language wraps in the place. */
+.oc-list-row-column[data-size="deadline"] {
+  --oc-row-column-size: 15.5rem;
+
+  flex-shrink: 0;
+}
+
+.oc-list-row-column[data-size="deadline"] * {
+  white-space: normal;
+}
+
+.oc-list-row-column[data-size="deadline"] .oc-date-part {
+  white-space: nowrap;
+}
+
+/* The title gives this wide place its room, so that the chip and the person beside it keep theirs. */
+.oc-list-row-head:has([data-size="deadline"]) > .oc-list-row-title {
+  flex-basis: 13rem;
+}
+
 /* A dated fact with its time and zone: `Planned 19 Dec 2026, 13:00 GMT+3`. */
 .oc-list-row-column[data-size="time"] {
   --oc-row-column-size: 15.5rem;

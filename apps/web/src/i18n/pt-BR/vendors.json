@@ -64,7 +64,9 @@
     "confirm": "Remover “{{name}}”?",
     "removeAgreement": "Isso remove o contrato e a renovação dele de {{name}}. O arquivo permanece nos documentos de evidência.",
     "removeRow": "Isso remove a entrada do registro do fornecedor {{name}}.",
-    "conflict": "O registro mudou ou um arquivo está indisponível. Feche este formulário e confira a seção mais recente antes de tentar novamente.",
+    "gone": "Alguém removeu ou substituiu esta entrada depois que você a abriu. Nada foi salvo ainda. Salve novamente para adicionar a sua como uma nova entrada.",
+    "roleTaken": "Alguém já registrou uma pessoa para esta função. Escolha outra função ou feche este formulário e edite essa entrada.",
+    "fileDeleted": "Um arquivo anexado a um destes contratos foi excluído pelas regras de retenção. Anexe outra versão ou remova o arquivo e salve novamente.",
     "failed": "Não foi possível carregar esta seção do fornecedor",
     "loading": "Carregando membro…",
     "unknown": "Membro indisponível"
@@ -726,6 +728,36 @@
       "email_lost": "Um teste de SPF ou DMARC deixou de passar",
       "security_txt_lost": "security.txt deixou de ser atendido",
       "security_page_gone": "Página de segurança não encontrada"
+    }
+  },
+  "suggestions": {
+    "tab": "Sugeridos",
+    "list": "Fornecedores sugeridos",
+    "add": "Adicionar",
+    "addName": "Adicionar {{name}}",
+    "dismiss": "Dispensar",
+    "dismissName": "Dispensar {{name}}",
+    "restore": "Restaurar",
+    "restoreName": "Restaurar {{name}}",
+    "connected": "Conectado",
+    "signInApp": "Entre os aplicativos do {{provider}}",
+    "sendsMail": "Envia e-mails em nome de {{domain}}",
+    "dismissDone": "{{name}} dispensado",
+    "restoreDone": "{{name}} restaurado",
+    "dismissFailed": "Não foi possível dispensar {{name}}",
+    "restoreFailed": "Não foi possível restaurar {{name}}",
+    "dismissedCount": "Dispensados: {{number}}",
+    "dismissedList": "Fornecedores dispensados",
+    "loading": "Carregando fornecedores sugeridos",
+    "loadFailed": "Não foi possível carregar os fornecedores sugeridos",
+    "empty": "Nenhum fornecedor a sugerir",
+    "emptyHint": "As sugestões vêm dos serviços conectados, dos serviços que enviam e-mails em nome dos seus domínios e dos aplicativos do seu provedor de identidade.",
+    "allowGuide": "Como permitir",
+    "unreadDomains": "O registro SPF de {{domains}} ainda não foi lido, por isso os serviços que enviam seus e-mails não são sugeridos.",
+    "appList": {
+      "not_granted": "O {{provider}} pode sugerir mais fornecedores a partir da lista de aplicativos. Para isso é necessária mais uma permissão de leitura, que não é usada para mais nada.",
+      "failed": "Não foi possível ler os aplicativos do {{provider}} na última execução. A próxima tentará novamente.",
+      "not_read_yet": "A próxima execução do {{provider}} lerá a lista de aplicativos."
     }
   }
 }

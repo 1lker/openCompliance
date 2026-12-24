@@ -397,7 +397,7 @@ fn provider_unreachable() -> AppError {
         (status = 200, description = "Saved. The provider's button is on the sign-in page from now on", body = SignInProviderSettings),
         (status = 400, description = "Invalid request: a field is missing or too long, the secret was left out for a new connection or a changed issuer, or another connection already uses the issuer", body = ApiError),
         (status = 401, description = "Session is missing or expired", body = ApiError),
-        (status = 403, description = "Only an administrator connects a sign-in provider", body = ApiError),
+        (status = 403, description = "Only a member with the Administrator permissions connects a sign-in provider", body = ApiError),
         (status = 404, description = "This server does not sign members in through providers connected in Settings", body = ApiError),
         (status = 422, description = "`sign_in_provider_unreachable`: the provider did not describe itself at the issuer address, or the address is not a public https address", body = ApiError)
     )
@@ -583,7 +583,7 @@ async fn end_provider_sessions(
     responses(
         (status = 200, description = "Removed", body = SignInProviderSettings),
         (status = 401, description = "Session is missing or expired", body = ApiError),
-        (status = 403, description = "Only an administrator removes a sign-in provider", body = ApiError),
+        (status = 403, description = "Only a member with the Administrator permissions removes a sign-in provider", body = ApiError),
         (status = 404, description = "The workspace has no connection of this kind", body = ApiError)
     )
 )]

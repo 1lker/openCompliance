@@ -343,6 +343,57 @@ async fn follow_up_turn_state_and_response_attachments_enforce_scope_and_redacti
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{bad_doc}");
 
+    // A contributor whose custom role adds program management answers the audit team, but attaches
+    // no document: they read none.
+    let narrow = sign_in(&app, &pool, &workspace, "narrow", Role::Operator, None).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = '{contributor}'
+         WHERE workspace_id = $1 AND member_id = 'narrow'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "WITH added AS (
+            INSERT INTO workspace_custom_roles (workspace_id, name, grants)
+            VALUES ($1, 'Program', $2) RETURNING id
+         )
+         UPDATE workspace_members SET custom_role_id = (SELECT id FROM added)
+         WHERE workspace_id = $1 AND member_id = 'narrow'",
+    )
+    .bind(&workspace)
+    .bind(json!([{"capability":"program_management","reach":"workspace"}]))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let requests = format!("{ENGAGEMENTS}/{eng_id}/requests");
+    let ask = json!({"workspaceId": workspace, "memberId": "narrow", "title": "Approval"});
+    let (status, asked) = call(&app, &requests, &narrow, Some(ask)).await;
+    assert_eq!(status, StatusCode::CREATED, "{asked}");
+    let answers = format!(
+        "{requests}/{}/answers",
+        asked["request"]["id"].as_str().unwrap()
+    );
+    let attached = json!({"documentId": doc_id, "version": 1});
+    let mut refused = Vec::new();
+    for (path, body) in [
+        (
+            answers,
+            json!({"workspaceId": workspace, "memberId": "narrow", "note": "Attached",
+                "attachment": attached}),
+        ),
+        (
+            format!("{ENGAGEMENTS}/{eng_id}/feedback"),
+            json!({"workspaceId": workspace, "memberId": "narrow", "requestId": "narrow",
+                "action": "response", "followUpId": fu_id, "note": "Attached",
+                "attachment": attached}),
+        ),
+    ] {
+        refused.push(call(&app, &path, &narrow, Some(body)).await.0);
+    }
+    assert_eq!(refused, [StatusCode::NOT_FOUND; 2]);
+
     // Operator responds with valid HTTPS reference and workspace evidence document attachment.
     let (status, resp) = call(
         &app,

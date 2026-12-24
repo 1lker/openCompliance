@@ -39,13 +39,13 @@ const WORK_GLYPHS: Record<string, LucideIcon> = {
   risk_owner: Target, risk_acceptance_decision: Target, risk_acceptance_review: Target, risk_review: Target, risk_owner_acceptance: Target,
   management_review: CalendarCheck, internal_audit: ClipboardCheck, setup_step: ListChecks,
   processing_activity: IdCard, data_subject_request: IdCard, vulnerability: ShieldAlert,
-  change_record: GitPullRequest, security_incident: Siren, incident_follow_up: Siren,
+  change_record: GitPullRequest, security_incident: Siren, incident_report: Siren, incident_follow_up: Siren,
   training: GraduationCap, mention: AtSign, ad_hoc_task: CircleCheck, offboarding_overdue: UserMinus, access_review: UserCheck,
   new_hire_step: UserPlus, leaver_membership: UserMinus,
   audit_request: MessageCircleQuestion,
   evidence_review: FileUp, change_approval: GitPullRequest, vulnerability_decision: ShieldAlert,
   risk_treatment_item: Target, policy_review: FileText, policy_publication: FileText, policy_changes: FileText, document_signature: FileText,
-  ai_system_review: Scale, obligation_review: Scale, privacy_approval: IdCard, dpia_review: IdCard, transfer_assessment_review: IdCard, management_review_action: CalendarCheck,
+  ai_system_review: Scale, obligation_review: Scale, process_review: Scale, privacy_approval: IdCard, dpia_review: IdCard, transfer_assessment_review: IdCard, management_review_action: CalendarCheck,
 };
 
 /**
@@ -131,6 +131,8 @@ type WorkListRowProps = {
   titleId: string;
   title: string;
   detail?: string | null;
+  /** The whole line behind a shortened `detail`, for the row's tooltip. */
+  detailHint?: string | null;
   mark?: string;
   /** The row's kind of work, which picks its glyph when it has no connector mark. */
   glyph?: string;
@@ -155,13 +157,13 @@ type WorkListRowProps = {
 };
 
 export function WorkListRow({
-  titleId, title, detail, mark, glyph, lateness, tally, href, isCurrent, onActivate, kind, due, since, late,
+  titleId, title, detail, detailHint = detail, mark, glyph, lateness, tally, href, isCurrent, onActivate, kind, due, since, late,
   owner, ownerLabel, needsOwner, onComplete, onSelect, selected = false, bulk,
 }: WorkListRowProps) {
   const { t } = useTranslation("workspace-admin");
   // Reuse the title trigger so the menu follows the same link, peek or drawer and focus path.
   const open = () => document.getElementById(titleId)?.click();
-  const label = detail ? t("myWork.row.detail", { title, detail }) : title;
+  const label = detail ? t("myWork.row.detail", { title, detail: detailHint }) : title;
   return (
     <ListRow
       titleId={titleId}

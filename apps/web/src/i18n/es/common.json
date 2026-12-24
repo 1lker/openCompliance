@@ -8,7 +8,9 @@
   },
   "field": {
     "changeToSave": "Realice un cambio para guardar.",
-    "fillIn": "Complete el campo «{{name}}»."
+    "fillIn": "Complete el campo «{{name}}».",
+    "savedSecret": "Guardado. Deje el campo vacío para conservarlo.",
+    "secretAgain": "La dirección o el nombre de usuario cambió. Vuelva a introducir el valor."
   },
   "change": {
     "notConfirmed": "Sin confirmar. Inténtelo de nuevo."
@@ -23,7 +25,8 @@
   "record": {
     "properties": "Propiedades",
     "technicalDetails": "Detalles técnicos",
-    "sections": "Secciones del registro"
+    "sections": "Secciones del registro",
+    "linkedDocument": "Documento vinculado"
   },
   "timeline": {
     "showFull": "Mostrar revisión completa",

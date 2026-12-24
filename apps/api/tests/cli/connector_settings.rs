@@ -1991,7 +1991,8 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
 
     // Both workspaces' own settings stay saved below. Neither mode may serve or change them.
     let before = snapshot().await;
-    let update = json!({"changes":[{"key":"OPEN_COMPLIANCE_DATADOG_SITE","value":"datadoghq.eu"}]});
+    let update =
+        json!({"changes":[{"key":"OPEN_COMPLIANCE_DATADOG_SITE","value":"datadoghq.com"}]});
     let drill = json!({"workspaceId":"acme","memberId":"alice","mode":"drill"});
     for multi in [true, false] {
         let mut policy = AccessPolicy::new(ORIGIN, false, false).unwrap();

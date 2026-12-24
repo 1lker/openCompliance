@@ -182,6 +182,7 @@ export const allWorkKinds: readonly WorkKind[] = [
   "vulnerability",
   "change_record",
   "security_incident",
+  "incident_report",
   "incident_follow_up",
   "policy_acknowledgements_overdue",
   "policy_acknowledgement_renewal",
@@ -204,6 +205,7 @@ export const allWorkKinds: readonly WorkKind[] = [
   "privacy_approval",
   "ai_system_review",
   "obligation_review",
+  "process_review",
   "dpia_review",
   "transfer_assessment_review",
   "management_review_action",
@@ -775,6 +777,9 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     case "security_incident":
       // Without a deadline it is listed because its owner cannot open it, not for its breach clock.
       return incidentDetailHref(item.id, { tab: item.dueOn ? "breach" : "details" });
+    // The next report of a law names its incident and opens the reports.
+    case "incident_report":
+      return item.parentId ? incidentDetailHref(item.parentId, { tab: "reporting" }) : views.incidents.href;
     case "incident_follow_up":
       return item.parentId
         ? incidentDetailHref(item.parentId, { tab: "details" })
@@ -815,8 +820,11 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     case "risk_treatment_item":
       return item.parentId ? riskRecordHref(item.parentId) : views["risk-register"].href;
     case "ai_system_review":
+      return workspaceHref("governance", { tab: "ai-systems", record: item.id });
     case "obligation_review":
       return workspaceHref("governance", { record: item.id });
+    case "process_review":
+      return workspaceHref("governance", { tab: "business-impact", record: item.id });
     // The item's ID starts with its register; the parent is the assessment, or the activity of a screening.
     case "privacy_approval": {
       if (!item.parentId) return views["processing-activities"].href;

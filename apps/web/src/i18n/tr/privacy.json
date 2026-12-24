@@ -617,6 +617,7 @@
       "completed": "DPIA tamamlandı"
     },
     "assessmentHint": "Etki değerlendirmesini, bağlı riskleri, risk azaltıcı önlemleri, veri koruma görevlisinin görüşünü ve onay kararını kaydedin.",
+    "noDpiaYet": "Henüz DPIA kaydı yok",
     "loadingEvents": "Etkinlikler yükleniyor",
     "eventsFailed": "Bazı etkinlikler yüklenemedi.",
     "loadingOlderEvents": "Eski etkinlikler yükleniyor",

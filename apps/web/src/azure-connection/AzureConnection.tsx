@@ -11,6 +11,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { useCredentialChange } from "../connectors/connectionMenu";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
@@ -229,16 +230,18 @@ function NotConfigured({ connection, access }: {
   access: WorkspaceAccess;
 }) {
   const { t } = useTranslation("evidence-connectors");
+  const { isExampleWorkspace, settled } = useExampleIdentity(access);
   return (
     <ConnectorScreen
       provider="azure"
       setup={{ access, consequence: t("providers.azure.theAzureSecurityTestsDoNotRunUntil") }}
     >
-      <ConnectorTestsRegion title={t("providers.azure.testsThatRunOnceAzureIsConnected")} meta={t("providers.common.tests22", { v0: connection.tests.length })}>
+      {/* The example workspace shows Azure as connected, with a result for each of these tests. */}
+      {settled && !isExampleWorkspace && <ConnectorTestsRegion title={t("providers.azure.testsThatRunOnceAzureIsConnected")} meta={t("providers.common.tests22", { v0: connection.tests.length })}>
         <Rows aria-label={t("providers.azure.azureTests")}>
           {connection.tests.map((test) => <ListItem key={test.ruleId} label={<Text>{testTitle(test.title)}</Text>} />)}
         </Rows>
-      </ConnectorTestsRegion>
+      </ConnectorTestsRegion>}
     </ConnectorScreen>
   );
 }

@@ -12,6 +12,7 @@ import { personFact } from "../ui/Person";
 import { SetupStepMark } from "../ui/status/SetupStageText";
 import { stepName, type NewHireRecord, type NewHireStep } from "./newHiresTransport";
 import { PeopleStatus } from "./PeopleStatus";
+import { documentName } from "../shared/documentName";
 
 /** The length of `YYYY-MM-DD`, which a UTC timestamp starts with. */
 const ISO_DAY_LENGTH = 10;
@@ -44,7 +45,7 @@ function proof(step: NewHireStep, linksDocuments: boolean): ReactNode[] {
           <Fragment key={`proof-${document.id}`}>
             {linksDocuments
               ? <Link href={hrefForViewSearch(documentSearch(document.id))} type="supporting" color="inherit">{translate("leaverPeek.proof")}</Link>
-              : <>{translate("leaverPeek.proof")} <bdi>{document.title}</bdi></>}
+              : <>{translate("leaverPeek.proof")} <bdi>{documentName(document.title)}</bdi></>}
           </Fragment>
         )),
       ] : [];

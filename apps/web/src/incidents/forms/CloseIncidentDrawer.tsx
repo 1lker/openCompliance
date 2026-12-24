@@ -11,7 +11,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { DateField } from "../../ui/DateField";
-import { fieldStatus, type FieldProblem } from "../../ui/feedback";
+import { clearFieldProblem, fieldStatus, hasFieldProblems, type FieldProblem, type FieldProblems } from "../../ui/feedback";
 import { ContentStack, Facts, InlineRow } from "../../ui/layout";
 import { FieldPair, FormSection } from "../../ui/forms/FormSection";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
@@ -31,6 +31,7 @@ import {
   MAX_TITLE_CHARS,
   trimText,
   useIncidentWrite,
+  withProblems,
 } from "./formHelpers";
 import {
   isoToDraft,
@@ -118,7 +119,7 @@ export function CloseIncidentDrawer({
   );
   const [openedResolvedAt, setOpenedResolvedAt] = useState<UtcDateTimeDraft>(resolvedAt);
   const [followUps, setFollowUps] = useState<FollowUpDraft[]>([]);
-  const [problem, setProblem] = useState<FieldProblem<CloseField> | null>(null);
+  const [problems, setProblems] = useState<FieldProblems<CloseField>>({});
   const [dateProblem, setDateProblem] = useState<{ part: "date" | "time"; message: string } | null>(null);
   const [focusCount, setFocusCount] = useState(0);
   const nextKey = useRef(1);
@@ -136,7 +137,7 @@ export function CloseIncidentDrawer({
     setResolvedAt(initialResolved);
     setOpenedResolvedAt(initialResolved);
     setFollowUps([]);
-    setProblem(null);
+    setProblems({});
     setDateProblem(null);
     write.clearError();
   }, [incident.id, incident.rootCause, incident.correctiveActions, incident.lessonsLearned, incident.resolvedAt, isOpen]);
@@ -165,7 +166,7 @@ export function CloseIncidentDrawer({
   );
 
   function clearField(field: CloseField) {
-    if (problem?.field === field) setProblem(null);
+    setProblems((current) => clearFieldProblem(current, field));
   }
 
   function addFollowUp() {
@@ -183,7 +184,9 @@ export function CloseIncidentDrawer({
 
   function removeFollowUp(key: string) {
     setFollowUps((current) => current.filter((item) => item.key !== key));
-    if (problem?.field.startsWith(`followUp:${key}:`)) setProblem(null);
+    setProblems((current) => clearFieldProblem(
+      current, `followUp:${key}:title`, `followUp:${key}:owner`, `followUp:${key}:dueOn`,
+    ));
   }
 
   function validateRootCause(): FieldProblem<CloseField> | null {
@@ -210,26 +213,25 @@ export function CloseIncidentDrawer({
       };
   }
 
-  function validateFollowUp(item: FollowUpDraft): FieldProblem<CloseField> | null {
+  function validateFollowUpTitle(item: FollowUpDraft): FieldProblem<CloseField> | null {
     if (!isValidIncidentText(item.title, MAX_TITLE_CHARS)) {
       return {
         field: `followUp:${item.key}:title`,
         message: t("enterAFollowUpActionTitleOf", { limit: formatCount(MAX_TITLE_CHARS) }),
       };
     }
+    return null;
+  }
+
+  function validateFollowUp(item: FollowUpDraft): (FieldProblem<CloseField> | null)[] {
+    const found = [validateFollowUpTitle(item)];
     if (!item.ownerMemberId.trim()) {
-      return {
-        field: `followUp:${item.key}:owner`,
-        message: t("chooseAnOwnerForThisFollowUp"),
-      };
+      found.push({ field: `followUp:${item.key}:owner`, message: t("chooseAnOwnerForThisFollowUp") });
     }
     if (item.dueOn.trim() && !isValidUtcDate(item.dueOn.trim())) {
-      return {
-        field: `followUp:${item.key}:dueOn`,
-        message: t("enterAValidUTCDueDate"),
-      };
+      found.push({ field: `followUp:${item.key}:dueOn`, message: t("enterAValidUTCDueDate") });
     }
-    return null;
+    return found;
   }
 
   function submit() {
@@ -254,18 +256,16 @@ export function CloseIncidentDrawer({
       ? { part: parsedResolved.part, message: parsedResolved.message }
       : null;
 
-    let firstProblem: FieldProblem<CloseField> | null =
-      validateRootCause() ?? validateCorrectiveActions() ?? validateLessonsLearned();
-    if (!firstProblem) {
-      for (const item of followUps) {
-        firstProblem = validateFollowUp(item);
-        if (firstProblem) break;
-      }
-    }
-
-    setProblem(firstProblem);
+    const nextProblems = withProblems(
+      {},
+      validateRootCause(),
+      validateCorrectiveActions(),
+      validateLessonsLearned(),
+      ...followUps.flatMap(validateFollowUp),
+    );
+    setProblems(nextProblems);
     setDateProblem(nextDateProblem);
-    if (firstProblem || nextDateProblem) {
+    if (hasFieldProblems(nextProblems) || nextDateProblem) {
       setFocusCount((count) => count + 1);
       return;
     }
@@ -384,35 +384,35 @@ export function CloseIncidentDrawer({
             label={t("rootCause")}
             value={rootCause}
             onChange={(value) => { setRootCause(value); clearField("rootCause"); }}
-            onBlur={() => { if (rootCause.trim()) setProblem((current) => current ?? validateRootCause()); }}
+            onBlur={() => { if (rootCause.trim()) setProblems((current) => withProblems(current, validateRootCause())); }}
             rows={3}
             maxLength={MAX_TEXT_CHARS}
             hasAutoFocus
             isDisabled={write.busy}
-            status={fieldStatus(problem, "rootCause")}
+            status={fieldStatus(problems, "rootCause")}
           />
 
           <TextArea
             label={t("correctiveActions")}
             value={correctiveActions}
             onChange={(value) => { setCorrectiveActions(value); clearField("correctiveActions"); }}
-            onBlur={() => { if (correctiveActions.trim()) setProblem((current) => current ?? validateCorrectiveActions()); }}
+            onBlur={() => { if (correctiveActions.trim()) setProblems((current) => withProblems(current, validateCorrectiveActions())); }}
             rows={3}
             maxLength={MAX_TEXT_CHARS}
             isDisabled={write.busy}
-            status={fieldStatus(problem, "correctiveActions")}
+            status={fieldStatus(problems, "correctiveActions")}
           />
 
           <TextArea
             label={t("lessonsLearned")}
             value={lessonsLearned}
             onChange={(value) => { setLessonsLearned(value); clearField("lessonsLearned"); }}
-            onBlur={() => { if (lessonsLearned.trim()) setProblem((current) => current ?? validateLessonsLearned()); }}
+            onBlur={() => { if (lessonsLearned.trim()) setProblems((current) => withProblems(current, validateLessonsLearned())); }}
             rows={3}
             maxLength={MAX_TEXT_CHARS}
             isOptional
             isDisabled={write.busy}
-            status={fieldStatus(problem, "lessonsLearned")}
+            status={fieldStatus(problems, "lessonsLearned")}
           />
 
           <DateTimeField
@@ -461,12 +461,11 @@ export function CloseIncidentDrawer({
                     onChange={(value) => { updateFollowUp(item.key, { title: value }); clearField(titleField); }}
                     onBlur={() => {
                       if (item.title.trim()) {
-                        const next = validateFollowUp(item);
-                        if (next?.field === titleField) setProblem((current) => current ?? next);
+                        setProblems((current) => withProblems(current, validateFollowUpTitle(item)));
                       }
                     }}
                     isDisabled={write.busy}
-                    status={fieldStatus(problem, titleField)}
+                    status={fieldStatus(problems, titleField)}
                   />
                   <FieldPair>
                   <PersonPicker
@@ -478,7 +477,7 @@ export function CloseIncidentDrawer({
                     onAuthFailure={onAccessChange}
                     isRequired
                     isDisabled={write.busy}
-                    status={fieldStatus(problem, ownerField)}
+                    status={fieldStatus(problems, ownerField)}
                   />
                   <DateField
                     label={t("dueDateUTC")}
@@ -486,7 +485,7 @@ export function CloseIncidentDrawer({
                     onChange={(value) => { updateFollowUp(item.key, { dueOn: value ?? "" }); clearField(dueField); }}
                     isOptional
                     isDisabled={write.busy}
-                    status={fieldStatus(problem, dueField)}
+                    status={fieldStatus(problems, dueField)}
                   />
                   </FieldPair>
                 </ContentStack>

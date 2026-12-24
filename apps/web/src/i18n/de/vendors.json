@@ -64,7 +64,9 @@
     "confirm": "„{{name}}“ entfernen?",
     "removeAgreement": "Dadurch werden der Vertrag und seine Verlängerung bei {{name}} entfernt. Die Datei bleibt in den Nachweisdokumenten.",
     "removeRow": "Dadurch wird der Eintrag aus dem Anbieterdatensatz für {{name}} entfernt.",
-    "conflict": "Der Datensatz wurde geändert oder eine Datei ist nicht verfügbar. Schließen Sie dieses Formular und prüfen Sie den aktuellen Abschnitt, bevor Sie es erneut versuchen.",
+    "gone": "Jemand hat diesen Eintrag entfernt oder ersetzt, nachdem Sie ihn geöffnet haben. Es wurde noch nichts gespeichert. Speichern Sie erneut, um Ihren als neuen Eintrag hinzuzufügen.",
+    "roleTaken": "Für diese Rolle hat bereits jemand eine Person eingetragen. Wählen Sie eine andere Rolle oder schließen Sie das Formular und bearbeiten Sie jenen Eintrag.",
+    "fileDeleted": "Eine Datei an einem dieser Verträge wurde gemäß den Aufbewahrungsregeln gelöscht. Hängen Sie eine andere Version an oder entfernen Sie die Datei und speichern Sie erneut.",
     "failed": "Dieser Anbieterabschnitt konnte nicht geladen werden",
     "loading": "Mitglied wird geladen…",
     "unknown": "Mitglied nicht verfügbar"
@@ -711,6 +713,36 @@
       "email_lost": "SPF- oder DMARC-Test nicht mehr bestanden",
       "security_txt_lost": "security.txt nicht mehr erfüllt",
       "security_page_gone": "Sicherheitsseite nicht gefunden"
+    }
+  },
+  "suggestions": {
+    "tab": "Vorgeschlagen",
+    "list": "Vorgeschlagene Anbieter",
+    "add": "Hinzufügen",
+    "addName": "{{name}} hinzufügen",
+    "dismiss": "Verwerfen",
+    "dismissName": "{{name}} verwerfen",
+    "restore": "Wiederherstellen",
+    "restoreName": "{{name}} wiederherstellen",
+    "connected": "Verbunden",
+    "signInApp": "In den Apps von {{provider}}",
+    "sendsMail": "Sendet E-Mails für {{domain}}",
+    "dismissDone": "{{name}} verworfen",
+    "restoreDone": "{{name}} wiederhergestellt",
+    "dismissFailed": "{{name}} konnte nicht verworfen werden",
+    "restoreFailed": "{{name}} konnte nicht wiederhergestellt werden",
+    "dismissedCount": "{{number}} verworfen",
+    "dismissedList": "Verworfene Anbieter",
+    "loading": "Vorgeschlagene Anbieter werden geladen",
+    "loadFailed": "Vorgeschlagene Anbieter konnten nicht geladen werden",
+    "empty": "Keine Anbieter vorzuschlagen",
+    "emptyHint": "Vorschläge stammen aus verbundenen Diensten, aus Diensten, die E-Mails für Ihre Domains senden, und aus den Apps Ihres Identitätsanbieters.",
+    "allowGuide": "So erlauben Sie es",
+    "unreadDomains": "Der SPF-Eintrag von {{domains}} wurde noch nicht gelesen. Dienste, die dafür E-Mails senden, werden daher nicht vorgeschlagen.",
+    "appList": {
+      "not_granted": "{{provider}} kann anhand seiner App-Liste weitere Anbieter vorschlagen. Dafür ist eine weitere Leseberechtigung nötig, die für nichts anderes verwendet wird.",
+      "failed": "Die Apps in {{provider}} konnten beim letzten Lauf nicht gelesen werden. Der nächste Lauf versucht es erneut.",
+      "not_read_yet": "Der nächste Lauf von {{provider}} liest die App-Liste."
     }
   }
 }

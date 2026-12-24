@@ -328,7 +328,8 @@ pub async fn first_service(
     let (token_id,expires_at)=sqlx::query_as::<_,(i64,DateTime<Utc>)>(
         "INSERT INTO api_tokens(workspace_id,public_id,secret_digest,name,scopes,created_by_member_id,expires_at,request_id)
         SELECT $1,$2,$3,'Platform status',ARRAY['read_status','rotate_token'],'system',
-            ((statement_timestamp() AT TIME ZONE 'UTC')::date + $4::integer)::timestamp AT TIME ZONE 'UTC','platform-bootstrap'
+            ((statement_timestamp() AT TIME ZONE 'UTC')::date + LEAST($4::integer,
+                (SELECT api_access_max_days FROM workspace_periods WHERE workspace_id=$1)))::timestamp AT TIME ZONE 'UTC','platform-bootstrap'
         WHERE NOT EXISTS (SELECT 1 FROM service_accounts WHERE workspace_id=$1)
         RETURNING id,expires_at").bind(&id).bind(minted.public_id).bind(minted.secret_digest).bind(days)
         .fetch_optional(&mut *tx).await.map_err(db)?.ok_or_else(|| errors::conflict(ErrorCode::Conflict))?;

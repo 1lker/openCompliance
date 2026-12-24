@@ -59,6 +59,7 @@ import {
   type DestinationHealth,
   type DestinationKind,
 } from "./transport";
+import { SecretField } from "../ui/forms/SecretField";
 
 const t = i18n.getFixedT(null, "shell-home");
 
@@ -212,16 +213,15 @@ function DestinationDrawer({ target, busy, error, onClose, onAdd, onSave }: {
           status={submitted && nameProblem ? { type: "error", message: nameProblem } : undefined}
           onChange={setName}
         />
-        <TextInput
+        <SecretField
           label={text.address}
-          data-oc-secret
+          type="text"
           value={url}
           isDisabled={busy}
-          isOptional={editing !== null}
-          placeholder={editing ? editing.targetHint : text.placeholder}
-          description={editing
-            ? t("destinations.editUrlHelp")
-            : t("destinations.urlHelp")}
+          isSaved={editing !== null}
+          savedHint={editing?.targetHint}
+          placeholder={text.placeholder}
+          hint={t("destinations.urlHelp")}
           status={submitted && urlProblem ? { type: "error", message: urlProblem } : undefined}
           onChange={setUrl}
         />

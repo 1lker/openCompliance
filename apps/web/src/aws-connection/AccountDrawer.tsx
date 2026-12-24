@@ -11,6 +11,7 @@ import { formatCount } from "../ui/format";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ACCOUNT_NAME_MAX, ROLE_ARN_EXAMPLE } from "./constants";
 import { saveAwsAccount, type AwsAccount, type AwsConnection } from "./transport";
+import { SecretField } from "../ui/forms/SecretField";
 
 type Field = "name" | "roleArn" | "externalId" | "regions";
 
@@ -140,8 +141,7 @@ export default function AccountDrawer({ access, account, onClose, onSaved }: {
         labelTooltip={t("providers.aws.accounts.nameHint")} />
       <TextInput {...field("roleArn")} label={t("connectors.fields.AWS_ROLE_ARN.label")}
         labelTooltip={t("providers.aws.accounts.roleHint")} />
-      <TextInput {...field("externalId")} label={t("connectors.fields.AWS_EXTERNAL_ID.label")}
-        description={account && t("providers.aws.accounts.externalIdKept")}
+      <SecretField {...field("externalId")} type="text" isSaved={account !== undefined} label={t("connectors.fields.AWS_EXTERNAL_ID.label")}
         labelTooltip={t("providers.aws.accounts.externalIdHint")} />
       <TextInput {...field("regions")} isOptional label={t("connectors.fields.AWS_REGIONS.label")}
         labelTooltip={t("providers.aws.accounts.regionsHint")} />

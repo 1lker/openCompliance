@@ -8,7 +8,9 @@
   },
   "field": {
     "changeToSave": "変更してから保存してください。",
-    "fillIn": "{{name}}を入力してください。"
+    "fillIn": "{{name}}を入力してください。",
+    "savedSecret": "保存済みです。変更しない場合は空欄のままにしてください。",
+    "secretAgain": "アドレスまたはユーザー名が変更されました。もう一度入力してください。"
   },
   "change": {
     "notConfirmed": "確認できませんでした。再試行してください。"
@@ -23,7 +25,8 @@
   "record": {
     "properties": "プロパティ",
     "technicalDetails": "技術的な詳細",
-    "sections": "記録のセクション"
+    "sections": "記録のセクション",
+    "linkedDocument": "リンク済みの文書"
   },
   "timeline": {
     "showFull": "版全体を表示",

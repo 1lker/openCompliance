@@ -19,6 +19,8 @@ import {
 } from "./display";
 import type { SingleFactAction } from "./forms";
 import { incidentDetailHref } from "./route";
+import { ReportClockMark } from "./reporting/ReportClock";
+import { namedReport } from "./reporting/words";
 import {
   isBreachKind,
   type IncidentDetail,
@@ -187,6 +189,10 @@ export default function IncidentPeek({
               ...(isBreachKind(record.kind) ? [{
                 label: t("label72HourDeadline"),
                 value: <BreachClockText breach={breach} />,
+              }] : []),
+              ...(record.nextReport ? [{
+                label: namedReport(record.nextReport.law, record.nextReport.report),
+                value: <ReportClockMark report={{ ...record.nextReport, submittedAt: null }} />,
               }] : []),
               ...(record.affectedSystemsCount > 0 ? [{
                 label: t("affectedSystems"),

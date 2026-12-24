@@ -98,6 +98,11 @@
     border-radius: var(--oc-textarea-radius);
   }
 
+  /* A saved secret stands in its field as an entered value does; the lighter placeholder ink reads as an empty field. */
+  .oc-saved-secret :is(input, textarea)::placeholder {
+    color: var(--color-text-primary) !important;
+  }
+
   /* A text longer than its field scrolls behind the counter, which stands on the field's own surface to stay readable. */
   .astryx-text-area-counter {
     padding-inline-start: var(--spacing-1);
@@ -241,6 +246,38 @@
 
   .astryx-field-status[data-variant="attached"][data-type="success"] {
     color: var(--color-text-success);
+  }
+
+  /*
+   * A number and its unit (`InputGroup`) read as one field: the corners where the two meet are square, the unit's text
+   * stands on the number's line on a phone too, and the message under them looks like any other field's.
+   */
+  .astryx-input-group {
+    height: var(--oc-field-height);
+  }
+
+  .astryx-input-group > [data-astryx-input-group-item]:has(~ [data-astryx-input-group-item]) {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+  }
+
+  .astryx-input-group > [data-astryx-input-group-item] ~ [data-astryx-input-group-item] {
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+  }
+
+  .astryx-input-group > .astryx-selector[data-variant="input"] > button {
+    align-self: center;
+  }
+
+  .astryx-input-group ~ .astryx-field-status {
+    margin-block-start: var(--spacing-1);
+    padding: 0;
+    background-color: transparent;
+  }
+
+  .astryx-input-group ~ .astryx-field-status span:has(> .astryx-field-status-icon) {
+    display: none;
   }
 
   /*

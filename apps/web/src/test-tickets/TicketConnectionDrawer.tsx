@@ -15,6 +15,7 @@ import {
   listTicketTargets, saveTicketConnection, TICKET_PROVIDERS, type TicketAccount, type TicketProvider, type TicketSettings,
   type TicketTargets,
 } from "./transport";
+import { SecretField } from "../ui/forms/SecretField";
 
 /**
  * Connects one Linear team or Jira project (DESIGN.md pattern 1.6, form drawer) in two steps: the account, whose key
@@ -47,6 +48,7 @@ export function TicketConnectionDrawer({ access, settings, onSaved, onClose }: {
   // The server uses the saved key only where it was saved for, so any other account needs its own.
   const keeps = saved?.readable === true && saved.provider === provider
     && (!jira || (site.trim() === savedSite && email.trim() === saved.accountEmail));
+  const mustRepeatToken = saved?.readable === true && saved.provider === provider && !keeps;
   const account: TicketAccount = {
     provider,
     ...(token.trim() ? { token: token.trim() } : {}),
@@ -75,8 +77,8 @@ export function TicketConnectionDrawer({ access, settings, onSaved, onClose }: {
 
   const choices = found?.targets;
   const target = choices?.find((item) => item.id === targetId);
-  const required = (value: string) =>
-    (submitted && value.trim() === "" ? { type: "error" as const, message: t("taskSync.enter") } : undefined);
+  const required = (value: string, field: string) =>
+    (submitted && value.trim() === "" ? { type: "error" as const, message: t("common:field.fillIn", { name: field }) } : undefined);
   const isDirty = token !== "" || provider !== (saved?.provider ?? "linear")
     || (jira && (site !== savedSite || email !== (saved?.accountEmail ?? ""))) || (choices !== undefined && targetId !== saved?.targetId);
   const title = saved ? t("tickets.editConnection") : t("tickets.connect");
@@ -165,22 +167,20 @@ export function TicketConnectionDrawer({ access, settings, onSaved, onClose }: {
         {jira && (
           <>
             <TextInput label={t("tickets.site")} labelTooltip={t("tickets.siteHint")} value={site} onChange={setSite}
-              autoComplete="off" isDisabled={targets.isPending} status={required(site)} />
+              autoComplete="off" isDisabled={targets.isPending} status={required(site, t("tickets.site"))} />
             <TextInput label={t("tickets.email")} labelTooltip={t("tickets.emailHint")} type="email" value={email} onChange={setEmail}
-              autoComplete="off" isDisabled={targets.isPending} status={required(email)} />
+              autoComplete="off" isDisabled={targets.isPending} status={required(email, t("tickets.email"))} />
           </>
         )}
-        <TextInput
+        <SecretField
           label={t(`tickets.token.${provider}`, { name })}
           labelTooltip={t(`tickets.tokenHint.${provider}`)}
-          description={keeps ? t("taskSync.savedLeaveEmptyToKeep") : undefined}
-          type="password"
-          autoComplete="off"
+          isSaved={keeps}
+          note={mustRepeatToken ? t("common:field.secretAgain") : undefined}
           value={token}
           onChange={setToken}
-          isOptional={keeps}
           isDisabled={targets.isPending}
-          status={keeps ? undefined : required(token)}
+          status={keeps ? undefined : required(token, t(`tickets.token.${provider}`, { name }))}
         />
       </FormSection>
     </FormDrawer>
