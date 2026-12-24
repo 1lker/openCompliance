@@ -317,9 +317,7 @@ export function CommandMenu({
       async bootstrap() {
         const atRest = await Promise.resolve(staticSource.bootstrap());
         const ownActions = atRest.filter(({ id }) => id.startsWith(SCREEN_ACTION_PREFIX));
-        // The open record's title already stands over its own actions.
-        const openTitle = ownActions[0]?.auxiliaryData?.group;
-        const records = (await openingRecords?.() ?? []).filter(({ label }) => label !== openTitle);
+        const records = await openingRecords?.() ?? [];
         for (const record of records) foundRecords.current.set(record.id, record);
         return [...ownActions, ...records.map(recordItem), ...atRest.slice(ownActions.length)];
       },

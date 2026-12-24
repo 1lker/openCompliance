@@ -5,6 +5,7 @@ import { isCheckId } from "../evidence/exceptionRoute";
 import { parsePeopleRoute } from "../people-register/route";
 import { isProgramRecordId } from "../program-scope/transport";
 import { isValidId } from "../shared/decoders";
+import { viewSearchForLocation } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { sessionScopeKey } from "../shared/access";
 import type { RecordCommand } from "../ui/CommandMenu";
@@ -41,6 +42,12 @@ function openedRecord(search: string): string | undefined {
       return record(kind, peek?.startsWith(`${kind}:`) ? peek.slice(kind.length + 1) : params.get(kind));
     }
   }
+}
+
+/** The id in the menu of the record a link opens, or nothing when it opens a list or a page of its own. */
+export function recordAtHref(href: string): string | undefined {
+  const { pathname, search } = new URL(href, window.location.origin);
+  return openedRecord(viewSearchForLocation(pathname, search));
 }
 
 export function readRecent(key: string): string[] {

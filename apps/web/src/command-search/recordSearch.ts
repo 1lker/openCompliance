@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect } from "react";
 import type { WorkspaceAccess } from "../api";
 import { myWorkQuery } from "../my-work/queries";
 import { sessionScopeKey } from "../shared/access";
@@ -7,7 +7,7 @@ import { STALE_TIME } from "../shared/queryTiming";
 import { withRequestTimeout } from "../shared/timeouts";
 import type { RecordCommand } from "../ui/CommandMenu";
 import { isRoleRestricted } from "../workspace-session/selectors";
-import { groupRecent, readRecent, useRecentKey } from "./recent";
+import { groupRecent, readRecent, recordAtHref, useRecentKey } from "./recent";
 
 /**
  * Record search for the command menu: asks each register the member may open for records matching the
@@ -36,7 +36,7 @@ function useRecordSearch(access: WorkspaceAccess | undefined, recent: ReturnType
 /** The menu opens with what the server answered by then, so its rows never move once they are shown. */
 const OPENING_WAIT_MS = 500;
 
-/** After a full load the shell and the page read first; the menu's own reads start once those had this long. */
+/** After a full load the shell and the page load first; the menu's code follows once those had this long. */
 const WARM_UP_DELAY_MS = 2_000;
 
 const loadOpeningParts = () => import("./openingRecords");
@@ -52,20 +52,14 @@ const openingWorkQuery = (access: WorkspaceAccess) => ({ ...myWorkQuery(access),
 function useOpeningRecords(access: WorkspaceAccess | undefined, recent: ReturnType<typeof useRecentKey>) {
   const queryClient = useQueryClient();
   const { key: recentKey, openId } = recent;
-  const latestAccess = useRef(access);
-  latestAccess.current = access;
+  const isSignedIn = access !== undefined;
 
-  // The first opening would wait for the code and the queue. The key names the session's scope: one warm-up for each.
+  // Only the code is loaded ahead. The records are read when the menu opens, so a member who never searches costs none.
   useEffect(() => {
-    if (!recentKey) return;
-    const timer = window.setTimeout(() => {
-      void loadOpeningParts().catch(() => undefined);
-      const member = latestAccess.current;
-      if (!member || isRoleRestricted(member, "my-work")) return;
-      void queryClient.prefetchQuery({ ...openingWorkQuery(member), staleTime: STALE_TIME.standard });
-    }, WARM_UP_DELAY_MS);
+    if (!isSignedIn) return;
+    const timer = window.setTimeout(() => void loadOpeningParts().catch(() => undefined), WARM_UP_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [queryClient, recentKey]);
+  }, [isSignedIn]);
 
   return useCallback(async (): Promise<RecordCommand[]> => {
     if (!access || !recentKey) return [];
@@ -93,10 +87,10 @@ function useOpeningRecords(access: WorkspaceAccess | undefined, recent: ReturnTy
       isRoleRestricted(access, "my-work") ? undefined : readWork(),
       inTime(readRecentRecords()),
     ]);
-    const waiting = parts && work ? parts.waitingRecords(work, access) : [];
-    // A record whose work already stands above is not named twice.
-    const named = new Set(waiting.map(({ label }) => label));
-    return [...waiting, ...recentlyOpened.filter(({ label }) => !named.has(label))];
+    const waiting = parts && work ? parts.waitingRecords(work, access, openId) : [];
+    // A record whose work already stands above is not listed twice. Titles may repeat, so its id tells.
+    const listed = new Set(waiting.map(({ href }) => recordAtHref(href)));
+    return [...waiting, ...recentlyOpened.filter(({ id }) => !listed.has(id))];
   }, [access, queryClient, recentKey, openId]);
 }
 
