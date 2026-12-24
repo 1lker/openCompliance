@@ -487,35 +487,47 @@ pub async fn evaluate_blockers(
         EvidenceRetentionClass::ActivityLog => {}
     }
 
+    let same_person: Vec<String> = match evidence_class {
+        EvidenceRetentionClass::PeopleRecords => {
+            sqlx::query_scalar(
+                "-- A hold on a member's record also covers their entry in People, also after the
+                 -- entry stopped naming the member.
+                 SELECT 'member:' || held.member_id
+                 FROM policy_directory_people person
+                 LEFT JOIN policy_directory_person_departures departure
+                   ON (departure.workspace_id, departure.person_id) = (person.workspace_id, person.id)
+                 CROSS JOIN LATERAL (VALUES (person.member_id), (departure.closed_member_id),
+                                            (departure.account_member_id)) AS held(member_id)
+                 WHERE person.workspace_id = $1 AND 'person:' || person.id = $2
+                   AND held.member_id IS NOT NULL
+                 UNION
+                 -- Erasing a member clears their entry, so a hold on the entry covers the member.
+                 SELECT 'person:' || person.id
+                 FROM policy_directory_people person
+                 WHERE person.workspace_id = $1 AND 'member:' || person.member_id = $2",
+            )
+            .bind(workspace_id)
+            .bind(record_id)
+            .fetch_all(&mut *connection)
+            .await?
+        }
+        EvidenceRetentionClass::ConnectorReceipts
+        | EvidenceRetentionClass::UploadedDocuments
+        | EvidenceRetentionClass::ActivityLog => Vec::new(),
+    };
     let holds: Vec<LegalHoldBlockerRow> = sqlx::query_as(
         "SELECT id::text AS id, title, reason
          FROM evidence_legal_holds
          WHERE workspace_id = $1
            AND released_at IS NULL
            AND evidence_class = $2
-           AND (record_id IS NULL OR record_id = $3 OR record_id IN (
-                -- A hold on a member's record also covers their entry in People, also after the
-                -- entry stopped naming the member.
-                SELECT 'member:' || held.member_id
-                FROM policy_directory_people person
-                LEFT JOIN policy_directory_person_departures departure
-                  ON (departure.workspace_id, departure.person_id) = (person.workspace_id, person.id)
-                CROSS JOIN LATERAL (VALUES (person.member_id), (departure.closed_member_id),
-                                           (departure.account_member_id)) AS held(member_id)
-                WHERE person.workspace_id = $1 AND $2 = 'people_records'
-                  AND 'person:' || person.id = $3 AND held.member_id IS NOT NULL
-                UNION ALL
-                -- Erasing a member clears their entry, so a hold on the entry covers the member.
-                SELECT 'person:' || person.id
-                FROM policy_directory_people person
-                WHERE person.workspace_id = $1 AND $2 = 'people_records'
-                  AND 'member:' || person.member_id = $3
-           ))
+           AND (record_id IS NULL OR record_id = $3 OR record_id = ANY($4))
          ORDER BY evidence_legal_holds.id ASC",
     )
     .bind(workspace_id)
     .bind(evidence_class)
     .bind(record_id)
+    .bind(same_person)
     .fetch_all(&mut *connection)
     .await?;
     for row in holds {
