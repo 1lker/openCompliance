@@ -16,6 +16,8 @@ export type SavedChangesNoticeProps = {
   changes: readonly SavedChange[];
   /** Who saved the record last and, where the record says so for the same change, when. */
   lastChange?: { by: PersonRecord; at?: string };
+  /** Replaces the sentence that says every entry was kept, for a form that had to clear one, such as a typed key. */
+  description?: string;
 };
 
 /**
@@ -24,7 +26,7 @@ export type SavedChangesNoticeProps = {
  * both values. It takes focus as `FormErrorSummary` does, since the save button can be a screen away. The form clears
  * it on the next save.
  */
-export function SavedChangesNotice({ changes, lastChange }: SavedChangesNoticeProps) {
+export function SavedChangesNotice({ changes, lastChange, description }: SavedChangesNoticeProps) {
   const { t } = useTranslation("shell-home");
   const titleId = useId();
   const region = useRef<HTMLDivElement>(null);
@@ -51,7 +53,7 @@ export function SavedChangesNotice({ changes, lastChange }: SavedChangesNoticePr
         status="error"
         announcement="none"
         title={<span id={titleId}>{t("savedChanges.title")}</span>}
-        description={t(alsoYours.length > 0 ? "savedChanges.replaces" : "savedChanges.keepBoth")}
+        description={description ?? t(alsoYours.length > 0 ? "savedChanges.replaces" : "savedChanges.keepBoth")}
       >
         <VStack gap={4}>
           {lastChange && (

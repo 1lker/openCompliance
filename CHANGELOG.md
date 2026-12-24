@@ -321,6 +321,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - User provisioning (SCIM) accepts every user attribute a directory sends and keeps the ones the app has a field for.
 - A company whose identity provider signs people in on an address inside its own network can connect it for
   [SAML](docs/saml.md#connect-a-workspace) by uploading the provider's XML.
+- Message templates and the AI drafting settings: when a colleague changed them while your form was open, both changes are
+  kept, and the form names what you both changed. A deleted template can be saved again as a new one. A typed API key is
+  never sent to an address that a colleague changed meanwhile.
 
 ## 0.3.0 (2026-12-24)
 
