@@ -218,5 +218,5 @@ export async function switchConnector(access: WorkspaceAccess, provider: Connect
 
 /** A secret that holds several lines (a PEM key or certificate, a JSON key file) gets a multi-line field. */
 export function isMultilineSecret(field: ConnectorSettingField): boolean {
-  return field.secret && /PRIVATE_KEY|CERTIFICATE|CREDENTIALS|KUBERNETES_CA_FILE/.test(field.key);
+  return field.secret && /PRIVATE_KEY|CERTIFICATE|CREDENTIALS|_CA_FILE/.test(field.key);
 }
