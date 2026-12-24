@@ -1451,7 +1451,7 @@ fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
     }
     let Some(roster) = ctx.inputs.hr_roster.as_ref().filter(|r| r.complete) else {
         let detail = match &ctx.inputs.hr_roster {
-            None => "No HR connector has recorded a people roster in hr_rosters yet.".to_owned(),
+            None => "This workspace has no people list. Choose a source of people under People, Source, and run this check again.".to_owned(),
             Some(partial) if !partial.sources.is_empty() => {
                 hr_incomplete_detail(partial, ctx.inputs.hr_roster_provider)
             }

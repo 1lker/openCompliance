@@ -1689,7 +1689,7 @@
   "undecidedRosterDifference": "ungeklärte Abweichung von der Liste",
   "testSettingNotSet": "Testeinstellung fehlt",
   "overlappingTestSettings": "überlappende Testeinstellungen",
-  "noPeopleRoster": "keine Personalliste aus einem HR-System",
+  "noPeopleRoster": "keine Personenliste zum Abgleich",
   "notStated": "die Quelle machte nicht genug Angaben für eine Entscheidung",
   "notInUse": "die Funktion, die dieser Test liest, wird in der Quelle nicht genutzt",
   "tooEarly": "für eine Entscheidung ist es noch zu früh",

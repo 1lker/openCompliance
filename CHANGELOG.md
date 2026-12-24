@@ -227,6 +227,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   before this update were not kept.
 - On phones the two buttons of a read-only panel, such as Return and Accept on an audit request, share one row, and the
   Google Workspace administrator roster keeps its text off its frame.
+- The checks for people who left say to choose a source of people under **People**, **Source**, when the workspace has
+  none, and link there. They used to ask for an HR system, though Google Workspace, Okta and Entra ID work as well.
+- The AWS password policy check starts with the settings below the standard. The backup checks for AWS and Google Cloud
+  say when backup is not in use there, instead of pointing at a missing setting or permission.
+- A corrective action can be opened from a scheduled GitHub check.
+- The page of a check says why its connection is broken and links to the connector.
 - Changing one item of a shared list keeps what a colleague added or removed meanwhile: the people and linked records of
   task sync, the sites that may embed the app, the areas in the menu, the repositories a connector reads, and a test's
   list settings. API clients can send what they read (`expectedUpdatedAt`, `expectedOrigins`, `expectedHidden`,

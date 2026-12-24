@@ -1689,7 +1689,7 @@
   "undecidedRosterDifference": "名簿の差異が未判定",
   "testSettingNotSet": "テスト設定なし",
   "overlappingTestSettings": "テスト設定の重複",
-  "noPeopleRoster": "人事システムの従業員名簿なし",
+  "noPeopleRoster": "照合する人の一覧がありません",
   "notStated": "取得元の回答だけでは判定できませんでした",
   "notInUse": "このテストが読み取る機能は取得元で使われていません",
   "tooEarly": "判定するにはまだ早すぎます",

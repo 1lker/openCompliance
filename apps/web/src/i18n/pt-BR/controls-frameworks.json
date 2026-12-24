@@ -1703,7 +1703,7 @@
   "undecidedRosterDifference": "divergência pendente na lista de membros",
   "testSettingNotSet": "configuração de teste não definida",
   "overlappingTestSettings": "configurações de teste sobrepostas",
-  "noPeopleRoster": "sem lista de pessoas de um sistema de RH",
+  "noPeopleRoster": "sem lista de pessoas para comparar",
   "notStated": "a fonte não informou o suficiente para decidir",
   "notInUse": "o recurso que este teste lê não está em uso na fonte",
   "tooEarly": "é cedo demais para decidir",
