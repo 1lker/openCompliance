@@ -245,7 +245,7 @@ function AccessRegion({ label, grants, noun, description, pressing = false, read
   );
 }
 
-type ConnectionPage = Omit<PageProps, "type" | "mark" | "actions" | "primaryAction" | "secondaryActions" | "phoneActions"> & {
+type ConnectionPage = Omit<PageProps, "type" | "mark" | "actions" | "primaryAction" | "secondaryActions" | "phoneActions" | "plainFacts"> & {
   actions?: ConnectorActions | null;
   /** Additional setup command supplied alongside the shared Connect control. */
   setupAction?: ReactNode;
@@ -288,7 +288,7 @@ function ConnectionContent({ provider, health, healthReason, settingsMissing, st
   );
   return (
     <Page
-      {...(showConnection ? { ...page, plainFacts: page.plainFacts ?? results !== undefined } : { title: page.title, notice: page.notice, plainFacts: true })}
+      {...(showConnection ? page : { title: page.title, notice: page.notice })}
       type="connection"
       mark={mark}
       headingId={setup ? headingId : page.headingId}
@@ -659,7 +659,6 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
       actions={headerActions}
       notice={<ConnectorScreenNotice definition={definition} connection={connection} dataFailure={dataFailure} />}
       facts={facts}
-      plainFacts
       overlays={overlays}
     >
       <CountedRows rows={testRows} disconnected={disconnected}>{(rows) => (<>
