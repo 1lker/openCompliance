@@ -239,7 +239,7 @@ pub const CATALOG: [CatalogRule; 10] = [
     CatalogRule {
         rule: LEAVERS_REMOVED,
         resource_scope: "Every person the workspace's latest HR people roster records as having left, matched by work email against Cloudflare account members.",
-        how_to_fix: "Remove departed personnel under Manage Account > Members (and rotate Account API Tokens they created). Connect an HR system such as Rippling, record work emails and end dates for leavers, and set Leaver grace days in this test's Settings section.",
+        how_to_fix: "Remove departed personnel under Manage Account > Members (and rotate Account API Tokens they created). Choose a source of people (People, Source), record work emails and end dates for leavers, and set Leaver grace days in this test's Settings section.",
         versions: &[RuleVersion {
             version: LEAVERS_REMOVED.version,
             checks: "Reads every Cloudflare account member and the latest complete HR people roster, matching leavers by case-insensitive work email against member.user.email and member.email. Active and pending memberships past end_date + Leaver grace days fail.",
@@ -2511,7 +2511,7 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
         .filter(|recorded| recorded.roster.complete)
     else {
         let detail = match &inputs.roster {
-            None => "No HR connector has recorded a people roster for this workspace yet. Connect an HR system such as Rippling, run it, and run this check again.".to_owned(),
+            None => "This workspace has no people list. Choose a source of people under People, Source, and run this check again.".to_owned(),
             Some(recorded) if !recorded.roster.sources.is_empty() => {
                 crate::hr_roster::incomplete_roster_detail(&Recorded {
                     provider: recorded.provider,

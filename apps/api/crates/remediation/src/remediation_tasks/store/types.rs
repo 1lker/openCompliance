@@ -79,6 +79,15 @@ pub(crate) const RETROSPECTIVE_GITHUB_CHANGE_APPROVAL_PREFIX: &str =
     r#"["github", "github.change-approval", "#;
 
 impl SourceKind {
+    /// The kind a new task is stored with. A failed GitHub check used to have a kind of its own and is
+    /// a connector check now: a client that still sends the old name means the same check.
+    pub(crate) fn for_new_task(self) -> Self {
+        match self {
+            Self::GithubScheduledCheck => Self::ConnectorCheck,
+            kind => kind,
+        }
+    }
+
     /// How a task of this source closes: automated sources by a later complete passing run,
     /// findings and noted exceptions by a recorded fix with evidence, vendor findings and data
     /// subject request system tasks by either a recorded fix with evidence or an operator's

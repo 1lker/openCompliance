@@ -2573,6 +2573,22 @@ pub(crate) fn not_applicable_when_none(
     evaluation
 }
 
+/// Like [`downgrade_empty_pass`], where the account does not use the service the test reads: records
+/// `not_in_use` in coverage, so the result names that rather than a setting or missing evidence.
+pub(crate) fn not_in_use(
+    evaluation: Evaluation,
+    key: &str,
+    label: &str,
+    detail: &str,
+    source: &str,
+) -> Evaluation {
+    let mut evaluation = downgrade_empty_pass(evaluation, key, label, detail, source);
+    evaluation.coverage = evaluation
+        .coverage
+        .and(true, crate::connector_contract::CoverageReason::NotInUse);
+    evaluation
+}
+
 /// Like [`downgrade_empty_pass`], for a required test setting that is not set: records
 /// `setting_not_set` in coverage and the blocking parameter key when the outcome cannot be decided.
 pub(crate) fn downgrade_missing_setting(

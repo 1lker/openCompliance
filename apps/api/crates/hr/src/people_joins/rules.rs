@@ -93,7 +93,7 @@ pub const CATALOG: [CatalogRule; 3] = [
     CatalogRule {
         rule: BACKGROUND_CHECK_BEFORE_START,
         resource_scope: "Joiners on the workspace's HR people roster joined against structured pre-employment screening imports or HRIS screening fields.",
-        how_to_fix: "Complete pre-employment screening with an accepted outcome for each listed joiner, resolve any conflicting HR records, and upload an updated structured screening CSV or HRIS fields export. When evidence is insufficient, connect an HR connector with a complete people roster, upload a complete screening import, configure this test's settings, and run the check again.",
+        how_to_fix: "Complete pre-employment screening with an accepted outcome for each listed joiner, resolve any conflicting HR records, and upload an updated structured screening CSV or HRIS fields export. When evidence is insufficient, choose a source of people (People, Source) that is read in full, upload a complete screening import, configure this test's settings, and run the check again.",
         versions: &[RuleVersion {
             version: BACKGROUND_CHECK_BEFORE_START.version,
             checks: "Checks that every recent joiner completed pre-employment screening with an accepted outcome before starting. Joins joiners from the workspace's complete HR people roster within the lookback window against sanitized pre-employment screening records (CSV export or HRIS screening fields) by the configured match key and checks status, outcome category, completion date versus start date plus tolerance, and unmatched coverage.",
@@ -106,7 +106,7 @@ pub const CATALOG: [CatalogRule; 3] = [
     CatalogRule {
         rule: TRAINING_COMPLETED_ON_HIRE,
         resource_scope: "Joiners on the workspace's HR people roster matched by work email against manual KnowBe4 or HR training completion exports.",
-        how_to_fix: "Enrol each listed joiner in the required onboarding security awareness training and verify completion within the configured onboarding window, then upload an updated training completion export. When evidence is insufficient, connect an HR connector with a complete people roster, upload a complete training CSV or HRIS export, configure this test's settings, and run the check again.",
+        how_to_fix: "Enrol each listed joiner in the required onboarding security awareness training and verify completion within the configured onboarding window, then upload an updated training completion export. When evidence is insufficient, choose a source of people (People, Source) that is read in full, upload a complete training CSV or HRIS export, configure this test's settings, and run the check again.",
         versions: &[RuleVersion {
             version: TRAINING_COMPLETED_ON_HIRE.version,
             checks: "Checks that every recent joiner completed onboarding security awareness training on time. Joins joiners from the workspace's complete HR people roster within the lookback window by normalized work email against the latest uploaded training completion export (KnowBe4 CSV export, HR training CSV, or HRIS fields), filtering by selected training content and ignoring cancelled enrolments.",
@@ -119,7 +119,7 @@ pub const CATALOG: [CatalogRule; 3] = [
     CatalogRule {
         rule: TRAINING_COMPLETED_ANNUALLY,
         resource_scope: "Active tenured people on the workspace's HR people roster matched by work email against manual training exports and/or KnowBe4 Reporting API snapshots.",
-        how_to_fix: "Enrol each listed active person in recurring security awareness training and ensure completion within the recurrence period, then refresh KnowBe4 or upload an updated training completion export. When evidence is insufficient, ensure the HR people roster and every active training source are complete, configure this test's settings, and run the check again.",
+        how_to_fix: "Enrol each listed active person in recurring security awareness training and ensure completion within the recurrence period, then refresh KnowBe4 or upload an updated training completion export. When evidence is insufficient, ensure the people roster and every active training source are complete, configure this test's settings, and run the check again.",
         versions: &[RuleVersion {
             version: TRAINING_COMPLETED_ANNUALLY.version,
             checks: "Checks that every tenured active person completed recurring security awareness training in period. Joins active people on the workspace's complete HR people roster employed for at least the recurrence period by normalized work email against the workspace's uploaded training exports and/or KnowBe4 Reporting API completion snapshots, filtering by selected training content and ignoring cancelled enrolments.",
@@ -898,7 +898,7 @@ fn screening_record_key(record: &ScreeningRecord, key: ScreeningMatchKey) -> Opt
 fn roster_unavailable_detail(roster: Option<&RecordedRoster>) -> Option<String> {
     match roster {
         None => Some(
-            "No HR connector has recorded a people roster for this workspace yet. Connect an HR system, run it, and run this check again."
+            "This workspace has no people list. Choose a source of people under People, Source, and run this check again."
                 .to_owned(),
         ),
         Some(recorded) if !recorded.roster.complete => {

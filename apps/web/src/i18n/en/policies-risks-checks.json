@@ -390,6 +390,7 @@
     "replaceInDraft": "It cannot be submitted for review until each one is replaced in the draft.",
     "replaceInNewDraft": "It cannot be submitted for review until each one is replaced in a new draft revision.",
     "assignPolicy": "Assign policy",
+    "assignShort": "Assign",
     "policyStatus": "Policy status",
     "backToLatest": "Back to latest",
     "earlierRevision": "Earlier revision",

@@ -7,6 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import { RUN_REASONS } from "../collection-coverage/coverageText";
 import { providerDisplay } from "../connectors/providerDisplay";
+import { peopleHref } from "../people-register/route";
 import { workspaceHref } from "../routes/paths";
 import { formatDate } from "../ui/format";
 import { InlineRow, MachineText, TightStack } from "../ui/layout";
@@ -282,10 +283,16 @@ export function resultReason(entry: TestCatalogEntry): string | undefined {
   return undefined;
 }
 
+/**
+ * Where a test that found no people list gets one: the source of people, which can be an identity provider as well as
+ * an HR system. Someone who opens the connectors and not the people connects an HR system instead.
+ */
 export function rosterAction(access: WorkspaceAccess | undefined) {
-  return access && !isRoleRestricted(access, "connectors")
-    ? { href: workspaceHref("connectors", { category: "people" }), label: translate("tests.connectHr") }
-    : undefined;
+  if (!access) return undefined;
+  if (!isRoleRestricted(access, "people")) return { href: peopleHref({ tab: "source" }), label: translate("tests.choosePeopleSource") };
+  return isRoleRestricted(access, "connectors")
+    ? undefined
+    : { href: workspaceHref("connectors", { category: "people" }), label: translate("tests.connectHr") };
 }
 
 /** Disabled and never run are not outcomes: neither is shown as a pass. */
