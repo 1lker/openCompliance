@@ -1117,8 +1117,8 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   min-block-size: var(--spacing-6);
 }
 
-/* A row that holds several lines keeps its checkbox beside the title's first line, not in the middle of the row. */
-.oc-register-table tbody .oc-selection-cell {
+/* Where cells start at the row's top, and on a phone, where the title's cell is the tallest, the checkbox stands beside the title's first line; elsewhere it stays in the middle with them. */
+.oc-register-table[data-oc-top-aligned="true"] tbody .oc-selection-cell {
   vertical-align: top;
 }
 
@@ -1132,7 +1132,7 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   }
 
   /* The 44 px target centres on the title's first line, which starts at the cell's top edge. */
-  .oc-register-table tbody .oc-selection-cell:has(input[type="checkbox"]) > div {
+  .oc-register-table[data-oc-top-aligned="true"] tbody .oc-selection-cell:has(input[type="checkbox"]) > div {
     margin-block-start: calc((1lh - var(--spacing-11)) / 2);
   }
 
@@ -2645,6 +2645,11 @@ a:has(.oc-break-at-separators) {
   scroll-margin-block-start: var(--spacing-12);
 }
 
+/* A refused field scrolls up far enough for its message, up to three lines, to clear the footer. */
+.oc-form-drawer-content [aria-invalid="true"] {
+  scroll-margin-block-end: calc(var(--spacing-12) + var(--spacing-5));
+}
+
 /*
  * Overlay chrome (DESIGN.md 1.6, "Overlay chrome"): every dialog, form drawer, info drawer and peek is one surface.
  * The header and the footer draw no rule of their own; a hairline shows under the header only once the body has
@@ -2655,6 +2660,11 @@ a:has(.oc-break-at-separators) {
 .oc-overlay-body {
   border-block: 1px solid transparent;
   transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+/* A checkbox's touch target is taller than its box: without this room a dialog that fits would count as scrollable. */
+.oc-scroll-region.oc-overlay-body {
+  padding-block-end: var(--spacing-1);
 }
 
 .oc-overlay-body[data-oc-scrolled="true"] {
