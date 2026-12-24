@@ -16,7 +16,6 @@ import {
   type CheckCursor,
   type CheckPage,
   type CheckSource,
-  type CheckStatus,
   type CheckSummary,
 } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
@@ -43,13 +42,7 @@ import {
   parseEvidenceRoute,
   type EvidenceFilters,
 } from "./route";
-
-const RESULT_OPTIONS: { value: CheckStatus; label: string }[] = [
-  { value: "failed", get label() { return CHECK_RESULT_FORMS.failed.label; } },
-  { value: "insufficient_evidence", get label() { return CHECK_RESULT_FORMS.insufficient_evidence.label; } },
-  { value: "passed", get label() { return CHECK_RESULT_FORMS.passed.label; } },
-  { value: "not_applicable", get label() { return CHECK_RESULT_FORMS.not_applicable.label; } },
-];
+import { RESULT_OPTIONS } from "./resultOptions";
 
 function connectorOptions(): { value: CheckSource["provider"]; label: string }[] {
   return (Object.keys(providerDisplay) as CheckSource["provider"][])

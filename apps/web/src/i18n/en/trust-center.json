@@ -259,7 +259,7 @@
     "design": "Design",
     "designHint": "Every design shows the same sections in the same order. Only the layout and the look differ.",
     "accent": "Accent",
-    "colour": "Buttons, links and focus rings on the public page take this colour.",
+    "colour": "Buttons, links and focus rings on the public page take this color.",
     "icon": "Favicon",
     "iconHint": "A square PNG or ICO file up to 32 KB, shown in the browser tab.",
     "removing": "The favicon is removed when you save.",

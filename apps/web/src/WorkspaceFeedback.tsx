@@ -162,7 +162,7 @@ type SkeletonLayout = {
 /** Each view's companion skeleton: its page type, and the filter row and rows its loaded page draws (DESIGN.md 4.5). */
 const skeletonKind: Record<WorkspaceView, SkeletonLayout> = {
   overview: { kind: "dashboard" },
-  evidence: { kind: "split" },
+  evidence: { kind: "register", toolbar: "tabs" },
   "evidence-retention": { kind: "register", rows: 4, toolbar: "tabs-count" },
   engagements: { kind: "register" },
   findings: { kind: "register" },
@@ -274,8 +274,7 @@ const skeletonKind: Record<WorkspaceView, SkeletonLayout> = {
 /** Page layout frame for a workspace view, matching its Settings or skeleton page type. */
 export function pageTypeForView(view: WorkspaceView): PageType {
   if (isSettingsView(view)) return "settings";
-  const { kind } = skeletonKind[view];
-  return kind === "split" ? "register" : kind;
+  return skeletonKind[view].kind;
 }
 
 /**

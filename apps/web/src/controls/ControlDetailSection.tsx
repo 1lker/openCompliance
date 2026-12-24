@@ -42,7 +42,7 @@ import ControlProwlerEvidence from "./ControlProwlerEvidence";
 import { ManualEvidenceCompactContext } from "./ManualEvidenceDetails";
 import { evidenceLabelParts } from "./evidenceType";
 import { invalidateRequestsCoveredByEvidence } from "./invalidateCoveredRequests";
-import { sectionCount, CONTROL_TAB_LABELS, CONTROL_TABS, isControlTab, type ControlTab } from "./links";
+import { sectionCount, CONTROL_TAB_LABELS, controlTabs, isControlTab, type ControlTab } from "./links";
 import { useControlSectionLevel } from "./outline";
 import type { Control, ControlHealth } from "./transport";
 import { useControlProof, type ControlProof } from "./useControlProof";
@@ -84,7 +84,8 @@ export function useStaleControlPins(): StaleControlPins {
 /** How many requirement codes the facts name before they count the rest; the Mappings tab has them all. */
 const FACT_CODES = 6;
 
-export type EvidenceAddKind = "add_item" | "pin_doc" | "link_check" | "record_manual";
+/** `add_missing` adds evidence to the first item that waits for some; `add_item` defines a new item. */
+export type EvidenceAddKind = "add_missing" | "add_item" | "pin_doc" | "link_check" | "record_manual";
 
 /** Who owns the control, when it is reviewed, what it is mapped to and which revision this is, beside every tab. */
 export function ControlFactsStrip({ control }: { control: Control }) {
@@ -255,6 +256,7 @@ export default function ControlDetailSection({
   const [requestsGeneration, setRequestsGeneration] = useState(0);
   const [evidenceGeneration, setEvidenceGeneration] = useState(0);
   const [addItemSignal, setAddItemSignal] = useState(0);
+  const [addMissingSignal, setAddMissingSignal] = useState(0);
   const [pinDocSignal, setPinDocSignal] = useState(0);
   const [linkCheckSignal, setLinkCheckSignal] = useState(0);
   const [recordManualSignal, setRecordManualSignal] = useState(0);
@@ -265,7 +267,8 @@ export default function ControlDetailSection({
 
   useEffect(() => {
     if (!pendingEvidenceAction || tab !== "evidence" || !canChange) return;
-    if (pendingEvidenceAction === "add_item") setAddItemSignal((n) => n + 1);
+    if (pendingEvidenceAction === "add_missing") setAddMissingSignal((n) => n + 1);
+    else if (pendingEvidenceAction === "add_item") setAddItemSignal((n) => n + 1);
     else if (pendingEvidenceAction === "pin_doc") setPinDocSignal((n) => n + 1);
     else if (pendingEvidenceAction === "link_check") setLinkCheckSignal((n) => n + 1);
     else setRecordManualSignal((n) => n + 1);
@@ -337,6 +340,7 @@ export default function ControlDetailSection({
             others={proof}
             hideAddMenu={evidenceAddInHeader}
             openAddItemSignal={addItemSignal}
+            openAddMissingSignal={addMissingSignal}
             extraAddActions={extraAddActions}
             onAccessError={onAccessError}
             onEvidenceChange={handleItemEvidenceChange}
@@ -531,7 +535,7 @@ export default function ControlDetailSection({
           hasDivider
           aria-label={t("controlSections")}
         >
-          {CONTROL_TABS.map((item) => (
+          {controlTabs(access).map((item) => (
             <Tab
               key={item}
               id={tabId(item)}

@@ -196,10 +196,10 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
   const title = (record: Revision) => <TableRowButton label={record.title} onClick={() => onNavigate({ peek: record.id, historyPage: 0 })} />;
   const columns: TableColumn<Revision>[] = [
     { key: "title", header: labels.title, width: proportional(2, { minWidth: 0 }), renderCell: title },
-    { key: "owner", header: t("owner"), width: proportional(1.3, { minWidth: 0 }), renderCell: r => <Person person={r.owner} inline /> },
+    { key: "owner", header: t("owner"), width: proportional(1.1, { minWidth: 0 }), renderCell: r => <Person person={r.owner} inline /> },
     { key: "status", header: t("status"), width: proportional(1, { minWidth: 0 }), renderCell: r => <RegisterLifecycle kind="record" state={r.status} /> },
-    { key: "date", header: t("nextReview"), width: proportional(1, { minWidth: 0 }), renderCell: r => <DueText date={r.reviewOn} state={r.overdue ? "overdue" : "none"} /> },
-    { key: "revision", header: t("revisionColumn"), width: proportional(0.8, { minWidth: 0 }), renderCell: r => <Text>{formatCount(r.revision)}</Text> },
+    { key: "date", header: t("nextReview"), width: proportional(1.3, { minWidth: 0 }), renderCell: r => <DueText date={r.reviewOn} state={r.overdue ? "overdue" : "none"} /> },
+    { key: "revision", header: t("revisionColumn"), width: proportional(0.7, { minWidth: 0 }), renderCell: r => <Text>{formatCount(r.revision)}</Text> },
   ];
   const narrow: TableColumn<Revision>[] = [{
     key: "title", header: labels.title, width: proportional(1, { minWidth: 0 }),
@@ -208,7 +208,7 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
         <TightStack>
           <Person person={r.owner} inline />
           <RegisterLifecycle kind="record" state={r.status} />
-          <Text><Trans ns="incidents-actions-registers" i18nKey="nextReviewDate" components={{ date: <DueText date={r.reviewOn} state={r.overdue ? "overdue" : "none"} /> }} /></Text>
+          <InlineRow><Trans ns="incidents-actions-registers" i18nKey="nextReviewDate" components={{ date: <DueText date={r.reviewOn} state={r.overdue ? "overdue" : "none"} /> }} /></InlineRow>
         </TightStack>
       )} />
     ),
@@ -218,10 +218,10 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
     <Region title={labels.label} headingId={REGISTER_HEADING_ID} isFocusTarget actions={<>{add}{approval.action}</>} menu={approval.menu}>
       {hasToolbar && (
         <FilterBar overflowLabels={overflowLabels} label={t("registerFilters")}>
-          <TextInput label={t("searchTitles")} type="search" startIcon="search" hasClear value={search.draft}
+          <TextInput label={t("searchTitles")} isLabelHidden placeholder={t("searchTitles")} type="search" startIcon="search" hasClear value={search.draft}
             onChange={value => search.onChange(Array.from(value).slice(0, TITLE_MAX).join(""))}
             onKeyDown={search.onKeyDown} />
-          <FilterSelector label={t("status")} defaultValue="all" options={[{ value: "all", label: t("allStatuses") }, ...statusOptions]}
+          <FilterSelector label={t("status")} isLabelHidden defaultValue="all" options={[{ value: "all", label: t("allStatuses") }, ...statusOptions]}
             value={status ?? "all"} onChange={value => filter({ q: search.takeCommittedDraft() || null, state: isOneOf(statuses, value) ? value : null })} />
         </FilterBar>
       )}

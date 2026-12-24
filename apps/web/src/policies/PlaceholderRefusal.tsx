@@ -5,6 +5,7 @@ import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { Rows } from "../ui/layout";
+import { parsePlaceholderFields } from "./templatePlaceholders";
 
 /**
  * The refusal the server answers when a draft still has template placeholders. The error header holds the count, one
@@ -21,13 +22,14 @@ export default function PlaceholderRefusal({ placeholders, subject, description,
   isOpen: boolean;
 }) {
   const { t } = useTranslation("policies-risks-checks");
-  const count = placeholders.length;
+  const fields = parsePlaceholderFields(placeholders);
+  const count = fields.length;
   return (
     <Banner status="error" role="alert" collapsible={{ defaultIsOpen: isOpen }}
       title={t(subject === "draft" ? "policies.draftPlaceholder" : "policies.revisionPlaceholder", { count, value: formatInlineCount(count) })}
       description={description} endContent={endContent}>
       <Rows aria-label={t(subject === "draft" ? "policies.draftPlaceholderList" : "policies.revisionPlaceholderList")}>
-        {placeholders.map((placeholder) => <ListItem key={placeholder} label={<Text dir="auto">{placeholder}</Text>} />)}
+        {fields.map(({ id, tokens }) => <ListItem key={id} label={<Text dir="auto">{tokens.join(" ")}</Text>} />)}
       </Rows>
     </Banner>
   );

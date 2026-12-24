@@ -18,7 +18,8 @@ use tokio::time::Instant;
 use super::{
     Evaluation, Failure, Gap, RegionVerdict, all_pages, by, cached_s3_buckets,
     essential_eight::{
-        downgrade_empty_pass, downgrade_missing_setting, not_applicable_when_none, settle_region,
+        downgrade_empty_pass, downgrade_missing_setting, not_applicable_when_none, not_in_use,
+        settle_region,
     },
     fact,
     iam::Authorizations,
@@ -1468,34 +1469,50 @@ pub(crate) fn backup_plan_coverage_and_jobs(
         "AWS Backup ListBackupPlans, GetBackupPlan, ListBackupSelections, GetBackupSelection, ListProtectedResources and ListBackupJobs",
         verdicts,
     );
-    if min_retention_days.is_none() {
-        eval = downgrade_missing_setting(
-            eval,
-            "backup-min-retention-days",
-            "Minimum backup retention",
-            &PLAN_BACKUP_MIN_RETENTION_DAYS,
-        );
-    }
-    if max_job_age_days.is_none() {
-        eval = downgrade_missing_setting(
-            eval,
-            "backup-max-job-age-days",
-            "Maximum backup job age",
-            &BACKUP_MAX_JOB_AGE_DAYS,
-        );
-    }
-    if min_retention_days.is_some()
-        && max_job_age_days.is_some()
-        && (total_plans == 0 || total_protected == 0)
+    if total_plans == 0
+        && total_protected == 0
         && !any_list_error
+        && eval.outcome == Outcome::Passed
+        && eval.coverage.state() == CoverageState::Complete
     {
-        eval = downgrade_empty_pass(
+        // With nothing to judge, a retention or job age to enter would settle nothing.
+        eval = not_in_use(
             eval,
             "no-backup-plans",
             "AWS Backup plans and protected resources",
-            "No AWS Backup plans or no protected resources exist in any selected Region.",
+            "AWS Backup is not in use: no selected Region has a backup plan or a protected resource.",
             BACKUP_PLANS_CALL,
         );
+    } else {
+        if min_retention_days.is_none() {
+            eval = downgrade_missing_setting(
+                eval,
+                "backup-min-retention-days",
+                "Minimum backup retention",
+                &PLAN_BACKUP_MIN_RETENTION_DAYS,
+            );
+        }
+        if max_job_age_days.is_none() {
+            eval = downgrade_missing_setting(
+                eval,
+                "backup-max-job-age-days",
+                "Maximum backup job age",
+                &BACKUP_MAX_JOB_AGE_DAYS,
+            );
+        }
+        if min_retention_days.is_some()
+            && max_job_age_days.is_some()
+            && (total_plans == 0 || total_protected == 0)
+            && !any_list_error
+        {
+            eval = downgrade_empty_pass(
+                eval,
+                "no-backup-plans",
+                "AWS Backup plans and protected resources",
+                "No AWS Backup plans or no protected resources exist in any selected Region.",
+                BACKUP_PLANS_CALL,
+            );
+        }
     }
     let inputs = BackupPlanCoverageInputs {
         region_count,
@@ -1524,6 +1541,9 @@ struct LatestRestoreJob {
     verdict: RestoreJobOutcome,
     detail: String,
 }
+
+/// What a Region where AWS Backup protects nothing says.
+const NO_PROTECTED_RESOURCE: &str = "No protected resource in this Region.";
 
 /// #8 `aws-backup-restore-testing` (`ISM-1515`).
 pub(crate) fn backup_restore_testing(
@@ -1654,12 +1674,21 @@ pub(crate) fn backup_restore_testing(
         });
 
         let Some(interval_days) = interval_days_setting else {
-            unproven.push(test_settings::missing_setting_detail(
-                &RESTORE_TEST_INTERVAL_DAYS,
-            ));
+            // The setting decides nothing in a Region where nothing is protected.
+            let nothing_protected = protected_types.is_empty() && !region_unproven;
+            if !nothing_protected {
+                unproven.push(test_settings::missing_setting_detail(
+                    &RESTORE_TEST_INTERVAL_DAYS,
+                ));
+            }
+            let passes = if nothing_protected {
+                NO_PROTECTED_RESOURCE.to_owned()
+            } else {
+                String::new()
+            };
             verdicts.push((
                 region.clone(),
-                settle_region(failures, unproven, gaps, read_any, String::new()),
+                settle_region(failures, unproven, gaps, read_any, passes),
             ));
             continue;
         };
@@ -1797,7 +1826,7 @@ pub(crate) fn backup_restore_testing(
             }
         }
         let passes = if protected_types.is_empty() {
-            "No protected resource in this Region.".to_owned()
+            NO_PROTECTED_RESOURCE.to_owned()
         } else {
             format!(
                 "{} verified with completed restore jobs within {interval_days} days.",
@@ -1818,7 +1847,19 @@ pub(crate) fn backup_restore_testing(
     if interval_days_setting.is_none() && eval.outcome == Outcome::InsufficientEvidence {
         eval = eval.setting_not_set(true, [RESTORE_TEST_INTERVAL_DAYS.key]);
     }
-    if interval_days_setting.is_some() && total_protected == 0 && !any_list_error {
+    if total_protected == 0
+        && !any_list_error
+        && eval.outcome == Outcome::Passed
+        && eval.coverage.state() == CoverageState::Complete
+    {
+        eval = not_in_use(
+            eval,
+            "no-protected-resources",
+            "AWS Backup protected resources",
+            "AWS Backup is not in use: it protects no resource in any selected Region, so there is no restore to test.",
+            BACKUP_PROTECTED_CALL,
+        );
+    } else if interval_days_setting.is_some() && total_protected == 0 && !any_list_error {
         eval = downgrade_empty_pass(
             eval,
             "no-protected-resources",

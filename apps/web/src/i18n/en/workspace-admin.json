@@ -9,6 +9,7 @@
     "saved": "Allowed sites saved",
     "failed": "Could not load allowed sites.",
     "retry": "Retry",
+    "changed": "Someone else changed this list, so nothing was saved. These sites are allowed now. To block them all, clear the list and save again.",
     "saveFailed": "Could not save the sites. Try again.",
     "origins": "Allowed HTTPS origins",
     "hint": "Enter up to 16 origins, one per line, such as https://portal.example.org. Removing a site ends its embedded sessions. Leave blank to block all sites.",
@@ -507,7 +508,7 @@
         "datarecipient": "Datarecipient",
         "datatransfer": "Datatransfer",
         "filteringlabel": "Filteringlabel",
-        "organisationobjective": "Organisationobjective"
+        "organisationobjective": "Organization objective"
       },
       "reason": {
         "unmapped_framework": "Framework not matched to an active or shipped pack",
@@ -3051,12 +3052,12 @@
     "saved": "Workspace branding saved",
     "name": "Product name",
     "nameHint": "Leave blank to use the usual name in the sidebar and browser tab.",
-    "accent": "Accent colour",
-    "accentHint": "Each colour has light and dark shades that keep text legible.",
+    "accent": "Accent color",
+    "accentHint": "Each color has light and dark shades that keep text legible.",
     "personal": "Use each member’s preference",
     "failed": "Could not save the branding. Try again.",
     "nameError": "Use one line of up to 64 characters.",
-    "contrast": "Choose a listed colour. Accent text needs at least 4.5 to 1 contrast in both light and dark modes.",
+    "contrast": "Choose a listed color. Accent text needs at least 4.5 to 1 contrast in both light and dark modes.",
     "green": "Green",
     "indigo": "Indigo",
     "monochrome": "Monochrome",

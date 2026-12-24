@@ -9,6 +9,7 @@
     "saved": "Zugelassene Websites gespeichert",
     "failed": "Die zugelassenen Websites konnten nicht geladen werden.",
     "retry": "Erneut versuchen",
+    "changed": "Jemand anderes hat diese Liste geändert, daher wurde nichts gespeichert. Diese Websites sind jetzt zugelassen. Um alle zu blockieren, leeren Sie die Liste und speichern Sie erneut.",
     "saveFailed": "Die Websites konnten nicht gespeichert werden. Versuchen Sie es erneut.",
     "origins": "Zugelassene HTTPS-Ursprünge",
     "hint": "Geben Sie bis zu 16 Ursprünge ein, einen pro Zeile, etwa https://portal.example.org. Das Entfernen einer Website beendet ihre eingebetteten Sitzungen. Lassen Sie das Feld leer, um alle Websites zu blockieren.",

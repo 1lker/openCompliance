@@ -1,5 +1,4 @@
 import { useDraftingAction } from "../ai-drafting/DraftAction";
-import { BackLink } from "../ui/layout/BackLink";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "../i18n";
 import { formatInlineCount, translate } from "../i18n/privacy";
@@ -28,6 +27,7 @@ import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
+import { RecordNotFound } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import AnswerQuestionDrawer from "./AnswerQuestionDrawer";
@@ -174,11 +174,10 @@ export default function QuestionnaireRecord({
     if (failure instanceof ApiError && failure.status === 404) {
       return (
         <Page type="record" title={t("questionnaires.questionnaire")} breadcrumbs={crumbs(t("questionnaires.questionnaire"))}>
-          <EmptyState
-            headingLevel={2}
+          <RecordNotFound
             title={t("questionnaires.unavailable")}
             description={t("questionnaires.missing")}
-            actions={<BackLink href={questionnairesHref()} label={t("questionnaires.back")} />}
+            back={{ href: questionnairesHref(), label: t("questionnaires.back") }}
           />
         </Page>
       );
@@ -525,6 +524,7 @@ export default function QuestionnaireRecord({
             description={t("questionnaires.confirmHint")}
             cancelLabel={t("actions.cancel")}
             actionLabel={t("questionnaires.complete")}
+            actionVariant="primary"
             isBusy={completeBusy}
             error={completeError && t(completeError)}
             onClose={() => { if (!completeBusy) setCompleting(false); }}

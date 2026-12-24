@@ -71,6 +71,21 @@ function useKeptPage<T>(family: QueryKey, queryKey: QueryKey, read: (signal: Abo
   };
 }
 
+/**
+ * Whether the catalog has a retired rule, read only while `enabled`: undefined until the answer is known, and true
+ * when it could not be read, so the way to the retired rules stays.
+ */
+export function useHasRetiredRules(access: WorkspaceAccess, enabled: boolean): boolean | undefined {
+  const query = useQuery({
+    queryKey: customCatalogKeys.page(access, true, "", null),
+    queryFn: async ({ signal }): Promise<SearchedPage> => ({
+      ...(await readCustomCatalog(access, null, "", true, withRequestTimeout(signal))), search: "", archived: true,
+    }),
+    enabled,
+  });
+  return query.isError ? true : query.data && query.data.total > 0;
+}
+
 /** A page of the catalog's custom rules, with the search it answered and whether it lists the retired rules. */
 type SearchedPage = CustomCatalogPage & { search: string; archived: boolean };
 

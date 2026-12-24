@@ -11,7 +11,7 @@ import type { WorkspaceAccess } from "./api";
 import FeedbackDialog from "./feedback/FeedbackDialog";
 import { feedbackDestinationQuery } from "./feedback/destination";
 import { AppearanceDialogHost, AppearanceMenu, AppearanceMenuItems, useAppearance, useAppearanceCommands } from "./appearance";
-import { auditsAreaTitle, isAuditsView } from "./audits/sections";
+import { auditsAreaTitle, isAuditsView, resolveActiveSectionId, sectionLabel } from "./audits/sections";
 import { providerDisplay, providerOfScreen } from "./connectors/providerDisplay";
 import { connectorsAreaTitle, isConnectorAreaView } from "./connectors/sections";
 import { dsrKeys, listDataSubjectRequests } from "./data-subject-requests/api";
@@ -461,7 +461,11 @@ export default function WorkspaceShell({
       : roleLabels[access.role])
     : undefined;
 
-  const title = view === undefined ? t("loading.pageNotFound") : view === "github" ? providerDisplay.github.label : viewLabel(view, access);
+  // Corrective actions has an address of its own but shares its view with Internal audits, so it is named by its section.
+  const correctiveActions = view === "internal-audits" && resolveActiveSectionId(view, search, access) === "corrective-actions";
+  const title = view === undefined ? t("loading.pageNotFound")
+    : view === "github" ? providerDisplay.github.label
+      : correctiveActions ? sectionLabel("corrective-actions") : viewLabel(view, access);
   useDocumentTitle(title);
   // A page that shows its area's sections as tabs carries the area's title, so its skeleton reads the title the screen will.
   const areaTitle = isAuditsView(view)
@@ -482,7 +486,7 @@ export default function WorkspaceShell({
         ? { kind: "scanner", id: "prowler" }
         : undefined;
 
-  const areaBreadcrumbs = areaBreadcrumbsForView(view, access);
+  const areaBreadcrumbs = areaBreadcrumbsForView(view, access, correctiveActions);
   // An area's name in a trail leads to the area's first page in the sidebar (Settings: to Settings).
   const areaHrefs: Record<string, string> = {};
   for (const group of navGroups) {

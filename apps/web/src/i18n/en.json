@@ -36,7 +36,7 @@
     "risks": "Risks at destination",
     "risksHint": "Consider local laws, public authority access and available remedies.",
     "safeguards": "Supplementary measures",
-    "safeguardsHint": "Describe technical, contractual and organisational protections.",
+    "safeguardsHint": "Describe technical, contractual and organizational protections.",
     "residualRisk": "Residual risk",
     "residualRiskHint": "What harm could still occur after these measures, and how likely is it?",
     "decision": "Transfer decision",

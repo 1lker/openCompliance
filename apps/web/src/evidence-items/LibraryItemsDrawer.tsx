@@ -59,7 +59,7 @@ export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onCl
         <FormSection title={t("evidence.evidenceItems")} description={t("evidence.chooseTheItemsThisControlShouldList")}>
         {hasUpdates && (
           <Text as="p" color="secondary">
-            {t("evidence.updatedInTheLibraryApplyingItRecords")}
+            {t("evidence.applyingAnUpdatedItemRecordsItsNewText")}
           </Text>
         )}
         <CheckboxList label={t("evidence.evidenceItems")} status={missingStatus("items")} isLabelHidden value={chosen} isDisabled={busy}

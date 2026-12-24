@@ -408,6 +408,17 @@ async fn no_response_log_line_or_activity_event_contains_a_secret_value() {
         outputs.push(text);
     }
     assert!(outputs[3].contains("github_app_key_2026"));
+    // A selection that someone changed since it was read is not replaced.
+    let (status, refused) = call(
+        &test.router,
+        &test.operator,
+        Method::PUT,
+        "/api/connectors/inventory/github/scope",
+        Some(json!({"resources": ["example/docs"], "expectedResources": ["example/docs"]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert!(refused.contains("revision_changed"), "{refused}");
     // The inventory and receipts may name keys, but neither may contain credential material.
     let admin_marker = access::random_token().unwrap();
     let token_file = test.secrets.join("organization_admin");

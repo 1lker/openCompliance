@@ -238,7 +238,7 @@ pub const CATALOG: [CatalogRule; 5] = [
     CatalogRule {
         rule: ACCOUNTS_LINKED_TO_PEOPLE,
         resource_scope: "Every member of the connected Bitbucket Cloud workspace.",
-        how_to_fix: "Connect an HR connector so Open Compliance has a current people roster, remove leavers and unknown accounts from the Bitbucket workspace, and list approved non-human service accounts (by UUID, Atlassian account ID, or verified work email) on this test's page.",
+        how_to_fix: "Choose a source of people (People, Source) so Open Compliance has a current people roster, remove leavers and unknown accounts from the Bitbucket workspace, and list approved non-human service accounts (by UUID, Atlassian account ID, or verified work email) on this test's page.",
         versions: &ACCOUNTS_LINKED_VERSIONS,
     },
     CatalogRule {
@@ -1714,7 +1714,7 @@ pub(crate) fn evaluate_accounts_linked<'a>(
         hr_provider.as_deref().unwrap_or("HR connector")
     };
     let hr_detail = match hr_roster_state {
-        HrRosterState::Missing => "No HR people source is connected in Open Compliance yet; connect an HR connector so Bitbucket members can be matched to current people.".to_owned(),
+        HrRosterState::Missing => "This workspace has no people list, so Bitbucket members cannot be matched to current people. Choose a source of people under People, Source.".to_owned(),
         HrRosterState::Multiple => hr_roster::multiple_sources_detail(&payload.hr_roster_conflicts),
         HrRosterState::Incomplete => single_roster
             .filter(|recorded| !recorded.roster.sources.is_empty())
