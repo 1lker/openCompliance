@@ -186,11 +186,11 @@ pub struct RiskAcceptanceDecision {
     decision: RiskAcceptanceDecisionKind,
     /// Up to 2,000 characters.
     reason: String,
-    decided_at: DateTime<Utc>,
+    pub(super) decided_at: DateTime<Utc>,
     decided_by_member_id: String,
-    decided_by: PersonRef,
+    pub(super) decided_by: PersonRef,
     /// The proposer or the risk owner approved it without an independent approver.
-    single_operator: bool,
+    pub(super) single_operator: bool,
 }
 
 /// Record of the proposer withdrawing a pending acceptance before any decision was made.
@@ -211,15 +211,15 @@ pub struct RiskAcceptance {
     risk_revision: i32,
     reason_code: RiskAcceptanceReason,
     /// Up to 2,000 characters.
-    reason: String,
+    pub(super) reason: String,
     /// UTC date on which the acceptance is reviewed; past it, the risk returns to the queue.
-    review_on: NaiveDate,
+    pub(super) review_on: NaiveDate,
     proposed_at: DateTime<Utc>,
     proposed_by_member_id: String,
     proposed_by: PersonRef,
-    state: RiskAcceptanceState,
+    pub(super) state: RiskAcceptanceState,
     #[schema(required = true)]
-    decision: Option<RiskAcceptanceDecision>,
+    pub(super) decision: Option<RiskAcceptanceDecision>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     withdrawal: Option<RiskAcceptanceWithdrawal>,
 }

@@ -2491,6 +2491,7 @@
     "goesIntoTable": "Yazılacağı yer: “{{table}}”, {{row}}. satır",
     "textIntoComment": "Metin “{{comment}}” sütununa yazılır.",
     "goesBelow": "Sorunun altına yazılacak",
+    "goesBelowUnder": "“{{heading}}” başlığı altındaki sorunun altına yazılacak",
     "tableNumber": "{{number}}. tablo",
     "writtenQuestions": "Metindeki sorular",
     "readPart": "Bu soruları oku",

@@ -2491,6 +2491,7 @@
     "goesIntoTable": "Goes into “{{table}}”, row {{row}}",
     "textIntoComment": "The text goes into “{{comment}}”.",
     "goesBelow": "Goes below the question",
+    "goesBelowUnder": "Goes below the question, under “{{heading}}”",
     "tableNumber": "Table {{number}}",
     "writtenQuestions": "Questions in the text",
     "readPart": "Read these questions",

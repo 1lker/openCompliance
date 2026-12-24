@@ -7896,7 +7896,7 @@
         "file": "tests-confluence.json",
         "test": "confluence-no-anonymous-space-access"
       },
-      "review": "Evidences that no current Confluence Cloud space (GET /wiki/api/v2/spaces, outside the operator's excluded spaces) grants a permission to anonymous users (GET /wiki/api/v2/spaces/{id}/permissions), so pages are not readable without signing in. Blocking anonymous access to private documents directly evidences GDPR and UK GDPR Article 32, KVKK Article 12(1), NIS2 access restriction (CIR-11.2.2), DORA access control and data-leakage prevention, and UK Cyber Essentials CE-2.5.",
+      "review": "Evidences that no current Confluence Cloud space (GET /wiki/api/v2/spaces, outside the operator's excluded spaces) grants a permission or a role to anonymous users (GET /wiki/api/v2/spaces/{id}/permissions and /role-assignments), so pages are not readable without signing in. Blocking anonymous access to private documents directly evidences GDPR and UK GDPR Article 32, KVKK Article 12(1), NIS2 access restriction (CIR-11.2.2), DORA access control and data-leakage prevention, and UK Cyber Essentials CE-2.5.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",

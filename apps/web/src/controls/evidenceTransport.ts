@@ -32,7 +32,8 @@ function evidenceLinkId(value: unknown): value is string {
 }
 
 function isOptionalNewerResult(value: unknown): value is components["schemas"]["NewerResult"] | undefined {
-  return value === undefined || (isRecord(value) && isCheckStatus(value.result) && isTimestamp(value.checkedAt));
+  return value === undefined || (isRecord(value) && isCheckStatus(value.result) && isTimestamp(value.checkedAt)
+    && typeof value.replacesPass === "boolean");
 }
 
 function isCheckSummary(value: unknown): value is CheckSummary {

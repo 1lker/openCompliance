@@ -31,7 +31,7 @@ use crate::{
     limits::{BODY_LIMIT_2K, BODY_LIMIT_8K, TEXT_MAX, TITLE_MAX},
     notices::{self, Approvers, Change},
     notification_events::{ACCESS_REQUEST_TARGET, NotificationEventKind},
-    outbound_mail::Mailer,
+    outbound_mail::{Mailer, UNTRANSLATED},
     people::{PersonRef, person_json},
     route_guard::MANAGE_PROGRAM,
     valid_id,
@@ -165,6 +165,10 @@ pub struct ApproveAccessRequest {
     /// Days the link stays open, 1 to 365; defaults to the Trust Center setting.
     #[serde(default)]
     days: Option<i32>,
+    /// `requestedAt` of the request as it was read. When sent, a request that changed since is
+    /// not approved.
+    #[serde(default)]
+    expected_requested_at: Option<DateTime<Utc>>,
 }
 
 /// Request body to decline a waiting access request.
@@ -520,7 +524,7 @@ pub async fn list(
         (status = 200, description = "Request approved; the documents' current versions are pinned and the link is returned once", body = AccessRequestDecision),
         (status = 400, description = "Invalid approval", body = crate::ApiError),
         (status = 404, description = "Access request not found in this workspace", body = crate::ApiError),
-        (status = 409, description = "The request was already decided, or none of its documents is still published", body = crate::ApiError),
+        (status = 409, description = "The request was already decided, changed since expectedRequestedAt (revision_changed), or none of its documents is still published", body = crate::ApiError),
         (status = 500, description = "The approval could not be stored", body = crate::ApiError)
     )
 )]
@@ -556,8 +560,8 @@ pub async fn approve(
     if status != "pending" {
         return Err(conflict(ErrorCode::AccessRequestDecided));
     }
-    let requester_email: String = sqlx::query_scalar(
-        "SELECT requester_email FROM trust_center_access_requests
+    let (requester_email, requested_at): (String, DateTime<Utc>) = sqlx::query_as(
+        "SELECT requester_email, requested_at FROM trust_center_access_requests
          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(&member.workspace_id)
@@ -565,6 +569,13 @@ pub async fn approve(
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
+    // An approval covers the documents and details the member read.
+    if input
+        .expected_requested_at
+        .is_some_and(|expected| expected != requested_at)
+    {
+        return Err(conflict(ErrorCode::RevisionChanged));
+    }
     let (nda_version, nda_exempt_match) = terms_for(nda_version, &requester_email, &nda_exempt);
 
     // Pin the exact version each still-published document shows now.
@@ -876,9 +887,11 @@ pub async fn create(
         return Err(invalid());
     }
 
+    // Locked, so that a decision made meanwhile leaves this submission a request of its own.
     let existing: Option<String> = sqlx::query_scalar(
         "SELECT id FROM trust_center_access_requests
-         WHERE workspace_id = $1 AND lower(requester_email) = lower($2) AND status = 'pending'",
+         WHERE workspace_id = $1 AND lower(requester_email) = lower($2) AND status = 'pending'
+         FOR UPDATE",
     )
     .bind(&slug)
     .bind(&email)
@@ -982,7 +995,11 @@ pub async fn create(
             Some(stored) => stored.print().await,
             None => None,
         };
-        if mailer.send(&email, subject, body, logo).await.is_err() {
+        if mailer
+            .send(&email, UNTRANSLATED, subject, body, logo)
+            .await
+            .is_err()
+        {
             // The visitor never received the link: the request waits for a member instead.
             return_to_pending(&state, &slug, &request_id, &approval.digest).await?;
         }

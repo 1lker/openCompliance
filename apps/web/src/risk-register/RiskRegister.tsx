@@ -59,7 +59,9 @@ import RiskForm from "./RiskForm";
 import RiskMatrix, { riskRating, readMatrixCell, riskCells, withMatrix, type MatrixCell } from "./RiskMatrix";
 import RiskPeek from "./RiskPeek";
 import RiskRecordPage from "./RiskRecordPage";
-import { ArrowUpRight, CircleCheck, Pencil, RotateCcw } from "lucide-react";
+import RiskReviewDialog from "./RiskReviewDialog";
+import { isReviewedByAcceptance } from "./RiskReviewDate";
+import { ArrowUpRight, CalendarCheck, CalendarDays, CircleCheck, Pencil, RotateCcw } from "lucide-react";
 import { RegisterRowMenu } from "../ui/layout/RegisterRowMenu";
 import RiskRegisterTable from "./RiskRegisterTable";
 import {
@@ -85,6 +87,7 @@ import {
   type RiskListFilters,
   type RiskListPage,
   type RiskRatingFilter,
+  type RiskReviewKind,
   type RiskSort,
   type RiskTreatmentFilter,
 } from "./transport";
@@ -230,6 +233,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   const bulkTargetIds = useMemo(() => bulkTargets?.map((target) => target.id) ?? null, [bulkTargets]);
   const [skippedNotice, setSkippedNotice] = useState<SkippedOwnerNotice | null>(null);
   const [closureAction, setClosureAction] = useState<{ risk: Risk; mode: RiskClosureMode } | null>(null);
+  const [reviewAction, setReviewAction] = useState<{ risk: Risk; kind: RiskReviewKind } | null>(null);
   const [peekControlRevision, setPeekControlRevision] = useState<{ controlId: string; revision?: number } | null>(null);
   const loading = records.status === "loading";
   // Use the same scoped, ordered pages as the register. Never report partial counts as totals.
@@ -584,9 +588,26 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
     </OverlayPresence>
   );
 
+  const reviewDialog = (
+    <OverlayPresence value={canManage ? reviewAction : null}>
+      {(active) => (
+        <RiskReviewDialog
+          key={`${active.kind}:${active.risk.id}:${active.risk.revision}`}
+          access={access}
+          risk={active.risk}
+          kind={active.kind}
+          onUpdated={vm.remember}
+          onScopeFailure={records.rejectScope}
+          onClose={() => setReviewAction(null)}
+        />
+      )}
+    </OverlayPresence>
+  );
+  const openReview = (risk: Risk, kind: RiskReviewKind) => setReviewAction({ risk, kind });
+
   if (route.riskId !== null) {
     const controlPeekOverlay = (
-      <OverlayPresence value={route.peekControlId !== null && !formOpen && !closureAction ? {
+      <OverlayPresence value={route.peekControlId !== null && !formOpen && !closureAction && !reviewAction ? {
         controlId: route.peekControlId,
         revision: peekControlRevision?.controlId === route.peekControlId ? peekControlRevision.revision : undefined,
         originLabel: activeRisk?.title,
@@ -613,7 +634,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
         tab={route.tab}
         searchQuery={activeQuery}
         list={list}
-        formOpen={formOpen || closureAction !== null}
+        formOpen={formOpen || closureAction !== null || reviewAction !== null}
         loading={loading}
         staleTreatmentPins={staleTreatmentPins}
         acceptanceHost={acceptanceHost}
@@ -621,6 +642,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
           <>
             {controlPeekOverlay}
             {closureDialog}
+            {reviewDialog}
             {formDrawer}
           </>
         )}
@@ -632,6 +654,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
         onReassess={(risk, id) => edit(risk, id)}
         onCloseRisk={(risk) => setClosureAction({ risk, mode: "close" })}
         onReopenRisk={(risk) => setClosureAction({ risk, mode: "reopen" })}
+        onReview={openReview}
         onPeekControl={openControlPeek}
         onAccessError={records.rejectScope}
         onStaleTreatmentPin={(pin) => setStaleTreatmentPins((previous) => new Set([...previous, pin]))}
@@ -768,11 +791,13 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
       ...sortHeader(currentSort, sortFromHeader, t("risks.rating"), "rating_asc", "rating_desc"),
     }] : [],
   };
+  const hasReviewDates = list === "open" && items.some((risk) => risk.review?.dueOn);
   const factHeaders = ([
     { key: "rating", label: t("risks.rating") },
     { key: "treatment", label: t("risks.treatment") },
     { key: "owner", label: t("risks.owner") },
-  ] as const).filter(({ key }) => shown(key));
+    { key: "review", label: t("risks.nextReview") },
+  ] as const).filter(({ key }) => shown(key) && (key !== "review" || hasReviewDates));
   const sortControl = (
     <SortMenu
       settings={{
@@ -783,6 +808,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
           owner: t("risks.owner"),
           rating: t("risks.rating"),
           treatment: t("risks.treatment"),
+          review: t("risks.nextReview"),
           threads: t("threadProperty"),
         },
         onDisplayChange: (display) => onNavigateSearch(
@@ -924,7 +950,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
           />
         )}
       </OverlayPresence>
-      <OverlayPresence value={route.peekId !== null && !formOpen && !closureAction ? {
+      <OverlayPresence value={route.peekId !== null && !formOpen && !closureAction && !reviewAction ? {
         risk: activeRisk,
         status: detailStatus,
         peekId: route.peekId,
@@ -953,10 +979,12 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
             onReassess={(risk) => edit(risk, `peek-reassess-${risk.id}`)}
             onCloseRisk={(risk) => setClosureAction({ risk, mode: "close" })}
             onReopenRisk={(risk) => setClosureAction({ risk, mode: "reopen" })}
+            onReview={openReview}
           />
         )}
       </OverlayPresence>
       {closureDialog}
+      {reviewDialog}
       {formDrawer}
       {canManage && (
         <StarterRisksDrawer
@@ -1020,6 +1048,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
           {matrixView}
           <RiskRegisterTable
             factHeaders={factHeaders}
+            hasReviewDates={hasReviewDates}
             sortHeaders={sortHeaders}
             commentCounts={commentCounts}
             matrix={matrix}
@@ -1043,6 +1072,10 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
                   },
                   ...(canManage && !risk.closure ? [
                     { label: t("risks.reassess"), icon: <Pencil size={16} />, onClick: () => edit(risk, `risk-row-${risk.id}`) },
+                    ...(risk.review && !isReviewedByAcceptance(risk) ? [
+                      { label: t("risks.markReviewed"), icon: <CalendarCheck size={16} />, onClick: () => openReview(risk, "reviewed") },
+                      { label: t("risks.changeReviewDate"), icon: <CalendarDays size={16} />, onClick: () => openReview(risk, "scheduled") },
+                    ] : []),
                     {
                       label: t("risks.closeRisk"), icon: <CircleCheck size={16} />, variant: "destructive" as const,
                       onClick: () => setClosureAction({ risk, mode: "close" }),

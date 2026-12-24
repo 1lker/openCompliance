@@ -634,7 +634,7 @@ fn parse_drata_snapshot_reader_with_limit<R: Read>(
     }
 
     if magic_len == 2 && magic == GZIP_MAGIC {
-        parse_drata_tar_gz(magic, hashing, max_total_tar_bytes)
+        parse_drata_tar_gz(magic, hashing, max_total_tar_bytes, total_bytes)
     } else {
         parse_drata_plain_json(&magic[..magic_len], hashing)
     }
@@ -675,9 +675,13 @@ fn parse_drata_tar_gz<R: Read>(
     magic: [u8; 2],
     mut hashing: HashingReader<R>,
     max_total_tar_bytes: Option<u64>,
+    compressed_bytes: u64,
 ) -> Result<ParsedDrataSnapshot, ArchiveError> {
-    let raw_members =
-        read_gzipped_tar_members(Cursor::new(magic).chain(&mut hashing), max_total_tar_bytes)?;
+    let raw_members = read_gzipped_tar_members(
+        Cursor::new(magic).chain(&mut hashing),
+        max_total_tar_bytes,
+        compressed_bytes,
+    )?;
     let archive_digest = hashing
         .finish_digest()
         .map_err(|_| ArchiveError::Invalid("snapshot stream could not be read"))?;

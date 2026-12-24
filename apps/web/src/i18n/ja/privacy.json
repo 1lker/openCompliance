@@ -2491,6 +2491,7 @@
     "goesIntoTable": "入力先：「{{table}}」の {{row}} 行目",
     "textIntoComment": "テキストは「{{comment}}」に入ります。",
     "goesBelow": "質問の下に入ります",
+    "goesBelowUnder": "「{{heading}}」の質問の下に入ります",
     "tableNumber": "表 {{number}}",
     "writtenQuestions": "本文中の質問",
     "readPart": "これらの質問を読み込む",

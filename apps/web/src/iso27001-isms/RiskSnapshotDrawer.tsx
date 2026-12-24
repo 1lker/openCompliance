@@ -1,6 +1,7 @@
 import { formatCount, formatDate, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -31,6 +32,7 @@ import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import { WrittenText } from "../ui/WrittenText";
 import { riskStrategyLabel } from "./labels";
 import { riskAssessmentSnapshotDetailQuery } from "./queries";
+import type { RiskSnapshotFormat } from "./transport";
 import { PeekNotFound } from "../ui/states";
 
 export default function RiskSnapshotDrawer({
@@ -45,7 +47,7 @@ export default function RiskSnapshotDrawer({
   snapshotId: string;
   exporting: boolean;
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
-  onExport: (id: string) => void;
+  onExport: (id: string, format: RiskSnapshotFormat) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation("incidents-actions-registers");
@@ -63,12 +65,16 @@ export default function RiskSnapshotDrawer({
       title={snapshot?.title ?? t("riskAssessmentSnapshot")}
       subtitle={snapshot ? t("frozenOnImmutableRecord", { value: formatDate(snapshot.capturedOn) }) : undefined}
       footer={snapshot ? (
-        <Button
-          label={t("exportJSON")}
-          variant="secondary"
-          isLoading={exporting}
-          onClick={() => onExport(snapshot.id)}
-        />
+        <>
+          <Button label={t("downloadFormat", { name: t("pdf") })} variant="secondary" isLoading={exporting}
+            onClick={() => onExport(snapshot.id, "pdf")} />
+          <Button label={t("exportJSON")} variant="secondary" isDisabled={exporting}
+            onClick={() => onExport(snapshot.id, "json")} />
+          <MoreMenu label={t("actionsFor", { title: snapshot.title })} alignment="end" placement="above" isDisabled={exporting}
+            items={[
+              { label: t("downloadFormat", { name: t("docx") }), onClick: () => onExport(snapshot.id, "docx") },
+            ]} />
+        </>
       ) : undefined}
     >
       {detailQuery.isLoading && !snapshot ? (
@@ -169,6 +175,11 @@ export default function RiskSnapshotDrawer({
                       {risk.treatment && (
                         <MetadataListItem label={t("treatmentRationale")}>
                           <WrittenText>{risk.treatment.rationale}</WrittenText>
+                        </MetadataListItem>
+                      )}
+                      {risk.nextReviewOn && risk.acceptance?.state !== "approved" && risk.acceptance?.state !== "review_due" && (
+                        <MetadataListItem label={t("nextReview")}>
+                          <DateText value={risk.nextReviewOn} />
                         </MetadataListItem>
                       )}
                       {risk.annexACodes.length > 0 && (

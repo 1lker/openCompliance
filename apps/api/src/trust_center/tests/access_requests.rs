@@ -434,7 +434,33 @@ async fn expiry_decline_limits_and_other_workspaces() {
         StatusCode::ACCEPTED
     );
     let id = pending_id(&fx, "buyer@one.example").await;
-    let (_, decision) = decide(&fx, &id, "approve", json!({})).await;
+    // An approval covers the request as the manager read it.
+    let requested_at = async || {
+        requests(&fx).await["requests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id.as_str())
+            .unwrap()["requestedAt"]
+            .clone()
+    };
+    let read = requested_at().await;
+    let plan = upload_pdf(&actor, "up-plan", "Plan", "plan.pdf", &one_page_pdf("plan")).await;
+    let plan_id = plan["document"]["id"].as_str().unwrap();
+    let plan_id = publish(&fx, "pub-plan", plan_id, "on_request").await;
+    assert_eq!(
+        ask(&fx, &slug, "buyer@one.example", &[&plan_id]).await.0,
+        StatusCode::ACCEPTED
+    );
+    let approval = json!({ "expectedRequestedAt": read });
+    let (status, body) = decide(&fx, &id, "approve", approval).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("revision_changed"))
+    );
+    let approval = json!({ "expectedRequestedAt": requested_at().await });
+    let (status, decision) = decide(&fx, &id, "approve", approval).await;
+    assert_eq!(status, StatusCode::OK, "{decision}");
     assert_eq!(decision["request"]["ndaVersion"], Value::Null);
     let token = token_of(decision["accessUrl"].as_str().unwrap());
     let download =
@@ -1406,6 +1432,7 @@ impl open_compliance_core::outbound_mail::OutboundMail for Outbox {
     fn send<'a>(
         &'a self,
         to: &'a str,
+        _language: &'a str,
         _subject: String,
         _body: String,
         _logo: Option<open_compliance_core::workspace_logo::PrintLogo>,

@@ -105,6 +105,14 @@ pub(crate) const MAX_RATE_LIMIT_RETRIES: u8 = 3;
 /// https://learn.microsoft.com/en-us/azure/devops/organizations/audit/azure-devops-auditing?view=azure-devops
 pub(crate) const AUDIT_RETENTION_DAYS: u16 = 90;
 
+/// How recent an audit entry must be to show that auditing is on. Entries written before auditing
+/// was turned off stay for [`AUDIT_RETENTION_DAYS`], so an older one says nothing about today.
+/// Reading the audit log is itself an audited action (`AuditLog.AccessLog`), so with auditing on,
+/// the connector's previous run leaves an entry even in an organisation where nothing else happens:
+/// one day more than the longest schedule (168 hours) keeps that entry inside the window.
+/// https://learn.microsoft.com/en-us/azure/devops/organizations/audit/auditing-events?view=azure-devops
+pub(crate) const AUDIT_ACTIVITY_DAYS: u16 = 8;
+
 /// Minimal `batchSize` used when probing `GET /_apis/audit/auditlog` solely to check whether
 /// organisation auditing is enabled (never reading full audit log event payloads).
 /// https://learn.microsoft.com/en-us/rest/api/azure/devops/audit/audit-log/query?view=azure-devops-rest-7.1

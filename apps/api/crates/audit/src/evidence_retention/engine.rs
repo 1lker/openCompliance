@@ -91,11 +91,12 @@ use super::{
         EvidenceRetentionClass, MAX_PREVIEW_LIMIT, PAGE_SIZE, PeopleRecordRef, RetentionHeldItem,
         RetentionPreviewItem, RetentionPreviewQuery, RetentionPreviewResponse,
         RetentionRunResponse, RetentionRunSummary, RetentionTombstone, RetentionTombstonePage,
-        RunRetentionRequest, TextKeyRef, TombstoneQuery, bind_actor, canonical_request_digest,
-        canonical_sha256_prefixed, format_azure_devops_identity_record_id,
-        format_azure_devops_pr_author_record_id, format_bitbucket_identity_record_id,
-        format_gitlab_identity_record_id, parse_connector_receipt_record_id,
-        parse_document_version_record_id, parse_people_record_id,
+        RunRetentionRequest, SCHEDULED_DELETIONS_PER_RUN, TextKeyRef, TombstoneQuery, bind_actor,
+        canonical_request_digest, canonical_sha256_prefixed,
+        format_azure_devops_identity_record_id, format_azure_devops_pr_author_record_id,
+        format_bitbucket_identity_record_id, format_gitlab_identity_record_id,
+        parse_connector_receipt_record_id, parse_document_version_record_id,
+        parse_people_record_id,
     },
 };
 use crate::{
@@ -340,6 +341,24 @@ pub struct RunTxOutcome {
     pub candidate_digests: Vec<String>,
 }
 
+/// Whether a legal hold covers every record of the class.
+async fn class_on_hold(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    class: EvidenceRetentionClass,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM evidence_legal_holds
+             WHERE workspace_id = $1 AND evidence_class = $2
+               AND record_id IS NULL AND released_at IS NULL)",
+    )
+    .bind(workspace_id)
+    .bind(class)
+    .fetch_one(connection)
+    .await
+}
+
 async fn due_candidates(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -353,15 +372,25 @@ async fn due_candidates(
     for &class in classes {
         match class {
             EvidenceRetentionClass::ConnectorReceipts => {
-                let rows: Vec<TextPkCandidateRow> = sqlx::query_as(concat!(
+                // `check_has_evidence!` in two parts, so that the first can use the index of the
+                // records not yet deleted instead of reading the whole history.
+                let rows: Vec<TextPkCandidateRow> = sqlx::query_as(
                     "SELECT id AS pk_text, title AS label, checked_at AS recorded_at, retention_due_at
                      FROM checks
                      WHERE workspace_id = $1
-                       AND ", check_has_evidence!(), "
+                       AND tombstoned_at IS NULL
                        AND retention_due_at IS NOT NULL
                        AND retention_due_at <= statement_timestamp()
-                     ORDER BY retention_due_at ASC, id COLLATE \"C\" ASC"
-                ))
+                     UNION ALL
+                     SELECT checks.id, checks.title, checks.checked_at, checks.retention_due_at
+                     FROM removed_connector_check_records removed
+                     JOIN checks ON (checks.workspace_id, checks.id)
+                                  = (removed.workspace_id, removed.check_id)
+                     WHERE removed.workspace_id = $1
+                       AND removed.record IS NOT NULL
+                       AND checks.tombstoned_at IS NOT NULL
+                       AND checks.retention_due_at <= statement_timestamp()",
+                )
                 .bind(workspace_id)
                 .fetch_all(&mut *connection)
                 .await?;
@@ -3499,7 +3528,11 @@ pub async fn execute_retention_run_in_tx(
     // Phased execution in ALL class order (CR -> UD -> PR -> AL): acquire L3(S, class) right
     // before scanning and locking class rows so L3(S, ActivityLog) is never held while waiting on
     // non-ActivityLog row locks.
-    for class in ordered {
+    let deletion_limit = match params.trigger {
+        DeletionTrigger::Schedule => SCHEDULED_DELETIONS_PER_RUN,
+        DeletionTrigger::Manual | DeletionTrigger::DsrErasure => usize::MAX,
+    };
+    'classes: for class in ordered {
         lock_rule_shared(tx, params.workspace_id, &[class])
             .await
             .map_err(database_unavailable)?;
@@ -3507,9 +3540,26 @@ pub async fn execute_retention_run_in_tx(
         let mut candidates = due_candidates(tx, params.workspace_id, Some(class))
             .await
             .map_err(database_unavailable)?;
+        if candidates.is_empty() {
+            continue;
+        }
+        // A hold on the whole class holds every record of it. The lifecycle lock taken above keeps
+        // new holds waiting; records of a hold released meanwhile go in the next pass.
+        if class_on_hold(tx, params.workspace_id, class)
+            .await
+            .map_err(database_unavailable)?
+        {
+            let held = i32::try_from(candidates.len()).unwrap_or(i32::MAX);
+            held_count = held_count.saturating_add(held);
+            held_by_class.insert(class.as_str(), held);
+            continue;
+        }
         candidates.sort_by(|a, b| a.lock_key.cmp(&b.lock_key));
 
         for candidate in candidates {
+            if tombstones.len() >= deletion_limit {
+                break 'classes;
+            }
             match delete_record_to_tombstone(
                 tx,
                 DeleteRecordParams {
@@ -3554,7 +3604,7 @@ pub async fn execute_retention_run_in_tx(
 
     let deleted_count = i32::try_from(tombstones.len()).unwrap_or(i32::MAX);
 
-    // Skip inserting scheduled rows when nothing was deleted so 30s ticks never overwrite
+    // Skip inserting scheduled rows when nothing was deleted so scheduled passes never overwrite
     // overview.lastRun or accumulate unbounded rows in evidence_retention_runs while expired
     // records remain held.
     if params.trigger == DeletionTrigger::Schedule && deleted_count == 0 {
@@ -3710,7 +3760,22 @@ pub async fn preview(
     let mut eligible = Vec::new();
     let mut held = Vec::new();
 
+    let mut classes_on_hold = Vec::new();
+    for class in EvidenceRetentionClass::ALL {
+        if class_on_hold(&mut tx, &member.workspace_id, class)
+            .await
+            .map_err(database_unavailable)?
+        {
+            classes_on_hold.push(class);
+        }
+    }
+
     for candidate in candidates {
+        // Nothing more to say about a record that its class's hold keeps than that it is held.
+        if held.len() >= limit && classes_on_hold.contains(&candidate.evidence_class) {
+            held_count += 1;
+            continue;
+        }
         let blockers = evaluate_blockers(
             &mut tx,
             &member.workspace_id,

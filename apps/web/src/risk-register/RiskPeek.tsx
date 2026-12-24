@@ -13,9 +13,10 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { RiskRatingFact } from "./RiskRatingFact";
+import { isReviewedByAcceptance, RiskReviewDate } from "./RiskReviewDate";
 import { riskRecordHref, type RiskList } from "./route";
 import { RiskStatusCell, RiskTreatmentCell } from "./riskStatus";
-import type { Risk } from "./transport";
+import type { Risk, RiskReviewKind } from "./transport";
 import { PeekNotFound } from "../ui/states";
 
 export type RiskPeekStatus = "loading" | "ready" | "missing" | "error";
@@ -41,6 +42,7 @@ export default function RiskPeek({
   onReassess,
   onCloseRisk,
   onReopenRisk,
+  onReview,
 }: {
   risk: Risk | undefined;
   status: RiskPeekStatus;
@@ -60,6 +62,7 @@ export default function RiskPeek({
   onReassess: (risk: Risk) => void;
   onCloseRisk?: (risk: Risk) => void;
   onReopenRisk?: (risk: Risk) => void;
+  onReview?: (risk: Risk, kind: RiskReviewKind) => void;
 }) {
   const { t } = useTranslation("policies-risks-checks");
   const annexACodes = risk?.annexACodes ?? [];
@@ -71,7 +74,13 @@ export default function RiskPeek({
       isDisabled={disabled}
       items={isClosed
         ? [{ label: t("risks.reopenRisk"), onClick: () => onReopenRisk?.(risk) }]
-        : [{ label: t("risks.closeRisk"), variant: "destructive", onClick: () => onCloseRisk?.(risk) }]}
+        : [
+          ...(onReview && risk.review && !isReviewedByAcceptance(risk) ? [
+            { label: t("risks.markReviewed"), onClick: () => onReview(risk, "reviewed") },
+            { label: t("risks.changeReviewDate"), onClick: () => onReview(risk, "scheduled") },
+          ] : []),
+          { label: t("risks.closeRisk"), variant: "destructive", onClick: () => onCloseRisk?.(risk) },
+        ]}
     />
   ) : undefined;
 
@@ -132,6 +141,11 @@ export default function RiskPeek({
               <MetadataListItem label={t("risks.treatment")}>
                 <RiskTreatmentCell risk={risk} />
               </MetadataListItem>
+              {risk.review && !isClosed && (
+                <MetadataListItem label={t("risks.nextReview")}>
+                  <RiskReviewDate risk={risk} />
+                </MetadataListItem>
+              )}
               {risk.exceptions.length > 0 && (
                 <MetadataListItem label={t("risks.checkExceptions")}>
                   <Text hasTabularNumbers>{formatInlineCount(risk.exceptions.length)}</Text>

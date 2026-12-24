@@ -563,6 +563,8 @@
     "risk_method_updated": "リスクアセスメント手法を更新",
     "risk_reopened": "リスクを再開",
     "risk_revised": "リスクを改訂",
+    "risk_reviewed": "リスクをレビュー",
+    "risk_review_date_changed": "リスクのレビュー日を変更",
     "risk_snapshot_created": "リスクアセスメントのスナップショットを固定",
     "risk_snapshot_exported": "リスクアセスメントのスナップショットをエクスポート",
     "risk_treatment_item_created": "リスク対応計画の項目を追加",

@@ -17,7 +17,8 @@ use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, document_pins, evidence_links,
+    PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, document_pins,
+    evidence_links::{self, counted_link_join},
     evidence_schedule::{
         EvidenceInterval, OnDay, already_said, control_test_results, recorded_test_results,
     },
@@ -295,6 +296,8 @@ pub struct EvidenceItem {
     latest_document: Option<LinkedEvidenceDocument>,
     /// Document versions linked to the item.
     document_count: i64,
+    /// The newest linked check, with the result and time it counts with: a pass that a later failure
+    /// replaced reads failed, at that failure's time.
     #[schema(required = true)]
     latest_check: Option<LinkedEvidenceCheck>,
     /// For an automated item, the worst of today's results of the control's own connector tests
@@ -687,7 +690,7 @@ fn item_select(columns: &str, filter: &str) -> String {
     );
     let not_reported = crate::custom_rules::check_not_reported(
         "l.workspace_id",
-        "l.check_id",
+        "counted.check_id",
         "statement_timestamp()",
         None,
     );
@@ -738,14 +741,15 @@ fn item_select(columns: &str, filter: &str) -> String {
          ) newest ON TRUE
          CROSS JOIN LATERAL (
              SELECT count(*) AS count,
-                    count(DISTINCT l.check_id) FILTER (WHERE l.result = 'failed') AS failed_count,
-                    max(l.checked_at) FILTER (WHERE l.result = 'failed') AS latest_failed_check_at,
-                    count(DISTINCT l.check_id) FILTER (
-                        WHERE l.result = 'insufficient_evidence'
-                           OR (l.result = 'passed' AND ({not_reported}))
+                    count(DISTINCT counted.check_id) FILTER (WHERE counted.result = 'failed') AS failed_count,
+                    max(counted.checked_at) FILTER (WHERE counted.result = 'failed') AS latest_failed_check_at,
+                    count(DISTINCT counted.check_id) FILTER (
+                        WHERE counted.result = 'insufficient_evidence'
+                           OR (counted.result = 'passed' AND ({not_reported}))
                     ) AS insufficient_count,
                     COALESCE(array_agg(DISTINCT l.check_id ORDER BY l.check_id), ARRAY[]::text[]) AS check_ids
              FROM control_evidence_links l
+             {counted}
              WHERE {covering_check}
          ) linked_checks
          LEFT JOIN LATERAL (
@@ -753,8 +757,8 @@ fn item_select(columns: &str, filter: &str) -> String {
                         'linkId', l.id::text,
                         'checkId', l.check_id,
                         'checkTitle', l.check_title,
-                        'result', l.result,
-                        'checkedAt', l.checked_at,
+                        'result', counted.result,
+                        'checkedAt', counted.checked_at,
                         'evidenceRevisionDigest', l.evidence_revision_digest,
                         'selfReported', (
                             SELECT receipt.evidence->'selfReported'
@@ -764,8 +768,9 @@ fn item_select(columns: &str, filter: &str) -> String {
                         )
                     )) AS linked_check
              FROM control_evidence_links l
+             {counted}
              WHERE {covering_check}
-             ORDER BY l.checked_at DESC, l.id DESC LIMIT 1
+             ORDER BY counted.checked_at DESC, l.id DESC LIMIT 1
          ) newest_check ON TRUE
          CROSS JOIN LATERAL (
              SELECT count(*) FILTER (WHERE own.counted) AS count,
@@ -783,14 +788,16 @@ fn item_select(columns: &str, filter: &str) -> String {
                     max({RESULT_ON}) FILTER (WHERE {COVERING_RESULT}) AS latest_on
              FROM (SELECT own.*, latest.status = 'active' AND NOT EXISTS (
                               SELECT 1 FROM control_evidence_links l
-                              WHERE {covering_check} AND l.check_id = own.check_id AND {already_said}
+                              {counted}
+                              WHERE {covering_check} AND counted.check_id = own.check_id AND {already_said}
                           ) AS counted
                    FROM ({own_tests}) own) own
          ) own_tests
          WHERE i.workspace_id = $1 AND {filter}",
+        counted = counted_link_join("l", None),
         revised_by = person_sql!("i.workspace_id", "latest.revised_by_member_id"),
         own_tests = item_test_results_sql("i", "latest.definition"),
-        already_said = already_said("own", "l"),
+        already_said = already_said("own", "counted"),
     )
 }
 

@@ -1,0 +1,41 @@
+//! Turns for reading large files. Each reader bounds what one file may take; the turns bound how many
+//! files are read at once.
+
+use std::{sync::Arc, sync::LazyLock, time::Duration};
+
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+
+use crate::errors::{AppError, server_busy_error};
+
+/// Workbooks and publisher files read at once.
+const WORKBOOK_TURNS: usize = 1;
+/// Migration archives held at once: their evidence files stay in memory until the import ends.
+const ARCHIVE_TURNS: usize = 1;
+/// The longest a request waits for its turn: half of what the web app gives a preview
+/// (`REQUEST_TIMEOUT_MS`), so that the file can still be read in the other half.
+const TURN_WAIT: Duration = Duration::from_secs(5);
+
+static WORKBOOKS: LazyLock<Arc<Semaphore>> =
+    LazyLock::new(|| Arc::new(Semaphore::new(WORKBOOK_TURNS)));
+static ARCHIVES: LazyLock<Arc<Semaphore>> =
+    LazyLock::new(|| Arc::new(Semaphore::new(ARCHIVE_TURNS)));
+
+async fn turn(of: &LazyLock<Arc<Semaphore>>) -> Result<OwnedSemaphorePermit, AppError> {
+    tokio::time::timeout(TURN_WAIT, Arc::clone(of).acquire_owned())
+        .await
+        .map_err(|_| server_busy_error())
+        .map(|turn| turn.expect("the semaphores are never closed"))
+}
+
+/// The turn to read a workbook, or `503 server_busy` when others take too long. Hold no database
+/// connection while waiting, and move the turn into the blocking task that reads, which goes on
+/// when the client has left.
+pub async fn workbook() -> Result<OwnedSemaphorePermit, AppError> {
+    turn(&WORKBOOKS).await
+}
+
+/// The turn to read a migration archive, to be kept until its files are let go, or
+/// `503 server_busy`. Hold no database connection while waiting.
+pub async fn migration_archive() -> Result<OwnedSemaphorePermit, AppError> {
+    turn(&ARCHIVES).await
+}
