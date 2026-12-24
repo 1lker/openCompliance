@@ -79,6 +79,9 @@ function placeIn(action: Action, saved: Section, item?: Item) {
   return { found, index, problem };
 }
 
+/** What shows that the reader is already using the page, so a late arrival must not move it. */
+const readerMoves = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
+
 /** One kind of record on the vendor's details tab, with the button that adds to it. */
 export function VendorSection({ access, vendor, section, isLinked, onAccessChange }: Props) {
   const { t } = useTranslation("vendors");
@@ -87,13 +90,24 @@ export function VendorSection({ access, vendor, section, isLinked, onAccessChang
   const [action, setAction] = useState<Action>();
   const query = useQuery(vendorSectionQuery(access, vendor.id, section));
   const headingId = useId();
-  // The page goes there once, after what was loading above the section has come.
-  const isSettled = useIsFetching() === 0 && !query.isPending;
+  // The page goes there once, after the vendor's records have come, unless the reader has started to move on their own.
+  const isSettled = useIsFetching({ queryKey: vendorKeys.all(access) }) === 0 && !query.isPending;
   const hasArrived = useRef(false);
   useEffect(() => {
-    if (!isLinked || !isSettled || hasArrived.current) return;
-    hasArrived.current = true;
-    goToSection(headingId, { isArrival: true });
+    if (!isLinked) return;
+    const stay = () => { hasArrived.current = true; };
+    for (const type of readerMoves) window.addEventListener(type, stay, { passive: true });
+    return () => { for (const type of readerMoves) window.removeEventListener(type, stay); };
+  }, [isLinked]);
+  useEffect(() => {
+    if (!isLinked || !isSettled) return;
+    // A frame later, because the record gives its own title the focus when it opens.
+    const frame = requestAnimationFrame(() => {
+      if (hasArrived.current) return;
+      hasArrived.current = true;
+      goToSection(headingId, { isArrival: true });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [isLinked, isSettled, headingId]);
   const key = vendorKeys.section(access, vendor.id, section);
   const save = useMutation({

@@ -233,7 +233,8 @@ export function VendorNavigation({ route, detail, access, current, onTab, onAcce
       }))}
       source={{
         access, queryKey: vendorKeys.switcher, id: vendor.id, switchLabel: t("vendor"), onAccessChange,
-        href: (id) => href(id, current),
+        // The other vendor opens at the section this one was opened at.
+        href: (id) => current === "details" ? vendorRecordHref(route, id, current, route.section) : href(id, current),
         read: async (search, cursor, signal) => {
           const page = await listVendors({ view: "all", search }, cursor, signal);
           return {

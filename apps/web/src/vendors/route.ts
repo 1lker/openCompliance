@@ -144,8 +144,8 @@ export function vendorPeekHref(route: VendorRoute, id: string): string {
 }
 
 /** URL of one vendor's full record page (optionally on a named tab), keeping list filters for the breadcrumb. */
-export function vendorRecordHref(route: VendorRoute, id: string, tab: VendorTab = "reviews"): string {
-  return hrefForViewSearch(buildVendorSearch({ ...route, peekId: null, vendorId: id, tab, section: null, questionnaire: false, item: null, reviewId: null }));
+export function vendorRecordHref(route: VendorRoute, id: string, tab: VendorTab = "reviews", section: SectionName | null = null): string {
+  return hrefForViewSearch(buildVendorSearch({ ...route, peekId: null, vendorId: id, tab, section, questionnaire: false, item: null, reviewId: null }));
 }
 
 /** URL of one vendor's dedicated review questionnaire page, keeping list filters for the breadcrumb. */
