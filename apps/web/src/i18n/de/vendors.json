@@ -436,6 +436,7 @@
   "item": "Eintrag",
   "catalogCheckFailed": "Das Verzeichnis konnte nicht auf {{name}} geprüft werden. Wählen Sie den Eintrag erneut aus.",
   "catalogAlreadyLinked": "{{name}} im Register ist bereits mit {{catalog}} verknüpft.",
+  "otherCatalogLinkStays": "Jemand hat diesen Anbieter zuerst mit einem anderen Anbieter aus dem Katalog verknüpft, und diese Verknüpfung bleibt. Prüfen Sie die Angaben, die Ihre Auswahl eingetragen hat, und speichern Sie erneut.",
   "riskScore": "Risiko {{level}} ({{likelihood}} × {{impact}})",
   "mitigate": "Mindern",
   "accept": "Akzeptieren",

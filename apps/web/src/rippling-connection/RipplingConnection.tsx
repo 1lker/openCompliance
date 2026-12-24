@@ -16,7 +16,6 @@ import { useCallback, useState, type FormEvent, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { resolveRunUnsetSettings } from "../connectors/runCoverage";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
-import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { setConnected } from "../connectors/transport";
@@ -755,7 +754,7 @@ export default function RipplingConnection({ access }: {
 
   const overlays = (
     <>
-      {credentials.isOpen && <ConnectorConnect provider="rippling" access={access} onReplacementClose={credentials.close} />}
+      {credentials.dialog}
       {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog enabled={scheduleOn} intervalHours={intervalHours} busy={savingSchedule} error={scheduleError}

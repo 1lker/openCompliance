@@ -801,7 +801,6 @@
     "issuerHelp": "De uitgever van de provider, precies zoals de provider die vermeldt. Voor Keycloak is dat https://jouw-host/realms/jouw-realm.",
     "clientId": "Client-ID",
     "clientSecret": "Clientgeheim",
-    "secretKept": "Laat leeg om het opgeslagen geheim te behouden.",
     "who": "Een lid logt in wanneer de provider het e-mailadres van het account bevestigt en dat hier zijn e-mailadres is. Niemand wordt lid door in te loggen.",
     "nameNeeded": "Vul de naam voor de knop in om door te gaan.",
     "issuerNeeded": "Vul het adres van de uitgever in, beginnend met https://, om door te gaan.",

@@ -12,7 +12,7 @@ The server seals the saved secret. Each run uses the [client credentials grant](
 
 **Existing API tokens.** Keep the existing [admin email and API token](https://developer.zendesk.com/api-reference/introduction/security-and-auth/#api-token-deprecated) together. [Zendesk’s retirement timeline](https://developer.zendesk.com/documentation/authentication/oauth-migration/#migration-timeline) blocks API tokens for accounts created from July 28, 2026 and deactivates tokens after 30 days of inactivity. New token creation was blocked for all accounts on October 27, 2026. All remaining tokens stop working on April 30, 2027.
 
-Use **Change credentials** to verify and replace the current secret with the same client ID or admin email. To switch methods, use **Remove connection** and connect again. For server-managed settings, replace both settings of the old method together and restart. Never configure both pairs.
+Use **Edit connection** to change the subdomain, the client ID, the admin email or the secret, or to switch between the two methods. A new secret for the same account is checked with Zendesk before it is saved. For server-managed settings, replace both settings of the old method together and restart. Never configure both pairs.
 
 ## Zendesk settings
 
@@ -28,3 +28,5 @@ Use **Change credentials** to verify and replace the current secret with the sam
 With Docker Compose, use the workspace, subdomain and one credential pair. Choose `deploy/compose/zendesk-oauth.yaml` to mount the client secret at `/run/secrets/zendesk_client_secret` or keep `deploy/compose/zendesk.yaml` for the API token at `/run/secrets/zendesk_api_token`.
 
 The state covers Zendesk's own two-factor authentication only, not multi-factor authentication your identity provider enforces at single sign-on. Under **Tests** > **Settings**, **Excluded accounts** (`excluded_members`) leaves named email addresses out of scope. Suspended accounts are out of scope. Operators run checks on demand (`POST /api/connectors/zendesk/runs`), configure the 1–168 hour schedule (`POST /api/connectors/zendesk/schedule`), inspect recorded runs (`GET /api/connectors/zendesk`), and disconnect or reconnect via **Connectors**.
+
+An [access review](../access-reviews.md#choose-the-account-source) can start from the admins and agents of the latest complete run, with their role and Zendesk's own two-factor state, which can be off for someone who signs in through single sign-on. Suspended and deleted accounts are left out. An agent can hold a custom role with admin permissions, which Zendesk lists as `agent`, so how far that role reaches shows as unknown.

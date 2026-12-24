@@ -48,7 +48,7 @@ import {
   eventKindLabel,
   isSystemActor,
   namedTargets,
-  removedEvidenceText,
+  linkedEvidenceText,
   responsibilitySummary,
   systemActorLabel,
 } from "./eventLabels";
@@ -507,7 +507,7 @@ export default function WorkspaceActivity({
         const action = actionLabel(event);
         // On phones the peek carries the record links so the action keeps the available width.
         const records = narrow ? [] : namedTargets(event);
-        const changed = narrow ? undefined : responsibilitySummary(event) ?? removedEvidenceText(event) ?? changedValue(event)?.value;
+        const changed = narrow ? undefined : responsibilitySummary(event) ?? linkedEvidenceText(event) ?? changedValue(event)?.value;
         return (
           <ActivityLine
             actor={isSystemActor(actor)

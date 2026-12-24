@@ -102,6 +102,15 @@ fn table(provider: Provider) -> Option<Table> {
     })
 }
 
+/// The schedule switch of the connectors that keep their schedule with their connection.
+fn schedule_on_connection(provider: Provider) -> Option<&'static str> {
+    match provider {
+        Provider::Jumpcloud => Some("enabled"),
+        Provider::Bitbucket | Provider::AzureDevops | Provider::Gitlab => Some("schedule_enabled"),
+        _ => None,
+    }
+}
+
 /// After an administrator saves a connector's settings in the app, makes its first read due as
 /// soon as the server has loaded the connector again, so its state turns verified or failing
 /// without Run now. A connector nobody has scheduled yet gets a schedule every
@@ -114,7 +123,20 @@ pub async fn read_after_save(
     member: &str,
 ) -> Result<(), sqlx::Error> {
     let statement = match table(provider) {
-        None => return Ok(()),
+        None => {
+            let Some(enabled) = schedule_on_connection(provider) else {
+                return Ok(());
+            };
+            return sqlx::query(sqlx::AssertSqlSafe(format!(
+                "UPDATE {}_connections SET next_due_at = statement_timestamp()
+                 WHERE workspace_id = $1 AND {enabled}",
+                provider.as_str()
+            )))
+            .bind(workspace)
+            .execute(connection)
+            .await
+            .map(|_| ());
+        }
         Some(Table::Due(table)) => format!(
             "INSERT INTO {table}
                  (workspace_id, interval_hours, enabled, next_due_at, updated_by_member_id)
@@ -192,6 +214,17 @@ pub async fn release_unrecorded(
             "Connector run lease could not be released"
         );
     }
+}
+
+/// SQL that is true for a run started since the installation's settings of `provider` were last
+/// saved in the app, for Azure and Entra: an earlier run read with other settings, so it holds
+/// back no scheduled run and an edit is read at once. `started_at` is the run's own column.
+pub fn started_since_settings_saved(provider: Provider) -> String {
+    format!(
+        "started_at >= COALESCE((SELECT max(updated_at) FROM connector_settings
+                                 WHERE workspace_id IS NULL AND provider = '{}'), '-infinity')",
+        provider.as_str()
+    )
 }
 
 /// SQL for the hours a schedule waits after one of its runs, for Azure and Entra, which count from
