@@ -14,7 +14,12 @@ use super::{
     transport::{self, AttemptOutcome, DestinationSend, Failure},
     unsubscribe,
 };
-use open_compliance_core::{account_mail, outbound_mail::UNTRANSLATED};
+use open_compliance_core::{
+    account_mail,
+    email_page::{Email, Link},
+    outbound_mail::UNTRANSLATED,
+    workspace_logo::{self, PrintLogo},
+};
 
 use crate::{
     AppState,
@@ -161,11 +166,17 @@ async fn deliver_policy_links(state: &AppState, config: &Config) -> Result<(), s
         let (issued_ids, mut deliveries): (Vec<i64>, Vec<_>) = issued.into_iter().unzip();
         deliveries.sort_by_key(|delivery| delivery.due_on);
         let mut sent = Vec::new();
-        if let (Some(address), Some((subject, body))) = (
+        if let (Some(address), Some((subject, text))) = (
             address,
             super::message::policy_links_email(language, &deliveries),
         ) {
-            if transport::send_email(smtp, &address, language, subject, body, None, None)
+            let email = Email {
+                subject,
+                text,
+                page: super::message::policy_links_page(language, &deliveries),
+                logo: logo(&state.pool, workspace).await,
+            };
+            if transport::send_email(smtp, &address, language, email, None)
                 .await
                 .result
                 .is_ok()
@@ -197,6 +208,17 @@ async fn deliver_policy_links(state: &AppState, config: &Config) -> Result<(), s
         .await?;
     }
     Ok(())
+}
+
+/// The workspace's logo for an email. One that cannot be read never holds a message back.
+async fn logo(pool: &PgPool, workspace: &str) -> Option<PrintLogo> {
+    let mut connection = pool.acquire().await.ok()?;
+    let stored = workspace_logo::load(&mut connection, workspace)
+        .await
+        .ok()??;
+    // Decoded with the connection back in the pool.
+    drop(connection);
+    stored.print().await
 }
 
 /// Updates listed by name in one digest; the rest are counted.
@@ -831,7 +853,8 @@ async fn attempt(
             let Some(address) = contact else {
                 return AttemptOutcome::err(Failure::NoContactAddress, None);
             };
-            let (subject, mut body) = message.email(&config.public_origin, language);
+            let (subject, mut text) = message.email(&config.public_origin, language);
+            let mut page = message.page(&config.public_origin, language);
             let words = notice_mail::words(language);
             let links = match (claimed.recipient_member_id.as_deref(), message.category()) {
                 (Some(member), Some(category)) => {
@@ -855,38 +878,39 @@ async fn attempt(
                 _ => None,
             };
             if claimed.recipient_member_id.is_some() && message.category().is_some() {
-                body.push_str(&format!(
-                    "\n{} {}/settings/notifications\n",
-                    words.choose, config.public_origin
-                ));
+                let settings = format!("{}/settings/notifications", config.public_origin);
+                text.push_str(&format!("\n{} {settings}\n", words.choose));
+                page.choices
+                    .push(Link::new(&words.page.preferences, settings));
             }
             if let Some(links) = &links {
-                body.push_str(&format!("{} {}\n", words.turn_off, links.page));
+                text.push_str(&format!("{} {}\n", words.turn_off, links.page));
+                let stop = if message.category() == Some(NotificationCategory::WorkDigest) {
+                    &words.page.stop_digest
+                } else {
+                    &words.page.stop_notices
+                };
+                page.choices.insert(0, Link::new(stop, &links.page));
             }
-            // A logo that cannot be read never holds a message back: it goes out as plain text.
-            let stored = match pool.acquire().await {
-                Ok(mut connection) => open_compliance_core::workspace_logo::load(
-                    &mut connection,
-                    &claimed.workspace_id,
-                )
-                .await
-                .ok()
-                .flatten(),
+            page.from = match pool.acquire().await {
+                Ok(mut connection) => store::workspace_name(&mut connection, &claimed.workspace_id)
+                    .await
+                    .ok()
+                    .flatten(),
                 Err(_) => None,
             };
-            // Decoded with the connection back in the pool.
-            let logo = match stored {
-                Some(stored) => stored.print().await,
-                None => None,
-            };
+            let logo = logo(pool, &claimed.workspace_id).await;
             transport::send_email(
                 smtp,
                 &address,
                 language,
-                subject,
-                body,
+                Email {
+                    subject,
+                    text,
+                    page,
+                    logo,
+                },
                 links.as_ref().map(|links| links.one_click.as_str()),
-                logo.as_ref(),
             )
             .await
         }
