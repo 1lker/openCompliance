@@ -142964,6 +142964,7 @@
           "audit_request_closed",
           "audit_request_limit_reached",
           "audit_selection_limit",
+          "authenticator_unreadable",
           "automated_rule_unknown",
           "aware_at_required",
           "aws_account_already_connected",
@@ -208070,6 +208071,7 @@
         "required": [
           "access",
           "offered",
+          "sealsSecrets",
           "redirectUrl",
           "providers"
         ],
@@ -208090,6 +208092,10 @@
           "redirectUrl": {
             "type": "string",
             "description": "The address to register with the provider as the redirect address of its client."
+          },
+          "sealsSecrets": {
+            "type": "boolean",
+            "description": "Whether the server has an encryption secret, so it keeps sign-in secrets encrypted."
           }
         }
       },

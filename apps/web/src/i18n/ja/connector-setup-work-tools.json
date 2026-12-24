@@ -104,8 +104,8 @@
   },
   "kubernetes": {
     "role": "クラスター管理者に依頼して、あなたが管理する名前空間に専用のServiceAccountを作成してもらってください。",
-    "create": "ClusterRoleBindingを使って、組み込みのClusterRole viewをすべての名前空間に付与します。コネクタは名前空間、Pod、NetworkPolicyを一覧します。",
-    "permissions": "cluster-adminのバインディングを確認するには、rbac.authorization.k8s.io の clusterrolebindings に対する list のみを許可するClusterRoleを1つ追加でバインドします。Secretへのアクセスは不要です。",
+    "create": "名前空間、Pod、NetworkPolicy、ClusterRoleBindingに対する list のみを許可するClusterRoleを作成します。",
+    "permissions": "ClusterRoleBindingを使って、すべての名前空間に付与します。コネクタはほかに何も読み取らないため、Secret、ConfigMap、ログへのアクセスは不要です。",
     "slug": "信頼できるkubeconfigのクラスターエントリから、HTTPSのサーバーアドレスとPEM形式のCA証明書を取得します。certificate-authority-data が埋め込まれている場合はbase64からデコードしてください。",
     "connect": "アカウントに対して kubectl -n NAMESPACE create token NAME を実行します。「Kubernetesに接続」を選択し、サーバー、CA、トークンを入力します。トークンは期限が切れる前に置き換えてください。"
   },

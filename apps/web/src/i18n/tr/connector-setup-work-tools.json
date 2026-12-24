@@ -104,8 +104,8 @@
   },
   "kubernetes": {
     "role": "Küme yöneticisinden yönettiğiniz bir ad alanında bu bağlantıya özel bir ServiceAccount oluşturmasını isteyin.",
-    "create": "Yerleşik view rolünü tüm ad alanlarında geçerli olacak şekilde bir ClusterRoleBinding ile atayın. Entegrasyon ad alanlarını, podları ve NetworkPolicy nesnelerini listeler.",
-    "permissions": "cluster-admin bağlamaları için rbac.authorization.k8s.io grubundaki clusterrolebindings kaynağına yalnızca list izni veren ek bir ClusterRole atayın. Secret erişimi gerekmez.",
+    "create": "Yalnızca ad alanları, podlar, NetworkPolicy ve ClusterRoleBinding nesneleri için list izni veren bir ClusterRole oluşturun.",
+    "permissions": "Bu rolü bir ClusterRoleBinding ile tüm ad alanlarında geçerli olacak şekilde atayın. Entegrasyon başka bir şey okumaz; Secret, ConfigMap veya günlük erişimi gerekmez.",
     "slug": "Güvenilir kubeconfig dosyasındaki küme kaydından HTTPS sunucu adresini ve PEM biçimindeki CA sertifikasını alın. Gömülü certificate-authority-data değerini Base64 kodundan çözün.",
     "connect": "Hesap için kubectl -n AD_ALANI create token HESAP_ADI komutunu çalıştırın. “Kubernetes bağlantısını kur”u seçip sunucu adresini, CA sertifikasını ve belirteci girin. Belirteci süresi dolmadan yenileyin."
   },
