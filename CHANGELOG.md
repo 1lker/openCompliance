@@ -284,6 +284,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   already have.
 - An AI assistant now sees the release of the server it is connected to. The `oc` command says when a command or option
   is not valid, before it lists the commands.
+- A Google Workspace connection survives a start with the wrong encryption secret, for example after a restore. The
+  stored access is kept and works again once the right secret is back; before, the next scheduled run deleted it and
+  Google had to be connected again.
+- The saved keys of Slack and Google Workspace can be removed only after disconnecting, so the access given on their
+  side is always withdrawn first. If the server can't open those keys, removing them also deletes the stored access.
+- Fleet, Sentry, Jamf Pro, SentinelOne and Okta check the server address the way GitLab does. A server in your private
+  network keeps working; a name that leads to the server Open Compliance runs on, or to a link-local address, is
+  refused.
 
 ## 0.3.0 (2026-12-24)
 
