@@ -7,6 +7,7 @@ import { useFileTitle } from "../controls/fileTitle";
 import { allowedTypesText } from "../evidence-documents/uploadText";
 import {
   acceptedFiles,
+  classificationHelp,
   classificationLabels,
   formatBytes,
   type Classification,
@@ -110,6 +111,7 @@ export function RecordFixDrawer({
         <Selector
           label={t("classification")}
           value={classification}
+          description={classificationHelp(classification)}
           isDisabled={busy}
           onChange={(value) => {
             if (value) {

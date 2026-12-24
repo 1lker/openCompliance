@@ -20,7 +20,7 @@ import { ActionLink } from "../ui/layout/ActionLink";
 import { lacksViewCapability, MANAGE_ACCESS_REVIEWS_REQUIRES, meets } from "../workspace-session/capabilities";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { Page, PageFailure } from "../ui/layout";
+import { Page, PageFailure, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -36,6 +36,7 @@ import { accessReviewKeys, accessReviewQuery, rememberAccessReview } from "./que
 import { formerManagersText, otherDecisionText } from "./reviewSentence";
 import { accessReviewsHref, type AccessReviewRoute } from "./route";
 import { systemLabel } from "./systems";
+import { unlistedAccounts } from "./unlistedAccounts";
 import { exportAccessReview, signOffAccessReview, type AccessReviewDetail } from "./transport";
 import { saveBlob } from "../shared/download";
 
@@ -123,6 +124,7 @@ export default function AccessReviewRecord({
 
   const { review, accounts } = detail;
   const open = review.status === "in_review";
+  const unlisted = unlistedAccounts(detail);
   const ready = review.decidedCount === review.accountCount && review.openRemovalCount === 0 && review.openChangeCount === 0;
   // The drawer lists the controls, so it is only for a member who reads them.
   const mayAddEvidence = meets(access, MANAGE_ACCESS_REVIEWS_REQUIRES) && !lacksViewCapability(access, "controls");
@@ -232,11 +234,14 @@ export default function AccessReviewRecord({
       plainFacts={!open}
       factsOnTab={open}
       facts={!open ? <FinishedReviewFacts detail={detail} onAddEvidence={canAddEvidence ? () => setOpened({ kind: "evidence" }) : undefined} /> : (
-        <TitleFacts facts={[
-          { label: t("reviewer"), value: <Person person={review.reviewer} inline /> },
-          { label: t("due"), value: review.overdue ? <LateFact><DateText value={review.dueOn} /></LateFact> : <DateText value={review.dueOn} /> },
-          { label: t("snapshot"), value: <DateText value={review.asOf} /> },
-        ]} />
+        <TightStack>
+          <TitleFacts facts={[
+            { label: t("reviewer"), value: <Person person={review.reviewer} inline /> },
+            { label: t("due"), value: review.overdue ? <LateFact><DateText value={review.dueOn} /></LateFact> : <DateText value={review.dueOn} /> },
+            { label: t("snapshot"), value: <DateText value={review.asOf} /> },
+          ]} />
+          {unlisted && <Text color="secondary">{t("notInListLine", { accounts: unlisted })}</Text>}
+        </TightStack>
       )}
       overlays={(
         <>

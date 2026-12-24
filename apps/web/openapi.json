@@ -37761,7 +37761,7 @@
             }
           },
           "409": {
-            "description": "Request ID reused, or the request does not wait for a submission",
+            "description": "Request ID reused, another assignee than the expected one, or the request does not wait for a submission",
             "content": {
               "application/json": {
                 "schema": {
@@ -46846,7 +46846,7 @@
             }
           },
           "409": {
-            "description": "Title or scope changed after the original report, or request ID already used for different inputs",
+            "description": "Title or scope changed after the original report, a field to change no longer has its expected value, or request ID already used for different inputs",
             "content": {
               "application/json": {
                 "schema": {
@@ -69626,6 +69626,16 @@
               }
             }
           },
+          "409": {
+            "description": "The person has another manager than the expected one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Manager could not be saved",
             "content": {
@@ -91016,6 +91026,16 @@
           },
           "404": {
             "description": "No such test, or the owner may not own remediation work in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The test has another owner than the expected one",
             "content": {
               "application/json": {
                 "schema": {
@@ -124154,6 +124174,13 @@
           "ownerMemberId"
         ],
         "properties": {
+          "expectedOwnerMemberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The test's owner when it was read, whether chosen or its main control's, empty for none. When\nit is somebody else by now, nothing changes and the answer is 409 `revision_changed`. Without\nit, any owner is replaced."
+          },
           "ownerMemberId": {
             "type": [
               "string",
@@ -150525,6 +150552,31 @@
           "technical_restore",
           "failover"
         ]
+      },
+      "ExpectedFinding": {
+        "type": "object",
+        "description": "The values of a finding that an edit was made on.",
+        "required": [
+          "title",
+          "scope",
+          "testerMemberId",
+          "remediationOwnerMemberId"
+        ],
+        "properties": {
+          "remediationOwnerMemberId": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "testerMemberId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "ExportAccessReview": {
         "type": "object",
@@ -197185,6 +197237,13 @@
             "type": "string",
             "description": "An active operator or participant other than the current assignee."
           },
+          "expectedAssigneeMemberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The assignee when the request was read. When somebody else has it by now, nothing changes and\nthe answer is 409 `revision_changed`. Without it, the request moves whoever has it."
+          },
           "memberId": {
             "type": "string"
           },
@@ -212504,6 +212563,13 @@
           "managerId"
         ],
         "properties": {
+          "expectedManagerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The manager when the person was read, empty for none. When it is somebody else by now, nothing\nchanges and the answer is 409 `revision_changed`. Without it, any manager is replaced."
+          },
           "managerId": {
             "type": [
               "string",
@@ -226078,6 +226144,17 @@
           {
             "type": "object",
             "properties": {
+              "expected": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ExpectedFinding",
+                    "description": "The finding as it was read. When a field this edit changes has another value by now, nothing\nchanges and the answer is 409 `revision_changed`. Without it, the edit replaces whatever is there."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "remediationOwnerMemberId": {
                 "type": "string",
                 "description": "An operator who owns the finding's remediation. The finding's open remediation task moves with it while\nthe previous owner holds it and no fix is recorded on it."
