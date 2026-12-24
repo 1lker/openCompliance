@@ -1038,6 +1038,12 @@ ol.oc-rows {
   border-block-color: transparent;
 }
 
+/* A plain item's name wraps. Astryx keeps a text label on one line and cuts it, so a phone hid the end of a long name. */
+.oc-rows > .astryx-list-item > span > span:first-child:not(.oc-status-text) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /*
  * An Astryx `ListItem` that can be pressed (`href` or `onClick`) inside a `Rows` list takes the same fill as a
  * `ListRow`. Astryx squares the corners of a pressable row in a divided list and paints its fill from text edge to
