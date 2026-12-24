@@ -1763,6 +1763,7 @@
   "openaiOrganization": "OpenAI organization",
   "clerkInstance": "Clerk instance",
   "dopplerWorkplace": "Doppler workplace",
+  "hetznerSource": "Hetzner Cloud",
   "kubernetesCluster": "Kubernetes cluster",
   "sentryOrganization": "Sentry organization",
   "notionWorkspace": "Notion workspace",

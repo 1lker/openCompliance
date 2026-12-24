@@ -42,6 +42,13 @@
     "scopes": "トークンに名前を付け、有効期限を設定します。Custom Scopesを選びます。使えるスコープはチームでのロールによって異なります。以下の読み取りスコープだけを選んでください。insights:readやmicrovm:readが使えない場合は省略します。Read Onlyとsecret:readはシークレットの値が見えるおそれがあるため、使わないでください。",
     "connect": "Generate Tokenを選び、表示されている間にトークン（dop_v1_…）をコピーします。「DigitalOceanに接続」を選び、トークンを貼り付けて保存します。その後、このページで「DigitalOceanに接続」をもう一度選びます。"
   },
+  "hetzner": {
+    "openConsole": "Hetzner Console を開く",
+    "project": "読み取るプロジェクトの Owner または Admin として Hetzner Console にサインインし、そのプロジェクトを開きます。",
+    "createToken": "Security > API tokens を開き、Generate API token を選びます。説明を入力し、権限に Read を選んで、トークンをコピーします。Hetzner がトークンを表示するのは一度だけです。",
+    "connect": "「Hetznerに接続」を選び、プロジェクト名を入力してトークンを貼り付けます。保存してからテストを実行します。",
+    "moreProjects": "ほかにもプロジェクトがある場合は、同じフォームで「別のプロジェクトを追加」を選びます。プロジェクトごとにトークンが必要です。最大 5 件まで接続できます。"
+  },
   "render": {
     "createKey": "Render DashboardでAccount Settings > API Keys > Create API keyに進みます。キーに名前を付け、ワークスペースを選びます。",
     "openApiKeys": "API キーを開く",

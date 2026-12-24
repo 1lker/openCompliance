@@ -525,6 +525,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   next step while it is open. The activity log shows "30+ events" while older ones follow.
 - On a phone, the activity log names the record each entry is about, and an asset from AWS shows a missing owner and
   whether it is in scope, as on a wider screen.
+- Hetzner Cloud is a new connector. With a read-only token for each of up to five projects it checks that SSH and RDP
+  are closed to the internet, public servers have a firewall, servers have backups, public load balancers use HTTPS
+  and certificates are valid. Hetzner does not show who can sign in or their two-factor authentication
+  ([Hetzner setup](docs/connectors/hetzner-setup.md)). Migration `0661_hetzner_connector`.
 
 ## 0.3.1 (2026-12-24)
 

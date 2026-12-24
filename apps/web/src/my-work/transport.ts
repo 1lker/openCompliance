@@ -263,6 +263,7 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   openai: "connectors",
   clerk: "connectors",
   doppler: "connectors",
+  hetzner: "connectors",
   kubernetes: "connectors",
   sentry: "connectors",
   posthog: "connectors",
