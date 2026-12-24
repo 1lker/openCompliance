@@ -33,6 +33,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   else out of a log with a size limit.
 - Guide links in the app open the documentation on secoa.ai. The connector setup steps, the notice about a missing
   encryption secret and the notice about a local address now also link the same guide on GitHub, as the others do.
+- When you add checks while creating an audit engagement, the form says that unredacted checks can show names and email
+  addresses of people, as the Add evidence panel does. It does not when you limit the engagement to redacted check copies.
+- A server installed with a cloud template checks who built the image before it runs it and before every update.
+  An update that fails the check leaves the running server as it is, also after a restart. A server you have
+  already keeps its setting: add `OC_VERIFY_IMAGE='true'` to `/etc/opencompliance/deploy.env` to turn it on.
+  The check now also requires the release tag or branch that belongs to the image's version.
+- On Kubernetes an update of a large database has 30 minutes for its migrations, as with Docker Compose, instead of 10.
+  Until now a single step that took longer was stopped and started over each time. Give `helm upgrade` a `--timeout`
+  of 35 minutes.
 
 ## 0.3.0 (2026-12-24)
 
