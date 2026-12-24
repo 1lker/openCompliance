@@ -5,6 +5,7 @@
 //! allowed changes when making it; then it may also call the tools that change the workspace,
 //! as the member. Every tool call is recorded in Activity under the token's name.
 
+mod catalog;
 pub mod mcp;
 pub mod oauth;
 mod tools;

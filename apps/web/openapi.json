@@ -93638,6 +93638,17 @@
           "ai_assistant::mcp"
         ],
         "operationId": "callMcpServer",
+        "parameters": [
+          {
+            "name": "tools",
+            "in": "query",
+            "description": "all lists every tool the connection may use in tools/list. Without it tools/list holds the everyday tools and find_tools, use_read_tool and use_change_tool, which reach the others",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "description": "One JSON-RPC 2.0 message of the Model Context Protocol (streamable HTTP transport): initialize, ping, tools/list, tools/call, or a notification",
           "content": {

@@ -127414,7 +127414,10 @@ export interface operations {
     };
     callMcpServer: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description all lists every tool the connection may use in tools/list. Without it tools/list holds the everyday tools and find_tools, use_read_tool and use_change_tool, which reach the others */
+                tools?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

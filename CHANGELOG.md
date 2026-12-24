@@ -356,6 +356,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   they removed stays in your form and can be saved again as a new one.
 - The answer to an audit request and **Mark vulnerability fixed** search all evidence documents and load older ones.
   Until now they offered only the newest 30.
+- An AI assistant is shown about 35 everyday tools instead of all of them, so clients that limit the number of tools can
+  connect. It finds and runs the others itself, with the same permissions and Activity records
+  ([AI assistants](docs/api.md#ai-assistants-mcp-server)). If a saved assistant setup names a tool that is no longer
+  listed, add `?tools=all` to the server address.
 
 ## 0.3.1 (2026-12-24)
 
