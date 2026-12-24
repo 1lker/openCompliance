@@ -55,6 +55,10 @@ use sqlx::{FromRow, PgConnection, PgPool};
 use utoipa::{IntoParams, ToSchema};
 
 use open_compliance_connectors::hr_roster;
+use open_compliance_core::{
+    attachment::CSV_BOM,
+    csv_export::{CRLF, write_row},
+};
 use open_compliance_hr::people_joins::{
     parser::{ScreeningRecord, ScreeningStatus},
     rules::{
@@ -67,7 +71,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     capabilities::Capability,
-    control_register::policies::{audience::ROSTER_REF_PATTERN, roster::csv_safe_cell},
+    control_register::policies::audience::ROSTER_REF_PATTERN,
     devices::{self, DeviceStanding},
     errors,
     limits::TITLE_MAX,
@@ -3854,18 +3858,13 @@ fn evidence_text(step: &NewHireStep) -> String {
 }
 
 /// The new hires of a period as CSV, one row per person and step (one row with no step for a
-/// person without any), with spreadsheet formula prefixes neutralized.
+/// person without any).
 fn render_csv(records: &[NewHireRecord]) -> Result<Vec<u8>, AppError> {
-    let mut writer = csv::WriterBuilder::new()
-        .terminator(csv::Terminator::CRLF)
-        .from_writer(
-            open_compliance_core::attachment::CSV_BOM
-                .as_bytes()
-                .to_vec(),
-        );
+    let mut out = CSV_BOM.as_bytes().to_vec();
     let fail = |_| AppError::internal(ErrorCode::AccessUnavailable);
-    writer
-        .write_record([
+    write_row(
+        &mut out,
+        [
             "New hire",
             "Email",
             "Department",
@@ -3878,13 +3877,15 @@ fn render_csv(records: &[NewHireRecord]) -> Result<Vec<u8>, AppError> {
             "Done on",
             "Evidence",
             "Owner",
-        ])
-        .map_err(fail)?;
+        ],
+        CRLF,
+    )
+    .map_err(fail)?;
     for record in records {
         let person = [
-            csv_safe_cell(&record.person.display_name),
-            csv_safe_cell(record.person.email.as_deref().unwrap_or("")),
-            csv_safe_cell(record.person.department.as_deref().unwrap_or("")),
+            record.person.display_name.clone(),
+            record.person.email.clone().unwrap_or_default(),
+            record.person.department.clone().unwrap_or_default(),
             record.start_on.to_string(),
             record
                 .left_on
@@ -3895,30 +3896,27 @@ fn render_csv(records: &[NewHireRecord]) -> Result<Vec<u8>, AppError> {
         if record.steps.is_empty() {
             let mut row = person.to_vec();
             row.extend(["No step applies", "", "", "", "", ""].map(str::to_owned));
-            writer.write_record(&row).map_err(fail)?;
+            write_row(&mut out, &row, CRLF).map_err(fail)?;
         }
         for step in &record.steps {
             let mut row = person.to_vec();
             row.extend([
-                csv_safe_cell(&step.name),
+                step.name.clone(),
                 step_state_label(step.state).to_owned(),
                 step.deadline_on.to_string(),
                 step.completed_on
                     .map(|day| day.to_string())
                     .unwrap_or_default(),
-                csv_safe_cell(&evidence_text(step)),
-                csv_safe_cell(
-                    step.owner
-                        .as_ref()
-                        .map_or("", |owner| owner.display_name.as_str()),
-                ),
+                evidence_text(step),
+                step.owner
+                    .as_ref()
+                    .map(|owner| owner.display_name.clone())
+                    .unwrap_or_default(),
             ]);
-            writer.write_record(&row).map_err(fail)?;
+            write_row(&mut out, &row, CRLF).map_err(fail)?;
         }
     }
-    writer
-        .into_inner()
-        .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))
+    Ok(out)
 }
 
 #[utoipa::path(

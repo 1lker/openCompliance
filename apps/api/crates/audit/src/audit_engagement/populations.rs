@@ -31,6 +31,7 @@ use crate::{
     attachment::CSV_BOM,
     canonical_json::sha256_prefixed,
     connector_contract::CoverageReason,
+    csv_export::{CRLF, write_row},
     errors::{self, conflict, invalid, not_found},
     new_hires::{self, NewHireGap, NewHireRecord},
     offboarding::{self, OffboardingRecord},
@@ -1313,31 +1314,39 @@ pub async fn draw_samples(
     ))
 }
 
-/// A CSV field: quoted, with quotes doubled, and a leading formula character neutralised.
-fn csv_field(value: &str) -> String {
-    let value = if value.starts_with(['=', '+', '-', '@', '\t', '\r']) {
-        format!("'{value}")
-    } else {
-        value.to_owned()
-    };
-    format!("\"{}\"", value.replace('"', "\"\""))
-}
-
 /// Every row as CSV, with the draw that sampled it.
-fn rows_csv(rows: &[PopulationRow]) -> String {
-    let mut csv = format!("{CSV_BOM}ordinal,item,label,occurred_at,sampled_by_draw,facts\r\n");
+fn rows_csv(rows: &[PopulationRow]) -> Result<Vec<u8>, AppError> {
+    let fail = |_| AppError::internal(ErrorCode::ExportUnavailable);
+    let mut out = CSV_BOM.as_bytes().to_vec();
+    write_row(
+        &mut out,
+        [
+            "ordinal",
+            "item",
+            "label",
+            "occurred_at",
+            "sampled_by_draw",
+            "facts",
+        ],
+        CRLF,
+    )
+    .map_err(fail)?;
     for row in rows {
-        csv.push_str(&format!(
-            "{},{},{},{},{},{}\r\n",
-            row.ordinal,
-            csv_field(&row.item_key),
-            csv_field(&row.label),
-            row.occurred_at.to_rfc3339_opts(SecondsFormat::Secs, true),
-            row.draw_id.as_deref().unwrap_or_default(),
-            csv_field(&row.facts.to_string()),
-        ));
+        write_row(
+            &mut out,
+            [
+                row.ordinal.to_string().as_str(),
+                &row.item_key,
+                &row.label,
+                &row.occurred_at.to_rfc3339_opts(SecondsFormat::Secs, true),
+                row.draw_id.as_deref().unwrap_or_default(),
+                &row.facts.to_string(),
+            ],
+            CRLF,
+        )
+        .map_err(fail)?;
     }
-    csv
+    Ok(out)
 }
 
 /// Rows of a population in order, each with the draw that sampled it.
@@ -1395,7 +1404,7 @@ pub async fn export(
     )
     .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    let csv = rows_csv(&rows);
+    let csv = rows_csv(&rows)?;
     let file_name = format!(
         "population-{}-v{}-{}.csv",
         population.id,
@@ -1509,7 +1518,7 @@ pub(super) async fn package(
             );
             return Err(AppError::internal(ErrorCode::AuditHandoffUnavailable));
         }
-        let csv = rows_csv(&rows).into_bytes();
+        let csv = rows_csv(&rows)?;
         let draws = draws_as(
             connection,
             &engagement.workspace_id,

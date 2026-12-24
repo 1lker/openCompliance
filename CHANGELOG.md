@@ -87,6 +87,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Slack, Teams and webhook messages stay in English. Migration `0639` keeps the parts of an update that waits for a
   digest; one that was already waiting goes out as it was written. Invitation emails name the month of their
   expiry in every language.
+- All CSV exports write their rows the same way, with every cell as text or a plain number. In some of them the
+  quotation marks around a cell and the way a negative number is written differ slightly from before.
+- The self-hosting guide says to keep a proxy in front of the app and not to publish the app's own port.
 
 ## 0.3.0 (2026-12-24)
 
