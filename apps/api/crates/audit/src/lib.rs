@@ -28,7 +28,7 @@ use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, account_mail, attachment, canonical_json,
     capabilities, config, connection_wait, csv_export, errors, evidence_store, file_turns, limits,
     notices, notification_events, outbound_mail, page_cursor, people, route_guard, server_secret,
-    valid_id, validation, workspace_logo,
+    valid_id, validation, workspace_logo, workspace_periods,
 };
 use open_compliance_github::{github_repositories, github_routes, github_store};
 use open_compliance_github_client::{github_approval, github_source, github_transport};

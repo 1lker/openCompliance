@@ -57,6 +57,7 @@ define_openapi! {
         audit_engagement::withdrawals::withdraw_report,
         evidence_retention::rules::overview,
         evidence_retention::rules::update_rule,
+        evidence_retention::notices::change,
         evidence_retention::engine::preview,
         evidence_retention::holders::record_status,
         evidence_retention::engine::run_manual,

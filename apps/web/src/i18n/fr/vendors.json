@@ -64,7 +64,9 @@
     "confirm": "Retirer « {{name}} » ?",
     "removeAgreement": "L’accord et son renouvellement sont retirés de {{name}}. Le fichier reste dans les documents de preuve.",
     "removeRow": "L’entrée est retirée de la fiche fournisseur de {{name}}.",
-    "conflict": "La fiche a changé ou un fichier est indisponible. Fermez ce formulaire et vérifiez la dernière version de la section avant de réessayer.",
+    "gone": "Quelqu’un a supprimé ou remplacé cette entrée après son ouverture. Rien n’a encore été enregistré. Enregistrez à nouveau pour ajouter la vôtre comme nouvelle entrée.",
+    "roleTaken": "Une personne a déjà été enregistrée pour ce rôle. Choisissez un autre rôle, ou fermez ce formulaire et modifiez cette entrée.",
+    "fileDeleted": "Un fichier joint à l’un de ces accords a été supprimé en application des règles de conservation. Joignez une autre version ou retirez le fichier, puis enregistrez à nouveau.",
     "failed": "Impossible de charger cette section du fournisseur",
     "loading": "Chargement du membre…",
     "unknown": "Membre indisponible"

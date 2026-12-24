@@ -1,6 +1,7 @@
 use std::num::NonZeroU64;
 
 use chrono::NaiveDate;
+use open_compliance_core::workspace_periods;
 use sqlx::{Postgres, Transaction};
 
 use super::{
@@ -351,12 +352,13 @@ pub(crate) async fn due_date_defaults(
         sqlx::query_scalar::<_, NaiveDate>(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
             .fetch_one(&mut **tx)
             .await?;
+    let periods = workspace_periods::read(tx, workspace).await?;
     let defaults = Severity::ALL
         .into_iter()
         .map(|severity| {
             Ok(SeverityDueDate {
                 severity,
-                due_on: severity.default_due_on(found.discovered_on)?,
+                due_on: severity.default_due_on(found.discovered_on, &periods)?,
             })
         })
         .collect::<Result<_, Error>>()?;

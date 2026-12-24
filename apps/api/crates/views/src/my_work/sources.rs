@@ -121,6 +121,7 @@ pub const SOURCES: &[&Source] = &[
     &privacy_approvals::SOURCE,
     &dated_registers::AI_SYSTEMS,
     &dated_registers::OBLIGATIONS,
+    &dated_registers::PROCESSES,
     &dated_registers::DPIAS,
     &dated_registers::TRANSFERS,
     &dated_registers::MANAGEMENT_REVIEW_ACTIONS,
