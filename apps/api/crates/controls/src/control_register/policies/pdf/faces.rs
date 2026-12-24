@@ -1,20 +1,23 @@
 //! The bundled faces of the PDF files: Roboto, and a Noto Sans face for each other script (all OFL,
 //! see `fonts/NOTICE.txt`). Each face a file uses is embedded as a subset with a ToUnicode map, so
 //! its text prints offline and can be searched and copied. Scripts whose letters join, stack or
-//! carry marks are laid out by `rustybuzz`, a port of HarfBuzz. The common arrows and check marks
-//! Roboto lacks print as plain text. A character no face carries prints as U+FFFD and is reported,
-//! so that a person is told before they take the file.
+//! carry marks are laid out by `harfrust`, the HarfBuzz project's own port to Rust. The common
+//! arrows and check marks Roboto lacks print as plain text. A character no face carries prints as
+//! U+FFFD and is reported, so that a person is told before they take the file.
 
 use std::{collections::BTreeMap, sync::OnceLock};
 
+use harfrust::{
+    Buffer, ClusterLevel, Direction, Font as FontData, GlyphId, Script, ShapeOptions, ShapePlan,
+    ShaperFont, Tag, font::attribute, shape,
+};
 use pdf_writer::{
     Name, Str,
     types::{FontFlags, SystemInfo, UnicodeCmap},
 };
-use rustybuzz::{BufferClusterLevel, Direction, Script, ShapePlan, UnicodeBuffer, script};
+use read_fonts::{FontRef, types::F48Dot16};
 use sha2::{Digest, Sha256};
 use subsetter::GlyphRemapper;
-use ttf_parser::{Face, GlyphId, RawFace, Tag};
 use unicode_normalization::{UnicodeNormalization, char::compose, char::is_combining_mark};
 
 use super::{direction, markdown::Style};
@@ -202,16 +205,16 @@ fn is_direction_mark(character: char) -> bool {
 
 /// The script of each face from [`FIRST_SHAPED`] on.
 const SHAPED_SCRIPTS: [Script; FACES - FIRST_SHAPED] = [
-    script::ARABIC,
-    script::HEBREW,
-    script::THAI,
-    script::DEVANAGARI,
-    script::ARMENIAN,
-    script::GEORGIAN,
+    Script::ARABIC,
+    Script::HEBREW,
+    Script::THAI,
+    Script::DEVANAGARI,
+    Script::ARMENIAN,
+    Script::GEORGIAN,
 ];
 
 struct Program {
-    face: rustybuzz::Face<'static>,
+    data: FontData,
     scale: f32,
     /// How the face lays its script out from left to right, and from right to left. Working it out
     /// takes far longer than laying out a line with it.
@@ -220,22 +223,25 @@ struct Program {
 
 impl Program {
     fn load(face: usize) -> Result<Self, RenderError> {
-        let face = Face::parse(FONT_FILES[face], 0).map_err(|_| RenderError)?;
-        let scale = 1.0 / f32::from(face.units_per_em().max(1));
+        let data = FontData::new(FONT_FILES[face], 0).ok_or(RenderError)?;
+        let scale = 1.0 / f32::from(data.units_per_em());
         Ok(Self {
-            face: rustybuzz::Face::from_face(face),
+            data,
             scale,
             plans: Default::default(),
         })
     }
 
     fn glyph(&self, character: char) -> Option<u16> {
-        self.face.glyph_index(character).map(|glyph| glyph.0)
+        self.data
+            .charmap()
+            .map_unicode(character)
+            .and_then(|glyph| u16::try_from(glyph.to_u32()).ok())
     }
 
     /// The glyph's own advance, which the file states for it.
     fn advance(&self, glyph: u16) -> f32 {
-        f32::from(self.face.glyph_hor_advance(GlyphId(glyph)).unwrap_or(0)) * self.scale
+        self.data.glyph_metrics().h_advance(GlyphId::from(glyph)) * self.scale
     }
 }
 
@@ -344,9 +350,9 @@ impl Font {
         out: &mut impl FnMut(Drawn),
     ) {
         let program = self.program(face);
-        let mut buffer = UnicodeBuffer::new();
+        let mut buffer = Buffer::new();
         buffer.push_str(text);
-        buffer.set_cluster_level(BufferClusterLevel::Characters);
+        buffer.set_cluster_level(ClusterLevel::Characters);
         let direction = if is_right_to_left {
             Direction::RightToLeft
         } else {
@@ -354,20 +360,25 @@ impl Font {
         };
         let script = SHAPED_SCRIPTS[face - FIRST_SHAPED];
         buffer.set_direction(direction);
-        buffer.set_script(script);
+        buffer.set_script(Some(script));
         let plan = program.plans[usize::from(is_right_to_left)]
-            .get_or_init(|| ShapePlan::new(&program.face, direction, Some(script), None, &[]));
-        let shaped = rustybuzz::shape_with_plan(&program.face, plan, buffer);
+            .get_or_init(|| ShapePlan::new(&program.data, direction, Some(script), None, &[]));
+        let options = ShapeOptions::new().plan(Some(plan));
+        if shape(&ShaperFont::new(&program.data), &mut buffer, options).is_err() {
+            // Only a plan that does not match the buffer fails: print marks and report the text.
+            self.draw_plain(text, out);
+            return;
+        }
         // The glyphs that stand for the text from each place in it.
         let mut clusters: BTreeMap<usize, Vec<u16>> = BTreeMap::new();
-        for info in shaped.glyph_infos() {
+        for info in buffer.glyph_infos() {
             clusters
                 .entry(info.cluster as usize)
                 .or_default()
                 .push(info.glyph_id as u16);
         }
         let mut told = None;
-        for (info, position) in shaped.glyph_infos().iter().zip(shaped.glyph_positions()) {
+        for (info, position) in buffer.glyph_infos().iter().zip(buffer.glyph_positions()) {
             let start = info.cluster as usize;
             let glyph = info.glyph_id as u16;
             let end = clusters
@@ -516,7 +527,7 @@ impl Subsets {
     /// `text` as runs of codes of the faces that print it.
     pub(crate) fn encode(&mut self, font: &Font, text: &str) -> Vec<Run> {
         let mut runs: Vec<Run> = Vec::new();
-        let is_bold = font.own.face.is_bold();
+        let is_bold = font.own.data.default_attributes().weight >= attribute::Weight::BOLD;
         // How far the next glyph is from where the file's own advances have come to.
         let mut ahead = 0.0;
         font.draw_all(text, |drawn| {
@@ -575,11 +586,13 @@ impl Subsets {
             Some(cff) => (Outlines::Cff, cff),
             None => (Outlines::TrueType, font_file),
         };
-        let units = |value: i16| f32::from(value) * 1000.0 * program.scale;
-        let data = &program.face;
-        let bbox = data.global_bounding_box();
+        let units = |value: F48Dot16| value.to_f32() * 1000.0 * program.scale;
+        let metrics = program.data.metrics();
+        let line = metrics.h_line().ok_or(RenderError)?;
+        let attributes = program.data.default_attributes();
+        let italic_angle = program.data.style_metrics().italic_angle;
         let mut flags = FontFlags::NON_SYMBOLIC;
-        if data.is_italic() {
+        if attributes.style != attribute::Style::Normal {
             flags |= FontFlags::ITALIC;
         }
         let mut cmap = UnicodeCmap::new(Name(b"Custom"), identity());
@@ -601,16 +614,16 @@ impl Subsets {
                 .collect(),
             flags: flags.bits(),
             bbox: [
-                units(bbox.x_min),
-                units(bbox.y_min),
-                units(bbox.x_max),
-                units(bbox.y_max),
+                units(metrics.bounds.x_min),
+                units(metrics.bounds.y_min),
+                units(metrics.bounds.x_max),
+                units(metrics.bounds.y_max),
             ],
-            italic_angle: data.italic_angle(),
-            ascent: units(data.ascender()),
-            descent: units(data.descender()),
-            cap_height: units(data.capital_height().unwrap_or(data.ascender())),
-            stem_v: 10.0 + 0.244 * (f32::from(data.weight().to_number()) - 50.0),
+            italic_angle: italic_angle.unwrap_or_default().to_f32(),
+            ascent: units(line.ascender),
+            descent: units(line.descender),
+            cap_height: units(metrics.cap_height.unwrap_or(line.ascender)),
+            stem_v: 10.0 + 0.244 * (attributes.weight.value() - 50.0),
             font_file,
             to_unicode: cmap.finish().into_vec(),
         })
@@ -619,8 +632,10 @@ impl Subsets {
 
 /// The CFF font program inside an OpenType file, or `None` for a TrueType one.
 fn cff_table(font_file: &[u8]) -> Option<Vec<u8>> {
-    let tables = RawFace::parse(font_file, 0).ok()?;
-    tables.table(Tag::from_bytes(b"CFF ")).map(<[u8]>::to_vec)
+    let cff = FontRef::new(font_file)
+        .ok()?
+        .table_data(Tag::new(b"CFF "))?;
+    Some(cff.as_bytes().to_vec())
 }
 
 pub(crate) fn identity() -> SystemInfo<'static> {
