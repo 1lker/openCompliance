@@ -1367,5 +1367,29 @@
     "removalsOpen_one": "{{value}} account ancora da rimuovere",
     "removalsOpen_many": "{{value}} account ancora da rimuovere",
     "removalsOpen_other": "{{value}} account ancora da rimuovere"
+  },
+  "handList": {
+    "title": "Elenco delle persone tenuto a mano",
+    "worksHere": "Lavorano qui: {{value}}",
+    "left": "Hanno lasciato: {{value}}",
+    "hint": "Senza un sistema HR o una directory, i test sulle persone possono usare questo elenco quando qualcuno conferma che è completo.",
+    "confirm": "Conferma questo elenco",
+    "confirmAgain": "Conferma di nuovo",
+    "withdraw": "Ritira",
+    "consequence": "Confermi che l'elenco contiene tutte le persone che lavorano qui e tutte quelle che se ne sono andate. I test sulle persone lo usano dalla prossima esecuzione, per {{days}} giorni.",
+    "reason": "Perché l'elenco è affidabile",
+    "placeholder": "Ad esempio, siamo in cinque e aggiorniamo l'elenco il giorno stesso in cui qualcuno entra o esce.",
+    "reasonMissing": "Indica perché l'elenco è affidabile.",
+    "confirmed": "Confermato",
+    "earlier": "Conferme precedenti",
+    "until": "Valida fino al <date/>",
+    "ended": "Terminata il <date/>",
+    "withdrawnBy": "Ritirata da {{name}} il <date/>",
+    "withdrawTitle": "Ritirare la conferma?",
+    "withdrawBody": "I test sulle persone non avranno un elenco dalla prossima esecuzione. La conferma resta nella cronologia.",
+    "saved": "Elenco delle persone confermato.",
+    "withdrawn": "Conferma ritirata.",
+    "couldNotSave": "Impossibile salvare. Riprova.",
+    "inUse": "Nel frattempo è stata collegata una fonte di persone e i test usano quella."
   }
 }

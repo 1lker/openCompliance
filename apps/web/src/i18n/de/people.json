@@ -1331,5 +1331,29 @@
     "checkAccounts_other": "{{value}} Konten zu prüfen",
     "removalsOpen_one": "{{value}} Konto noch zu entfernen",
     "removalsOpen_other": "{{value}} Konten noch zu entfernen"
+  },
+  "handList": {
+    "title": "Von Hand geführte Personenliste",
+    "worksHere": "Arbeiten hier: {{value}}",
+    "left": "Ausgeschieden: {{value}}",
+    "hint": "Ohne HR-System oder Verzeichnis können Tests zu Personen diese Liste nutzen, sobald jemand ihre Vollständigkeit bestätigt.",
+    "confirm": "Diese Liste bestätigen",
+    "confirmAgain": "Erneut bestätigen",
+    "withdraw": "Zurückziehen",
+    "consequence": "Sie bestätigen, dass die Liste alle enthält, die hier arbeiten oder ausgeschieden sind. Tests zu Personen nutzen sie ab dem nächsten Lauf {{days}} Tage lang.",
+    "reason": "Warum auf die Liste Verlass ist",
+    "placeholder": "Zum Beispiel: Wir sind fünf Personen und aktualisieren die Liste am Tag jedes Ein- oder Austritts.",
+    "reasonMissing": "Geben Sie an, warum auf die Liste Verlass ist.",
+    "confirmed": "Bestätigt",
+    "earlier": "Frühere Bestätigungen",
+    "until": "Gilt bis <date/>",
+    "ended": "Beendet am <date/>",
+    "withdrawnBy": "Am <date/> von {{name}} zurückgezogen",
+    "withdrawTitle": "Bestätigung zurückziehen?",
+    "withdrawBody": "Tests zu Personen haben ab dem nächsten Lauf keine Liste. Die Bestätigung bleibt im Verlauf.",
+    "saved": "Personenliste bestätigt.",
+    "withdrawn": "Bestätigung zurückgezogen.",
+    "couldNotSave": "Konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+    "inUse": "Inzwischen wurde eine Personenquelle verbunden, die Tests nutzen diese."
   }
 }

@@ -10,7 +10,7 @@ use super::{
     snapshots::{FrozenRiskEntry, FrozenScopeKind, FrozenTreatmentItem, RiskAssessmentSnapshot},
     treatment_items::RiskTreatmentItemStatus,
 };
-use crate::document_files::{Block, Document, day, instant, person_name};
+use crate::document_files::{Block, Document, day, instant, person_name, words::ENGLISH};
 
 const SCOPE_NOTE: &str = "The risks that were open when this copy was frozen. Later changes to the \
     register are not in it. The audit opinion or certification decision belongs to the independent \
@@ -65,6 +65,7 @@ pub(super) fn document(snapshot: &RiskAssessmentSnapshot) -> Document {
             "Risk register frozen on {}",
             day(header.captured_on)
         )),
+        language: ENGLISH,
     }
 }
 

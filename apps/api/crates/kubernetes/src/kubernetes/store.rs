@@ -5,9 +5,10 @@
 use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgPool, types::Json};
 
-use super::{COLLECTED, Collected, Config, Failure, Trigger, rules::RULES};
+use super::{COLLECTED, Collected, Config, Failure, Trigger, assets, rules::RULES};
 use crate::{
     access,
+    asset_inventory::systems::{Account, keep_accounts, reconcile_systems},
     connector_contract::{Provider, health, schedule::LEASE_SECONDS, store},
     connector_inventory,
 };
@@ -60,6 +61,25 @@ pub(crate) async fn write_run(
         config.workspace(),
         Provider::Kubernetes,
         collected.health,
+    )
+    .await?;
+    reconcile_systems(
+        connection,
+        config.workspace(),
+        Provider::Kubernetes,
+        Account {
+            id: &config.target,
+            name: "",
+        },
+        collected.started_at,
+        &assets::listings(&receipt.inputs),
+    )
+    .await?;
+    keep_accounts(
+        connection,
+        config.workspace(),
+        Provider::Kubernetes,
+        std::slice::from_ref(&config.target),
     )
     .await?;
     let complete = receipt.inputs.errors.iter().all(Option::is_none);

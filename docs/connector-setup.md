@@ -119,6 +119,27 @@ Set `OPEN_COMPLIANCE_CONNECTOR_RESPONSE_MAX_BYTES` to a whole number of bytes gr
 - **Set:** Applies to every HTTP connector reader and replaces any built-in reader limit with the configured byte count. An invalid value (`0`, negative, non-numeric, or whitespace-padded) stops the server at startup.
 - **Over the limit:** The server stops reading that response, ends that read as incomplete (`insufficient_evidence`, `source_unavailable`) with a reason stating that the response was larger than the deployment allows, and continues the remaining reads in the run. Never recorded as a pass.
 
+## Cloud systems in Assets
+
+**Assets**, under **Connectors**, lists the systems these connections read for their tests. It asks for no permission beyond theirs.
+
+| Connection | What it lists |
+|---|---|
+| AWS | [EC2, RDS, S3, Lambda, EKS, EFS, ElastiCache, OpenSearch and Redshift](connectors/aws-account-setup.md#aws-systems-in-assets) |
+| Azure | Virtual machines, SQL databases, storage accounts, key vaults, App Service apps, function apps and Kubernetes clusters |
+| Google Cloud | Compute Engine instances, Cloud SQL instances, Cloud Storage buckets, BigQuery datasets, Cloud Run services, functions, App Engine services and Kubernetes clusters |
+| DigitalOcean | Droplets, managed databases, Kubernetes clusters and App Platform apps |
+| Cloudflare | Zones |
+| Supabase, Vercel, Netlify | Projects and sites |
+| Render | Services, Postgres and Key Value |
+| Oracle Cloud | Object Storage buckets |
+| Kubernetes | Namespaces, except the cluster's own |
+
+- The machines under Google Cloud and DigitalOcean Kubernetes nodes are left out: the cluster is listed instead.
+- Every new system starts without an owner and out of scope. Filter the list, select rows and give them one owner or one scope entry at once.
+- A system missing from a complete listing reads **Not seen**. A listing that could not be read to its end changes nothing, and the page names the connection to check.
+- A product your credentials may not read is not listed.
+
 ## [GitHub App setup](connectors/github-app-setup.md)
 
 ### [Create the GitHub App in one step](connectors/github-app-setup.md#create-the-github-app-in-one-step)

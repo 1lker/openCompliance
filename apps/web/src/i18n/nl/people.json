@@ -1331,5 +1331,29 @@
     "checkAccounts_other": "{{value}} accounts te controleren",
     "removalsOpen_one": "{{value}} account nog te verwijderen",
     "removalsOpen_other": "{{value}} accounts nog te verwijderen"
+  },
+  "handList": {
+    "title": "Met de hand bijgehouden personenlijst",
+    "worksHere": "Werken hier: {{value}}",
+    "left": "Vertrokken: {{value}}",
+    "hint": "Zonder HR-systeem of directory kunnen tests over personen deze lijst gebruiken zodra iemand bevestigt dat ze volledig is.",
+    "confirm": "Deze lijst bevestigen",
+    "confirmAgain": "Opnieuw bevestigen",
+    "withdraw": "Intrekken",
+    "consequence": "U bevestigt dat de lijst iedereen bevat die hier werkt en iedereen die is vertrokken. Tests over personen gebruiken de lijst vanaf hun volgende uitvoering, {{days}} dagen lang.",
+    "reason": "Waarom de lijst betrouwbaar is",
+    "placeholder": "Bijvoorbeeld: we zijn met vijf mensen en werken de lijst bij op de dag dat iemand begint of vertrekt.",
+    "reasonMissing": "Geef aan waarom de lijst betrouwbaar is.",
+    "confirmed": "Bevestigd",
+    "earlier": "Eerdere bevestigingen",
+    "until": "Geldig tot <date/>",
+    "ended": "Geëindigd op <date/>",
+    "withdrawnBy": "Ingetrokken door {{name}} op <date/>",
+    "withdrawTitle": "De bevestiging intrekken?",
+    "withdrawBody": "Tests over personen hebben vanaf hun volgende uitvoering geen lijst. De bevestiging blijft in de geschiedenis.",
+    "saved": "Personenlijst bevestigd.",
+    "withdrawn": "Bevestiging ingetrokken.",
+    "couldNotSave": "Opslaan is niet gelukt. Probeer het opnieuw.",
+    "inUse": "Er is intussen een personenbron gekoppeld, de tests gebruiken die."
   }
 }

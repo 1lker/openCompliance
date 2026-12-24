@@ -9,6 +9,22 @@ fail-fast = false
 # A test that runs past a minute is reported as slow; past ten it is ended.
 slow-timeout = { period = "60s", terminate-after = 10 }
 
+# The approval example is one fixed workspace, so its tests take turns on a PostgreSQL lock. Without
+# the group each would hold a test slot while it waits for its turn.
+[test-groups]
+approval-example = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = 'package(open-compliance-api) and test(/^approval_example::tests::/)'
+test-group = "approval-example"
+
+# The longest tests start first, so the run does not end with one of them alone on the last core.
+[[profile.default.overrides]]
+filter = '''
+package(open-compliance-api) and test(/^(github_routes::tests::writer_policy_lock::|route_guard_app::tests::every_route_answers|checks::tests::overview_matches|approval_example::tests::|check_deployment::deployment_diagnostics)/)
+'''
+priority = 100
+
 [profile.ci]
 fail-fast = false
 # Most database tests wait on PostgreSQL, a lock or a mock server rather than the CPU, so run

@@ -18,7 +18,7 @@ use super::{
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    check_review,
+    check_basis, check_review,
     check_review_store::{self as reviews, Receipt},
     checks::reviewer_guard::deny_audit_record_access,
     errors::{self, conflict, invalid},
@@ -42,6 +42,8 @@ pub struct AuditCheckEvidence {
     /// The approved exception that covered this failed connector run when it arrived, if one did.
     #[schema(required = true)]
     covered_by: Option<check_review::exceptions::coverage::CoveringException>,
+    /// The members' decisions the check's result stands on, with their history.
+    basis: check_basis::Basis,
     /// Connector remediation tasks following this check that an operator closed without proof while
     /// the connector was disconnected, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -242,6 +244,7 @@ pub async fn read_check(
     )
     .await
     .map_err(errors::database_unavailable)?;
+    let basis = check_basis::of_check(&mut tx, &member, &check_id).await?;
     let mut remediation_closures_without_proof =
         remediation_tasks::store::closures_without_proof(&mut tx, &member.workspace_id, &check_id)
             .await
@@ -262,6 +265,7 @@ pub async fn read_check(
         receipt,
         exception,
         covered_by,
+        basis,
         remediation_closures_without_proof,
         redacted,
         redaction,

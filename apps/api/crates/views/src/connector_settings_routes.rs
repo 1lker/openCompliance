@@ -13,8 +13,9 @@ use axum::{
     extract::{Path, State, rejection::JsonRejection},
     http::HeaderMap,
 };
-use open_compliance_connectors::saved_settings::{
-    self, Candidate, Change, CredentialUpdate, SaveError, Scope, Source,
+use open_compliance_connectors::{
+    saved_settings::{self, Candidate, Change, CredentialUpdate, SaveError, Scope, Source},
+    vendor_apps,
 };
 use open_compliance_core::server_secret::EncryptionSecret;
 use serde::{Deserialize, Serialize};
@@ -425,7 +426,10 @@ async fn end_granted_access(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    Ok(())
+    // The app names were read with that access, so they go with it.
+    vendor_apps::forget(tx, &member.workspace_id, connection.provider)
+        .await
+        .map_err(errors::database_unavailable)
 }
 
 mod live_credentials;

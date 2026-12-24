@@ -129,6 +129,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - More forms in the registers, Settings and the connectors' setup name the field they still need. Two of them
   answered an empty form as if it had saved: adding a Trust Center domain said that the domain was removed, and
   connecting Azure DevOps closed the form.
+- The search window (⌘K or Ctrl K) stands in the middle of the screen over a dimmed page and keeps its size while results
+  change. Keys are drawn flat wherever one is shown.
 - These results are no longer chosen in advance: the four checks of a restore drill, the grade of a new audit finding and the
   ratings of a DPIA risk start empty, and saving names the one still to choose.
 - A vendor that was approved without a recorded review says so, instead of "has not been reviewed yet" above "Approved".
@@ -365,6 +367,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   added through the vendor form or dismissed, and a dismissed one is not suggested again. No permission is added to a
   connection you have, and no list says who uses a service
   ([Vendor suggestions](docs/vendor-register.md#vendor-suggestions)).
+- Vendors can also be suggested from the apps people sign in to with Google. An administrator turns it on under
+  **Vendor suggestions** on the **Google Workspace** page and allows one more read-only permission. It is off until
+  then, and nobody else is asked to approve anything again. Only app names are asked for, never who uses them
+  ([Vendor suggestions](docs/connectors/google-workspace-setup.md#vendor-suggestions)). Migration
+  `0659_google_vendor_apps`.
 - The three NIST frameworks show the automated tests that support them, instead of one test each: 345 tests for 23 of the
   106 subcategories of NIST CSF 2.0, 341 tests for 50 of the 1,014 controls of SP 800-53 Rev. 5, and 290 tests for 31 of
   the 97 requirements of SP 800-171 Rev. 3. The rest stay manual, among them policies, plans, risk assessments and
@@ -410,9 +417,47 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   so some items turn from Missing to Current after the update. A control with recurring evidence still asks for the
   record of each period.
 - A document already on a control can be linked to one of its evidence items without attaching it a second time.
+- FedRAMP shows the automated tests that support it: 135 tests for 16 of its 289 requirements, instead of none. The
+  pack holds FedRAMP's own Key Security Indicators and process rules, not NIST SP 800-53 controls, so most of it has
+  no automated test. In a workspace that uses FedRAMP and counts only the tests its frameworks need, these tests now
+  count, so failures that already exist can appear on Home, in My work and as tasks of the tests' owners, and the
+  readiness of every framework that shares their controls can go up or down after the update. Workspaces without
+  FedRAMP see no change in their figures. There is no migration.
+- NYDFS Part 500 shows the automated tests that support it: 178 tests for 16 of its 75 requirements, instead of none.
+  Written policies, annual reviews and notices to the superintendent have no automated test. In a workspace that uses
+  NYDFS Part 500 and counts only the tests its frameworks need, these tests now count, so failures that already exist
+  can appear on Home, in My work and as tasks of the tests' owners, and the readiness of every framework that shares
+  their controls can go up or down after the update. Workspaces without NYDFS Part 500 see no change in their figures.
+  There is no migration.
+- The FTC Safeguards Rule shows the automated tests that support it: 157 tests for 9 of its 43 requirements, instead
+  of none. Risk assessments, written plans and reports to the board have no automated test. In a workspace that uses
+  the FTC Safeguards Rule and counts only the tests its frameworks need, these tests now count, so failures that
+  already exist can appear on Home, in My work and as tasks of the tests' owners, and the readiness of every framework
+  that shares their controls can go up or down after the update. Workspaces without the FTC Safeguards Rule see no
+  change in their figures. There is no migration.
 - Assigning a task from a failed test, a finding or a control review: when a colleague gave it to someone else while your
   form was open, their choice is no longer replaced without a word. The form names the owner they chose, keeps yours and
   asks you to save again.
+- Tests that could only say "insufficient evidence" now have two ways out, both with a reason and a history an auditor
+  can read. A workspace without an HR system or directory can confirm the people list it keeps by hand (**People**,
+  **Source**): tests about people judge by it for 90 days. A test that cannot give an answer, for example because the
+  product is not in use, can be marked as not applicable; it never counts as passed, and it counts again when a run
+  passes or fails. Both can be undone. Upgrade applies migration `0656_reasoned_ways_out`.
+- An approved Statement of Applicability downloads as PDF or Word as well as JSON, from **Export** on **ISO 27001**,
+  **Statement of Applicability**. It is in the language you read the app in, headings included. A table for each part of
+  Annex A lists every control with whether it applies, the reason, its status and the controls that cover it. Records
+  you wrote and the Annex A titles stay as they are. Tables in the Word files of the risk report keep a row on one page.
+- Sign-in, first setup, sign-up and turning off emails: the picture beside the form stands in the middle of its panel
+  with its words and grows with it, and the form keeps one gap above its first field, between fields and above the
+  button.
+- Assets can be filtered by the connector that lists them, cloud account, region and type of resource, and the filtered
+  list downloads as CSV. Select rows to give up to 200 assets one owner or one scope entry at once; each keeps the
+  decision in its own history. For scripts: `source` of `GET /api/assets` now takes the name of any connector or
+  `manual`, no longer `other`. Migration `0657`.
+- Assets lists systems from Azure, Google Cloud, DigitalOcean, Cloudflare, Supabase, Vercel, Netlify, Render, Oracle
+  Cloud and Kubernetes, and EFS, ElastiCache, OpenSearch and Redshift from AWS, from what these connections already read.
+  No connection needs a new permission. Each new system starts without an owner, so **No owner** grows after the first
+  run ([What each connection lists](docs/connector-setup.md#cloud-systems-in-assets)). Migration `0658`.
 
 ## 0.3.1 (2026-12-24)
 

@@ -4286,7 +4286,17 @@
       "runDetails": "実行の詳細",
       "allPermissionsGranted_one": "{{amount}} 件の権限を付与済み",
       "allPermissionsGranted_other": "{{amount}} 件すべての権限を付与済み",
-      "signInAndRun": "Google にログインして実行"
+      "signInAndRun": "Google にログインして実行",
+      "vendorSuggestions": "ベンダーの候補",
+      "suggestVendors": "Googleでサインインしているアプリからベンダーの候補を見つける",
+      "suggestVendorsHint": "Googleの監査レポートを読み取る権限を追加します。取得するのはアプリの名前だけで、誰が使っているかは取得しません。",
+      "readAuditReports": "ベンダーの候補を見つけるために監査レポートを読み取り",
+      "turnOnVendorSuggestions": "オンにする",
+      "turnOnVendorSuggestionsName": "ベンダーの候補をオンにする",
+      "turnOffVendorSuggestions": "オフにする",
+      "turnOffVendorSuggestionsName": "ベンダーの候補をオフにする",
+      "vendorSuggestionsOn": "オン",
+      "vendorSuggestionsOff": "オフ"
     },
     "intune": {
       "0DevicesInScope": "適用範囲内のデバイス0台",

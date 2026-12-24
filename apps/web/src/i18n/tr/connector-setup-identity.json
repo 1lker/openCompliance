@@ -14,7 +14,7 @@
   "googleWorkspace": {
     "apis": "Kuruluşunuzun Google Cloud projesinde Admin SDK, Cloud Identity, Chrome Policy ve Chrome Management API’lerini etkinleştirin. Bağlantı ve komut, ayrı bir hizmet hesabı gerektiren isteğe bağlı Alert Center API’sini de etkinleştirir. Cloud Shell’de önce PROJECT_ID yerine proje kimliğini yazın.",
     "enableApis": "Beş API'yi aç",
-    "consentScreen": "Google Auth Platform > Branding bölümünde istenirse Get Started’ı seçin. Audience için Internal’ı seçin. Data Access > Add or Remove Scopes bölümünde bu dokuz salt okunur kapsamı ekleyin.",
+    "consentScreen": "Google Auth Platform > Branding bölümünde istenirse Get Started’ı seçin. Audience için Internal’ı seçin. Data Access > Add or Remove Scopes bölümünde bu dokuz salt okunur kapsamı ekleyin. admin.reports.audit.readonly isteğe bağlıdır; yalnızca Google ile oturum açılan uygulamalardan tedarikçi önermek için kullanılır.",
     "openAuthPlatform": "Google Auth Platform'u aç",
     "client": "Clients > Create Client bölümünde Web application’ı seçin. Authorized redirect URIs altında Add URI’yi seçip bağlantı formundaki yönlendirme adresini yapıştırın. Create’i seçin ve istemci kimliğiyle gizli anahtarı hemen kopyalayın. Google gizli anahtarı yalnızca bir kez gösterir.",
     "openClients": "Clients sayfasını aç",

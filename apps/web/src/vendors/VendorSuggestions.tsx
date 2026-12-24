@@ -5,13 +5,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
-import { providerDisplay } from "../connectors/providerDisplay";
+import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
 import { i18n } from "../i18n";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { guide, GuideTextLinks } from "../ui/GuideLinks";
-import { Actions, ContentStack, FoldedRows, InlineFacts, ListRow, Page, PageFailure, Rows, RowSection, RowSections } from "../ui/layout";
+import { Actions, ContentStack, FoldedRows, InlineFacts, ListRow, Page, PageFailure, Rows, RowSection, RowSections, TextLink } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { vendorMark } from "./catalog";
@@ -25,6 +25,7 @@ type Decision = { suggestion: VendorSuggestion; action: "dismiss" | "restore" };
 const APP_LIST_GUIDES: Partial<Record<VendorAppList["provider"], string>> = {
   okta: "connectors/okta-setup",
   entra: "connectors/microsoft-entra-id-setup",
+  google_workspace: "connectors/google-workspace-setup",
 };
 
 const decisionId = ({ key }: VendorSuggestion) => `vendor-suggestion-${key}`;
@@ -178,10 +179,16 @@ export function VendorSuggestions({ access, tabs, primaryAction, secondaryAction
         {query.isPending && <PageSkeleton kind="register" label={t("suggestions.loading")} />}
         {unread.map(({ provider, state }) => {
           const page = APP_LIST_GUIDES[provider];
+          const turnOnHref = provider === "google_workspace" && canOpenProviderSetup(access, provider)
+            ? providerDisplay[provider].setup.href
+            : null;
           return (
             <Text key={provider} as="p" type="supporting" color="secondary">
               {t(`suggestions.appList.${state}`, { provider: providerDisplay[provider].label })}
-              {state === "not_granted" && page && (
+              {state === "not_granted" && turnOnHref && (
+                <>{" "}<TextLink href={turnOnHref} type="inherit" color="inherit">{t("suggestions.openProvider", { provider: providerDisplay[provider].label })}</TextLink></>
+              )}
+              {state === "not_granted" && !turnOnHref && page && (
                 <>{" "}<GuideTextLinks guide={guide(page, "vendor-suggestions")} label={t("suggestions.allowGuide")} /></>
               )}
             </Text>
