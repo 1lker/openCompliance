@@ -2242,7 +2242,7 @@ pub(super) const TABLES: &[Table] = &[
             opened_by, opened_at, assigned_by, assigned_at, proof_run_id, proof_check_id,
             verified_by, verified_at, source_kind, source_id, fix_document_id, fix_document_version,
             due_on, severity, default_due_on, due_reason, first_failure_check_id, closure_note,
-            fixed_by, fixed_at, closed_connector_disconnected_at, opened_automatically,
+            fixed_by, fixed_at, closed_connector_disconnected_at, closed_resources_left_out_at, opened_automatically,
             closed_not_relevant],
     ),
     table!(removed_connector_check_records, Export(Workspace),

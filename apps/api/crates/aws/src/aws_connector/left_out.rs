@@ -170,38 +170,34 @@ pub(crate) async fn read(
     .await
 }
 
-/// Follows the check `check_id` with the tasks on earlier failures of its test. One that tested
-/// what the check left out can't be proven fixed by it, so a member may close that task without
-/// proof while the test no longer fails.
+/// Follows the check `check_id` with the tasks on earlier failures of its test. While such a failure
+/// is over but not proven fixed, because the pass that ended it left resources out, a member may
+/// close its task without proof, also when the test has failed on something else since.
 pub(crate) async fn follow(
     connection: &mut PgConnection,
     workspace: &str,
     check_id: &str,
 ) -> Result<(), sqlx::Error> {
-    // The run may close a task without proof only when it stands on less than the failure did.
     sqlx::query(
         "WITH followed AS (
              SELECT DISTINCT task.failure_check_id AS check_id,
-                    head.status NOT IN ('failed', 'insufficient_evidence')
-                        AND connector_check_leaves_out_more($1, $2, task.failure_check_id) AS stands_on_less,
-                    head.status = 'insufficient_evidence' AS unknown
-             FROM checks head
-             JOIN connector_check_records latest
-               ON (latest.workspace_id, latest.check_id) = (head.workspace_id, head.id)
+                    connector_check_over($1, task.failure_check_id)
+                        AND connector_check_fixed_by($1, task.failure_check_id) IS NULL AS unproven
+             FROM connector_check_records latest
              JOIN connector_check_records failure
                ON (failure.workspace_id, failure.provider, failure.rule_id, failure.target_id)
                 = (latest.workspace_id, latest.provider, latest.rule_id, latest.target_id)
              JOIN remediation_tasks task
                ON (task.workspace_id, task.failure_check_id) = (failure.workspace_id, failure.check_id)
-             WHERE (head.workspace_id, head.id) = ($1, $2)
+             WHERE (latest.workspace_id, latest.check_id) = ($1, $2)
                AND task.source_kind = 'connector_check' AND task.verified_at IS NULL
          ), ended AS (
              DELETE FROM removed_connector_check_records marker USING followed
              WHERE (marker.workspace_id, marker.check_id) = ($1, followed.check_id)
-               AND marker.left_out AND NOT followed.stands_on_less AND NOT followed.unknown
+               AND marker.left_out AND NOT followed.unproven
          )
          INSERT INTO removed_connector_check_records (workspace_id, check_id, provider, removed_at, left_out)
-         SELECT $1, check_id, 'aws', statement_timestamp(), true FROM followed WHERE stands_on_less
+         SELECT $1, check_id, 'aws', statement_timestamp(), true FROM followed WHERE unproven
          ON CONFLICT (workspace_id, check_id) DO NOTHING",
     )
     .bind(workspace)

@@ -3821,8 +3821,8 @@ mod lease {
         }
 
         // Another database that fails while the first is left out is a new failure, which the
-        // exception accepted for the first does not cover. Once the first is tested again, its own
-        // failure was never over.
+        // exception accepted for the first does not cover and which is told although the task on
+        // the first is still open. Once the first is tested again, its own failure was never over.
         fake.db_instances.insert(
             (region.clone(), None),
             page(vec![
@@ -3833,18 +3833,26 @@ mod lease {
         for (minutes, over) in [(4, true), (5, false)] {
             let failed = record_encryption(pool, config, &fake, minutes).await;
             assert_eq!(failed.1, "failed");
-            let (was_over, covered): (bool, bool) = sqlx::query_as(
+            let (was_over, covered, told): (bool, bool, bool) = sqlx::query_as(
                 "SELECT connector_check_fixed_before($1, $2, $3) AND connector_check_over($1, $2),
                         EXISTS (SELECT 1 FROM check_exception_coverage
-                                WHERE (workspace_id, covered_check_id) = ($1, $3))",
+                                WHERE (workspace_id, covered_check_id) = ($1, $3)),
+                        EXISTS (SELECT 1 FROM notification_events
+                                WHERE (workspace_id, dedupe_key) = ($1, $4))",
             )
             .bind(workspace)
             .bind(&failure.0)
             .bind(&failed.0)
+            .bind(crate::connector_contract::store::check_failed_dedupe_key(
+                &failed.0,
+            ))
             .fetch_one(pool)
             .await
             .unwrap();
-            assert_eq!((was_over, covered), (over, !over));
+            assert_eq!((was_over, covered, told), (over, !over, over));
+            // The task on the first can be closed without proof as long as its failure is over.
+            let (_, closable, _) = proof_of(pool, workspace, &failure.0, &failed.0).await;
+            assert_eq!(closable, over);
             fake.left_out = Arc::default();
         }
 

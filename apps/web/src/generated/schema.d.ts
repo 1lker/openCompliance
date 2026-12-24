@@ -19075,7 +19075,7 @@ export interface components {
             redaction?: components["schemas"]["RedactionSummary"] | null;
             /**
              * @description Connector remediation tasks following this check that an operator closed without proof while
-             *     the connector was disconnected, oldest first.
+             *     the connector was disconnected or the test passed with resources left out, oldest first.
              */
             remediationClosuresWithoutProof?: components["schemas"]["RemediationClosureWithoutProof"][];
         };
@@ -43428,8 +43428,8 @@ export interface components {
             status: components["schemas"]["UpdateStatus"];
         };
         /**
-         * @description A connector remediation task closed without proof while its connector was disconnected,
-         *     shown alongside the failed check in auditor engagement views and handoffs.
+         * @description A connector remediation task closed without proof while its connector was disconnected or its
+         *     test passed with resources left out, shown alongside the failed check in auditor engagement views and handoffs.
          */
         RemediationClosureWithoutProof: {
             /** Format: date-time */
@@ -43445,6 +43445,11 @@ export interface components {
             /** Format: date-time */
             openedAt: string;
             reason: string;
+            /**
+             * Format: date-time
+             * @description When the test began to pass with resources left out of it, for a task closed because of that.
+             */
+            resourcesLeftOutAt?: string | null;
             taskId: string;
         };
         /** @description A member handover as a task's history shows it. */
@@ -43499,6 +43504,12 @@ export interface components {
              *     timestamp recorded at closure (preserved even if the connector reconnects later).
              */
             closedConnectorDisconnectedAt?: string | null;
+            /**
+             * Format: date-time
+             * @description For a task closed without proof because its test passed with resources left out of it, when
+             *     that began.
+             */
+            closedResourcesLeftOutAt?: string | null;
             /** @description Why the task was closed, for a task closed by decision. */
             closureNote?: string | null;
             /**
@@ -43559,6 +43570,12 @@ export interface components {
              *     checks, checks without a recorded provider, and findings.
              */
             provider?: string | null;
+            /**
+             * Format: date-time
+             * @description For an open task whose test passed since with resources left out of it: when that began. No
+             *     run proved the fix, so the task may be closed without proof.
+             */
+            resourcesLeftOutAt?: string | null;
             /**
              * @description Connector rule ID of a `connector_check` task (such as `github.change-approval`); absent
              *     for non-connector tasks.
@@ -46468,7 +46485,7 @@ export interface components {
             redaction?: components["schemas"]["RedactionSummary"] | null;
             /**
              * @description Connector remediation tasks following this check that an operator closed without proof while
-             *     the connector was disconnected, oldest first.
+             *     the connector was disconnected or the test passed with resources left out, oldest first.
              */
             remediationClosuresWithoutProof?: components["schemas"]["RemediationClosureWithoutProof"][];
         };

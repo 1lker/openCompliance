@@ -164,6 +164,26 @@ $$;
 -- source is still read, so no screen calls it disconnected.
 ALTER TABLE removed_connector_check_records ADD COLUMN left_out boolean NOT NULL DEFAULT false;
 
+-- A task closed because of that says so: its connector was never disconnected.
+ALTER TABLE remediation_tasks ADD COLUMN closed_resources_left_out_at timestamptz;
+DO $$
+DECLARE
+    installed text;
+BEGIN
+    SELECT pg_get_expr(conbin, conrelid) INTO STRICT installed FROM pg_constraint
+    WHERE conrelid = 'remediation_tasks'::regclass AND conname = 'remediation_tasks_closure';
+    ALTER TABLE remediation_tasks DROP CONSTRAINT remediation_tasks_closure;
+    EXECUTE format(
+        'ALTER TABLE remediation_tasks ADD CONSTRAINT remediation_tasks_closure CHECK (
+             (closed_resources_left_out_at IS NULL AND (%s))
+             OR (source_kind = ''connector_check'' AND closed_resources_left_out_at IS NOT NULL
+                 AND closure_note IS NOT NULL AND verified_by IS NOT NULL AND verified_at IS NOT NULL
+                 AND num_nonnulls(closed_connector_disconnected_at, proof_run_id, proof_check_id,
+                                  fix_document_id, fix_document_version, fixed_by, fixed_at) = 0))',
+        installed
+    );
+END $$;
+
 DO $$
 DECLARE
     installed text;

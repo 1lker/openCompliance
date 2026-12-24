@@ -17,7 +17,7 @@ use super::{
 };
 use crate::{
     access::DEMO_WORKSPACE,
-    checks::{TASK_OPEN, follows_check, left_behind, note_run_targets},
+    checks::{TASK_OPEN, follows_check, left_behind, note_run_targets, on_earlier_failure},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -294,7 +294,8 @@ pub fn check_failed_dedupe_key(check_id: &str) -> String {
 /// Emits one transactional `check_failed` outbox event inside the caller's write transaction when
 /// `outcome` is `Failed` or `InsufficientEvidence`, the check moved into that status from its
 /// subject's previous non-tombstoned run (and is not a historical backfill), and neither an active
-/// approved exception nor an open remediation task already covers it.
+/// approved exception nor an open remediation task already covers it. A task on a failure that was
+/// over before this run covers nothing new, also while it stays open.
 #[allow(clippy::too_many_arguments)]
 pub async fn emit_check_failed_if_eligible(
     connection: &mut PgConnection,
@@ -356,8 +357,10 @@ pub async fn emit_check_failed_if_eligible(
                  WHERE task.workspace_id = $1
                    AND {TASK_OPEN}
                    AND {follows}
+                   AND NOT {earlier}
              )",
         follows = follows_check("$2"),
+        earlier = on_earlier_failure("task", "$2"),
     )))
     .bind(workspace)
     .bind(check_id)

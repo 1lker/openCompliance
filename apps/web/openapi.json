@@ -116285,7 +116285,7 @@
                 "items": {
                   "$ref": "#/components/schemas/RemediationClosureWithoutProof"
                 },
-                "description": "Connector remediation tasks following this check that an operator closed without proof while\nthe connector was disconnected, oldest first."
+                "description": "Connector remediation tasks following this check that an operator closed without proof while\nthe connector was disconnected or the test passed with resources left out, oldest first."
               }
             }
           }
@@ -200307,7 +200307,7 @@
       },
       "RemediationClosureWithoutProof": {
         "type": "object",
-        "description": "A connector remediation task closed without proof while its connector was disconnected,\nshown alongside the failed check in auditor engagement views and handoffs.",
+        "description": "A connector remediation task closed without proof while its connector was disconnected or its\ntest passed with resources left out, shown alongside the failed check in auditor engagement views and handoffs.",
         "required": [
           "taskId",
           "failureCheckId",
@@ -200352,6 +200352,14 @@
           },
           "reason": {
             "type": "string"
+          },
+          "resourcesLeftOutAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the test began to pass with resources left out of it, for a task closed because of that."
           },
           "taskId": {
             "type": "string"
@@ -200583,6 +200591,14 @@
             "format": "date-time",
             "description": "For a task closed without proof while its connector was disconnected, the disconnect\ntimestamp recorded at closure (preserved even if the connector reconnects later)."
           },
+          "closedResourcesLeftOutAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "For a task closed without proof because its test passed with resources left out of it, when\nthat began."
+          },
           "closureNote": {
             "type": [
               "string",
@@ -200738,6 +200754,14 @@
               "null"
             ],
             "description": "The check's connector provider (`github` for GitHub checks); absent for self-reported\nchecks, checks without a recorded provider, and findings."
+          },
+          "resourcesLeftOutAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "For an open task whose test passed since with resources left out of it: when that began. No\nrun proved the fix, so the task may be closed without proof."
           },
           "ruleId": {
             "type": [
@@ -210863,7 +210887,7 @@
                 "items": {
                   "$ref": "#/components/schemas/RemediationClosureWithoutProof"
                 },
-                "description": "Connector remediation tasks following this check that an operator closed without proof while\nthe connector was disconnected, oldest first."
+                "description": "Connector remediation tasks following this check that an operator closed without proof while\nthe connector was disconnected or the test passed with resources left out, oldest first."
               }
             }
           }

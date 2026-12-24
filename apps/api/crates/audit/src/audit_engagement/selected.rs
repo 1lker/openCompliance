@@ -45,7 +45,7 @@ pub struct AuditCheckEvidence {
     /// The members' decisions the check's result stands on, with their history.
     basis: check_basis::Basis,
     /// Connector remediation tasks following this check that an operator closed without proof while
-    /// the connector was disconnected, oldest first.
+    /// the connector was disconnected or the test passed with resources left out, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     remediation_closures_without_proof: Vec<remediation_tasks::RemediationClosureWithoutProof>,

@@ -200,12 +200,13 @@ pub(crate) async fn close(
             // A connector removed from Open Compliance (Heroku, migration 0573) listed the task's
             // failing check in `removed_connector_check_records`: it counts as disconnected since
             // the removal. So does the failing check of an AWS account a member stopped reading
-            // or of a repository a member took out of scope, also once the connector left its account,
-            // or whose test now passes with more resources left out than when it failed.
-            let removed_at = match (kind, failure_check_id.as_deref()) {
+            // or of a repository a member took out of scope, also once the connector left its account.
+            // One whose test passed with resources left out since is listed too: its connector is
+            // not disconnected, so the closure says what happened instead.
+            let marker = match (kind, failure_check_id.as_deref()) {
                 (SourceKind::ConnectorCheck | SourceKind::GithubScheduledCheck, Some(check_id)) => {
-                    sqlx::query_scalar::<_, DateTime<Utc>>(
-                        "SELECT removed_at FROM removed_connector_check_records
+                    sqlx::query_as::<_, (DateTime<Utc>, bool)>(
+                        "SELECT removed_at, left_out FROM removed_connector_check_records
                          WHERE workspace_id = $1 AND check_id = $2",
                     )
                     .bind(workspace)
@@ -215,6 +216,8 @@ pub(crate) async fn close(
                 }
                 _ => None,
             };
+            let removed_at = marker.and_then(|(at, left_out)| (!left_out).then_some(at));
+            let left_out_at = marker.and_then(|(at, left_out)| left_out.then_some(at));
             let disconnected_at = if removed_at.is_some() {
                 removed_at
             } else if let Some(provider) = provider {
@@ -254,12 +257,14 @@ pub(crate) async fn close(
             } else {
                 return Err(Error::ConnectorConnected);
             };
-            let Some(disconnected_at) = disconnected_at else {
+            let left_out_at = left_out_at.filter(|_| disconnected_at.is_none());
+            if disconnected_at.is_none() && left_out_at.is_none() {
                 return Err(Error::ConnectorConnected);
-            };
+            }
             sqlx::query(
                 "UPDATE remediation_tasks
                  SET closure_note = $3, closed_connector_disconnected_at = $4,
+                     closed_resources_left_out_at = $6,
                      verified_by = $5, verified_at = statement_timestamp()
                  WHERE workspace_id = $1 AND id = $2",
             )
@@ -268,6 +273,7 @@ pub(crate) async fn close(
             .bind(note)
             .bind(disconnected_at)
             .bind(&member.member_id)
+            .bind(left_out_at)
             .execute(&mut **tx)
             .await
             .map_err(Error::InputStorage)?;

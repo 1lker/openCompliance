@@ -1,7 +1,7 @@
 use super::super::{PROVEN_TASK, Source, WorkAction, WorkKind};
 use crate::{
     check_review::exceptions::{EXCEPTION_STATE, of_subject},
-    checks::{follows_check_subject, left_behind},
+    checks::{follows_check_subject, left_behind, on_earlier_failure},
     github_inventory,
     route_guard::MANAGE_PROGRAM,
 };
@@ -69,7 +69,7 @@ fn insufficient_evidence() -> String {
 /// alone),
 /// waiting since the day they were checked. Every member who manages the program is asked. A check
 /// is someone else's work, by the rules its own screen applies, while:
-/// - an open remediation task follows it: the task owner's;
+/// - an open remediation task follows it, and its failure was not over before: the task owner's;
 /// - an exception on its subject waits for a decision an approver can still make (`$9` holds
 ///   those that can no longer be decided): the approver's;
 /// - an exception was approved on it, or covered it when it arrived: accepted, and once that
@@ -87,7 +87,7 @@ fn items(status: &str) -> String {
     // which can precede the workspace-wide head.
     format!(
         "WITH tasks AS MATERIALIZED (
-             SELECT task.failure_check_id, task.source_kind, task.source_id, task.verified_at,
+             SELECT task.failure_check_id, task.source_kind, task.source_id, task.verified_at, task.proof_check_id,
                     (task.verified_at IS NULL AND NOT {PROVEN_TASK}) AS open,
                     (task.source_kind IN ('connector_check','github_scheduled_check')
                      AND (task.closure_note IS NOT NULL OR task.proof_check_id IS NOT NULL OR task.fix_document_id IS NOT NULL)
@@ -148,7 +148,7 @@ fn items(status: &str) -> String {
            AND NOT EXISTS (SELECT 1 FROM named WHERE named.check_id=recorded.id)
            AND NOT EXISTS (SELECT 1 FROM tasks task
                            WHERE (task.open OR (task.resolved AND recorded.checked_at<=task.verified_at))
-                             AND {same_subject})
+                             AND {same_subject} AND NOT {earlier})
            AND NOT EXISTS (
                SELECT 1 FROM check_exception_proposals p
                LEFT JOIN check_exception_decisions d
@@ -169,6 +169,7 @@ fn items(status: &str) -> String {
                WHERE (coverage.workspace_id,coverage.covered_check_id)=(recorded.workspace_id,recorded.id)
            )",
         same_subject = follows_check_subject("recorded.id"),
+        earlier = on_earlier_failure("task", "recorded.id"),
         left = left_behind(
             "$1",
             "record.provider",
