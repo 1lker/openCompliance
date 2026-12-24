@@ -72,6 +72,12 @@ fn unavailable() -> AppError {
     AppError::internal(ErrorCode::AccessUnavailable)
 }
 
+/// The member's authenticator secret is sealed under an encryption secret this server does not
+/// have now, so no code from the app can be checked. Recovery codes and links still work.
+fn authenticator_unreadable() -> AppError {
+    AppError::internal(ErrorCode::AuthenticatorUnreadable)
+}
+
 /// One attempt against the sign-in limits (`signin_throttle`): failures per source address, and
 /// per password or per member's second step within a window. Both are counted under names of
 /// their own, apart from the limit on an administrator's link, so nobody who only knows a
@@ -1007,7 +1013,7 @@ pub async fn confirm(
         &kept.totp_secret,
         kept.totp_sealed,
     )
-    .ok_or_else(unavailable)?;
+    .ok_or_else(authenticator_unreadable)?;
     let Some(step) = factors::accepted_totp_step(&secret, &input.code, Utc::now().timestamp(), 0)
     else {
         let member = member_target(&member.workspace_id, &member.member_id);
@@ -1626,7 +1632,7 @@ async fn second_step(
             &kept.totp_secret,
             kept.totp_sealed,
         )
-        .ok_or_else(unavailable)?;
+        .ok_or_else(authenticator_unreadable)?;
         return Ok(factors::accepted_totp_step(
             &secret,
             code,

@@ -1,12 +1,10 @@
 import { translate, inlineCount } from "../i18n/auditEngagements";
 import { useTranslation } from "react-i18next";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { CalendarDate } from "../WorkspaceOverview";
 import { useIsNarrow } from "../ui/breakpoints";
-import { ContentStack, InlineFacts, Rows, TightStack } from "../ui/layout";
+import { ContentStack, InlineFacts, ListRow, Rows } from "../ui/layout";
 import { accessEndFacts } from "./EngagementList";
 import { dayBefore, engagementHref } from "./helpers";
 import type { AuditEngagement } from "./types";
@@ -75,34 +73,26 @@ export function ReviewerStartList({
       ) : (
         <Rows aria-label={auditT("yourEngagements")}>
           {engagements.map((engagement) => {
-            const summaryLine = (
-              <InlineFacts
-                items={[
-                  engagement.asOfOn
-                    ? <>{auditT("asOf")} <CalendarDate value={engagement.asOfOn} /></>
-                    : <><CalendarDate value={engagement.periodFrom} /> – <CalendarDate value={dayBefore(engagement.periodUntil)} /></>,
-                  ...accessEndFacts(engagement),
-                  engagement.invitedByDisplayName && auditT("invitedByInvitedByDisplayName", { invitedByDisplayName: engagement.invitedByDisplayName }),
-                ]}
-              />
-            );
+            // Two counts do not fit beside a title on a phone.
+            const waiting = <Text hasTabularNumbers>{itemsToReviewText(engagement)}</Text>;
             return (
-              <ListItem
+              <ListRow
                 key={engagement.id}
-                align="first-line"
-                label={(
-                  <Link href={engagementHref({ engagementId: engagement.id })}>
-                    {engagement.title}
-                  </Link>
-                )}
-                description={narrow ? (
-                  <TightStack as="span">
-                    {summaryLine}
-                    <Text hasTabularNumbers>{itemsToReviewText(engagement)}</Text>
-                  </TightStack>
-                ) : summaryLine}
-                endContent={narrow ? undefined : (
-                  <Text hasTabularNumbers>{itemsToReviewText(engagement)}</Text>
+                href={engagementHref({ engagementId: engagement.id })}
+                title={engagement.title}
+                status={narrow ? undefined : waiting}
+                body={narrow ? waiting : undefined}
+                wrapMeta
+                meta={(
+                  <InlineFacts
+                    items={[
+                      engagement.asOfOn
+                        ? <>{auditT("asOf")} <CalendarDate value={engagement.asOfOn} /></>
+                        : <><CalendarDate value={engagement.periodFrom} /> – <CalendarDate value={dayBefore(engagement.periodUntil)} /></>,
+                      ...accessEndFacts(engagement),
+                      engagement.invitedByDisplayName && auditT("invitedByInvitedByDisplayName", { invitedByDisplayName: engagement.invitedByDisplayName }),
+                    ]}
+                  />
                 )}
               />
             );

@@ -65,6 +65,22 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The templates for importing change records and vulnerabilities open as columns in a spreadsheet set to a language
   that writes 7,5, such as German or Turkish. Both imports now read the file as such a spreadsheet saves it: with
   semicolons or tabs between the cells, dates as 24.12.2026 and scores as 7,5.
+- `scripts/verify-image.sh` checks who built the published image, for Docker Compose and Helm, and prints or starts
+  exactly the image it checked ([Check who built the image](docs/updates.md#check-who-built-the-image)).
+- My work and Home's test totals stay fast as the history of test results grows. `GET /api/overview?sourceCounts=false`
+  leaves out `repositoryCount` and `tenantCount`, which read every recorded result; without it the answer is as before.
+  The API description lists the two counts as optional now.
+- A server that gets its encryption secret (`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`) only after members set up an
+  authenticator app, or after a sign-in provider was connected, now encrypts those sign-in secrets when it starts.
+  Nobody has to sign in or connect again. A server without an encryption secret says so to administrators in
+  **Settings > Workspace**. When the secret was changed or removed, the server's log says to put it back, and the
+  sign-in page tells members whose authenticator codes cannot be checked to use a recovery code or a sign-in link. See
+  [A server without an encryption secret](docs/sign-in-and-access.md#a-server-without-an-encryption-secret).
+- The Kubernetes setup steps give the connector a role of its own that only lists namespaces, pods, network policies
+  and cluster role bindings, in place of the built-in `view` role. A connected cluster keeps working as it is; to
+  narrow it, apply the role from the [guide](docs/connectors/kubernetes-setup.md) and remove the `view` binding.
+- PDF previews open in older browsers too: in Chrome and Edge before 147 and Firefox before 144 some or all PDFs did not
+  open or were drawn in another font. The first preview also downloads about a third of what it did.
 - The public example's passed tests keep counting. A pass counts for 8 days, so on a public demo that had run for longer
   no test showed as passed. A start now records a new run of each example test when the last ones are over three days old.
 

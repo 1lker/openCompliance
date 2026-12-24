@@ -37,6 +37,7 @@ import {
 import { setMyName } from "../settings/myName";
 import { renameWorkspace, workspaceNameProblem } from "../settings/workspaceName";
 import { apiErrorCode, isAuthError, isExampleReadOnlyError } from "../shared/apiError";
+import { focusFirstInvalidNextFrame } from "../shared/formFocus";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { ActionLink, Actions } from "../ui/layout";
@@ -206,12 +207,13 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
     },
   });
 
-  function submitWebsite(event: FormEvent) {
+  function submitWebsite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (read.isPending) return;
     const target = websiteAddress(shownAddress);
     if (!target || websiteProblem(target)) {
       setProblem("invalid");
+      focusFirstInvalidNextFrame(event.currentTarget);
       return;
     }
     setProblem(undefined);
@@ -327,14 +329,17 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
   }
 
   function next() {
-    if (step === 1) {
-      const company = Boolean(workspaceNameProblem(shownName));
-      const own = asksOwnName && Boolean(workspaceNameProblem(ownName));
-      setNameProblem(company);
-      setOwnNameProblem(own);
-      if (company || own) return;
-    }
     setStep(step + 1);
+  }
+
+  function submitCompany(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const company = Boolean(workspaceNameProblem(shownName));
+    const own = asksOwnName && Boolean(workspaceNameProblem(ownName));
+    setNameProblem(company);
+    setOwnNameProblem(own);
+    if (company || own) focusFirstInvalidNextFrame(event.currentTarget);
+    else next();
   }
 
   const busy = finish.isPending;
@@ -347,11 +352,12 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
   const fallbackInitial = initials(shownName || host);
   const logoTile = (size?: "sm" | "lg") => <LogoTile src={logoSrc} fallback={fallbackInitial} size={size} />;
 
+  // The forms carry keys: reused, a pressed button would turn into the next step's submit button and send that step too.
   let content;
   if (step === 0) {
     const refused = problem === "refused";
     content = (
-      <form noValidate onSubmit={submitWebsite}>
+      <form key="website" noValidate onSubmit={submitWebsite}>
         <OnboardingStep title={t("website.title")} titleRef={titleRef}>
           <TextInput label={t("website.label")} type="text" inputMode="url" enterKeyHint="go" autoComplete="url"
             placeholder={t("website.placeholder")} value={shownAddress} isDisabled={read.isPending}
@@ -379,7 +385,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
     );
   } else if (step === 1) {
     content = (
-      <>
+      <form key="company" noValidate onSubmit={submitCompany}>
         <OnboardingStep title={t(found.read ? "company.titleFound" : "company.title")} titleRef={titleRef}
           lede={found.read ? t("company.ledeFound", { host }) : t("company.lede")}>
           <CompanyCard logo={logoTile()} name={shownName.trim() || t("company.namePlaceholder")} address={host || undefined}
@@ -408,8 +414,8 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
             value={answers.dataKinds}
             onToggle={(key) => { change({ dataKinds: toggled(answers.dataKinds, key) }); setChosen(undefined); }} />
         </OnboardingStep>
-        <OnboardingFooter start={back}><Button label={t("continue")} variant="primary" onClick={next} /></OnboardingFooter>
-      </>
+        <OnboardingFooter start={back}><Button type="submit" label={t("continue")} variant="primary" /></OnboardingFooter>
+      </form>
     );
   } else if (step === 2) {
     const listed = showAll ? ordered : ordered.slice(0, Math.max(SHOWN_FRAMEWORKS, suggestedCount));

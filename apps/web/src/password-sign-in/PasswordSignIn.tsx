@@ -19,10 +19,11 @@ type Step = "password" | "code" | "recovery" | "forgot" | "sent";
  * A wrong password, code or email reads the same from the server; the text names what was just typed. Any other
  * refusal (a company that signs in another way, an access that ended) is not about what was typed, and says so.
  */
-function failureNotice(failure: unknown, wrong: string, refused: string): SignInErrorNotice {
+function failureNotice(failure: unknown, wrong: string, refused: string, unreadable: string): SignInErrorNotice {
   if (failure instanceof ApiError && failure.status === 401) {
     return { kind: "error", title: failure.code === "credentials_invalid" ? wrong : refused };
   }
+  if (failure instanceof ApiError && failure.code === "authenticator_unreadable") return { kind: "error", title: unreadable };
   return signInErrorNotice(failure);
 }
 
@@ -78,7 +79,7 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
     try {
       await work();
     } catch (failure) {
-      const notice = failureNotice(failure, wrong, refused);
+      const notice = failureNotice(failure, wrong, refused, t("signIn.authenticatorUnreadable"));
       setError(failed && notice.kind === "error" ? { kind: "error", title: failed } : notice);
     } finally {
       submitting.current = false;
