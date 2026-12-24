@@ -24,7 +24,10 @@
 //! the workspace followed on a past day is not recorded, so today's choice counts throughout.
 //! There is no figure across frameworks and none for the workspace.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    sync::Arc,
+};
 
 use axum::{
     Extension, Json,
@@ -263,24 +266,42 @@ fn steps(from: NaiveDate, to: NaiveDate) -> (Step, Vec<Span>) {
     (step, spans)
 }
 
-/// The latest run of a test on one target within a step, or before the period (`step` 0).
-#[derive(Clone, Debug, FromRow)]
-struct RunRow {
-    /// 1 for the first step of the period; 0 for the latest run before it.
-    step: i32,
-    kind: String,
+/// A test on one target. Its runs share it: a period can hold hundreds of thousands of them. In
+/// order, the targets of one test follow each other.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, FromRow)]
+struct Subject {
     provider: Option<String>,
     rule_id: String,
     target_id: String,
+    kind: String,
+}
+
+/// The latest runs of a test on one target, one per step it ran in, as the database lists them.
+#[derive(FromRow)]
+struct SubjectRuns {
+    #[sqlx(flatten)]
+    subject: Subject,
+    steps: Vec<i32>,
+    check_ids: Vec<Option<String>>,
+    results: Vec<CheckStatus>,
+    checked: Vec<DateTime<Utc>>,
+}
+
+/// The latest run of a test on one target within a step, or before the period (`step` 0).
+#[derive(Clone, Debug)]
+struct RunRow {
+    /// 1 for the first step of the period; 0 for the latest run before it.
+    step: i32,
+    subject: Arc<Subject>,
+    /// The subject's place among all of them, in order.
+    place: usize,
     check_id: Option<String>,
     result: CheckStatus,
     checked_at: DateTime<Utc>,
     /// The position of the first step at whose end the run, a pass, no longer counted.
-    #[sqlx(skip)]
     lapsed_in: Option<usize>,
     /// The steps at whose end the run, which did not pass, did not count: its repository was out of
     /// scope, or back in scope and not read again. A GitHub pull request's counts again after that.
-    #[sqlx(skip)]
     left_in: Vec<usize>,
 }
 
@@ -327,8 +348,7 @@ async fn read_from(
 /// The latest run per test and target in every step, and the latest before the period, oldest
 /// step first. `starts` holds the first moment of each step and `end` the first after the period.
 /// Of the connectors' runs, which can be a million, it reads those since [`read_from`]; for a
-/// target without one between then and the period it looks up the latest older run, which is the
-/// target's head unless it ran again since.
+/// target without one between then and the period it adds the latest [`older_runs`].
 async fn runs(
     connection: &mut PgConnection,
     workspace: &str,
@@ -339,10 +359,10 @@ async fn runs(
         Some(first) => read_from(&mut *connection, workspace, *first).await?,
         None => None,
     };
-    sqlx::query_as(
+    let mut found: Vec<SubjectRuns> = sqlx::query_as(
         // The runs are sorted on a number first and then byte by byte: comparing names is slow.
-        r#"WITH near AS NOT MATERIALIZED (
-             SELECT record.provider, record.rule_id, record.target_id, record.check_id,
+        r#"WITH recorded AS (
+             SELECT $5 AS kind, record.provider, record.rule_id, record.target_id, record.check_id,
                     checks.status AS result, checks.checked_at
              FROM checks
              JOIN connector_check_records record
@@ -350,39 +370,6 @@ async fn runs(
              WHERE checks.workspace_id = $1 AND checks.checked_at < $3
                AND ($9 IS NULL OR checks.checked_at >= $9)
                AND checks.tombstoned_at IS NULL AND record.target_id NOT LIKE 'prowler:%'
-         ), read_near AS MATERIALIZED (
-             SELECT DISTINCT provider, rule_id, target_id FROM near WHERE checked_at < ($2)[1]
-         ), older AS (
-             SELECT head.provider, head.rule_id, head.target_id, run.*
-             FROM (
-                 SELECT DISTINCT ON (provider COLLATE "C", rule_id COLLATE "C", target_id COLLATE "C")
-                        provider, rule_id, target_id, check_id, checked_at
-                 FROM live_connector_heads
-                 WHERE workspace_id = $1 AND target_id NOT LIKE 'prowler:%'
-                 ORDER BY provider COLLATE "C", rule_id COLLATE "C", target_id COLLATE "C",
-                          checked_at DESC, check_id COLLATE "C" DESC
-             ) head
-             CROSS JOIN LATERAL (
-                 SELECT record.check_id, checks.status AS result, checks.checked_at
-                 FROM connector_check_records record
-                 JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
-                 WHERE (record.workspace_id, record.provider, record.rule_id, record.target_id)
-                     = ($1, head.provider, head.rule_id, head.target_id)
-                   AND (record.check_id = head.check_id
-                        OR head.checked_at >= $9)
-                   AND checks.checked_at < $9
-                   AND checks.tombstoned_at IS NULL
-                 ORDER BY checks.checked_at DESC, checks.id COLLATE "C" DESC
-                 LIMIT 1
-             ) run
-             WHERE $9 IS NOT NULL AND NOT EXISTS (
-                 SELECT 1 FROM read_near
-                 WHERE (read_near.provider, read_near.rule_id, read_near.target_id)
-                     = (head.provider, head.rule_id, head.target_id))
-         ), recorded AS (
-             SELECT $5 AS kind, near.* FROM near
-             UNION ALL
-             SELECT $5, older.* FROM older
              UNION ALL
              SELECT $6, NULL, reported.rule_id, reported.subject, reported.check_id,
                     checks.status, checks.checked_at
@@ -398,20 +385,24 @@ async fn runs(
              FROM github_scheduled_check_runs run
              WHERE run.workspace_id = $1 AND run.recorded_at < $3
          ), latest AS (
-             SELECT DISTINCT ON (step, hashtextextended(target_id, 0), kind COLLATE "C",
-                                 provider COLLATE "C", rule_id COLLATE "C", target_id COLLATE "C")
-                    width_bucket(checked_at, $2) AS step, recorded.*
-             FROM recorded
-             ORDER BY step, hashtextextended(target_id, 0), kind COLLATE "C",
-                      provider COLLATE "C", rule_id COLLATE "C", target_id COLLATE "C", checked_at DESC, check_id COLLATE "C" DESC
+             SELECT DISTINCT ON (place, kind, provider, rule_id, target_id, step) *
+             FROM (
+                 SELECT hashtextextended(target_id, hashtext(rule_id)) AS place,
+                        kind COLLATE "C" AS kind, provider COLLATE "C" AS provider,
+                        rule_id COLLATE "C" AS rule_id, target_id COLLATE "C" AS target_id,
+                        width_bucket(checked_at, $2) AS step, check_id, result, checked_at
+                 FROM recorded
+             ) run
+             ORDER BY place, kind, provider, rule_id, target_id, step, checked_at DESC,
+                      check_id COLLATE "C" DESC
          )
-         SELECT latest.step,
-                CASE WHEN latest.kind = $5 AND latest.rule_id LIKE $10 || '%' THEN $4
+         SELECT CASE WHEN latest.kind = $5 AND rule_id LIKE $10 || '%' THEN $4
                      ELSE latest.kind END AS kind,
-                latest.provider, latest.rule_id, latest.target_id, latest.check_id,
-                latest.result, latest.checked_at
+                provider, rule_id, target_id, array_agg(step) AS steps,
+                array_agg(check_id) AS check_ids, array_agg(result) AS results,
+                array_agg(checked_at) AS checked
          FROM latest
-         ORDER BY latest.step"#,
+         GROUP BY place, latest.kind, provider, rule_id, target_id"#,
     )
     .bind(workspace)
     .bind(starts)
@@ -423,6 +414,108 @@ async fn runs(
     .bind(PULL_REQUESTS)
     .bind(since)
     .bind(RULE_ID_PREFIX)
+    // Planned for its own period each time, which takes milliseconds.
+    .persistent(false)
+    .fetch_all(&mut *connection)
+    .await?;
+    if let Some(since) = since {
+        let older = older_runs(connection, workspace, since, &found).await?;
+        found.extend(older);
+    }
+    found.sort_by(|one, other| one.subject.cmp(&other.subject));
+    // A target can be found twice: with its runs in the period, and with its latest before that.
+    let mut place = 0;
+    let mut before: Option<Arc<Subject>> = None;
+    let mut rows: Vec<RunRow> = found
+        .into_iter()
+        .flat_map(|found| {
+            let subject = Arc::new(found.subject);
+            if before.as_ref().is_some_and(|before| *before != subject) {
+                place += 1;
+            }
+            before = Some(Arc::clone(&subject));
+            let place = place;
+            found
+                .steps
+                .into_iter()
+                .zip(found.check_ids)
+                .zip(found.results)
+                .zip(found.checked)
+                .map(move |(((step, check_id), result), checked_at)| RunRow {
+                    step,
+                    subject: Arc::clone(&subject),
+                    place,
+                    check_id,
+                    result,
+                    checked_at,
+                    lapsed_in: None,
+                    left_in: Vec::new(),
+                })
+        })
+        .collect();
+    rows.sort_by_key(|row| row.step);
+    Ok(rows)
+}
+
+/// The latest connector run before `since` on every target of which `found` has none before the
+/// period: the target's head, unless it ran again since.
+async fn older_runs(
+    connection: &mut PgConnection,
+    workspace: &str,
+    since: DateTime<Utc>,
+    found: &[SubjectRuns],
+) -> Result<Vec<SubjectRuns>, sqlx::Error> {
+    let (mut providers, mut rules, mut targets) = (Vec::new(), Vec::new(), Vec::new());
+    for run in found.iter().filter(|run| run.steps.contains(&0)) {
+        if let Some(provider) = &run.subject.provider
+            && run.subject.kind != SCHEDULE_RUN
+        {
+            providers.push(provider.as_str());
+            rules.push(run.subject.rule_id.as_str());
+            targets.push(run.subject.target_id.as_str());
+        }
+    }
+    sqlx::query_as(
+        r#"SELECT CASE WHEN head.rule_id LIKE $7 || '%' THEN $6 ELSE $5 END AS kind,
+                  head.provider, head.rule_id, head.target_id, ARRAY[0] AS steps,
+                  ARRAY[run.check_id] AS check_ids, ARRAY[run.result] AS results,
+                  ARRAY[run.checked_at] AS checked
+           FROM (
+               SELECT DISTINCT ON (provider COLLATE "C", rule_id COLLATE "C", target_id COLLATE "C")
+                      provider, rule_id, target_id, check_id, checked_at
+               FROM live_connector_heads
+               WHERE workspace_id = $1 AND target_id NOT LIKE 'prowler:%'
+               ORDER BY provider COLLATE "C", rule_id COLLATE "C", target_id COLLATE "C",
+                        checked_at DESC, check_id COLLATE "C" DESC
+           ) head
+           CROSS JOIN LATERAL (
+               SELECT record.check_id, checks.status AS result, checks.checked_at
+               FROM connector_check_records record
+               JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+               WHERE (record.workspace_id, record.provider, record.rule_id, record.target_id)
+                   = ($1, head.provider, head.rule_id, head.target_id)
+                 AND (record.check_id = head.check_id OR head.checked_at >= $8)
+                 AND checks.checked_at < $8
+                 AND checks.tombstoned_at IS NULL
+               ORDER BY checks.checked_at DESC, checks.id COLLATE "C" DESC
+               LIMIT 1
+           ) run
+           WHERE NOT EXISTS (
+               SELECT 1 FROM unnest($2::text[], $3::text[], $4::text[]) AS known(provider, rule_id, target_id)
+               WHERE (known.provider, known.rule_id, known.target_id)
+                   = (head.provider, head.rule_id, head.target_id))"#,
+    )
+    .bind(workspace)
+    .bind(providers)
+    .bind(rules)
+    .bind(targets)
+    .bind(CONNECTOR_RUN)
+    .bind(CUSTOM_RUN)
+    .bind(RULE_ID_PREFIX)
+    .bind(since)
+    // PostgreSQL may keep one plan for a prepared statement it runs often, made for a few known
+    // targets: it would look up an older result for every target.
+    .persistent(false)
     .fetch_all(connection)
     .await
 }
@@ -463,6 +556,9 @@ fn severity(result: CheckStatus) -> u8 {
 /// What a run read: the kind of run and the target's identifier.
 type Target<'a> = (&'a str, &'a str);
 
+/// A test's runs per step, each with its target.
+type StepRuns<'a> = Vec<Vec<(Target<'a>, &'a RunRow)>>;
+
 /// A test the report counts: its connector (none for a custom test) and its rule.
 type TestKey = (Option<Provider>, String);
 
@@ -481,14 +577,14 @@ struct StepResult {
     ran: bool,
 }
 
-fn key(row: &RunRow) -> Option<TestKey> {
-    match row.kind.as_str() {
-        CUSTOM_RUN | PUSHED_RUN => Some((None, row.rule_id.clone())),
-        _ => row
+fn key(subject: &Subject) -> Option<TestKey> {
+    match subject.kind.as_str() {
+        CUSTOM_RUN | PUSHED_RUN => Some((None, subject.rule_id.clone())),
+        _ => subject
             .provider
             .as_deref()
             .and_then(Provider::parse)
-            .map(|provider| (Some(provider), row.rule_id.clone())),
+            .map(|provider| (Some(provider), subject.rule_id.clone())),
     }
 }
 
@@ -500,7 +596,7 @@ fn key(row: &RunRow) -> Option<TestKey> {
 fn history(
     rows: &[RunRow],
     ends: &[DateTime<Utc>],
-    counted: impl Fn(&RunRow) -> bool,
+    counted: impl Fn(&Subject) -> bool,
     retired: &HashMap<String, DateTime<Utc>>,
     unreported: &Unreported,
     accounts: &[AwsAccount],
@@ -509,16 +605,31 @@ fn history(
 ) -> TestHistory {
     // Per test: the latest result on each target in each step, with the time before the period
     // first.
-    let mut runs: BTreeMap<TestKey, Vec<Vec<(Target<'_>, &RunRow)>>> = BTreeMap::new();
-    for row in rows.iter().filter(|row| counted(row)) {
-        let (Some(key), Ok(step)) = (key(row), usize::try_from(row.step)) else {
+    let mut runs: Vec<(TestKey, StepRuns<'_>)> = Vec::new();
+    let mut numbers: BTreeMap<TestKey, usize> = BTreeMap::new();
+    // The number of each subject's test, asked once: there are many runs of each.
+    let mut tests: HashMap<usize, Option<usize>> = HashMap::new();
+    for row in rows {
+        let test = *tests.entry(row.place).or_insert_with(|| {
+            let key = Some(row.subject.as_ref())
+                .filter(|subject| counted(subject))
+                .and_then(key)?;
+            Some(*numbers.entry(key.clone()).or_insert_with(|| {
+                runs.push((key, vec![Vec::new(); ends.len() + 1]));
+                runs.len() - 1
+            }))
+        });
+        let (Some((_, steps)), Ok(step)) = (
+            test.and_then(|test| runs.get_mut(test)),
+            usize::try_from(row.step),
+        ) else {
             continue;
         };
-        let steps = runs
-            .entry(key)
-            .or_insert_with(|| vec![Vec::new(); ends.len() + 1]);
         if let Some(step) = steps.get_mut(step) {
-            step.push(((row.kind.as_str(), row.target_id.as_str()), row));
+            step.push((
+                (row.subject.kind.as_str(), row.subject.target_id.as_str()),
+                row,
+            ));
         }
     }
     runs.into_iter()
@@ -642,7 +753,7 @@ struct AwsAccount {
 impl AwsAccount {
     /// Whether `run` read this account and no longer counted at `end`.
     fn left(&self, run: &RunRow, end: DateTime<Utc>) -> bool {
-        run.target_id == self.account_id
+        run.subject.target_id == self.account_id
             && (self.removed_at.is_some_and(|at| at < end)
                 || (self.added_at < end && run.checked_at < self.added_at))
     }
@@ -651,7 +762,9 @@ impl AwsAccount {
     fn unread(&self, runs: &[&RunRow], end: DateTime<Utc>) -> bool {
         self.added_at < end
             && self.removed_at.is_none_or(|at| at >= end)
-            && !runs.iter().any(|run| run.target_id == self.account_id)
+            && !runs
+                .iter()
+                .any(|run| run.subject.target_id == self.account_id)
     }
 }
 
@@ -669,7 +782,7 @@ struct ReturnedRepository {
 impl ReturnedRepository {
     /// Whether `run` read it. A pull request's target is its repository's ID, a mark and its number.
     fn is_read_by(&self, run: &RunRow) -> bool {
-        run.target_id.split('#').next() == Some(self.repository_id.as_str())
+        run.subject.target_id.split('#').next() == Some(self.repository_id.as_str())
     }
 
     /// Whether it was back in scope at `end`, in the account the connector read then, and the latest
@@ -714,15 +827,16 @@ fn misses_target(
 ) -> bool {
     let read: HashSet<&str> = runs
         .iter()
-        .filter_map(|run| run.target_id.split('#').next())
+        .filter_map(|run| run.subject.target_id.split('#').next())
         .collect();
     let is_read = |target: &ChosenTarget| read.contains(target.target_id.as_str());
     let mut own = chosen.iter().filter(|target| target.provider == provider);
     own.clone().any(is_read) && own.any(|target| target.is_chosen(end) && !is_read(target))
 }
 
-/// The latest run on every target, by the test's provider and rule.
-type LatestRuns<'a> = BTreeMap<(&'a str, &'a str), BTreeMap<&'a str, &'a RunRow>>;
+/// The latest connector run on every target, by the subject's place: a test's targets follow each
+/// other.
+type LatestRuns<'a> = BTreeMap<usize, &'a RunRow>;
 
 /// What each connector test said at the end of a step, by the rule a control's own tests follow
 /// (`evidence_schedule::control_test_results`): the worst across the latest run on every target,
@@ -743,29 +857,35 @@ fn recorded_tests(
     scheduled: &BTreeMap<&str, &RunRow>,
     end: DateTime<Utc>,
 ) -> Vec<RecordedTest> {
+    let latest: Vec<&RunRow> = latest.values().copied().collect();
     latest
-        .iter()
-        .filter(|((provider, rule), _)| {
-            followed.contains(&((*provider).to_owned(), (*rule).to_owned()))
+        .chunk_by(|one, other| {
+            (&one.subject.provider, &one.subject.rule_id)
+                == (&other.subject.provider, &other.subject.rule_id)
         })
-        .filter_map(|((provider, rule), targets)| {
-            let accounts = if *provider == Provider::Aws.as_str() {
+        .filter_map(|targets| {
+            let subject = &targets.first()?.subject;
+            let (provider, rule) = (subject.provider.as_deref()?, subject.rule_id.as_str());
+            if !followed.contains(&(provider.to_owned(), rule.to_owned())) {
+                return None;
+            }
+            let accounts = if provider == Provider::Aws.as_str() {
                 accounts
             } else {
                 &[]
             };
             let read: Vec<&RunRow> = targets
-                .values()
+                .iter()
                 .copied()
                 .filter(|run| !accounts.iter().any(|account| account.left(run, end)))
                 .collect();
-            let is_custom = read.iter().any(|run| run.kind == CUSTOM_RUN);
+            let is_custom = read.iter().any(|run| run.subject.kind == CUSTOM_RUN);
             let returned: Vec<&ReturnedRepository> = repositories
                 .iter()
                 .filter(|known| {
                     !is_custom
                         && match scheduled.get(known.repository_id.as_str()) {
-                            Some(run) if *rule == PULL_REQUESTS => {
+                            Some(run) if rule == PULL_REQUESTS => {
                                 known.unread(provider, &[*run], end)
                             }
                             _ => known.unread(provider, &read, end),
@@ -774,7 +894,7 @@ fn recorded_tests(
                 .collect();
             // The schedule reads a repository for the pull requests, not each of them.
             let is_missing = !is_custom
-                && if *rule == PULL_REQUESTS {
+                && if rule == PULL_REQUESTS {
                     let runs: Vec<&RunRow> = scheduled.values().copied().collect();
                     let from = end - Duration::days(i64::from(PASS_COUNTS_DAYS));
                     runs.iter().any(|run| run.checked_at >= from)
@@ -782,7 +902,7 @@ fn recorded_tests(
                 } else {
                     misses_target(chosen, provider, &read, end)
                 };
-            let is_doubted = (unread && *rule == PULL_REQUESTS)
+            let is_doubted = (unread && rule == PULL_REQUESTS)
                 || is_missing
                 || (!is_custom && accounts.iter().any(|account| account.unread(&read, end)))
                 || !returned.is_empty();
@@ -807,8 +927,8 @@ fn recorded_tests(
                 .iter()
                 .max_by_key(|run| (severity(judged(run)), run.checked_at))?;
             Some(RecordedTest {
-                provider: (*provider).to_owned(),
-                rule_id: (*rule).to_owned(),
+                provider: provider.to_owned(),
+                rule_id: rule.to_owned(),
                 check_id: worst.check_id.clone()?,
                 result: judged(worst),
                 checked_at: worst.checked_at,
@@ -855,17 +975,20 @@ async fn followed_tests(
     rows: &[RunRow],
     deleted: &[DeletedResult],
 ) -> Result<HashSet<(String, String)>, sqlx::Error> {
-    let (providers, rules): (Vec<String>, Vec<String>) = rows
-        .iter()
-        .filter_map(|row| Some((row.provider.clone()?, row.rule_id.clone())))
-        .chain(
-            deleted
-                .iter()
-                .filter_map(|result| Some((result.provider.clone()?, result.rule_id.clone()?))),
-        )
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .unzip();
+    let (providers, rules): (Vec<&str>, Vec<&str>) =
+        rows.iter()
+            .filter_map(|row| {
+                Some((
+                    row.subject.provider.as_deref()?,
+                    row.subject.rule_id.as_str(),
+                ))
+            })
+            .chain(deleted.iter().filter_map(|result| {
+                Some((result.provider.as_deref()?, result.rule_id.as_deref()?))
+            }))
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .unzip();
     let followed: Vec<(String, String)> = sqlx::query_as(
         "SELECT rule.provider, rule.id FROM unnest($2::text[], $3::text[]) AS rule(provider, id)
          WHERE test_rule_needed($1, rule.provider, rule.id)",
@@ -903,23 +1026,15 @@ async fn mark_lapsed_results(
         )
     );
     // The rows are in the order of their steps: the latest on every target so far, by its place.
-    let mut latest: HashMap<(String, String, String, String), usize> = HashMap::new();
+    let mut latest: HashMap<usize, usize> = HashMap::new();
     let mut next = 0;
     for (position, end) in ends.iter().enumerate() {
         while let Some(row) = rows
             .get(next)
             .filter(|row| usize::try_from(row.step).is_ok_and(|step| step <= position + 1))
         {
-            if let Some(provider) = &row.provider {
-                latest.insert(
-                    (
-                        row.kind.clone(),
-                        provider.clone(),
-                        row.rule_id.clone(),
-                        row.target_id.clone(),
-                    ),
-                    next,
-                );
+            if row.subject.provider.is_some() {
+                latest.insert(row.place, next);
             }
             next += 1;
         }
@@ -930,14 +1045,14 @@ async fn mark_lapsed_results(
             .filter_map(|place| Some((*place, rows.get(*place)?)))
         {
             if row.result != CheckStatus::NotApplicable && row.lapsed_in.is_none() {
-                providers.push(row.provider.clone());
+                providers.push(row.subject.provider.as_deref());
                 places.push(i64::try_from(place).unwrap_or(i64::MAX));
                 checked.push(row.checked_at);
                 // A scheduled run says what its pull requests do, so its failure counts as theirs.
-                targets.push(if row.kind == SCHEDULE_RUN {
-                    format!("{}#", row.target_id)
+                targets.push(if row.subject.kind == SCHEDULE_RUN {
+                    format!("{}#", row.subject.target_id)
                 } else {
-                    row.target_id.clone()
+                    row.subject.target_id.clone()
                 });
                 results.push(row.result);
             }
@@ -981,10 +1096,10 @@ async fn unreported_tests(
     let mut latest: BTreeMap<&str, Vec<Option<DateTime<Utc>>>> = BTreeMap::new();
     for row in rows
         .iter()
-        .filter(|row| matches!(row.kind.as_str(), CUSTOM_RUN | PUSHED_RUN))
+        .filter(|row| matches!(row.subject.kind.as_str(), CUSTOM_RUN | PUSHED_RUN))
     {
         let reported = latest
-            .entry(row.rule_id.as_str())
+            .entry(row.subject.rule_id.as_str())
             .or_insert_with(|| vec![None; ends.len()]);
         // A run in a step counts from that step's end on; one before the period from the first.
         let from = usize::try_from(row.step).unwrap_or_default().max(1) - 1;
@@ -1271,17 +1386,18 @@ async fn compute(
     .map_err(database_unavailable)?
     .into_iter()
     .collect();
-    let counted = |row: &RunRow| match row.kind.as_str() {
-        CONNECTOR_RUN => {
-            find(SHIPPED, &row.rule_id).is_some_and(|rule| !rule.scheduled())
-                && row.provider.as_ref().is_some_and(|provider| {
-                    followed.contains(&(provider.clone(), row.rule_id.clone()))
-                })
-        }
-        SCHEDULE_RUN => row
+    let is_followed = |subject: &Subject| {
+        subject
             .provider
             .as_ref()
-            .is_some_and(|provider| followed.contains(&(provider.clone(), row.rule_id.clone()))),
+            .is_some_and(|provider| followed.contains(&(provider.clone(), subject.rule_id.clone())))
+    };
+    let counted = |subject: &Subject| match subject.kind.as_str() {
+        CONNECTOR_RUN => {
+            find(SHIPPED, &subject.rule_id).is_some_and(|rule| !rule.scheduled())
+                && is_followed(subject)
+        }
+        SCHEDULE_RUN => is_followed(subject),
         _ => true,
     };
     let accounts: Vec<AwsAccount> = sqlx::query_as(
@@ -1358,20 +1474,22 @@ async fn compute(
     .map_err(database_unavailable)?;
     let connector_runs: Vec<&RunRow> = rows
         .iter()
-        .filter(|row| matches!(row.kind.as_str(), CONNECTOR_RUN | CUSTOM_RUN | SCHEDULE_RUN))
+        .filter(|row| {
+            matches!(
+                row.subject.kind.as_str(),
+                CONNECTOR_RUN | CUSTOM_RUN | SCHEDULE_RUN
+            )
+        })
         .collect();
     let mut pending = connector_runs.into_iter().peekable();
     for (index, (span, end)) in spans.iter().zip(&ends).enumerate() {
         while let Some(row) =
             pending.next_if(|row| usize::try_from(row.step).is_ok_and(|step| step <= index + 1))
         {
-            if row.kind == SCHEDULE_RUN {
-                scheduled.insert(row.target_id.as_str(), row);
-            } else if let Some(provider) = row.provider.as_deref() {
-                latest
-                    .entry((provider, row.rule_id.as_str()))
-                    .or_default()
-                    .insert(row.target_id.as_str(), row);
+            if row.subject.kind == SCHEDULE_RUN {
+                scheduled.insert(row.subject.target_id.as_str(), row);
+            } else if row.subject.provider.is_some() {
+                latest.insert(row.place, row);
             }
         }
         let active: Vec<RecordedPack> = packs
