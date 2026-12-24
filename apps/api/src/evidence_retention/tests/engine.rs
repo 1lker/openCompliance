@@ -625,8 +625,8 @@ async fn retention_run_and_scheduled_job(pool: PgPool) {
         "2 checks + 1 doc + 3 people + 1 event: {run_resp}"
     );
     assert_eq!(
-        run_resp["heldCount"], 8,
-        "2 checks + 6 docs held: {run_resp}"
+        run_resp["heldCount"], 9,
+        "2 checks + 7 docs held: {run_resp}"
     );
 
     // Verify stored blobs for eligible doc & eligible captures were removed from EvidenceStore!
