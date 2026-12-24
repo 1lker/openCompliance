@@ -517,6 +517,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A check's page and side panel name the connection it was read through only when that connection is not
   working. One that needs attention says why. A working connection is no longer listed beside the result.
 - The search window opens with the work that waits for you and the records you opened last, above the commands.
+  Tests and findings, and vendors and incidents for a reviewer, are listed once you type: reading one to fill the list
+  would record a view in Activity that nobody made.
 
 ## 0.3.1 (2026-12-24)
 
