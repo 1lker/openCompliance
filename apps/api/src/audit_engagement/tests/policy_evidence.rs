@@ -317,9 +317,9 @@ impl PolicyFixture {
         assert_eq!(status, StatusCode::CREATED, "{acked}");
     }
 
-    /// A policy in English and Turkish, in force and acknowledged in Turkish by `p1` but not by
-    /// `p2`: its ID and its file in a package. `one_text` is an assignment of `p1` to a policy with
-    /// one text.
+    /// A policy in English and Turkish, approved while the English text was marked as possibly out of
+    /// date, in force and acknowledged in Turkish by `p1` but not by `p2`: its ID and its file in a
+    /// package. `one_text` is an assignment of `p1` to a policy with one text.
     async fn bilingual_policy(&self, cookie: &str, one_text: &str) -> (String, String) {
         let actor = |request: &str, body: Value| {
             let mut body = body;
@@ -355,15 +355,17 @@ impl PolicyFixture {
         // text when only that text's language is named anew, and when the texts were changed by two people at once.
         let id = created["revision"]["policyId"].as_str().unwrap().to_owned();
         let revisions = format!("{POLICIES}/{id}/revisions");
-        let (once, twice) = (
+        let (once, twice, always) = (
             "Her isteği kontrol edin.",
             "Her isteği iki kez kontrol edin.",
+            "Her isteği her zaman iki kez kontrol edin.",
         );
         for (read_edits, (request, language, text, texts_match, outdated)) in [
             ("two-edit", "tr", once, None, Some("tr")),
             ("two-renamed", "de", once, None, Some("de")),
             ("two-apart", "tr", twice, Some(false), Some("tr")),
             ("two-match", "tr", twice, Some(true), None),
+            ("two-again", "tr", always, None, Some("en")),
         ]
         .into_iter()
         .enumerate()
@@ -387,7 +389,7 @@ impl PolicyFixture {
         for (step, body) in [
             (
                 "review",
-                json!({"decision": "approved", "reason": "Both read.", "singleOperator": true, "expectedDraftEdits": 4}),
+                json!({"decision": "approved", "reason": "Both read.", "singleOperator": true, "expectedDraftEdits": 5}),
             ),
             ("publish", json!({})),
         ] {
@@ -1387,6 +1389,12 @@ async fn handoff_export_includes_policy_docs_and_roster_csv_json_and_verifies_of
     assert_eq!(two["secondText"]["prevailingLanguage"], "tr", "{two}");
     let two_md = String::from_utf8(read_entry(&bilingual_file)).unwrap();
     assert!(two_md.contains("The Turkish text prevails."), "{two_md}");
+    // Only a text approved while it was marked carries the note.
+    assert_eq!(two["outdatedLanguage"], "en", "{two}");
+    let note = "- Note at approval: the English text was marked as possibly out of date\n";
+    assert!(two_md.contains(note), "{two_md}");
+    assert!(hp.get("outdatedLanguage").is_none(), "{hp}");
+    assert!(!policy_md.contains("Note at approval"), "{policy_md}");
     assert!(two_md.find("Her isteği").unwrap() < two_md.find("every request twice").unwrap());
     let two_roster = of("policyRosters", &bilingual_id);
     let two_csv = String::from_utf8(read_entry(two_roster["csvFile"].as_str().unwrap())).unwrap();

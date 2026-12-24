@@ -22,7 +22,10 @@ function onlyWithdrawn(request: TrustCenterAccessRequest): boolean {
 
 function RequestDetails({ request }: { request: TrustCenterAccessRequest }) {
   const { t } = useTranslation("trust-center");
-  const titles = request.documents.map((doc) => doc.title).join(", ");
+  // A document withdrawn since no longer opens through this request's link, whatever its status says.
+  const titles = request.documents
+    .map((doc) => doc.published ? doc.title : t("requests.titleWithdrawn", { title: doc.title }))
+    .join(", ");
   const unstamped = request.documents.filter((doc) => doc.unstamped);
   // The line above already names every document, so this one names them only when some of them are stamped.
   const unstampedText = unstamped.length < request.documents.length
@@ -83,9 +86,11 @@ function RequestDetails({ request }: { request: TrustCenterAccessRequest }) {
 export default function AccessRequestsSection({
   requests,
   status,
+  refreshFailed,
   hasOnRequestDocuments,
   emailAvailable,
   busy,
+  loadedAt,
   onRetry,
   onApprove,
   onDecline,
@@ -95,10 +100,13 @@ export default function AccessRequestsSection({
 }: {
   requests: readonly TrustCenterAccessRequest[] | undefined;
   status: "loading" | "ready" | "error";
+  /** The list on screen is older than the last attempt to read it. */
+  refreshFailed: boolean;
   hasOnRequestDocuments: boolean;
   /** Whether this server emails a new link to the requester. */
   emailAvailable: boolean;
   busy: boolean;
+  loadedAt: string | undefined;
   onRetry: () => void;
   onApprove: (request: TrustCenterAccessRequest) => void;
   onDecline: (request: TrustCenterAccessRequest) => void;
@@ -119,6 +127,9 @@ export default function AccessRequestsSection({
       title={t("requests.title")}
       meta={pending > 0 ? t("requests.waiting", { count: pending, number: formatCount(pending) }) : undefined}
     >
+      {refreshFailed && (
+        <PageFailure kind="refresh" headingLevel={3} title={t("requests.refreshFailed")} loadedAt={loadedAt} onRetry={onRetry} />
+      )}
       {(requests?.length || search.q) ? <FilterBar committedSearch={search.q}>{search.input}</FilterBar> : null}
       {requests?.length && !visible.length ? (
         <SearchEmpty variant="no-results" />

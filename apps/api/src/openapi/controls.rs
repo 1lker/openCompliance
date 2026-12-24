@@ -210,6 +210,7 @@ define_openapi! {
         control_register::document_pins::list,
         control_register::document_pins::pin,
         control_register::document_pins::remove,
+        control_register::document_pins::confirm,
         control_register::document_uses::list,
         evidence_prechecks::list,
         evidence_prechecks::availability,

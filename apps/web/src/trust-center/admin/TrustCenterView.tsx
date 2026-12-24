@@ -708,10 +708,11 @@ export default function TrustCenterView({
   const customDomain = overview.settings.customDomain ?? null;
   const fullPublicUrl = overview.settings.publicUrl;
   const entriesPath = "/api/public/trust-center/" + encodeURIComponent(access.workspaceId) + "/entries";
-  const embed = '<script defer src="' + window.location.origin + '/trust-entries.js" data-entries="' + entriesPath + '"></script>';
+  const embed = '<script defer src="' + new URL(fullPublicUrl).origin + '/trust-entries.js" data-entries="' + entriesPath + '"></script>';
   const publicSummary = overview.settings.summary?.trim() || null;
   const filteredDocuments = overview.documents.filter((doc) =>
     (route.status === "all" || doc.status === route.status) && list.matches(doc.publicTitle, doc.fileName));
+  const faqsFull = overview.settings.faqs.length >= TRUST_CENTER_FAQ_MAX;
   const faqs = overview.settings.faqs.map((faq, index) => ({ faq, index }))
     .filter(({ faq }) => list.matches(faq.question, faq.answer));
   const openedDocument = route.documentId
@@ -751,6 +752,8 @@ export default function TrustCenterView({
     <AccessRequestsSection
       requests={requestsVm.requests}
       status={requestsVm.status}
+      refreshFailed={requestsVm.refreshFailed}
+      loadedAt={requestsVm.loadedAt}
       hasOnRequestDocuments={overview.documents.some((doc) => doc.status === "published" && doc.access === "on_request")}
       emailAvailable={overview.emailAvailable}
       busy={requestsVm.isDeciding}
@@ -1568,7 +1571,8 @@ export default function TrustCenterView({
                 id={EDIT_FAQS_BUTTON_ID}
                 label={tc("faq.add")}
                 variant="secondary"
-                isDisabled={vm.isUpdatingSettings || overview.settings.faqs.length >= TRUST_CENTER_FAQ_MAX}
+                isDisabled={vm.isUpdatingSettings || faqsFull}
+                tooltip={faqsFull ? tc("faq.full", { max: formatCount(TRUST_CENTER_FAQ_MAX) }) : undefined}
                 onClick={() => {
                   toast.clearFailures();
                   setFaqsError("");

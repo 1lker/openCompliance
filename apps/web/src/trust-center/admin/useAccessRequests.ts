@@ -83,6 +83,7 @@ export function useAccessRequests(access: WorkspaceAccess, enabled: boolean) {
     requests: query.data,
     status: query.data ? "ready" as const : query.isError ? "error" as const : "loading" as const,
     refreshFailed: query.isError && Boolean(query.data),
+    loadedAt: query.dataUpdatedAt ? new Date(query.dataUpdatedAt).toISOString() : undefined,
     retry: () => void query.refetch(),
     isDeciding: mutation.isPending,
     decide,

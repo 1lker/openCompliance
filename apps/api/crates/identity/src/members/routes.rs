@@ -1,15 +1,17 @@
 use axum::{
-    Json,
+    Extension, Json,
     extract::{
         Path, Query, State,
         rejection::{JsonRejection, QueryRejection},
     },
     http::HeaderMap,
 };
+use open_compliance_core::outbound_mail::Mailer;
 use serde::Deserialize;
 use sqlx::{Postgres, Transaction};
 
 use super::{
+    email_changed::EmailChanged,
     replay::{self, Request},
     store,
     types::{
@@ -396,7 +398,7 @@ pub async fn change_role(
     params(("memberId" = String, Path, description = "Member in the operator workspace")),
     request_body = ChangeEmail,
     responses(
-        (status = 200, description = "Email saved. When it replaced another address, the member's unused sign-in links, invitation, password reset link and sessions ended, except the session that made the change, and so did the link to their account of a provider connected in the workspace; their password, second step and passkeys stay. Saving the email they already have changes nothing. Repeating a request ID with the same request returns the member.", body = MemberChange),
+        (status = 200, description = "Email saved. When it replaced another address, the member's unused sign-in links, invitation, password reset link and sessions ended, except the session that made the change, and so did the link to their account of a provider connected in the workspace; their password, second step and passkeys stay. Both addresses are then told by email that it changed, without the other address, when the server can send email. Saving the email they already have changes nothing. Repeating a request ID with the same request returns the member.", body = MemberChange),
         (status = 400, description = "Invalid email or request", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Only operators manage members, or the request origin or session binding is wrong", body = ApiError),
@@ -407,6 +409,7 @@ pub async fn change_role(
 )]
 pub async fn change_email(
     State(state): State<AppState>,
+    mailer: Option<Extension<Mailer>>,
     Path(member_id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ChangeEmail>, JsonRejection>,
@@ -430,6 +433,7 @@ pub async fn change_email(
         member_id: member,
         contact_email: &email,
     };
+    let mut told = None;
     if !replay::is_replay(&mut tx, &actor, &request_id, &request).await? {
         let change = store::change_email(
             &mut tx,
@@ -440,15 +444,26 @@ pub async fn change_email(
             state.access.oidc.is_none(),
         )
         .await?;
-        if change == store::EmailChange::Replaced {
+        if let store::EmailChange::Replaced { previous } = change {
             // Administrators who change their own keep the session they do it in: one without a
             // password would otherwise need the server's console to get back in.
             access::end_other_sessions(&mut tx, &state, &headers, &actor.workspace_id, member)
                 .await?;
+            if let Some(Extension(mailer)) = mailer {
+                let mail = EmailChanged::read(&mut tx, &actor.workspace_id, member, previous)
+                    .await
+                    .map_err(errors::database_unavailable)?;
+                told = Some((mailer, mail));
+            }
         }
         replay::record(&mut tx, &actor, &request_id, &request).await?;
     }
-    finish(&state, tx, actor, member, None).await
+    let changed = finish(&state, tx, actor, member, None).await?;
+    // The change is saved whether or not the mail server takes the emails, and does not wait.
+    if let Some((mailer, mail)) = told {
+        tokio::spawn(async move { mail.send(&mailer).await });
+    }
+    Ok(changed)
 }
 
 #[utoipa::path(

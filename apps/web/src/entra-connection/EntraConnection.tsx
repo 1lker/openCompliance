@@ -6,7 +6,6 @@ import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
@@ -223,7 +222,7 @@ export default function EntraConnection({ access }: {
 
   const overlays = (
     <>
-      {credentials.isOpen && <ConnectorConnect provider="entra" access={access} onReplacementClose={credentials.close} />}
+      {credentials.dialog}
       {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog

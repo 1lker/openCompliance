@@ -621,7 +621,7 @@ pub const CATALOG: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: TLS_MIN_VERSION_AND_CIPHERS.version,
             checks: "Reads minimumEnabledTlsProtocol and tlsCipherConfigMode from GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/processArgs on every non-paused M10+ cluster.",
-            passes_when: "Every non-paused M10+ dedicated cluster meets or exceeds minimumTlsProtocol and uses DEFAULT or approved custom cipher suites.",
+            passes_when: "Every non-paused M10+ dedicated cluster meets or exceeds minimumTlsProtocol and uses DEFAULT or approved custom cipher suites. Not applicable when no project has a cluster (earlier releases recorded this as insufficient evidence).",
             fails_when: "Any non-paused M10+ dedicated cluster runs a TLS floor below minimumTlsProtocol or uses unapproved custom cipher suites.",
             insufficient_when: "Clusters are Free (M0) or Flex (OutOfLicence: processArgs unavailable), clusters are paused, custom cipher policy is unset, or API reads fail.",
             ..RuleVersion::BASE
@@ -635,9 +635,9 @@ pub const CATALOG: &[CatalogRule] = &[
             RuleVersion {
                 version: CLOUD_BACKUPS_ENABLED.version,
                 checks: "Verifies backupEnabled (or Atlas Infinite always-on 24-hour continuous cloud backups) and recent completed snapshots across dedicated replica-set, sharded, and Flex clusters.",
-                passes_when: "Every non-paused Atlas Core M10+ cluster and Flex cluster older than 24 hours has backups enabled with a recent completed snapshot within maxSnapshotAgeHours, and every Atlas Infinite cluster runs always-on continuous backups (with recent completed snapshots when returned).",
+                passes_when: "Every non-paused Atlas Core M10+ cluster and Flex cluster older than 24 hours has backups enabled with a recent completed snapshot within maxSnapshotAgeHours, and every Atlas Infinite cluster runs always-on continuous backups (with recent completed snapshots when returned). Not applicable when no project has a cluster (earlier releases recorded this as insufficient evidence).",
                 fails_when: "Any non-paused Atlas Core M10+ cluster has backupEnabled false, or any eligible dedicated or Flex cluster lacks a recent completed snapshot (or latest snapshot failed).",
-                insufficient_when: "Free (M0) cluster lacks paid backup add-on (OutOfLicence), cluster is paused, Flex cluster is younger than 24 hours, maxSnapshotAgeHours is unset, or API reads fail.",
+                insufficient_when: "Free (M0) cluster lacks paid backup add-on (OutOfLicence), cluster is paused, Flex cluster is younger than 24 hours, a dedicated cluster younger than 24 hours has no snapshot yet, maxSnapshotAgeHours is unset, or API reads fail.",
                 ..RuleVersion::BASE
             },
             RuleVersion {
@@ -657,9 +657,9 @@ pub const CATALOG: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: SUPPORTED_MONGODB_VERSION.version,
             checks: "Compares every non-paused cluster's MongoDB major version against the project's live GET /api/atlas/v2/groups/{groupId}/mongoDBVersions list.",
-            passes_when: "Every non-paused cluster runs a supported MongoDB major version or uses CONTINUOUS / Atlas Infinite automatic upgrades.",
+            passes_when: "Every non-paused cluster runs a supported MongoDB major version or uses CONTINUOUS / Atlas Infinite automatic upgrades. Not applicable when no project has a cluster (earlier releases recorded this as insufficient evidence).",
             fails_when: "At least one non-paused cluster runs an unsupported or end-of-life MongoDB major version.",
-            insufficient_when: "Clusters, Flex clusters, or mongoDBVersions could not be read in full, or no active clusters exist.",
+            insufficient_when: "Clusters, Flex clusters, or mongoDBVersions could not be read in full, or every cluster is paused.",
             ..RuleVersion::BASE
         }],
     },
@@ -693,7 +693,7 @@ pub const CATALOG: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: CMK_ENCRYPTION_AT_REST.version,
             checks: "Checks encryptionAtRestProvider on every non-paused M10+ cluster and verifies enabled and valid KMS status on GET /api/atlas/v2/groups/{groupId}/encryptionAtRest.",
-            passes_when: "Every non-paused M10+ cluster uses AWS, AZURE, or GCP CMK with an enabled and valid project KMS binding (and enabledForSearchNodes when required).",
+            passes_when: "Every non-paused M10+ cluster uses AWS, AZURE, or GCP CMK with an enabled and valid project KMS binding (and enabledForSearchNodes when required). Not applicable when no project has a cluster (earlier releases recorded this as insufficient evidence).",
             fails_when: "Any non-paused M10+ cluster uses NONE or points to a disabled/invalid KMS configuration.",
             insufficient_when: "Clusters are Free (M0) or Flex (OutOfLicence; default AES-256 volume encryption still applies), clusters are paused, or API reads fail.",
             ..RuleVersion::BASE
@@ -707,7 +707,7 @@ pub const CATALOG: &[CatalogRule] = &[
             RuleVersion {
                 version: BACKUP_PITR_AND_RETENTION.version,
                 checks: "Checks pitEnabled (or Atlas Infinite always-on 24-hour continuous PITR), restoreWindowDays, scheduled snapshot retention policies, and off-primary copySettings (distinct from the cluster's highest-priority electable primary region(s) with shouldCopyOplogs == true) from backup/schedule.",
-                passes_when: "Every non-paused M10+ cluster has PITR active, meets minRestoreWindowDays and minSnapshotRetentionDays (evaluating Atlas Infinite's included 24-hour window when backupEnabled is false), and satisfies optional off-primary snapshot and oplog copy requirements.",
+                passes_when: "Every non-paused M10+ cluster has PITR active, meets minRestoreWindowDays and minSnapshotRetentionDays (evaluating Atlas Infinite's included 24-hour window when backupEnabled is false), and satisfies optional off-primary snapshot and oplog copy requirements. Not applicable when no project has a cluster (earlier releases recorded this as insufficient evidence).",
                 fails_when: "Any non-paused M10+ cluster lacks PITR, falls short of restore window or retention targets (including Atlas Infinite with backupEnabled false when targets exceed 1 day), or lacks an off-primary copySettings target with shouldCopyOplogs enabled on Atlas Core.",
                 insufficient_when: "Clusters are Free (M0) or Flex (OutOfLicence), requireCrossRegionCopy is enabled on Atlas Infinite public preview (OutOfLicence), primary region metadata or shouldCopyOplogs are omitted/ambiguous (SourceUnavailable), clusters are paused, retention parameters are unset, or API reads fail.",
                 ..RuleVersion::BASE
@@ -781,7 +781,7 @@ pub const CATALOG: &[CatalogRule] = &[
         versions: &[RuleVersion {
             version: CLUSTER_HARDENING_PROCESS_ARGS.version,
             checks: "Reads javascriptEnabled and noTableScan from processArgs plus redactClientLogData and mongoDBEmployeeAccessGrant from cluster metadata on every non-paused M10+ cluster.",
-            passes_when: "Every non-paused M10+ cluster disables server-side JavaScript, has no unapproved active employee access grant, and satisfies optional log redaction and noTableScan flags.",
+            passes_when: "Every non-paused M10+ cluster disables server-side JavaScript, has no unapproved active employee access grant, and satisfies optional log redaction and noTableScan flags. Not applicable when no project has a cluster (earlier releases recorded this as insufficient evidence).",
             fails_when: "Any non-paused M10+ cluster enables server-side JavaScript, lacks required log redaction/noTableScan, or holds an unapproved active employee access grant.",
             insufficient_when: "Clusters are Free (M0) or Flex (OutOfLicence), requireNoTableScan is enabled on Atlas Infinite preview, clusters are paused, or API reads fail.",
             ..RuleVersion::BASE

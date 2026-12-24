@@ -771,14 +771,44 @@ async fn repeated_reissue_role_change_and_deactivation_return_the_member() {
             json!({"error": "member_has_more_rights"})
         )
     );
+    // Both addresses are told, once, in the member's language and without the other address.
+    let outbox = std::sync::Arc::new(Outbox::default());
+    let mailing = app.clone().layer(axum::Extension(
+        outbox.clone() as open_compliance_core::outbound_mail::Mailer
+    ));
+    sqlx::query(
+        "UPDATE workspace_members SET interface_language = 'de'
+         WHERE workspace_id = $1 AND member_id = 'ana'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     let mut replacing = email_body(&workspace, "owner", " Ana.New@example.test ");
     replacing["requestId"] = json!("email-ana");
     for _ in 0..2 {
-        let (status, changed) = call(&app, "POST", path, &operator, Some(replacing.clone())).await;
+        let (status, changed) =
+            call(&mailing, "POST", path, &operator, Some(replacing.clone())).await;
         assert_eq!(status, StatusCode::OK, "{changed}");
         assert_eq!(changed["member"]["contactEmail"], "Ana.New@example.test");
         assert!(changed["accessCode"].is_null());
         assert!(changed["member"]["codeExpiresAt"].is_null());
+    }
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while outbox.0.lock().unwrap().len() < 2 {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("both addresses were told");
+    let told = outbox.0.lock().unwrap().clone();
+    let to: Vec<_> = told.iter().map(|(to, _)| to.as_str()).collect();
+    assert_eq!(to, ["ana@example.test", "Ana.New@example.test"]);
+    for (_, body) in &told {
+        assert!(
+            body.contains("E-Mail-Adresse Ihres Kontos") && !body.contains("@example.test"),
+            "{body}"
+        );
     }
     assert_eq!(
         call(&app, "POST", activity, &ana, None).await.0,

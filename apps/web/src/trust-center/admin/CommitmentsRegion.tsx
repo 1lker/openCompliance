@@ -190,6 +190,8 @@ export function CommitmentsRegion({ commitments, busy, onSave }: {
     else setEditing(undefined);
   }
 
+  const isFull = commitments.length >= TRUST_CENTER_COMMITMENT_MAX;
+
   async function move(listed: ListedItem<TrustCenterCommitment>, by: -1 | 1) {
     const failure = await onSave((saved) => withItemMoved(saved, listed, by), t("feedback.order"));
     if (failure?.message) toast.failed(failure.message, failure.changed ? undefined : { retry: () => void move(listed, by) });
@@ -213,7 +215,8 @@ export function CommitmentsRegion({ commitments, busy, onSave }: {
           <Button
             label={t("commitment.add")}
             variant="secondary"
-            isDisabled={busy || commitments.length >= TRUST_CENTER_COMMITMENT_MAX}
+            isDisabled={busy || isFull}
+            tooltip={isFull ? t("commitment.full", { max: formatCount(TRUST_CENTER_COMMITMENT_MAX) }) : undefined}
             onClick={() => open("new")}
           />
         )}

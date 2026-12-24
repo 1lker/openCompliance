@@ -92,13 +92,15 @@ pub(crate) fn favicon(encoded: &str) -> Result<Favicon, AppError> {
     if bytes.is_empty() || bytes.len() > FAVICON_MAX_BYTES {
         return Err(invalid());
     }
-    let content_type = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        "image/png"
-    } else if bytes.len() > 6 && bytes.starts_with(&[0, 0, 1, 0]) && bytes[4..6] != [0, 0] {
-        "image/x-icon"
-    } else {
-        return Err(invalid());
-    };
+    // A PNG names its size right after its signature; a file cut off before that shows nothing.
+    let content_type =
+        if bytes.starts_with(b"\x89PNG\r\n\x1a\n") && bytes.get(12..16) == Some(b"IHDR") {
+            "image/png"
+        } else if bytes.len() > 6 && bytes.starts_with(&[0, 0, 1, 0]) && bytes[4..6] != [0, 0] {
+            "image/x-icon"
+        } else {
+            return Err(invalid());
+        };
     Ok(Favicon {
         bytes,
         content_type,

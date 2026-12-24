@@ -88,7 +88,8 @@ export default function PublishNewerVersionDialog({
 
   const activeVersions = (versionsQuery.data?.versions ?? []).filter((item) => !item.tombstonedAt);
   const alternativeVersions = activeVersions.filter((item) => item.version !== publishedDoc.documentVersion);
-  const defaultAlternative = alternativeVersions[0]?.version;
+  // Only a newer version is chosen beforehand: an older one is put back on the page only by a deliberate choice.
+  const defaultAlternative = alternativeVersions.find((item) => item.version > publishedDoc.documentVersion)?.version;
 
   useEffect(() => {
     if (selectedVersion === undefined && defaultAlternative !== undefined) {

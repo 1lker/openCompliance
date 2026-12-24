@@ -12,8 +12,7 @@ import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
-import { ConnectorConnect } from "../connectors/ConnectorConnect";
-import { connectionHeaderLinks, useCredentialChange } from "../connectors/connectionMenu";
+import { useCredentialChange } from "../connectors/connectionMenu";
 import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError, isAuthError } from "../shared/apiError";
@@ -533,7 +532,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       ? { label: t("providers.common.reconnect"), disabled: busy, start: reconnect }
       : { label: t("providers.jumpcloud.connectJumpCloud"), disabled: busy, start: () => openConnect("connect") },
     items: [
-      ...connectionHeaderLinks,
+      ...credentials.items,
       ...removal.items(disconnected),
     ],
   } : {
@@ -610,7 +609,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
   const overlays = (
     <>
       {removal.dialog}
-      {credentials.isOpen && <ConnectorConnect provider="jumpcloud" access={access} onReplacementClose={credentials.close} />}
+      {credentials.dialog}
       <OverlayPresence value={connectDrawer}>
         {(activeMode) => (
           <JumpcloudConnectDrawer

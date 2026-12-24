@@ -72,7 +72,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 290] {
+fn writers() -> [Writer; 291] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -1449,6 +1449,13 @@ fn writers() -> [Writer; 290] {
             path: "/api/controls/1/document-pins/1",
             body: |_, _| json!({}),
             event: Some("control_evidence_removed"),
+        },
+        Writer {
+            name: "confirm a document for a changed control",
+            method: Method::POST,
+            path: "/api/controls/1/document-pins/1/confirm",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"expectedRevision":1}),
+            event: Some("control_evidence_confirmed"),
         },
         Writer {
             name: "unlink a check from a control",
