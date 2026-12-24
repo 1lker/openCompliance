@@ -72,6 +72,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - These results are no longer chosen in advance: the four checks of a restore drill, the grade of a new audit finding and the
   ratings of a DPIA risk start empty, and saving names the one still to choose.
 - A vendor that was approved without a recorded review says so, instead of "has not been reviewed yet" above "Approved".
+- `scripts/verify-image.sh` checks who built the published image, for Docker Compose and Helm, and prints or starts
+  exactly the image it checked ([Check who built the image](docs/updates.md#check-who-built-the-image)).
+- My work and Home's test totals stay fast as the history of test results grows. `GET /api/overview?sourceCounts=false`
+  leaves out `repositoryCount` and `tenantCount`, which read every recorded result; without it the answer is as before.
+  The API description lists the two counts as optional now.
 
 ## 0.3.0 (2026-12-24)
 
