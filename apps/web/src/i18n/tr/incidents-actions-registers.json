@@ -541,7 +541,7 @@
   "restrictedFieldsRedacted": "Kısıtlı alanlar maskelendi",
   "fullRecordShared": "Kaydın tamamı paylaşıldı",
   "removeFromEngagement": "Denetim çalışmasından kaldır",
-  "reporterAndDates": "Bildiren ve tarihler",
+  "incidentDates": "Tarihler",
   "event": "Olay",
   "activityDate": "· <date/>",
   "time": "Zaman",

@@ -854,7 +854,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
 {secondaryFilterControls}
 </NarrowFilters>
       ) : secondaryFilterControls}
-      {!matrixOnly && (isFiltered || hasNonDefaultSort) && items.length > 0 && (
+      {!matrixOnly && isFiltered && items.length > 0 && (
         <Button label={t("risks.clearFilters")} variant="ghost" icon={<Icon icon="close" />} onClick={handleClearFilters} />
       )}
     </FilterBar>

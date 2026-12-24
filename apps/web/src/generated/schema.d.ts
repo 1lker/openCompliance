@@ -16892,6 +16892,8 @@ export interface components {
             googleRosterDecision?: string | null;
             /** @description The reason the operator gave for the roster decision. */
             googleRosterReason?: string | null;
+            /** @description Current title of the governance record (an obligation or an AI system) an event is about. */
+            governanceRecordTitle?: string | null;
             id: string;
             /**
              * Format: date
@@ -16955,6 +16957,8 @@ export interface components {
             /** @description What the member could do beside the role, before and after a membership change. */
             previousPresets?: components["schemas"]["Preset"][] | null;
             previousRole?: components["schemas"]["Role"] | null;
+            /** @description Current name of the processing activity an event is about. */
+            processingActivityName?: string | null;
             programRecord?: components["schemas"]["ProgramRecord"] | null;
             recordComment?: components["schemas"]["ActivityRecordComment"] | null;
             /** Format: date-time */

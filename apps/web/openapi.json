@@ -108128,6 +108128,13 @@
             ],
             "description": "The reason the operator gave for the roster decision."
           },
+          "governanceRecordTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Current title of the governance record (an obligation or an AI system) an event is about."
+          },
           "id": {
             "type": "string"
           },
@@ -108347,6 +108354,13 @@
                 "type": "null"
               }
             ]
+          },
+          "processingActivityName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Current name of the processing activity an event is about."
           },
           "programRecord": {
             "oneOf": [
