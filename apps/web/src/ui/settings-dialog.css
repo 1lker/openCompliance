@@ -147,6 +147,11 @@
   overscroll-behavior: contain;
 }
 
+/* A section's pinned header lies on the dialog's own surface; the page's surface drew a darker band in dark mode. */
+.oc-settings-dialog-pane .oc-layout-header {
+  background-color: var(--color-background-popover);
+}
+
 .oc-settings-dialog-pane[hidden] {
   display: none;
 }
