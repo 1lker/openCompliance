@@ -307,6 +307,9 @@ async fn migrate(pool: &PgPool, copy: Option<&database_copy::Kept>) -> Result<()
     test_catalog::direct::sync_rule_frameworks(pool)
         .await
         .map_err(|_| io::Error::other("Could not record which frameworks each test supports"))?;
+    control_register::starter_controls::library::sync_connector_tests(pool)
+        .await
+        .map_err(|_| io::Error::other("Could not record which tests each starter control has"))?;
     Ok(())
 }
 

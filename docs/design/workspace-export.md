@@ -118,7 +118,7 @@ Center decisions as history without reinstating access or publication.
 | Classification and ownership | Tables |
 | --- | --- |
 | Installation level | `_sqlx_migrations`, `connector_settings`, `connector_switches`, `installation_identity`, `notification_channels`, `oauth_clients`, `oidc_session_policy`, `platform_calls` |
-| Installation level | `platform_deleted_workspaces`, `release_history`, `shipped_test_rule_frameworks` |
+| Installation level | `platform_deleted_workspaces`, `release_history`, `shipped_starter_control_tests`, `shipped_test_rule_frameworks` |
 | Never · installation | `company_signup_requests`, `signup_confirmation_mail` |
 | Never · sign-in material | `access_codes`, `api_token_controls`, `api_token_custom_rules`, `api_token_evidence_requests`, `api_tokens`, `embed_links`, `first_setup_token`, `google_workspace_grants` |
 | Never · sign-in material | `identity_invitations`, `member_passkeys`, `member_passwords`, `member_recovery_codes`, `member_sign_in_factors`, `oauth_authorization_codes`, `oauth_grants`, `oauth_used_refresh_tokens`, `oidc_identities` |

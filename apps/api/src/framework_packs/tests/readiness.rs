@@ -5,6 +5,7 @@ use chrono::{Days, NaiveDate};
 use tempfile::TempDir;
 
 use super::*;
+use crate::control_register::starter_controls::library;
 use crate::evidence_retention::engine::{DeleteRecordParams, delete_record_to_tombstone};
 use crate::evidence_retention::{DeletionTrigger, EvidenceRetentionClass};
 use crate::evidence_store::EvidenceStore;
@@ -333,6 +334,7 @@ async fn only_this_frameworks_closed_periods_are_listed_latest_first_and_each_ot
     a_past_day_counts_an_automated_item_through_the_controls_own_test().await;
     a_failure_attached_later_holds_the_days_before_it_was_attached().await;
     a_custom_test_checks_a_control_from_the_day_it_named_it().await;
+    a_test_the_library_gains_checks_an_adopted_control_from_that_day().await;
     a_past_day_doubts_pull_requests_while_a_window_was_not_read().await;
     a_past_day_doubts_passes_while_another_account_was_not_read().await;
 }
@@ -835,6 +837,91 @@ async fn a_custom_test_checks_a_control_from_the_day_it_named_it() {
     assert_eq!(f.met_by_day().await, [Some(0); 4]);
     f.delete_result("old").await;
     assert_eq!(f.met_by_day().await, [Some(0), Some(0), Some(0), Some(1)]);
+}
+
+/// A test the starter library gains after a control was adopted counts for it, a failure included,
+/// but not on the days before the update. A test the library drops no longer counts.
+async fn a_test_the_library_gains_checks_an_adopted_control_from_that_day() {
+    let f = fixture().await;
+    let control = f.evidenced_control("aws.synthetic-own").await;
+    let entry = format!("synthetic-{control}");
+    let health = async || {
+        let path = format!("/api/controls/{control}/tests");
+        let (status, read) = call(&f.app, &path, Some(&f.operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{read}");
+        let health = &read["health"];
+        [
+            health["failedChecks"].as_i64(),
+            health["passedChecks"].as_i64(),
+        ]
+    };
+    let ship = async |rule: &str| {
+        sqlx::query("INSERT INTO shipped_starter_control_tests (entry_id,rule_id) VALUES ($1,$2)")
+            .bind(&entry)
+            .bind(rule)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    };
+    sqlx::query(
+        "WITH adoption AS (
+             INSERT INTO control_adoptions (workspace_id,source,library_version,owner_member_id,
+                                            request_digest,recorded_by_member_id,request_id)
+             VALUES ($1,'starter_library',1,'operator',repeat('a',64),'operator','adoption')
+             RETURNING id
+         )
+         INSERT INTO control_adoption_entries
+             (workspace_id,adoption_id,position,library_entry_id,library_entry,control_id)
+         SELECT $1,id,0,$2,'{\"connectorTests\":[\"aws.synthetic-first@1\"]}',$3 FROM adoption",
+    )
+    .bind(&f.workspace)
+    .bind(&entry)
+    .bind(control)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    f.connector_run("first", "aws.synthetic-first", "passed", RUN_DAYS_AGO)
+        .await;
+    f.connector_run("gained", "aws.synthetic-gained", "failed", RUN_DAYS_AGO)
+        .await;
+    // An entry the library does not list keeps the tests it was adopted with.
+    assert_eq!(health().await, [Some(0), Some(1)]);
+    assert_eq!(f.met_by_day().await, [Some(1); 4]);
+
+    ship("aws.synthetic-first").await;
+    ship("aws.synthetic-gained").await;
+    assert_eq!(health().await, [Some(1), Some(1)]);
+    assert_eq!(f.met_by_day().await, [Some(1), Some(1), Some(1), Some(0)]);
+
+    sqlx::query("DELETE FROM shipped_starter_control_tests WHERE entry_id=$1 AND rule_id=$2")
+        .bind(&entry)
+        .bind("aws.synthetic-first")
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    assert_eq!(health().await, [Some(1), Some(0)]);
+
+    // A start copies the library as it is and leaves nothing else.
+    library::sync_connector_tests(&f.pool).await.unwrap();
+    let mut stored: Vec<(String, String)> =
+        sqlx::query_as("SELECT entry_id,rule_id FROM shipped_starter_control_tests")
+            .fetch_all(&f.pool)
+            .await
+            .unwrap();
+    let mut shipped: Vec<(String, String)> = library::require_valid()
+        .unwrap()
+        .entries
+        .iter()
+        .flat_map(|entry| {
+            entry.connector_tests.iter().map(|rule| {
+                let id = rule.split('@').next().unwrap();
+                (entry.id.clone(), id.to_owned())
+            })
+        })
+        .collect();
+    stored.sort();
+    shipped.sort();
+    assert_eq!(stored, shipped);
 }
 
 /// A passed pull request proves nothing from the day a scheduled run left others unread.
