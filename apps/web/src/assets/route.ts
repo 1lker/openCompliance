@@ -1,14 +1,19 @@
 import { assetRecordHref, viewPaths, workspaceHref } from "../routes/paths";
+import { providerDisplay } from "../connectors/providerDisplay";
 import {
   ASSET_ATTENTIONS,
   ASSET_KINDS,
   ASSET_STATES,
-  ASSET_SOURCES,
+  ASSET_TYPES,
+  MANUAL_SOURCE,
   type AssetAttention,
   type AssetKind,
   type AssetListQuery,
   type AssetState,
 } from "./transport";
+
+/** The longest filter value the server takes, in characters (`asset_routes.rs` `FILTER_MAX`). */
+const FILTER_VALUE_MAX = 200;
 
 export type AssetsRoute = AssetListQuery & {
   /** The Add system drawer is open. */
@@ -22,6 +27,17 @@ function oneOf<const T extends readonly string[]>(raw: string | null, allowed: T
   return raw !== null && (allowed as readonly string[]).includes(raw) ? (raw as T[number]) : null;
 }
 
+/** Any text of a sensible length: a connector, an account or a region the server knows. */
+function parseText(raw: string | null): string | null {
+  const value = raw?.trim() ?? "";
+  return value && value.length <= FILTER_VALUE_MAX ? value : null;
+}
+
+/** The connector filter; an address saved when it had an "other connectors" value shows every source. */
+function parseSource(raw: string | null): string | null {
+  return raw === MANUAL_SOURCE || (raw !== null && Object.hasOwn(providerDisplay, raw)) ? raw : null;
+}
+
 function parsePage(raw: string | null): number {
   return raw && /^[1-9][0-9]{0,5}$/.test(raw) ? Number(raw) : 1;
 }
@@ -31,8 +47,11 @@ export function parseAssetsRoute(search: string): AssetsRoute {
   const params = new URLSearchParams(search);
   return {
     q: params.get("q") ?? "",
-    source: oneOf(params.get("source"), ASSET_SOURCES),
+    source: parseSource(params.get("source")),
     kind: oneOf(params.get("kind"), ASSET_KINDS) as AssetKind | null,
+    type: oneOf(params.get("type"), ASSET_TYPES),
+    account: parseText(params.get("account")),
+    region: parseText(params.get("region")),
     state: oneOf(params.get("state"), ASSET_STATES) as AssetState | null,
     attention: oneOf(params.get("attention"), ASSET_ATTENTIONS) as AssetAttention | null,
     page: parsePage(params.get("page")),
@@ -46,6 +65,9 @@ function routeParams(route: AssetsRoute): URLSearchParams {
   if (q) params.set("q", q);
   if (route.source) params.set("source", route.source);
   if (route.kind) params.set("kind", route.kind);
+  if (route.type) params.set("type", route.type);
+  if (route.account) params.set("account", route.account);
+  if (route.region) params.set("region", route.region);
   if (route.state) params.set("state", route.state);
   if (route.attention) params.set("attention", route.attention);
   if (route.page > 1) params.set("page", String(route.page));
@@ -64,8 +86,13 @@ export function assetsHref(route: AssetsRoute): string {
   return workspaceHref("assets", routeParams(route));
 }
 
+/** How many of the filters behind the Filters button are on. */
+export function assetFilterCount(route: AssetsRoute): number {
+  return [route.source, route.kind, route.type, route.account, route.region, route.state, route.attention].filter(Boolean).length;
+}
+
 export function hasAssetFilters(route: AssetsRoute): boolean {
-  return route.q.trim().length > 0 || route.source !== null || route.kind !== null || route.state !== null || route.attention !== null;
+  return route.q.trim().length > 0 || assetFilterCount(route) > 0;
 }
 
 /** An asset's record page, remembering the register's filters for the way back. */

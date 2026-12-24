@@ -358,6 +358,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   added through the vendor form or dismissed, and a dismissed one is not suggested again. No permission is added to a
   connection you have, and no list says who uses a service
   ([Vendor suggestions](docs/vendor-register.md#vendor-suggestions)).
+- Vendors can also be suggested from the apps people sign in to with Google. An administrator turns it on under
+  **Vendor suggestions** on the **Google Workspace** page and allows one more read-only permission. It is off until
+  then, and nobody else is asked to approve anything again. Only app names are asked for, never who uses them
+  ([Vendor suggestions](docs/connectors/google-workspace-setup.md#vendor-suggestions)). Migration
+  `0659_google_vendor_apps`.
 - The three NIST frameworks show the automated tests that support them, instead of one test each: 345 tests for 23 of the
   106 subcategories of NIST CSF 2.0, 341 tests for 50 of the 1,014 controls of SP 800-53 Rev. 5, and 290 tests for 31 of
   the 97 requirements of SP 800-171 Rev. 3. The rest stay manual, among them policies, plans, risk assessments and
@@ -429,6 +434,21 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   **Source**): tests about people judge by it for 90 days. A test that cannot give an answer, for example because the
   product is not in use, can be marked as not applicable; it never counts as passed, and it counts again when a run
   passes or fails. Both can be undone. Upgrade applies migration `0656_reasoned_ways_out`.
+- An approved Statement of Applicability downloads as PDF or Word as well as JSON, from **Export** on **ISO 27001**,
+  **Statement of Applicability**. It is in the language you read the app in, headings included. A table for each part of
+  Annex A lists every control with whether it applies, the reason, its status and the controls that cover it. Records
+  you wrote and the Annex A titles stay as they are. Tables in the Word files of the risk report keep a row on one page.
+- Sign-in, first setup, sign-up and turning off emails: the picture beside the form stands in the middle of its panel
+  with its words and grows with it, and the form keeps one gap above its first field, between fields and above the
+  button.
+- Assets can be filtered by the connector that lists them, cloud account, region and type of resource, and the filtered
+  list downloads as CSV. Select rows to give up to 200 assets one owner or one scope entry at once; each keeps the
+  decision in its own history. For scripts: `source` of `GET /api/assets` now takes the name of any connector or
+  `manual`, no longer `other`. Migration `0657`.
+- Assets lists systems from Azure, Google Cloud, DigitalOcean, Cloudflare, Supabase, Vercel, Netlify, Render, Oracle
+  Cloud and Kubernetes, and EFS, ElastiCache, OpenSearch and Redshift from AWS, from what these connections already read.
+  No connection needs a new permission. Each new system starts without an owner, so **No owner** grows after the first
+  run ([What each connection lists](docs/connector-setup.md#cloud-systems-in-assets)). Migration `0658`.
 - Tests of Google Cloud, DigitalOcean and Render no longer pass when the account has none of what they check, for
   example no database or no storage bucket: they read **Not applicable**, as with the other cloud providers. So do the
   MongoDB Atlas cluster tests of an organization without a cluster and the Oracle Cloud bucket test of a tenancy

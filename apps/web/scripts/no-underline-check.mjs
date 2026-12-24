@@ -4,8 +4,9 @@
 // CSS written in a template string inside a .ts or .tsx file (the policy editor's) is checked line by line.
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = new URL("../src/", import.meta.url).pathname;
+const root = fileURLToPath(new URL("../src/", import.meta.url));
 const property = /text-decoration(?:-line)?\s*:\s*[^;{}]*\bunderline\b/g;
 const failures = [];
 

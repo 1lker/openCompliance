@@ -11,7 +11,10 @@ use sqlx::{PgConnection, PgPool};
 use super::{WORKSPACE, roster};
 use crate::connector_contract::Provider;
 use crate::connector_inventory::example;
-use open_compliance_connectors::asset_inventory::{self, Kind, Observed, Source};
+use open_compliance_connectors::asset_inventory::{
+    self, Kind, Observed, Source,
+    systems::{Account, System, SystemListing, reconcile_systems},
+};
 
 /// The example's assets are complete once any asset is recorded.
 pub(super) async fn seeded(pool: &PgPool) -> Result<bool, sqlx::Error> {
@@ -388,6 +391,67 @@ pub(super) async fn seed(pool: &PgPool) -> Result<(), Box<dyn Error>> {
             reconcile(&mut tx, Provider::Aws, &source, Kind::System, 0, &[]).await?;
         }
     }
+    // The other clouds, one account each.
+    for (provider, account, listings) in [
+        (
+            Provider::Azure,
+            Account {
+                id: "6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11",
+                name: "Open Compliance production",
+            },
+            vec![
+                systems(
+                    "Azure Virtual Machines",
+                    "westeurope",
+                    &["reporting-worker"],
+                ),
+                systems("Azure SQL Database", "westeurope", &["reporting"]),
+                systems("Azure Key Vault", "westeurope", &["oc-production-keys"]),
+                systems("Azure Storage", "westeurope", &["ocproductionexports"]),
+            ],
+        ),
+        (
+            Provider::GoogleCloud,
+            Account {
+                id: "opencompliance-example",
+                name: "Open Compliance example",
+            },
+            vec![
+                systems("Cloud SQL", "europe-west1", &["registry"]),
+                systems("Cloud Storage", "europe-west1", &["oc-release-artifacts"]),
+                systems("Cloud Run", "europe-west1", &["status-page"]),
+            ],
+        ),
+        (
+            Provider::Digitalocean,
+            Account {
+                id: "example-digitalocean-team",
+                name: "Open Compliance",
+            },
+            vec![
+                systems("DigitalOcean Droplets", "fra1", &["staging-web"]),
+                systems("DigitalOcean Managed Databases", "fra1", &["staging-db"]),
+            ],
+        ),
+    ] {
+        reconcile_systems(&mut tx, WORKSPACE, provider, account, Utc::now(), &listings).await?;
+    }
     tx.commit().await?;
     Ok(())
+}
+
+fn systems(service: &'static str, region: &str, names: &[&str]) -> SystemListing {
+    SystemListing {
+        service,
+        systems: Some(
+            names
+                .iter()
+                .map(|name| System {
+                    id: format!("example/{name}"),
+                    name: (*name).to_owned(),
+                    region: Some(region.to_owned()),
+                })
+                .collect(),
+        ),
+    }
 }

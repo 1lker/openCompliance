@@ -6,10 +6,10 @@
 
 use std::io;
 
-use super::{Block, Document, markdown_blocks, printable};
+use super::{Block, Column, ColumnWidth, Document, markdown_blocks, printable, words::words};
 use crate::control_register::policies::pdf::{
-    CHARACTERS_NOTE, Fonts, MARGIN, Op, PAGE_HEIGHT, PAGE_WIDTH, Rendered, Style as Face,
-    direction, flow, letterhead, line_break, markdown, write,
+    Fonts, MARGIN, Op, PAGE_HEIGHT, PAGE_WIDTH, PlainTable, Rendered, Style as Face, direction,
+    flow, letterhead, line_break, markdown, write,
 };
 use open_compliance_core::workspace_logo::PrintLogo;
 use unicode_segmentation::UnicodeSegmentation;
@@ -146,6 +146,41 @@ impl<'f> Layout<'f> {
         self.cursor = flow(self.fonts, &mut self.pages, self.cursor, BOTTOM, &blocks);
     }
 
+    /// `table` as laid out for these pages: what it holds is plain text.
+    fn plain_table(&self, columns: &[Column], rows: &[Vec<String>]) -> PlainTable {
+        let headers: Vec<String> = columns.iter().map(|column| clean(&column.header)).collect();
+        let columns: Vec<(&str, Option<f32>)> = columns
+            .iter()
+            .zip(&headers)
+            .map(|(column, header)| {
+                let share = match column.width {
+                    ColumnWidth::Word => None,
+                    ColumnWidth::Share(share) => Some(f32::from(share)),
+                };
+                (header.as_str(), share)
+            })
+            .collect();
+        let rows: Vec<Vec<String>> = rows
+            .iter()
+            .map(|row| row.iter().map(|cell| clean(cell)).collect())
+            .collect();
+        PlainTable::new(self.fonts, &columns, &rows)
+    }
+
+    /// The height that stays on the page with a heading before `next`: the first rows of a table
+    /// that fits under it, or a label with its first line.
+    fn kept_with_heading(&self, next: Option<&Block>) -> f32 {
+        if let Some(Block::Table { columns, rows }) = next {
+            let start = self
+                .plain_table(columns, rows.get(..1).unwrap_or_default())
+                .start_height(self.fonts, BOTTOM);
+            if start + HEADING.leading < PAGE_HEIGHT - MARGIN - BOTTOM {
+                return PARAGRAPH.before + start;
+            }
+        }
+        LABEL.leading + BODY.leading
+    }
+
     /// Writes `text` wrapped to the text width. `keep_with` is the height that must fit on the same
     /// page after the block's first line, so a heading never ends a page alone.
     fn block(&mut self, style: Style, text: &str, keep_with: f32) {
@@ -179,7 +214,11 @@ pub fn render(document: &Document, logo: Option<&PrintLogo>) -> io::Result<Rende
     if file.missing.is_empty() {
         Ok(file)
     } else {
-        render_once(document, logo, Some(CHARACTERS_NOTE))
+        render_once(
+            document,
+            logo,
+            Some(&words(document.language).missing_characters),
+        )
     }
 }
 
@@ -195,16 +234,27 @@ fn render_once(
     if let Some(note) = note {
         layout.block(NOTE, note, 0.0);
     }
-    for block in &document.blocks {
+    for (index, block) in document.blocks.iter().enumerate() {
         match block {
-            Block::Heading(text) => layout.block(HEADING, text, LABEL.leading + BODY.leading),
-            Block::Subheading(text) => layout.block(SUBHEADING, text, LABEL.leading + BODY.leading),
+            Block::Heading(text) => {
+                let kept = layout.kept_with_heading(document.blocks.get(index + 1));
+                layout.block(HEADING, text, kept);
+            }
+            Block::Subheading(text) => {
+                let kept = layout.kept_with_heading(document.blocks.get(index + 1));
+                layout.block(SUBHEADING, text, kept);
+            }
             Block::Field { label, value } => {
                 layout.block(LABEL, label, BODY.leading);
                 layout.block(BODY, value, 0.0);
             }
             Block::Paragraph(text) => layout.block(PARAGRAPH, text, 0.0),
             Block::Markdown(text) => layout.markdown(text),
+            Block::Table { columns, rows } => {
+                let table = layout.plain_table(columns, rows);
+                layout.space(PARAGRAPH.before);
+                layout.cursor = table.flow(fonts, &mut layout.pages, layout.cursor, BOTTOM);
+            }
             Block::Note(text) => layout.block(NOTE, text, 0.0),
         }
     }
@@ -214,7 +264,7 @@ fn render_once(
         .into_iter()
         .enumerate()
         .map(|(index, ops)| {
-            let page = format!("Page {} of {count}", index + 1);
+            let page = words(document.language).page(index + 1, count);
             let footer = match &document.footer {
                 Some(footer) => format!("{footer} · {page}"),
                 None => page,

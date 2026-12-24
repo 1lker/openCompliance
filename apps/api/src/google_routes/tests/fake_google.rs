@@ -97,6 +97,10 @@ pub(super) struct Directory {
     pub(super) chrome_versions: Vec<Value>,
     /// Installed Chrome apps/extensions returned by `reports:countInstalledApps`.
     pub(super) installed_apps: Vec<Value>,
+    /// The apps of the sign-in approvals the Reports API lists, one page each.
+    pub(super) approved_apps: Vec<String>,
+    /// Status returned instead of the sign-in approvals.
+    pub(super) approved_apps_refusal: Option<StatusCode>,
     /// Status returned instead of Chrome Management reports.
     pub(super) chrome_reports_refusal: Option<StatusCode>,
 }
@@ -149,6 +153,10 @@ pub(super) async fn serve(directory: Shared) -> String {
         .route(
             "/v1/customers/{customer}/reports:countInstalledApps",
             get(count_installed_apps),
+        )
+        .route(
+            "/admin/reports/v1/activity/users/all/applications/token",
+            get(list_approved_apps),
         )
         .route("/admin/directory/v1/users", get(list_users))
         .route("/admin/directory/v1/users/{id}", get(user))
@@ -648,6 +656,48 @@ async fn list_mobile_devices(
             .into_response();
     }
     Json(json!({"mobiledevices": directory.mobile_devices})).into_response()
+}
+
+/// The person every synthetic approval names, who must never be asked for, stored or logged.
+pub(super) const APPROVED_BY: &str = "robin.approver@northwind.example";
+
+/// One approval a page. The actor is sent even though it is not asked for, so a test proves that it
+/// is dropped.
+async fn list_approved_apps(
+    State(directory): State<Shared>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let mut directory = directory.lock().unwrap();
+    if !authorized(&directory, None) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    directory.requests.push("approved_apps".to_owned());
+    assert_eq!(query["eventName"], "authorize");
+    assert_eq!(
+        query["fields"],
+        "nextPageToken,items(events(name,parameters(name,value)))"
+    );
+    if let Some(refusal) = directory.approved_apps_refusal {
+        return (
+            refusal,
+            Json(json!({"error": {"status": "PERMISSION_DENIED"}})),
+        )
+            .into_response();
+    }
+    let index: usize = query
+        .get("pageToken")
+        .map_or(0, |token| token.parse().unwrap());
+    let mut page = json!({"items": [{
+        "actor": {"email": APPROVED_BY},
+        "events": [{"name": "authorize", "parameters": [
+            {"name": "app_name", "value": directory.approved_apps[index]},
+            {"name": "scope", "multiValue": ["openid"]}
+        ]}]
+    }]});
+    if index + 1 < directory.approved_apps.len() {
+        page["nextPageToken"] = json!((index + 1).to_string());
+    }
+    Json(page).into_response()
 }
 
 async fn count_chrome_versions(

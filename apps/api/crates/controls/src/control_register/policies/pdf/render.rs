@@ -14,12 +14,12 @@ use unicode_segmentation::UnicodeSegmentation;
 use super::{
     Rendered, direction,
     faces::{
-        CHARACTERS_NOTE, FACES, Fonts, Outlines, RenderError, SYNTHETIC_BOLD, Subsets, identity,
-        missing_characters,
+        FACES, Fonts, Outlines, RenderError, SYNTHETIC_BOLD, Subsets, identity, missing_characters,
     },
     line_break,
     markdown::{self, Block, Cell, Span, Style},
 };
+use crate::document_files::words::{ENGLISH, words};
 
 const FONT_KEYS: [&[u8]; FACES] = [
     b"F0", b"F1", b"F2", b"F3", b"F4", b"F5", b"F6", b"F7", b"F8", b"F9", b"F10",
@@ -45,6 +45,8 @@ const LEADING: f32 = 1.4;
 const INDENT: f32 = 18.0;
 const MARKER_GAP: f32 = 5.0;
 const CELL_PADDING: f32 = 4.0;
+/// The most of the text width a column takes that is as wide as its longest word.
+const WORD_COLUMN_MAX: f32 = 0.2;
 const PARAGRAPH_GAP: f32 = 6.0;
 const ITEM_GAP: f32 = 2.0;
 const FACT_GAP: f32 = 12.0;
@@ -370,6 +372,34 @@ struct TableLayout {
     widths: Vec<f32>,
     header: Option<Vec<Vec<Line>>>,
     body: Vec<Vec<Vec<Line>>>,
+}
+
+impl TableLayout {
+    /// Wraps the cells in columns of `widths`. The header is bold already.
+    fn new(fonts: &Fonts, widths: Vec<f32>, header: &[Cell], rows: &[Vec<Cell>]) -> Self {
+        let cells = |row: &[Cell]| -> Vec<Vec<Line>> {
+            widths
+                .iter()
+                .enumerate()
+                .map(|(column, width)| {
+                    let spans = row.get(column).map(Vec::as_slice).unwrap_or_default();
+                    wrap(
+                        fonts,
+                        spans,
+                        TABLE_SIZE,
+                        (width - 2.0 * CELL_PADDING).max(1.0),
+                    )
+                })
+                .collect()
+        };
+        let header = (!header.is_empty()).then(|| cells(header));
+        let body = rows.iter().map(|row| cells(row)).collect();
+        Self {
+            widths,
+            header,
+            body,
+        }
+    }
 }
 
 fn bold(spans: &[Span]) -> Vec<Span> {
@@ -721,26 +751,7 @@ impl<'f> Composer<'f> {
             })
             .collect();
         let widths = column_widths(&natural, available);
-        let cells = |row: &[Cell]| -> Vec<Vec<Line>> {
-            (0..columns)
-                .map(|column| {
-                    let spans = row.get(column).map(Vec::as_slice).unwrap_or_default();
-                    wrap(
-                        self.fonts,
-                        spans,
-                        TABLE_SIZE,
-                        (widths[column] - 2.0 * CELL_PADDING).max(1.0),
-                    )
-                })
-                .collect()
-        };
-        let header = (!header.is_empty()).then(|| cells(&header));
-        let body = rows.iter().map(|row| cells(row.as_slice())).collect();
-        Some(TableLayout {
-            widths,
-            header,
-            body,
-        })
+        Some(TableLayout::new(self.fonts, widths, &header, rows))
     }
 
     /// The room a table needs to start on a page: its header with the first row under it, or with
@@ -756,12 +767,14 @@ impl<'f> Composer<'f> {
     }
 
     fn table(&mut self, offset: f32, header: &[Cell], rows: &[Vec<Cell>]) {
-        let Some(table) = self.table_layout(offset, header, rows) else {
-            return;
-        };
-        let x = MARGIN + offset;
+        if let Some(table) = self.table_layout(offset, header, rows) {
+            self.draw_table(MARGIN + offset, &table);
+        }
+    }
+
+    fn draw_table(&mut self, x: f32, table: &TableLayout) {
         if let Some(head) = &table.header {
-            self.ensure(self.first_rows_height(&table));
+            self.ensure(self.first_rows_height(table));
             self.row(x, &table.widths, head, true, None);
         }
         for row in &table.body {
@@ -869,6 +882,78 @@ pub(crate) fn flow(
     composer.y
 }
 
+/// A table of plain text whose columns are as wide as their longest word (`None`) or take a share
+/// of the width left.
+pub(crate) struct PlainTable(TableLayout);
+
+impl PlainTable {
+    pub(crate) fn new(
+        fonts: &Fonts,
+        columns: &[(&str, Option<f32>)],
+        rows: &[Vec<String>],
+    ) -> Self {
+        let longest_word = |column: usize, header: &str| {
+            let widest = |style: Style, text: &str| {
+                text.split_whitespace()
+                    .map(|word| fonts.get(style).width(word, TABLE_SIZE))
+                    .fold(0.0_f32, f32::max)
+            };
+            rows.iter()
+                .filter_map(|row| row.get(column))
+                .map(|text| widest(Style::Regular, text))
+                .fold(widest(Style::Bold, header), f32::max)
+        };
+        let words: Vec<Option<f32>> = columns
+            .iter()
+            .enumerate()
+            .map(|(column, (header, share))| {
+                share.is_none().then(|| {
+                    (longest_word(column, header) + 2.0 * CELL_PADDING + 1.0)
+                        .min(CONTENT_WIDTH * WORD_COLUMN_MAX)
+                })
+            })
+            .collect();
+        let left = CONTENT_WIDTH - words.iter().flatten().sum::<f32>();
+        let shares: f32 = columns.iter().filter_map(|(_, share)| *share).sum();
+        let widths = columns
+            .iter()
+            .zip(&words)
+            .map(|((_, share), word)| word.unwrap_or(left * share.unwrap_or(0.0) / shares))
+            .collect();
+        let header: Vec<Cell> = columns
+            .iter()
+            .map(|(header, _)| plain(Style::Bold, header))
+            .collect();
+        let rows: Vec<Vec<Cell>> = rows
+            .iter()
+            .map(|row| row.iter().map(|text| plain(Style::Regular, text)).collect())
+            .collect();
+        Self(TableLayout::new(fonts, widths, &header, &rows))
+    }
+
+    /// The room the table needs to start on a page that ends at `bottom`.
+    pub(crate) fn start_height(&self, fonts: &Fonts, bottom: f32) -> f32 {
+        Composer {
+            bottom,
+            ..Composer::new(fonts)
+        }
+        .first_rows_height(&self.0)
+    }
+
+    /// Lays the table out as [`flow`] does its blocks.
+    pub(crate) fn flow(&self, fonts: &Fonts, pages: &mut Vec<Vec<Op>>, y: f32, bottom: f32) -> f32 {
+        let mut composer = Composer {
+            fonts,
+            pages: std::mem::take(pages),
+            y,
+            bottom,
+        };
+        composer.draw_table(MARGIN, &self.0);
+        *pages = composer.pages;
+        composer.y
+    }
+}
+
 /// Gives each column its natural width when it is no wider than an equal share of what is left,
 /// shares the rest among the wider columns by their natural widths, and spreads any width left
 /// over evenly.
@@ -964,7 +1049,9 @@ pub(in crate::control_register::policies) fn render(
         .map(|document| {
             let mut document = document.clone();
             if !document.is_shown()? {
-                document.facts.push(("Note", CHARACTERS_NOTE.to_owned()));
+                document
+                    .facts
+                    .push(("Note", words(ENGLISH).missing_characters.clone()));
             }
             Ok(document)
         })

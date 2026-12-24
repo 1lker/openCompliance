@@ -1,3 +1,4 @@
+pub(crate) mod apps;
 pub mod collect;
 pub mod grant;
 pub mod roster;
@@ -7,7 +8,10 @@ use std::{io, sync::Arc};
 
 use axum::{
     Extension, Form, Json,
-    extract::{Query, State, rejection::QueryRejection},
+    extract::{
+        Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Redirect, Response},
 };
@@ -16,6 +20,7 @@ use open_compliance_connectors::{
     oauth_return_page::ReturnPage,
     people_source::{AccountState, DirectoryAccount, ReadFailure},
     repeated_completion::{self, Claim},
+    vendor_apps,
 };
 use open_compliance_core::route_guard::{Cause, Refusal};
 use open_compliance_google_workspace::{
@@ -477,15 +482,28 @@ pub struct GoogleConsentStart {
     pub authorization_url: String,
 }
 
+/// What the administrator chose before leaving for Google. Without a body, nothing optional.
+#[derive(Default, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GoogleConsentRequest {
+    /// Also ask for the optional read-only scope that lists the apps people sign in to with
+    /// Google, which only suggests vendors.
+    #[serde(default)]
+    suggest_vendors: bool,
+}
+
 #[utoipa::path(post,path="/api/connectors/google-workspace/start",operation_id="startGoogleWorkspaceConsent",
-responses((status=200,description="One-time operator consent URL",body=GoogleConsentStart),(status=401,description="Sign-in required"),(status=403,description="Origin refused"),(status=404,description="Connector unavailable in this workspace"),(status=409,description="The connector is disconnected")))]
+request_body=Option<GoogleConsentRequest>,
+responses((status=200,description="One-time operator consent URL",body=GoogleConsentStart),(status=400,description="Invalid choice"),(status=401,description="Sign-in required"),(status=403,description="Origin refused"),(status=404,description="Connector unavailable in this workspace"),(status=409,description="The connector is disconnected")))]
 pub async fn start(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
+    payload: Result<Option<Json<GoogleConsentRequest>>, JsonRejection>,
 ) -> Result<Json<GoogleConsentStart>, AppError> {
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
+    let choice = payload.map_err(|_| errors::invalid())?.unwrap_or_default();
     let config = config
         .filter(|c| c.workspace == member.workspace_id)
         .ok_or_else(hidden)?;
@@ -503,7 +521,12 @@ pub async fn start(
     let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
     let url = config
         .oauth
-        .authorization_url(CsrfToken::new(nonce), challenge, config.seal.is_some())
+        .authorization_url(
+            CsrfToken::new(nonce),
+            challenge,
+            config.seal.is_some(),
+            choice.suggest_vendors,
+        )
         .map_err(|_| invalid_consent())?;
     let changed=sqlx::query("UPDATE sessions SET google_state_digest=$2,google_pkce_verifier=$3,google_consent_scope=$4,google_consent_expires_at=statement_timestamp()+interval '10 minutes' WHERE digest=$1 AND expires_at>statement_timestamp()")
         .bind(session.as_slice())
@@ -801,15 +824,16 @@ async fn complete_run(
         refresh,
         scopes,
     } = grant;
-    let (collection, reading, essential_eight, system_alerts) = directory_grant
-        .collect_all_with_policy_schemas(
+    let ((collection, reading, essential_eight, system_alerts), read_apps) = tokio::join!(
+        directory_grant.collect_all_with_policy_schemas(
             &config.directory,
             &config.customer,
             &expected,
             &scopes,
             &required_policy_schemas,
-        )
-        .await;
+        ),
+        apps::read(&directory_grant, &config.directory, &scopes),
+    );
     let alert_center = config.collect_alert_center().await;
 
     let (mut tx, current) = access::guard(state, headers).await?;
@@ -885,6 +909,14 @@ async fn complete_run(
     )
     .await
     .map_err(record_failure)?;
+    vendor_apps::record(
+        &mut tx,
+        &current.workspace_id,
+        Provider::GoogleWorkspace,
+        &read_apps,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
     let recorded = collect::record_with_consent_event(
         &mut tx,
         &current.workspace_id,
