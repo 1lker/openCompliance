@@ -6,11 +6,13 @@ use crate::{
     new_hires, offboarding, people_register, people_source, prowler_imports, restore_drills,
     security_questionnaires, training, vulnerabilities,
 };
+use open_compliance_controls::check_basis;
 use open_compliance_controls::custom_tests;
 use open_compliance_controls::evidence_forms;
 use open_compliance_controls::evidence_prechecks;
 use open_compliance_controls::governance_registers;
 use open_compliance_controls::isms_registers;
+use open_compliance_controls::test_applicability;
 
 define_openapi! {
     pub(super) struct ControlsApi("controls");
@@ -171,6 +173,8 @@ define_openapi! {
         control_register::evidence_schedule::periods::list,
         control_register::evidence_schedule::periods::request,
         connector_record::export,
+        check_basis::read,
+        test_applicability::decide,
         check_review::read,
         check_review::exceptions::read,
         check_review::exceptions::earlier,
@@ -367,6 +371,8 @@ define_openapi! {
         people_register::departures::undo,
         people_register::training_records,
         people_source::accounts,
+        people_source::confirm_by_hand,
+        people_source::withdraw_by_hand,
         people_source::choose,
         people_source::decide,
         people_source::read,

@@ -186,11 +186,7 @@ impl Config {
 }
 
 /// Whether each project of `scope` that is not left out grants everything the tests need.
-pub async fn reads_every_target(
-    fetch: &impl Fetch,
-    scope: &Scope,
-    left_out: &[Exclusion],
-) -> bool {
+pub async fn reads_every_target(fetch: &impl Fetch, scope: &Scope, left_out: &[Exclusion]) -> bool {
     let (projects, complete) =
         verify_with_parameters(fetch, scope, &EssentialEightSettings::defaults(), left_out).await;
     verified_health(&projects, complete).state == HealthState::Verified

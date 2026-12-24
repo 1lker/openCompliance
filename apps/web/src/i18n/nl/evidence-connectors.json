@@ -4381,7 +4381,17 @@
       "runDetails": "Details van de uitvoering",
       "allPermissionsGranted_one": "{{amount}} machtiging verleend",
       "allPermissionsGranted_other": "Alle {{amount}} machtigingen verleend",
-      "signInAndRun": "Aanmelden bij Google en uitvoeren"
+      "signInAndRun": "Aanmelden bij Google en uitvoeren",
+      "vendorSuggestions": "Leveranciersvoorstellen",
+      "suggestVendors": "Leveranciers voorstellen op basis van apps waarbij mensen inloggen met Google",
+      "suggestVendorsHint": "Voegt toestemming toe om de auditrapporten van Google te lezen, alleen voor de namen van apps, nooit voor wie ze gebruikt.",
+      "readAuditReports": "Auditrapporten lezen voor leveranciersvoorstellen",
+      "turnOnVendorSuggestions": "Inschakelen",
+      "turnOnVendorSuggestionsName": "Leveranciersvoorstellen inschakelen",
+      "turnOffVendorSuggestions": "Uitschakelen",
+      "turnOffVendorSuggestionsName": "Leveranciersvoorstellen uitschakelen",
+      "vendorSuggestionsOn": "Aan",
+      "vendorSuggestionsOff": "Uit"
     },
     "intune": {
       "0DevicesInScope": "0 apparaten binnen bereik",

@@ -123,7 +123,7 @@ impl StorageProbe {
 /// One page of DescribeFileSystems. EFS sets its own page size, 100 file systems, and answers
 /// NextMarker while more remain, so no page size is set.
 /// https://docs.aws.amazon.com/efs/latest/ug/API_DescribeFileSystems.html
-fn file_systems_page(
+pub(super) fn file_systems_page(
     client: &aws_sdk_efs::Client,
     token: Option<String>,
 ) -> DescribeFileSystemsFluentBuilder {
@@ -176,7 +176,7 @@ pub(super) async fn file_systems(
 }
 
 /// One page of DescribeReplicationGroups.
-fn replication_groups_page(
+pub(super) fn replication_groups_page(
     client: &aws_sdk_elasticache::Client,
     token: Option<String>,
 ) -> DescribeReplicationGroupsFluentBuilder {
@@ -316,7 +316,7 @@ pub(super) async fn domain_details(
 }
 
 /// One page of DescribeClusters.
-fn redshift_clusters_page(
+pub(super) fn redshift_clusters_page(
     client: &aws_sdk_redshift::Client,
     token: Option<String>,
 ) -> DescribeClustersFluentBuilder {

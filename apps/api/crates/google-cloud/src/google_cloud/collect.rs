@@ -1262,7 +1262,7 @@ async fn collect_bigquery(fetch: &impl Fetch, id: &str) -> (Listing, Vec<BigQuer
     (datasets, details)
 }
 
-fn service_is_enabled(enabled_services: &Listing, service_host: &str) -> bool {
+pub(super) fn service_is_enabled(enabled_services: &Listing, service_host: &str) -> bool {
     let target = service_host.to_ascii_lowercase();
     let suffix = format!("/services/{target}");
     enabled_services.items.iter().any(|service| {

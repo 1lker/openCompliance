@@ -98,6 +98,16 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "new_hire_step_withdrawn",
         "Onboarding step confirmation withdrawn",
     ),
+    (
+        "people_list_confirmed",
+        "People list kept by hand confirmed",
+    ),
+    (
+        "people_list_confirmation_withdrawn",
+        "Confirmation of the people list withdrawn",
+    ),
+    ("test_not_applicable", "Test marked as not applicable"),
+    ("test_applicable_again", "Test marked as applicable again"),
     ("people_source_changed", "Source of people changed"),
     ("people_person_corrected", "Person's details corrected"),
     ("framework_activated", "Framework turned on"),

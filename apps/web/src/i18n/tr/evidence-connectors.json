@@ -4381,7 +4381,17 @@
       "runDetails": "Çalıştırma ayrıntıları",
       "allPermissionsGranted_one": "{{amount}} izin verildi",
       "allPermissionsGranted_other": "{{amount}} iznin tümü verildi",
-      "signInAndRun": "Google'a giriş yap ve çalıştır"
+      "signInAndRun": "Google'a giriş yap ve çalıştır",
+      "vendorSuggestions": "Tedarikçi önerileri",
+      "suggestVendors": "Google ile oturum açılan uygulamalardan tedarikçi öner",
+      "suggestVendorsHint": "Google denetim raporlarını okuma izni ekler; yalnızca uygulama adları için kullanılır, kimin kullandığı istenmez.",
+      "readAuditReports": "Tedarikçi önerileri için denetim raporlarını oku",
+      "turnOnVendorSuggestions": "Aç",
+      "turnOnVendorSuggestionsName": "Tedarikçi önerilerini aç",
+      "turnOffVendorSuggestions": "Kapat",
+      "turnOffVendorSuggestionsName": "Tedarikçi önerilerini kapat",
+      "vendorSuggestionsOn": "Açık",
+      "vendorSuggestionsOff": "Kapalı"
     },
     "intune": {
       "0DevicesInScope": "Kapsamda 0 cihaz var",

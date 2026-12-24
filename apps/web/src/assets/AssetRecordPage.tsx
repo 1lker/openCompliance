@@ -8,6 +8,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
+import type { ConnectorProvider } from "../connectors/transport";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { workspaceHref } from "../routes/paths";
 import { ASSET_DESCRIPTION_MAX } from "../shared/limits";
@@ -53,6 +55,7 @@ import {
 } from "./route";
 import {
   eventLabel,
+  isCloudSystem,
   isManual,
   retireAsset,
   sourceLabel,
@@ -184,7 +187,7 @@ function History({ asset, history }: { asset: Asset; history: readonly AssetEven
       {history.map((event) => (
         <TimelineEntry
           key={event.id}
-          title={eventLabel(event.event, asset.provider)}
+          title={eventLabel(event.event, asset)}
           meta={[
             event.member ? personInSentence(event.member) : source,
             <DateText key="at" value={event.at} withTime />,
@@ -201,30 +204,39 @@ function Details({ access, asset, history }: { access: WorkspaceAccess; asset: A
   const source = sourceLabel(asset);
   const aws = asset.provider === "aws";
   const details: Record<string, unknown> = asset.details ?? {};
-  const missing = aws && asset.state === "not_seen" && history.find((event) => event.event === "not_seen");
+  const cloud = isCloudSystem(asset);
+  const missing = cloud && asset.state === "not_seen" && history.find((event) => event.event === "not_seen");
   const labels = new Map([
     ["service", t("awsResourceType")], ["region", t("awsRegion")], ["ownerTag", t("awsOwnerTag")],
     ["tags", t("awsTags")], ["resourceId", t("awsResourceId")], ["ownerTagUnreadable", t("awsTagUnavailable")],
   ]);
   const reported: FactItem[] = Object.entries(details)
-    .filter(([key]) => !aws || key !== "account")
+    .filter(([key]) => !cloud || (key !== "account" && key !== "accountName"))
     .map(([key, value]) => ({ key, text: aws && key === "service" && value === "RDS cluster" ? t("awsRdsCluster") : detailText(value) }))
     .filter((item): item is { key: string; text: string } => item.text !== null)
     .map(({ key, text }) => {
-      const label = (aws ? labels.get(key) : undefined) ?? detailLabel(key);
-      return { label, value: aws && key === "resourceId" ? <Identifier value={text} label={label} /> : text };
+      const label = (cloud ? labels.get(key) : undefined) ?? detailLabel(key);
+      return { label, value: cloud && key === "resourceId" ? <Identifier value={text} label={label} /> : text };
     });
+  const connectorName = aws ? t("awsConnector") : source;
+  const setupHref = canOpenProviderSetup(access, asset.provider)
+    ? providerDisplay[asset.provider as ConnectorProvider].setup.href
+    : null;
+  const accountLabel = t(aws ? "awsAccount" : "cloudAccount");
   const idLabel = aws && asset.providerId?.startsWith("arn:") ? t("awsArn") : t("id", { value: source ?? translate("provider") });
   const identity: FactItem[] = [
-    { label: t("source"), value: aws
-      ? <Mark inline kind="connector" id="aws">
-          {!lacksViewCapability(access, "aws")
-            ? <TextLink href={workspaceHref("aws")}>{t("awsConnector")}</TextLink>
-            : t("awsConnector")}
+    { label: t("source"), value: cloud && asset.provider
+      ? <Mark inline kind="connector" id={asset.provider}>
+          {setupHref ? <TextLink href={setupHref}>{connectorName}</TextLink> : connectorName}
         </Mark>
       : source ?? t("recordedByHand") },
-    ...(aws && typeof details.account === "string"
-      ? [{ label: t("awsAccount"), value: <Identifier value={details.account} label={t("awsAccount")} /> }] : []),
+    ...(cloud && typeof details.account === "string"
+      ? [{ label: accountLabel, value: (
+          <ItemLines
+            lead={typeof details.accountName === "string" ? <Text>{details.accountName}</Text> : undefined}
+            body={<Identifier value={details.account} label={accountLabel} />}
+          />
+        ) }] : []),
     ...(asset.providerId ? [{ label: idLabel, value: <Identifier value={asset.providerId} label={idLabel} /> }] : []),
     { label: source ? t("firstListed") : t("recorded"), value: <DateText value={asset.firstSeenAt} /> },
     ...(source ? [{ label: t("lastListed"), value: <DateText value={asset.lastSeenAt} withTime /> }] : []),

@@ -1,0 +1,65 @@
+{
+  "en": {
+    "page": "Page {{page}} of {{pages}}",
+    "day": "{{day}} {{month}} {{year}}",
+    "formerMember": "{{name}} (left the workspace)",
+    "nameNotSet": "Name not set",
+    "missingCharacters": "This file cannot show some characters and prints a mark in the place of each."
+  },
+  "tr": {
+    "page": "Sayfa {{page}} / {{pages}}",
+    "day": "{{day}} {{month}} {{year}}",
+    "formerMember": "{{name}} (çalışma alanından ayrıldı)",
+    "nameNotSet": "Ad belirtilmedi",
+    "missingCharacters": "Bu dosya bazı karakterleri gösteremez ve her birinin yerine bir işaret basar."
+  },
+  "de": {
+    "page": "Seite {{page}} von {{pages}}",
+    "day": "{{day}}. {{month}} {{year}}",
+    "formerMember": "{{name}} (hat den Arbeitsbereich verlassen)",
+    "nameNotSet": "Kein Name angegeben",
+    "missingCharacters": "Diese Datei kann einige Zeichen nicht darstellen und druckt an deren Stelle jeweils eine Markierung."
+  },
+  "fr": {
+    "page": "Page {{page}} sur {{pages}}",
+    "day": "{{day}} {{month}} {{year}}",
+    "formerMember": "{{name}} (a quitté l’espace de travail)",
+    "nameNotSet": "Nom non renseigné",
+    "missingCharacters": "Ce fichier ne peut pas afficher certains caractères et imprime un repère à la place de chacun."
+  },
+  "es": {
+    "page": "Página {{page}} de {{pages}}",
+    "day": "{{day}} de {{month}} de {{year}}",
+    "formerMember": "{{name}} (ya no está en el espacio de trabajo)",
+    "nameNotSet": "Nombre sin definir",
+    "missingCharacters": "Este archivo no puede mostrar algunos caracteres e imprime una marca en el lugar de cada uno."
+  },
+  "it": {
+    "page": "Pagina {{page}} di {{pages}}",
+    "day": "{{day}} {{month}} {{year}}",
+    "formerMember": "{{name}} (ha lasciato l’area di lavoro)",
+    "nameNotSet": "Nome non impostato",
+    "missingCharacters": "Questo file non può mostrare alcuni caratteri e stampa un segno al posto di ciascuno."
+  },
+  "pt-BR": {
+    "page": "Página {{page}} de {{pages}}",
+    "day": "{{day}} de {{month}} de {{year}}",
+    "formerMember": "{{name}} (saiu do espaço de trabalho)",
+    "nameNotSet": "Nome não definido",
+    "missingCharacters": "Este arquivo não consegue mostrar alguns caracteres e imprime uma marca no lugar de cada um."
+  },
+  "nl": {
+    "page": "Pagina {{page}} van {{pages}}",
+    "day": "{{day}} {{month}} {{year}}",
+    "formerMember": "{{name}} (heeft de werkruimte verlaten)",
+    "nameNotSet": "Geen naam ingesteld",
+    "missingCharacters": "Dit bestand kan sommige tekens niet weergeven en drukt op de plaats van elk teken een markering af."
+  },
+  "ja": {
+    "page": "{{page}} / {{pages}} ページ",
+    "day": "{{year}}年{{month}}月{{day}}日",
+    "formerMember": "{{name}}（ワークスペースを退出済み）",
+    "nameNotSet": "名前未設定",
+    "missingCharacters": "このファイルでは一部の文字を表示できないため、それぞれの位置に記号を印刷しています。"
+  }
+}

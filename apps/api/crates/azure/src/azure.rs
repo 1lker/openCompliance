@@ -2,6 +2,7 @@
 //! tests run on a schedule. Each test records one check per subscription through the connector
 //! contract.
 
+mod assets;
 pub mod auth;
 pub mod collect;
 pub mod collect_immutability;

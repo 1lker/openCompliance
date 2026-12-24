@@ -1331,5 +1331,29 @@
     "checkAccounts_other": "確認が必要なアカウント{{value}}件",
     "removalsOpen_one": "削除待ちのアカウント{{value}}件",
     "removalsOpen_other": "削除待ちのアカウント{{value}}件"
+  },
+  "handList": {
+    "title": "手動で管理するユーザーリスト",
+    "worksHere": "在籍中: {{value}}",
+    "left": "退職済み: {{value}}",
+    "hint": "人事システムやディレクトリがない場合、誰かが完全であると確認すると、人に関するテストでこのリストを使えます。",
+    "confirm": "このリストを確認",
+    "confirmAgain": "もう一度確認",
+    "withdraw": "取り消す",
+    "consequence": "在籍中と退職済みの全員がリストに含まれていることを確認します。人に関するテストは次の実行から{{days}}日間、このリストを使います。",
+    "reason": "リストを信頼できる理由",
+    "placeholder": "例: 5人の会社で、入社・退職の当日にリストを更新しています。",
+    "reasonMissing": "リストを信頼できる理由を入力してください。",
+    "confirmed": "確認済み",
+    "earlier": "以前の確認",
+    "until": "<date/>まで有効",
+    "ended": "<date/>に終了",
+    "withdrawnBy": "{{name}}が<date/>に取り消し",
+    "withdrawTitle": "確認を取り消しますか？",
+    "withdrawBody": "人に関するテストは次の実行からリストを使えません。確認は履歴に残ります。",
+    "saved": "ユーザーリストを確認しました。",
+    "withdrawn": "確認を取り消しました。",
+    "couldNotSave": "保存できませんでした。もう一度お試しください。",
+    "inUse": "その間にユーザーのソースが接続されたため、テストはそちらを使います。"
   }
 }

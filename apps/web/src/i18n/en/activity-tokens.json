@@ -662,7 +662,11 @@
     "access_review_repeat_started": "Access review set to repeat",
     "access_review_repeat_stopped": "Repeating access review stopped",
     "google_cloud_exclusion_added": "Google Cloud project or folder left out",
-    "google_cloud_exclusion_removed": "Google Cloud project or folder read again"
+    "google_cloud_exclusion_removed": "Google Cloud project or folder read again",
+    "people_list_confirmed": "People list kept by hand confirmed",
+    "people_list_confirmation_withdrawn": "Confirmation of the people list withdrawn",
+    "test_not_applicable": "Test marked as not applicable",
+    "test_applicable_again": "Test marked as applicable again"
   },
   "evidenceClass": "Evidence class",
   "evidenceRequest": "Evidence request",

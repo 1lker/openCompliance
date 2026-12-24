@@ -76,6 +76,7 @@ mod tests {
                 title: "Evidence".into(),
                 blocks: vec![],
                 footer: None,
+                language: crate::document_files::words::ENGLISH,
             },
             None,
         )

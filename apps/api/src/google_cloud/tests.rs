@@ -4134,9 +4134,31 @@ mod routes {
         assert_eq!(left().await, [NEW_PROJECT]);
         assert_eq!(to_read().await, [PROJECT]);
         let before = records().await;
+        // A run in progress listed its systems after it was left out: the next one ends that too.
+        sqlx::query(
+            "INSERT INTO asset_syncs (workspace_id, provider, source, kind, attempted_at,
+                                      complete, completed_at)
+             VALUES ($1, 'google_cloud', $2 || '/Cloud SQL', 'system', statement_timestamp(), true,
+                     statement_timestamp())",
+        )
+        .bind(&workspace)
+        .bind(NEW_PROJECT)
+        .execute(&pool)
+        .await
+        .unwrap();
         walked(&incomplete, claim().await).await;
         assert_eq!(records().await, before);
         assert_eq!(left().await, [NEW_PROJECT]);
+        let listings: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM asset_syncs
+             WHERE workspace_id = $1 AND split_part(source, '/', 1) = $2",
+        )
+        .bind(&workspace)
+        .bind(NEW_PROJECT)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(listings, 0);
         let connection = shown(&state, &config, &operator).await;
         assert_eq!(connection["leftOut"][0]["projects"], json!([NEW_PROJECT]));
         assert_eq!(connection["projects"].as_array().unwrap().len(), 1);

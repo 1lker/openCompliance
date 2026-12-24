@@ -29,6 +29,7 @@ use super::{
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
+    asset_inventory::stop_reading_account,
     checks,
     connector_contract::Provider,
     connector_inventory, errors,
@@ -249,7 +250,8 @@ fn inside_of(walk: &Projects, resource: &str) -> Vec<String> {
         .collect()
 }
 
-/// Records that the tests no longer read `projects`: their results count no more.
+/// Records that no run reads `projects` any more: their results count no more, and their systems in
+/// the asset inventory read as not seen instead of waiting for a listing.
 pub(crate) async fn leave_out(
     connection: &mut PgConnection,
     workspace: &str,
@@ -258,9 +260,12 @@ pub(crate) async fn leave_out(
     sqlx::query("SELECT google_cloud_projects_left_out($1, $2)")
         .bind(workspace)
         .bind(projects)
-        .execute(connection)
-        .await
-        .map(|_| ())
+        .execute(&mut *connection)
+        .await?;
+    for project in projects {
+        stop_reading_account(connection, workspace, Provider::GoogleCloud, project).await?;
+    }
+    Ok(())
 }
 
 /// What `workspace` leaves out now.
