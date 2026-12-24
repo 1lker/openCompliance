@@ -84,6 +84,7 @@ pub async fn record(
                 severity: Some(remediation.severity),
                 due_on: None,
                 due_reason: None,
+                expected_owner_member_id: None,
                 automatic: false,
             },
             None,
