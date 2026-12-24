@@ -75,7 +75,7 @@ function Details({ connection, run }: { connection: Connection; run: NonNullable
     .sort((a, b) => ORDER[a.standing] - ORDER[b.standing] || personName(a).localeCompare(personName(b), "en") || a.personId.localeCompare(b.personId, "en"));
   const unread = assessment !== null && assessment.coverage === "unknown";
   // The confirmation decides nothing once a person who left was read.
-  const needsConfirmation = connection.parameters.noOneLeft || !assessment?.left;
+  const needsConfirmation = !assessment?.left;
   return (
     <RunRegion
       provider="hibob"
@@ -156,7 +156,8 @@ export const hibobScreen: ConnectorScreenDefinition<Connection> = {
   advisory: (connection) => {
     const assessment = connection.latestRun?.assessment;
     if (!assessment) return null;
-    if (assessment.noLongerShown > 0 && assessment.coverage === "complete") {
+    // With a gap in what was read no people list exists, and the gap has a notice of its own.
+    if (assessment.noLongerShown > 0 && (assessment.leaversUnconfirmed || assessment.coverage === "complete")) {
       return {
         title: translate("connections.hibobNoLongerShown"),
         description: translate(assessment.leaversUnconfirmed ? "connections.hibobNoLongerShownHint" : "connections.hibobStatusOpenHint"),
