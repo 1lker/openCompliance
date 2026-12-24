@@ -132,9 +132,9 @@ export function IncidentOpenPoints({ incident, canManage, hrefOf, onSelectTab }:
       }] : [];
     }),
     ...(decisions?.authorityNotificationDecision === "pending"
-      ? [{ id: "authority", label: t("authorityNotificationDecision"), detail: t("decisionPending"), isUrgent: true, tab: "breach" as const }] : []),
+      ? [{ id: "authority", label: t("authorityNotificationDecision"), isUrgent: true, tab: "breach" as const }] : []),
     ...(decisions?.dataSubjectsNotificationDecision === "pending"
-      ? [{ id: "subjects", label: t("dataSubjectsNotificationDecision"), detail: t("decisionPending"), isUrgent: true, tab: "breach" as const }] : []),
+      ? [{ id: "subjects", label: t("dataSubjectsNotificationDecision"), isUrgent: true, tab: "breach" as const }] : []),
     ...(incident.isExercise && !incident.exercise
       ? [{ id: "exercise", label: t("incidentOutcome.exerciseNeedsRecord"), detail: t("theExerciseCannotCloseWithoutItsRecord"), isUrgent: true, tab: "exercise" as const }] : []),
     ...(incident.isExercise && incident.state === "closed" && incident.exercise && !incident.exercise.approval

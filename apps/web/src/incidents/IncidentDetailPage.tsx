@@ -1145,6 +1145,7 @@ export default function IncidentDetailPage({
     </TabList>
   );
 
+  const breach = incident.breachAssessment ?? incident.breach;
   const facts = (
     <Facts
       placement="page"
@@ -1153,8 +1154,9 @@ export default function IncidentDetailPage({
         { label: t("severity"), value: <IncidentSeverityMark severity={incident.severity} settings={settings} /> },
         { label: t("detected"), value: <DateText value={incident.detectedAt} withTime /> },
         { label: t("reporter"), value: <Person person={incident.reporter} emptyLabel={t("notSet")} /> },
-        ...(hasBreach
-          ? [{ label: t("label72HourDeadline"), value: <BreachClockText breach={incident.breachAssessment ?? incident.breach} /> }]
+        // Until the clock starts, the panel on the timeline tab already says that it has not.
+        ...(hasBreach && !(activeTab === "timeline" && breach?.clockState === "unstarted")
+          ? [{ label: t("label72HourDeadline"), value: <BreachClockText breach={breach} /> }]
           : []),
         ...(incident.affectedSystems.length > 0
           ? [{
