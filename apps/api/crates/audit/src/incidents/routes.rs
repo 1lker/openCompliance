@@ -818,11 +818,11 @@ pub async fn update(
     request_body = ChangeIncidentState,
     responses(
         (status = 200, description = "Incident state updated and recorded on the timeline", body = IncidentDetailResponse),
-        (status = 400, description = "Invalid state transition, closed asked via state route instead of close route, or missing reopen reason", body = ApiError),
+        (status = 400, description = "Invalid state transition, closed asked via state route instead of close route, missing reopen reason, or expected_state_required when reopening", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding, or capability refused", body = ApiError),
         (status = 404, description = "Incident not found in this workspace", body = ApiError),
-        (status = 409, description = "Request ID conflict", body = ApiError),
+        (status = 409, description = "Request ID conflict, or revision_changed when the incident is no longer in the expected state", body = ApiError),
         (status = 500, description = "State could not be updated", body = ApiError)
     )
 )]
@@ -894,12 +894,22 @@ pub async fn change_state(
         .map_err(errors::database_unavailable)?
         .ok_or_else(not_found)?;
 
+    if input
+        .expected_state
+        .is_some_and(|read| read != current_state)
+    {
+        return Err(conflict(ErrorCode::RevisionChanged));
+    }
     if current_state == IncidentState::Closed {
         if !matches!(
             input.state,
             IncidentState::Open | IncidentState::Investigating
         ) {
             return Err(invalid_code(ErrorCode::InvalidStateTransition));
+        }
+        // Someone who read the incident before it was closed would otherwise reopen it unknowingly.
+        if input.expected_state.is_none() {
+            return Err(invalid_code(ErrorCode::ExpectedStateRequired));
         }
         if input.reason.is_none() {
             return Err(invalid_code(ErrorCode::ReasonRequired));

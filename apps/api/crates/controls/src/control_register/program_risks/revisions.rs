@@ -85,6 +85,11 @@ pub struct ReviseProgramRisk {
     #[serde(default, deserialize_with = "stated")]
     #[schema(value_type = Option<NaiveDate>)]
     next_review_on: Option<Option<NaiveDate>>,
+    /// The risk's `review.nextReviewOn` as it was read, null for none. A review recorded since can move the date without
+    /// a new revision; a reassessment that would then replace it is refused with `revision_changed`.
+    #[serde(default, deserialize_with = "stated")]
+    #[schema(value_type = Option<NaiveDate>)]
+    expected_next_review_on: Option<Option<NaiveDate>>,
 }
 
 impl From<ReviseProgramRisk> for CreateProgramRisk {
@@ -240,7 +245,7 @@ pub async fn list(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or session binding refused", body = ApiError),
         (status = 404, description = "Risk, scope entry or owner unavailable in this scope", body = ApiError),
-        (status = 409, description = "Expected revision is stale or request ID belongs to a different reassessment", body = ApiError),
+        (status = 409, description = "Expected revision or review date is stale, or request ID belongs to a different reassessment", body = ApiError),
         (status = 500, description = "Risk revision could not be recorded", body = ApiError)
     )
 )]
@@ -254,6 +259,7 @@ pub async fn append(
     let id = positive_id(&id)?;
     let Json(request) = payload.map_err(|_| invalid())?;
     let expected_revision = request.expected_revision;
+    let expected_next_review_on = request.expected_next_review_on;
     let preserve_scenarios = request.scenarios.is_none();
     let mut input = CreateProgramRisk::from(request);
     let scope_ids = input.normalize(&member)?;
@@ -307,6 +313,11 @@ pub async fn append(
         closure::require_open_risk(&mut tx, &member, id).await?;
         let current = current_revision(&mut tx, &member, id).await?;
         if current != expected_revision {
+            return Err(errors::conflict(ErrorCode::RevisionChanged));
+        }
+        if let (Some(read), Some(_)) = (expected_next_review_on, input.next_review_on)
+            && read != reviews::scheduled(&mut tx, &member, id).await?
+        {
             return Err(errors::conflict(ErrorCode::RevisionChanged));
         }
         let revision = current
