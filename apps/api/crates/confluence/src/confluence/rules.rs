@@ -456,7 +456,7 @@ pub fn assess(inputs: &Inputs) -> Assessment {
         (
             Outcome::InsufficientEvidence,
             format!(
-                "The permission or role assignments of {undecided} of {in_scope} spaces in scope could not be read, or named nobody. The Atlassian account needs to view every space."
+                "The permission or role assignments of {undecided} of {in_scope} spaces in scope could not be read, or named nobody. Check that the Atlassian account can view every space. A site without space roles can also answer this way."
             ),
         )
     } else {

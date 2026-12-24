@@ -90,6 +90,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - All CSV exports write their rows the same way, with every cell as text or a plain number. In some of them the
   quotation marks around a cell and the way a negative number is written differ slightly from before.
 - The self-hosting guide says to keep a proxy in front of the app and not to publish the app's own port.
+- When Confluence role assignments couldn't be read, the space permissions test now also names a site without space
+  roles as a possible reason.
 
 ## 0.3.0 (2026-12-24)
 
