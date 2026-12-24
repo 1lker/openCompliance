@@ -40,6 +40,11 @@ export function selectSpecs(changed, specFiles) {
       if (existsSync(`${webRoot}${file.slice("apps/web/".length)}`)) selected.add(file.slice("apps/web/".length));
       continue;
     }
+    // tests/policy-markdown.spec.ts reads these templates.
+    if (file.startsWith("apps/api/policy-templates/") && specFiles.includes("policy-markdown.spec.ts")) {
+      selected.add("tests/policy-markdown.spec.ts");
+      continue;
+    }
     if (SHARED.some((pattern) => pattern.test(file))) return "all";
     const feature = /^apps\/web\/src\/([^/]+)\//.exec(file)?.[1]
       ?? /^apps\/web\/src\/([^/.]+)\.tsx?$/.exec(file)?.[1];
