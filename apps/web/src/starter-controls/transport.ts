@@ -31,6 +31,19 @@ export function offeredEntries(library: StarterLibrary, packs: readonly string[]
     && entry.mappings.some((mapping) => packs.includes(libraryPackKey(mapping))));
 }
 
+/** Whether a control the team wrote itself is already mapped to everything the entry maps to in the chosen packs. */
+export function coveredByOwnControl(library: StarterLibrary, entry: OfferedEntry, packs: readonly string[]): boolean {
+  const covered = new Set(library.ownCoverage.map((requirement) => `${libraryPackKey(requirement)}/${requirement.identifier}`));
+  return entry.mappings.filter((mapping) => packs.includes(libraryPackKey(mapping)))
+    .every((mapping) => mapping.requirements.every((identifier) => covered.has(`${libraryPackKey(mapping)}/${identifier}`)));
+}
+
+/** The entries that start selected: a choice not to adopt one is kept, and one that would double the team's own control waits for a choice. */
+export function initiallySelected(library: StarterLibrary, offered: readonly OfferedEntry[], packs: readonly string[]): string[] {
+  return offered.filter((entry) => entry.status !== "not_adopted" && !coveredByOwnControl(library, entry, packs))
+    .map((entry) => entry.id);
+}
+
 export function libraryPackKey(pack: { framework: string; edition: string }) {
   return `${pack.framework}/${pack.edition}`;
 }

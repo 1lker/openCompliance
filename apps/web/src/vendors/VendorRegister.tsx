@@ -84,7 +84,6 @@ export default function VendorRegister({
     route.owner,
     route.search,
     route.sort,
-    route.before,
     route.page,
   ]);
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(savedRowScopeKey);

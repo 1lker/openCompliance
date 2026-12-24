@@ -2062,5 +2062,6 @@
   "controlsToPlace_other": "{{value}} controlli da collocare",
   "controlsLinkedToTheWholeSection": "Questi controlli non contano per nessun sottopunto finché non si scelgono quelli coperti da ciascuno.",
   "chooseSubClauses": "Scegli sottopunti",
-  "chooseAtLeastOneSubClause": "Scegliere almeno un sottopunto."
+  "chooseAtLeastOneSubClause": "Scegliere almeno un sottopunto.",
+  "coveredByOwnControl": "Coperto da un vostro controllo"
 }

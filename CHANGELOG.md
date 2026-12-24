@@ -123,6 +123,20 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   sub-clauses**, so today's readiness can drop after the update. Evidence, tests and applicability choices stay on the
   controls, and an audit whose period has ended keeps its 100 requirements and its figure, as do earlier days in Trends.
   Upgrade applies migration `0641_iso_27001_sub_clauses`.
+- A privacy request can now erase a person in **People** who left and never had an account, and the Okta and Microsoft
+  Entra ID administrators a connector recorded. No retention period deletes them: they go only when you erase them.
+- An entry in **People** that an erasure or migration `0630_erased_members_in_people` left as it was, because a source
+  still listed the person or a legal hold covered them, can now be erased from a privacy request once neither applies:
+  choose **Person without an account**.
+- An erasure also clears the person's details from the technical copies of replies kept for repeated calls, a reference
+  somebody typed for them, and their account in the source of people as soon as that source no longer lists it and no
+  legal hold is open. People erased before whose details are still in such copies are listed under **Person without an
+  account**, so that a manager can finish the erasure. Migration `0642_erase_people_without_account` deletes nothing.
+- Vendors and Incidents, newest first, name the right rows from the third page on, also after a reload, and **Previous**
+  goes back one page there, no longer to the first.
+- The starter library offers a control for each of the nine ISO/IEC 27001 sub-clauses that had none: 4.4, 6.1.1, 6.2, 6.3,
+  7.1, 7.2, 8.1, 9.1 and 10.1. None is added until someone adds it with **Add starter controls**. There, for every
+  framework, a starter control whose requirements your own controls already cover no longer starts selected and says so.
 - With the keyboard, Tab stays inside a side panel that lies over the page instead of moving to buttons hidden behind it,
   and clearing filters or a selection keeps your place in the list instead of losing the focus.
 

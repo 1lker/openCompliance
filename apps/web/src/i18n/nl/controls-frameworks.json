@@ -2012,5 +2012,6 @@
   "controlsToPlace_other": "{{value}} maatregelen te plaatsen",
   "controlsLinkedToTheWholeSection": "Deze maatregelen tellen voor geen enkele paragraaf mee totdat je kiest welke elke maatregel dekt.",
   "chooseSubClauses": "Paragrafen kiezen",
-  "chooseAtLeastOneSubClause": "Kies minstens één paragraaf."
+  "chooseAtLeastOneSubClause": "Kies minstens één paragraaf.",
+  "coveredByOwnControl": "Gedekt door een eigen maatregel"
 }

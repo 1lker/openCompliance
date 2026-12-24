@@ -8,13 +8,14 @@ const MIGRATION: &str = "iso 27001 sub clauses";
 /// Requirements of the framework before and after its clauses were divided.
 const REQUIREMENTS_BEFORE: i64 = 100;
 const REQUIREMENTS_AFTER: i64 = 118;
-/// The database IDs of two controls adopted from the starter library: the library mapped the first
-/// to its clause, an import the team ran from another tool mapped the second.
-type Controls = [i64; 2];
+/// The database IDs of two controls adopted from the starter library, of which the library mapped
+/// the first to its clause and an import from another tool the second, and of one the team wrote and
+/// mapped itself.
+type Controls = [i64; 3];
 
 /// Migrates to just before the upgrade and gives the shipped copy of workspace `legacy` its
-/// requirements of that time, a starter control mapped by the library and one mapped by an import,
-/// evidence for both, and an audit whose period has ended.
+/// requirements of that time, a starter control mapped by the library, one mapped by an import and
+/// one the team wrote itself, evidence for each, and an audit whose period has ended.
 pub(super) async fn seed(pool: &PgPool) -> Controls {
     let full = &open_compliance_migrations::MIGRATOR;
     let version = full
@@ -77,8 +78,8 @@ pub(super) async fn seed(pool: &PgPool) -> Controls {
     .await
     .unwrap();
 
-    let mut controls = [0; 2];
-    for (index, clause) in ["4", "10"].into_iter().enumerate() {
+    let mut controls = [0; 3];
+    for (index, clause) in ["4", "10", "10"].into_iter().enumerate() {
         controls[index] = sqlx::query_scalar(
             "INSERT INTO program_controls
                 (workspace_id, title, objective, scope, owner_member_id, applicability,
@@ -87,7 +88,7 @@ pub(super) async fn seed(pool: &PgPool) -> Controls {
                      current_date + 90, 'operator', now() - interval '40 days', $1)
              RETURNING id",
         )
-        .bind(format!("Control of clause {clause}"))
+        .bind(format!("Control {index} of clause {clause}"))
         .fetch_one(pool)
         .await
         .unwrap();
@@ -102,7 +103,7 @@ pub(super) async fn seed(pool: &PgPool) -> Controls {
         .bind(controls[index])
         .bind(clause)
         .bind(pack)
-        .bind(["adopt-scope:4", "migration:7:reqmap:10"][index])
+        .bind(["adopt-scope:4", "migration:7:reqmap:10", "map-own"][index])
         .execute(pool)
         .await
         .unwrap();
@@ -115,7 +116,7 @@ pub(super) async fn seed(pool: &PgPool) -> Controls {
                      'operator', 'evidence-' || $2)",
         )
         .bind(controls[index])
-        .bind(clause)
+        .bind(index.to_string())
         .execute(pool)
         .await
         .unwrap();
@@ -131,14 +132,16 @@ pub(super) async fn seed(pool: &PgPool) -> Controls {
          )
          INSERT INTO control_adoption_entries
              (workspace_id, adoption_id, position, library_entry_id, library_entry, control_id)
-         SELECT 'legacy', adoption.id, entry.position, entry.id, jsonb_build_object('id', entry.id),
-                entry.control
+         SELECT 'legacy', adoption.id, entry.position, entry.id, shipped.entry, entry.control
          FROM adoption
          CROSS JOIN (VALUES (0, 'program-scope-and-context', $1), (1, 'corrective-action', $2))
-              AS entry(position, id, control)",
+              AS entry(position, id, control)
+         JOIN jsonb_array_elements($3::jsonb->'entries') AS shipped(entry)
+           ON shipped.entry->>'id' = entry.id",
     )
     .bind(controls[0])
     .bind(controls[1])
+    .bind(include_str!("../../../starter-controls/library.json"))
     .execute(pool)
     .await
     .unwrap();
@@ -158,7 +161,7 @@ pub(super) async fn seed(pool: &PgPool) -> Controls {
 
 /// The library's mapping moved, the team's stayed on its clause, and the closed audit still
 /// reads the framework it was judged against.
-pub(super) async fn check(app: &axum::Router, operator: &str, [starter, own]: Controls) {
+pub(super) async fn check(app: &axum::Router, operator: &str, [starter, own, written]: Controls) {
     let (status, view) = call(app, &format!("{ISO}/requirements"), Some(operator), None).await;
     assert_eq!(status, StatusCode::OK, "{view}");
     let holders = |control: i64| -> Vec<&str> {
@@ -179,6 +182,7 @@ pub(super) async fn check(app: &axum::Router, operator: &str, [starter, own]: Co
     };
     assert_eq!(holders(starter), ["4.1", "4.2", "4.3"]);
     assert_eq!(holders(own), ["10"]);
+    assert_eq!(holders(written), ["10"]);
     assert_eq!(requirement(&view, "10")["state"], "section");
     for (clause, summed_up) in [("4", "not_met"), ("4.1", "met"), ("10", "not_met")] {
         assert_eq!(
@@ -209,6 +213,16 @@ pub(super) async fn check(app: &axum::Router, operator: &str, [starter, own]: Co
             "{query}: {figure}"
         );
     }
+
+    // Only the control the team wrote itself says which starter controls could double one, also for
+    // the sub-clauses of the clause it is still mapped to.
+    let (status, library) = call(app, "/api/starter-controls", Some(operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{library}");
+    let covered = |identifier: &str| json!({"framework": "iso-iec-27001", "edition": "2022", "identifier": identifier});
+    assert_eq!(
+        library["ownCoverage"],
+        json!([covered("10"), covered("10.1"), covered("10.2")])
+    );
 
     let (status, removed) =
         delete_call(app, &format!("{ISO}/mappings/10/{own}"), Some(operator)).await;
