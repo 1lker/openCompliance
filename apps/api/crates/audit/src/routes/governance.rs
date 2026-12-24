@@ -63,6 +63,18 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::get(Members(MANAGE_PROGRAM), vendors::catalog::list),
         )
         .route(
+            "/vendors/suggestions",
+            route_guard::get(Members(MANAGE_PROGRAM), vendors::suggestions::list),
+        )
+        .route(
+            "/vendors/suggestions/dismiss",
+            route_guard::post(Members(MANAGE_PROGRAM), vendors::suggestions::dismiss),
+        )
+        .route(
+            "/vendors/suggestions/restore",
+            route_guard::post(Members(MANAGE_PROGRAM), vendors::suggestions::restore),
+        )
+        .route(
             "/vendors/{id}",
             route_guard::get(Members(READ_VENDORS), vendors::detail),
         )
@@ -407,6 +419,22 @@ pub(super) fn routes() -> ApiRoutes {
             "/incidents/{id}/breach",
             route_guard::put(Members(MANAGE_PROGRAM), incidents::routes::upsert_breach)
                 .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/{id}/reporting/{law}",
+            route_guard::put(
+                Members(MANAGE_PROGRAM),
+                incidents::reporting::routes::decide_reporting_duty,
+            )
+            .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/{id}/reporting/{law}/reports/{report}",
+            route_guard::put(
+                Members(MANAGE_PROGRAM),
+                incidents::reporting::routes::record_authority_report,
+            )
+            .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
         )
         .route(
             "/incidents/{id}/exercise",

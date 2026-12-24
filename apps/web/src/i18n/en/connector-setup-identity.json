@@ -29,7 +29,7 @@
   },
   "entra": {
     "register": "In the Microsoft Entra admin center, open Entra ID > App registrations > New registration. Name the app, select Single tenant only for your tenant and choose Register. Copy the Application (client) ID and Directory (tenant) ID from Overview.",
-    "permissions": "Choose API permissions > Add a permission > Microsoft Graph > Application permissions. Select these for administrator MFA. For other checks, add only the permissions listed for them in the guide. Choose Add permissions.",
+    "permissions": "Choose API permissions > Add a permission > Microsoft Graph > Application permissions. Select these for administrator MFA. For other checks, add only the permissions listed for them in the guide. Choose Add permissions. Application.Read.All is optional: it only suggests vendors from your Entra apps.",
     "connect": "Choose {{button}}. Enter the tenant and client IDs and either the secret value or the certificate PEM with its RSA private key. Save, run the check and confirm or exclude each administrator."
   },
   "intune": {
@@ -45,7 +45,7 @@
   "okta": {
     "app": "As a Super Admin, open Applications and Resources > Applications > Create App Integration in the Okta Admin Console. Outside the Integrator Free Plan, choose Classic experience. Select API Services, choose Next, name the app and choose Save. Copy the Client ID from General.",
     "key": "On General, under Client Credentials, choose Edit > Public key/Private key. Keep Save keys in Okta. Choose Add key > Generate new key > PEM. Copy the private key now. Okta shows it only once. Choose Done, then Save and confirm. Clear the DPoP requirement if selected.",
-    "scopes": "On Okta API Scopes, grant these four. Add okta.logStreams.read for the log streaming check.",
+    "scopes": "On Okta API Scopes, grant these four. Add okta.logStreams.read for the log streaming check. okta.apps.read is optional: it only suggests vendors from your Okta apps.",
     "roles": "Under Admin Roles > Edit assignments, assign Read-only Administrator and a custom role with View roles, resources, and admin assignments. Choose Save Changes.",
     "connect": "Choose {{button}}, enter your Okta address without -admin, the client ID and the PEM key, and save. Then run it and confirm or exclude each administrator."
   },

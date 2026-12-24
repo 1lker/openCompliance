@@ -1692,7 +1692,7 @@
     "itemsCount_one": "{{value}} élément",
     "itemsCount_other": "{{value}} éléments",
     "strategyMissing": "Stratégie non définie",
-    "ownerSignedOff": "validation du responsable enregistrée",
+    "ownerSignedOff": "Validation du responsable enregistrée",
     "rare": "Rare",
     "unlikely": "Peu probable",
     "possible": "Possible",

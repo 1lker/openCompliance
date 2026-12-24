@@ -6,6 +6,7 @@ use sqlx::PgConnection;
 use crate::{
     connector_contract::{self, Provider},
     people::{PersonRef, person_sql},
+    vendor_apps,
 };
 
 #[derive(sqlx::FromRow)]
@@ -244,8 +245,11 @@ pub async fn set_connected(
     .bind(provider.as_str())
     .bind(connected)
     .bind(member)
-    .execute(connection)
+    .execute(&mut *connection)
     .await?;
+    if !connected {
+        vendor_apps::forget(connection, workspace, provider).await?;
+    }
     Ok(())
 }
 

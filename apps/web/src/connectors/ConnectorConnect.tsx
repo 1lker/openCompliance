@@ -447,7 +447,7 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
             isOptional: (field.optional && !isAlternative) || (field.secret && field.source === "app"),
             isDisabled: save.isPending || field.source === "environment" || isRemoved,
             status: missing.has(field.key) && (!isAlternative || namesAlternatives)
-              ? { type: "error" as const, message: isAlternative ? t("connectors.fillInOneOf", { names: alternativeNames }) : t("common:field.fillIn", { name: label }) }
+              ? { type: "error" as const, message: isAlternative ? t("connectors.fillInOneOf", { names: alternativeNames }) : t("taskSync.enter") }
               : undefined,
           };
           // A connector that takes one of two credentials refuses both: the saved one must be removable here.

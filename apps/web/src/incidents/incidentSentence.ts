@@ -1,5 +1,6 @@
 import { formatCount, formatDate, formatDateTime, translate } from "../i18n/incidents-actions-registers";
 import { formatDuration } from "../ui/format";
+import { reportIsDueFirst, reportSentence } from "./reporting/words";
 import type { IncidentDetail } from "./types";
 
 export type FollowUpCounts = { open: number; overdue: number; total: number };
@@ -31,8 +32,8 @@ function progress(incident: IncidentDetail, asOf: string): string {
 }
 
 /**
- * What an incident came to or still needs, in one or two sentences. A breach's notification deadline speaks first while
- * it runs or has passed, then the incident's own state. `closeBlocker` is what still keeps a resolved one from closing.
+ * What an incident came to or still needs, in one or two sentences. The notification or report to an authority that is due
+ * first speaks first while its deadline runs or has passed, then the incident's own state. `closeBlocker` is what still keeps a resolved one from closing.
  */
 export function incidentSentence(incident: IncidentDetail, asOf: string, closeBlocker?: string): { lead: string; rest?: string } {
   const breach = incident.breachAssessment ?? incident.breach;
@@ -48,9 +49,12 @@ export function incidentSentence(incident: IncidentDetail, asOf: string, closeBl
     const after = incident.closedAt ? formatDuration(incident.detectedAt, incident.closedAt) : undefined;
     return {
       lead,
-      rest: openFollowUps
+      rest: ([incident.nextReport && reportSentence(incident.nextReport), openFollowUps].filter(Boolean).join(" ") || undefined)
         ?? (followUps.total > 0 ? translate("incidentOutcome.followUpsDone") : after ? translate("incidentOutcome.closedAfter", { duration: after }) : undefined),
     };
+  }
+  if (incident.nextReport && reportIsDueFirst(incident.nextReport, breach)) {
+    return { lead: reportSentence(incident.nextReport), rest: progress(incident, asOf) };
   }
   if (breach?.clockState === "past_deadline" && breach.notificationDeadlineAt) {
     return {

@@ -1,6 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Check, WorkspaceAccess } from "../api";
 import { proposalHref } from "../check-exceptions/route";
@@ -46,21 +46,30 @@ export function summarySentence(run: Check, entry?: TestCatalogEntry) {
   return text ? firstSentence(text) : undefined;
 }
 
+/** Whether the result card says what a failed run found. A finding that quotes the rule, or an imported check, leaves it out. */
+export function saysFinding(run: Check, entry?: TestCatalogEntry): boolean {
+  return Boolean(run.finding || summarySentence(run, entry));
+}
+
 function completeSentence(text: string | undefined, language: string) {
   const value = text?.trim();
   if (!value || /[.!?。！？]$/.test(value)) return value;
   return value + (language === "ja" ? "。" : ".");
 }
 
-export function ResultPeek({ access, result, entry, check, lastComplete, settingsHref, openHref, hasPrimaryAction, onReload }: {
+export function ResultPeek({ access, result, entry, check, target, lastComplete, settingsHref, openHref, hasPrimaryAction, ticketAction, onReload }: {
   access: WorkspaceAccess;
   result: CheckResult;
   entry?: TestCatalogEntry;
   check?: Check;
+  /** Names the result's target, where nothing else on the panel does. */
+  target?: ReactNode;
   lastComplete?: string;
   settingsHref?: string;
   openHref?: string;
   hasPrimaryAction?: boolean;
+  /** Opens a ticket about the failure, after the other actions on it. */
+  ticketAction?: ReactNode;
   onReload?: () => void;
 }) {
   const { t, i18n } = useTranslation("security-operations");
@@ -181,6 +190,7 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
     <ResultCard
       result={result}
       word={lapsed ? t("tests.noCurrentResult") : undefined}
+      target={target}
       ran={result === "not_run" ? undefined : check?.checkedAt ?? (primary && !isUnreadTarget(primary) ? primary.checkedAt : undefined)}
       lastComplete={lastComplete}
       sentence={completeSentence(sentence, i18n.language)}
@@ -202,6 +212,7 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
               onClick={() => start.mutate()}
             />
           )}
+          {ticketAction}
         </>
       )}
     />

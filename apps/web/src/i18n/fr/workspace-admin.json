@@ -1709,6 +1709,7 @@
       "vulnerability": "Vulnérabilité",
       "change_record": "Fiche de changement",
       "security_incident": "Incident de sécurité",
+      "incident_report": "Rapport à une autorité",
       "incident_follow_up": "Suivi d’incident",
       "policy_acknowledgements_overdue": "Accusés de lecture en retard",
       "policy_acknowledgement_renewal": "Renouvellement de l’accusé de lecture",
@@ -2034,7 +2035,6 @@
     "addressHint": "Streamable HTTP. Chaque appel d’outil est consigné dans le journal d’activité.",
     "addressLabel": "adresse du serveur",
     "connect": "Connecter un assistant",
-    "turnHint": "Activez-le pour permettre aux membres de connecter Claude ou Cursor à cet espace de travail avec leur propre accès.",
     "adminHint": "Un administrateur de cet espace de travail peut activer cet accès.",
     "accessOff": "L’accès à l’assistant IA est désactivé",
     "authorization": {
