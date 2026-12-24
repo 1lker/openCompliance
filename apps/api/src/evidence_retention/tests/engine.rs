@@ -121,6 +121,50 @@ async fn retention_run_and_scheduled_job(pool: PgPool) {
     .await
     .unwrap();
 
+    // An older version that only a private Trust Center link still opens.
+    let shared_bytes = b"%PDF-1.7 unique bytes opened by a private link 006";
+    let shared_doc = upload_document(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        "doc-shared",
+        "SharedLinkDoc",
+        "shared.pdf",
+        "application/pdf",
+        shared_bytes,
+    )
+    .await;
+    sqlx::query(
+        "WITH published AS (
+             INSERT INTO trust_center_documents
+                 (workspace_id, id, document_id, document_version, content_digest,
+                  public_title, access, published_by_member_id, request_id)
+             VALUES ($1, 'tc-pub-2', $2, 1, $3, 'Pentest report', 'on_request', 'operator', 'tc-req-2')
+             RETURNING id
+         ), request AS (
+             INSERT INTO trust_center_access_requests
+                 (workspace_id, id, requester_name, requester_email, organisation, status,
+                  decided_by_member_id, decided_at, expires_at, token_digest, link_issued_at)
+             VALUES ($1, repeat('a', 32), 'Ana', 'ana@buyer.example', 'Buyer', 'approved',
+                     'operator', now(), now() + interval '30 days', decode(repeat('a', 64), 'hex'), now())
+             RETURNING id
+         )
+         INSERT INTO trust_center_access_request_documents
+             (workspace_id, request_id, trust_center_document_id, document_id, document_version, content_digest)
+         SELECT $1, request.id, published.id, $4, 1, $5 FROM published, request",
+    )
+    .bind(&workspace)
+    .bind(open_eng_doc.parse::<i64>().unwrap())
+    .bind(sha256_hex_bytes(
+        b"%PDF-1.7 unique bytes held by open engagement 003",
+    ))
+    .bind(shared_doc.parse::<i64>().unwrap())
+    .bind(sha256_hex_bytes(shared_bytes))
+    .execute(&pool)
+    .await
+    .unwrap();
+
     let signed_doc = upload_document(
         &app,
         &workspace,
@@ -728,12 +772,13 @@ async fn retention_run_and_scheduled_job(pool: PgPool) {
     .unwrap();
     assert_eq!(old_event_still_there, 0);
 
-    // Verify all 6 held documents and both held checks are STILL intact & readable.
+    // Verify all 7 held documents and both held checks are STILL intact & readable.
     for doc_id in [
         &pinned_doc,
         &open_eng_doc,
         &answer_doc,
         &tc_doc,
+        &shared_doc,
         &signed_doc,
         &held_doc,
     ] {
