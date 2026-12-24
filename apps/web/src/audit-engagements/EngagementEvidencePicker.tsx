@@ -804,14 +804,15 @@ export function EngagementEvidencePicker({
   }, [candidates.items, isSelected]);
 
   /**
-   * One document version linked to several evidence items of a control comes back once for each link. The rows read the
-   * same and only one of them can be added, so the list shows one: the added one, or else the first.
+   * One document version linked to several evidence items of a control comes back once for each link. Links with the
+   * same evidence date read the same and only one of them can be added, so the list shows one: the added one, or else
+   * the first. Links with different dates can fall in and outside the period, so each keeps its row.
    */
   const shownItems = useMemo(() => {
     const rowOf = new Map<string, string>();
     for (const item of candidates.items) {
       if (item.detail.kind !== "document_version") continue;
-      const version = `${item.detail.controlId}:${documentVersionKey(item.detail.documentId, item.detail.version)}`;
+      const version = `${item.detail.controlId}:${documentVersionKey(item.detail.documentId, item.detail.version)}:${item.detail.evidenceOn}`;
       const rowKey = candidateRowKey(item);
       if (!rowOf.has(version) || selectedRowKeys.has(rowKey)) rowOf.set(version, rowKey);
     }
