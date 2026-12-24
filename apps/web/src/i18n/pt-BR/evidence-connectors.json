@@ -3906,6 +3906,8 @@
       "startsInScopeTodayAndReturnsTo": "Entra no escopo hoje e retorna a {{v0}}.",
       "testSettingsOverlapMakeThemDisjointOnThis": "As configurações do teste se sobrepõem. Elimine a sobreposição na página Configurações deste teste.",
       "testsRan": "Testes executados.",
+      "testsNotRunYet": "Testes ainda não executados",
+      "testResultsNotAvailable": "Resultados dos testes indisponíveis",
       "theCollectorDidNotRecordARecognizedReason": "O coletor não registrou um motivo reconhecido.",
       "theConfiguredConnectionIsNoLongerAvailable": "A conexão configurada não está mais disponível.",
       "theDecisionWasNotValidCheckWhatYou": "Decisão inválida. Confira os dados e tente novamente.",

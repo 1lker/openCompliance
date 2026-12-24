@@ -3825,6 +3825,8 @@
       "startsInScopeTodayAndReturnsTo": "Bugün kapsama alınır ve {{v0}} ekranına dönülür.",
       "testSettingsOverlapMakeThemDisjointOnThis": "Test ayarları çakışıyor. Bu testin Ayarlar sayfasında çakışmayı giderin.",
       "testsRan": "Testler çalıştırıldı.",
+      "testsNotRunYet": "Testler henüz çalıştırılmadı",
+      "testResultsNotAvailable": "Test sonuçları bilinmiyor",
       "theCollectorDidNotRecordARecognizedReason": "Veri toplayıcı bilinen bir neden kaydetmedi.",
       "theConfiguredConnectionIsNoLongerAvailable": "Yapılandırılan bağlantı artık kullanılamıyor.",
       "theDecisionWasNotValidCheckWhatYou": "Karar geçersiz. Girdiğiniz bilgileri kontrol edip tekrar deneyin.",

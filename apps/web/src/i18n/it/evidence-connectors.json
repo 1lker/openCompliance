@@ -3906,6 +3906,8 @@
       "startsInScopeTodayAndReturnsTo": "Rientra nell’ambito da oggi. Al termine si torna a {{v0}}.",
       "testSettingsOverlapMakeThemDisjointOnThis": "Le impostazioni del test si sovrappongono. Eliminare le sovrapposizioni nella pagina Impostazioni del test.",
       "testsRan": "Test eseguiti.",
+      "testsNotRunYet": "Test non ancora eseguiti",
+      "testResultsNotAvailable": "Risultati dei test non disponibili",
       "theCollectorDidNotRecordARecognizedReason": "Il sistema di raccolta non ha registrato un motivo riconosciuto.",
       "theConfiguredConnectionIsNoLongerAvailable": "La connessione configurata non è più disponibile.",
       "theDecisionWasNotValidCheckWhatYou": "Decisione non valida. Controllare i dati inseriti e riprovare.",

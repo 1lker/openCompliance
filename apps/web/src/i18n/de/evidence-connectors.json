@@ -3825,6 +3825,8 @@
       "startsInScopeTodayAndReturnsTo": "Gehört ab heute zum Geltungsbereich. Anschließend kehren Sie zu {{v0}} zurück.",
       "testSettingsOverlapMakeThemDisjointOnThis": "Die Testeinstellungen überschneiden sich. Beseitigen Sie die Überschneidungen in den Einstellungen dieses Tests.",
       "testsRan": "Tests ausgeführt.",
+      "testsNotRunYet": "Tests noch nicht ausgeführt",
+      "testResultsNotAvailable": "Testergebnisse nicht verfügbar",
       "theCollectorDidNotRecordARecognizedReason": "Bei der Erfassung wurde kein bekannter Grund aufgezeichnet.",
       "theConfiguredConnectionIsNoLongerAvailable": "Die konfigurierte Verbindung ist nicht mehr verfügbar.",
       "theDecisionWasNotValidCheckWhatYou": "Die Entscheidung war ungültig. Prüfen Sie Ihre Eingabe und versuchen Sie es erneut.",

@@ -28,8 +28,8 @@ function tone(repository: Repository, change: NotCovered | undefined): GroupTone
 
 /** The repository's tests by result, in the words of the page's own test rows; or that none ran, or that nobody knows. */
 function testCounts({ rows }: RepositoryResults): string[] {
-  if (!rows) return [connectorText("providers.common.notAvailable")];
-  if (rows.every((row) => row.checkedAt === null)) return [connectorText("providers.common.notRunYet")];
+  if (!rows) return [connectorText("providers.github.testResultsNotAvailable")];
+  if (rows.every((row) => row.checkedAt === null)) return [connectorText("providers.github.testsNotRunYet")];
   const relevant = rows.filter((row) => !row.isUncounted && row.result !== null);
   const counted = relevant.filter((row) => row.result !== "not_applicable");
   const notApplicable = relevant.length - counted.length;

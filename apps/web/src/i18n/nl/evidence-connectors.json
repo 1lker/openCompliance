@@ -3825,6 +3825,8 @@
       "startsInScopeTodayAndReturnsTo": "Valt vanaf vandaag binnen het toepassingsgebied. Daarna ga je terug naar {{v0}}.",
       "testSettingsOverlapMakeThemDisjointOnThis": "De testinstellingen overlappen. Verwijder de overlap onder Instellingen van deze test.",
       "testsRan": "Tests uitgevoerd.",
+      "testsNotRunYet": "Tests nog niet uitgevoerd",
+      "testResultsNotAvailable": "Testresultaten niet beschikbaar",
       "theCollectorDidNotRecordARecognizedReason": "De gegevensverzamelaar heeft geen bekende reden vastgelegd.",
       "theConfiguredConnectionIsNoLongerAvailable": "De ingestelde verbinding is niet meer beschikbaar.",
       "theDecisionWasNotValidCheckWhatYou": "De beslissing was ongeldig. Controleer je invoer en probeer het opnieuw.",

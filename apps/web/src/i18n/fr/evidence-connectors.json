@@ -3906,6 +3906,8 @@
       "startsInScopeTodayAndReturnsTo": "Entrée dans le périmètre aujourd’hui, puis retour à {{v0}}.",
       "testSettingsOverlapMakeThemDisjointOnThis": "Des paramètres de test se chevauchent. Éliminez ces chevauchements sur la page Paramètres de ce test.",
       "testsRan": "Tests exécutés.",
+      "testsNotRunYet": "Tests pas encore exécutés",
+      "testResultsNotAvailable": "Résultats des tests indisponibles",
       "theCollectorDidNotRecordARecognizedReason": "Le collecteur n’a enregistré aucun motif reconnu.",
       "theConfiguredConnectionIsNoLongerAvailable": "La connexion configurée n’est plus disponible.",
       "theDecisionWasNotValidCheckWhatYou": "Décision non valide. Vérifiez votre saisie et réessayez.",

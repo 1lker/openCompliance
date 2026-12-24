@@ -3825,6 +3825,8 @@
       "startsInScopeTodayAndReturnsTo": "Starts in scope today and returns to {{v0}}.",
       "testSettingsOverlapMakeThemDisjointOnThis": "Test settings overlap. Make them disjoint on this test's Settings page.",
       "testsRan": "Tests ran.",
+      "testsNotRunYet": "Tests not run yet",
+      "testResultsNotAvailable": "Test results not available",
       "theCollectorDidNotRecordARecognizedReason": "The collector did not record a recognized reason.",
       "theConfiguredConnectionIsNoLongerAvailable": "The configured connection is no longer available.",
       "theDecisionWasNotValidCheckWhatYou": "The decision was not valid. Check what you entered and try again.",

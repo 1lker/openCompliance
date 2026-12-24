@@ -3906,6 +3906,8 @@
       "startsInScopeTodayAndReturnsTo": "Entra hoy en el alcance y vuelve a {{v0}}.",
       "testSettingsOverlapMakeThemDisjointOnThis": "Hay ajustes de prueba que se solapan. Evite el solapamiento en la página Configuración de esta prueba.",
       "testsRan": "Pruebas ejecutadas.",
+      "testsNotRunYet": "Pruebas sin ejecutar",
+      "testResultsNotAvailable": "Resultados de las pruebas no disponibles",
       "theCollectorDidNotRecordARecognizedReason": "El recopilador no registró un motivo reconocido.",
       "theConfiguredConnectionIsNoLongerAvailable": "La conexión configurada ya no está disponible.",
       "theDecisionWasNotValidCheckWhatYou": "La decisión no era válida. Revise los datos introducidos e inténtelo de nuevo.",

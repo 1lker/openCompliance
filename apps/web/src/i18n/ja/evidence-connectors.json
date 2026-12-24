@@ -3825,6 +3825,8 @@
       "startsInScopeTodayAndReturnsTo": "本日から適用範囲に含め、{{v0}}に戻ります。",
       "testSettingsOverlapMakeThemDisjointOnThis": "テスト設定に重複があります。このテストの設定ページで重複を解消してください。",
       "testsRan": "テストを実行しました。",
+      "testsNotRunYet": "テスト未実行",
+      "testResultsNotAvailable": "テスト結果は利用できません",
       "theCollectorDidNotRecordARecognizedReason": "収集時に認識可能な理由が記録されませんでした。",
       "theConfiguredConnectionIsNoLongerAvailable": "設定した接続は利用できなくなりました。",
       "theDecisionWasNotValidCheckWhatYou": "判断が無効です。入力内容を確認してもう一度お試しください。",
