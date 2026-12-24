@@ -81,6 +81,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   narrow it, apply the role from the [guide](docs/connectors/kubernetes-setup.md) and remove the `view` binding.
 - PDF previews open in older browsers too: in Chrome and Edge before 147 and Firefox before 144 some or all PDFs did not
   open or were drawn in another font. The first preview also downloads about a third of what it did.
+- The public example's passed tests keep counting. A pass counts for 8 days, so on a public demo that had run for longer
+  no test showed as passed. A start now records a new run of each example test when the last ones are over three days old.
 
 ## 0.3.0 (2026-12-24)
 
