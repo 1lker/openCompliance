@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- An offboarding that was finished stays finished when a leaver test runs for the first time later and finds the account
+  closed. Until now the new system made it read as removed late. A system whose first run finds the account open, cannot
+  judge it or does not name the person still appears on the record ([People](docs/people.md)).
 - Two new tests check that people who left no longer have an open account in Okta or Microsoft Entra ID, with the
   permissions both connectors already ask for. Set **Leaver grace days** on each test's page: until then, a person whose
   account is still open is not judged. Adopted controls count the two tests at once, so a workspace with Okta or
