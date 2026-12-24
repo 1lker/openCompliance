@@ -2205,7 +2205,7 @@
       "disconnectAWS": "Disconnect AWS?",
       "everyRegionEnabledForTheAccount": "Every Region enabled for the account",
       "iamIdentity": "AWS IAM Identity Center",
-      "importAWSSecurityScanReportsFromProwlerOpen": "Import AWS security scan reports from Prowler (open-source AWS scanner) while the AWS connector is not set up.",
+      "importAWSSecurityScanReportsFromProwlerOpen": "Import AWS security scan reports from Prowler (open-source AWS scanner).",
       "leaverGraceDays": "Leaver grace days",
       "logPlaceholder": "<log-group-name>",
       "loggingPolicy": "Opt-in addition to the default read-only role (<code>SecurityAudit</code> and <code>OpenComplianceBackupRestoreReadOnly</code>). <code>ssm:GetParameter</code> and <code>logs:FilterLogEvents</code> are excluded from the default role because they read SSM parameter values and CloudWatch log event bodies. Attach this scoped inline policy (<policy/>) to <role/> only if you enable the ISM-1660 CloudWatch application control logging test.",

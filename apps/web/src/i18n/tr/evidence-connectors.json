@@ -2205,7 +2205,7 @@
       "disconnectAWS": "AWS bağlantısı kesilsin mi?",
       "everyRegionEnabledForTheAccount": "Hesap için etkinleştirilen tüm bölgeler",
       "iamIdentity": "AWS IAM Identity Center",
-      "importAWSSecurityScanReportsFromProwlerOpen": "AWS entegrasyonu henüz kurulmamışken Prowler (açık kaynaklı AWS tarayıcısı) güvenlik taraması raporlarını içe aktarın.",
+      "importAWSSecurityScanReportsFromProwlerOpen": "Prowler (açık kaynaklı AWS tarayıcısı) güvenlik taraması raporlarını içe aktarın.",
       "leaverGraceDays": "Ayrılanlara tanınan ek gün sayısı",
       "logPlaceholder": "<log-group-name>",
       "loggingPolicy": "Varsayılan salt okunur role (<code>SecurityAudit</code> ve <code>OpenComplianceBackupRestoreReadOnly</code>) isteğe bağlı ekleme. <code>ssm:GetParameter</code> ve <code>logs:FilterLogEvents</code>, SSM parametre değerlerini ve CloudWatch günlük olaylarının içeriğini okuduğu için varsayılan role dâhil değildir. Yalnızca ISM-1660 CloudWatch uygulama kontrolü günlük kaydı testini etkinleştirirseniz bu sınırlı satır içi politikayı (<policy/>) <role/> rolüne ekleyin.",

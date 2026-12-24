@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useMemberPeople } from "../people/useMemberPeople";
 import type { ApiError } from "../shared/apiError";
-import { SEARCH_DEBOUNCE_MS, TITLE_MAX } from "../shared/limits";
+import { REGISTER_PAGE_SIZE, SEARCH_DEBOUNCE_MS, TITLE_MAX } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateRangeFilter } from "../ui/layout/DateRangeFilter";
 import { DateText } from "../ui/DateText";
@@ -98,8 +98,9 @@ function groupEventsByDay(events: readonly ActivityEvent[]): DayGroup[] {
   return groups;
 }
 
-function countEventsText(count: number): string {
-  return translate("activityCount", { count, total: formatCount(count) });
+/** The events up to the end of this page; `+` while older ones follow. */
+function countEventsText(count: number, hasMore: boolean): string {
+  return translate("activityCount", { count, total: `${formatCount(count)}${hasMore ? "+" : ""}` });
 }
 
 /** DESIGN.md pattern 17. The event peek keeps the full actor, record links and changed values. */
@@ -441,7 +442,7 @@ export default function WorkspaceActivity({
         }] : []),
       ]}
       label={t("filterActivity")}
-      count={activity.data ? countEventsText(events.length) : undefined}
+      count={activity.data ? countEventsText((page - 1) * REGISTER_PAGE_SIZE + events.length, activity.hasMore) : undefined}
     >
       {searchInput}
       {narrow ? (
@@ -505,8 +506,7 @@ export default function WorkspaceActivity({
           : source;
         const affected = affectedPerson(event);
         const action = actionLabel(event);
-        // On phones the peek carries the record links so the action keeps the available width.
-        const records = narrow ? [] : namedTargets(event);
+        const records = namedTargets(event);
         const changed = narrow ? undefined : responsibilitySummary(event) ?? removedEvidenceText(event) ?? changedValue(event)?.value;
         return (
           <ActivityLine

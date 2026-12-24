@@ -436,6 +436,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Sign-in, first setup, sign-up and turning off emails: the picture beside the form stands in the middle of its panel
   with its words and grows with it, and the form keeps one gap above its first field, between fields and above the
   button.
+- Several screens now say what is so. A control with a required document missing no longer shows a green bar of passed
+  checks. ISO 27001 gaps call a check with insufficient evidence "Check not passing", not "Failed check". The notification
+  checklists of a data breach mark each step as open or done again. The setup checklist names the company profile as the
+  next step while it is open. The activity log shows "30+ events" while older ones follow.
+- On a phone, the activity log names the record each entry is about, and an asset from AWS shows a missing owner and
+  whether it is in scope, as on a wider screen.
 
 ## 0.3.1 (2026-12-24)
 

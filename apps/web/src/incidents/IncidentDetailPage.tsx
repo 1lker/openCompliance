@@ -14,6 +14,7 @@ import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -43,6 +44,7 @@ import {
   ProseMeasure,
   Region,
   RegisterTable,
+  ListRow,
   Rows,
   TabPanel,
   TightStack,
@@ -116,6 +118,7 @@ import {
   type IncidentFollowUp,
   type IncidentSettings,
   type IncidentTimelineEntry,
+  type ChecklistItemDefinition,
 } from "./types";
 import { timelineText } from "./timelineText";
 import { PageUnavailable } from "../routes/ViewUnavailable";
@@ -125,6 +128,25 @@ type DetailDrawer = "edit" | "links" | "timeline" | "breach" | "close" | "exerci
 
 function cleanChecklistLabel(label: string): string {
   return label.trim().replace(/\.+$/, "");
+}
+
+/** One step of a notification checklist: its mark stands level with the first line of its text. */
+function BreachChecklistItem({ item, isDone }: { item: ChecklistItemDefinition; isDone: boolean }) {
+  const { t } = useTranslation("incidents-actions-registers");
+  return (
+    <ListRow
+      leading={isDone
+        ? <Icon icon="check" size="sm" color="success" />
+        : <Icon icon="oc:notRun" size="sm" color="secondary" />}
+      title={(
+        <>
+          {cleanChecklistLabel(item.label)}
+          {isDone && <VisuallyHidden>{t("treatment_item_completed")}</VisuallyHidden>}
+        </>
+      )}
+      meta={item.citation || undefined}
+    />
+  );
 }
 
 function TimelineEntryRow({ entry }: { entry: IncidentTimelineEntry }) {
@@ -464,38 +486,14 @@ function BreachAssessmentTab({
         title={t("authorityNotificationChecklist")}
         meta={t("gdprArt33OfComplete", { size: formatCount(art33Checked.size), length: formatCount(art33Items.length) })}
       >
-        <Rows aria-label={t("gdprArticle33Checklist")}>
-          {art33Items.map((item) => {
-            const label = cleanChecklistLabel(item.label);
-            const citation = item.citation || undefined;
-            return (
-              <ListItem
-                key={item.id}
-                label={art33Checked.has(item.id)
-                  ? <StatusMark form="done" appearance="plain" label={label} />
-                  : <StatusMark form="plain" appearance="plain" icon="oc:notRun" label={label} />}
-                description={citation}
-              />
-            );
-          })}
+        <Rows kind="steps" aria-label={t("gdprArticle33Checklist")}>
+          {art33Items.map((item) => <BreachChecklistItem key={item.id} item={item} isDone={art33Checked.has(item.id)} />)}
         </Rows>
       </Region>
 
       <Region title={t("dataSubjectNoticeChecklist")} meta={t("gdprArt34OfComplete", { size: formatCount(art34Checked.size), length: formatCount(art34Items.length) })}>
-        <Rows aria-label={t("gdprArticle34Checklist")}>
-          {art34Items.map((item) => {
-            const label = cleanChecklistLabel(item.label);
-            const citation = item.citation || undefined;
-            return (
-              <ListItem
-                key={item.id}
-                label={art34Checked.has(item.id)
-                  ? <StatusMark form="done" appearance="plain" label={label} />
-                  : <StatusMark form="plain" appearance="plain" icon="oc:notRun" label={label} />}
-                description={citation}
-              />
-            );
-          })}
+        <Rows kind="steps" aria-label={t("gdprArticle34Checklist")}>
+          {art34Items.map((item) => <BreachChecklistItem key={item.id} item={item} isDone={art34Checked.has(item.id)} />)}
         </Rows>
       </Region>
     </>

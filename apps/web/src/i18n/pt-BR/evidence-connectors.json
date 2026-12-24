@@ -2256,7 +2256,7 @@
       "disconnectAWS": "Desconectar a AWS?",
       "everyRegionEnabledForTheAccount": "Todas as regiões habilitadas para a conta",
       "iamIdentity": "AWS IAM Identity Center",
-      "importAWSSecurityScanReportsFromProwlerOpen": "Importe relatórios de varredura de segurança da AWS gerados pelo Prowler (scanner de código aberto para AWS) enquanto o conector da AWS não estiver configurado.",
+      "importAWSSecurityScanReportsFromProwlerOpen": "Importe relatórios de varredura de segurança da AWS gerados pelo Prowler (scanner de código aberto para AWS).",
       "leaverGraceDays": "Dias de tolerância após o desligamento",
       "logPlaceholder": "<log-group-name>",
       "loggingPolicy": "Complemento opcional da função padrão somente leitura (<code>SecurityAudit</code> e <code>OpenComplianceBackupRestoreReadOnly</code>). A função padrão exclui <code>ssm:GetParameter</code> e <code>logs:FilterLogEvents</code> porque essas permissões permitem ler valores de parâmetros do SSM e o conteúdo de eventos de log do CloudWatch. Anexe esta política em linha de escopo restrito (<policy/>) a <role/> somente se ativar o teste ISM-1660 de registro de controle de aplicações do CloudWatch.",

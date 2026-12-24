@@ -2205,7 +2205,7 @@
       "disconnectAWS": "AWSを切断しますか？",
       "everyRegionEnabledForTheAccount": "アカウントで有効なすべてのリージョン",
       "iamIdentity": "AWS IAM Identity Center",
-      "importAWSSecurityScanReportsFromProwlerOpen": "AWSコネクタが未設定の間は、オープンソースのAWSスキャナーProwlerからAWSのセキュリティスキャンレポートをインポートできます。",
+      "importAWSSecurityScanReportsFromProwlerOpen": "オープンソースのAWSスキャナーProwlerからAWSのセキュリティスキャンレポートをインポートできます。",
       "leaverGraceDays": "退職者の猶予日数",
       "logPlaceholder": "<log-group-name>",
       "loggingPolicy": "既定の読み取り専用ロール（<code>SecurityAudit</code>と<code>OpenComplianceBackupRestoreReadOnly</code>）に任意で追加できます。<code>ssm:GetParameter</code>と<code>logs:FilterLogEvents</code>は、SSMパラメータ値とCloudWatchログイベントの本文を読み取るため、既定のロールから除外されています。ISM-1660のCloudWatchアプリケーション制御ログのテストを有効にする場合のみ、この範囲を限定したインラインポリシー（<policy/>）を<role/>にアタッチしてください。",
