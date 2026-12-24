@@ -971,7 +971,7 @@
     "zendeskRequired": "Connect Zendesk with OAuth or an existing admin API token to check team members’ two-factor authentication.",
     "zendeskAccess": "The connector reads admins and agents with users:read or an existing admin API token.",
     "zendeskUnreadable": "The Zendesk credential file could not be read",
-    "zendeskRetry": "Check the OAuth client secret and users:read scope or the existing admin API token. Choose Change credentials to replace the active secret.",
+    "zendeskRetry": "Check the OAuth client secret and users:read scope or the existing admin API token. Choose Edit connection to replace the active secret.",
     "notSet": "Not set",
     "none": "None",
     "testSettings": "Test settings",

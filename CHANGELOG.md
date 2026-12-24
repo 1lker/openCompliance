@@ -284,6 +284,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   already have.
 - An AI assistant now sees the release of the server it is connected to. The `oc` command says when a command or option
   is not valid, before it lists the commands.
+- A connector's saved settings can be changed on its page without removing the connection. **Edit connection** has every
+  field of the connect form: the account, site or address, the optional ones and the sign-in method. The server checks
+  the change before it saves it and reads with it at once. A saved key stays unless you enter a new one; a new
+  address, site or region asks for it again. Slack and Google Workspace have **Change credentials** too, an added AWS
+  account can be edited, Google Cloud can be disconnected on its page, and a turned-off connector's settings can be
+  removed there.
 
 ## 0.3.0 (2026-12-24)
 

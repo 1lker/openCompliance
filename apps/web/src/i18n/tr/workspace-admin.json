@@ -971,7 +971,7 @@
     "zendeskRequired": "Ekip üyelerinin iki adımlı doğrulama durumunu denetlemek için Zendesk’e OAuth veya mevcut bir yönetici API belirteciyle bağlanın.",
     "zendeskAccess": "Entegrasyon, users:read izniyle veya mevcut bir yönetici API belirteciyle yöneticileri ve temsilcileri okur.",
     "zendeskUnreadable": "Zendesk kimlik bilgileri dosyası okunamadı",
-    "zendeskRetry": "OAuth istemcisinin gizli anahtarını ve users:read iznini ya da mevcut yönetici API belirtecini kontrol edin. Gizli anahtarı veya belirteci değiştirmek için bağlantı bilgilerini güncelleyin.",
+    "zendeskRetry": "OAuth istemcisinin gizli anahtarını ve users:read iznini ya da mevcut yönetici API belirtecini kontrol edin. Gizli anahtarı veya belirteci değiştirmek için Bağlantıyı düzenle'yi seçin.",
     "notSet": "Ayarlanmadı",
     "none": "Yok",
     "testSettings": "Test ayarları",

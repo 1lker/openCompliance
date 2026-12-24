@@ -1015,7 +1015,6 @@
     "aSavedKeyCannotBeRead": "Impossible de lire une clé enregistrée",
     "secretChanged": "Le secret de chiffrement du serveur a changé depuis l’enregistrement de la clé. Saisissez-la à nouveau.",
     "keysAreEncryptedOnTheServerAnd": "Les clés sont chiffrées sur le serveur et ne seront plus affichées.",
-    "accountStaysOnReplacement": "Pour changer de compte ou d’adresse, supprimez d’abord cette connexion.",
     "fillInOneOf": "L’un de ces champs est nécessaire : {{names}}.",
     "turnOff": "Désactiver",
     "enterEachRepositoryAsOwnerNameOne": "Saisissez un dépôt par ligne au format owner/name.",
@@ -2197,6 +2196,11 @@
     "aws": {
       "accountPlaceholder": "<account-id>",
       "accounts": {
+        "edit": "Modifier le compte",
+        "save": "Enregistrer le compte",
+        "saveFailed": "Impossible d’enregistrer le compte. Réessayez.",
+        "saved": "Compte enregistré. La prochaine exécution le lira.",
+        "externalIdKept": "Enregistré. Laissez vide pour le conserver.",
         "add": "Ajouter un compte",
         "addFailed": "Impossible d’ajouter le compte. Réessayez.",
         "added": "Compte ajouté. La prochaine exécution le lira.",
@@ -5329,7 +5333,7 @@
       "noAdminRole": "Aucun rôle d’administrateur",
       "notDecided": "Sans décision",
       "nothingWasReadASuperAdministratorGrantsThe": "Aucune donnée lue. Un superadministrateur doit accorder les quatre autorisations en lecture seule à l’application de service.",
-      "privateKeyUnreadableNextStep": "Aucune donnée lue. Saisissez à nouveau la clé privée en modifiant les identifiants. Si le serveur définit la clé, son administrateur doit vérifier le fichier de clé.",
+      "privateKeyUnreadableNextStep": "Aucune donnée lue. Saisissez à nouveau la clé privée sous Modifier la connexion. Si le serveur définit la clé, son administrateur doit vérifier le fichier de clé.",
       "nothingWasReadRunAgainConnectionHealthShows2": "Aucune donnée lue. Relancez l’exécution. L’état de la connexion s’affichera dès que Okta répondra.",
       "nothingWasReadTheKeyMayHaveExpired2": "Aucune donnée lue. La clé a peut-être expiré ou été désactivée. Renouvelez-la comme indiqué dans le guide de configuration, puis relancez l’exécution.",
       "oktaAccess": "Accès à Okta",

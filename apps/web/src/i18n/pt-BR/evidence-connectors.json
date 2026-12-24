@@ -1015,7 +1015,6 @@
     "aSavedKeyCannotBeRead": "Não é possível ler uma chave salva",
     "secretChanged": "O segredo de criptografia do servidor mudou desde que a chave foi salva. Informe a chave novamente.",
     "keysAreEncryptedOnTheServerAnd": "O servidor criptografa as chaves e não volta a exibi-las.",
-    "accountStaysOnReplacement": "Para alterar a conta ou o endereço dela, remova esta conexão primeiro.",
     "fillInOneOf": "Um destes é necessário: {{names}}.",
     "turnOff": "Desativar",
     "enterEachRepositoryAsOwnerNameOne": "Informe os repositórios no formato owner/name, um por linha.",
@@ -2197,6 +2196,11 @@
     "aws": {
       "accountPlaceholder": "<account-id>",
       "accounts": {
+        "edit": "Editar conta",
+        "save": "Salvar conta",
+        "saveFailed": "Não foi possível salvar a conta. Tente novamente.",
+        "saved": "Conta salva. A próxima execução a lerá.",
+        "externalIdKept": "Salvo. Deixe em branco para manter.",
         "add": "Adicionar conta",
         "addFailed": "Não foi possível adicionar a conta. Tente novamente.",
         "added": "Conta adicionada. A próxima execução fará a leitura.",
@@ -5329,7 +5333,7 @@
       "noAdminRole": "Sem função de administrador",
       "notDecided": "Decisão pendente",
       "nothingWasReadASuperAdministratorGrantsThe": "Nenhum dado foi lido. Um superadministrador concede os quatro escopos de somente leitura ao aplicativo de serviço.",
-      "privateKeyUnreadableNextStep": "Nenhum dado foi lido. Informe a chave privada novamente ao alterar as credenciais. Se o servidor define a chave, o administrador dele precisa verificar o arquivo da chave.",
+      "privateKeyUnreadableNextStep": "Nenhum dado foi lido. Informe a chave privada novamente em Editar conexão. Se o servidor define a chave, o administrador dele precisa verificar o arquivo da chave.",
       "nothingWasReadRunAgainConnectionHealthShows2": "Nenhum dado foi lido. Execute novamente. O estado da conexão aparecerá quando o Okta responder.",
       "nothingWasReadTheKeyMayHaveExpired2": "Nenhum dado foi lido. A chave pode ter expirado ou sido desativada. Troque-a conforme o guia de configuração e execute novamente.",
       "oktaAccess": "Acesso ao Okta",

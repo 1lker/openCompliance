@@ -10,7 +10,7 @@ import { clearFieldProblem, fieldStatus, useServerError, type FieldProblems } fr
 import { formatCount } from "../ui/format";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ACCOUNT_NAME_MAX, ROLE_ARN_EXAMPLE } from "./constants";
-import { addAwsAccount, type AwsConnection } from "./transport";
+import { saveAwsAccount, type AwsAccount, type AwsConnection } from "./transport";
 
 type Field = "name" | "roleArn" | "externalId" | "regions";
 
@@ -24,7 +24,7 @@ function regionNames(value: string): string[] {
 }
 
 /** The field a refusal belongs to, or the form as a whole. */
-function refusal(error: unknown): { field?: Field; message: string } {
+function refusal(error: unknown, editing: boolean): { field?: Field; message: string } {
   switch (apiErrorCode(error)) {
     case "aws_account_already_connected":
       return { field: "roleArn", message: connectorText("providers.aws.accounts.alreadyConnected") };
@@ -39,18 +39,25 @@ function refusal(error: unknown): { field?: Field; message: string } {
     case "connector_disconnected":
       return { message: connectorText("providers.aws.awsIsDisconnected") };
     default:
-      return { message: connectorText("providers.aws.accounts.addFailed") };
+      return { message: connectorText(editing ? "providers.aws.accounts.saveFailed" : "providers.aws.accounts.addFailed") };
   }
 }
 
-/** DESIGN.md pattern 2 (form drawer): one more AWS account, read through its own read-only role. */
-export default function AddAccountDrawer({ access, onClose, onAdded }: {
+/**
+ * DESIGN.md pattern 2 (form drawer): one more AWS account, read through its own read-only role. With `account` it changes
+ * that one: its name, its role, the external ID, which stays when the field is left empty, and its Regions.
+ */
+export default function AccountDrawer({ access, account, onClose, onSaved }: {
   access: WorkspaceAccess;
+  account?: AwsAccount;
   onClose: () => void;
-  onAdded: (connection: AwsConnection) => void;
+  onSaved: (connection: AwsConnection) => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
-  const [values, setValues] = useState<Record<Field, string>>({ name: "", roleArn: "", externalId: "", regions: "" });
+  const [initial] = useState<Record<Field, string>>(() => ({
+    name: account?.name ?? "", roleArn: account?.roleArn ?? "", externalId: "", regions: account?.regions.join(", ") ?? "",
+  }));
+  const [values, setValues] = useState<Record<Field, string>>(initial);
   const [problems, setProblems] = useState<FieldProblems<Field>>({});
   const [failure, setFailure] = useState("");
   const [focusInvalid, setFocusInvalid] = useState(0);
@@ -61,16 +68,17 @@ export default function AddAccountDrawer({ access, onClose, onAdded }: {
   const serverError = useServerError(failure, problems);
 
   const adding = useMutation({
-    mutationFn: () => addAwsAccount(access, {
+    mutationFn: () => saveAwsAccount(access, {
+      ...(account && { accountId: account.accountId }),
       name: values.name.trim(),
       roleArn: values.roleArn.trim(),
       externalId: values.externalId.trim(),
       regions: regionNames(values.regions),
     }, withRequestTimeout(undefined, VERIFICATION_TIMEOUT_MS)),
-    onSuccess: onAdded,
+    onSuccess: onSaved,
     onError: (error) => {
       if (isAuthError(error)) return;
-      const { field, message } = refusal(error);
+      const { field, message } = refusal(error, account !== undefined);
       if (field) {
         setProblems({ [field]: message });
         setFocusInvalid((count) => count + 1);
@@ -90,7 +98,7 @@ export default function AddAccountDrawer({ access, onClose, onAdded }: {
     if (!ROLE_ARN.test(values.roleArn.trim())) {
       found.roleArn = t("providers.aws.accounts.roleInvalid", { example: ROLE_ARN_EXAMPLE });
     }
-    if (!EXTERNAL_ID.test(values.externalId.trim())) {
+    if (!EXTERNAL_ID.test(values.externalId.trim()) && !(account && values.externalId.trim() === "")) {
       found.externalId = t("providers.aws.accounts.externalIdInvalid");
     }
     if (!regionNames(values.regions).every((region) => REGION.test(region))) {
@@ -118,12 +126,12 @@ export default function AddAccountDrawer({ access, onClose, onAdded }: {
 
   return (
     <FormDrawer
-      title={t("providers.aws.accounts.add")}
+      title={t(account ? "providers.aws.accounts.edit" : "providers.aws.accounts.add")}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel={t("providers.aws.accounts.add")}
+      submitLabel={t(account ? "providers.aws.accounts.save" : "providers.aws.accounts.add")}
       isSubmitting={adding.isPending}
-      isDirty={Object.values(values).some((value) => value.trim() !== "")}
+      isDirty={(Object.keys(values) as Field[]).some((name) => values[name].trim() !== initial[name])}
       error={serverError.shown || undefined}
       onFormChange={serverError.edited}
       formRef={form}
@@ -133,6 +141,7 @@ export default function AddAccountDrawer({ access, onClose, onAdded }: {
       <TextInput {...field("roleArn")} label={t("connectors.fields.AWS_ROLE_ARN.label")}
         labelTooltip={t("providers.aws.accounts.roleHint")} />
       <TextInput {...field("externalId")} label={t("connectors.fields.AWS_EXTERNAL_ID.label")}
+        description={account && t("providers.aws.accounts.externalIdKept")}
         labelTooltip={t("providers.aws.accounts.externalIdHint")} />
       <TextInput {...field("regions")} isOptional label={t("connectors.fields.AWS_REGIONS.label")}
         labelTooltip={t("providers.aws.accounts.regionsHint")} />

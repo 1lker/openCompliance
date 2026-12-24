@@ -1000,7 +1000,6 @@
     "aSavedKeyCannotBeRead": "Kayıtlı bir anahtar okunamıyor",
     "secretChanged": "Anahtar kaydedildikten sonra sunucunun şifreleme anahtarı değişti. Anahtarı tekrar girin.",
     "keysAreEncryptedOnTheServerAnd": "Anahtarlar sunucuda şifrelenir ve bir daha gösterilmez.",
-    "accountStaysOnReplacement": "Hesabı veya adresini değiştirmek için önce bu bağlantıyı kaldırın.",
     "fillInOneOf": "Bunlardan biri gerekli: {{names}}.",
     "turnOff": "Devre dışı bırak",
     "enterEachRepositoryAsOwnerNameOne": "Her kod deposunu ayrı bir satıra sahip/ad biçiminde girin.",
@@ -2148,6 +2147,11 @@
     "aws": {
       "accountPlaceholder": "<account-id>",
       "accounts": {
+        "edit": "Hesabı düzenle",
+        "save": "Hesabı kaydet",
+        "saveFailed": "Hesap kaydedilemedi. Tekrar deneyin.",
+        "saved": "Hesap kaydedildi. Sonraki çalıştırma onu okur.",
+        "externalIdKept": "Kayıtlı. Değiştirmek istemiyorsanız boş bırakın.",
         "add": "Hesap ekle",
         "addFailed": "Hesap eklenemedi. Tekrar deneyin.",
         "added": "Hesap eklendi. Sonraki çalıştırmada okunacak.",
@@ -5230,7 +5234,7 @@
       "noAdminRole": "Yönetici rolü yok",
       "notDecided": "Karar verilmedi",
       "nothingWasReadASuperAdministratorGrantsThe": "Veri okunamadı. Bir süper yönetici hizmet uygulamasına dört salt okuma yetkisini vermelidir.",
-      "privateKeyUnreadableNextStep": "Veri okunamadı. Özel anahtarı, kimlik bilgilerini değiştirme bölümünden yeniden girin. Anahtarı sunucu belirliyorsa anahtar dosyasını sunucu yöneticisi kontrol etmelidir.",
+      "privateKeyUnreadableNextStep": "Veri okunamadı. Özel anahtarı Bağlantıyı düzenle bölümünden yeniden girin. Anahtarı sunucu belirliyorsa anahtar dosyasını sunucu yöneticisi kontrol etmelidir.",
       "nothingWasReadRunAgainConnectionHealthShows2": "Veri okunamadı. Tekrar çalıştırın. Okta yanıt verdiğinde bağlantı durumu görünür.",
       "nothingWasReadTheKeyMayHaveExpired2": "Veri okunamadı. Anahtarın süresi dolmuş veya devre dışı bırakılmış olabilir. Kurulum kılavuzuna göre yenileyip tekrar çalıştırın.",
       "oktaAccess": "Okta erişimi",

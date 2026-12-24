@@ -440,6 +440,10 @@ impl Config {
         &self.account_id
     }
 
+    pub(crate) fn role_arn(&self) -> Option<&str> {
+        self.role.as_ref().map(|role| role.arn.as_str())
+    }
+
     /// The role's name, the last part of its ARN.
     pub(crate) fn role_name(&self) -> Option<&str> {
         self.role

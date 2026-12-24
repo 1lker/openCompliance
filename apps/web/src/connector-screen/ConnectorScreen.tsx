@@ -12,7 +12,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
-import { ConnectorConnect, SetupActionsContext } from "../connectors/ConnectorConnect";
+import { SetupActionsContext } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { ConnectionSetOnServerError, connectorSettingsQueryOptions, removeConnection } from "../connectors/connectorSettings";
@@ -605,7 +605,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
 
   const overlays = (
     <>
-      {credentials.isOpen && <ConnectorConnect provider={provider} access={access} onReplacementClose={credentials.close} />}
+      {credentials.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}

@@ -971,7 +971,7 @@
     "zendeskRequired": "チームメンバーの2要素認証をチェックするには、OAuthまたは既存の管理者APIトークンでZendeskに接続してください。",
     "zendeskAccess": "コネクタは、users:read または既存の管理者APIトークンで管理者とエージェントを読み取ります。",
     "zendeskUnreadable": "Zendeskの認証情報ファイルを読み取れませんでした",
-    "zendeskRetry": "OAuthクライアントシークレットとusers:readスコープ、または既存の管理者APIトークンを確認してください。有効なシークレットを置き換えるには「認証情報を変更」を選択します。",
+    "zendeskRetry": "OAuthクライアントシークレットとusers:readスコープ、または既存の管理者APIトークンを確認してください。有効なシークレットを置き換えるには「接続を編集」を選択します。",
     "notSet": "未設定",
     "none": "なし",
     "testSettings": "テスト設定",

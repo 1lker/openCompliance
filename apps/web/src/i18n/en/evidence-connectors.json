@@ -1000,7 +1000,6 @@
     "aSavedKeyCannotBeRead": "A saved key cannot be read",
     "secretChanged": "The server's encryption secret changed since it was saved. Enter the key again.",
     "keysAreEncryptedOnTheServerAnd": "Keys are encrypted on the server and never shown again.",
-    "accountStaysOnReplacement": "To change the account or its address, remove this connection first.",
     "fillInOneOf": "One of these is needed: {{names}}.",
     "turnOff": "Turn off",
     "enterEachRepositoryAsOwnerNameOne": "Enter each repository as owner/name, one per line.",
@@ -2148,6 +2147,11 @@
     "aws": {
       "accountPlaceholder": "<account-id>",
       "accounts": {
+        "edit": "Edit account",
+        "save": "Save account",
+        "saveFailed": "The account could not be saved. Try again.",
+        "saved": "Account saved. The next run reads it.",
+        "externalIdKept": "Saved. Leave empty to keep it.",
         "add": "Add account",
         "addFailed": "The account could not be added. Try again.",
         "added": "Account added. The next run reads it.",
@@ -5230,7 +5234,7 @@
       "noAdminRole": "No admin role",
       "notDecided": "Not decided",
       "nothingWasReadASuperAdministratorGrantsThe": "Nothing was read. A super administrator grants the four read-only scopes to the service app.",
-      "privateKeyUnreadableNextStep": "Nothing was read. Enter the private key again under Change credentials. If the server sets the key, its administrator has to check the key file.",
+      "privateKeyUnreadableNextStep": "Nothing was read. Enter the private key again under Edit connection. If the server sets the key, its administrator has to check the key file.",
       "nothingWasReadRunAgainConnectionHealthShows2": "Nothing was read. Run again; connection health shows when Okta answers.",
       "nothingWasReadTheKeyMayHaveExpired2": "Nothing was read. The key may have expired or been deactivated: rotate it as the setup guide describes, then run again.",
       "oktaAccess": "Okta access",

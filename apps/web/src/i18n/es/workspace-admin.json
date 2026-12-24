@@ -981,7 +981,7 @@
     "zendeskRequired": "Conecte Zendesk con OAuth o con un token de API de administrador existente para comprobar la autenticación de dos factores de los miembros del equipo.",
     "zendeskAccess": "El conector lee administradores y agentes con users:read o un token de API de administrador existente.",
     "zendeskUnreadable": "No se pudo leer el archivo de credenciales de Zendesk",
-    "zendeskRetry": "Compruebe el secreto del cliente OAuth y el ámbito users:read o el token de API de administrador existente. Elija Cambiar credenciales para reemplazar el secreto activo.",
+    "zendeskRetry": "Compruebe el secreto del cliente OAuth y el ámbito users:read o el token de API de administrador existente. Elija Editar conexión para reemplazar el secreto activo.",
     "notSet": "Sin definir",
     "none": "Ninguno",
     "testSettings": "Configuración de la prueba",

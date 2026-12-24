@@ -1015,7 +1015,6 @@
     "aSavedKeyCannotBeRead": "Impossibile leggere una chiave salvata",
     "secretChanged": "Il segreto di crittografia del server è cambiato dopo il salvataggio. Inserire di nuovo la chiave.",
     "keysAreEncryptedOnTheServerAnd": "Le chiavi vengono cifrate sul server e non vengono più mostrate.",
-    "accountStaysOnReplacement": "Per cambiare l’account o il suo indirizzo, rimuovere prima questa connessione.",
     "fillInOneOf": "Ne serve uno: {{names}}.",
     "turnOff": "Disattiva",
     "enterEachRepositoryAsOwnerNameOne": "Inserire un repository per riga nel formato owner/name.",
@@ -2197,6 +2196,11 @@
     "aws": {
       "accountPlaceholder": "<account-id>",
       "accounts": {
+        "edit": "Modifica account",
+        "save": "Salva account",
+        "saveFailed": "Impossibile salvare l’account. Riprovare.",
+        "saved": "Account salvato. La prossima esecuzione lo leggerà.",
+        "externalIdKept": "Salvato. Lasciare vuoto per mantenerlo.",
         "add": "Aggiungi account",
         "addFailed": "Impossibile aggiungere l’account. Riprovare.",
         "added": "Account aggiunto. Verrà letto alla prossima esecuzione.",
@@ -5329,7 +5333,7 @@
       "noAdminRole": "Nessun ruolo amministrativo",
       "notDecided": "Da decidere",
       "nothingWasReadASuperAdministratorGrantsThe": "Nessun dato letto. Un super amministratore deve concedere all’app di servizio i quattro ambiti in sola lettura.",
-      "privateKeyUnreadableNextStep": "Nessun dato letto. Inserire di nuovo la chiave privata modificando le credenziali. Se la chiave è impostata dal server, il suo amministratore deve controllare il file della chiave.",
+      "privateKeyUnreadableNextStep": "Nessun dato letto. Inserire di nuovo la chiave privata in Modifica connessione. Se la chiave è impostata dal server, il suo amministratore deve controllare il file della chiave.",
       "nothingWasReadRunAgainConnectionHealthShows2": "Nessun dato letto. Ripetere l’esecuzione. Lo stato della connessione apparirà quando Okta risponde.",
       "nothingWasReadTheKeyMayHaveExpired2": "Nessun dato letto. La chiave potrebbe essere scaduta o disattivata. Sostituirla come descritto nella guida alla configurazione, quindi ripetere l’esecuzione.",
       "oktaAccess": "Accesso a Okta",

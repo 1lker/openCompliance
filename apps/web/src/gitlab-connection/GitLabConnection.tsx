@@ -10,8 +10,7 @@ import { useCallback, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
-import { ConnectorConnect } from "../connectors/ConnectorConnect";
-import { connectionHeaderLinks, useCredentialChange } from "../connectors/connectionMenu";
+import { useCredentialChange } from "../connectors/connectionMenu";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError } from "../shared/apiError";
 import { reasonText } from "../test-catalog/display";
@@ -539,7 +538,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       disabled: anyMutating,
       start: () => openConnectDrawer(connection ? "reconnect" : "connect"),
     },
-    items: [...connectionHeaderLinks, ...removal.items(true, true)],
+    items: [...credentials.items, ...removal.items(true, true)],
   } : {
     label: t("providers.gitlab.gitlabConnectionActions"),
     primary: {
@@ -622,7 +621,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
   const overlays = (
     <>
       {removal.dialog}
-      {credentials.isOpen && <ConnectorConnect provider="gitlab" access={access} onReplacementClose={credentials.close} />}
+      {credentials.dialog}
       <GitlabConnectDrawer
         mode={connectMode}
         connection={connection}

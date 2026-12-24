@@ -971,7 +971,7 @@
     "zendeskRequired": "Maak verbinding met Zendesk via OAuth of een bestaand API-token van een beheerder om de tweefactorauthenticatie van teamleden te controleren.",
     "zendeskAccess": "De connector leest beheerders en agents met users:read of een bestaand API-token van een beheerder.",
     "zendeskUnreadable": "Het Zendesk-credentialbestand kon niet worden gelezen",
-    "zendeskRetry": "Controleer het OAuth-clientgeheim en de scope users:read of het bestaande API-token van een beheerder. Kies Credentials wijzigen om het actieve geheim te vervangen.",
+    "zendeskRetry": "Controleer het OAuth-clientgeheim en de scope users:read of het bestaande API-token van een beheerder. Kies Verbinding bewerken om het actieve geheim te vervangen.",
     "notSet": "Niet ingesteld",
     "none": "Geen",
     "testSettings": "Testinstellingen",

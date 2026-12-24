@@ -1015,7 +1015,6 @@
     "aSavedKeyCannotBeRead": "No se puede leer una clave guardada",
     "secretChanged": "El secreto de cifrado del servidor cambió desde que se guardó la clave. Vuelva a introducirla.",
     "keysAreEncryptedOnTheServerAnd": "Las claves se cifran en el servidor y no se vuelven a mostrar.",
-    "accountStaysOnReplacement": "Para cambiar la cuenta o su dirección, elimine primero esta conexión.",
     "fillInOneOf": "Se necesita uno de estos: {{names}}.",
     "turnOff": "Desactivar",
     "enterEachRepositoryAsOwnerNameOne": "Introduzca un repositorio por línea con el formato owner/name.",
@@ -2197,6 +2196,11 @@
     "aws": {
       "accountPlaceholder": "<account-id>",
       "accounts": {
+        "edit": "Editar cuenta",
+        "save": "Guardar cuenta",
+        "saveFailed": "No se pudo guardar la cuenta. Inténtelo de nuevo.",
+        "saved": "Cuenta guardada. La próxima ejecución la leerá.",
+        "externalIdKept": "Guardado. Déjelo vacío para conservarlo.",
         "add": "Añadir cuenta",
         "addFailed": "No se pudo añadir la cuenta. Inténtelo de nuevo.",
         "added": "Cuenta añadida. La próxima ejecución la leerá.",
@@ -5329,7 +5333,7 @@
       "noAdminRole": "Sin rol de administrador",
       "notDecided": "Sin determinar",
       "nothingWasReadASuperAdministratorGrantsThe": "No se leyeron datos. Un superadministrador debe conceder los cuatro permisos de solo lectura a la aplicación de servicio.",
-      "privateKeyUnreadableNextStep": "No se leyeron datos. Introduzca de nuevo la clave privada al cambiar las credenciales. Si el servidor define la clave, su administrador debe revisar el archivo de clave.",
+      "privateKeyUnreadableNextStep": "No se leyeron datos. Introduzca de nuevo la clave privada en Editar conexión. Si el servidor define la clave, su administrador debe revisar el archivo de clave.",
       "nothingWasReadRunAgainConnectionHealthShows2": "No se leyeron datos. Repita la ejecución. El estado de la conexión se mostrará cuando Okta responda.",
       "nothingWasReadTheKeyMayHaveExpired2": "No se leyeron datos. La clave puede haber caducado o haberse desactivado. Rótela como indica la guía de configuración y repita la ejecución.",
       "oktaAccess": "Acceso a Okta",

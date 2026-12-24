@@ -1000,7 +1000,6 @@
     "aSavedKeyCannotBeRead": "Een opgeslagen sleutel is onleesbaar",
     "secretChanged": "Het versleutelingsgeheim van de server is sinds het opslaan gewijzigd. Voer de sleutel opnieuw in.",
     "keysAreEncryptedOnTheServerAnd": "De server versleutelt de sleutels en toont ze daarna nooit meer.",
-    "accountStaysOnReplacement": "Verwijder eerst deze verbinding om het account of het adres ervan te wijzigen.",
     "fillInOneOf": "Een van deze is nodig: {{names}}.",
     "turnOff": "Uitschakelen",
     "enterEachRepositoryAsOwnerNameOne": "Voer elke repository in als owner/name, één per regel.",
@@ -2148,6 +2147,11 @@
     "aws": {
       "accountPlaceholder": "<account-id>",
       "accounts": {
+        "edit": "Account bewerken",
+        "save": "Account opslaan",
+        "saveFailed": "Het account kon niet worden opgeslagen. Probeer het opnieuw.",
+        "saved": "Account opgeslagen. De volgende uitvoering leest het.",
+        "externalIdKept": "Opgeslagen. Laat leeg om te behouden.",
         "add": "Account toevoegen",
         "addFailed": "Kan het account niet toevoegen. Probeer het opnieuw.",
         "added": "Account toegevoegd. De volgende uitvoering leest het uit.",
@@ -5230,7 +5234,7 @@
       "noAdminRole": "Geen beheerdersrol",
       "notDecided": "Niet bepaald",
       "nothingWasReadASuperAdministratorGrantsThe": "Er is niets gelezen. Een hoofdbeheerder moet de vier bereiken met alleen leesrechten aan de service-app toekennen.",
-      "privateKeyUnreadableNextStep": "Er is niets gelezen. Voer de privésleutel opnieuw in bij het wijzigen van de inloggegevens. Als de server de sleutel instelt, moet de beheerder het sleutelbestand controleren.",
+      "privateKeyUnreadableNextStep": "Er is niets gelezen. Voer de privésleutel opnieuw in onder Verbinding bewerken. Als de server de sleutel instelt, moet de beheerder het sleutelbestand controleren.",
       "nothingWasReadRunAgainConnectionHealthShows2": "Er is niets gelezen. Voer de controle opnieuw uit. Je ziet de verbindingsstatus zodra Okta reageert.",
       "nothingWasReadTheKeyMayHaveExpired2": "Er is niets gelezen. De sleutel is mogelijk verlopen of gedeactiveerd. Roteer de sleutel volgens de installatiehandleiding en voer de controle opnieuw uit.",
       "oktaAccess": "Toegang tot Okta",

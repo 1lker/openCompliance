@@ -1000,7 +1000,6 @@
     "aSavedKeyCannotBeRead": "Ein gespeicherter Schlüssel kann nicht gelesen werden",
     "secretChanged": "Das Verschlüsselungsgeheimnis des Servers hat sich seit dem Speichern geändert. Geben Sie den Schlüssel erneut ein.",
     "keysAreEncryptedOnTheServerAnd": "Schlüssel werden auf dem Server verschlüsselt und danach nicht mehr angezeigt.",
-    "accountStaysOnReplacement": "Um das Konto oder seine Adresse zu ändern, entfernen Sie zuerst diese Verbindung.",
     "fillInOneOf": "Eines davon wird benötigt: {{names}}.",
     "turnOff": "Deaktivieren",
     "enterEachRepositoryAsOwnerNameOne": "Geben Sie pro Zeile ein Repository im Format owner/name an.",
@@ -2148,6 +2147,11 @@
     "aws": {
       "accountPlaceholder": "<account-id>",
       "accounts": {
+        "edit": "Konto bearbeiten",
+        "save": "Konto speichern",
+        "saveFailed": "Das Konto konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+        "saved": "Konto gespeichert. Der nächste Lauf liest es.",
+        "externalIdKept": "Gespeichert. Leer lassen, um sie zu behalten.",
         "add": "Konto hinzufügen",
         "addFailed": "Das Konto konnte nicht hinzugefügt werden. Versuchen Sie es erneut.",
         "added": "Konto hinzugefügt. Der nächste Lauf liest es aus.",
@@ -5230,7 +5234,7 @@
       "noAdminRole": "Keine Administratorrolle",
       "notDecided": "Nicht entschieden",
       "nothingWasReadASuperAdministratorGrantsThe": "Es wurden keine Daten gelesen. Ein Superadministrator muss der Dienst-App die vier Leseberechtigungen erteilen.",
-      "privateKeyUnreadableNextStep": "Es wurden keine Daten gelesen. Geben Sie den privaten Schlüssel beim Ändern der Zugangsdaten erneut ein. Legt der Server den Schlüssel fest, muss dessen Administrator die Schlüsseldatei prüfen.",
+      "privateKeyUnreadableNextStep": "Es wurden keine Daten gelesen. Geben Sie den privaten Schlüssel unter Verbindung bearbeiten erneut ein. Legt der Server den Schlüssel fest, muss dessen Administrator die Schlüsseldatei prüfen.",
       "nothingWasReadRunAgainConnectionHealthShows2": "Es wurden keine Daten gelesen. Starten Sie den Lauf erneut. Sobald Okta antwortet, erscheint der Verbindungsstatus.",
       "nothingWasReadTheKeyMayHaveExpired2": "Es wurden keine Daten gelesen. Der Schlüssel ist möglicherweise abgelaufen oder wurde deaktiviert. Wechseln Sie ihn gemäß der Einrichtungsanleitung aus und starten Sie den Lauf erneut.",
       "oktaAccess": "Zugriff auf Okta",
