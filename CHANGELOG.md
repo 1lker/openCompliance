@@ -516,6 +516,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   same check is optional in the web API.
 - A check's page and side panel name the connection it was read through only when that connection is not
   working. One that needs attention says why. A working connection is no longer listed beside the result.
+- The search window opens with the work that waits for you and the records you opened last, above the commands.
 - Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Netlify team,
   Supabase organization and Vercel team from Connectors.
 
