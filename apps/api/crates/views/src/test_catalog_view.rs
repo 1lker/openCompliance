@@ -344,7 +344,7 @@ const SELECTED: &str = "SELECT selection.check_id
 pub(crate) enum RuleState {
     /// The rule's source is not configured for this workspace.
     Disabled,
-    /// The source is configured and no run has been recorded.
+    /// The source is configured and no recorded run counts for it; `hasPastRuns` says whether there are any.
     NeverRun,
     /// At least one run is recorded; each scope carries its own outcome.
     Run,

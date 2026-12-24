@@ -175,7 +175,8 @@ export function ResultPeek({ access, result, entry, check, target, lastComplete,
     sentence = run?.selfReported?.coverageReason || (primary ? scopeReason(primary, ruleId ?? undefined)
       : reasonText(reasons, run?.source?.unsetSettings, run?.source?.overlappingSettings, ruleId ?? check?.source?.provider));
   }
-  if (lapsed && display) {
+  // Past runs that count nowhere have no scope to say why, so the card only names that none is current.
+  if (lapsed && display && !entry.hasPastRuns) {
     sentence = entry.state === "disabled" ? t("tests.resultNoLongerCounts", { provider: display.label }) : lapsedText(entry.provider);
   }
   const entered = result === "passed"
