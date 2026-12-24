@@ -3,6 +3,7 @@ import type en from "./en.json";
 import languageNames from "../languages.json";
 import visitorOnlyNames from "../visitor-languages.json";
 import type { ProtectedView } from "../workspace-session/types";
+import { hasComponentWords, loadComponentWords } from "./astryxWords";
 import { isEnglishSource } from "./englishSource";
 import { PUBLIC_NAMESPACES, ROOT_NAMESPACE } from "./publicNamespaces";
 
@@ -193,8 +194,8 @@ async function showLanguage(language: string): Promise<void> {
   const turn = ++asked;
   const needed = catalogueLanguages(language);
   const needsSource = words === "all" && language !== fallbackLanguage && !sourceLoaded;
-  if (needsSource || !needed.every((code) => loaded.has(`${words}:${code}`))) {
-    await Promise.all([...needed.map(loadCatalogues), needsSource ? loadEnglishSource() : undefined]);
+  if (needsSource || !hasComponentWords(language) || !needed.every((code) => loaded.has(`${words}:${code}`))) {
+    await Promise.all([...needed.map(loadCatalogues), needsSource ? loadEnglishSource() : undefined, loadComponentWords(language)]);
     // Another language was asked for meanwhile: the last choice wins, not the last file to arrive.
     if (turn !== asked) return;
   } else if (i18n.language === language && i18n.resolvedLanguage === language) {

@@ -26931,6 +26931,11 @@ export interface components {
         };
         EngagementReviewer: {
             displayName: string | null;
+            /**
+             * @description Whether a sign-in link was issued since the reviewer last became a member, as the member list says it. False
+             *     for a member a directory provisioned, whom nobody invited. Only in the engagement that an operator reads.
+             */
+            invitationIssued?: boolean | null;
             /** Format: date-time */
             invitedAt: string;
             invitedByDisplayName: string | null;
@@ -43127,6 +43132,12 @@ export interface components {
              * @description The date it starts to apply to the products the source's Annex I lists.
              */
             appliesFromAnnexI?: string | null;
+            /**
+             * Format: date
+             * @description The date it starts to apply to holders of a FedRAMP Rev5 certification, where the source
+             *     gives them a later one than holders of a 20x certification.
+             */
+            appliesFromRev5?: string | null;
             /** @description The baselines the requirement belongs to; empty when it belongs to none. */
             baselines?: string[] | null;
             /** @description The source's criticality level for the requirement. */

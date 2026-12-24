@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 85,
+  "version": 86,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -13789,6 +13789,14 @@
         {
           "framework": "eu-gdpr",
           "edition": "2016-679",
+          "requirements": [
+            "ART-5",
+            "ART-16"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
           "requirements": [
             "ART-5",
             "ART-16"
