@@ -9,7 +9,7 @@
   "field": {
     "changeToSave": "Effectuez une modification avant d’enregistrer.",
     "fillIn": "Renseignez le champ « {{name}} ».",
-    "savedSecret": "Déjà enregistré. Laissez vide pour conserver la valeur.",
+    "savedSecret": "Déjà enregistré. Saisissez une nouvelle valeur pour remplacer celle-ci.",
     "secretAgain": "L’adresse ou le nom d’utilisateur a changé. Saisissez de nouveau la valeur."
   },
   "change": {

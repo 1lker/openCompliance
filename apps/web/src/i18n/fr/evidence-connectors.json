@@ -990,6 +990,7 @@
     "configuredNotSelected": "Le dépôt configuré n’est pas sélectionné",
     "leftOut": "ne figure pas dans la sélection de la page Connecteurs. Aucune exécution n’est planifiée et la collecte manuelle est refusée.",
     "theServerSetsOneOfTheseSettings": "Un de ces paramètres est défini sur le serveur. Modifiez-le sur le serveur.",
+    "triedAfterSave": "L’enregistrement remplace la connexion en service. La prochaine exécution montre si la nouvelle fonctionne.",
     "enterTheSecretAgainForTheNewAddress": "L’adresse a changé. Saisissez de nouveau le jeton ou la clé pour la nouvelle adresse.",
     "theServerHasNoEncryptionSecretSo": "Le serveur ne peut pas conserver de clés sans secret de chiffrement. Définissez-en d’abord un sur le serveur.",
     "thisServerDoesNotConnectRealAccounts": "Ce serveur ne permet pas de connecter de comptes réels.",

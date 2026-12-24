@@ -10,13 +10,11 @@ const SAVED_MASK = "••••••••••••";
 
 /**
  * A field for a password, key, token or secret address. The server never sends a saved one back, so the field shows
- * that it is there: a fixed mask in the ink of an entered value, and one line saying that an empty field keeps it.
+ * that it is there: a fixed mask in the ink of an entered value, and one line saying that typing a new one replaces it.
  */
-export function SecretField({ isSaved = false, savedHint = SAVED_MASK, note, hint, isMultiline = false, type = "password", ...field }: {
+export function SecretField({ isSaved = false, note, hint, isMultiline = false, type = "password", ...field }: {
   /** A saved secret stays when the field is left empty. False once it has to be entered again. */
   isSaved?: boolean;
-  /** What the server says about the saved value without giving it away, such as a webhook's host. */
-  savedHint?: string;
   /** Said under the label in place of the saved line, such as why the secret has to be entered again. */
   note?: string;
   /** What to enter: under the label of an empty field, behind the label's help button once one is saved. */
@@ -35,7 +33,7 @@ export function SecretField({ isSaved = false, savedHint = SAVED_MASK, note, hin
     isOptional: !isSaved && field.isOptional === true ? true as const : undefined,
     description: note ?? (isSaved ? t("field.savedSecret") : hint),
     labelTooltip: isSaved || note ? field.labelTooltip ?? hint : field.labelTooltip,
-    placeholder: isSaved ? savedHint : field.placeholder,
+    placeholder: isSaved ? SAVED_MASK : field.placeholder,
     containerClassName: isSaved ? "oc-saved-secret" : undefined,
     "data-oc-secret": true,
   };

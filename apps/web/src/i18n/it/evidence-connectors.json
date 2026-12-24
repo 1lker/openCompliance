@@ -990,6 +990,7 @@
     "configuredNotSelected": "Il repository configurato non è selezionato",
     "leftOut": "non è tra i repository selezionati in Connettori. Nessuna esecuzione è pianificata e la raccolta manuale non è consentita.",
     "theServerSetsOneOfTheseSettings": "Una di queste impostazioni è gestita dal server e va modificata sul server.",
+    "triedAfterSave": "Il salvataggio sostituisce la connessione in uso. La prossima esecuzione mostra se la nuova funziona.",
     "enterTheSecretAgainForTheNewAddress": "L’indirizzo è cambiato. Inserisci di nuovo il token o la chiave per il nuovo indirizzo.",
     "theServerHasNoEncryptionSecretSo": "Il server non dispone di un segreto di crittografia e non può conservare le chiavi. Configurare prima un segreto sul server.",
     "thisServerDoesNotConnectRealAccounts": "Questo server non consente di connettere account reali.",

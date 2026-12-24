@@ -9,7 +9,7 @@
   "field": {
     "changeToSave": "Kaydetmek için bir değişiklik yapın.",
     "fillIn": "{{name}} alanını doldurun.",
-    "savedSecret": "Kayıtlı. Değiştirmek istemiyorsanız boş bırakın.",
+    "savedSecret": "Kayıtlı. Değiştirmek için yenisini yazın.",
     "secretAgain": "Adres veya kullanıcı adı değişti. Yeniden girin."
   },
   "change": {

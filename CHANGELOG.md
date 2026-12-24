@@ -329,14 +329,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   already have.
 - An AI assistant now sees the release of the server it is connected to. The `oc` command says when a command or option
   is not valid, before it lists the commands.
-- A connector's saved settings can be changed on its page without removing the connection. **Edit connection** has every
-  field of the connect form: the account, site or address, the optional ones and the sign-in method. The server checks
-  the change before it saves it and reads with it at once. A saved key stays unless you enter a new one; a new
-  address, site or region asks for it again. Slack and Google Workspace have **Change credentials** too, an added AWS
-  account can be edited, Google Cloud can be disconnected on its page, and a turned-off connector's settings can be
-  removed there.
+- A connector's saved settings can be changed on its page without removing the connection. **Edit connection** has
+  every field of the connect form: the account, site or address, the optional ones and the sign-in method. A new key
+  for an account the app has read is tried before it is saved. After any other change the server checks only how the
+  values are written, saves them in place of the former ones and reads at once; that run shows whether they work. A
+  saved key stays unless you enter a new one; a new address, site or region asks for it again. Slack and Google
+  Workspace have **Change credentials** too, an added AWS account can be edited, Google Cloud can be disconnected on
+  its page, and a turned-off connector's settings can be removed there.
 - A saved key, token or password shows as saved in every form that has one: dots stand in its field, and the line under
-  its name says that leaving it empty keeps it.
+  its name says that typing a new one replaces it.
 - A failed check says how to fix it, in its panel, on its page and first on its test's page. On the check, external
   auditors do not get the instruction. API clients read it as `howToFix` on `GET /api/checks/{id}`.
 - **Confirm removals** in a leaver's panel confirms several systems with one day and one reference. Each system keeps

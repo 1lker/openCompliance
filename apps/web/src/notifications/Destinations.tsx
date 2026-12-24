@@ -219,7 +219,6 @@ function DestinationDrawer({ target, busy, error, onClose, onAdd, onSave }: {
           value={url}
           isDisabled={busy}
           isSaved={editing !== null}
-          savedHint={editing?.targetHint}
           placeholder={text.placeholder}
           hint={t("destinations.urlHelp")}
           status={submitted && urlProblem ? { type: "error", message: urlProblem } : undefined}

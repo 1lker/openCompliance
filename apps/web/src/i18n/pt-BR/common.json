@@ -9,7 +9,7 @@
   "field": {
     "changeToSave": "Faça uma alteração para salvar.",
     "fillIn": "Preencha o campo “{{name}}”.",
-    "savedSecret": "Já salvo. Deixe em branco para manter.",
+    "savedSecret": "Já salvo. Digite um novo valor para substituir.",
     "secretAgain": "O endereço ou o nome de usuário mudou. Informe o valor novamente."
   },
   "change": {

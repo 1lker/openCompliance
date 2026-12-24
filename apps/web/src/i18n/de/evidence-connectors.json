@@ -975,6 +975,7 @@
     "configuredNotSelected": "Das konfigurierte Repository ist nicht ausgewählt",
     "leftOut": "ist unter „Konnektoren“ nicht ausgewählt. Es wird kein Lauf geplant und eine manuelle Erfassung ist nicht möglich.",
     "theServerSetsOneOfTheseSettings": "Der Server gibt eine dieser Einstellungen vor. Ändern Sie sie dort.",
+    "triedAfterSave": "Beim Speichern wird die bestehende Verbindung ersetzt. Der nächste Lauf zeigt, ob die neue funktioniert.",
     "enterTheSecretAgainForTheNewAddress": "Die Adresse hat sich geändert. Geben Sie das Token oder den Schlüssel für die neue Adresse erneut ein.",
     "theServerHasNoEncryptionSecretSo": "Der Server kann ohne Verschlüsselungsgeheimnis keine Schlüssel speichern. Legen Sie zuerst eines auf dem Server fest.",
     "thisServerDoesNotConnectRealAccounts": "Dieser Server stellt keine Verbindung zu echten Konten her.",

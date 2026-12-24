@@ -975,6 +975,7 @@
     "configuredNotSelected": "設定済みのリポジトリが未選択です",
     "leftOut": "は「コネクタ」で選択されていません。定期実行の予定はなく、手動収集もできません。",
     "theServerSetsOneOfTheseSettings": "一部の項目はサーバーで設定されているため、サーバー側で変更してください。",
+    "triedAfterSave": "保存すると、使用中の接続が置き換えられます。新しい接続が機能するかどうかは次回の実行で確認できます。",
     "enterTheSecretAgainForTheNewAddress": "アドレスが変更されました。新しいアドレス用のトークンまたはキーをもう一度入力してください。",
     "theServerHasNoEncryptionSecretSo": "サーバーに暗号化用シークレットがないためキーを保存できません。先にサーバーで設定してください。",
     "thisServerDoesNotConnectRealAccounts": "このサーバーでは実際のアカウントに接続できません。",

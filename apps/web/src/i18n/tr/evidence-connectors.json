@@ -975,6 +975,7 @@
     "configuredNotSelected": "Yapılandırılan kod deposu seçilmedi",
     "leftOut": "Entegrasyonlar sayfasındaki seçime dâhil değil. Çalıştırma planlanmaz ve elle veri toplamaya izin verilmez.",
     "theServerSetsOneOfTheseSettings": "Bu ayarlardan birini sunucu belirlediği için değişiklik sunucuda yapılmalıdır.",
+    "triedAfterSave": "Kaydedince kullanılan bağlantının yerine geçer. Çalışıp çalışmadığını bir sonraki çalıştırma gösterir.",
     "enterTheSecretAgainForTheNewAddress": "Adres değişti. Yeni adres için belirteci veya anahtarı yeniden girin.",
     "theServerHasNoEncryptionSecretSo": "Sunucuda şifreleme anahtarı olmadığından anahtarlar saklanamıyor. Önce sunucuda bir şifreleme anahtarı belirleyin.",
     "thisServerDoesNotConnectRealAccounts": "Bu sunucu gerçek hesaplara bağlanmaz.",
