@@ -1690,7 +1690,7 @@
   "undecidedRosterDifference": "undecided roster difference",
   "testSettingNotSet": "test setting not set",
   "overlappingTestSettings": "overlapping test settings",
-  "noPeopleRoster": "no people roster from an HR system",
+  "noPeopleRoster": "no people list to compare with",
   "notStated": "the source didn’t state enough to decide",
   "notInUse": "the feature this test reads isn’t in use in the source",
   "tooEarly": "it’s too early to decide",

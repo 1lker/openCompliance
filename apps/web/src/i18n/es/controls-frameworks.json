@@ -1704,7 +1704,7 @@
   "undecidedRosterDifference": "diferencia en la lista de miembros sin resolver",
   "testSettingNotSet": "ajuste de prueba sin configurar",
   "overlappingTestSettings": "ajustes de prueba superpuestos",
-  "noPeopleRoster": "sin lista de personal de un sistema de RR. HH.",
+  "noPeopleRoster": "sin lista de personas con la que comparar",
   "notStated": "la fuente no dio información suficiente para decidir",
   "notInUse": "la función que lee esta prueba no se usa en la fuente",
   "tooEarly": "es demasiado pronto para decidir",

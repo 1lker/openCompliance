@@ -1915,7 +1915,7 @@ fn eval_leavers_removed(
     else {
         let detail = match &inputs.hr_roster {
             None => {
-                "No HR connector has recorded a people roster for this workspace yet. Connect an HR system, run it, and run Vercel checks again."
+                "This workspace has no people list. Choose a source of people under People, Source, and run this check again."
                     .to_owned()
             }
             Some(snapshot) if !snapshot.roster.sources.is_empty() => {

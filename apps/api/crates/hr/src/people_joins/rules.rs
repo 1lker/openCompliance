@@ -898,7 +898,7 @@ fn screening_record_key(record: &ScreeningRecord, key: ScreeningMatchKey) -> Opt
 fn roster_unavailable_detail(roster: Option<&RecordedRoster>) -> Option<String> {
     match roster {
         None => Some(
-            "No HR connector has recorded a people roster for this workspace yet. Connect an HR system, run it, and run this check again."
+            "This workspace has no people list. Choose a source of people under People, Source, and run this check again."
                 .to_owned(),
         ),
         Some(recorded) if !recorded.roster.complete => {

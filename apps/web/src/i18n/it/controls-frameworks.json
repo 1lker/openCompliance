@@ -1698,7 +1698,7 @@
   "undecidedRosterDifference": "discrepanza nell’elenco del personale da valutare",
   "testSettingNotSet": "impostazione del test non configurata",
   "overlappingTestSettings": "impostazioni del test sovrapposte",
-  "noPeopleRoster": "nessun elenco del personale da un sistema HR",
+  "noPeopleRoster": "nessun elenco di persone con cui confrontare",
   "notStated": "la fonte non ha fornito informazioni sufficienti per decidere",
   "notInUse": "la funzionalità letta da questo test non è in uso nella fonte",
   "tooEarly": "è troppo presto per decidere",

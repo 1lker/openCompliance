@@ -176,6 +176,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   (`expected_draft_edits` for an assistant). If the draft was saved since, the answer is `409 revision_changed`.
   Without the field only the first in-place save of a revision, by anyone, still works. Later ones answer
   `400 expected_draft_edits_required` and change nothing ([Create and update records](docs/api.md#create-and-update-records)).
+- The checks for people who left say to choose a source of people under **People**, **Source**, when the workspace has
+  none, and link there. They used to ask for an HR system, though Google Workspace, Okta and Entra ID work as well.
+- The AWS password policy check starts with the settings below the standard. The backup checks for AWS and Google Cloud
+  say when backup is not in use there, instead of pointing at a missing setting or permission.
+- A corrective action can be opened from a scheduled GitHub check.
+- The page of a check says why its connection is broken and links to the connector.
 
 ## 0.3.0 (2026-12-24)
 

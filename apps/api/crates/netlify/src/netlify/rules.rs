@@ -2344,7 +2344,7 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
 
     let Some(hr) = inputs.hr_roster.as_ref().filter(|hr| hr.roster.complete) else {
         let detail = match &inputs.hr_roster {
-            None => "No HR connector has recorded a people roster for this workspace yet. Connect an HR system such as Rippling, run it, and run this check again.".to_owned(),
+            None => "This workspace has no people list. Choose a source of people under People, Source, and run this check again.".to_owned(),
             Some(recorded) if !recorded.roster.sources.is_empty() => {
                 hr_roster::incomplete_roster_detail(&hr_roster::Recorded {
                     provider: recorded.provider,

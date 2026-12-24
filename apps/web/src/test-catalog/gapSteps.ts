@@ -17,14 +17,16 @@ const gapSteps: Record<CoverageReason, string> = {
   out_of_licence: "tests.gapLicense",
 };
 
-/** What an unused feature is called where a provider's rules read one thing, so the reason can name it. */
-const NOT_IN_USE_BY_PROVIDER: ReadonlyMap<string, { reason: string; step: string }> = new Map([
-  ["cloudflare", { reason: "tests.noActiveDomain", step: "tests.gapNoActiveDomain" }],
-]);
+/** What an unused feature is called where rules read one thing, by how their rule IDs start, so the reason can name it. */
+const NOT_IN_USE: readonly { rules: string; reason: string; step: string }[] = [
+  { rules: "cloudflare", reason: "tests.noActiveDomain", step: "tests.gapNoActiveDomain" },
+  { rules: "aws-backup-", reason: "tests.noAwsBackup", step: "tests.gapNoAwsBackup" },
+  { rules: "google-cloud.backupdr-", reason: "tests.noGoogleBackup", step: "tests.gapNoGoogleBackup" },
+];
 
 /** A rule ID starts with its provider; a check that does not send its rule sends the provider. */
 function notInUse(ruleOrProvider?: string | null) {
-  return ruleOrProvider ? NOT_IN_USE_BY_PROVIDER.get(ruleOrProvider.split(/[-.]/u, 1)[0]!) : undefined;
+  return NOT_IN_USE.find(({ rules }) => ruleOrProvider?.startsWith(rules));
 }
 
 /** The words for a feature the source does not use, where they can say which one it is. */

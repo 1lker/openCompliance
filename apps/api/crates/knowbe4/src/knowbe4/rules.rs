@@ -1958,7 +1958,7 @@ pub fn result(
     } else if !inputs.hr_roster_conflicts.is_empty() {
         hr_roster::multiple_sources_detail(&inputs.hr_roster_conflicts)
     } else if inputs.roster.is_none() {
-        "No HR connector has recorded a people roster for this workspace yet, so active people cannot be judged."
+        "This workspace has no people list, so active people cannot be judged. Choose a source of people under People, Source."
             .to_owned()
     } else if !assessment.roster_complete {
         if let Some(recorded) = inputs

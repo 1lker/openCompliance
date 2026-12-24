@@ -2408,7 +2408,7 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
         .filter(|recorded| recorded.roster.complete)
     else {
         let detail = match &inputs.hr_roster {
-            None => "No HR connector has recorded a people roster for this workspace yet. Connect a people source (such as BambooHR, Deel, Gusto, HiBob, Personio, Rippling or Workday), run it, and run this check again."
+            None => "This workspace has no people list. Choose a source of people under People, Source, and run this check again."
                 .to_owned(),
             Some(recorded) => crate::hr_roster::incomplete_roster_detail(&Recorded {
                 provider: recorded.provider,
