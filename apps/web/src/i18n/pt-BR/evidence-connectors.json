@@ -6194,6 +6194,7 @@
     "setByTheServerFile": "O arquivo do servidor define a sincronização de tarefas",
     "setByTheServerFileDetail": "Altere no arquivo indicado por OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE ou remova essa configuração para gerenciá-la aqui.",
     "aValueIsMissingOrAlreadyUsed": "Um valor está faltando, é longo demais ou já está em uso.",
+    "settingChanged": "Outra pessoa alterou {{field}} para {{value}}. Sua alteração não foi salva. Salve novamente para usar a sua.",
     "theChangeWasNotSaved": "A alteração não foi salva. Tente novamente.",
     "couldNotBeLoaded": "Não foi possível carregar a sincronização de tarefas",
     "enterTheSecretsAgain": "O segredo de criptografia do servidor mudou. Edite a conexão e informe os segredos do {{name}} novamente.",

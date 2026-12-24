@@ -225,6 +225,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   before this update were not kept.
 - On phones the two buttons of a read-only panel, such as Return and Accept on an audit request, share one row, and the
   Google Workspace administrator roster keeps its text off its frame.
+- Changing one item of a shared list keeps what a colleague added or removed meanwhile: the people and linked records of
+  task sync, the sites that may embed the app, the areas in the menu, the repositories a connector reads, and a test's
+  list settings. API clients can send what they read (`expectedUpdatedAt`, `expectedOrigins`, `expectedHidden`,
+  `expectedResources`, `expectedNames`) and then get `409 revision_changed`.
 
 ## 0.3.0 (2026-12-24)
 

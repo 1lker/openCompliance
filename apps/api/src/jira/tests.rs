@@ -183,6 +183,24 @@ async fn configure_jira_settings(deployment: &Router, cookie: &str) {
         .await;
         assert_eq!(status, StatusCode::OK, "{key}: {saved}");
     }
+    // Neither another list nor "none" replaces names that were set after the list was read.
+    for change in [
+        json!({ "state": "operator", "value": { "kind": "names", "names": ["OPS"] }, "expectedNames": [] }),
+        json!({ "state": "none", "expectedNames": [] }),
+    ] {
+        let (status, refused) = put(
+            deployment,
+            &format!(
+                "/api/test-catalog/{}/settings/{}",
+                RULE.id, PROJECT_KEYS.key
+            ),
+            cookie,
+            change,
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+        assert_eq!(refused["error"], "revision_changed");
+    }
 }
 
 async fn jira_coverage_for_rule(deployment: &Router, cookie: &str, rule_id: &str) -> Value {
