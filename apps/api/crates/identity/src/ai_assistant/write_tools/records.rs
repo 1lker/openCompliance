@@ -717,11 +717,16 @@ pub(super) const TOOLS: &[WriteTool] = &[
     WriteTool {
         name: "change_incident_state",
         title: "Change incident state",
-        description: "Move an incident through investigation, containment or resolution. Close incidents in the app.",
+        description: "Move an incident through investigation, containment or resolution, or reopen a closed one. Close incidents in the app. Send expected_state: the state get_incident shows. If the incident moved to another state since, nothing changes.",
         path: "/incidents/{incident_id}/state",
         arguments: &[
             path("incident_id"),
             optional("csf_function", "csfFunction", CSF_FUNCTION),
+            required(
+                "expected_state",
+                "expectedState",
+                OneOf(&["open", "investigating", "contained", "resolved", "closed"]),
+            ),
             optional("reason", "reason", Text(TEXT_MAX)),
             required(
                 "state",

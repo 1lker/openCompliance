@@ -51356,7 +51356,7 @@
             }
           },
           "400": {
-            "description": "Invalid state transition, closed asked via state route instead of close route, or missing reopen reason",
+            "description": "Invalid state transition, closed asked via state route instead of close route, missing reopen reason, or expected_state_required when reopening",
             "content": {
               "application/json": {
                 "schema": {
@@ -51396,7 +51396,7 @@
             }
           },
           "409": {
-            "description": "Request ID conflict",
+            "description": "Request ID conflict, or revision_changed when the incident is no longer in the expected state",
             "content": {
               "application/json": {
                 "schema": {
@@ -120554,6 +120554,17 @@
               }
             ]
           },
+          "expectedState": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IncidentState",
+                "description": "The state the member read. An incident that moved to another state since is refused with `revision_changed`.\nRequired to reopen a closed incident."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "memberId": {
             "type": "string"
           },
@@ -143284,6 +143295,7 @@
           "expected_fixed_at_required",
           "expected_latest_decision_at_required",
           "expected_revision_required",
+          "expected_state_required",
           "expected_updated_at_required",
           "expected_version_required",
           "expiry_beyond_maximum",

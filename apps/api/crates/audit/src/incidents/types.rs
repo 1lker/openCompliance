@@ -913,6 +913,10 @@ pub struct ChangeIncidentState {
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
     pub request_id: String,
     pub state: IncidentState,
+    /// The state the member read. An incident that moved to another state since is refused with `revision_changed`.
+    /// Required to reopen a closed incident.
+    #[serde(default)]
+    pub expected_state: Option<IncidentState>,
     #[serde(default)]
     pub reason: Option<String>,
     #[serde(default)]

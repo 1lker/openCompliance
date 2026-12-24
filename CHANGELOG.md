@@ -176,6 +176,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   (`expected_draft_edits` for an assistant). If the draft was saved since, the answer is `409 revision_changed`.
   Without the field only the first in-place save of a revision, by anyone, still works. Later ones answer
   `400 expected_draft_edits_required` and change nothing ([Create and update records](docs/api.md#create-and-update-records)).
+- **Change for API clients.** Changing an incident's state can no longer reopen an incident that someone closed in the
+  meantime. The app says so and asks to decide again. `POST /api/incidents/{id}/state` takes the state you read in
+  `expectedState` and answers `409 revision_changed` if the incident moved on. Reopening a closed incident without the
+  field answers `400 expected_state_required`. For an AI assistant `expected_state` is required.
 
 ## 0.3.0 (2026-12-24)
 
