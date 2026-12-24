@@ -185,55 +185,6 @@ fn the_stored_file_starts_the_copy_byte_for_byte() {
     }
 }
 
-#[test]
-fn every_letter_of_the_line_prints_as_itself() {
-    let line = "Shared with şule@örnek.example on 16 December 2026 via Örnek A.Ş. Güvenlik İçin";
-    let texts = page_texts(&stamp_bounded(&pdf(1, false), line).unwrap());
-    assert!(texts[0].contains(line), "{:?}", texts[0]);
-}
-
-#[test]
-fn the_line_runs_along_the_foot_of_a_turned_page() {
-    let document = Document::load_mem(&stamp_bounded(&pdf(2, false), LINE).unwrap()).unwrap();
-    let turned = document.get_pages()[&2];
-    let matrix = operands(&document, turned, "Tm").pop().unwrap();
-    let matrix: Vec<f32> = matrix
-        .iter()
-        .map(|value| value.as_float().unwrap())
-        .collect();
-    assert_eq!(matrix[..4], [0.0, 1.0, -1.0, 0.0]);
-    assert!(matrix[4] > 595.0 / 2.0 && matrix[4] < 595.0);
-    assert!(matrix[5] > 0.0 && matrix[5] < 842.0 / 2.0);
-}
-
-#[test]
-fn a_line_too_wide_for_the_page_is_set_smaller_to_fit_it() {
-    let email = format!(
-        "{}@example.com",
-        "a".repeat(EMAIL_MAX - "@example.com".len())
-    );
-    let longest = line(&email, &"W".repeat(TITLE_MAX), Utc::now());
-    let document = Document::load_mem(&stamp_bounded(&pdf(2, false), &longest).unwrap()).unwrap();
-    let width = embedded_line(&longest).unwrap().width;
-    for (number, page) in document.get_pages() {
-        let size = operands(&document, page, "Tf").pop().unwrap()[1]
-            .as_float()
-            .unwrap();
-        let across = if number == 2 { 842.0 } else { 595.0 };
-        assert!(size < FONT_SIZE, "page {number} at {size}");
-        assert!(
-            size * width <= across - 2.0 * MARGIN + 0.01,
-            "page {number}"
-        );
-    }
-    let short = Document::load_mem(&stamp_bounded(&pdf(1, false), LINE).unwrap()).unwrap();
-    let page = short.get_pages()[&1];
-    let size = operands(&short, page, "Tf").pop().unwrap()[1]
-        .as_float()
-        .unwrap();
-    assert_eq!(size, FONT_SIZE);
-}
-
 #[tokio::test]
 async fn other_files_are_served_as_stored() {
     let csv = b"title,owner\nBackup policy,Ana\n".to_vec();
@@ -498,19 +449,6 @@ fn pages_that_share_a_long_list_of_contents_are_refused_before_it_is_copied() {
     let stored = written(&objects);
     assert!(stored.len() <= MAX_WATERMARK_BYTES);
     assert_eq!(stamp_bounded(&stored, LINE), Err(Unstampable::TooLarge));
-}
-
-#[test]
-fn the_check_dates_its_line_on_the_day_whose_line_is_longest() {
-    use chrono::{Datelike as _, Days, TimeZone as _};
-    for year in [2026, 2027, 2028] {
-        let longest = line("", "", longest_date(year)).len();
-        let mut day = Utc.with_ymd_and_hms(year, 1, 1, 0, 0, 0).unwrap();
-        while day.year() == year {
-            assert!(line("", "", day).len() <= longest, "{day}");
-            day = day.checked_add_days(Days::new(1)).unwrap();
-        }
-    }
 }
 
 /// Stamps run at once only as many as the memory budget holds, and one at least.

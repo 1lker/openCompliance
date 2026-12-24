@@ -1404,7 +1404,7 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
  * --color-text-secondary, #474747 on white, close to a filled value) and still 4.5:1 on the field.
  */
 :root {
-  --oc-placeholder-ink: light-dark(#767676, #8a8a8a);
+  --oc-placeholder-ink: light-dark(#767676, #929292);
 }
 
 input::placeholder,
@@ -3813,6 +3813,11 @@ a:has(.oc-break-at-separators) {
   block-size: var(--spacing-2);
   border-radius: var(--radius-full);
   background: var(--color-accent);
+}
+
+/* A hint longer than its field ends in an ellipsis, not in half a letter: translated search hints on a phone. */
+input:placeholder-shown {
+  text-overflow: ellipsis;
 }
 
 /* Our own clear button is the only one: WebKit ignores the library's `appearance: none` here, and its hidden button cuts the placeholder. */

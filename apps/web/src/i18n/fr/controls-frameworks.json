@@ -2056,5 +2056,12 @@
   "sayNotReported_other": "{{value}} vérifications sur {{total}} n’ont rien signalé.",
   "sayNotReported_many": "{{value}} vérifications sur {{total}} n’ont rien signalé.",
   "requestEvidenceFromAnOperatorOrParticipantWith": "Demandez une preuve à un opérateur ou à un participant et fixez une échéance.",
-  "sayTestsUnread": "Les tests de cette mesure n’ont pas pu être lus."
+  "sayTestsUnread": "Les tests de cette mesure n’ont pas pu être lus.",
+  "controlsToPlace_one": "{{value}} mesure à répartir",
+  "controlsToPlace_many": "{{value}} mesures à répartir",
+  "controlsToPlace_other": "{{value}} mesures à répartir",
+  "controlsLinkedToTheWholeSection": "Ces mesures ne comptent pour aucun paragraphe tant que vous n’avez pas choisi ceux que chacune couvre.",
+  "chooseSubClauses": "Choisir les paragraphes",
+  "chooseAtLeastOneSubClause": "Choisissez au moins un paragraphe.",
+  "coveredByOwnControl": "Couverte par votre propre mesure"
 }

@@ -22,13 +22,14 @@ const ORIGIN: &str = "http://127.0.0.1:3000";
 async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
     // Its own database: it pauses the installation, which every other test shares.
     let url = std::env::var(DATABASE).unwrap();
-    ScratchDatabase::run_scratch_pool(&url, "oc_ai_drafting", 10, |scratch| async move {
-        open_compliance_migrations::MIGRATOR
-            .run(scratch.pool())
-            .await
-            .unwrap();
-        drafting_and_prechecks(scratch).await;
-    })
+    ScratchDatabase::run_scratch_pool(
+        ScratchDatabase::migrated(&url, &open_compliance_migrations::MIGRATOR),
+        "oc_ai_drafting",
+        10,
+        |scratch| async move {
+            drafting_and_prechecks(scratch).await;
+        },
+    )
     .await;
 }
 

@@ -569,119 +569,124 @@ async fn mongodb_atlas_mid_flight_connect_claim_fence_rejects_stale_run_and_veri
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn mongodb_atlas_claim_due_returns_none_while_restored_installation_is_paused() {
     let base_url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
-    ScratchDatabase::run(&base_url, "oc_mongo_pause", |pool| async move {
-        open_compliance_migrations::MIGRATOR
-            .run(&pool)
-            .await
-            .unwrap();
-        let fake = FakeMongodbAtlas::start().await;
-        let workspace = unique_workspace("ws-atlas-pause");
-        let (router, _dir, config, _) = router_with_atlas(&pool, &workspace, &fake);
-        let operator = sign_in(&pool, &router, &workspace, "op-pause", Role::Operator).await;
+    ScratchDatabase::run(
+        ScratchDatabase::migrated(&base_url, &open_compliance_migrations::MIGRATOR),
+        "oc_mongo_pause",
+        |pool| async move {
+            let fake = FakeMongodbAtlas::start().await;
+            let workspace = unique_workspace("ws-atlas-pause");
+            let (router, _dir, config, _) = router_with_atlas(&pool, &workspace, &fake);
+            let operator = sign_in(&pool, &router, &workspace, "op-pause", Role::Operator).await;
 
-        let (status, body) = post(
-            &router,
-            "/api/connectors/mongodb-atlas/connect",
-            Some(&operator),
-            json!({
-                "orgId": ORG_ID,
-                "clientId": CLIENT_ID,
-                "parameters": compliant_parameters()
-            }),
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK, "{body}");
+            let (status, body) = post(
+                &router,
+                "/api/connectors/mongodb-atlas/connect",
+                Some(&operator),
+                json!({
+                    "orgId": ORG_ID,
+                    "clientId": CLIENT_ID,
+                    "parameters": compliant_parameters()
+                }),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
 
-        let (sched_status, sched_body) = post(
-            &router,
-            "/api/connectors/mongodb-atlas/schedule",
-            Some(&operator),
-            json!({"intervalHours": 24, "enabled": true}),
-        )
-        .await;
-        assert_eq!(sched_status, StatusCode::OK, "{sched_body}");
+            let (sched_status, sched_body) = post(
+                &router,
+                "/api/connectors/mongodb-atlas/schedule",
+                Some(&operator),
+                json!({"intervalHours": 24, "enabled": true}),
+            )
+            .await;
+            assert_eq!(sched_status, StatusCode::OK, "{sched_body}");
 
-        let past_due = Utc::now() - Duration::hours(2);
-        sqlx::query(
-            "UPDATE mongodb_atlas_check_schedules
+            let past_due = Utc::now() - Duration::hours(2);
+            sqlx::query(
+                "UPDATE mongodb_atlas_check_schedules
              SET next_due_at = $2, lease_until = NULL
              WHERE workspace_id = $1",
-        )
-        .bind(&workspace)
-        .bind(past_due)
-        .execute(&pool)
-        .await
-        .unwrap();
+            )
+            .bind(&workspace)
+            .bind(past_due)
+            .execute(&pool)
+            .await
+            .unwrap();
 
-        // Pause collection by marking the isolated installation as freshly restored from backup.
-        let backup_taken_at = Utc::now() - Duration::hours(1);
-        let backup_digest = "a".repeat(64);
-        {
-            let mut tx = pool.begin().await.unwrap();
-            installation_identity::mark_restored(&mut tx, backup_taken_at, Some(&backup_digest))
+            // Pause collection by marking the isolated installation as freshly restored from backup.
+            let backup_taken_at = Utc::now() - Duration::hours(1);
+            let backup_digest = "a".repeat(64);
+            {
+                let mut tx = pool.begin().await.unwrap();
+                installation_identity::mark_restored(
+                    &mut tx,
+                    backup_taken_at,
+                    Some(&backup_digest),
+                )
                 .await
                 .unwrap();
-            tx.commit().await.unwrap();
-        }
-        let reconciled = installation_identity::reconcile_on_startup(&pool, ORIGIN)
-            .await
-            .unwrap();
-        assert_eq!(reconciled.mode, InstallationMode::Unconfirmed);
-        assert!(reconciled.collection_paused);
+                tx.commit().await.unwrap();
+            }
+            let reconciled = installation_identity::reconcile_on_startup(&pool, ORIGIN)
+                .await
+                .unwrap();
+            assert_eq!(reconciled.mode, InstallationMode::Unconfirmed);
+            assert!(reconciled.collection_paused);
 
-        let hits_before = fake.hits("/api/oauth/token");
-        assert_eq!(claim_due(&pool, &workspace).await.unwrap(), None);
-        assert!(!run_due_once(&pool, &config).await.unwrap());
-        assert_eq!(fake.hits("/api/oauth/token"), hits_before);
+            let hits_before = fake.hits("/api/oauth/token");
+            assert_eq!(claim_due(&pool, &workspace).await.unwrap(), None);
+            assert!(!run_due_once(&pool, &config).await.unwrap());
+            assert_eq!(fake.hits("/api/oauth/token"), hits_before);
 
-        let (stored_due, stored_lease): (DateTime<Utc>, Option<DateTime<Utc>>) = sqlx::query_as(
-            "SELECT next_due_at, lease_until
+            let (stored_due, stored_lease): (DateTime<Utc>, Option<DateTime<Utc>>) =
+                sqlx::query_as(
+                    "SELECT next_due_at, lease_until
              FROM mongodb_atlas_check_schedules
              WHERE workspace_id = $1",
-        )
-        .bind(&workspace)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-        assert_eq!(stored_due.timestamp(), past_due.timestamp());
-        assert_eq!(stored_lease, None);
+                )
+                .bind(&workspace)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            assert_eq!(stored_due.timestamp(), past_due.timestamp());
+            assert_eq!(stored_lease, None);
 
-        let (run_status, run_body) = post(
-            &router,
-            "/api/connectors/mongodb-atlas/runs",
-            Some(&operator),
-            json!({}),
-        )
-        .await;
-        assert_eq!(run_status, StatusCode::CONFLICT, "{run_body}");
-        assert_eq!(run_body["error"], "collection_paused");
-        assert_eq!(fake.hits("/api/oauth/token"), hits_before);
-
-        // Confirming production resumes scheduled claiming and runs cleanly.
-        {
-            let mut tx = pool.begin().await.unwrap();
-            installation_identity::confirm(
-                &mut tx,
-                ConfirmableInstallationMode::Production,
-                "op-pause",
-                Some(ORIGIN),
+            let (run_status, run_body) = post(
+                &router,
+                "/api/connectors/mongodb-atlas/runs",
+                Some(&operator),
+                json!({}),
             )
+            .await;
+            assert_eq!(run_status, StatusCode::CONFLICT, "{run_body}");
+            assert_eq!(run_body["error"], "collection_paused");
+            assert_eq!(fake.hits("/api/oauth/token"), hits_before);
+
+            // Confirming production resumes scheduled claiming and runs cleanly.
+            {
+                let mut tx = pool.begin().await.unwrap();
+                installation_identity::confirm(
+                    &mut tx,
+                    ConfirmableInstallationMode::Production,
+                    "op-pause",
+                    Some(ORIGIN),
+                )
+                .await
+                .unwrap();
+                tx.commit().await.unwrap();
+            }
+            assert!(run_due_once(&pool, &config).await.unwrap());
+            let (trigger, complete): (String, bool) = sqlx::query_as(
+                "SELECT trigger, complete FROM mongodb_atlas_runs
+             WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+            )
+            .bind(&workspace)
+            .fetch_one(&pool)
             .await
             .unwrap();
-            tx.commit().await.unwrap();
-        }
-        assert!(run_due_once(&pool, &config).await.unwrap());
-        let (trigger, complete): (String, bool) = sqlx::query_as(
-            "SELECT trigger, complete FROM mongodb_atlas_runs
-             WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
-        )
-        .bind(&workspace)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-        assert_eq!(trigger, "scheduled");
-        assert!(complete);
-    })
+            assert_eq!(trigger, "scheduled");
+            assert!(complete);
+        },
+    )
     .await;
 }
 

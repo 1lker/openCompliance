@@ -420,6 +420,7 @@ pub struct ConnectRequest {
     /// Test-only loopback origin override; absent from production builds.
     #[cfg(any(test, feature = "test-support"))]
     #[serde(default)]
+    #[schema(ignore)]
     pub api_base_url: Option<String>,
     /// Optional scheduled collection cadence in hours (1..=168).
     #[serde(default)]
