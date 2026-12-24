@@ -25,7 +25,7 @@ import {
   type ControlPage,
   type ControlWriteResult,
 } from "./transport";
-import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
+import { closeAfterRefusal, onSessionEndReleased } from "../ui/overlay/formAuthGuard";
 
 /** Query keys for cached Controls register pages and control peeks, scoped to the verified session. */
 export const controlRegisterKeys = {
@@ -191,6 +191,14 @@ export function useControlRegister(
   // Only filters the server must evaluate (review time state, evidence state, framework mapping, text search, sort order, later pages) need a server relist after writes.
   const needsServerRelist = Boolean(framework || review || freshness || q || (sort && sort !== "newest") || (page && page > 1));
 
+  /** A read was refused while an open form is kept for the sign-in, so the list still waits for its rows. */
+  const isReadHeld = useRef(false);
+  useEffect(() => onSessionEndReleased(() => {
+    if (!isReadHeld.current) return;
+    isReadHeld.current = false;
+    if (stateKindRef.current === "loading") setAttempt((current) => current + 1);
+  }), []);
+
   const handleAccessError = useCallback((failure: unknown) => {
     if (failure instanceof ControlScopeError) {
       lifetime.current?.abort();
@@ -202,7 +210,7 @@ export function useControlRegister(
     }
     if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
       onAccessChange(failure);
-      closeAfterRefusal(failure, () => {
+      isReadHeld.current = !closeAfterRefusal(failure, () => {
         lifetime.current?.abort();
         queryClient.removeQueries({ queryKey: controlRegisterKeys.all(accessRef.current) });
         setReceiptRefresh(undefined);

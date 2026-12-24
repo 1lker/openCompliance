@@ -15,7 +15,7 @@ import type { WorkspaceAccess } from "../api";
 import { CONNECTOR_RETURNS, ownReason, roleNotAllowedMessage, sessionEndedMessage } from "../connector-return/connectorReturn";
 import { intervalText } from "../connectors/ScheduleDialog";
 import { slackSummaryText } from "../connectors/serverText";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { useCredentialChange } from "../connectors/connectionMenu";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { DEFAULT_INTERVAL_HOURS, MAX_INTERVAL_HOURS, isInterval } from "../github-schedule/ScheduleDrawer";
 import { DateText } from "../ui/DateText";
@@ -234,6 +234,11 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
   const [drawer, setDrawer] = useState<DrawerMode | null>(null);
   const [confirming, setConfirming] = useState(false);
   const removal = useConnectionRemoval(access, "slack");
+  const connectsNow = Boolean(connection?.connection);
+  // Slack's token belongs to the connection: a connected workspace uses the new credentials once it is connected again.
+  const credentials = useCredentialChange(access, "slack", connectsNow, () => {
+    if (connectsNow) setDrawer("reconnect");
+  });
 
   useEffect(() => {
     if (!installError) return;
@@ -316,11 +321,11 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
       { label: t("providers.common.verifyConnection"), isDisabled: busy !== "", onClick: () => { mutate({ kind: "verify", action: verifySlackConnection }); } },
       { label: t("providers.common.editSchedule"), isDisabled: busy !== "", onClick: () => { setDrawerError(""); setDrawer("schedule"); } },
       { type: "divider" as const },
-      ...connectionHeaderLinks,
+      ...(credentials.items ?? []),
       { type: "divider" as const },
       { label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: busy !== "", onClick: () => setConfirming(true) },
     ] : [
-      ...connectionHeaderLinks,
+      ...(credentials.items ?? []),
       // A connected workspace is disconnected first, which withdraws its token in Slack.
       ...(removal.items(false, true) ?? []),
     ],
@@ -406,6 +411,7 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
   const overlays = (
     <>
       {removal.dialog}
+      {credentials.dialog}
       <ScheduleForm
         connection={connected}
         enterpriseOffered={enterpriseOffered}

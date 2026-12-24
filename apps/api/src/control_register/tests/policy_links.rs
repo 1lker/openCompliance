@@ -241,7 +241,7 @@ impl Setup {
         assert_eq!(ended["item"]["state"], "missing", "{ended}");
         let removed = "/api/workspace/activity?kind=control_evidence_removed";
         let (_, activity) = call(&self.app, removed, Some(&self.operator), None).await;
-        let evidence = &activity["events"][0]["removedEvidence"];
+        let evidence = &activity["events"][0]["linkedEvidence"];
         assert_eq!(evidence["title"], "Access control policy", "{activity}");
         assert!(evidence["linkedBy"].is_null(), "{activity}");
         let choice = json!({"kind": "policy", "policyId": policy});
