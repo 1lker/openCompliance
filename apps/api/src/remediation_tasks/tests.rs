@@ -468,7 +468,7 @@ async fn seed_0216_capture(
         number,
         coverage,
         checked_at,
-        github_approval::RULE_VERSION_V1,
+        crate::github_approval::RULE_VERSION_V1,
     );
     // Until 0217 the target was the repository, with the PR only in the requested scope.
     collection.target.id = repository_id.to_string();
