@@ -1490,7 +1490,6 @@
     "bulkActions": "Toplu risk işlemleri",
     "selectedRisks": "Seçilen riskler",
     "unselectAll": "Tüm seçimleri kaldır",
-    "selectedCount": "{{value}} seçildi",
     "reassignOwner": "Sorumluyu değiştir",
     "lists": "Risk listeleri",
     "open": "Açık",

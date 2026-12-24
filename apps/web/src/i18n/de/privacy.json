@@ -617,6 +617,7 @@
       "completed": "DSFA abgeschlossen"
     },
     "assessmentHint": "Dokumentieren Sie die Folgenabschätzung, verknüpfte Risiken, risikomindernde Maßnahmen, den Rat des Datenschutzbeauftragten und die Genehmigungsentscheidung.",
+    "noDpiaYet": "Noch keine DSFA dokumentiert",
     "loadingEvents": "Aktivitäten werden geladen",
     "eventsFailed": "Einige Ereignisse konnten nicht geladen werden.",
     "loadingOlderEvents": "Ältere Aktivitäten werden geladen",

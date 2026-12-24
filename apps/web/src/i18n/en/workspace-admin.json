@@ -1253,7 +1253,7 @@
       "granted": "Granted",
       "missing": "Missing",
       "unchecked": "Not checked yet",
-      "unread": "Not checked"
+      "unread": "Not confirmed"
     },
     "connector_run": {
       "running": "Run in progress"

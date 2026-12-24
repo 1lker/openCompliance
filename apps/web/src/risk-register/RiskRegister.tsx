@@ -22,12 +22,13 @@ import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem, ty
 import { ControlScopeError, isControlDate } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
 import { ApiError, isAuthError } from "../shared/apiError";
-import { REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
+import { BULK_SELECTION_MAX, REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
+  bulkCountLabel,
   ContentStack,
   EmptyState,
   FilterBar,
@@ -866,7 +867,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
       selection={selectionState}
       label={t("risks.selectedRisks")}
       clearLabel={t("risks.unselectAll")}
-      renderSelectionLabel={(count) => t("risks.selectedCount", { value: formatInlineCount(count) })}
+      renderSelectionLabel={(count) => bulkCountLabel(count, BULK_SELECTION_MAX)}
       startContent={(
         <Button
           label={t("risks.reassignOwner")}

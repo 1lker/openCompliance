@@ -1490,7 +1490,6 @@
     "bulkActions": "Sammelaktionen für Risiken",
     "selectedRisks": "Ausgewählte Risiken",
     "unselectAll": "Auswahl aufheben",
-    "selectedCount": "{{value}} ausgewählt",
     "reassignOwner": "Zuständigkeit ändern",
     "lists": "Risikolisten",
     "open": "Offen",

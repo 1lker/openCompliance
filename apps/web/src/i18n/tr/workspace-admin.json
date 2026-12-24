@@ -1253,7 +1253,7 @@
       "granted": "İzin verildi",
       "missing": "Eksik",
       "unchecked": "Henüz doğrulanmadı",
-      "unread": "Kontrol edilemedi"
+      "unread": "Doğrulanamadı"
     },
     "connector_run": {
       "running": "Çalıştırılıyor"

@@ -49,15 +49,9 @@ export function settingDisplayValue(state: SettingState): string {
 }
 
 function SettingOrigin({ setting }: { setting: TestSetting }) {
-  const { t } = useTranslation("evidence-connectors");
   const { current, setBy, setAt } = setting;
-  if (current.state === "unset") {
-    return (
-      <Text color="secondary">
-        {t("providers.gitlab.noDefaultSetExplicitlyBeforeChecksCanRely")}
-      </Text>
-    );
-  }
+  // The section's description says once that a value nobody set has no default.
+  if (current.state === "unset") return null;
   const origin = originText(current);
   if ((current.state !== "operator" && current.state !== "none") || !setBy) {
     return <Text type="supporting" color="secondary">{origin}</Text>;

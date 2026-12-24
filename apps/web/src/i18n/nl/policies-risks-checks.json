@@ -1490,7 +1490,6 @@
     "bulkActions": "Bulkacties voor risico’s",
     "selectedRisks": "Geselecteerde risico’s",
     "unselectAll": "Selectie wissen",
-    "selectedCount": "{{value}} geselecteerd",
     "reassignOwner": "Eigenaar wijzigen",
     "lists": "Risicolijsten",
     "open": "Open",

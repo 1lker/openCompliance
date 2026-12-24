@@ -617,6 +617,7 @@
       "completed": "DPIA completed"
     },
     "assessmentHint": "Record the impact assessment, linked risks, mitigating measures, DPO advice, and approval decision.",
+    "noDpiaYet": "No DPIA recorded yet",
     "loadingEvents": "Loading activity",
     "eventsFailed": "Some activity events could not be loaded.",
     "loadingOlderEvents": "Loading older activity",

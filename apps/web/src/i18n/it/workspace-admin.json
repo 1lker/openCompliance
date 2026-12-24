@@ -1274,7 +1274,7 @@
       "granted": "Concessa",
       "missing": "Mancante",
       "unchecked": "Ancora da verificare",
-      "unread": "Non verificato"
+      "unread": "Non confermata"
     },
     "connector_run": {
       "running": "Esecuzione in corso"
