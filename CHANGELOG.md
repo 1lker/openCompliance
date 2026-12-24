@@ -263,6 +263,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   revision behind it.
 - A document's panel names its current file once, on its version row. On phones the filters of a Prowler scan fold
   behind one button, and a vendor assessment opens with how much is answered.
+- The activity log and its export name the processing activity or governance record an event is about, and so do the
+  answers of a connected AI assistant.
+- The form that decides on a risk acceptance shows the proposal, and **Execute erasure** in Privacy is red, because it
+  removes evidence for good.
 
 ## 0.3.0 (2026-12-24)
 
