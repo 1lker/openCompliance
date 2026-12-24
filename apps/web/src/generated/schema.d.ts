@@ -3763,6 +3763,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/github/retrospective-approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listGitHubEmergencyChanges"];
+        put?: never;
+        post: operations["recordGitHubRetrospectiveApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/github/schedule": {
         parameters: {
             query?: never;
@@ -29915,12 +29931,32 @@ export interface components {
             nextBefore: string | null;
             windows: components["schemas"]["GitHubCollectionWindow"][];
         };
+        /** @description The connection's emergency changes: those that wait, and the approvals recorded. */
+        GitHubEmergencyChanges: {
+            approvals: components["schemas"]["GitHubRetrospectiveApproval"][];
+            open: components["schemas"]["GitHubOpenEmergencyChange"][];
+        };
         /** @description A permission that the latest results need and the installation has not accepted. */
         GitHubMissingPermission: {
             /** @description GitHub's permission key, such as `administration`. */
             permission: string;
             /** @description Titles of the rules that need it. */
             tests: string[];
+        };
+        /** @description An emergency change whose result still waits. */
+        GitHubOpenEmergencyChange: {
+            checkId: string;
+            /**
+             * Format: date-time
+             * @description The last moment an approval counts; absent while the approval window is not set.
+             */
+            deadline: string | null;
+            /** Format: date-time */
+            mergedAt: string;
+            pullRequest: string;
+            /** @description The repository's current name; absent once the installation no longer lists it. */
+            repository: string | null;
+            repositoryId: string;
         };
         GitHubRepositories: components["schemas"]["GitHubRepositoryReport"] & {
             memberId: string;
@@ -30021,6 +30057,27 @@ export interface components {
             recordedAt: string;
             /** Format: date-time */
             until: string;
+        };
+        /** @description An approval recorded after an emergency merge. */
+        GitHubRetrospectiveApproval: {
+            /** Format: date-time */
+            approvedAt: string;
+            approverLogin: string;
+            pullRequest: string;
+            reason: string;
+            recordedBy: components["schemas"]["PersonRef"];
+            repository: string | null;
+            repositoryId: string;
+        };
+        GitHubRetrospectiveApprovalRequest: {
+            /** @description The GitHub login of the person who approved the change after the merge. */
+            approverLogin: string;
+            /** Format: int32 */
+            pullRequest: number;
+            reason: string;
+            /** @description Selected repository ID, as a decimal string. */
+            repositoryId: string;
+            workspaceId: string;
         };
         GitHubSettingsReport: {
             /** Format: date-time */
@@ -71481,6 +71538,140 @@ export interface operations {
                 };
             };
             /** @description GitHub could not list the installation's repositories */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listGitHubEmergencyChanges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Emergency changes that wait for an approval, and the approvals recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubEmergencyChanges"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in public demo mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordGitHubRetrospectiveApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitHubRetrospectiveApprovalRequest"];
+            };
+        };
+        responses: {
+            /** @description The approval is recorded at the server's time and the pull request judged again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureResult"];
+                };
+            };
+            /** @description Invalid pull request, reason or approver, an approver without access to the repository, or the pull request's own author */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope, role, or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No connection in the workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected, the repository is not selected, or the pull request is not an emergency change inside its approval window; or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description GitHub rate limited the call */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description GitHub could not supply the pull request or the account */
             502: {
                 headers: {
                     [name: string]: unknown;
