@@ -89,7 +89,7 @@ It prints the version with the exact image behind it, `0.4.0@sha256:…`, or say
 
   ```sh
   tag=$(scripts/verify-image.sh 0.4.0) && helm upgrade office "$CHART" -n compliance -f site.yaml \
-    --set-string image.tag="$tag" --wait --timeout 15m
+    --set-string image.tag="$tag" --wait --timeout 35m
   ```
 
 - **On a schedule, instead of Watchtower:** Watchtower can't check signatures, and a version with `@sha256:…` never moves. Remove `deploy/compose/auto-update.yaml` from `COMPOSE_FILE` and let `cron` run `scripts/verify-image.sh --update latest` after your backup.

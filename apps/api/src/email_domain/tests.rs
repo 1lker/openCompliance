@@ -194,6 +194,87 @@ async fn a_parked_domain_must_refuse_all_mail() {
         ("_dmarc.example.com", &["v=DMARC1; p=none"]),
     ]);
     assert_outcome(parked(), &weak, &[(Rule::ParkedDomain, Outcome::Failed)]).await;
+    for unenforced in [
+        "v=DMARC1; p=reject; t=y",
+        "v=DMARC1; p=reject; pct=50",
+        "v=DMARC1; p=reject; sp=rejct",
+        "v=DMARC1; p=reject; np=rejct",
+    ] {
+        let resolver = Recorded::new(&[
+            ("example.com", &["v=spf1 -all"]),
+            ("_dmarc.example.com", &[unenforced]),
+        ]);
+        assert_outcome(
+            parked(),
+            &resolver,
+            &[(Rule::ParkedDomain, Outcome::Failed)],
+        )
+        .await;
+        let resolver = recorded_with(&[("_dmarc.example.com", Some(unenforced))]);
+        assert_outcome(
+            sending(),
+            &resolver,
+            &[
+                (Rule::DmarcPolicy, Outcome::Failed),
+                (Rule::DmarcSubdomainPolicy, Outcome::Failed),
+            ],
+        )
+        .await;
+    }
+    // A term that is not valid SPF breaks the whole record, also after all.
+    let broken = recorded_with(&[(
+        "example.com",
+        Some("v=spf1 include:_spf.google.com -all ipv4:192.0.2.1"),
+    )]);
+    assert_outcome(
+        sending(),
+        &broken,
+        &[
+            (Rule::SpfFailsUnapproved, Outcome::Failed),
+            (Rule::SpfLookupLimit, Outcome::Failed),
+        ],
+    )
+    .await;
+    // Without sp, a weaker p applies to subdomains too.
+    let inherited = recorded_with(&[("_dmarc.example.com", Some("v=DMARC1; p=none"))]);
+    assert_outcome(
+        sending(),
+        &inherited,
+        &[(Rule::DmarcSubdomainPolicy, Outcome::Failed)],
+    )
+    .await;
+    // Reports may go to a sibling domain of the same organisation, and only there, unasked.
+    for (address, outcome) in [
+        ("reports.example.com", Outcome::Passed),
+        ("reports.example.net", Outcome::Failed),
+    ] {
+        let policy = format!("v=DMARC1; p=reject; rua=mailto:dmarc@{address}");
+        let mut resolver = recorded_with(&[("_dmarc.mail.example.com", Some(&policy))]);
+        resolver.answers.insert(
+            "mail.example.com".to_owned(),
+            Ok(Answer {
+                // Receivers ignore what follows all, and a name may end in a dot.
+                texts: vec![
+                    "v=spf1 include:_spf.google.com. -all include:gone.example.com".to_owned(),
+                ],
+                alias: None,
+                nonexistent: false,
+            }),
+        );
+        let domain = Domain {
+            name: "mail.example.com".to_owned(),
+            ..sending()
+        };
+        assert_outcome(
+            domain,
+            &resolver,
+            &[
+                (Rule::DmarcReportAuthorised, outcome),
+                (Rule::SpfLookupLimit, Outcome::Passed),
+            ],
+        )
+        .await;
+    }
     let timeout = Recorded::new(&[("_dmarc.example.com", &["v=DMARC1; p=reject"])])
         .failing("example.com", Reason::Timeout);
     assert_outcome(

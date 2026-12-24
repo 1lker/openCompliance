@@ -132,9 +132,28 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   somebody typed for them, and their account in the source of people as soon as that source no longer lists it and no
   legal hold is open. People erased before whose details are still in such copies are listed under **Person without an
   account**, so that a manager can finish the erasure. Migration `0642_erase_people_without_account` deletes nothing.
-- **Erase contact details** on a Trust Center access request removes the person's name, email, stated purpose and your
-  team's note on a decline from every request of their address. Open access ends first. Which agreement was accepted,
-  and when, stays without the name. Migration `0643_erase_trust_center_requester` erases nothing.
+- Vendors and Incidents, newest first, name the right rows from the third page on, also after a reload, and **Previous**
+  goes back one page there, no longer to the first.
+- The starter library offers a control for each of the nine ISO/IEC 27001 sub-clauses that had none: 4.4, 6.1.1, 6.2, 6.3,
+  7.1, 7.2, 8.1, 9.1 and 10.1. None is added until someone adds it with **Add starter controls**. There, for every
+  framework, a starter control whose requirements your own controls already cover no longer starts selected and says so.
+- With the keyboard, Tab stays inside a side panel that lies over the page instead of moving to buttons hidden behind it,
+  and clearing filters or a selection keeps your place in the list instead of losing the focus.
+- The image carries the licence notices of the Rust libraries, the Rust standard library and the PDF fonts inside the
+  server, in `/opt/open-compliance/licenses`. Those of the web libraries stay in `web/licenses`.
+- Some connector tests read their source more strictly. The Jira approval tests record insufficient evidence and name
+  the project when the account cannot browse one of the configured projects. For email domains, the DMARC
+  policy of parked domains and of subdomains counts only without `t=y` or a `pct` below 100, and the subdomain test also
+  fails when there is no `sp` tag and the domain's own policy is weaker than reject. A mistyped `sp` or `np` tag fails
+  the policy, subdomain and parked domain tests, and an SPF term that is not valid fails the two tests that read the
+  record's terms. The Defender vulnerability test records insufficient evidence when the export holds no record at all.
+  Results can change with the next run.
+- Three tests no longer fail for something that is in order: a PagerDuty incident merged into another judged one needs no
+  acknowledgement or review of its own, DMARC reports may go to another subdomain of the same organisation without an
+  authorisation record, and SPF terms after `all` no longer count toward the lookup limit.
+- **Erase contact details** on a Trust Center access request removes the person's name, email, stated purpose, your
+  team's note on a decline and the signed agreement from every request of their address. Open access ends first. The
+  organisation, the documents, and which agreement was accepted and when stay. Migration `0643_erase_trust_center_requester` erases nothing.
 
 ## 0.3.0 (2026-12-24)
 

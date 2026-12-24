@@ -170,6 +170,16 @@ export default function ProcessingActivitiesPage({
   const [savedExportsOpen, setSavedExportsOpen] = useState(false);
   const [statusError, setStatusError] = useState("");
 
+  // The cursor of each page opened under these filters, so Previous steps back one page through a cursor-paged list.
+  const trailKey = JSON.stringify(filters);
+  const [trail, setTrail] = useState<{ key: string; cursors: Record<number, string> }>({ key: trailKey, cursors: {} });
+  if (trail.key !== trailKey || (route.before !== null && trail.cursors[route.page] !== route.before)) {
+    setTrail({
+      key: trailKey,
+      cursors: { ...(trail.key === trailKey ? trail.cursors : {}), ...(route.before === null ? {} : { [route.page]: route.before }) },
+    });
+  }
+
   const query = useProcessingActivitiesQuery(access, filters, route.before, onAccessChange);
   const statusMutation = useChangeActivityStatusMutation(access);
 
@@ -810,13 +820,10 @@ export default function ProcessingActivitiesPage({
                 pageSize={REGISTER_PAGE_SIZE}
                 itemCount={activities.length}
                 hasMore={query.nextBefore !== null}
-                getPageHref={(target) =>
-                  processingActivitiesHref({
-                    ...route,
-                    peekId: null,
-                    before: target < route.page || !query.nextBefore ? null : query.nextBefore,
-                    page: target < route.page ? 1 : target,
-                  })}
+                getPageHref={(target) => {
+                  const before = (target > route.page ? query.nextBefore : trail.cursors[target]) ?? null;
+                  return processingActivitiesHref({ ...route, peekId: null, before, page: before === null ? 1 : target });
+                }}
               />
             ) : undefined}
           />
