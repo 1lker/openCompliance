@@ -3652,8 +3652,7 @@
       "until": "Bis",
       "until2": "· Bis",
       "permissionsAndLicences": "Berechtigungen und Lizenzen",
-      "otherPermissionsAndLicences": "Weitere Berechtigungen und Lizenzen",
-      "permissionsNotRead": "Berechtigungen, die nicht gelesen werden konnten"
+      "otherPermissionsAndLicences": "Weitere Berechtigungen und Lizenzen"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "Über eine Abweichung von der Liste wurde noch nicht entschieden.",

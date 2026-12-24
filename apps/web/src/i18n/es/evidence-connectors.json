@@ -3730,8 +3730,7 @@
       "until": "Hasta",
       "until2": "· Hasta",
       "permissionsAndLicences": "Permisos y licencias",
-      "otherPermissionsAndLicences": "Otros permisos y licencias",
-      "permissionsNotRead": "Permisos que no se pudieron leer"
+      "otherPermissionsAndLicences": "Otros permisos y licencias"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "Aún no se ha resuelto una diferencia con la lista.",

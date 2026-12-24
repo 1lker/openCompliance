@@ -3652,8 +3652,7 @@
       "until": "Bitiş",
       "until2": "· Bitiş",
       "permissionsAndLicences": "İzinler ve lisanslar",
-      "otherPermissionsAndLicences": "Diğer izinler ve lisanslar",
-      "permissionsNotRead": "Okunamayan izinler"
+      "otherPermissionsAndLicences": "Diğer izinler ve lisanslar"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "Bir liste farkı henüz karara bağlanmadı.",

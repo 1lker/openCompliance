@@ -3652,8 +3652,7 @@
       "until": "Tot en met",
       "until2": "· Tot en met",
       "permissionsAndLicences": "Machtigingen en licenties",
-      "otherPermissionsAndLicences": "Overige machtigingen en licenties",
-      "permissionsNotRead": "Machtigingen die niet konden worden gelezen"
+      "otherPermissionsAndLicences": "Overige machtigingen en licenties"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "Er is nog niet beslist over een verschil met de lijst.",

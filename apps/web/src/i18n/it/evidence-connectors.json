@@ -3730,8 +3730,7 @@
       "until": "Fino al",
       "until2": "· Fino al",
       "permissionsAndLicences": "Autorizzazioni e licenze",
-      "otherPermissionsAndLicences": "Altre autorizzazioni e licenze",
-      "permissionsNotRead": "Autorizzazioni che non è stato possibile leggere"
+      "otherPermissionsAndLicences": "Altre autorizzazioni e licenze"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "Una differenza rispetto all’elenco è ancora da valutare.",

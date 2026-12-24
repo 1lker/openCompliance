@@ -3730,8 +3730,7 @@
       "until": "Jusqu’au",
       "until2": "· Jusqu’au",
       "permissionsAndLicences": "Autorisations et licences",
-      "otherPermissionsAndLicences": "Autres autorisations et licences",
-      "permissionsNotRead": "Autorisations qui n’ont pas pu être lues"
+      "otherPermissionsAndLicences": "Autres autorisations et licences"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "Un écart avec la liste reste à trancher.",

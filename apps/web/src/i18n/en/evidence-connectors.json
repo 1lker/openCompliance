@@ -3652,8 +3652,7 @@
       "until": "Until",
       "until2": "· Until",
       "permissionsAndLicences": "Permissions and licenses",
-      "otherPermissionsAndLicences": "Other permissions and licenses",
-      "permissionsNotRead": "Permissions that could not be read"
+      "otherPermissionsAndLicences": "Other permissions and licenses"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "A roster difference is not yet decided.",

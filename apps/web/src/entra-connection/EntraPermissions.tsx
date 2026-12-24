@@ -10,7 +10,7 @@ import { useIsNarrow } from "../ui/breakpoints";
 import { Identifier } from "../ui/Identifier";
 import { Facts, FoldedRows, Region, Rows, TightStack } from "../ui/layout";
 import { CoverageText } from "../ui/status/CoverageText";
-import type { NotObservedRead } from "./notObserved";
+import type { NotObservedRead, UnreadPermission } from "./notObserved";
 import type { EntraCredentialSource, EntraPermission } from "./transport";
 
 const credentialLabels: Record<EntraCredentialSource, string> = {
@@ -27,13 +27,13 @@ function NotObservedState({ state }: { state: NotObservedRead["state"] }) {
 
 /**
  * Every application permission the test reads with, the fact it unlocks and the licence that fact needs.
- * A read the latest run did not observe is marked on its own row.
+ * A read the latest run did not observe is marked on its own row. A connected page folds the list (`isFolded`); the
+ * `unread` permissions stay in view.
  */
-export default function EntraPermissions({ permissions, description, notObserved = [], isFolded = false, clientId, credentialSource }: {
+export default function EntraPermissions({ permissions, description, unread = [], isFolded = false, clientId, credentialSource }: {
   permissions: EntraPermission[];
   description: string;
-  notObserved?: NotObservedRead[];
-  /** A connected page folds the list; a permission the latest run could not read stays in view. */
+  unread?: UnreadPermission[];
   isFolded?: boolean;
   clientId?: string | null;
   credentialSource?: EntraCredentialSource | null;
@@ -41,8 +41,8 @@ export default function EntraPermissions({ permissions, description, notObserved
   const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
   const hasAppFacts = Boolean(clientId || credentialSource);
-  const readOf = (item: EntraPermission) => notObserved.find((read) => read.permission === item.permission);
-  const missed = permissions.filter((item) => readOf(item));
+  const readOf = (item: EntraPermission) => unread.find((read) => read.permission === item.permission);
+  const inView = permissions.filter((item) => readOf(item));
   const rest = permissions.filter((item) => !readOf(item));
 
   function permissionRow(item: EntraPermission) {
@@ -54,7 +54,7 @@ export default function EntraPermissions({ permissions, description, notObserved
         label={<PermissionLabel name={item.permission} purpose={item.unlocks}><Code size="inherit"><BreakAtSeparators value={item.permission} /></Code></PermissionLabel>}
         description={(
           <TightStack>
-            {read && <NotObservedState state={read.state} />}
+            {read?.state && <NotObservedState state={read.state} />}
             {narrow && licence}
           </TightStack>
         )}
@@ -83,9 +83,9 @@ export default function EntraPermissions({ permissions, description, notObserved
       )}
       {isFolded ? (
         <>
-          {missed.length > 0 && <Rows aria-label={t("providers.entra.permissionsNotRead")}>{missed.map(permissionRow)}</Rows>}
+          {inView.length > 0 && <Rows aria-label={t("providers.entra.microsoftEntraIDPermissions")}>{inView.map(permissionRow)}</Rows>}
           {rest.length > 0 && (
-            <FoldedRows label={t(missed.length > 0 ? "providers.entra.otherPermissionsAndLicences" : "providers.entra.permissionsAndLicences")}>
+            <FoldedRows label={t(inView.length > 0 ? "providers.entra.otherPermissionsAndLicences" : "providers.entra.permissionsAndLicences")}>
               <Rows aria-label={t("providers.entra.microsoftEntraIDPermissions")}>{rest.map(permissionRow)}</Rows>
             </FoldedRows>
           )}

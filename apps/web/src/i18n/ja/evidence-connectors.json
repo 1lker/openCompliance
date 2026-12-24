@@ -3652,8 +3652,7 @@
       "until": "期限",
       "until2": "・期限",
       "permissionsAndLicences": "権限とライセンス",
-      "otherPermissionsAndLicences": "その他の権限とライセンス",
-      "permissionsNotRead": "読み取れなかった権限"
+      "otherPermissionsAndLicences": "その他の権限とライセンス"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "名簿の差異に未判断のものがあります。",
