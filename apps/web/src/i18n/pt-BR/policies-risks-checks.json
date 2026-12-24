@@ -2158,7 +2158,7 @@
     "listFailed": "Não foi possível carregar as exceções",
     "listRetry": "Tente carregar exceções novamente.",
     "openHint": "As exceções propostas para verificações com falha aparecem aqui enquanto aguardam decisão ou estão em vigor.",
-    "closedHint": "Aqui aparecem as exceções vencidas, rejeitadas, retiradas ou sem decisão.",
+    "closedHint": "Aqui aparecem as exceções vencidas, rejeitadas, retiradas, sem decisão ou cujo teste passou depois.",
     "noOpen": "Nenhuma exceção em aberto",
     "noClosed": "Nenhuma exceção encerrada",
     "openList": "Exceções em aberto",
@@ -2219,7 +2219,16 @@
     "chooseResources": "Escolha pelo menos um recurso ou aceite o teste inteiro.",
     "accepts": "Aceita",
     "stillFailing": "Ainda falhando",
-    "partlyAccepted": "Aceito em parte por uma exceção"
+    "partlyAccepted": "Aceito em parte por uma exceção",
+    "passedEnds": "O teste passou em <date/>, portanto esta exceção não cobre nenhuma falha posterior.",
+    "passedSince": "O teste passou desde então, em <date/>.",
+    "openPass": "Abrir a verificação aprovada",
+    "testPassed": "Teste aprovado",
+    "countPassed_one": "{{value}} com teste aprovado",
+    "countPassed_other": "{{value}} com teste aprovado",
+    "decideOnCheck": "Abrir a verificação para decidir",
+    "openCheck": "Abrir a verificação",
+    "countPassed_many": "{{value}} com teste aprovado"
   },
   "status": {
     "ended": "Encerrada",

@@ -801,6 +801,7 @@
   "result": "結果",
   "retentionDue": "保存期限",
   "retentionPeriod": "保存期間",
+  "retentionDeleted": "削除済み{{value}}件",
   "retentionResult": "{{deleted}}件は削除の記録のみを残し、{{held}}件を保全",
   "retry": "再試行",
   "retryLoading": "{{subject}}の読み込みを再試行",

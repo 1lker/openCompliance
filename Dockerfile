@@ -41,24 +41,15 @@ RUN cargo build --locked --release -p open-compliance-api \
     && rm -r apps/api/src apps/api/crates/*/src
 COPY apps/api/ apps/api/
 COPY apps/web/src/languages.json apps/web/src/
-COPY apps/web/src/i18n/en/trust-mail.json apps/web/src/i18n/en/
-COPY apps/web/src/i18n/tr/trust-mail.json apps/web/src/i18n/tr/
-COPY apps/web/src/i18n/en/test-titles.json apps/web/src/i18n/en/
-COPY apps/web/src/i18n/tr/test-titles.json apps/web/src/i18n/tr/
-COPY apps/web/src/i18n/de/test-titles.json apps/web/src/i18n/de/
-COPY apps/web/src/i18n/fr/test-titles.json apps/web/src/i18n/fr/
-COPY apps/web/src/i18n/es/test-titles.json apps/web/src/i18n/es/
-COPY apps/web/src/i18n/it/test-titles.json apps/web/src/i18n/it/
-COPY apps/web/src/i18n/pt-BR/test-titles.json apps/web/src/i18n/pt-BR/
-COPY apps/web/src/i18n/nl/test-titles.json apps/web/src/i18n/nl/
-COPY apps/web/src/i18n/ja/test-titles.json apps/web/src/i18n/ja/
-COPY apps/web/src/i18n/de/trust-mail.json apps/web/src/i18n/de/
-COPY apps/web/src/i18n/fr/trust-mail.json apps/web/src/i18n/fr/
-COPY apps/web/src/i18n/es/trust-mail.json apps/web/src/i18n/es/
-COPY apps/web/src/i18n/it/trust-mail.json apps/web/src/i18n/it/
-COPY apps/web/src/i18n/pt-BR/trust-mail.json apps/web/src/i18n/pt-BR/
-COPY apps/web/src/i18n/nl/trust-mail.json apps/web/src/i18n/nl/
-COPY apps/web/src/i18n/ja/trust-mail.json apps/web/src/i18n/ja/
+COPY apps/web/src/i18n/en/notices.json apps/web/src/i18n/en/test-titles.json apps/web/src/i18n/en/trust-mail.json apps/web/src/i18n/en/
+COPY apps/web/src/i18n/tr/notices.json apps/web/src/i18n/tr/test-titles.json apps/web/src/i18n/tr/trust-mail.json apps/web/src/i18n/tr/
+COPY apps/web/src/i18n/de/notices.json apps/web/src/i18n/de/test-titles.json apps/web/src/i18n/de/trust-mail.json apps/web/src/i18n/de/
+COPY apps/web/src/i18n/fr/notices.json apps/web/src/i18n/fr/test-titles.json apps/web/src/i18n/fr/trust-mail.json apps/web/src/i18n/fr/
+COPY apps/web/src/i18n/es/notices.json apps/web/src/i18n/es/test-titles.json apps/web/src/i18n/es/trust-mail.json apps/web/src/i18n/es/
+COPY apps/web/src/i18n/it/notices.json apps/web/src/i18n/it/test-titles.json apps/web/src/i18n/it/trust-mail.json apps/web/src/i18n/it/
+COPY apps/web/src/i18n/pt-BR/notices.json apps/web/src/i18n/pt-BR/test-titles.json apps/web/src/i18n/pt-BR/trust-mail.json apps/web/src/i18n/pt-BR/
+COPY apps/web/src/i18n/nl/notices.json apps/web/src/i18n/nl/test-titles.json apps/web/src/i18n/nl/trust-mail.json apps/web/src/i18n/nl/
+COPY apps/web/src/i18n/ja/notices.json apps/web/src/i18n/ja/test-titles.json apps/web/src/i18n/ja/trust-mail.json apps/web/src/i18n/ja/
 COPY deploy/github/app-manifest.json deploy/github/
 RUN cargo build --locked --release -p open-compliance-api
 

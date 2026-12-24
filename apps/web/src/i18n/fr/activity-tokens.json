@@ -808,6 +808,7 @@
   "result": "Résultat",
   "retentionDue": "Fin de conservation prévue le",
   "retentionPeriod": "Durée de conservation",
+  "retentionDeleted": "Suppressions : {{value}}",
   "retentionResult": "Traces de suppression conservées : {{deleted}}. Éléments sous gel juridique : {{held}}.",
   "retry": "Réessayer",
   "retryLoading": "Relancer le chargement de {{subject}}",

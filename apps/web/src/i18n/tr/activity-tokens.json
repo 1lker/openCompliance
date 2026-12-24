@@ -801,6 +801,7 @@
   "result": "Sonuç",
   "retentionDue": "Saklama süresi sonu",
   "retentionPeriod": "Saklama süresi",
+  "retentionDeleted": "{{value}} kayıt silindi",
   "retentionResult": "{{deleted}} kayıt silindi ve silme izi bırakıldı, {{held}} kayıt korundu",
   "retry": "Tekrar dene",
   "retryLoading": "Yeniden yüklemeyi dene · {{subject}}",
