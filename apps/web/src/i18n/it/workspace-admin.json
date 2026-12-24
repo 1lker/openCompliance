@@ -2828,10 +2828,12 @@
       "people_records": "Record delle persone",
       "activity_log": "Registro attività",
       "notices": "Notifiche",
+      "cookie_consents": "Registrazioni del consenso ai cookie",
       "all": "Tutte le classi"
     },
     "classesHint": {
       "notices": "Le notifiche nella posta in arrivo dei membri e le novità già inviate nei riepiloghi via email.",
+      "cookie_consents": "Le scelte fatte dai visitatori nel banner dei cookie del vostro sito.",
       "connector_receipts": "Esiti delle verifiche automatiche, record dei connettori e ricevute di riesame.",
       "uploaded_documents": "Documenti di evidenza caricati e versioni dei file.",
       "people_records": "Profili dei membri disattivati, account di directory, elenchi del personale, identità sulle piattaforme di hosting del codice e contatti dei fornitori dopo la rimozione o l’uscita.",
@@ -2892,7 +2894,10 @@
       "limit": "Inserire al massimo {{limit}} caratteri."
     },
     "configure": {
-      "noticesHint": "Le notifiche più vecchie spariscono dalla posta in arrivo di tutti i membri. La registrazione dei promemoria inviati resta.",
+      "olderHint": {
+        "notices": "Le notifiche più vecchie spariscono dalla posta in arrivo di tutti i membri. La registrazione dei promemoria inviati resta.",
+        "cookie_consents": "Le scelte più vecchie vengono eliminate e non si possono recuperare. Un blocco per motivi legali non le copre."
+      },
       "daysRequired": "Inserire un periodo di conservazione in giorni o conservare a tempo indeterminato.",
       "wholeDays": "Inserire un numero intero di giorni.",
       "positiveDays": "Inserire un numero intero positivo di giorni.",

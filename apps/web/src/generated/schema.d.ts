@@ -13036,6 +13036,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/retention/cookie-consents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateCookieConsentRetention"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/retention/legal-holds": {
         parameters: {
             query?: never;
@@ -23012,6 +23028,11 @@ export interface components {
             code: string;
             memberId: string;
             workspaceId: string;
+        };
+        /** @description Response for `PUT /api/retention/cookie-consents`. */
+        CookieConsentRetentionResponse: {
+            access: components["schemas"]["Member"];
+            cookieConsents: components["schemas"]["KeptRecords"];
         };
         CookieDashboard: {
             access: components["schemas"]["Member"];
@@ -33298,6 +33319,25 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        /**
+         * @description How long the workspace keeps records that are not an evidence class: the notices of its members
+         *     (inbox items and mailed summary lines), or the cookie choices of its website visitors.
+         */
+        KeptRecords: {
+            /**
+             * Format: int64
+             * @description Records the workspace holds now: inbox items, or cookie choices.
+             */
+            recordCount: number;
+            /**
+             * Format: int32
+             * @description Days a record is kept, or `null` to keep all of them (the default).
+             */
+            retentionDays: number | null;
+            /** Format: date-time */
+            updatedAt: string | null;
+            updatedBy: components["schemas"]["PersonRef"] | null;
+        };
         /** @enum {string} */
         Kind: "dpia" | "transfer";
         /** @description Full assessment stored in the receipt and returned on the KnowBe4 connection view. */
@@ -36236,26 +36276,10 @@ export interface components {
          * @enum {string}
          */
         NotIncludedKind: "dataSubjectRequests" | "processingRecords" | "impactAssessments" | "transferAssessments" | "responsibilityRegister";
-        /** @description How long the workspace keeps the notices of its members: inbox items and mailed summary lines. */
-        NoticeRetention: {
-            /**
-             * Format: int64
-             * @description Inbox items the workspace holds now.
-             */
-            recordCount: number;
-            /**
-             * Format: int32
-             * @description Days a notice is kept, or `null` to keep notices (the default).
-             */
-            retentionDays: number | null;
-            /** Format: date-time */
-            updatedAt: string | null;
-            updatedBy: components["schemas"]["PersonRef"] | null;
-        };
         /** @description Response for `PUT /api/retention/notices`. */
         NoticeRetentionResponse: {
             access: components["schemas"]["Member"];
-            notices: components["schemas"]["NoticeRetention"];
+            notices: components["schemas"]["KeptRecords"];
         };
         /**
          * @description Canonical notification category shared across `notification_events`, `in_app_notifications`,
@@ -44030,8 +44054,9 @@ export interface components {
             activeHoldCount: number;
             canConfigureRetention: boolean;
             canManageLegalHolds: boolean;
+            cookieConsents: components["schemas"]["KeptRecords"];
             lastRun: components["schemas"]["RetentionRunSummary"] | null;
-            notices: components["schemas"]["NoticeRetention"];
+            notices: components["schemas"]["KeptRecords"];
             rules: components["schemas"]["RetentionRuleSummary"][];
             /** Format: int64 */
             tombstoneCount: number;
@@ -50600,6 +50625,15 @@ export interface components {
             title?: string | null;
             workspaceId: string;
         };
+        /** @description Request body for `PUT /api/retention/notices` and `PUT /api/retention/cookie-consents`. */
+        UpdateKeptRecordsRequest: {
+            reason?: string | null;
+            /**
+             * Format: int32
+             * @description Days a record is kept (1 to 36,500), or `null` to keep all of them.
+             */
+            retentionDays: number | null;
+        };
         UpdateMessageTemplate: components["schemas"]["CreateMessageTemplate"] & {
             /** Format: int32 */
             revision: number;
@@ -50620,15 +50654,6 @@ export interface components {
             ownerMemberId?: string | null;
             tracked: boolean;
             workspaceId: string;
-        };
-        /** @description Request body for `PUT /api/retention/notices`. */
-        UpdateNoticeRetentionRequest: {
-            reason?: string | null;
-            /**
-             * Format: int32
-             * @description Days a notice is kept (1 to 36,500), or `null` to keep notices.
-             */
-            retentionDays: number | null;
         };
         UpdateNotificationDestinationRequest: {
             enabled?: boolean | null;
@@ -85199,7 +85224,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description This address reported too much in the last minute or day; the banner sends a refused choice again later */
+            /** @description This address reported too much in the last minute or day, or the site took too many choices in the last minute; the banner sends a refused choice again later */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -119739,6 +119764,66 @@ export interface operations {
             };
         };
     };
+    updateCookieConsentRetention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateKeptRecordsRequest"];
+            };
+        };
+        responses: {
+            /** @description The saved choice; older cookie choices are removed in the background */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CookieConsentRetentionResponse"];
+                };
+            };
+            /** @description The period is out of range */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description role_not_allowed: the privacy capability is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The choice could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listLegalHolds: {
         parameters: {
             query?: {
@@ -119979,7 +120064,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["UpdateNoticeRetentionRequest"];
+                "application/json": components["schemas"]["UpdateKeptRecordsRequest"];
             };
         };
         responses: {

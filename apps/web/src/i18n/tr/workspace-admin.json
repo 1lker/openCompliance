@@ -2753,10 +2753,12 @@
       "people_records": "Kişi kayıtları",
       "activity_log": "Etkinlik kaydı",
       "notices": "Bildirimler",
+      "cookie_consents": "Çerez izni kayıtları",
       "all": "Tüm sınıflar"
     },
     "classesHint": {
       "notices": "Üyelerin gelen kutusundaki bildirimler ve e-posta özetleriyle gönderilmiş haberler.",
+      "cookie_consents": "Web sitenizin ziyaretçilerinin çerez bandında yaptığı seçimler.",
       "connector_receipts": "Otomatik doğrulama sonuçları, entegrasyon kayıtları ve inceleme makbuzları.",
       "uploaded_documents": "Yüklenen kanıt belgeleri ve dosya sürümleri.",
       "people_records": "Kaldırma veya işten ayrılma sonrasında devre dışı bırakılan üye profilleri, dizin hesapları, İK listeleri, kod barındırma platformlarındaki kimlikler ve tedarikçi irtibat kişileri.",
@@ -2816,7 +2818,10 @@
       "limit": "En fazla {{limit}} karakter girin."
     },
     "configure": {
-      "noticesHint": "Daha eski bildirimler tüm üyelerin gelen kutusundan silinir. Hangi hatırlatmaların gönderildiğinin kaydı kalır.",
+      "olderHint": {
+        "notices": "Daha eski bildirimler tüm üyelerin gelen kutusundan silinir. Hangi hatırlatmaların gönderildiğinin kaydı kalır.",
+        "cookie_consents": "Daha eski seçimler silinir ve geri getirilemez. Yasal saklama bu kayıtları kapsamaz."
+      },
       "daysRequired": "Saklama süresini gün olarak girin veya süresiz saklamayı seçin.",
       "wholeDays": "Gün sayısını tam sayı olarak girin.",
       "positiveDays": "Gün sayısını pozitif tam sayı olarak girin.",

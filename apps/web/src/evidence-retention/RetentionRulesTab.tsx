@@ -8,6 +8,7 @@ import { Person } from "../ui/Person";
 import { canConfigureEvidenceClass } from "./classScope";
 import {
   formatRetentionDays,
+  isKeptRecordsKind,
   type RetentionOverviewResponse,
   type RetentionSubject,
 } from "./types";
@@ -46,9 +47,9 @@ export function RetentionRulesTab({
           : [t("retention.rules.never")]), countText]}
       />
       <Rows aria-label={t("retention.rules.classes")}>
-        {[...overview.rules, overview.notices].map((rule) => {
+        {[...overview.rules, overview.cookieConsents, overview.notices].map((rule) => {
           const label = t(`retention.classes.${rule.evidenceClass}`);
-          const canConfigure = rule.evidenceClass === "notices"
+          const canConfigure = isKeptRecordsKind(rule.evidenceClass)
             ? overview.canConfigureRetention
             : canConfigureEvidenceClass(access, overview.canConfigureRetention, rule.evidenceClass);
           return (

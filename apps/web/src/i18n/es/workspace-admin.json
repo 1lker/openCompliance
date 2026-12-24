@@ -2828,10 +2828,12 @@
       "people_records": "Registros de personas",
       "activity_log": "Registro de actividad",
       "notices": "Avisos",
+      "cookie_consents": "Registros de consentimiento de cookies",
       "all": "Todas las clases"
     },
     "classesHint": {
       "notices": "Los avisos de la bandeja de entrada de los miembros y las novedades ya enviadas en los resúmenes por correo.",
+      "cookie_consents": "Las opciones que eligieron los visitantes en el aviso de cookies de su sitio web.",
       "connector_receipts": "Resultados de comprobaciones automáticas, registros de conectores y comprobantes de revisión.",
       "uploaded_documents": "Documentos de evidencia subidos y versiones de archivos.",
       "people_records": "Perfiles de miembros desactivados, cuentas de directorio, listas de RR. HH., identidades de repositorios de código y contactos de proveedores tras su eliminación o baja.",
@@ -2892,7 +2894,10 @@
       "limit": "Introduzca como máximo {{limit}} caracteres."
     },
     "configure": {
-      "noticesHint": "Los avisos más antiguos desaparecen de la bandeja de entrada de todos los miembros. El registro de los recordatorios enviados se conserva.",
+      "olderHint": {
+        "notices": "Los avisos más antiguos desaparecen de la bandeja de entrada de todos los miembros. El registro de los recordatorios enviados se conserva.",
+        "cookie_consents": "Las opciones más antiguas se eliminan y no se pueden recuperar. Una retención legal no las cubre."
+      },
       "daysRequired": "Indique un plazo de conservación en días o elija la conservación indefinida.",
       "wholeDays": "Introduzca un número entero de días.",
       "positiveDays": "Introduzca un número entero positivo de días.",
