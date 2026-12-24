@@ -25,6 +25,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Eight English templates have a new version with legal corrections: the three KVKK templates and those for incident
   response, personal data breaches, acceptable use, data protection and privacy notices. A policy started from an
   earlier version shows the changes to compare; nothing changes in the policy itself.
+- Controls slows a small server down less in a large workspace: a register of more than 300 controls is read one part
+  after another instead of all at once, and filtering by next review is about five times as fast with 2,000 controls.
+- At most two exports of the activity record are read at once, and further ones wait their turn. Several large ones
+  together could leave no database connection for anyone else.
+- The log shortens a slow database statement to its first 1,000 characters. One could take 125 KB and push everything
+  else out of a log with a size limit.
 
 ## 0.3.0 (2026-12-24)
 

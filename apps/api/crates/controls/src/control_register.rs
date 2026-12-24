@@ -118,8 +118,9 @@ fn control_derived_joins() -> String {
         "current_freshness.freshness_on",
     );
     // OFFSET 0 keeps PostgreSQL from inlining the revision lookup and due-date
-    // function into every field and lateral join that uses them.
+    // rule into every field and lateral join that uses them.
     let awaiting = &evidence_requests::REQUEST_AWAITING_SUBMISSION;
+    let review_due_on = reviews::review_due_on("c.workspace_id", "c.id", "snapshot.definition");
     format!(
         "CROSS JOIN LATERAL (
              SELECT snapshot.revision = (
@@ -131,7 +132,7 @@ fn control_derived_joins() -> String {
          ) rev_head
          CROSS JOIN LATERAL (
              SELECT CASE WHEN rev_head.is_current
-                         THEN program_control_review_due_on(c.workspace_id, c.id, (snapshot.definition->>'nextReviewOn')::date)
+                         THEN {review_due_on}
                          ELSE (snapshot.definition->>'nextReviewOn')::date
                     END AS due_on
              OFFSET 0
@@ -892,8 +893,9 @@ pub async fn list(
              SELECT COALESCE(head.definition, {ORIGINAL_DEFINITION}) AS definition
          ) current_def
          CROSS JOIN LATERAL (
-             SELECT program_control_review_due_on(c.workspace_id, c.id, (current_def.definition->>'nextReviewOn')::date) AS due_on
-         ) current_review"
+             SELECT {review_due_on} AS due_on
+         ) current_review",
+        review_due_on = reviews::review_due_on("c.workspace_id", "c.id", "current_def.definition"),
     );
     let evidence_state_sql = |param: &str| {
         if query.freshness.is_some() {
