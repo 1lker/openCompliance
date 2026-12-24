@@ -9,6 +9,20 @@
     "body": "The documents you asked for on {{site}} are ready. Open them with this link until {{expires}}.",
     "replaced": "This link replaces the one you had, which no longer works.",
     "terms": "You will be asked to accept the confidentiality agreement before the first download.",
-    "ignore": "If you did not ask for these documents, you can ignore this email."
+    "ignore": "If you did not ask for these documents, you can ignore this email.",
+    "page": {
+      "heading": "Your documents are ready",
+      "text": "You can now open the documents you asked for on {{site}}.",
+      "button": "Open the documents",
+      "note": "Your access is open until {{expires}}.",
+      "why": "You got this email because documents were requested on {{site}} with this address. If it was not you, you can ignore it."
+    }
+  },
+  "page": {
+    "confirmText": "Confirm that you want to receive updates from {{site}} by email.",
+    "confirmButton": "Confirm subscription",
+    "confirmNote": "The link is valid for 24 hours.",
+    "updateButton": "Open the page",
+    "updateWhy": "You got this email because you subscribed to updates from {{site}}."
   }
 }

@@ -10,6 +10,7 @@ use axum::{
 use open_compliance_core::route_guard::ADMINISTER;
 use open_compliance_core::{
     account_mail,
+    email_page::{Email, Link, Page},
     outbound_mail::{Mailer, UNTRANSLATED},
     signin_throttle::{PeerAddr, SignInThrottle},
 };
@@ -163,21 +164,23 @@ pub async fn submit(
     .map_err(db)?;
     tx.commit().await.map_err(db)?;
     let words = account_mail::words(language);
-    let body = account_mail::fill(
-        &words.confirm_body,
-        &[
-            ("minutes", &CONFIRMATION_MINUTES.to_string()),
-            (
-                "link",
-                &format!("{}/signup#confirm={token}", state.access.origin()),
-            ),
-        ],
-    );
-    if mailer
-        .send(&email, language, words.confirm_subject.clone(), body, None)
-        .await
-        .is_err()
-    {
+    let link = format!("{}/signup#confirm={token}", state.access.origin());
+    let minutes = CONFIRMATION_MINUTES.to_string();
+    let values = [("minutes", &*minutes), ("link", &*link)];
+    let message = Email {
+        subject: words.confirm_subject.clone(),
+        text: account_mail::fill(&words.confirm_body, &values),
+        page: Page {
+            heading: words.confirm_subject.clone(),
+            paragraphs: vec![words.page.confirm_text.clone()],
+            button: Some(Link::new(&words.page.confirm_button, &link)),
+            note: Some(account_mail::fill(&words.page.confirm_note, &values)),
+            why: Some(words.page.confirm_why.clone()),
+            ..Page::default()
+        },
+        logo: None,
+    };
+    if mailer.send(&email, language, message).await.is_err() {
         sqlx::query("DELETE FROM company_signup_requests WHERE id=$1 AND verified_at IS NULL")
             .bind(id)
             .execute(&state.pool)
@@ -288,9 +291,16 @@ async fn notify_duplicate(
         .send(
             &request.email,
             account_mail::language(&request.language),
-            words.registered_subject.clone(),
-            words.registered_body.clone(),
-            None,
+            Email {
+                subject: words.registered_subject.clone(),
+                text: words.registered_body.clone(),
+                page: Page {
+                    heading: words.registered_subject.clone(),
+                    paragraphs: vec![words.registered_body.clone()],
+                    ..Page::default()
+                },
+                logo: None,
+            },
         )
         .await
         .is_ok()

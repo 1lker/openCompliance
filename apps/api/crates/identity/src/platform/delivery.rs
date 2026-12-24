@@ -1,7 +1,10 @@
 //! Persist the right to retry, never a usable link. SMTP runs with no transaction open.
 use std::time::Duration;
 
-use open_compliance_core::account_mail;
+use open_compliance_core::{
+    account_mail,
+    email_page::{Email, Link, Page},
+};
 
 use super::{
     AppError, AppState, Mailer, PgConnection, PlatformInvitation, access, db, store, unavailable,
@@ -42,25 +45,36 @@ impl Delivery {
     pub(super) async fn send(self, state: &AppState, mailer: &Mailer) -> Result<(), AppError> {
         let id = &self.invitation.id;
         // The administrator has not signed in yet, so the workspace's language is theirs.
-        let language: String =
-            sqlx::query_scalar("SELECT default_language FROM workspaces WHERE id=$1")
+        let (language, workspace): (String, Option<String>) =
+            sqlx::query_as("SELECT default_language, display_name FROM workspaces WHERE id=$1")
                 .bind(id)
                 .fetch_one(&state.pool)
                 .await
                 .map_err(db)?;
         let words = account_mail::words(&language);
-        let body = account_mail::fill(
-            &words.workspace_body,
-            &[("link", &self.invitation.invitation_link), ("id", id)],
-        );
+        let link = &self.invitation.invitation_link;
+        let named = workspace.as_deref().unwrap_or(account_mail::PRODUCT);
+        let email = Email {
+            subject: words.workspace_subject.clone(),
+            text: account_mail::fill(&words.workspace_body, &[("link", link), ("id", id)]),
+            page: Page {
+                heading: words.page.workspace_heading.clone(),
+                paragraphs: vec![account_mail::fill(
+                    &words.page.workspace_text,
+                    &[("workspace", named)],
+                )],
+                button: Some(Link::new(&words.page.sign_in_button, link)),
+                note: Some(account_mail::fill(
+                    &words.page.workspace_note,
+                    &[("id", id)],
+                )),
+                from: workspace,
+                ..Page::default()
+            },
+            logo: None,
+        };
         mailer
-            .send(
-                &self.recipient,
-                account_mail::language(&language),
-                words.workspace_subject.clone(),
-                body,
-                None,
-            )
+            .send(&self.recipient, account_mail::language(&language), email)
             .await
             .map_err(|_| unavailable())?;
         sqlx::query(

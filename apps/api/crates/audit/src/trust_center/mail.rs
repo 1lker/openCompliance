@@ -2,6 +2,11 @@
 //! commit the token digest before sending, and never hold a database lock while calling SMTP.
 use std::{sync::LazyLock, time::Duration};
 
+use open_compliance_core::{
+    email_page::{Email, Link, Page},
+    workspace_logo::PrintLogo,
+};
+
 use super::*;
 
 #[derive(Deserialize)]
@@ -12,6 +17,18 @@ pub(super) struct MailCopy {
     ignore: String,
     unsubscribe: String,
     pub(super) access: AccessCopy,
+    page: PageCopy,
+}
+
+/// The words of the subscription emails as pages.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PageCopy {
+    confirm_text: String,
+    confirm_button: String,
+    confirm_note: String,
+    update_button: String,
+    update_why: String,
 }
 
 /// The words of the email that carries an access link.
@@ -22,6 +39,17 @@ pub(super) struct AccessCopy {
     pub(super) replaced: String,
     pub(super) terms: String,
     pub(super) ignore: String,
+    pub(super) page: AccessPageCopy,
+}
+
+/// The words of the same email as a page.
+#[derive(Deserialize)]
+pub(super) struct AccessPageCopy {
+    pub(super) heading: String,
+    pub(super) text: String,
+    pub(super) button: String,
+    pub(super) note: String,
+    pub(super) why: String,
 }
 
 /// The words of each language in the web catalogues, read once.
@@ -77,26 +105,64 @@ struct Delivery {
 }
 
 impl Delivery {
-    fn message(&self, policy: &access::AccessPolicy, token: &str) -> (String, String) {
+    fn message(
+        &self,
+        policy: &access::AccessPolicy,
+        token: &str,
+        logo: Option<PrintLogo>,
+    ) -> Email {
         let copy = mail_words(&self.language);
         let url = public_url(policy, &self.workspace_id);
         let site = &self.site;
+        let fill =
+            |template: &str| open_compliance_core::account_mail::fill(template, &[("site", site)]);
         if let (Some(title), Some(body)) = (&self.title, &self.body) {
-            (
-                format!("{site} — {title}"),
-                format!(
+            Email {
+                subject: format!("{site} — {title}"),
+                text: format!(
                     "{title}\n\n{body}\n\n{site}\n{url}\n\n{}\n{url}#unsubscribe={token}\n",
                     copy.unsubscribe
                 ),
-            )
+                page: Page {
+                    heading: title.clone(),
+                    paragraphs: body
+                        .replace("\r\n", "\n")
+                        .split("\n\n")
+                        .map(|paragraph| paragraph.trim_matches('\n'))
+                        .filter(|paragraph| !paragraph.trim().is_empty())
+                        .map(str::to_owned)
+                        .collect(),
+                    prose: true,
+                    button: Some(Link::new(&copy.page.update_button, &url)),
+                    why: Some(fill(&copy.page.update_why)),
+                    choices: vec![Link::new(
+                        &copy.unsubscribe,
+                        format!("{url}#unsubscribe={token}"),
+                    )],
+                    from: Some(site.clone()),
+                    ..Page::default()
+                },
+                logo,
+            }
         } else {
-            (
-                format!("{site} — {}", copy.confirm),
-                format!(
-                    "{site}\n\n{}\n\n{url}#confirm={token}\n\n{}\n",
+            let link = format!("{url}#confirm={token}");
+            Email {
+                subject: format!("{site} — {}", copy.confirm),
+                text: format!(
+                    "{site}\n\n{}\n\n{link}\n\n{}\n",
                     copy.instructions, copy.ignore
                 ),
-            )
+                page: Page {
+                    heading: copy.confirm.clone(),
+                    paragraphs: vec![fill(&copy.page.confirm_text)],
+                    button: Some(Link::new(&copy.page.confirm_button, link)),
+                    note: Some(copy.page.confirm_note.clone()),
+                    why: Some(copy.ignore.clone()),
+                    from: Some(site.clone()),
+                    ..Page::default()
+                },
+                logo,
+            }
         }
     }
 }
@@ -159,14 +225,17 @@ async fn deliver_one(state: &AppState, mailer: &Mailer) -> Result<bool, AppError
     let Some(delivery) = delivery else {
         return Ok(false);
     };
-    let (subject, body) = delivery.message(&state.access, &token);
     // The workspace's logo, decoded with the transaction ended.
     let logo = match logo {
         Some(stored) => stored.print().await,
         None => None,
     };
     if mailer
-        .send(&delivery.email, &delivery.language, subject, body, logo)
+        .send(
+            &delivery.email,
+            &delivery.language,
+            delivery.message(&state.access, &token, logo),
+        )
         .await
         .is_ok()
     {
