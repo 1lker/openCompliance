@@ -5,12 +5,10 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
-import { providerDisplay } from "../connectors/providerDisplay";
 import { workspaceHref } from "../routes/paths";
 import { ApiError } from "../shared/apiError";
-import { ContentStack, DividerRows, TightStack } from "../ui/layout";
-import { Mark } from "../ui/marks/Mark";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { ContentStack } from "../ui/layout";
+import { ConnectionTests } from "./ConnectionTests";
 import { NO_AUTOMATED_TEST } from "./counting";
 import { connectionStatus, settingsMissing, coverageHref } from "./display";
 import type { CoverageConnector, CoverageTest } from "./transport";
@@ -19,7 +17,7 @@ import { useConnectorCoverage } from "./useConnectorCoverage";
 type Tester = { connector: CoverageConnector; test: CoverageTest };
 
 /**
- * The connected connectors whose tests map directly to one requirement of a shipped framework,
+ * The connected connectors whose tests map directly to one requirement of a shipped framework, one row each,
  * with unconnected connectors collapsed into one summary line so the detail pane stays scannable.
  */
 export default function RequirementConnectors({ access, framework, edition, identifier, onAccessChange }: {
@@ -56,22 +54,14 @@ export default function RequirementConnectors({ access, framework, edition, iden
       ) : (
         <ContentStack>
           {connected.length > 0 && (
-            <DividerRows kind="log">
-              {connected.map(({ connector, test }) => {
-                const { health, detail } = connectionStatus(connector);
-                return (
-                  <TightStack key={test.ruleId}>
-                    <Mark kind="connector" id={connector.provider}>
-                      <Text>
-                        <Link href={coverageHref(connector.provider)} color="inherit">{providerDisplay[connector.provider].label}</Link>
-                      </Text>
-                    </Mark>
-                    <Text type="supporting" color="secondary">{testTitle(test.title)}</Text>
-                    <ConnectorHealthText state={health} reason={detail} settingsMissing={settingsMissing(connector)} size="supporting" />
-                  </TightStack>
-                );
-              })}
-            </DividerRows>
+            <ConnectionTests
+              items={connected}
+              providerOf={({ connector }) => connector.provider}
+              connectionOf={({ connector }) => connectionStatus(connector)}
+              isSettingsMissing={({ connector }) => settingsMissing(connector)}
+            >
+              {({ test }) => <Text key={test.ruleId}>{testTitle(test.title)}</Text>}
+            </ConnectionTests>
           )}
           {unconnected.length > 0 && (
             <Text color="secondary">
