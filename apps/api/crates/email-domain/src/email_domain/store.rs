@@ -3,7 +3,11 @@
 use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, Row, postgres::PgRow};
 
-use super::{resolver::Dnssec, rules::Domain};
+use super::{
+    records,
+    resolver::Dnssec,
+    rules::{Domain, Rule, TEXT_SEPARATOR},
+};
 use crate::connector_contract::CoverageReason;
 use crate::connector_contract::schedule::{LEASE_SECONDS, may_claim};
 use crate::connector_contract::{
@@ -536,4 +540,49 @@ pub(crate) async fn latest_results(
             })
         })
         .collect()
+}
+
+/// Each listed domain with the other domains its newest SPF record lets send its mail.
+pub(crate) async fn spf_targets(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Vec<(String, Vec<String>)>, sqlx::Error> {
+    let records = sqlx::query_as::<_, (String, String)>(
+        "SELECT newest.target_id, observation.detail
+         FROM (
+             SELECT DISTINCT ON (record.target_id) record.target_id, record.check_id
+             FROM email_domains listed
+             JOIN connector_check_records record
+               ON record.workspace_id = listed.workspace_id AND record.target_id = listed.name
+             JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+             WHERE listed.workspace_id = $1 AND listed.sends_mail
+               AND record.provider = $2 AND record.rule_id = $3
+             ORDER BY record.target_id, checks.checked_at DESC, record.check_id DESC
+         ) newest
+         JOIN observations observation
+           ON observation.workspace_id = $1 AND observation.check_id = newest.check_id
+         ORDER BY newest.target_id",
+    )
+    .bind(workspace)
+    .bind(Provider::EmailDomain.as_str())
+    .bind(Rule::SpfPublished.identity().id)
+    .fetch_all(connection)
+    .await?;
+    Ok(records
+        .into_iter()
+        .map(|(domain, texts)| {
+            let targets = texts
+                .split(TEXT_SEPARATOR)
+                .filter(|text| records::is_spf(text))
+                .flat_map(|text| {
+                    records::parse_spf(text)
+                        .targets()
+                        .into_iter()
+                        .map(str::to_owned)
+                        .collect::<Vec<_>>()
+                })
+                .collect();
+            (domain, targets)
+        })
+        .collect())
 }

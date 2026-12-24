@@ -727,5 +727,34 @@
       "security_txt_lost": "security.txt ya no se cumple",
       "security_page_gone": "Página de seguridad no encontrada"
     }
+  },
+  "suggestions": {
+    "tab": "Sugeridos",
+    "list": "Proveedores sugeridos",
+    "add": "Añadir",
+    "addName": "Añadir {{name}}",
+    "dismiss": "Descartar",
+    "dismissName": "Descartar {{name}}",
+    "restore": "Restaurar",
+    "restoreName": "Restaurar {{name}}",
+    "connected": "Conectado",
+    "signInApp": "Entre las aplicaciones de {{provider}}",
+    "sendsMail": "Envía correo en nombre de {{domain}}",
+    "dismissDone": "{{name}} descartado",
+    "restoreDone": "{{name}} restaurado",
+    "dismissFailed": "No se pudo descartar {{name}}",
+    "restoreFailed": "No se pudo restaurar {{name}}",
+    "dismissedCount": "Descartados: {{number}}",
+    "dismissedList": "Proveedores descartados",
+    "loading": "Cargando proveedores sugeridos",
+    "loadFailed": "No se pudieron cargar los proveedores sugeridos",
+    "empty": "No hay proveedores que sugerir",
+    "emptyHint": "Las sugerencias proceden de los servicios conectados, de los servicios que envían correo en nombre de sus dominios y de las aplicaciones de su proveedor de identidad.",
+    "allowGuide": "Cómo permitirlo",
+    "appList": {
+      "not_granted": "{{provider}} puede sugerir más proveedores a partir de su lista de aplicaciones. Para ello hace falta un permiso de lectura más, que no se usa para nada más.",
+      "failed": "No se pudieron leer las aplicaciones de {{provider}} en la última ejecución. La próxima lo intentará de nuevo.",
+      "not_read_yet": "La próxima ejecución de {{provider}} leerá su lista de aplicaciones."
+    }
   }
 }

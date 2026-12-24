@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Vendors** has a **Suggested** list for whoever adds vendors: services you connected, services your email domains let
+  send email, and, where you grant one optional read permission, the apps in Okta or Microsoft Entra ID. Each one is
+  added through the vendor form or dismissed, and a dismissed one is not suggested again. No permission is added to a
+  connection you have, and no list says who uses a service
+  ([Vendor suggestions](docs/vendor-register.md#vendor-suggestions)).
 - Every risk can have a date for its next review, not only an accepted one. A review that is due shows on the risk, in
   the register and, from 30 days before, in the My work of the risk's owner. **Mark reviewed** records who looked at
   the risk, when and what they noted, without a new revision, so an approved acceptance stays in force. While a risk

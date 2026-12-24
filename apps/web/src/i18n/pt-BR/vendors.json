@@ -727,5 +727,34 @@
       "security_txt_lost": "security.txt deixou de ser atendido",
       "security_page_gone": "Página de segurança não encontrada"
     }
+  },
+  "suggestions": {
+    "tab": "Sugeridos",
+    "list": "Fornecedores sugeridos",
+    "add": "Adicionar",
+    "addName": "Adicionar {{name}}",
+    "dismiss": "Dispensar",
+    "dismissName": "Dispensar {{name}}",
+    "restore": "Restaurar",
+    "restoreName": "Restaurar {{name}}",
+    "connected": "Conectado",
+    "signInApp": "Entre os aplicativos do {{provider}}",
+    "sendsMail": "Envia e-mails em nome de {{domain}}",
+    "dismissDone": "{{name}} dispensado",
+    "restoreDone": "{{name}} restaurado",
+    "dismissFailed": "Não foi possível dispensar {{name}}",
+    "restoreFailed": "Não foi possível restaurar {{name}}",
+    "dismissedCount": "Dispensados: {{number}}",
+    "dismissedList": "Fornecedores dispensados",
+    "loading": "Carregando fornecedores sugeridos",
+    "loadFailed": "Não foi possível carregar os fornecedores sugeridos",
+    "empty": "Nenhum fornecedor a sugerir",
+    "emptyHint": "As sugestões vêm dos serviços conectados, dos serviços que enviam e-mails em nome dos seus domínios e dos aplicativos do seu provedor de identidade.",
+    "allowGuide": "Como permitir",
+    "appList": {
+      "not_granted": "O {{provider}} pode sugerir mais fornecedores a partir da lista de aplicativos. Para isso é necessária mais uma permissão de leitura, que não é usada para mais nada.",
+      "failed": "Não foi possível ler os aplicativos do {{provider}} na última execução. A próxima tentará novamente.",
+      "not_read_yet": "A próxima execução do {{provider}} lerá a lista de aplicativos."
+    }
   }
 }

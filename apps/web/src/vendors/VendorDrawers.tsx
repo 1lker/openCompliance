@@ -40,7 +40,7 @@ import {
   type ReviewDocumentKind,
 } from "./DocumentField";
 import { publicSignalsKey } from "./publicSignals";
-import { vendorKeys, vendorQuestionnaireDraftQuery, vendorReviewQuestionsQuery } from "./queries";
+import { catalogQuery, vendorKeys, vendorQuestionnaireDraftQuery, vendorReviewQuestionsQuery } from "./queries";
 import {
   canReadReviewQuestions,
   countInScopeAnswers,
@@ -69,6 +69,7 @@ import {
   type TierRule,
   type Tiering,
   type Vendor,
+  type VendorSuggestion,
   type VendorAction,
   type VendorFields,
   type VendorRiskInput,
@@ -266,8 +267,10 @@ function formValues(vendor: Vendor | null, access: WorkspaceAccess): FormValues 
   };
 }
 
-export function VendorFormDrawer({ access, vendor: current, onClose, onSaved, onOpenExisting, onAccessChange }: {
+export function VendorFormDrawer({ access, vendor: current, suggestion = null, onClose, onSaved, onOpenExisting, onAccessChange }: {
   access: WorkspaceAccess; vendor: Vendor | null; onClose: () => void;
+  /** The suggestion a new vendor is added from: its catalog vendor fills the form as a pick does, or else its name does. */
+  suggestion?: VendorSuggestion | null;
   onSaved: (vendorId: string, message: string) => void;
   /** Opens a vendor the register already holds, when the catalog vendor picked is one of them. Only an add offers the catalog. */
   onOpenExisting?: (vendor: Vendor) => void;
@@ -280,7 +283,9 @@ export function VendorFormDrawer({ access, vendor: current, onClose, onSaved, on
   // The record as the form opened it, not as a background refresh has it: a save must not write over a change unseen.
   const [vendor, setVendor] = useState(current);
   const [savedChanges, setSavedChanges] = useState<SavedChange[]>([]);
-  const [opened, setOpened] = useState<FormValues>(() => formValues(current, access));
+  const [opened, setOpened] = useState<FormValues>(() => ({
+    ...formValues(current, access), ...(suggestion ? { name: suggestion.name } : {}),
+  }));
   const [{ dpaExemptionReason: reason, ...fields }, setFields] = useState<FormValues>(opened);
   const setReason = (dpaExemptionReason: string) => setFields((previous) => ({ ...previous, dpaExemptionReason }));
   const [shownBadLinks, setShownBadLinks] = useState<Partial<Record<LinkField, boolean>>>({});
@@ -345,6 +350,12 @@ export function VendorFormDrawer({ access, vendor: current, onClose, onSaved, on
       setShownBadLinks({});
     },
   });
+  const catalog = useQuery({ ...catalogQuery(access), enabled: Boolean(suggestion?.catalogVendorId) });
+  const suggested = catalog.data?.vendors.find(({ id }) => id === suggestion?.catalogVendorId);
+  // Only the catalog's arrival fills the form: the pick is a new object on every render.
+  useEffect(() => {
+    if (suggested) pick.choose(suggested);
+  }, [suggested]);
   // While the register is checked for the picked vendor, nothing is typed or saved that the answer would overwrite.
   const locked = write.busy || pick.checking;
   // Validate URLs on blur or submit rather than while typing, and clear errors immediately once valid.
@@ -453,7 +464,9 @@ export function VendorFormDrawer({ access, vendor: current, onClose, onSaved, on
         },
         changesForm: (latest) => hasSavedChanges(opened, formValues(latest, access), Object.keys(opened) as (keyof FormValues)[]),
       })
-      : createVendor(access, requestId, { ...base, catalogVendorId: pick.chosen?.id ?? null }, signal).then((result) => { createdId.current = result.vendor.id; }),
+      : createVendor(access, requestId, {
+        ...base, catalogVendorId: pick.chosen?.id ?? null, ...(suggestion ? { suggestionKey: suggestion.key } : {}),
+      }, signal).then((result) => { createdId.current = result.vendor.id; }),
     () => {
       if (vendor) {
         void queryClient.invalidateQueries({

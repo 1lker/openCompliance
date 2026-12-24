@@ -712,5 +712,34 @@
       "security_txt_lost": "security.txt artık karşılanmıyor",
       "security_page_gone": "Güvenlik sayfası bulunamadı"
     }
+  },
+  "suggestions": {
+    "tab": "Önerilen",
+    "list": "Önerilen tedarikçiler",
+    "add": "Ekle",
+    "addName": "{{name}} tedarikçisini ekle",
+    "dismiss": "Yok say",
+    "dismissName": "{{name}} önerisini yok say",
+    "restore": "Geri al",
+    "restoreName": "{{name}} önerisini geri al",
+    "connected": "Bağlı",
+    "signInApp": "{{provider}} uygulamaları arasında",
+    "sendsMail": "{{domain}} adına e-posta gönderiyor",
+    "dismissDone": "{{name}} yok sayıldı",
+    "restoreDone": "{{name}} yeniden öneriliyor",
+    "dismissFailed": "{{name}} yok sayılamadı",
+    "restoreFailed": "{{name}} geri alınamadı",
+    "dismissedCount": "{{number}} yok sayılan",
+    "dismissedList": "Yok sayılan tedarikçiler",
+    "loading": "Önerilen tedarikçiler yükleniyor",
+    "loadFailed": "Önerilen tedarikçiler yüklenemedi",
+    "empty": "Önerilecek tedarikçi yok",
+    "emptyHint": "Öneriler bağlı hizmetlerden, alan adlarınız için e-posta gönderen hizmetlerden ve kimlik sağlayıcınızdaki uygulamalardan gelir.",
+    "allowGuide": "Nasıl izin verilir",
+    "appList": {
+      "not_granted": "{{provider}}, uygulama listesinden başka tedarikçiler de önerebilir. Bunun için yalnızca bu işte kullanılan bir okuma izni daha gerekir.",
+      "failed": "{{provider}} uygulamaları son çalıştırmada okunamadı. Sonraki çalıştırma yeniden dener.",
+      "not_read_yet": "Sonraki {{provider}} çalıştırması uygulama listesini okur."
+    }
   }
 }

@@ -97073,6 +97073,209 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/vendors/suggestions": {
+      "get": {
+        "tags": [
+          "vendors::suggestions"
+        ],
+        "operationId": "listVendorSuggestions",
+        "responses": {
+          "200": {
+            "description": "Vendors the organisation seems to use that the register does not name, with where each was seen and never with who uses it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSuggestions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot read vendor suggestions; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Vendor suggestions could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vendors/suggestions/dismiss": {
+      "post": {
+        "tags": [
+          "vendors::suggestions"
+        ],
+        "operationId": "dismissVendorSuggestion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideVendorSuggestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The suggestion is dismissed and is not made again; one dismissed before stays as it was",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSuggestions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such suggestion in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The decision could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vendors/suggestions/restore": {
+      "post": {
+        "tags": [
+          "vendors::suggestions"
+        ],
+        "operationId": "restoreVendorSuggestion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideVendorSuggestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The suggestion is no longer dismissed; it is made again while a source names it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSuggestions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The decision could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/vendors/{id}": {
       "get": {
         "tags": [
@@ -130462,6 +130665,13 @@
                   "null"
                 ],
                 "description": "The starter catalog vendor ID this record was created from, if any."
+              },
+              "suggestionKey": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The suggestion this vendor is added from, which is then not made again."
               }
             }
           }
@@ -134122,6 +134332,27 @@
           "singleOperator": {
             "type": "boolean",
             "description": "Approve as the acceptance's proposer or the risk's owner, without an independent approver.\nThe decision keeps this mark."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DecideVendorSuggestion": {
+        "type": "object",
+        "description": "Dismisses a suggestion, or restores a dismissed one.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"
@@ -223263,6 +223494,31 @@
           "other"
         ]
       },
+      "VendorAppList": {
+        "type": "object",
+        "required": [
+          "provider",
+          "state"
+        ],
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "state": {
+            "$ref": "#/components/schemas/VendorAppListState"
+          }
+        }
+      },
+      "VendorAppListState": {
+        "type": "string",
+        "description": "Whether a connected identity provider's app list could be read.",
+        "enum": [
+          "read",
+          "not_granted",
+          "failed",
+          "not_read_yet"
+        ]
+      },
       "VendorCatalogResponse": {
         "type": "object",
         "description": "API response for `GET /api/vendors/catalog`.",
@@ -224453,6 +224709,106 @@
           "in_use",
           "ended"
         ]
+      },
+      "VendorSuggestion": {
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "catalogVendorId",
+          "sources"
+        ],
+        "properties": {
+          "catalogVendorId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The starter catalog vendor it stands for; null for an app the catalog does not know."
+          },
+          "key": {
+            "type": "string",
+            "description": "Names the suggestion when it is dismissed, restored or added."
+          },
+          "name": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorSuggestionSource"
+            },
+            "description": "Empty for a dismissed suggestion that no source names any more."
+          }
+        }
+      },
+      "VendorSuggestionReason": {
+        "type": "string",
+        "description": "How the organisation is seen to use a vendor.",
+        "enum": [
+          "connected",
+          "sign_in_app",
+          "sends_mail"
+        ]
+      },
+      "VendorSuggestionSource": {
+        "type": "object",
+        "required": [
+          "reason",
+          "provider",
+          "domain"
+        ],
+        "properties": {
+          "domain": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The organisation's domain that sends the mail; null for the other reasons."
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider",
+            "description": "The connector this was seen through."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/VendorSuggestionReason"
+          }
+        }
+      },
+      "VendorSuggestions": {
+        "type": "object",
+        "required": [
+          "access",
+          "suggestions",
+          "dismissed",
+          "appLists"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "appLists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorAppList"
+            },
+            "description": "Each connected identity provider that can list the organisation's apps."
+          },
+          "dismissed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorSuggestion"
+            },
+            "description": "Dismissed ones, by name. They are not suggested again unless someone restores them."
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorSuggestion"
+            },
+            "description": "Waiting for a decision, by name."
+          }
+        }
       },
       "VendorView": {
         "type": "string",

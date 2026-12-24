@@ -15068,6 +15068,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vendors/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listVendorSuggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vendors/suggestions/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["dismissVendorSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vendors/suggestions/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restoreVendorSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vendors/{id}": {
         parameters: {
             query?: never;
@@ -23645,6 +23693,8 @@ export interface components {
         CreateVendor: components["schemas"]["VendorWriteBinding"] & components["schemas"]["VendorFields"] & {
             /** @description The starter catalog vendor ID this record was created from, if any. */
             catalogVendorId?: string | null;
+            /** @description The suggestion this vendor is added from, which is then not made again. */
+            suggestionKey?: string | null;
         };
         /** @description Request body for `POST /api/vulnerabilities`. */
         CreateVulnerability: {
@@ -24749,6 +24799,12 @@ export interface components {
              *     The decision keeps this mark.
              */
             singleOperator?: boolean;
+            workspaceId: string;
+        };
+        /** @description Dismisses a suggestion, or restores a dismissed one. */
+        DecideVendorSuggestion: {
+            key: string;
+            memberId: string;
             workspaceId: string;
         };
         /** @description Request body for `POST /api/vulnerabilities/{id}/acceptances/{acceptanceId}/decision`. */
@@ -50389,6 +50445,15 @@ export interface components {
         };
         /** @enum {string} */
         VendorAgreementKind: "dpa" | "msa" | "nda" | "other";
+        VendorAppList: {
+            provider: components["schemas"]["ConnectorProvider"];
+            state: components["schemas"]["VendorAppListState"];
+        };
+        /**
+         * @description Whether a connected identity provider's app list could be read.
+         * @enum {string}
+         */
+        VendorAppListState: "read" | "not_granted" | "failed" | "not_read_yet";
         /** @description API response for `GET /api/vendors/catalog`. */
         VendorCatalogResponse: {
             access: components["schemas"]["Member"];
@@ -50702,6 +50767,36 @@ export interface components {
         VendorStakeholderRole: "business_owner" | "technical_owner" | "security_contact";
         /** @enum {string} */
         VendorStatus: "proposed" | "approved" | "in_use" | "ended";
+        VendorSuggestion: {
+            /** @description The starter catalog vendor it stands for; null for an app the catalog does not know. */
+            catalogVendorId: string | null;
+            /** @description Names the suggestion when it is dismissed, restored or added. */
+            key: string;
+            name: string;
+            /** @description Empty for a dismissed suggestion that no source names any more. */
+            sources: components["schemas"]["VendorSuggestionSource"][];
+        };
+        /**
+         * @description How the organisation is seen to use a vendor.
+         * @enum {string}
+         */
+        VendorSuggestionReason: "connected" | "sign_in_app" | "sends_mail";
+        VendorSuggestionSource: {
+            /** @description The organisation's domain that sends the mail; null for the other reasons. */
+            domain: string | null;
+            /** @description The connector this was seen through. */
+            provider: components["schemas"]["ConnectorProvider"];
+            reason: components["schemas"]["VendorSuggestionReason"];
+        };
+        VendorSuggestions: {
+            access: components["schemas"]["Member"];
+            /** @description Each connected identity provider that can list the organisation's apps. */
+            appLists: components["schemas"]["VendorAppList"][];
+            /** @description Dismissed ones, by name. They are not suggested again unless someone restores them. */
+            dismissed: components["schemas"]["VendorSuggestion"][];
+            /** @description Waiting for a decision, by name. */
+            suggestions: components["schemas"]["VendorSuggestion"][];
+        };
         /** @enum {string} */
         VendorView: "all" | "subprocessors";
         /** @description Binds a write to the signed-in member and names it for replay. */
@@ -129639,6 +129734,182 @@ export interface operations {
                 };
             };
             /** @description The reassignment could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listVendorSuggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Vendors the organisation seems to use that the register does not name, with where each was seen and never with who uses it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorSuggestions"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot read vendor suggestions; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vendor suggestions could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    dismissVendorSuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideVendorSuggestion"];
+            };
+        };
+        responses: {
+            /** @description The suggestion is dismissed and is not made again; one dismissed before stays as it was */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorSuggestions"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such suggestion in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The decision could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    restoreVendorSuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideVendorSuggestion"];
+            };
+        };
+        responses: {
+            /** @description The suggestion is no longer dismissed; it is made again while a source names it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorSuggestions"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The decision could not be removed */
             500: {
                 headers: {
                     [name: string]: unknown;

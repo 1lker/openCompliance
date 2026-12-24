@@ -727,5 +727,34 @@
       "security_txt_lost": "security.txt non più soddisfatto",
       "security_page_gone": "Pagina sulla sicurezza non trovata"
     }
+  },
+  "suggestions": {
+    "tab": "Suggeriti",
+    "list": "Fornitori suggeriti",
+    "add": "Aggiungi",
+    "addName": "Aggiungi {{name}}",
+    "dismiss": "Ignora",
+    "dismissName": "Ignora {{name}}",
+    "restore": "Ripristina",
+    "restoreName": "Ripristina {{name}}",
+    "connected": "Connesso",
+    "signInApp": "Tra le app di {{provider}}",
+    "sendsMail": "Invia email per {{domain}}",
+    "dismissDone": "{{name}} ignorato",
+    "restoreDone": "{{name}} ripristinato",
+    "dismissFailed": "Impossibile ignorare {{name}}",
+    "restoreFailed": "Impossibile ripristinare {{name}}",
+    "dismissedCount": "Ignorati: {{number}}",
+    "dismissedList": "Fornitori ignorati",
+    "loading": "Caricamento dei fornitori suggeriti",
+    "loadFailed": "Impossibile caricare i fornitori suggeriti",
+    "empty": "Nessun fornitore da suggerire",
+    "emptyHint": "I suggerimenti provengono dai servizi connessi, dai servizi che inviano email per i propri domini e dalle app del provider di identità.",
+    "allowGuide": "Come consentirlo",
+    "appList": {
+      "not_granted": "{{provider}} può suggerire altri fornitori dal proprio elenco di app. Serve un’autorizzazione di lettura in più, che non viene usata per altro.",
+      "failed": "Non è stato possibile leggere le app di {{provider}} nell’ultima esecuzione. La prossima riproverà.",
+      "not_read_yet": "La prossima esecuzione di {{provider}} leggerà l’elenco delle app."
+    }
   }
 }
