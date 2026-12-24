@@ -594,6 +594,8 @@ export type ListRowProps = {
   isCurrent?: boolean;
   /** Ref to the row's link trigger (with `href`), so a split inspector can return focus to the open row. */
   triggerRef?: Ref<HTMLAnchorElement>;
+  /** The title's button, for a row that opens with `onActivate` and has no address. */
+  buttonRef?: Ref<HTMLButtonElement>;
   /** Id of the region the row's trigger opens or updates (`aria-controls`), such as a split inspector's detail. */
   controls?: string;
   /** ID of the row's title trigger, for a page that moves focus to a row (after paging or a bulk change). */
@@ -643,6 +645,7 @@ export function ListRow({
   activateHint,
   isCurrent,
   triggerRef,
+  buttonRef,
   controls,
   titleId,
   selection,
@@ -688,6 +691,7 @@ export function ListRow({
     </Link>
   ) : onActivate ? (
     <button
+      ref={buttonRef}
       type="button"
       id={titleId}
       className="oc-list-row-trigger"

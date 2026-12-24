@@ -510,7 +510,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Data subject request deadline extended",
     ),
     ("dsr_closed", "Data subject request closed"),
-    ("dsr_anonymised", "Data subject request anonymised"),
+    ("dsr_anonymised", "Data subject request anonymized"),
     ("dsr_retention_run", "Data subject request retention run"),
     ("dsr_exported", "Data subject request register exported"),
     (

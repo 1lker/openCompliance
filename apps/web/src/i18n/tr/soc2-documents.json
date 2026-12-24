@@ -117,6 +117,7 @@
     "number": "Revizyon {{revision}}",
     "earlier": "Eski bir sürümü okuyorsunuz: revizyon {{revision}}",
     "openCurrent": "Güncel sürümü aç",
+    "approvedMeanwhile": "Bu sırada bir iş arkadaşınız belgeyi onayladı. Henüz hiçbir şey kaydedilmedi, yazdıklarınız duruyor.",
     "newDraft": "Kaydedince yeni bir taslak başlar",
     "newDraftHint": "Onaylanan {{revision}}. revizyon geçmişte kalır. Yeni taslak ayrıca onaylanmalıdır."
   },
@@ -151,7 +152,6 @@
     "sectionTooLong": "En fazla {{limit}} karakter kullanın."
   },
   "refusal": {
-    "changed": "Bu sırada biri belgeyi değiştirdi. Metninizi kopyalayın, formu kapatın ve sayfayı yenileyin.",
     "invalid": "Bilgiler kabul edilmedi. Tarihleri ve metni kontrol edip yeniden deneyin.",
     "incomplete": "Belgede hâlâ boşluklar var. Onaylamadan önce doldurun.",
     "recordsChanged": "Bu metin yazıldıktan sonra kayıtlarınız değişti. Karşılaştırmak için bunu kapatıp sayfayı yenileyin.",

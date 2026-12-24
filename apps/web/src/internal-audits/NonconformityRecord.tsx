@@ -252,19 +252,19 @@ export default function NonconformityRecord({
   }
 
   if (!detail || !nc) {
-    return (
+    return detailQuery.isError ? (
+      <Page type="record" title={t("correctiveAction")} breadcrumbs={crumbs} overlays={overlays}>
+        <PageFailure
+          kind="load"
+          title={t("couldNotLoadCorrectiveAction")}
+          onRetry={() => void detailQuery.refetch()}
+        />
+      </Page>
+    ) : (
       <Page type="record" hideHeader overlays={overlays}>
         <ContentStack>
           {crumbs}
-          {detailQuery.isError ? (
-            <PageFailure
-              kind="load"
-              title={t("couldNotLoadCorrectiveAction")}
-              onRetry={() => void detailQuery.refetch()}
-            />
-          ) : (
-            <PageSkeleton kind="record" label={t("loadingCorrectiveAction")} />
-          )}
+          <PageSkeleton kind="record" label={t("loadingCorrectiveAction")} />
         </ContentStack>
       </Page>
     );

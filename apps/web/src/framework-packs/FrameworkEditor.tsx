@@ -59,7 +59,8 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
   const [parents, setParents] = useState<(number | null)[]>([]);
   const [index, setIndex] = useState(0);
   const [error, setError] = useState("");
-  const [checked, setChecked] = useState(false);
+  /** What the last refused press asked for: a draft needs a name and an ID, publishing needs every field. */
+  const [checked, setChecked] = useState<"draft" | "publish" | null>(null);
   const [blurred, setBlurred] = useState<string[]>([]);
   const catalogue = useQuery({
     queryKey: editorKey(access), queryFn: ({ signal }) => choices(access, signal),
@@ -153,9 +154,9 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
     sourceNote: doc.sourceNote.trim() && doc.sourceNote.length <= TEXT_MAX ? undefined : t("enterASourceNoteOfUpTo1", { value: TEXT_MAX }),
     licenceNote: doc.licenceNote.trim() && doc.licenceNote.length <= TEXT_MAX ? undefined : t("enterALicenceNoteOfUpTo1", { value: TEXT_MAX }),
   };
-  function check(field: string, problem?: string) {
+  function check(field: string, problem: string | undefined, stopsDraft: boolean) {
     return {
-      status: status(checked || blurred.includes(field) ? problem : undefined),
+      status: status(checked === "publish" || (checked === "draft" && stopsDraft) || blurred.includes(field) ? problem : undefined),
       onBlur: () => setBlurred((current) => current.includes(field) ? current : [...current, field]),
     };
   }
@@ -180,9 +181,9 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
       : doc.items[i]!.identifier.length > ID_MAX || doc.items[i]!.title.length > TITLE_MAX || Boolean(problem.description));
     const oversized = doc.edition.length > FRAMEWORK_EDITION_MAX || doc.sourceNote.length > TEXT_MAX || doc.licenceNote.length > TEXT_MAX;
     if (Object.values(publish ? fields : basic).some(Boolean) || oversized || invalid >= 0) {
-      setChecked(true);
+      setChecked(publish ? "publish" : "draft");
       if (invalid >= 0) setIndex(invalid);
-      setError(t("correctTheHighlightedFields"));
+      setError("");
       requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
       return;
     }
@@ -192,7 +193,8 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
     }
     const invalidParent = parents.find((position) => position !== null && problems[position]?.identifier);
     if (invalidParent != null) {
-      setChecked(true);
+      // Only the parent's ID stops this draft: mark that field, not what publishing asks for.
+      setBlurred((current) => [...current, "id" + invalidParent]);
       setIndex(invalidParent);
       setError(t("giveTheParentAUniqueIDBeforeSaving"));
       return;
@@ -208,26 +210,26 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
   const hasChildren = parents.includes(index);
   return (
     <FormDrawer title={initial.baseEdition ? t("publishANewVersion") : t("customFramework")} size="wide"
-      stepKey="edit" formRef={form} onBack={!edited ? () => { setInitial(undefined); setIndex(0); setBlurred([]); setChecked(false); setError(""); } : undefined} onClose={onClose} isDirty={Boolean(edited)} error={error || undefined}
+      stepKey="edit" formRef={form} onBack={!edited ? () => { setInitial(undefined); setIndex(0); setBlurred([]); setChecked(null); setError(""); } : undefined} onClose={onClose} isDirty={Boolean(edited)} error={error || undefined}
       isSubmitting={busy && Boolean(save.variables?.publish)} isSecondarySubmitting={busy && !save.variables?.publish}
       secondaryActions={<Button variant="secondary" label={t("saveDraft")} isDisabled={busy}
         isLoading={busy && !save.variables?.publish} onClick={() => submit(false)} />}
       onSubmit={() => submit(true)} submitLabel={t("publishVersion")}>
       <FormSection title={t("basics")} description={initial.baseEdition ? t("editingACopyOfEdition1PublishingKeeps", { value: initial.baseEdition }) : t("useYourOwnWordsPublishingActivatesThisEdition")}>
         <TextInput label={t("frameworkName")} value={doc.name} isDisabled={busy}
-          {...check("name", fields.name)} onChange={(name) => change({ name })} />
+          {...check("name", fields.name, true)} onChange={(name) => change({ name })} />
         <FieldPair>
           <TextInput label={t("frameworkID")} value={doc.framework} labelTooltip={translate("useLowercaseLettersAndDigitsSeparatedByOr")} isDisabled={busy || source !== "@new"}
-            {...check("framework", fields.framework)} onChange={(framework) => change({ framework })} />
+            {...check("framework", fields.framework, true)} onChange={(framework) => change({ framework })} />
           <TextInput label={t("edition")} value={doc.edition} labelTooltip={translate("useLowercaseLettersAndDigitsSeparatedByOr")} isDisabled={busy}
-            {...check("edition", fields.edition)} onChange={(edition) => change({ edition })} />
+            {...check("edition", fields.edition, doc.edition.length > FRAMEWORK_EDITION_MAX)} onChange={(edition) => change({ edition })} />
         </FieldPair>
       </FormSection>
       <FormSection title={t("sourceAndLicence")}>
         <TextArea label={t("sourceNote")} value={doc.sourceNote} isDisabled={busy}
-          {...check("sourceNote", fields.sourceNote)} onChange={(sourceNote) => change({ sourceNote })} />
+          {...check("sourceNote", fields.sourceNote, doc.sourceNote.length > TEXT_MAX)} onChange={(sourceNote) => change({ sourceNote })} />
         <TextArea label={t("licenceNote")} value={doc.licenceNote} isDisabled={busy}
-          {...check("licenceNote", fields.licenceNote)} onChange={(licenceNote) => change({ licenceNote })} />
+          {...check("licenceNote", fields.licenceNote, doc.licenceNote.length > TEXT_MAX)} onChange={(licenceNote) => change({ licenceNote })} />
       </FormSection>
       <FormSection title={t("outline")}>
         <Actions>
@@ -240,11 +242,11 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
               label: t("titleOfEntry", { type: row.section ? t("section") : t("requirement"), id: row.identifier || formatCount(i + 1), title: row.title || t("untitled") }) }))}
             onChange={(value) => setIndex(Number(value))} />
           <TextInput label={item.section ? t("sectionID") : t("requirementID")} value={item.identifier} isDisabled={busy}
-            {...check("id" + index, problems[index]?.identifier)} onChange={(identifier) => update({ identifier })} />
+            {...check("id" + index, problems[index]?.identifier, item.identifier.length > ID_MAX)} onChange={(identifier) => update({ identifier })} />
           <TextInput label={t("title")} value={item.title} isDisabled={busy}
-            {...check("title" + index, problems[index]?.title)} onChange={(title) => update({ title })} />
+            {...check("title" + index, problems[index]?.title, item.title.length > TITLE_MAX)} onChange={(title) => update({ title })} />
           <TextArea label={t("description")} value={item.description ?? ""}
-            {...check("description" + index, problems[index]?.description)} isOptional isDisabled={busy}
+            {...check("description" + index, problems[index]?.description, true)} isOptional isDisabled={busy}
             onChange={(description) => update({ description: description || null })} />
           {!item.section && <>
             <Selector label={t("section")} value={parentPosition === null ? null : String(parentPosition)}

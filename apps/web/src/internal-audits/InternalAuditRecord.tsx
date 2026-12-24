@@ -298,19 +298,19 @@ export default function InternalAuditRecord({
   }
 
   if (!detail || !audit) {
-    return (
+    return detailQuery.isError ? (
+      <Page type="record" title={t("internalAudit")} breadcrumbs={crumbs} overlays={overlays}>
+        <PageFailure
+          kind="load"
+          title={t("couldNotLoadInternalAudit")}
+          onRetry={() => void detailQuery.refetch()}
+        />
+      </Page>
+    ) : (
       <Page type="record" hideHeader overlays={overlays}>
         <ContentStack>
           {crumbs}
-          {detailQuery.isError ? (
-            <PageFailure
-              kind="load"
-              title={t("couldNotLoadInternalAudit")}
-              onRetry={() => void detailQuery.refetch()}
-            />
-          ) : (
-            <PageSkeleton kind="record" label={t("loadingInternalAudit")} hasOutcome hasTabs />
-          )}
+          <PageSkeleton kind="record" label={t("loadingInternalAudit")} hasOutcome hasTabs />
         </ContentStack>
       </Page>
     );
@@ -502,7 +502,7 @@ export default function InternalAuditRecord({
                 {detail.auditedControls.map((control) => (
                   <ListItem
                     key={control.id}
-                    label={control.title}
+                    label={<Text dir="auto">{control.title}</Text>}
                     description={(
                       <InlineRow>
                         <Person person={control.owner} secondary={t("owner")} inline />
@@ -523,7 +523,7 @@ export default function InternalAuditRecord({
                 {detail.scopeEntries.map((entry) => (
                   <ListItem
                     key={entry.id}
-                    label={entry.name}
+                    label={<Text dir="auto">{entry.name}</Text>}
                     description={entry.kind ? (scopeKinds[entry.kind as keyof typeof scopeKinds] ?? entry.kind) : undefined}
                   />
                 ))}

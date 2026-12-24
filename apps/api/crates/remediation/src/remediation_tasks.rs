@@ -250,7 +250,7 @@ pub async fn assign(
         &member,
         store::Opening {
             request_id: input.request_id,
-            source_kind: input.source_kind,
+            source_kind: input.source_kind.for_new_task(),
             source_id: input.source_id,
             owner_member_id: input.owner_member_id,
             severity: input.severity,
@@ -297,7 +297,7 @@ pub async fn due_dates(
     let defaults = store::due_date_defaults(
         &mut tx,
         &member.workspace_id,
-        query.source_kind,
+        query.source_kind.for_new_task(),
         &query.source_id,
         github_installation,
     )

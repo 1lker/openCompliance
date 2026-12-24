@@ -68,6 +68,9 @@ const FRAME_BY_TYPE = {
   split: "wide",
 } as const satisfies Record<PageType, "form" | "standard" | "wide">;
 
+/** The content width from which a record's facts stand beside it, as `record-page.css` sets it; under it they follow. */
+const FACT_COLUMNS_REM = 50;
+
 /** Record tabs are control height (`sm`) at a fine pointer from 640 px; touch and narrow keep the Astryx default. */
 const TAB_CONTROL_SIZE_MEDIA_QUERY = "(pointer: fine) and (width >= 40rem)";
 
@@ -319,6 +322,11 @@ export type PageProps = Partial<PageHeaderProps> & {
    * (who owns the record, when it is due). They leave the list after the content there; wider pages ignore this.
    */
   leadFacts?: readonly string[];
+  /**
+   * Shows `leadFacts` under the title wherever the facts follow the content, not on a phone only: for facts the work on
+   * the page depends on, such as whether a long form's draft is saved.
+   */
+  keepsLeadFacts?: boolean;
   /** Page-level `Banner` rendered above `facts` and regions without drawing a divider beneath itself. */
   notice?: ReactNode;
   /** Drawers and dialogs owned by the screen, rendered outside the region divider stack. */
@@ -416,6 +424,7 @@ function WorkspacePage({
   keepsHeaderEmbedded = false,
   plainFacts: hasPlainFacts = false,
   leadFacts,
+  keepsLeadFacts = false,
   notice,
   overlays,
   hideHeader = false,
@@ -637,7 +646,20 @@ function WorkspacePage({
     isScrolled && !isConnector ? "oc-layout-header-scrolled" : undefined,
   ].filter(Boolean).join(" ");
 
-  const phoneLeadFacts = narrow && plainFacts && !isHeaderless && facts ? leadFacts : undefined;
+  const [areFactsStacked, setAreFactsStacked] = useState(false);
+  useLayoutEffect(() => {
+    if (!keepsLeadFacts || !bodyEl) return undefined;
+    const measure = () => {
+      const rem = Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize);
+      setAreFactsStacked(bodyEl.clientWidth < FACT_COLUMNS_REM * rem);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(bodyEl);
+    return () => observer.disconnect();
+  }, [bodyEl, keepsLeadFacts]);
+  const showsLeadFacts = narrow || (keepsLeadFacts && areFactsStacked);
+  const phoneLeadFacts = showsLeadFacts && plainFacts && !isHeaderless && facts ? leadFacts : undefined;
 
   const headerRef = useRef<HTMLDivElement>(null);
   const headerStatus = status ?? (slotClaims.status > 0 ? <span ref={setStatusSlot} className="oc-portal-slot" /> : undefined);

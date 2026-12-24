@@ -13,6 +13,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
+import { useWaitingItem } from "../evidence-items/useWaitingItem";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { ApiError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
@@ -36,9 +37,9 @@ import { ControlRecordSkeleton } from "./ControlRecordSkeleton";
 import {
   CONTROL_TAB_LABELS,
   sectionCount,
-  CONTROL_TABS,
   controlRecordSearch,
   controlsBackHref,
+  controlTabs,
   isControlTab,
   type ControlTab,
 } from "./links";
@@ -116,7 +117,8 @@ export default function FocusedControl({
   const lifetime = useRef<AbortController | null>(null);
   const controlId = focus?.controlId;
   const expectedRevision = focus?.expectedRevision;
-  const activeTab: ControlTab = focus?.tab ?? "evidence";
+  // A link to a tab this member cannot open shows the control's overview.
+  const activeTab: ControlTab = controlTabs(access).find((tab) => tab === focus?.tab) ?? "evidence";
   const { tabId, panelId } = useTabPanelIds<ControlTab>();
 
   useEffect(() => {
@@ -297,6 +299,9 @@ export default function FocusedControl({
 
   const handleReviewOpenHandled = useCallback(() => setPendingReviewOpen(false), []);
   const handleIntervalOpenHandled = useCallback(() => setPendingIntervalOpen(false), []);
+  const asksForEvidence = Boolean(control && changesControl(access, control)
+    && controlNextAction(control, access)?.kind === "evidence");
+  const waiting = useWaitingItem(access, control?.id ?? "", asksForEvidence);
   const handleEvidenceActionHandled = useCallback(() => setPendingEvidenceAction(null), []);
 
   function showSaved(saved: Control) {
@@ -370,7 +375,7 @@ export default function FocusedControl({
   }
 
   const ahead = control !== undefined && expectedRevision !== undefined && expectedRevision > control.revision;
-  const missing = !focus || status === "not_found";
+  const missing = !focus || status === "not_found" || ahead;
   useOwnPageHeader(true);
   useRecordTitle(missing ? t("controlNotFound") : undefined);
   const backHref = controlsBackHref(focus?.from);
@@ -378,7 +383,7 @@ export default function FocusedControl({
     <Breadcrumbs label={t("controlNavigation")}>
       <BreadcrumbItem href={backHref}>{t("controls")}</BreadcrumbItem>
       <BreadcrumbItem isCurrent>
-        {receiptRefresh || ahead || status !== "ready" ? t("control") : control?.title ?? t("control")}
+        {receiptRefresh || missing || status !== "ready" ? t("control") : control?.title ?? t("control")}
       </BreadcrumbItem>
     </Breadcrumbs>
   );
@@ -393,7 +398,7 @@ export default function FocusedControl({
       </Page>
     );
   }
-  if (status === "unavailable" || ahead) {
+  if (status === "unavailable") {
     return (
       <Page type="record" title={t("control")} breadcrumbs={crumbs}>
         <PageUnavailable back={{ href: backHref, label: t("backToControls") }} />
@@ -433,7 +438,7 @@ export default function FocusedControl({
       onChange={(value) => { if (isControlTab(value)) selectTab(value); }}
       aria-label={t("controlSections")}
     >
-      {CONTROL_TABS.map((item) => (
+      {controlTabs(access).map((item) => (
         <Tab
           key={item}
           id={tabId(item)}
@@ -454,6 +459,8 @@ export default function FocusedControl({
   const headerBusy = Boolean(editing) || retireBusy;
   const evidenceAddInHeader = nextAction?.kind === "evidence";
   const reviewInHeader = nextAction?.kind === "review";
+  // Until the items are read, the control's own count says whether one it requires has nothing behind it.
+  const hasWaitingItem = waiting.isRead ? Boolean(waiting.item) : (control.health?.missingRequiredItems ?? 0) > 0;
 
   const openRecordReview = () => {
     setPendingReviewOpen(true);
@@ -479,13 +486,17 @@ export default function FocusedControl({
   ) : nextAction?.kind === "connect" ? (
     <Button label={nextAction.label} variant="primary" isDisabled={headerBusy} href={nextAction.href} />
   ) : evidenceAddInHeader ? (
-    <Button data-create-action="true" label={t("addEvidence")} variant="primary" isDisabled={headerBusy} onClick={() => openEvidenceAction("add_item")} />
+    <Button data-create-action="true" label={hasWaitingItem ? t("addEvidence") : t("evidence-connectors:evidence.addEvidenceItem")} variant="primary"
+      isDisabled={headerBusy} onClick={() => openEvidenceAction("add_missing")} />
   ) : nextAction?.kind === "edit" ? (
     <Button label={t("editControl")} variant="primary" isDisabled={headerBusy} onClick={() => setEditing(control)} />
   ) : undefined;
 
   const addEvidenceItems = evidenceAddInHeader
     ? [
+      ...(hasWaitingItem
+        ? [{ label: t("evidence-connectors:evidence.addEvidenceItem"), isDisabled: headerBusy, onClick: () => openEvidenceAction("add_item") }]
+        : []),
       { label: t("pinDocument"), isDisabled: headerBusy, onClick: () => openEvidenceAction("pin_doc") },
       { label: t("linkCheck"), isDisabled: headerBusy, onClick: () => openEvidenceAction("link_check") },
       { label: t("recordManualEvidence"), isDisabled: headerBusy, onClick: () => openEvidenceAction("record_manual") },

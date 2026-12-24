@@ -1,9 +1,11 @@
 import { evidenceText, evidenceCount } from "./messages";
 import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
+import { Button } from "@astryxdesign/core/Button";
+import { Selector } from "@astryxdesign/core/Selector";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import { isCheckStatus, type ApiError, type CheckStatus, type WorkspaceAccess } from "../api";
 import { isReviewerInspectableSelection, pinnedSelectionLabel } from "../audit-engagements/helpers";
 import { ReviewerFeedbackDrawers, type FeedbackDrawerKind } from "../audit-engagements/ReviewerFeedbackForms";
 import { readAuditCheckRevision } from "../audit-engagements/transport";
@@ -16,7 +18,7 @@ import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError, isRecordLevelForbiddenError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useRecordTitle } from "../ui/documentTitle";
-import { EmptyState, InlineFacts, ListRow, Page, PageFailure, RowGroup, RowGroups, Rows } from "../ui/layout";
+import { EmptyState, FilterBar, InlineFacts, ListRow, Page, PageFailure, RowGroup, RowGroups, Rows } from "../ui/layout";
 import { Region } from "../ui/Region";
 import { RecordNotFound } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -30,8 +32,10 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import { checkCrumbs } from "./CheckDetail";
 import { clearReturnFocus, pendingReturnFocus, rememberReturnFocus } from "./returnFocus";
 import { evidencePageSearch, openCheckSearch, SHARED_CHECK_DIGEST_PARAM, SHARED_CHECK_ENGAGEMENT_PARAM } from "./route";
+import { RESULT_OPTIONS } from "./resultOptions";
 import { SharedCheckRecord } from "./SharedCheckRecord";
-import { loadSharedChecks, type PinnedCheckSelection, type SharedCheckFollowUp, type SharedCheckItem } from "./sharedChecks";
+import { type PinnedCheckSelection, type SharedCheckFollowUp, type SharedCheckItem } from "./sharedChecks";
+import { useSharedChecks } from "./useSharedChecks";
 
 function checkSelectionStatus(selection: PinnedCheckSelection) {
   if (selection.withdrawnAt) return <LifecycleText kind="retention" state="withdrawn" />;
@@ -93,6 +97,7 @@ export default function ReviewerSharedEvidence({
   requestedCheckId,
   requestedEngagementId,
   requestedDigest,
+  requestedResult = null,
   onNavigateSearch,
   onAccessChange,
 }: {
@@ -102,6 +107,8 @@ export default function ReviewerSharedEvidence({
   requestedEngagementId?: string;
   /** The revision that engagement holds; without it, or once it is replaced, the engagement's first copy opens. */
   requestedDigest?: string;
+  /** The result a link asks for; the list shows only those checks, and says so. */
+  requestedResult?: CheckStatus | null;
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
@@ -110,15 +117,7 @@ export default function ReviewerSharedEvidence({
   const [feedbackDrawer, setFeedbackDrawer] = useState<FeedbackDrawerKind>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
-  const queryKey = useMemo(
-    () => ["audit-engagements", ...sessionScopeKey(access), "reviewer-shared-checks"] as const,
-    [access],
-  );
-
-  const sharedQuery = useQuery({
-    queryKey,
-    queryFn: ({ signal }) => loadSharedChecks(access, signal),
-  });
+  const { queryKey, query: sharedQuery } = useSharedChecks(access);
 
   const onAccessChangeRef = useRef(onAccessChange);
   onAccessChangeRef.current = onAccessChange;
@@ -342,6 +341,9 @@ export default function ReviewerSharedEvidence({
     );
   }
 
+  const shown = requestedResult ? items.filter((item) => item.selection.status === requestedResult) : items;
+  const showResult = (result: CheckStatus | null) => onNavigateSearch(evidencePageSearch(null, { result }), { settled: true });
+
   return (
     <Page type="register" notice={partialFailureNotice}>
       <Region
@@ -349,17 +351,39 @@ export default function ReviewerSharedEvidence({
         headingId="shared-checks-heading"
         meta={(
           <Text type="supporting" color="secondary" hasTabularNumbers>
-            {evidenceCount("checks", items.length)}
+            {evidenceCount("checks", shown.length)}
           </Text>
         )}
       >
-        <RowGroups>
-          {groups.map((group) => (
-            <RowGroup key={group.engagement.id} label={group.engagement.title}>
-              <Rows aria-label={group.engagement.title}>{group.items.map(renderCheckRow)}</Rows>
-            </RowGroup>
-          ))}
-        </RowGroups>
+        {requestedResult && (
+          <FilterBar label={t("evidence.filterChecksByResultAndConnector")}>
+            <Selector
+              label={t("evidence.result")}
+              isLabelHidden
+              placeholder={t("evidence.result")}
+              hasClear
+              options={RESULT_OPTIONS}
+              value={requestedResult}
+              onChange={(value) => showResult(isCheckStatus(value) ? value : null)}
+            />
+          </FilterBar>
+        )}
+        {shown.length === 0 ? (
+          <EmptyState
+            variant="no-results"
+            action={<Button label={t("evidence.clearFilters")} variant="secondary" onClick={() => showResult(null)} />}
+          >
+            {t("evidence.noChecksMatch")}
+          </EmptyState>
+        ) : (
+          <RowGroups>
+            {groupByEngagement(shown).map((group) => (
+              <RowGroup key={group.engagement.id} label={group.engagement.title}>
+                <Rows aria-label={group.engagement.title}>{group.items.map(renderCheckRow)}</Rows>
+              </RowGroup>
+            ))}
+          </RowGroups>
+        )}
       </Region>
     </Page>
   );

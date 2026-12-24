@@ -34,6 +34,7 @@ import { usePolicyEditorRoute } from "./usePolicyEditorRoute";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { TemplateDraft } from "./TemplateDrawer";
 import type { PolicyDetail } from "./transport";
+import { parsePlaceholderFields } from "./templatePlaceholders";
 import { usePolicyRecord } from "./usePolicyRecord";
 import { RecordNotFound } from "../ui/states";
 
@@ -204,6 +205,9 @@ export default function PolicyRecordPage({
             draft={templateDraft}
             currentRevision={state.detail.currentRevision}
             onDismiss={() => setTemplateDraft(undefined)}
+            onEditDraft={reachesSection(access, "managePolicies") && state.detail.policy.retiredAt === null
+              ? () => onNavigateSearch(withPolicyEditor(search, "draft"), { replace: false, settled: true })
+              : undefined}
           />
         )
         : undefined}
@@ -224,17 +228,20 @@ function TemplateDraftNotice({
   draft,
   currentRevision,
   onDismiss,
+  onEditDraft,
 }: {
   draft: TemplateDraft;
   currentRevision: PolicyDetail["currentRevision"];
   onDismiss: () => void;
+  onEditDraft?: () => void;
 }) {
   const { t } = useTranslation("policies-risks-checks");
   const { template, notLinked } = draft;
   const remaining = template.placeholders.filter(
     (token) => currentRevision.title.includes(token) || currentRevision.content.includes(token),
   );
-  const count = remaining.length;
+  // One field of the template form can stand for two spellings of a placeholder; the notice counts the fields.
+  const count = parsePlaceholderFields(remaining).length;
   if (count === 0 && notLinked.length === 0) return null;
   return (
     <Banner
@@ -247,6 +254,9 @@ function TemplateDraftNotice({
         : t("policies.templateControlsMissing", { count: notLinked.length })}
       description={count > 0
         ? t("policies.replacePlaceholdersHint")
+        : undefined}
+      endContent={count > 0 && onEditDraft
+        ? <Button label={t("policies.editDraft")} variant="secondary" onClick={onEditDraft} />
         : undefined}
     >
       {notLinked.length > 0 && (

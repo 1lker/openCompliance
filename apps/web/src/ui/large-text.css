@@ -493,11 +493,7 @@
     white-space: normal;
   }
 
-  /* A row's name wraps, and a step's state goes under its text. */
-  .oc-rows > .astryx-list-item > span > span {
-    white-space: normal;
-  }
-
+  /* A step's state goes under its text. */
   .oc-rows > .astryx-list-item:has(> span > .oc-status-text) {
     flex-wrap: wrap;
     row-gap: var(--spacing-1);

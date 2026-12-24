@@ -12,6 +12,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { isNotFoundError } from "../shared/apiError";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import {
@@ -52,7 +53,7 @@ import { correctiveDueFact, SeverityFact } from "./rowFacts";
 import { NonconformityStatusText } from "./StatusBadges";
 import { listNonconformities } from "./transport";
 import type { Nonconformity, NonconformitySourceKind, NonconformityStatus } from "./types";
-import { Pager, EmptyState as OcEmptyState } from "../ui/states";
+import { Pager, EmptyState as OcEmptyState, PeekNotFound } from "../ui/states";
 import { TASK_OWNER } from "../shared/ownerEligibility";
 
 const STATUS_OPTIONS = (Object.keys(NONCONFORMITY_STATUS_LABELS) as NonconformityStatus[]).map((value) => ({
@@ -164,11 +165,12 @@ function NonconformityPeek({
     >
       {detailQuery.isLoading && !detail ? (
         <PeekSkeleton label={t("loadingCorrectiveAction")} />
+      ) : isNotFoundError(detailQuery.error) && !detail ? (
+        <PeekNotFound title={t("correctiveActionNotFound")} />
       ) : detailQuery.isError && !detail ? (
         <PageFailure
           kind="load"
           title={t("couldNotLoadCorrectiveAction")}
-          description={t("itMayNotExistOrMayNot")}
           onRetry={() => void detailQuery.refetch()}
         />
       ) : detail && nc ? (
@@ -369,8 +371,9 @@ export default function NonconformitiesSection({
   ], [t]);
 
   const hasFilters = route.status.length > 0 || route.source.length > 0 || Boolean(route.q.trim());
+  // A list that could not be read says so in its banner; its count does not go on saying that it loads.
   const statusSummary = !list.loaded
-    ? t("loadingCorrectiveActions")
+    ? list.status === "error" ? undefined : t("loadingCorrectiveActions")
     : list.isDraining
       ? (list.isSearching ? t("searchingCorrectiveActions") : t("loadingCorrectiveActionPage"))
       : list.totalCount > list.items.length && list.rangeStart > 0

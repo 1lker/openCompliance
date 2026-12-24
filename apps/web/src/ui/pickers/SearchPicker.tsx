@@ -48,6 +48,8 @@ export type SearchPickerWords = {
 type SharedProps<T> = {
   access: WorkspaceAccess;
   label: string;
+  /** The section's title already shows the same words: the label is then read out only. */
+  isLabelHidden?: boolean;
   /** Help for the field, behind the (i) after its label. */
   labelTooltip?: string;
   isDisabled?: boolean;
@@ -79,7 +81,7 @@ const EVERY_RESULT = Number.POSITIVE_INFINITY;
  * One record, or several as removable tokens.
  */
 export function SearchPicker<T>(props: SearchPickerProps<T>) {
-  const { access, label, labelTooltip, isDisabled = false, isRequired = false, isOptional = false, words } = props;
+  const { access, label, isLabelHidden = false, labelTooltip, isDisabled = false, isRequired = false, isOptional = false, words } = props;
   const [failed, setFailed] = useState(false);
   // The last read with no search found nothing, and no search since found anything: the list is empty.
   const [nobody, setNobody] = useState(false);
@@ -164,6 +166,7 @@ export function SearchPicker<T>(props: SearchPickerProps<T>) {
   const shared = {
     ref: input,
     label,
+    isLabelHidden,
     labelTooltip,
     placeholder: words.placeholder,
     searchSource: source,

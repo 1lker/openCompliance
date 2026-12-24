@@ -251,6 +251,7 @@ export function useExternalFindings({
         if (controller.signal.aborted || epoch !== scopeEpochRef.current) return;
         setListFetching(false);
         if (page.findings.some((entry) => entry.workspaceId !== workspaceId)) {
+          setListState({ kind: "error" });
           onAccessChange();
           return;
         }
@@ -340,6 +341,7 @@ export function useExternalFindings({
       (details) => {
         if (controller.signal.aborted || epoch !== scopeEpochRef.current) return;
         if (details.workspaceId !== workspaceId) {
+          setDetailState({ kind: "error", findingId: activeFindingId });
           onAccessChange();
           return;
         }

@@ -227,6 +227,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   before this update were not kept.
 - On phones the two buttons of a read-only panel, such as Return and Accept on an audit request, share one row, and the
   Google Workspace administrator roster keeps its text off its frame.
+- The checks for people who left say to choose a source of people under **People**, **Source**, when the workspace has
+  none, and link there. They used to ask for an HR system, though Google Workspace, Okta and Entra ID work as well.
+- The AWS password policy check starts with the settings below the standard. The backup checks for AWS and Google Cloud
+  say when backup is not in use there, instead of pointing at a missing setting or permission.
+- A corrective action can be opened from a scheduled GitHub check.
+- The page of a check says why its connection is broken and links to the connector.
 - Changing one item of a shared list keeps what a colleague added or removed meanwhile: the people and linked records of
   task sync, the sites that may embed the app, the areas in the menu, the repositories a connector reads, and a test's
   list settings. API clients can send what they read (`expectedUpdatedAt`, `expectedOrigins`, `expectedHidden`,
@@ -237,6 +243,32 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   history stay as they were. The document or check itself is not deleted, and it can be linked again. Members who may
   change the control may unlink. API: `DELETE /api/controls/{id}/document-pins/{pin}` and
   `DELETE /api/controls/{id}/evidence-links/{link}`. Upgrade applies migration `0690_control_evidence_removal`.
+- A second pass over Home, My work, Controls, Policies, Frameworks and Audits: names of checks, evidence and people are
+  no longer cut in panels, a list that failed to load says so and offers **Retry** instead of saying that it is
+  loading, and a page no longer reloads again and again when it cannot read an answer from the server.
+- Panels and forms of the program pages are tidier: a form's message comes into view together with its field, long menus
+  scroll, and a record's name, dates and owner are no longer said twice in the same panel.
+- A policy revision that is approved and not published yet has a **Put in force** button. It said "Schedule revision",
+  though it puts the revision in force the same day.
+- Small fixes across Program and Audits: a custom framework's draft can be saved with only a name and an ID; an audit
+  request that is too long says so while you type; evidence without a stored file says "Recorded" instead of
+  "Uploaded"; the dates in My work stay readable beside an open panel.
+- A link to an audit engagement, finding, questionnaire or document that no longer exists says so the same way
+  everywhere, with a way back, instead of an error whose **Retry** could not help. The side panels of an internal audit,
+  management review and corrective action say it too, and so does a link to a control revision that does not exist.
+- An auditor who opens a filtered link to Evidence sees the checks shared with them, not "No checks match".
+- The next step is named where you stand. A draft started from a template has **Edit draft** in its notice, a policy
+  nobody was asked to acknowledge has **Assign policy** on its Acknowledgements tab, **Send to audit team** says what
+  it still needs, and an open task on a check says when it closes. An audit's requests open on the group that has some.
+- The next step is easier to see. The main button of a control adds evidence to the first item that has none or whose
+  evidence is out of date, and **Add evidence item**, which defines a new one, is in the "..." menu. Once the controls are
+  in, Home's setup step asks for the first evidence. A policy in force that nobody is asked to acknowledge has **Assign
+  policy** as its main button, and **New draft revision** is in the menu.
+- SOC 2 documents: a save goes through when a colleague changed another section or detail meanwhile, and both are kept.
+  When both changed the same one, the form shows the newer text and keeps yours. The approval dialog loads the newer
+  revision behind it.
+- A document's panel names its current file once, on its version row. On phones the filters of a Prowler scan fold
+  behind one button, and a vendor assessment opens with how much is answered.
 
 ## 0.3.0 (2026-12-24)
 
