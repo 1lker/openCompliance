@@ -164,6 +164,18 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - In the example workspace, GitHub, Jamf Pro and Kandji show their account, schedule and runs beside the results, as
   every other connector does, and so does Azure DevOps before it is connected. My work has its search beside the
   filters, and the suggested interested parties of ISO 27001 read in full.
+- What you typed stays when a colleague saved the same record first. Vendors, risks, controls, governance records,
+  audits, corrective actions, ISO 27001 records, treatment items, answers of the library, policy texts and program
+  scope entries show what changed since you opened them and keep your text in the form, so you can save again.
+- Text typed on a page, not only in a dialog, is asked about before Back or a reload drops it, and comes back when
+  your session ended and you sign in again as the same person. A save without a connection says that it failed, a form
+  is sent once when its button is pressed twice, and a connector, sign-in or signature read that failed no longer looks
+  empty.
+- **Change for API clients.** An API token or AI assistant that saves a policy draft in place can no longer replace
+  newer text without a word. A save with `inPlace` must now name the draft it read in `expectedDraftEdits`
+  (`expected_draft_edits` for an assistant). If the draft was saved since, the answer is `409 revision_changed`.
+  Without the field only the first in-place save of a revision, by anyone, still works. Later ones answer
+  `400 expected_draft_edits_required` and change nothing ([Create and update records](docs/api.md#create-and-update-records)).
 
 ## 0.3.0 (2026-12-24)
 

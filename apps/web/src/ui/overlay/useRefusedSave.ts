@@ -215,6 +215,8 @@ export function useRefusedSave({
     setSaveTick((count) => count + 1);
   }, [startRetry]);
 
+  const isSaveStarted = useCallback(() => saveActionActiveRef.current, []);
+
   /** Call before the member closes the form or discards what they typed. */
   const dismiss = useCallback(() => {
     explicitDismissRef.current = true;
@@ -252,6 +254,8 @@ export function useRefusedSave({
     isSessionEnded: isOpen && authError === 401,
     /** A refusal holds the form: closing it settles the refusal. */
     isHeld: isOpen && (authError !== null || (retryFailed && !isSubmitting && !isSecondarySubmitting)),
+    /** True from the press that starts a save: the second click of a double click comes before `isSubmitting` shows. */
+    isSaveStarted,
     beginSave,
     dismiss,
     abandon,

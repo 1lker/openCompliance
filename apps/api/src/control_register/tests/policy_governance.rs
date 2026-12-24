@@ -313,8 +313,8 @@ async fn in_place_draft_edits_preserve_author_enforce_independence_and_keep_appe
     assert_eq!(status, StatusCode::OK, "{replay_1}");
     assert_eq!(replay_1["revision"]["content"], "Edited V1 by Bob.");
 
-    // Bob makes a second in-place edit (edit 2): both append-only rows are kept.
-    let edit_2 = json!({
+    // Bob makes a second in-place edit (edit 2): both append-only rows are kept. It must say what it read.
+    let mut edit_2 = json!({
         "workspaceId": workspace,
         "memberId": "bob",
         "requestId": "bob-edit-2",
@@ -323,6 +323,15 @@ async fn in_place_draft_edits_preserve_author_enforce_independence_and_keep_appe
         "content": "Edited V2 by Bob.",
         "inPlace": true
     });
+    let (status, unread) = call(&app, &revisions_path, Some(&bob), Some(edit_2.clone())).await;
+    assert_eq!(
+        (status, unread),
+        (
+            StatusCode::BAD_REQUEST,
+            json!({"error": "expected_draft_edits_required"})
+        )
+    );
+    edit_2["expectedDraftEdits"] = json!(1);
     let (status, edited_2) = call(&app, &revisions_path, Some(&bob), Some(edit_2.clone())).await;
     assert_eq!(status, StatusCode::OK, "{edited_2}");
     assert_eq!(edited_2["revision"]["createdByMemberId"], "alice");
@@ -347,6 +356,28 @@ async fn in_place_draft_edits_preserve_author_enforce_independence_and_keep_appe
     .await;
     assert_eq!(
         (status, overwrite),
+        (StatusCode::CONFLICT, json!({"error": "revision_changed"}))
+    );
+
+    // The count alone refuses it too, also when only the change class was saved in between.
+    let (status, outdated_count) = call(
+        &app,
+        &revisions_path,
+        Some(&alice),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "alice",
+            "requestId": "alice-outdated-count",
+            "expectedRevision": 1,
+            "title": "Change control policy",
+            "content": "Written over edit 2.",
+            "inPlace": true,
+            "expectedDraftEdits": 1
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, outdated_count),
         (StatusCode::CONFLICT, json!({"error": "revision_changed"}))
     );
 

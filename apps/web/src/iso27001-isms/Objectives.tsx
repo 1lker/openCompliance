@@ -184,7 +184,7 @@ export default function Objectives({ access, canManageObjectives, onAccessChange
     <OverlayPresence value={drawerMode}>
       {(activeMode) => (
         <ObjectiveDrawer
-          key={activeMode.kind === "edit" ? `${activeMode.objective.id}:${activeMode.objective.revision}` : "create"}
+          key={activeMode.kind === "edit" ? activeMode.objective.id : "create"}
           access={access}
           existing={activeMode.kind === "edit" ? activeMode.objective : null}
           onSaved={(_saved, message) => {
@@ -192,7 +192,6 @@ export default function Objectives({ access, canManageObjectives, onAccessChange
             invalidateObjectiveQueries(queryClient, access);
             toast.done(message);
           }}
-          onReload={() => void objectivesQuery.refetch()}
           onClose={() => setDrawerMode(null)}
           onAccessChange={onAccessChange}
         />

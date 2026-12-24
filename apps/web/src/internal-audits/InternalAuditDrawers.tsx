@@ -1,3 +1,4 @@
+import { i18n } from "../i18n";
 import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -12,14 +13,18 @@ import { listControls } from "../controls/transport";
 import { listScopeEntries } from "../program-scope/transport";
 import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
+import type { SavedField } from "../shared/savedChanges";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
+import { DateText } from "../ui/DateText";
 import { ContentStack } from "../ui/layout";
 import { formatMultiFilterValue } from "../ui/layout/FilterBar";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
+import { rereadFailure, useNewerRecord } from "../ui/forms/useNewerRecord";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
-import type { PersonRecord } from "../ui/Person";
+import { Person, type PersonRecord } from "../ui/Person";
 import { personName } from "../ui/personName";
 import {
   AUDIT_STATUS_LABELS,
@@ -32,7 +37,7 @@ import {
 } from "./constants";
 import { buildFrameworkOptions, useFrameworkReferenceLabels } from "./frameworks";
 import { governanceKeys, useEveryGovernanceRecord } from "./queries";
-import { createInternalAudit, recordInternalAuditFinding, reviseInternalAudit } from "./transport";
+import { createInternalAudit, readInternalAudit, recordInternalAuditFinding, reviseInternalAudit } from "./transport";
 import {
   GovernanceApiError,
   type FindingGrade,
@@ -66,6 +71,32 @@ function sameIdSet(left: readonly string[], right: readonly string[]): boolean {
   return a.every((value, index) => value === b[index]);
 }
 
+/** The form's fields as the audit has them, or as a new audit starts. */
+function auditValues(record: InternalAuditDetail | null) {
+  const audit = record?.audit;
+  return {
+    title: audit?.title ?? "",
+    scope: audit?.scope ?? "",
+    criteria: audit?.criteria ?? "",
+    frameworkCodes: audit?.frameworkCodes ?? [],
+    plannedDate: audit?.plannedDate ?? todayUtcDate(),
+    status: (audit?.status ?? "planned") as InternalAuditStatus,
+    auditorMemberId: audit?.auditorMemberId ?? "",
+    auditorName: audit?.auditorName ?? "",
+    auditorAffiliation: audit?.auditorAffiliation ?? "",
+    auditedControlIds: record?.auditedControls.map((control) => control.id) ?? [],
+    scopeEntryIds: record?.scopeEntries.map((entry) => entry.id) ?? [],
+    independenceNote: audit?.independenceNote ?? "",
+    conflictReason: audit?.independenceConflictReason ?? "",
+    testingGuardrails: audit?.testingGuardrails ?? "",
+    auditDate: audit?.auditDate ?? "",
+    areasCovered: audit?.areasCovered ?? "",
+    evidenceReviewed: audit?.evidenceReviewed ?? "",
+    summary: audit?.summary ?? "",
+  };
+}
+type AuditValues = ReturnType<typeof auditValues>;
+
 /**
  * Plan, update, or complete an internal audit (DESIGN.md pattern 2).
  * Enforces Acc 2: if the chosen workspace auditor owns any audited control, immediately warns and
@@ -73,7 +104,7 @@ function sameIdSet(left: readonly string[], right: readonly string[]): boolean {
  */
 export function InternalAuditFormDrawer({
   access,
-  existing,
+  existing: opened,
   onSaved,
   onClose,
   onAccessChange,
@@ -85,46 +116,27 @@ export function InternalAuditFormDrawer({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("audit-review");
-  const initialAudit = existing?.audit;
-  const initialRef = useRef({
-    title: initialAudit?.title ?? "",
-    scope: initialAudit?.scope ?? "",
-    criteria: initialAudit?.criteria ?? "",
-    frameworkCodes: initialAudit?.frameworkCodes ?? [],
-    plannedDate: initialAudit?.plannedDate ?? todayUtcDate(),
-    status: (initialAudit?.status ?? "planned") as InternalAuditStatus,
-    auditorMemberId: initialAudit?.auditorMemberId ?? "",
-    auditorName: initialAudit?.auditorName ?? "",
-    auditorAffiliation: initialAudit?.auditorAffiliation ?? "",
-    auditedControlIds: existing?.auditedControls.map((control) => control.id) ?? [],
-    scopeEntryIds: existing?.scopeEntries.map((entry) => entry.id) ?? [],
-    independenceNote: initialAudit?.independenceNote ?? "",
-    conflictReason: initialAudit?.independenceConflictReason ?? "",
-    testingGuardrails: initialAudit?.testingGuardrails ?? "",
-    auditDate: initialAudit?.auditDate ?? "",
-    areasCovered: initialAudit?.areasCovered ?? "",
-    evidenceReviewed: initialAudit?.evidenceReviewed ?? "",
-    summary: initialAudit?.summary ?? "",
-  });
-
-  const [title, setTitle] = useState(initialRef.current.title);
-  const [scope, setScope] = useState(initialRef.current.scope);
-  const [criteria, setCriteria] = useState(initialRef.current.criteria);
-  const [frameworkCodes, setFrameworkCodes] = useState<string[]>(initialRef.current.frameworkCodes);
-  const [plannedDate, setPlannedDate] = useState(initialRef.current.plannedDate);
-  const [status, setStatus] = useState<InternalAuditStatus>(initialRef.current.status);
-  const [auditorMemberId, setAuditorMemberId] = useState(initialRef.current.auditorMemberId);
-  const [auditorName, setAuditorName] = useState(initialRef.current.auditorName);
-  const [auditorAffiliation, setAuditorAffiliation] = useState(initialRef.current.auditorAffiliation);
-  const [auditedControlIds, setAuditedControlIds] = useState<string[]>(initialRef.current.auditedControlIds);
-  const [scopeEntryIds, setScopeEntryIds] = useState<string[]>(initialRef.current.scopeEntryIds);
-  const [independenceNote, setIndependenceNote] = useState(initialRef.current.independenceNote);
-  const [conflictReason, setConflictReason] = useState(initialRef.current.conflictReason);
-  const [testingGuardrails, setTestingGuardrails] = useState(initialRef.current.testingGuardrails);
-  const [auditDate, setAuditDate] = useState(initialRef.current.auditDate);
-  const [areasCovered, setAreasCovered] = useState(initialRef.current.areasCovered);
-  const [evidenceReviewed, setEvidenceReviewed] = useState(initialRef.current.evidenceReviewed);
-  const [summary, setSummary] = useState(initialRef.current.summary);
+  // The record as the form opened it: a background refresh must not move the revision a save is made on.
+  const [existing, setExisting] = useState(opened);
+  const initial = auditValues(existing);
+  const [title, setTitle] = useState(initial.title);
+  const [scope, setScope] = useState(initial.scope);
+  const [criteria, setCriteria] = useState(initial.criteria);
+  const [frameworkCodes, setFrameworkCodes] = useState<string[]>(initial.frameworkCodes);
+  const [plannedDate, setPlannedDate] = useState(initial.plannedDate);
+  const [status, setStatus] = useState<InternalAuditStatus>(initial.status);
+  const [auditorMemberId, setAuditorMemberId] = useState(initial.auditorMemberId);
+  const [auditorName, setAuditorName] = useState(initial.auditorName);
+  const [auditorAffiliation, setAuditorAffiliation] = useState(initial.auditorAffiliation);
+  const [auditedControlIds, setAuditedControlIds] = useState<string[]>(initial.auditedControlIds);
+  const [scopeEntryIds, setScopeEntryIds] = useState<string[]>(initial.scopeEntryIds);
+  const [independenceNote, setIndependenceNote] = useState(initial.independenceNote);
+  const [conflictReason, setConflictReason] = useState(initial.conflictReason);
+  const [testingGuardrails, setTestingGuardrails] = useState(initial.testingGuardrails);
+  const [auditDate, setAuditDate] = useState(initial.auditDate);
+  const [areasCovered, setAreasCovered] = useState(initial.areasCovered);
+  const [evidenceReviewed, setEvidenceReviewed] = useState(initial.evidenceReviewed);
+  const [summary, setSummary] = useState(initial.summary);
 
   const [serverConflicts, setServerConflicts] = useState<readonly IndependenceConflictControl[]>([]);
   const [busy, setBusy] = useState(false);
@@ -159,7 +171,7 @@ export function InternalAuditFormDrawer({
 
   const knownPeople = useMemo<PersonRecord[]>(() => {
     const map = new Map<string, PersonRecord>();
-    if (initialAudit?.auditor) map.set(initialAudit.auditor.id, initialAudit.auditor);
+    if (existing?.audit.auditor) map.set(existing.audit.auditor.id, existing.audit.auditor);
     for (const control of controlsQuery.items) {
       if (control.owner) map.set(control.owner.id, control.owner);
     }
@@ -167,7 +179,7 @@ export function InternalAuditFormDrawer({
       if (control.owner) map.set(control.owner.id, control.owner);
     }
     return [...map.values()];
-  }, [controlsQuery.items, existing?.auditedControls, initialAudit?.auditor]);
+  }, [controlsQuery.items, existing?.auditedControls, existing?.audit.auditor]);
 
   const controlOptions = useMemo(() => {
     const map = new Map<string, { value: string; label: string; ownerMemberId: string }>();
@@ -262,7 +274,6 @@ export function InternalAuditFormDrawer({
     return null;
   })();
 
-  const initial = initialRef.current;
   const isDirty = title !== initial.title
     || scope !== initial.scope
     || criteria !== initial.criteria
@@ -286,6 +297,7 @@ export function InternalAuditFormDrawer({
     if (missing || busy) return;
     const controller = new AbortController();
     submitControllerRef.current = controller;
+    newer.onSave();
     setBusy(true);
     setError("");
     const input: SaveInternalAuditInput = {
@@ -328,8 +340,11 @@ export function InternalAuditFormDrawer({
           setError(t("theSelectedAuditorOwnsOneOrMoreAudited"));
           return;
         }
-        if (failure.code === "stale_revision") {
-          setError(t("thisAuditChangedSinceYouOpenedItClose"));
+        if (failure.code === "stale_revision" && existing) {
+          const latest = await readInternalAudit(access, existing.audit.id, withRequestTimeout(controller.signal)).catch(rereadFailure(onAccessChange));
+          if (controller.signal.aborted || latest === null) return;
+          if (latest && latest.audit.revision > existing.audit.revision) setExisting(latest);
+          else setError(t("couldNotSaveTheInternalAuditTryAgain"));
           return;
         }
         if (failure.code === "internal_audit_completed") {
@@ -345,6 +360,71 @@ export function InternalAuditFormDrawer({
 
   const showFieldwork = status !== "planned"
     || Boolean(auditDate || areasCovered.trim() || evidenceReviewed.trim() || summary.trim());
+
+  const notSet = (value: string) => value || t("notSet");
+  const day = (value: string) => (value ? <DateText value={value} /> : t("notSet"));
+  const names = (ids: readonly string[], options: readonly { value: string; label: string }[]) => (ids.length > 0
+    ? new Intl.ListFormat(i18n.language).format(ids.map((id) => options.find((option) => option.value === id)?.label ?? id))
+    : t("notSet"));
+  const changedFields: SavedField<AuditValues>[] = [
+    { key: "title", label: t("auditTitle"), show: (shown) => shown.title },
+    { key: "status", label: t("status"), show: (shown) => AUDIT_STATUS_LABELS[shown.status] },
+    { key: "plannedDate", label: t("plannedDateUTC"), show: (shown) => day(shown.plannedDate) },
+    { key: "scope", label: t("auditScope"), show: (shown) => notSet(shown.scope) },
+    { key: "criteria", label: t("auditCriteria"), show: (shown) => notSet(shown.criteria) },
+    { key: "frameworkCodes", label: t("frameworkReferences"), show: (shown) => names(shown.frameworkCodes, frameworkOptions) },
+    { key: "auditedControlIds", label: t("auditedControls"), show: (shown) => names(shown.auditedControlIds, controlOptions) },
+    { key: "scopeEntryIds", label: t("programScopeEntries"), show: (shown) => names(shown.scopeEntryIds, scopeOptions) },
+    {
+      key: "auditorMemberId", label: t("workspaceMemberAsAuditor"), show: (shown) => {
+        if (!shown.auditorMemberId) return t("notSet");
+        const auditor = knownPeople.find((person) => person.id === shown.auditorMemberId);
+        return auditor ? <Person person={auditor} inline /> : null;
+      },
+    },
+    { key: "auditorName", label: t("auditorName"), show: (shown) => notSet(shown.auditorName) },
+    { key: "auditorAffiliation", label: t("auditorAffiliation"), show: (shown) => notSet(shown.auditorAffiliation) },
+    { key: "independenceNote", label: t("independenceNote"), show: (shown) => notSet(shown.independenceNote) },
+    { key: "conflictReason", label: t("reasonForAcknowledgingIndependenceConflict"), show: (shown) => notSet(shown.conflictReason) },
+    { key: "testingGuardrails", label: t("safeTestingBoundaries"), show: (shown) => notSet(shown.testingGuardrails) },
+    { key: "auditDate", label: t("auditDateUTC"), show: (shown) => day(shown.auditDate) },
+    { key: "areasCovered", label: t("areasCovered"), show: (shown) => notSet(shown.areasCovered) },
+    { key: "evidenceReviewed", label: t("evidenceReviewed"), show: (shown) => notSet(shown.evidenceReviewed) },
+    { key: "summary", label: t("summary"), show: (shown) => notSet(shown.summary) },
+  ];
+  const newer = useNewerRecord<AuditValues>({
+    record: existing?.audit,
+    valuesOf: () => initial,
+    draft: {
+      title, scope, criteria, frameworkCodes, plannedDate, status, auditorMemberId, auditorName, auditorAffiliation,
+      auditedControlIds, scopeEntryIds, independenceNote, conflictReason, testingGuardrails, auditDate, areasCovered,
+      evidenceReviewed, summary,
+    },
+    fields: changedFields,
+    apply: (merged) => {
+      setTitle(merged.title);
+      setScope(merged.scope);
+      setCriteria(merged.criteria);
+      setFrameworkCodes(merged.frameworkCodes);
+      setPlannedDate(merged.plannedDate);
+      setStatus(merged.status);
+      setAuditorMemberId(merged.auditorMemberId);
+      setAuditorName(merged.auditorName);
+      setAuditorAffiliation(merged.auditorAffiliation);
+      setAuditedControlIds(merged.auditedControlIds);
+      setScopeEntryIds(merged.scopeEntryIds);
+      setIndependenceNote(merged.independenceNote);
+      setConflictReason(merged.conflictReason);
+      setTestingGuardrails(merged.testingGuardrails);
+      setAuditDate(merged.auditDate);
+      setAreasCovered(merged.areasCovered);
+      setEvidenceReviewed(merged.evidenceReviewed);
+      setSummary(merged.summary);
+    },
+    isBusy: busy,
+    hasError: error !== "",
+    resend: () => void submit(),
+  });
 
   const { showMissing, missingStatus } = useMissingInput(missing);
   return (
@@ -363,6 +443,7 @@ export function InternalAuditFormDrawer({
       onMissing={showMissing}
       error={error || undefined}
     >
+      {newer.changes.length > 0 && <SavedChangesNotice changes={newer.changes} />}
       <FormSection title={t("basics")} description={existing ? undefined : t("recordScopeCriteriaAndAuditorIndependence")}>
         <TextInput
           label={t("auditTitle")}

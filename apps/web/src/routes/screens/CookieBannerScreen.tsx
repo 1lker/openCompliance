@@ -19,6 +19,7 @@ import {
   EmptyState, ListRow, Page, PageFailure, Rows, SettingCode, SettingRow, SettingRows, SettingsGroup, ViewTabs,
 } from "../../ui/layout";
 import { ToggleRow } from "../../ui/layout/SettingRow";
+import { useUnsavedText } from "../../ui/overlay/useUnsavedText";
 import { Notice } from "../../ui/states/Notice";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { viewSearchForLocation, workspaceHref } from "../paths";
@@ -53,9 +54,15 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
     title: t("cookies.defaultTitle", { lng: language }),
     message: t("cookies.defaultMessage", { lng: language }),
   });
-  const settings = draft?.settings ?? notice?.settings ?? {
+  const saved: BannerSettings = notice?.settings ?? {
     origin: "", categories: ["analytics"], texts: [defaults(languages.find(language => language === i18n.language) ?? "en")],
   };
+  const settings = draft?.settings ?? saved;
+  const unsaved = useUnsavedText(JSON.stringify(settings) !== JSON.stringify(saved), t("cookies.name"), {
+    isSaving: busy,
+    // The tabs of this page keep what was typed.
+    isKept: ({ current, next }) => current.pathname === next.pathname,
+  });
   const update = (patch: Partial<BannerSettings>) => {
     setError(undefined);
     setDraft({ version: draft?.version ?? version, settings: { ...settings, ...patch } });
@@ -112,7 +119,7 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
     });
   }
 
-  if (isError) return (
+  if (isError && !data) return (
     <Page type="settings" title={t("cookies.name")}>
       <PageFailure kind="load" title={t("cookies.error")} isRetrying={isFetching} onRetry={() => void refetch()} />
     </Page>
@@ -142,6 +149,8 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
         }))}
         onSelect={id => onNavigateSearch(viewSearchForLocation(workspaceHref("cookie-banner"), "?tab=" + id))}
       />
+      {unsaved.dialog}
+      {isError && <Notice status="error" title={t("cookies.error")} action={refresh} />}
       {tab === "records" ? (
         <SettingsGroup title={t("cookies.records")} description={t("cookies.recent")}>
           {data.decisions.length ? (

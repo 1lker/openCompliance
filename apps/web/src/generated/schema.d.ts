@@ -43811,6 +43811,13 @@ export interface components {
             changeReason?: string | null;
             /** @description Plain text, up to 16,000 Unicode characters. */
             content: string;
+            /**
+             * Format: int32
+             * @description The revision's `draftEdits` as the editor read it. An in-place save keeps the revision number, so this shows
+             *     that someone saved the draft in between: the save is then refused with `revision_changed`. Required for an
+             *     in-place save once the draft was saved in place, unless `startedFrom` names the text that was read.
+             */
+            expectedDraftEdits?: number | null;
             /** Format: int32 */
             expectedRevision: number;
             /** @description When true, updates the current unpublished draft revision in place without bumping the revision number. */
@@ -48834,6 +48841,13 @@ export interface components {
             changeClass?: string | null;
             changeReason?: string | null;
             content: string;
+            /**
+             * Format: int32
+             * @description The revision's `draftEdits` as you read it. Required with `inPlace` once the draft was saved in place
+             *     (`400 expected_draft_edits_required`). If the draft was saved since, the answer is `409 revision_changed`:
+             *     read the policy again, then save on the newer text.
+             */
+            expectedDraftEdits?: number | null;
             /** Format: int32 */
             expectedVersion: number;
             /** @description Edit an unpublished draft without incrementing its revision. */

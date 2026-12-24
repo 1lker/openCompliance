@@ -267,13 +267,14 @@ pub(super) const TOOLS: &[WriteTool] = &[
     WriteTool {
         name: "update_policy",
         title: "Update policy",
-        description: "Save a draft with the full replacement title and content.",
+        description: "Save a draft with the full replacement title and content. Send expected_draft_edits: the draftEdits get_policy shows for the revision you read. Without in_place this adds a revision. If someone saved the draft since, nothing changes: read the policy again and make the change on the newer text.",
         path: "/program/policies/{policy_id}/revisions",
         arguments: &[
             path("policy_id"),
             optional("change_class", "changeClass", POLICY_CHANGE_CLASS),
             optional("change_reason", "changeReason", Text(TEXT_MAX)),
             required("content", "content", Text(16_000)),
+            optional("expected_draft_edits", "expectedDraftEdits", Integer),
             required("expected_revision", "expectedRevision", Integer),
             optional("in_place", "inPlace", Flag),
             required("title", "title", Line(TITLE_MAX)),

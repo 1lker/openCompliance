@@ -8,7 +8,7 @@ import { Facts, InlineFacts, InlineRow } from "../layout";
 import { Person, type PersonRecord } from "../Person";
 import { Notice } from "../states/Notice";
 
-/** A long value is cut after this many lines; the field itself holds the whole text. */
+/** A long value is cut after this many lines, unless the field asks to show it whole. */
 const VALUE_LINES = 3;
 
 export type SavedChangesNoticeProps = {
@@ -22,7 +22,7 @@ export type SavedChangesNoticeProps = {
  * Shown at the top of a form whose save was refused because the record changed since the form opened. The form keeps
  * what the person entered; this names each field that changed and its saved value, and for a field they changed too,
  * both values. It takes focus as `FormErrorSummary` does, since the save button can be a screen away. The form clears
- * it on the next save, so it never stands beside another notice.
+ * it on the next save.
  */
 export function SavedChangesNotice({ changes, lastChange }: SavedChangesNoticeProps) {
   const { t } = useTranslation("shell-home");
@@ -35,11 +35,11 @@ export function SavedChangesNotice({ changes, lastChange }: SavedChangesNoticePr
 
   const alsoYours = changes.filter((change) => change.yours !== undefined);
   const updated = changes.filter((change) => change.yours === undefined);
-  const value = (content: ReactNode) => <Text maxLines={VALUE_LINES}>{content}</Text>;
-  const labelled = (label: string, content: ReactNode) => (
+  const value = (content: ReactNode, isWhole?: boolean) => <Text maxLines={isWhole ? undefined : VALUE_LINES}>{content}</Text>;
+  const labelled = (label: string, content: ReactNode, isWhole?: boolean) => (
     <VStack gap={0.5}>
       <Text type="supporting" color="secondary">{label}</Text>
-      {value(content)}
+      {value(content, isWhole)}
     </VStack>
   );
 
@@ -72,8 +72,8 @@ export function SavedChangesNotice({ changes, lastChange }: SavedChangesNoticePr
                   label: change.label,
                   value: (
                     <VStack gap={2}>
-                      {labelled(t("savedChanges.savedValue"), change.saved)}
-                      {labelled(t("savedChanges.yourValue"), change.yours ?? t("savedChanges.inField"))}
+                      {labelled(t("savedChanges.savedValue"), change.saved, change.isWhole)}
+                      {labelled(t("savedChanges.yourValue"), change.yours ?? t("savedChanges.inField"), change.isWhole)}
                     </VStack>
                   ),
                 }))}
@@ -83,7 +83,7 @@ export function SavedChangesNotice({ changes, lastChange }: SavedChangesNoticePr
           {updated.length > 0 && (
             <VStack gap={2}>
               <Text weight="medium">{t("savedChanges.updated")}</Text>
-              <Facts placement="stack" items={updated.map((change) => ({ label: change.label, value: value(change.saved) }))} />
+              <Facts placement="stack" items={updated.map((change) => ({ label: change.label, value: value(change.saved, change.isWhole) }))} />
             </VStack>
           )}
         </VStack>

@@ -1129,6 +1129,7 @@
     "exampleDataThisConnectionReadsASynthetic": "Dados de exemplo: esta conexão lê uma conta fictícia",
     "everyRunAndResultBelowIsExample": "Todas as execuções e resultados abaixo são exemplos. Conecte sua conta no seu espaço de trabalho.",
     "couldNotLoadThisConnectorSTests": "Não foi possível carregar os testes deste conector",
+    "couldNotLoadThisConnector": "Não foi possível carregar este conector",
     "schedule": "Agendamento",
     "onRequest": "Sob demanda",
     "latestRun": "Execução mais recente",

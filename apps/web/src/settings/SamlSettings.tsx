@@ -55,7 +55,7 @@ export function SamlRow({ access }: { access: WorkspaceAccess }) {
     },
   });
   const current = query.data?.connection;
-  const description = !current ? t("saml.connect")
+  const description = query.isError && !query.data ? t("saml.loadFailed") : !current ? t("saml.connect")
     : !current.testedAt ? t("saml.testRequired")
       : t(current.enforced ? "saml.requiredFor" : "saml.availableFor", { domains: current.domains.join(", ") });
   return (

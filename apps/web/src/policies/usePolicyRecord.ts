@@ -26,6 +26,7 @@ import {
   writePolicy,
   type KnownPublication,
   type PolicyDetail,
+  type PolicyRevision,
   type PolicyWrite,
 } from "./transport";
 
@@ -65,6 +66,19 @@ function pinRecordWrite(write: PolicyRecordWrite) {
           ? write.review
           : [write.draft, write.change ?? null],
   ]);
+}
+
+/** Whether a write was refused because someone else saved, sent or decided the policy meanwhile. */
+function isPolicyMovedOn(code: string | undefined): boolean {
+  return code === "revision_changed"
+    || code === "revision_already_reviewed"
+    || code === "revision_already_published"
+    || code === "revision_not_approved"
+    || code === "revision_not_draft";
+}
+
+function isTextWrite(write: PolicyRecordWrite): boolean {
+  return write.kind === "edit_draft" || write.kind === "revise";
 }
 
 function isMissingOrUnreadable(failure: unknown): boolean {
@@ -110,7 +124,7 @@ export function usePolicyRecord(
   const active = useRef<AbortController | null>(null);
   const writePending = useRef(false);
   const pendingRequest = useRef<{ key: string; id: string } | undefined>(undefined);
-  /** The open text form was refused because the policy moved on; closing it reads the policy again. */
+  /** The open form was refused because the policy moved on; closing it reads the whole record again. */
   const outdatedForm = useRef(false);
   const initialAddressRef = useRef<Address | null>(
     policyId === null
@@ -199,6 +213,7 @@ export function usePolicyRecord(
     clearPolicyRecordHandoff(sessionKey, address.id);
     setState({ kind: "ready", detail });
     if (address.receipt) toastRef.current.done(address.receipt.message);
+    return detail;
   }, [access, sessionKey]);
 
   const load = useCallback((address: Address) => {
@@ -206,7 +221,7 @@ export function usePolicyRecord(
     setAction(undefined);
     setState({ ...address, kind: "loading" });
     launch(
-      (signal) => confirm(address, signal),
+      async (signal) => { await confirm(address, signal); },
       (failure) => {
         if (isMissingOrUnreadable(failure)) {
           clearPolicyRecordHandoff(sessionKey, address.id);
@@ -242,9 +257,31 @@ export function usePolicyRecord(
     if (pendingRequest.current?.key !== key) pendingRequest.current = { key, id: createRequestId() };
     const { id: requestId } = pendingRequest.current;
     launch(async (signal) => {
-      const revision = await writePolicy(access, write, requestId, withRequestTimeout(signal));
+      let revision: PolicyRevision;
+      try {
+        revision = await writePolicy(access, write, requestId, withRequestTimeout(signal));
+      } catch (failure) {
+        if (signal.aborted || !isTextWrite(write) || !isPolicyMovedOn(apiErrorCode(failure))) throw failure;
+        // Someone else saved, sent or decided this text meanwhile. The form stays open on the policy as it is now.
+        let latest: PolicyDetail | undefined;
+        try {
+          latest = await confirm({ id: current.policyId, minimum: current.revision, publication }, signal);
+        } catch (unread) {
+          if (signal.aborted || isAuthError(unread)) throw unread;
+          setErrorKey("policies.couldNotSaveTheDraftTryAgain");
+        }
+        if (!latest) return;
+        invalidatePolicyData(queryClient, access);
+        outdatedForm.current = true;
+        pendingRequest.current = undefined;
+        const isDraft = stateOfRevision(latest.currentRevision) === "draft";
+        setAction(isDraft ? "edit_draft" : "revise");
+        if (write.kind === "edit_draft" && !isDraft) setErrorKey("policies.draftMovedOn");
+        return;
+      }
       if (signal.aborted) return;
       invalidatePolicyData(queryClient, access);
+      outdatedForm.current = false;
       pendingRequest.current = undefined;
       const receipt = { revision, message: confirmations[write.kind](revision.revision) };
       const nextPublication = knownPublication(revision) ?? publication;
@@ -280,22 +317,9 @@ export function usePolicyRecord(
       } else if (code === "request_id_reused") {
         pendingRequest.current = undefined;
         setErrorKey("policies.requestConflict");
-      } else if (
-        code === "revision_changed"
-        || code === "revision_already_reviewed"
-        || code === "revision_already_published"
-        || code === "revision_not_approved"
-        || code === "revision_not_draft"
-      ) {
-        if (write.kind === "edit_draft" || write.kind === "revise") {
-          // Someone else saved, sent or decided this text meanwhile. The typed text stays in the open form,
-          // where it can be copied; closing the form reads the current revision.
-          outdatedForm.current = true;
-          setErrorKey("policies.changedWhileEditing");
-          return;
-        }
+      } else if (isPolicyMovedOn(code)) {
         if (write.kind === "review") {
-          // The typed reason stays in the open form for the same purpose; closing it reads the newer version.
+          // The typed reason stays in the open form, where it can be copied; closing it reads the newer version.
           outdatedForm.current = true;
           setErrorKey("shell-home:savedChanges.decideAgain");
           return;

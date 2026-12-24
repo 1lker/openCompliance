@@ -52,6 +52,7 @@ import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { useUnsavedText } from "../ui/overlay/useUnsavedText";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -463,6 +464,13 @@ function LoadedQuestionnairePage({
     onAccessChange,
   });
 
+  // Answers save as they are typed; what could not be saved is only on this page.
+  const unsaved = useUnsavedText(
+    !vm.effectivelyEnded && (vm.draftSaveFailed || vm.hasInvalidAnswer),
+    tVendor("reviewQuestionnaire"),
+    { isSaving: vm.isSavingDraft },
+  );
+
   const documentOverlayMode = overlay?.kind === "document" ? overlay.mode : "existing";
   const documentPicker = useDocumentVersionPicker(
     overlay?.kind === "document",
@@ -849,6 +857,7 @@ function LoadedQuestionnairePage({
       notice={notice}
       overlays={overlays}
     >
+      {unsaved.dialog}
       <VisuallyHidden as="div" role="status" aria-live="polite" aria-atomic="true" aria-label={tVendor("questionnaireUpdates")}>
         {liveAnnouncement}
       </VisuallyHidden>

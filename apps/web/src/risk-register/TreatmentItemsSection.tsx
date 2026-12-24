@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "../i18n";
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
@@ -10,12 +9,13 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { controlHref } from "../controls/links";
 import { ControlScopeError, isControlDate, listControlRevisions, type Control } from "../controls/transport";
 import { controlRegisterKeys } from "../controls/useControlRegister";
+import { findInPages } from "../data/findInPages";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import type { ScopePage } from "../program-scope/transport";
@@ -23,6 +23,7 @@ import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { REGISTER_PAGE_SIZE, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
+import type { SavedField } from "../shared/savedChanges";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField, toDateValue } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
@@ -40,8 +41,11 @@ import {
 import { PersonCell } from "../ui/layout/RowFacts";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
+import { rereadFailure, useNewerRecord } from "../ui/forms/useNewerRecord";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { Person } from "../ui/Person";
 import { ControlPicker, type NamedControl } from "../ui/pickers/ControlPicker";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -67,63 +71,66 @@ import {
 
 type ItemField = "title" | "description" | "owner" | "dueOn";
 
+/** The form's fields as the item has them, or as a new item starts. */
+function itemValues(item: RiskTreatmentItem | null, access: WorkspaceAccess) {
+  return {
+    title: item?.title ?? "",
+    description: item?.description ?? "",
+    ownerMemberId: item ? (item.ownerActive ? item.ownerMemberId : "") : access.memberId,
+    dueOn: item?.dueOn ?? "",
+    status: (item?.status ?? "open") as RiskTreatmentItemStatus,
+    controlId: item?.controlId ?? "",
+  };
+}
+type ItemValues = ReturnType<typeof itemValues>;
+
 function TreatmentItemDrawer({
   access,
   editing,
   busy,
-  conflict,
   error,
   returnFocusFallbackRef,
   onOwnerAccessError,
   onControlAccessError,
   onSave,
-  onReload,
   onClose,
 }: {
   access: WorkspaceAccess;
   editing: RiskTreatmentItem | null;
   busy: boolean;
-  conflict: boolean;
   error: string;
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onOwnerAccessError: (failure?: ApiError) => void;
   onControlAccessError: (failure: unknown) => void;
   onSave: (input: RiskTreatmentItemInput) => void;
-  onReload: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation("policies-risks-checks");
   const statusOptions = (Object.entries(treatmentItemStatuses) as [RiskTreatmentItemStatus, string][]).map(
     ([value, label]) => ({ value, label }),
   );
-  const initialTitle = editing?.title ?? "";
-  const initialDescription = editing?.description ?? "";
-  const initialOwner = editing ? (editing.ownerActive ? editing.ownerMemberId : "") : access.memberId;
-  const initialDueOn = editing?.dueOn ?? "";
-  const initialStatus: RiskTreatmentItemStatus = editing?.status ?? "open";
-  const initialControlId = editing?.controlId ?? "";
+  const initial = itemValues(editing, access);
 
-  const [title, setTitle] = useState(initialTitle);
-  const [description, setDescription] = useState(initialDescription);
-  const [ownerMemberId, setOwnerMemberId] = useState(initialOwner);
+  const [title, setTitle] = useState(initial.title);
+  const [description, setDescription] = useState(initial.description);
+  const [ownerMemberId, setOwnerMemberId] = useState(initial.ownerMemberId);
   const [owners, setOwners] = useState<ReadonlySet<string>>(() => new Set());
-  const [dueOn, setDueOn] = useState(initialDueOn);
-  const [status, setStatus] = useState<RiskTreatmentItemStatus>(initialStatus);
+  const [dueOn, setDueOn] = useState(initial.dueOn);
+  const [status, setStatus] = useState<RiskTreatmentItemStatus>(initial.status);
   const [pickedControl, setPickedControl] = useState<Control | null | undefined>(undefined);
   const [problem, setProblem] = useState<FieldProblem<ItemField> | null>(null);
   const [focusInvalid, setFocusInvalid] = useState(0);
   const form = useRef<HTMLFormElement>(null);
   const serverError = useServerError(error, problem);
-  const locked = busy || conflict;
 
   useEffect(() => {
     if (focusInvalid) focusFirstInvalid(form.current);
   }, [focusInvalid]);
 
   const initialControlQuery = useQuery({
-    queryKey: controlRegisterKeys.peek(access, initialControlId),
-    enabled: Boolean(initialControlId),
-    queryFn: ({ signal }) => listControlRevisions(access, initialControlId, null, withRequestTimeout(signal)),
+    queryKey: controlRegisterKeys.peek(access, initial.controlId),
+    enabled: Boolean(initial.controlId),
+    queryFn: ({ signal }) => listControlRevisions(access, initial.controlId, null, withRequestTimeout(signal)),
     retry: false,
   });
 
@@ -138,14 +145,49 @@ function TreatmentItemDrawer({
     : null;
   const resolvedInitialControl: NamedControl | null = initialControlQuery.data?.revisions[0] ?? fallbackInitialControl;
   const pickerValue: NamedControl | null = pickedControl !== undefined ? pickedControl : resolvedInitialControl;
-  const controlId = pickedControl !== undefined ? (pickedControl?.id ?? "") : initialControlId;
+  const controlId = pickedControl !== undefined ? (pickedControl?.id ?? "") : initial.controlId;
 
   function clearProblem(field: ItemField) {
     setProblem((current) => (current?.field === field ? null : current));
   }
 
+  const changedFields: SavedField<ItemValues>[] = [
+    { key: "title", label: t("risks.title"), show: (shown) => shown.title },
+    { key: "description", label: t("risks.description"), show: (shown) => shown.description || t("risks.notSet") },
+    {
+      key: "ownerMemberId", label: t("risks.owner"),
+      show: (shown) => (editing?.owner?.id === shown.ownerMemberId ? <Person person={editing.owner} inline /> : null),
+    },
+    { key: "dueOn", label: t("risks.dueDateUtc"), show: (shown) => (shown.dueOn ? <DateText value={shown.dueOn} /> : t("risks.notSet")) },
+    { key: "status", label: t("risks.status"), show: (shown) => treatmentItemStatuses[shown.status] },
+    {
+      key: "controlId", label: t("risks.linkedControl"),
+      show: (shown) => {
+        if (!shown.controlId) return t("risks.notSet");
+        return shown.controlId === editing?.controlId ? editing.controlTitle : pickerValue?.title;
+      },
+    },
+  ];
+  const newer = useNewerRecord<ItemValues>({
+    record: editing ?? undefined,
+    valuesOf: () => initial,
+    draft: { title, description, ownerMemberId, dueOn, status, controlId },
+    fields: changedFields,
+    apply: (merged) => {
+      setTitle(merged.title);
+      setDescription(merged.description);
+      setOwnerMemberId(merged.ownerMemberId);
+      setDueOn(merged.dueOn);
+      setStatus(merged.status);
+      if (merged.controlId === initial.controlId) setPickedControl(undefined);
+    },
+    isBusy: busy,
+    hasError: error !== "",
+    resend: submit,
+  });
+
   function submit() {
-    if (locked) return;
+    if (busy) return;
     const trimmedTitle = trimProgramText(title);
     const trimmedDescription = trimProgramText(description);
     const keptDefaultOwner = editing
@@ -176,6 +218,7 @@ function TreatmentItemDrawer({
 
     setProblem(null);
     serverError.submitted();
+    newer.onSave();
     onSave({
       title: trimmedTitle,
       description: trimmedDescription || null,
@@ -186,12 +229,12 @@ function TreatmentItemDrawer({
     });
   }
 
-  const isDirty = title !== initialTitle
-    || description !== initialDescription
-    || ownerMemberId !== initialOwner
-    || dueOn !== initialDueOn
-    || status !== initialStatus
-    || controlId !== initialControlId;
+  const isDirty = title !== initial.title
+    || description !== initial.description
+    || ownerMemberId !== initial.ownerMemberId
+    || dueOn !== initial.dueOn
+    || status !== initial.status
+    || controlId !== initial.controlId;
 
   return (
     <FormDrawer
@@ -199,39 +242,22 @@ function TreatmentItemDrawer({
       subtitle={editing ? t("risks.savesRevision", { revision: formatInlineCount(editing.revision + 1) }) : undefined}
       size="wide"
       submitLabel={editing ? t("risks.saveItem") : t("risks.addItem")}
-      isSubmitting={busy && !conflict}
-      isSubmitDisabled={conflict}
+      isSubmitting={busy}
       isDirty={isDirty}
-      error={conflict ? "" : serverError.shown}
+      error={serverError.shown}
       onFormChange={serverError.edited}
       formRef={form}
       returnFocusFallbackRef={returnFocusFallbackRef}
       onSubmit={submit}
       onClose={onClose}
     >
-      {conflict && (
-        <Banner
-          status="warning"
-          role="alert"
-          title={t("risks.itemChanged")}
-          description={error || t("risks.loadBeforeSave")}
-          endContent={(
-            <Button
-              type="button"
-              label={t("risks.loadLatestItems")}
-              variant="secondary"
-              isLoading={busy}
-              onClick={onReload}
-            />
-          )}
-        />
-      )}
+      {newer.changes.length > 0 && <SavedChangesNotice changes={newer.changes} />}
       <FormSection title={t("panelSections.basics")}>
       <TextInput
         label={t("risks.title")}
         value={title}
         onChange={(value) => { setTitle(value); clearProblem("title"); }}
-        isDisabled={locked}
+        isDisabled={busy}
         status={fieldStatus(problem, "title")}
       />
       <TextArea
@@ -240,7 +266,7 @@ function TreatmentItemDrawer({
         onChange={(value) => { setDescription(value); clearProblem("description"); }}
         rows={3}
         isOptional
-        isDisabled={locked}
+        isDisabled={busy}
         status={fieldStatus(problem, "description")}
       />
       </FormSection>
@@ -254,7 +280,7 @@ function TreatmentItemDrawer({
         onChange={(value) => { setOwnerMemberId(value); clearProblem("owner"); }}
         onReturnedIdsChange={setOwners}
         onAuthFailure={onOwnerAccessError}
-        isDisabled={locked}
+        isDisabled={busy}
         knownPeople={editing?.owner ? [editing.owner] : undefined}
         status={fieldStatus(problem, "owner")}
       />
@@ -262,7 +288,7 @@ function TreatmentItemDrawer({
         label={t("risks.dueDateUtc")}
         value={toDateValue(dueOn)}
         onChange={(value) => { setDueOn(value ?? ""); clearProblem("dueOn"); }}
-        isDisabled={locked}
+        isDisabled={busy}
         status={fieldStatus(problem, "dueOn")}
       />
       </FieldPair>
@@ -275,7 +301,7 @@ function TreatmentItemDrawer({
             setStatus(value);
           }
         }}
-        isDisabled={locked}
+        isDisabled={busy}
       />
       <ControlPicker
         access={access}
@@ -284,7 +310,7 @@ function TreatmentItemDrawer({
         onChange={(control) => setPickedControl(control)}
         onAccessError={onControlAccessError}
         isOptional
-        isDisabled={locked}
+        isDisabled={busy}
       />
       </FormSection>
     </FormDrawer>
@@ -319,7 +345,6 @@ export default function TreatmentItemsSection({
   const [cancelling, setCancelling] = useState<RiskTreatmentItem | null>(null);
   const [cancelError, setCancelError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [conflict, setConflict] = useState(false);
   const [formError, setFormError] = useState("");
   const pending = useRef(false);
   const createRequests = useRef(new Map<string, string>());
@@ -366,25 +391,22 @@ export default function TreatmentItemsSection({
 
   function openNew() {
     setFormError("");
-    setConflict(false);
     setDrawerState({ open: true, editing: null });
   }
 
   function openEdit(item: RiskTreatmentItem) {
     setFormError("");
-    setConflict(false);
     setDrawerState({ open: true, editing: item });
   }
 
   function closeDrawer() {
     if (busy) return;
     setDrawerState({ open: false });
-    setConflict(false);
     setFormError("");
   }
 
   async function saveItem(input: RiskTreatmentItemInput) {
-    if (!drawerState.open || pending.current || conflict) return;
+    if (!drawerState.open || pending.current) return;
     const editing = drawerState.editing;
     const controller = new AbortController();
     controllerRef.current = controller;
@@ -429,8 +451,13 @@ export default function TreatmentItemsSection({
       if (isAuthError(failure)) return;
       const code = apiErrorCode(failure);
       if (editing && code === "revision_changed") {
-        setConflict(true);
-        setFormError(t("risks.loadBeforeSave"));
+        const latest = await findInPages((before) => read(before, withRequestTimeout(controller.signal)), (item) => item.id === editing.id)
+          .catch(rereadFailure(onAccessError));
+        if (controller.signal.aborted || latest === null) return;
+        void queryClient.invalidateQueries({ queryKey, exact: true });
+        if (latest?.cancelledAt) setFormError(t("risks.alreadyCancelled"));
+        else if (latest && latest.revision > editing.revision) setDrawerState({ open: true, editing: latest });
+        else setFormError(t("risks.saveItemFailed"));
       } else if (code === "risk_closed") {
         setFormError(t("risks.closedBeforeEdit"));
       } else if (code === "item_already_cancelled") {
@@ -496,33 +523,6 @@ export default function TreatmentItemsSection({
     } finally {
       pending.current = false;
       if (!controller.signal.aborted) setBusy(false);
-    }
-  }
-
-  async function reloadStale() {
-    if (!drawerState.open || !drawerState.editing) return;
-    const targetId = drawerState.editing.id;
-    setBusy(true);
-    setFormError("");
-    try {
-      await queryClient.refetchQueries({ queryKey, exact: true }, { throwOnError: true });
-      const refreshed = queryClient.getQueryData<InfiniteData<ScopePage<RiskTreatmentItem>>>(queryKey)
-        ?.pages.flatMap((page) => page.items).find((entry) => entry.id === targetId);
-      setConflict(false);
-      if (refreshed && !refreshed.cancelledAt) {
-        setDrawerState({ open: true, editing: refreshed });
-      } else {
-        setDrawerState({ open: false });
-      }
-    } catch (failure: unknown) {
-      if (failure instanceof ControlScopeError) {
-        onAccessError(failure);
-        return;
-      }
-      if (isAuthError(failure)) return;
-      setFormError(t("risks.reloadItemsFailed"));
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -688,17 +688,15 @@ export default function TreatmentItemsSection({
       <OverlayPresence value={drawerState.open ? drawerState : null}>
         {(activeDrawer) => (
           <TreatmentItemDrawer
-            key={activeDrawer.editing ? `edit-${risk.id}-${activeDrawer.editing.id}-${activeDrawer.editing.revision}` : `new-${risk.id}`}
+            key={activeDrawer.editing ? `edit-${risk.id}-${activeDrawer.editing.id}` : `new-${risk.id}`}
             access={access}
             editing={activeDrawer.editing}
             busy={busy}
-            conflict={conflict}
             error={formError}
             returnFocusFallbackRef={headingFallbackRef}
             onOwnerAccessError={(failure) => onAccessError(failure)}
             onControlAccessError={onAccessError}
             onSave={(input) => void saveItem(input)}
-            onReload={() => void reloadStale()}
             onClose={closeDrawer}
           />
         )}

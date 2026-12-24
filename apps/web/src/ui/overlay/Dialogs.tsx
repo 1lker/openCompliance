@@ -266,7 +266,7 @@ export function FormDialog({
 
   function handleSubmit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isSubmitting || isClosing || blocked) return;
+    if (isSubmitting || isClosing || blocked || refused.isSaveStarted()) return;
     const form = event.currentTarget;
     if (onMissing) {
       onMissing();

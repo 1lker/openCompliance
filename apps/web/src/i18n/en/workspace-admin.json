@@ -8,6 +8,7 @@
     "save": "Save sites",
     "saved": "Allowed sites saved",
     "failed": "Could not load allowed sites.",
+    "retry": "Retry",
     "saveFailed": "Could not save the sites. Try again.",
     "origins": "Allowed HTTPS origins",
     "hint": "Enter up to 16 origins, one per line, such as https://portal.example.org. Removing a site ends its embedded sessions. Leave blank to block all sites.",
