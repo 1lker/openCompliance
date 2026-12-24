@@ -549,7 +549,7 @@
   "restrictedFieldsRedacted": "Campos restringidos ocultos",
   "fullRecordShared": "Registro completo compartido",
   "removeFromEngagement": "Retirar del encargo",
-  "reporterAndDates": "Informante y fechas",
+  "incidentDates": "Fechas",
   "event": "Evento",
   "activityDate": "· <date/>",
   "time": "Hora",

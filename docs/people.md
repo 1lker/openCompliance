@@ -31,6 +31,8 @@ A departure comes from your source of people, or from **Mark left** in the menu 
 - the checklist items you added, such as a returned laptop;
 - the service accounts the person answered for, until each is revoked, expires or is handed to someone else.
 
+**Confirm removals** in the leaver's side panel confirms several systems at once, with one day and one reference. Choose the systems in the form; none is chosen for you. Each keeps its own confirmation, so a wrong one is withdrawn alone. To attach a file as proof, confirm that system from its own menu.
+
 **Offboarding settings** (named **Systems & deadline** until you add a checklist item) holds the systems, the items and the deadline for removing access. A removal after the deadline stays recorded as late. A removal cannot be dated before a known first day. A leaver no system or item applies to reads **Nothing to check**, never as removed on time.
 
 If the departure was a mistake, use **Undo departure** on the person's page or in the leaver's side panel. It also opens the app membership that closed with the departure, unless something else ended it. [When somebody leaves](sign-in-and-access.md#when-somebody-leaves) lists what comes back and what does not.

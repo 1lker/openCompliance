@@ -336,7 +336,9 @@ export function RepositoryDecisionDrawer({
       </FormSection>
       <FormSection title={t("providers.common.decision")}>
       <RadioList
-        label={t("providers.common.decision")} status={submitted && decision === "" ? { type: "error", message: t("providers.bitbucket.chooseAScopeDecision") } : undefined}
+        label={t("providers.common.decision")}
+        isLabelHidden
+        status={submitted && decision === "" ? { type: "error", message: t("providers.bitbucket.chooseAScopeDecision") } : undefined}
         value={decision}
         isDisabled={busy}
         onChange={(value) => setDecision(value as BitbucketRepositoryDecision)}

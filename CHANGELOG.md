@@ -263,6 +263,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   revision behind it.
 - A document's panel names its current file once, on its version row. On phones the filters of a Prowler scan fold
   behind one button, and a vendor assessment opens with how much is answered.
+- The activity log and its export name the processing activity or governance record an event is about, and so do the
+  answers of a connected AI assistant.
+- The form that decides on a risk acceptance shows the proposal, and **Execute erasure** in Privacy is red, because it
+  removes evidence for good.
+- The main button of the sign-in pages can always be pressed: an empty field is named and takes the focus, and a field
+  that a password manager filled counts as filled.
 - The HIPAA Security Rule shows the automated tests that support it: 206 tests for 18 of its 74 requirements, instead of
   one test for one. They cover leavers, background checks, access requests, training, anti-malware, password rules,
   incidents, backups and restores, access control, idle sessions, encryption, activity logs, sign-in and TLS. The other
@@ -284,6 +290,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   already have.
 - An AI assistant now sees the release of the server it is connected to. The `oc` command says when a command or option
   is not valid, before it lists the commands.
+- A failed check says how to fix it, in its panel, on its page and first on its test's page. On the check, external
+  auditors do not get the instruction. API clients read it as `howToFix` on `GET /api/checks/{id}`.
+- **Confirm removals** in a leaver's panel confirms several systems with one day and one reference. Each system keeps
+  its own confirmation, and one that is refused is named.
+- A control's panel names its failed checks, a test's panel says its result once, and an AWS result in My work shows the
+  resource's name, with the full address on hover. Two resources with the same name also show their account.
 - Custom framework editor: when a colleague saves or publishes the same framework while you edit it, their entries and
   yours are put together, and the form names what changed and what you both changed. If they discarded the draft, your
   text stays and saving creates it again.
