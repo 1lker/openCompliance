@@ -65,6 +65,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The templates for importing change records and vulnerabilities open as columns in a spreadsheet set to a language
   that writes 7,5, such as German or Turkish. Both imports now read the file as such a spreadsheet saves it: with
   semicolons or tabs between the cells, dates as 24.12.2026 and scores as 7,5.
+- In Task sync, the Asana, Slack commands and Tickets tabs open their own page; they opened Home.
+- More forms in the registers, Settings and the connectors' setup name the field they still need. Two of them
+  answered an empty form as if it had saved: adding a Trust Center domain said that the domain was removed, and
+  connecting Azure DevOps closed the form.
+- These results are no longer chosen in advance: the four checks of a restore drill, the grade of a new audit finding and the
+  ratings of a DPIA risk start empty, and saving names the one still to choose.
+- A vendor that was approved without a recorded review says so, instead of "has not been reviewed yet" above "Approved".
 
 ## 0.3.0 (2026-12-24)
 
