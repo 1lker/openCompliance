@@ -1029,7 +1029,7 @@ pub(super) const TABLES: &[Table] = &[
     ),
     table!(framework_pack_requirements, Export(Workspace),
         Export(Portable) => [workspace_id, pack_id, id, position, identifier, title,
-            parent_identifier, description, section],
+            parent_identifier, description, section, added_at],
         Export(Project) => [details],
     ),
     table!(framework_packs, Export(Workspace),

@@ -228,6 +228,13 @@ pub(super) async fn run_with_pack(
     result
 }
 
+/// Keeps the public example's connector results current. Nobody can run its tests, and it is served
+/// for weeks, so without this every pass would grow too old to count. A private example keeps the
+/// results it started with.
+pub(crate) async fn renew(state: &AppState) -> Result<(), Box<dyn Error>> {
+    connectors::renew(&state.pool).await
+}
+
 /// Home reads everyone's work for the operator, not only their own as My work does. Answers are kept
 /// per query string, so this read is warmed beside `CACHED_PATHS`.
 const HOME_QUEUE_PATH: &str = "/api/my-work?scope=everyone";

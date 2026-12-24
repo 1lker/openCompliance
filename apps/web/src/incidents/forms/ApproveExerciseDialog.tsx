@@ -2,7 +2,6 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiError, WorkspaceAccess } from "../../api";
-import { withRegisterLocale } from "../../i18n/RegisterLocale";
 import { apiErrorCode } from "../../shared/apiError";
 import { FormDialog } from "../../ui/overlay/Dialogs";
 import { approveIncidentExercise } from "../transport";
@@ -41,7 +40,7 @@ export function ApproveExerciseDialog({ access, incident: current, onStale, onCl
     );
   }
 
-  return withRegisterLocale(
+  return (
     <FormDialog
       cancelLabel={t("cancel")}
       title={t("approveExercise")}
@@ -63,6 +62,6 @@ export function ApproveExerciseDialog({ access, incident: current, onStale, onCl
         isOptional
         isDisabled={write.busy}
       />
-    </FormDialog>,
+    </FormDialog>
   );
 }
