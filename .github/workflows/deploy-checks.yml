@@ -61,7 +61,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/docker-hub-mirror
+      - uses: ./.github/actions/docker-hub-mirror # zizmor: ignore[self-repository] actionlint 1.7.12 does not know the $/ form yet
       # The web bundle first, on its own: its type check needs about 5 GB, too much next to the Rust compile
       # on a 7 GB runner.
       - name: Build the web bundle
