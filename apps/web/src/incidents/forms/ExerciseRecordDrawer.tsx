@@ -5,6 +5,10 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { formatCount } from "../../i18n/incidents-actions-registers";
+import { readRegister, type Revision } from "../../governance/api";
+import { isAuthError } from "../../shared/apiError";
+import { formatMinutes } from "../../shared/duration";
+import { RECOVERY_MINUTES_MAX } from "../../shared/limits";
 import {
   hasSavedChanges, mergeSavedChanges, RecordChangedError, type SavedChange, type SavedField,
 } from "../../shared/savedChanges";
@@ -21,7 +25,8 @@ import { FormRow } from "../../ui/layout";
 import { FormSection } from "../../ui/forms/FormSection";
 import { SavedChangesNotice } from "../../ui/forms/SavedChangesNotice";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
-import { EXERCISE_TYPE_LABELS, formatMinutes } from "../exercise";
+import { SearchPicker } from "../../ui/pickers/SearchPicker";
+import { EXERCISE_TYPE_LABELS } from "../exercise";
 import { useIncidentCacheSync } from "../queries";
 import { saveIncidentExercise } from "../transport";
 import { EXERCISE_TYPES, type ExerciseType, type IncidentDetail, type RecoveryResult } from "../types";
@@ -40,8 +45,6 @@ import { dateValue } from "./savedValues";
 
 /** The longest restore verification output the server keeps, in characters. */
 const MAX_OUTPUT_CHARS = 20_000;
-/** Ten years in minutes: the largest target or result the server takes. */
-const MAX_MINUTES = 5_256_000;
 
 type ExerciseField =
   | "scenario" | "participants" | "rtoReason" | "rpoReason" | "restoredSummary" | "restoreVerificationOutput";
@@ -50,6 +53,7 @@ type ResultDraft = { target?: number; measured?: number; reason: string };
 
 type Draft = {
   exerciseType: ExerciseType;
+  process: { id: string; label: string } | null;
   scenario: string;
   participants: string;
   startedAt: UtcDateTimeDraft;
@@ -61,7 +65,7 @@ type Draft = {
 };
 
 const RECORD_FIELDS = [
-  "exerciseType", "scenario", "participants", "startedAt", "endedAt", "rto", "rpo", "restoredSummary",
+  "exerciseType", "process", "scenario", "participants", "startedAt", "endedAt", "rto", "rpo", "restoredSummary",
   "restoreVerificationOutput",
 ] as const satisfies readonly (keyof Draft)[];
 
@@ -77,6 +81,7 @@ function initialDraft(incident: IncidentDetail): Draft {
   const record = incident.exercise;
   return {
     exerciseType: record?.exerciseType ?? "tabletop",
+    process: record?.process ? { id: record.process.id, label: record.process.title } : null,
     scenario: record?.scenario ?? "",
     participants: record?.participants.join("\n") ?? "",
     // A new record starts when the exercise was recorded as detected, which the form above it calls its start.
@@ -116,6 +121,7 @@ export function ExerciseRecordDrawer({ access, isOpen, incident: current, onClos
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("incidents-actions-registers");
+  const { t: g } = useTranslation("policies-risks-checks", { keyPrefix: "registers" });
   // The incident as the form opened it, not as a background refresh has it: a save must not write over a change unseen.
   const [incident, setIncident] = useState(current);
   const [opened, setOpened] = useState<Draft>(() => initialDraft(incident));
@@ -138,6 +144,7 @@ export function ExerciseRecordDrawer({ access, isOpen, incident: current, onClos
   }, [focusCount]);
 
   const isDirty = draft.exerciseType !== opened.exerciseType
+    || draft.process?.id !== opened.process?.id
     || draft.scenario !== opened.scenario
     || draft.participants !== opened.participants
     || !sameDateTimeDraft(draft.startedAt, opened.startedAt)
@@ -196,6 +203,7 @@ export function ExerciseRecordDrawer({ access, isOpen, incident: current, onClos
     ].join(" · ") || t("notSet");
     const fields: SavedField<Draft>[] = [
       { key: "exerciseType", label: t("exerciseTypeLabel"), show: (values) => EXERCISE_TYPE_LABELS[values.exerciseType] },
+      { key: "process", label: t("rehearsedProcess"), show: (values) => text(values.process?.label ?? "") },
       { key: "scenario", label: t("scenario"), show: (values) => text(values.scenario) },
       { key: "participants", label: t("participants"), show: (values) => text(participantNames(values.participants).join(", ")) },
       { key: "startedAt", label: t("exerciseStart"), show: (values) => dateValue(values.startedAt) },
@@ -212,6 +220,16 @@ export function ExerciseRecordDrawer({ access, isOpen, incident: current, onClos
     setOpened(next);
     setDraft(merged.draft);
     setSavedChanges(merged.changes);
+  }
+
+  /** The process's own targets are what the exercise is measured against, so they fill in; the person can still change them. */
+  function chooseProcess(process: Revision | null) {
+    const { recoveryTimeMinutes, recoveryPointMinutes } = process?.details ?? {};
+    patch({
+      process: process && { id: process.id, label: process.title },
+      ...(recoveryTimeMinutes != null && { rto: { ...draft.rto, target: recoveryTimeMinutes } }),
+      ...(recoveryPointMinutes != null && { rpo: { ...draft.rpo, target: recoveryPointMinutes } }),
+    });
   }
 
   function submit() {
@@ -247,6 +265,7 @@ export function ExerciseRecordDrawer({ access, isOpen, incident: current, onClos
         requestId,
         {
           exerciseType: draft.exerciseType,
+          ...(draft.process && { processId: draft.process.id }),
           scenario: trimText(draft.scenario),
           participants: participantNames(draft.participants),
           startedAt: started.iso,
@@ -286,7 +305,7 @@ export function ExerciseRecordDrawer({ access, isOpen, incident: current, onClos
             units={t("minutes")}
             value={result.target}
             min={0}
-            max={MAX_MINUTES}
+            max={RECOVERY_MINUTES_MAX}
             isIntegerOnly
             isOptional
             hasClear
@@ -298,7 +317,7 @@ export function ExerciseRecordDrawer({ access, isOpen, incident: current, onClos
             units={t("minutes")}
             value={result.measured}
             min={0}
-            max={MAX_MINUTES}
+            max={RECOVERY_MINUTES_MAX}
             isIntegerOnly
             isOptional
             hasClear
@@ -347,6 +366,24 @@ export function ExerciseRecordDrawer({ access, isOpen, incident: current, onClos
             if (next) patch({ exerciseType: next });
           }}
           isDisabled={write.busy}
+        />
+        <SearchPicker<Revision>
+          access={access}
+          label={t("rehearsedProcess")}
+          labelTooltip={t("rehearsedProcessHelp")}
+          isOptional
+          isDisabled={write.busy}
+          value={draft.process}
+          words={{
+            placeholder: g("process.pick"), emptyList: g("process.pickEmpty"), noMatch: g("pickNone"),
+            moreMatch: g("pickMore"), loadFailed: g("pickFailure"),
+          }}
+          search={(scope, q, signal) => readRegister(
+            scope, "process", new URLSearchParams({ kind: "process", status: "active", ...(q.trim() && { q: q.trim() }) }), signal,
+          )}
+          toItem={({ id, title }) => ({ id, label: title })}
+          onAccessError={(failure) => { if (isAuthError(failure)) onAccessChange(failure); }}
+          onChange={chooseProcess}
         />
         <TextArea
           label={t("scenario")}

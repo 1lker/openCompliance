@@ -1243,7 +1243,7 @@ pub(super) const TABLES: &[Table] = &[
             ended_at, rto_target_minutes, rto_measured_minutes, rto_not_measured_reason,
             rpo_target_minutes, rpo_measured_minutes, rpo_not_measured_reason, restored_summary,
             restore_verification_output, approved_by_member_id, approved_at, approval_note,
-            updated_by_member_id, updated_at],
+            updated_by_member_id, updated_at, process_record_id, process_revision],
         Export(Project) => [participants],
     ),
     table!(incident_follow_ups, Export(Workspace),

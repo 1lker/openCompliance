@@ -3,7 +3,7 @@ import { OutcomePanel, OutcomeSteps, type OutcomeStep } from "../ui/layout/Outco
 import type { Revision } from "./api";
 import { governanceOpening } from "./openingSentence";
 
-/** Where an obligation or an AI system stands, first on its page: one sentence, then its last and its next review. */
+/** Where an obligation, an AI system or a process stands, first on its page: one sentence, then its last and its next review. */
 export function GovernanceOutcome({ record, shared }: { record: Revision; shared: boolean }) {
   const { t } = useTranslation("policies-risks-checks", { keyPrefix: "registers" });
   const { strong, calm } = governanceOpening(record, shared);

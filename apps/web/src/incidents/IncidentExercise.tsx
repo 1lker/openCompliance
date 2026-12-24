@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { formatCount } from "../i18n/incidents-actions-registers";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import { workspaceHref } from "../routes/paths";
+import { formatMinutes } from "../shared/duration";
 import { DateText } from "../ui/DateText";
 import {
   ContentStack,
@@ -27,7 +28,7 @@ import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
-import { EXERCISE_TYPE_LABELS, exerciseCloseBlocker, formatMinutes, isUnanswered, missedTarget } from "./exercise";
+import { EXERCISE_TYPE_LABELS, exerciseCloseBlocker, isUnanswered, missedTarget } from "./exercise";
 import type { IncidentDetail, RecoveryResult } from "./types";
 
 /** One recovery objective as a tile: the measured result large, the target beside it and whether it was met. */
@@ -111,7 +112,14 @@ export function ExerciseTab({
   const needsCorrectiveAction = missedTarget(exercise) && openFollowUps === 0;
   const isOwner = incident.owner?.id === memberId;
 
+  const { process } = exercise;
   const recordFacts: FactItem[] = [
+    ...(process ? [{
+      label: t("rehearsedProcess"),
+      value: canManage
+        ? <Link href={workspaceHref("governance", { tab: "business-impact", record: process.id })} color="inherit">{process.title}</Link>
+        : <Text>{process.title}</Text>,
+    }] : []),
     { label: t("exerciseTypeLabel"), value: <Text>{EXERCISE_TYPE_LABELS[exercise.exerciseType]}</Text> },
     { label: t("exerciseStart"), value: <DateText value={exercise.startedAt} withTime /> },
     ...(exercise.endedAt ? [{ label: t("exerciseEnd"), value: <DateText value={exercise.endedAt} withTime /> }] : []),

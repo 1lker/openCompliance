@@ -1705,6 +1705,7 @@
       "document_signature": "İmza",
       "ai_system_review": "Yapay zeka sistemi gözden geçirmesi",
       "obligation_review": "Yükümlülük gözden geçirmesi",
+      "process_review": "İş süreci gözden geçirmesi",
       "dpia_review": "Veri koruma etki değerlendirmesi gözden geçirmesi",
       "privacy_approval": "Veri koruma onayı",
       "transfer_assessment_review": "Aktarım etki değerlendirmesi gözden geçirmesi",
@@ -3045,7 +3046,7 @@
     "failed": "Değişiklik kaydedilemedi. Tekrar deneyin.",
     "about": {
       "vulnerabilities": "Tarayıcılardan ve sızma testlerinden gelen bulgular ve giderme süreleri.",
-      "governance": "Yasal ve sözleşmesel yükümlülüklerin ve yapay zekâ sistemlerinin kayıtları.",
+      "governance": "Yasal ve sözleşmesel yükümlülüklerin, yapay zekâ sistemlerinin ve kurtarma hedefleriyle birlikte iş süreçlerinin kayıtları.",
       "privacy": "GDPR, UK GDPR ve KVKK için ilgili kişi başvuruları, veri işleme faaliyetleri ve değerlendirmeler.",
       "trust-center": "Politikalarınızı ve belgelerinizi müşterilerle paylaşan herkese açık sayfa."
     }

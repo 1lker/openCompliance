@@ -6,6 +6,7 @@
   "registerRecords": "Obligations et systèmes d’IA",
   "pinObligation": "Sélectionner des obligations",
   "pinSystem": "Sélectionner des systèmes d’IA",
+  "pinProcess": "Sélectionner des processus métier",
   "pinHelp": "Les examinateurs ne voient que la révision sélectionnée. Les fiches liées doivent être partagées séparément.",
   "pinnedRevision": "{{title}} · Révision {{number}}",
   "draft": "Brouillon",

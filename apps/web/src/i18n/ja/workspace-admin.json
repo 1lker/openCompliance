@@ -1705,6 +1705,7 @@
       "document_signature": "署名",
       "ai_system_review": "AI システムのレビュー",
       "obligation_review": "義務のレビュー",
+      "process_review": "業務プロセスのレビュー",
       "dpia_review": "DPIA のレビュー",
       "privacy_approval": "プライバシーの承認",
       "transfer_assessment_review": "移転評価のレビュー",
@@ -3045,7 +3046,7 @@
     "failed": "変更を保存できませんでした。再試行してください。",
     "about": {
       "vulnerabilities": "スキャナーやペネトレーションテストの指摘事項と、その是正期限。",
-      "governance": "法的・契約上の義務とAIシステムの台帳。",
+      "governance": "法的・契約上の義務、AIシステム、および復旧目標を定めた業務プロセスの台帳。",
       "privacy": "GDPR、UK GDPR、KVKKに関するデータ主体からの請求、処理活動、評価。",
       "trust-center": "方針や文書を顧客と共有する公開ページ。"
     }

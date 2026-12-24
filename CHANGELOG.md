@@ -176,6 +176,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   (`expected_draft_edits` for an assistant). If the draft was saved since, the answer is `409 revision_changed`.
   Without the field only the first in-place save of a revision, by anyone, still works. Later ones answer
   `400 expected_draft_edits_required` and change nothing ([Create and update records](docs/api.md#create-and-update-records)).
+- **Governance** has a **Business impact** tab for a business impact analysis: the processes your business depends on,
+  what happens when one stops, the downtime you can tolerate, the recovery time (RTO) and recovery point (RPO), and the
+  assets, vendors and risks behind each. An exercise can name the process it rehearsed. That fills in its targets, and
+  the process shows what the exercise measured. Reviews show in My work, and a process can be shared with an auditor.
+  Upgrade applies migration `0710_business_impact_analysis`.
 
 ## 0.3.0 (2026-12-24)
 

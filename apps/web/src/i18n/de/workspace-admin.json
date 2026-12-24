@@ -1705,6 +1705,7 @@
       "document_signature": "Unterschrift",
       "ai_system_review": "Prüfung eines KI-Systems",
       "obligation_review": "Prüfung einer Verpflichtung",
+      "process_review": "Prüfung eines Geschäftsprozesses",
       "dpia_review": "DSFA-Überprüfung",
       "privacy_approval": "Datenschutz-Genehmigung",
       "transfer_assessment_review": "Überprüfung einer Übermittlungsbewertung",
@@ -3045,7 +3046,7 @@
     "failed": "Änderung konnte nicht gespeichert werden. Versuchen Sie es erneut.",
     "about": {
       "vulnerabilities": "Feststellungen aus Scannern und Penetrationstests mit ihren Behebungsfristen.",
-      "governance": "Die Register der gesetzlichen und vertraglichen Pflichten und der KI-Systeme.",
+      "governance": "Die Register der gesetzlichen und vertraglichen Pflichten, der KI-Systeme und der Geschäftsprozesse mit ihren Wiederherstellungszielen.",
       "privacy": "Anfragen betroffener Personen, Verarbeitungstätigkeiten und Bewertungen für GDPR, UK GDPR und KVKK.",
       "trust-center": "Die öffentliche Seite, die Ihre Richtlinien und Dokumente mit Kunden teilt."
     }

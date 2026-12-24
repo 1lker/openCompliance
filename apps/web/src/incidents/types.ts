@@ -314,6 +314,9 @@ export function decodeExerciseRecord(value: unknown): ExerciseRecord | null {
   const approval = value.approval;
   return {
     exerciseType: asOneOf(value.exerciseType, EXERCISE_TYPES, "exerciseType"),
+    process: isRecord(value.process)
+      ? { id: asString(value.process.id, "process id"), title: asString(value.process.title, "process title") }
+      : null,
     scenario: asNonEmptyString(value.scenario, "scenario"),
     participants: asStringArray(value.participants, "participants"),
     startedAt: asTimestamp(value.startedAt, "startedAt"),

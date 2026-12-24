@@ -119,6 +119,8 @@ pub enum WorkKind {
     AiSystemReview,
     /// The next review of a legal or contractual obligation.
     ObligationReview,
+    /// The next review of a process in the business impact analysis.
+    ProcessReview,
     /// The next review of a data protection impact assessment.
     DpiaReview,
     /// The next review of a transfer assessment.
@@ -128,7 +130,7 @@ pub enum WorkKind {
 }
 
 impl WorkKind {
-    const ALL: [Self; 59] = [
+    const ALL: [Self; 60] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -185,6 +187,7 @@ impl WorkKind {
         Self::PrivacyApproval,
         Self::AiSystemReview,
         Self::ObligationReview,
+        Self::ProcessReview,
         Self::DpiaReview,
         Self::TransferAssessmentReview,
         Self::ManagementReviewAction,
@@ -248,6 +251,7 @@ impl WorkKind {
             Self::PrivacyApproval => "privacy_approval",
             Self::AiSystemReview => "ai_system_review",
             Self::ObligationReview => "obligation_review",
+            Self::ProcessReview => "process_review",
             Self::DpiaReview => "dpia_review",
             Self::TransferAssessmentReview => "transfer_assessment_review",
             Self::ManagementReviewAction => "management_review_action",

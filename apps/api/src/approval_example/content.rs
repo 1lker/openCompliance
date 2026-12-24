@@ -15,7 +15,7 @@ use sqlx::PgConnection;
 use tower::ServiceExt;
 
 use super::{
-    WORKSPACE, assets, audit_requests, connectors, demo_pack, evidence_readiness, privacy, program,
+    WORKSPACE, assets, audit_requests, business_impact, connectors, demo_pack, evidence_readiness, privacy, program,
     program_content as text, prowler, public_signals, questionnaires, roster, samples, templates,
     test_owner, trust_center,
 };
@@ -58,6 +58,8 @@ pub(super) struct Pending {
     pub(super) operations: bool,
     pub(super) signals: bool,
     pub(super) assets: bool,
+    /// The processes of the business impact analysis, with the exercise of the most urgent one.
+    pub(super) business_impact: bool,
     /// Imported Prowler scans, which need private document storage for the reports' bytes.
     pub(super) prowler: bool,
     /// Google Workspace tests whose newest run failed.
@@ -87,6 +89,7 @@ impl Pending {
             operations: !operations::seeded(&state.pool).await?,
             signals: !public_signals::seeded(&state.pool).await?,
             assets: !assets::seeded(&state.pool).await?,
+            business_impact: !business_impact::seeded(&state.pool).await?,
             prowler: state.evidence_store.is_some() && !prowler::seeded(&state.pool).await?,
             google_failures: !connectors::google_failures_seeded(&state.pool).await?,
             disclosures: state.evidence_store.is_some()
@@ -111,6 +114,7 @@ impl Pending {
             || self.operations
             || self.signals
             || self.assets
+            || self.business_impact
             || self.prowler
             || self.google_failures
             || self.disclosures
@@ -199,6 +203,10 @@ pub(super) async fn run_with_pack(
         // After the program, so assets sit in its scope entries.
         if pending.assets {
             assets::seed(&state.pool).await?;
+        }
+        // After the assets and vendors the processes depend on.
+        if pending.business_impact {
+            business_impact::seed(&app, &state.pool, &operator).await?;
         }
         if pending.prowler {
             prowler::seed(&app, &state.pool, &operator).await?;

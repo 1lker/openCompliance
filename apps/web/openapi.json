@@ -50867,7 +50867,7 @@
             }
           },
           "404": {
-            "description": "Incident not found in this workspace",
+            "description": "Incident or process not found in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -146798,10 +146798,27 @@
           "include"
         ]
       },
+      "ExerciseProcess": {
+        "type": "object",
+        "description": "The business process an exercise rehearsed, from the business impact analysis.",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "ExerciseRecord": {
         "type": "object",
         "required": [
           "exerciseType",
+          "process",
           "scenario",
           "participants",
           "startedAt",
@@ -146839,6 +146856,17 @@
               "type": "string"
             },
             "description": "The people who took part, by name or role; they need not be workspace members."
+          },
+          "process": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExerciseProcess",
+                "description": "Null when no process was named; an auditor never receives it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "recoveryPoint": {
             "$ref": "#/components/schemas/RecoveryResult"
@@ -152827,6 +152855,20 @@
               "null"
             ]
           },
+          "impact": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What happens when the process stops."
+          },
+          "impactLevel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How badly a stopped process hurts: critical, high, medium or low. Processes only."
+          },
           "lastReviewed": {
             "type": [
               "string",
@@ -152877,6 +152919,22 @@
               "null"
             ]
           },
+          "recoveryPointMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Recovery point objective (RPO): how much data may be lost, in minutes."
+          },
+          "recoveryTimeMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Recovery time objective (RTO), in minutes; never longer than the tolerable downtime."
+          },
           "riskReason": {
             "type": [
               "string",
@@ -152891,6 +152949,21 @@
           },
           "status": {
             "type": "string"
+          },
+          "tolerableMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The longest the process may be down before the harm is unacceptable, in minutes."
+          },
+          "workaround": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How the work goes on until the process is back."
           }
         },
         "additionalProperties": false
@@ -152899,7 +152972,8 @@
         "type": "string",
         "enum": [
           "obligation",
-          "ai_system"
+          "ai_system",
+          "process"
         ]
       },
       "GovernanceLink": {
@@ -153057,6 +153131,13 @@
                 "type": "null"
               }
             ]
+          },
+          "exercises": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProcessExercise"
+            },
+            "description": "The latest exercises of a process, newest first. Absent for other kinds and in a shared revision."
           },
           "id": {
             "type": "string"
@@ -187657,6 +187738,48 @@
           "ambiguous_requirement",
           "unreadable_publisher_file"
         ]
+      },
+      "ProcessExercise": {
+        "type": "object",
+        "description": "An incident response or recovery exercise that rehearsed a process, with what it measured.",
+        "required": [
+          "id",
+          "title",
+          "startedAt",
+          "closed",
+          "recoveryTimeMinutes",
+          "recoveryPointMinutes"
+        ],
+        "properties": {
+          "closed": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "description": "The incident record of the exercise."
+          },
+          "recoveryPointMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "recoveryTimeMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "ProcessingActivity": {
         "type": "object",
@@ -222802,6 +222925,13 @@
               "type": "string"
             }
           },
+          "processId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The process from the business impact analysis that was rehearsed."
+          },
           "requestId": {
             "type": "string",
             "maxLength": 64,
@@ -227101,6 +227231,7 @@
           "privacy_approval",
           "ai_system_review",
           "obligation_review",
+          "process_review",
           "dpia_review",
           "transfer_assessment_review",
           "management_review_action"
@@ -227645,7 +227776,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Controls of an obligation, risks of an AI system, assets a process runs on."
           },
           "memberId": {
             "type": "string"
@@ -227685,7 +227817,7 @@
               "string",
               "null"
             ],
-            "description": "Obligations require source and requirement. AI systems require provider, purpose, risk category and data used."
+            "description": "Obligations require source and requirement. AI systems require provider, purpose, risk category and data used.\nProcesses take none of these: their impact and recovery targets are in `details`."
           },
           "targets": {
             "oneOf": [

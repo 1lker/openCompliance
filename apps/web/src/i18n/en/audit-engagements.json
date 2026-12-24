@@ -6,6 +6,7 @@
   "registerRecords": "Obligations and AI systems",
   "pinObligation": "Select obligations",
   "pinSystem": "Select AI systems",
+  "pinProcess": "Select business processes",
   "pinHelp": "Reviewers see the selected revision only. Linked records must be shared separately.",
   "pinnedRevision": "{{title}} · Revision {{number}}",
   "draft": "Draft",

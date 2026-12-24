@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
+import { assetHref } from "../assets/route";
 import { controlHref } from "../controls/links";
 import { policyRecordHref } from "../policies/policyRoute";
 import { buildRecordHref } from "../processing-activities/route";
@@ -22,18 +23,19 @@ import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { vendorHref } from "../vendors/route";
-import { levels, records, relations, statuses, type Kind, type Named, type Relation, type Revision } from "./api";
+import { levels, linkGroups, records, statuses, type Kind, type LinkGroup, type Named, type Revision } from "./api";
 import { FrameworkRequirements } from "./FrameworkRequirements";
 import { GovernanceOutcome } from "./GovernanceOutcome";
+import { ImpactLevel, ProcessExercises, Target, TargetTiles } from "./ProcessRecord";
 import { initialLinks } from "./RelatedFields";
 
-const hrefs = { controls: controlHref, risks: riskRecordHref, policies: policyRecordHref, vendors: vendorHref, activities: buildRecordHref };
+const hrefs: Record<LinkGroup, (id: string) => string> = { assets: id => assetHref(id, null), controls: controlHref, risks: riskRecordHref, policies: policyRecordHref, vendors: vendorHref, activities: buildRecordHref };
 
-export function linkedTitles(links: Named[], type: Relation) {
+export function linkedTitles(links: Named[], type: LinkGroup) {
   return links.map(link => <TextLink key={type + link.id} href={hrefs[type](link.id)}>{link.title}</TextLink>);
 }
 
-function Links({ links, type }: { links: Named[]; type: Relation }) {
+function Links({ links, type }: { links: Named[]; type: LinkGroup }) {
   const { t } = useTranslation();
   if (!links.length) return <Text color="secondary">{t("governance.none")}</Text>;
   return <TightStack>{linkedTitles(links, type)}</TightStack>;
@@ -62,16 +64,28 @@ function Properties({ record, full, shared }: { record: Revision; full: boolean;
   const { t } = useTranslation(undefined, { keyPrefix: "governance" });
   const { t: g } = useTranslation("policies-risks-checks", { keyPrefix: "registers" });
   const d = record.details;
+  const process = record.kind === "process";
+  // A process's page shows its targets as tiles and its reviews in the panel above, so its facts leave both out.
+  const hasDates = !process || !full || d?.status === "retired";
   return <Facts placement={full ? "page" : "peek"}>
     {shared && <MetadataListItem label={g("shared")}>{g("revision", { number: record.revision })}</MetadataListItem>}
     <MetadataListItem label={t("owner")}><Person person={record.owner} inline /></MetadataListItem>
-    <MetadataListItem label={g("lastReviewed")}>{d?.lastReviewed ? <DateText value={d.lastReviewed} /> : g("notRecorded")}</MetadataListItem>
-    {d?.status !== "retired" && <MetadataListItem label={g("nextReview")}><ReviewDate record={record} /></MetadataListItem>}
-    {record.kind === "obligation" ? <>
+    {process && <>
+      <MetadataListItem label={g("process.impactLevel")}><ImpactLevel record={record} /></MetadataListItem>
+      {!full && <>
+        <MetadataListItem label={g("process.tolerable")}><Target minutes={d?.tolerableMinutes} /></MetadataListItem>
+        <MetadataListItem label={g("process.recoveryTime")}><Target minutes={d?.recoveryTimeMinutes} /></MetadataListItem>
+        <MetadataListItem label={g("process.recoveryPoint")}><Target minutes={d?.recoveryPointMinutes} /></MetadataListItem>
+      </>}
+    </>}
+    {hasDates && <MetadataListItem label={g("lastReviewed")}>{d?.lastReviewed ? <DateText value={d.lastReviewed} /> : g("notRecorded")}</MetadataListItem>}
+    {hasDates && d?.status !== "retired" && <MetadataListItem label={g("nextReview")}><ReviewDate record={record} /></MetadataListItem>}
+    {record.kind === "obligation" && <>
       {d?.obligationKind && <MetadataListItem label={g("obligationKind")}>{g(d.obligationKind)}</MetadataListItem>}
       <MetadataListItem label={t("source")}>{d?.sourceUrl ? <TextLink href={d.sourceUrl}>{record.source}</TextLink> : record.source}</MetadataListItem>
       {d?.owedTo && <MetadataListItem label={g("owedTo")}>{d.owedTo}</MetadataListItem>}
-    </> : <>
+    </>}
+    {record.kind === "ai_system" && <>
       {d?.organisationRole && <MetadataListItem label={g("organisationRole")}>{g(d.organisationRole)}</MetadataListItem>}
       <MetadataListItem label={t("provider")}>{record.provider}</MetadataListItem>
       {d?.model && <MetadataListItem label={g("model")}>{d.model}</MetadataListItem>}
@@ -89,15 +103,27 @@ function Contents({ record, full, shared, access }: { access: WorkspaceAccess; r
   const { t: g } = useTranslation("policies-risks-checks", { keyPrefix: "registers" });
   const d = record.details;
   const links = initialLinks(record);
+  const process = record.kind === "process";
+  // The links a reader expects are named when there are none; the others show only once one is linked.
+  const expected: readonly LinkGroup[] = process ? ["assets"] : ["controls", "risks"];
+  const linkTitle = (key: LinkGroup) => key === "assets" ? g("process.systems") : key === "controls" || key === "risks" ? t(key) : g(key);
   const block = (key: string, label: string, children: ReactNode) => full
     ? <Region key={key} title={label}>{children}</Region>
     : <PeekBlock key={key} title={label}>{children}</PeekBlock>;
   const text = (key: string, value?: string | null) => value && block(key, g(key), <WrittenText>{value}</WrittenText>);
   return <>
-    {record.kind === "obligation" ? <>
+    {record.kind === "obligation" && <>
       {block("requirement", t("requirement"), <WrittenText>{record.requirement ?? ""}</WrittenText>)}
       {text("exclusionReason", d?.exclusionReason)}
-    </> : <>
+    </>}
+    {process && <>
+      {full && block("targets", g("process.targets"), <TargetTiles record={record} />)}
+      {block("impact", g("process.impact"), <WrittenText>{d?.impact ?? ""}</WrittenText>)}
+      {d?.workaround && block("workaround", g("process.workaround"), <WrittenText>{d.workaround}</WrittenText>)}
+      {/* With none, the panel at the top of the page already says so. */}
+      {!shared && (!full || Boolean(record.exercises?.length)) && block("exercises", g("process.exercises"), <ProcessExercises record={record} />)}
+    </>}
+    {record.kind === "ai_system" && <>
       {text("purpose", record.purpose)}
       {text("dataUsed", record.dataUsed)}
       {text("affectedPeople", d?.affectedPeople)}
@@ -107,9 +133,9 @@ function Contents({ record, full, shared, access }: { access: WorkspaceAccess; r
       </TightStack>)}
       {text("oversight", d?.oversight)}
     </>}
-    {full && !shared && <FrameworkRequirements access={access} controls={links.controls} />}
-    {!shared && relations.map(key => (key === "controls" || key === "risks" || links[key].length > 0)
-      && block(key, key === "controls" || key === "risks" ? t(key) : g(key), <Links links={links[key]} type={key} />))}
+    {full && !shared && !process && <FrameworkRequirements access={access} controls={links.controls} />}
+    {!shared && linkGroups.map(key => (expected.includes(key) || links[key].length > 0)
+      && block(key, linkTitle(key), <Links links={links[key]} type={key} />))}
   </>;
 }
 
@@ -130,7 +156,7 @@ export function Detail({ id, access, kind, onClose, onPrevious, onNext, hasNavig
   const body = query.isError ? <PageFailure kind="load" title={code === 403 ? g("denied") : t(code === 404 ? "missing" : "load")}
     onRetry={() => void query.refetch()} /> : !record ? <PeekSkeleton label={t("loading")} />
     : <Contents access={access} record={record} full={full} shared={!onEdit} />;
-  const leadFacts = [t("owner"), kind === "obligation" ? t("source") : g("riskCategory")];
+  const leadFacts = [t("owner"), kind === "obligation" ? t("source") : g(kind === "process" ? "process.impactLevel" : "riskCategory")];
   if (full) return <Page type="record" title={title} status={status} facts={facts} plainFacts leadFacts={leadFacts} primaryAction={edit}
     breadcrumbs={<Breadcrumbs label={t("title")}><BreadcrumbItem href={back}>{t(kind)}</BreadcrumbItem>
       <BreadcrumbItem isCurrent>{title}</BreadcrumbItem></Breadcrumbs>}>

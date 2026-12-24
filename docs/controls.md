@@ -12,4 +12,6 @@ Use **Controls** → **New control** for a team-specific commitment, or [add sta
 
 External duties that are not framework requirements, such as a clause in a customer contract, go in **Program → Governance** under **Obligations**, each with its source, owner and linked controls. The **AI systems** tab there lists the AI systems you build or use.
 
+The **Business impact** tab holds a short business impact analysis: the processes your business depends on, what happens when one stops, how long that is tolerable, and the recovery time (RTO) and recovery point (RPO) that follow. Link the assets, vendors and risks each one depends on. When you record an exercise under **Incidents**, name the process it rehearsed: its targets fill in, and the process shows what the exercise measured. A process has an owner and a review date, and can be added to an audit engagement like an obligation.
+
 Open the control and compare its current revision, owner, scope and requirement mappings with the process in use. When the process changes, record a revision. For historical reviews, compare the evidence with the commitment in effect at the time.

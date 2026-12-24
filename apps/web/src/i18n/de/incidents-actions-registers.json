@@ -473,6 +473,8 @@
   "recoveryObjectives": "Wiederherstellungsziele",
   "recoveryTimeRto": "Wiederherstellungszeit (RTO)",
   "recoveryPointRpo": "Wiederherstellungspunkt (RPO)",
+  "rehearsedProcess": "Geübter Prozess",
+  "rehearsedProcessHelp": "Übernimmt die für den Prozess festgelegten Wiederherstellungsziele.",
   "recoveryTimeNotMeasured": "Grund für nicht gemessene Wiederherstellungszeit",
   "recoveryPointNotMeasured": "Grund für nicht gemessenen Wiederherstellungspunkt",
   "aTargetHasNoMeasuredResult": "Für ein Ziel fehlt der Messwert",

@@ -7,11 +7,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../../api";
-import { listKey, records, statuses, type Filters, type Kind, type Revision } from "../../governance/api";
+import { kinds, listKey, records, statuses, tabParams, tabs, type Filters, type Kind, type Revision } from "../../governance/api";
 import Editor from "../../governance/Editor";
+import { ImpactLevel } from "../../governance/ProcessRecord";
 import { Detail, linkedTitles, ReviewDate, RiskLevel, Status } from "../../governance/Record";
 import { isProgramRecordId } from "../../program-scope/transport";
 import { ApiError } from "../../shared/apiError";
+import { formatMinutes } from "../../shared/duration";
 import { isValidId } from "../../shared/decoders";
 import { REGISTER_PAGE_SIZE, TITLE_MAX } from "../../shared/limits";
 import { useIsNarrow } from "../../ui/breakpoints";
@@ -38,7 +40,7 @@ export default function GovernanceScreen() {
   useOwnPageHeader(Boolean(access) && !verifyingNavigation);
   if (!access || verifyingNavigation) return <WorkspacePending view="governance" />;
   const params = new URLSearchParams(search);
-  const kind = params.get("tab") === "ai-systems" ? "ai_system" : "obligation";
+  const kind = kinds.find(name => tabs[name] === params.get("tab")) ?? "obligation";
   return <Register key={sessionKey + kind} access={access} kind={kind} params={params} />;
 }
 
@@ -52,6 +54,7 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
   const toast = useActionToast();
   const narrow = useIsNarrow();
   const ai = kind === "ai_system";
+  const process = kind === "process";
   const q = Array.from(params.get("q")?.trim() ?? "").slice(0, TITLE_MAX).join("");
   const number = Number(params.get("page"));
   const page = Number.isInteger(number) && number > 0 && number <= 4294967295 ? number : 1;
@@ -69,8 +72,7 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
   const [form, setForm] = useState<Revision | null | undefined>();
   const query = useQuery({ ...records(access, kind, page, q, undefined, filters), enabled: !record });
   function list(nextPage = page, search = q, facets = filters) {
-    const next = new URLSearchParams();
-    if (ai) next.set("tab", "ai-systems");
+    const next = new URLSearchParams(tabParams(kind));
     if (search) next.set("q", search);
     if (nextPage > 1) next.set("page", String(nextPage));
     for (const [key, value] of Object.entries(facets)) if (value) next.set(key, value);
@@ -113,6 +115,7 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
   if (record) return <>{detail(record, true)}{editor}</>;
   // Every record in the same status (all "Active"): the chip would repeat on every row, so the rows leave it out.
   const statusShared = isSharedByAll(rows, (r) => r.details?.status);
+  const target = (minutes?: number | null) => (minutes == null ? g("process.notSet") : formatMinutes(minutes));
   const columns: TableColumn<Revision>[] = [{
     key: "title", header: t("name_" + kind), width: proportional(1, { minWidth: 0 }),
     renderCell: r => {
@@ -120,13 +123,18 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
       const person = <Person person={r.owner} inline />;
       const due = <ReviewDate record={r} compact />;
       const facts: RowColumn[] = [
-        { key: "source", size: "reason", content: source },
+        ...(process ? [
+          { key: "impactLevel", size: "short" as const, content: <ImpactLevel record={r} /> },
+          { key: "tolerable", size: "short" as const, content: target(r.details?.tolerableMinutes) },
+          { key: "recoveryTime", size: "short" as const, content: target(r.details?.recoveryTimeMinutes) },
+          { key: "recoveryPoint", size: "short" as const, content: target(r.details?.recoveryPointMinutes) },
+        ] : [{ key: "source", size: "reason" as const, content: source }]),
         ...(ai ? [{ key: "risk", size: "short" as const, content: <RiskLevel record={r} /> }] : []),
         { key: "owner", size: "person", content: r.owner ? <PersonCell person={r.owner} label={personInSentence(r.owner)} /> : person },
         { key: "review", size: "date", content: <ReviewDate record={r} /> },
       ];
       const links = r.links.length ? linkedTitles(r.links, ai ? "risks" : "controls") : t("none");
-      if (canEdit) facts.push({ key: "links", size: "reason", content: <InlineFacts>{links}</InlineFacts> });
+      if (canEdit && !process) facts.push({ key: "links", size: "reason", content: <InlineFacts>{links}</InlineFacts> });
       return <RowSummary
         title={<Link href={workspaceHref("governance", select(r.id, narrow))} aria-current={peek === r.id ? "true" : undefined}
           onClick={event => {
@@ -135,16 +143,21 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
             navigate(select(r.id, false), Boolean(peek));
           }}>{r.title}</Link>}
         columns={facts} statusSize={statusShared ? "none" : undefined} status={statusShared ? undefined : <Status record={r} />} date={due}
-        meta={<InlineFacts>{source}{ai && <RiskLevel record={r} />}<PersonFact person={r.owner} />{canEdit && !narrow && links}</InlineFacts>} />;
+        meta={process ? <InlineFacts>
+          <ImpactLevel record={r} />{g("process.tolerableShort", { time: formatMinutes(r.details?.tolerableMinutes ?? 0) })}<PersonFact person={r.owner} />
+        </InlineFacts> : <InlineFacts>{source}{ai && <RiskLevel record={r} />}<PersonFact person={r.owner} />{canEdit && !narrow && links}</InlineFacts>} />;
     },
   }];
   // The columns' names, in the order `facts` gives them.
   const factHeaders = [
-    { key: "source", label: t(ai ? "provider" : "source") },
+    ...(process ? [
+      { key: "impactLevel", label: g("process.impactLevel") }, { key: "tolerable", label: g("process.tolerableColumn") },
+      { key: "recoveryTime", label: g("process.rto") }, { key: "recoveryPoint", label: g("process.rpo") },
+    ] : [{ key: "source", label: t(ai ? "provider" : "source") }]),
     ...(ai ? [{ key: "risk", label: t("riskCategory") }] : []),
     { key: "owner", label: t("owner") },
     { key: "review", label: g("nextReview") },
-    ...(canEdit ? [{ key: "links", label: t(ai ? "risks" : "controls") }] : []),
+    ...(canEdit && !process ? [{ key: "links", label: t(ai ? "risks" : "controls") }] : []),
   ];
   const filtered = q || page > 1 || Object.values(filters).some(Boolean);
   function facet(key: keyof Pick<Filters, "owner" | "status" | "due">, options: { value: string; label: string }[]) {
@@ -161,10 +174,7 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
   return (
     <Page type="register" title={t("title")}
       primaryAction={canEdit && <Button data-create-action="true" label={t("add_" + kind)} variant="primary" icon={<Icon icon="oc:add" />} onClick={() => setForm(null)} />}
-      tabs={<AreaNav label={t("title")} currentId={kind} items={[
-        { id: "obligation", label: t("obligation"), href: workspaceHref("governance") },
-        { id: "ai_system", label: t("ai_system"), href: workspaceHref("governance", { tab: "ai-systems" }) },
-      ]} />}>
+      tabs={<AreaNav label={t("title")} currentId={kind} items={kinds.map(id => ({ id, label: t(id), href: workspaceHref("governance", tabParams(id)) }))} />}>
       <FilterBar label={t("search_" + kind)}>
         <TextInput label={t("search_" + kind)} isLabelHidden placeholder={t("search_" + kind)}
           type="search" enterKeyHint="search" startIcon="search" hasClear value={search.draft}

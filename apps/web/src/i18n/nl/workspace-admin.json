@@ -1705,6 +1705,7 @@
       "document_signature": "Handtekening",
       "ai_system_review": "Beoordeling van AI-systeem",
       "obligation_review": "Beoordeling van verplichting",
+      "process_review": "Beoordeling van bedrijfsproces",
       "dpia_review": "DPIA-beoordeling",
       "privacy_approval": "Privacygoedkeuring",
       "transfer_assessment_review": "Beoordeling van doorgiftebeoordeling",
@@ -3045,7 +3046,7 @@
     "failed": "Kan de wijziging niet opslaan. Probeer het opnieuw.",
     "about": {
       "vulnerabilities": "Bevindingen uit scanners en penetratietests, met hun hersteltermijnen.",
-      "governance": "De registers van wettelijke en contractuele verplichtingen en van AI-systemen.",
+      "governance": "De registers van wettelijke en contractuele verplichtingen, van AI-systemen en van bedrijfsprocessen met hun hersteldoelen.",
       "privacy": "Verzoeken van betrokkenen, verwerkingsactiviteiten en beoordelingen voor de GDPR, UK GDPR en KVKK.",
       "trust-center": "De openbare pagina die je beleid en documenten met klanten deelt."
     }

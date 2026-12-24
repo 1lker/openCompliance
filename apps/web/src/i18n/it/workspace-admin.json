@@ -1737,6 +1737,7 @@
       "document_signature": "Firma",
       "ai_system_review": "Revisione di un sistema di IA",
       "obligation_review": "Revisione di un obbligo",
+      "process_review": "Revisione di un processo aziendale",
       "dpia_review": "Revisione DPIA",
       "privacy_approval": "Approvazione privacy",
       "transfer_assessment_review": "Revisione di una valutazione dei trasferimenti",
@@ -3128,7 +3129,7 @@
     "failed": "Impossibile salvare la modifica. Riprovare.",
     "about": {
       "vulnerabilities": "Rilievi da scanner e penetration test, con le relative scadenze di correzione.",
-      "governance": "I registri degli obblighi legali e contrattuali e dei sistemi di IA.",
+      "governance": "I registri degli obblighi legali e contrattuali, dei sistemi di IA e dei processi aziendali con i relativi obiettivi di ripristino.",
       "privacy": "Richieste degli interessati, attività di trattamento e valutazioni per GDPR, UK GDPR e KVKK.",
       "trust-center": "La pagina pubblica che condivide politiche e documenti con i clienti."
     }

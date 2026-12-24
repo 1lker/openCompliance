@@ -215,6 +215,7 @@ For a detail taken from a list, repeat the filters and page or cursor arguments 
 | Audit request lists | `list_audit_request_lists`, `get_audit_request_list` | — |
 | Audit requests | `list_audit_requests`, `get_audit_request` | `assign_audit_request`† |
 | Audits (engagements) | `list_audits`, `get_audit` | `create_audit`, `update_audit`, `reopen_audit` |
+| Business processes | `list_business_processes`, `get_business_process` | — |
 | Change records | `list_changes`, `get_change` | `create_change`†, `update_change`†, `submit_change`† |
 | Change systems | `list_change_systems`, `get_change_system` | — |
 | Check results | `list_check_results`, `get_check` | `respond_check_follow_up`† |

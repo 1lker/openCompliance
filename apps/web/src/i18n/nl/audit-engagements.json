@@ -6,6 +6,7 @@
   "registerRecords": "Verplichtingen en AI-systemen",
   "pinObligation": "Verplichtingen selecteren",
   "pinSystem": "AI-systemen selecteren",
+  "pinProcess": "Bedrijfsprocessen selecteren",
   "pinHelp": "Beoordelaars zien alleen de geselecteerde versie. Gekoppelde records moeten apart worden gedeeld.",
   "pinnedRevision": "{{title}} · Versie {{number}}",
   "draft": "Concept",

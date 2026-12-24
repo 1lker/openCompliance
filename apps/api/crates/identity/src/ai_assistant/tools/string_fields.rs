@@ -82,7 +82,7 @@ const NON_PERSONAL: &[&str] = &[
     "githubRepositoryName", "googleRosterDecision", "googleRosterReason", "grade", "group", "groups",
     "guidance", "header", "heading", "health", "heldSince", "help", "hiddenSections", "high", "historyNextBefore", "holderMemberId",
     "howToFix", "icon", "id", "identifier", "identityVerificationMethod", "identityVerificationStatus",
-    "identityVerifiedOn", "impact", "implementationNotes", "implementationStatus", "implementedAt",
+    "identityVerifiedOn", "impact", "impactLevel", "implementationNotes", "implementationStatus", "implementedAt",
     "importBatchId", "importKey", "importedAt", "importedByMemberId", "inScopeFrom", "incidentId",
     "incidentReference", "incidentTitle", "independenceAcknowledgedAt",
     "independenceConflictControlIds", "independenceConflictReason", "independenceNote", "inherent",
@@ -174,7 +174,7 @@ const NON_PERSONAL: &[&str] = &[
     "verdict", "verificationName", "verificationValue", "verifiedAt", "verifiedByMemberId",
     "version", "vulnerability", "vulnerabilityId", "vulnerabilityTitle", "waitingSince", "waitingSinceAt", "website",
     "whyItMatters", "windowFrom", "windowUntil", "withdrawnAt", "withdrawnByMemberId", "withdrawnReason",
-    "withheldReason", "workspaceId", "workspaceLogo", "workspaceName",
+    "withheldReason", "workaround", "workspaceId", "workspaceLogo", "workspaceName",
 ];
 
 // Includes fields handled by stricter projections and participants, which
