@@ -120759,7 +120759,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Task closed by decision (or without proof while its connector is disconnected) with the note, or replayed with the same note */
+            /** @description Task closed by decision (or without proof while its connector is disconnected or its test passed with resources left out) with the note, or replayed with the same note */
             200: {
                 headers: {
                     [name: string]: unknown;
