@@ -1,6 +1,6 @@
 import { formatInlineDate, translate } from "../i18n/policiesRisksChecks";
 import type { Revision } from "./api";
-import { missedTargets } from "./processTargets";
+import { lastMeasuredExercise, missedTargets } from "./processTargets";
 import { initialLinks } from "./RelatedFields";
 
 /** The calm half says what waits; more than two reads as a list, which the page below already is. */
@@ -25,17 +25,17 @@ const SAID = {
   process: { noStatus: "noStatusProcess", retired: "retiredProcess", late: "reviewLateProcess" },
 } as const;
 
-/** A process's gaps, worst first: a target the last exercise missed, a target nobody set, then a recovery never tried. */
+/** A process's gaps, worst first: a target the last measured exercise missed, a target nobody set, then a recovery never tried. */
 function processGaps(record: Revision, isShared: boolean): string[] {
   const { recoveryTimeMinutes: time, recoveryPointMinutes: point } = record.details ?? {};
-  const last = record.exercises?.[0];
+  const last = lastMeasuredExercise(record);
   const missed = last && missedTargets(record, last);
   return [
     ...(missed?.time ? [say("missedTime")] : []),
     ...(missed?.point ? [say("missedPoint")] : []),
     ...(time == null && point == null ? [say("noTargets")] : time == null ? [say("noTimeTarget")] : point == null ? [say("noPointTarget")] : []),
     ...(!isShared && record.links.length === 0 ? [say("noSystem")] : []),
-    ...(!isShared && !last ? [say("neverExercised")] : []),
+    ...(!isShared && !record.exercises?.length ? [say("neverExercised")] : []),
   ];
 }
 

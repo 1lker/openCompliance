@@ -15,9 +15,16 @@ export function missedTargets({ details }: Revision, exercise: Exercise) {
   };
 }
 
-/** One word for an exercise: any target missed, every measured one met, or nothing to compare. */
+/** The newest exercise that measured something: a later one without a result says nothing about the targets. */
+export function lastMeasuredExercise({ exercises }: Revision): Exercise | undefined {
+  return exercises?.find(exercise => exercise.recoveryTimeMinutes != null || exercise.recoveryPointMinutes != null);
+}
+
+/** One word for an exercise: a target missed, every target the process has set measured and met, or neither. */
 export function exerciseResult(record: Revision, exercise: Exercise): "missed" | "met" | null {
   const { time, point } = missedTargets(record, exercise);
   if (time || point) return "missed";
-  return time === false || point === false ? "met" : null;
+  const { recoveryTimeMinutes, recoveryPointMinutes } = record.details ?? {};
+  const set = [...(recoveryTimeMinutes == null ? [] : [time]), ...(recoveryPointMinutes == null ? [] : [point])];
+  return set.length > 0 && set.every(isMissed => isMissed === false) ? "met" : null;
 }
