@@ -222,6 +222,23 @@ test("names every kind of open work on Home, the late work first, with Coverage 
     .toHaveAttribute("href", "/controls?owner=example-operator&review=upcoming");
   await expect(queue(page).getByRole("link", { name: "All 3 open", exact: true })).toHaveAttribute("href", "/my-work?scope=everyone");
 
+  // Failed checks that fill the first page hide no other waiting work: each kind keeps its tab, its count and its rows.
+  const failed = myWork.groups.waiting.items[0]!;
+  const page1 = Array.from({ length: 30 }, (_, index) => ({ ...failed, id: `chk-${index}`, checkId: `chk-${index}` }));
+  const waiting: WorkGroup = { total: 41, records: 41, items: page1, nextCursor: "2026-12-03|failed_check|chk-29" };
+  const connection = item({ kind: "connector_attention", primaryAction: "open_connection", id: "aws", title: "AWS", waitingSince: "2026-12-03" });
+  await page.route("**/api/my-work?scope=everyone", (route) => route.fulfill({ json: {
+    ...myWork,
+    scope: "everyone",
+    groups: { ...myWork.groups, waiting },
+    waitingKinds: [{ kind: "connector_attention", records: 1 }, { kind: "failed_check", records: 40 }],
+    waitingMore: [connection],
+  } }));
+  await page.reload();
+  await expect(sectionTabs(page)).toHaveText(["Overdue 1", "Connections 1", "Failed checks 40", "Later 1"]);
+  await queue(page).getByRole("button", { name: "Connections 1", exact: true }).click();
+  await expect(queueRows(page)).toHaveCount(1);
+
   // A notification links straight to a task: My work opens with the task's panel, its fix form included.
   await page.route(`**/api/remediations/${fixTask.id}`, (route) => route.fulfill({ json: fixTask }));
   await page.goto(`/my-work?peek=remediation_task:${fixTask.id}`);
