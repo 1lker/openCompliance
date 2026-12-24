@@ -10,6 +10,7 @@ import {
   requirementAmendedFrom,
   requirementAppliesFrom,
   requirementAppliesFromAnnexI,
+  requirementAppliesFromRev5,
   requirementBaselines,
   requirementCriticalityLevels,
   requirementEffectiveMandatoryFrom,
@@ -39,6 +40,7 @@ function requirementDetailFacts(requirement: Requirement): FactItem[] {
   const entityScope = requirementEntityScope(requirement);
   const appliesFrom = requirementAppliesFrom(requirement);
   const appliesFromAnnexI = requirementAppliesFromAnnexI(requirement);
+  const appliesFromRev5 = requirementAppliesFromRev5(requirement);
   const effectiveMandatoryFrom = requirementEffectiveMandatoryFrom(requirement);
   const amendedBy = requirementAmendedBy(requirement);
   const amendedFrom = requirementAmendedFrom(requirement);
@@ -69,10 +71,13 @@ function requirementDetailFacts(requirement: Requirement): FactItem[] {
     facts.push({ label: translate("entityScope"), value: <Text>{formatDetailValue(entityScope)}</Text> });
   }
   if (appliesFrom) {
-    facts.push({ label: translate("appliesFrom"), value: <Text><DateText value={appliesFrom} /></Text> });
+    facts.push({ label: translate(appliesFromRev5 ? "applies20xFrom" : "appliesFrom"), value: <Text><DateText value={appliesFrom} /></Text> });
   }
   if (appliesFromAnnexI) {
     facts.push({ label: translate("annexIAppliesFrom"), value: <Text><DateText value={appliesFromAnnexI} /></Text> });
+  }
+  if (appliesFromRev5) {
+    facts.push({ label: translate("rev5AppliesFrom"), value: <Text><DateText value={appliesFromRev5} /></Text> });
   }
   if (effectiveMandatoryFrom) {
     facts.push({ label: translate("mandatoryFrom"), value: <Text><DateText value={effectiveMandatoryFrom} /></Text> });

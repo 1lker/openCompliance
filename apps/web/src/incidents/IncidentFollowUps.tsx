@@ -13,7 +13,6 @@ import { Trans, useTranslation } from "react-i18next";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { formatCount, overflowLabels } from "../i18n/incidents-actions-registers";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
-import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
@@ -292,14 +291,14 @@ export default function IncidentFollowUps({
   if (!page && list.isLoading) return <WorkspacePending view="incidents" />;
 
   if (list.unavailable) {
-    return withRegisterLocale(
+    return (
       <Page type="register" title={t("incidents")}>
         <PageUnavailable />
-      </Page>,
+      </Page>
     );
   }
 
-  return withRegisterLocale(
+  return (
     <Page
       type="register"
       title={t("incidents")}
@@ -396,6 +395,6 @@ export default function IncidentFollowUps({
           </EmptyState>
         )}
       </ContentStack>
-    </Page>,
+    </Page>
   );
 }

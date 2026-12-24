@@ -1280,6 +1280,8 @@
   "entityScope": "対象組織の範囲",
   "appliesFrom": "適用開始日",
   "annexIAppliesFrom": "附属書Iの適用開始日",
+  "applies20xFrom": "20xの適用開始日",
+  "rev5AppliesFrom": "Rev5の適用開始日",
   "mandatoryFrom": "義務化日",
   "amendedBy": "改正法令",
   "amendedFrom": "改正日",

@@ -11,7 +11,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../shared/apiError";
-import { saveCsv } from "../shared/download";
+import { saveCsvTemplate } from "../shared/download";
 import { CONTROL_IMPORT_MAX_BYTES } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
@@ -82,19 +82,16 @@ function PreviewRowStatus({ status }: { status: CsvImportPreviewRow["status"] })
 }
 
 function downloadTemplateCsv() {
-  const quoted = (key: string) => `"${translate(key).replaceAll('"', '""')}"`;
-  const row = [
-    quoted("changes.templateTitle"), "idp-and-sso-policies", "normal", "CHG-1001",
-    quoted("changes.templateDescription"), quoted("changes.templateSystem"),
-    "2026-12-05T10:00:00Z", "2026-12-05T10:15:00Z", "2026-12-04T16:00:00Z", "successful",
-    quoted("changes.templateImpact"), quoted("changes.templateTesting"), quoted("changes.templateRollback"), "OPS-1001",
-  ];
-  const csv = [
-    "title,category,change_type,external_ref,description,system,planned_at,actual_at,approved_at,outcome,risk_impact_note,testing_note,rollback_plan,linked_ticket_ref",
-    row.join(","),
-    "",
-  ].join("\n");
-  saveCsv(csv, "change-records-template.csv");
+  saveCsvTemplate([
+    ["title", "category", "change_type", "external_ref", "description", "system", "planned_at", "actual_at", "approved_at",
+      "outcome", "risk_impact_note", "testing_note", "rollback_plan", "linked_ticket_ref"],
+    [
+      translate("changes.templateTitle"), "idp-and-sso-policies", "normal", "CHG-1001",
+      translate("changes.templateDescription"), translate("changes.templateSystem"),
+      "2026-12-05T10:00:00Z", "2026-12-05T10:15:00Z", "2026-12-04T16:00:00Z", "successful",
+      translate("changes.templateImpact"), translate("changes.templateTesting"), translate("changes.templateRollback"), "OPS-1001",
+    ],
+  ], "change-records-template.csv");
 }
 
 type ActiveChangeCsvImportDrawerProps = Omit<ChangeCsvImportDrawerProps, "isOpen">;
