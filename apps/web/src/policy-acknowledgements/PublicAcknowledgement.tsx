@@ -7,6 +7,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { components } from "../generated/schema";
+import { focusFirstInvalidNextFrame } from "../shared/formFocus";
 import { TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { ContentStack, PageFailure, PublicTrustCenterFrame } from "../ui/layout";
@@ -101,8 +102,9 @@ export default function PublicAcknowledgement({ proof }: { proof: Proof }) {
             )}
             consent={t("ack.linkConsent", { revision: formatInlineCount(policy.data.revision) })}
             error={accept.isError && !invalid && <Banner status="error" role="alert" title={t("ack.linkFailed")} />}
-            onSubmit={() => {
+            onSubmit={(form) => {
               setSubmitted(true);
+              if (invalid) focusFirstInvalidNextFrame(form);
               if (!invalid && !accept.isPending) accept.mutate();
             }}
             field={(

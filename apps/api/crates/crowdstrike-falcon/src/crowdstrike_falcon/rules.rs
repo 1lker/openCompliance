@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use chrono::{DateTime, Duration, Utc};
+pub(crate) use open_compliance_connectors::connector_contract::latest_by_id;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -1168,16 +1169,6 @@ impl JudgedInputs {
             ContractOutcome::Passed
         })
     }
-}
-
-/// One record per ID, last occurrence winning (so a host seen twice across cursor pages counts
-/// once). Returned deterministically ordered by ID.
-pub(crate) fn latest_by_id<T>(items: &[T], id: impl Fn(&T) -> &str) -> Vec<&T> {
-    let mut latest = BTreeMap::new();
-    for item in items {
-        latest.insert(id(item), item);
-    }
-    latest.into_values().collect()
 }
 
 fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInputs) {

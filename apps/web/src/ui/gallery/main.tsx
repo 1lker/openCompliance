@@ -6,7 +6,8 @@ import "../motion.css";
 import "../states/states.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { loadFirstLanguage } from "../../i18n";
+import { I18nextProvider } from "react-i18next";
+import { i18n, loadFirstLanguage } from "../../i18n";
 
 const root = document.getElementById("root");
 
@@ -17,7 +18,9 @@ async function start(container: HTMLElement) {
   const { default: Gallery } = await import("./Gallery");
   createRoot(container).render(
     <StrictMode>
-      <Gallery />
+      <I18nextProvider i18n={i18n}>
+        <Gallery />
+      </I18nextProvider>
     </StrictMode>,
   );
 }

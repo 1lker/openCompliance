@@ -505,7 +505,7 @@ pub const CONNECTIONS: &[Connection] = &[
             secret(
                 "OPEN_COMPLIANCE_KUBERNETES_AUTH_TOKEN_FILE",
                 "ServiceAccount token",
-                "Bound to the view ClusterRole and the additional binding list rule"
+                "Bound to a ClusterRole that only lists namespaces, pods, NetworkPolicies and ClusterRoleBindings"
             ),
         ]
     ),

@@ -83,6 +83,7 @@ define_error_codes! {
     AuditRequestClosed => "audit_request_closed",
     AuditRequestLimitReached => "audit_request_limit_reached",
     AuditSelectionLimit => "audit_selection_limit",
+    AuthenticatorUnreadable => "authenticator_unreadable",
     AutomatedRuleUnknown => "automated_rule_unknown",
     AwareAtRequired => "aware_at_required",
     AwsAccountAlreadyConnected => "aws_account_already_connected",

@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Days, Duration, NaiveDate, Utc};
+use open_compliance_connectors::connector_contract::latest_by_id;
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
@@ -1141,14 +1142,6 @@ fn group_grants_super_admin(group: &UserGroup) -> bool {
             .iter()
             .any(|pg| is_super_admin_name(&pg.name))
     })
-}
-
-fn latest_by_id<T>(items: &[T], id: impl Fn(&T) -> &str) -> Vec<&T> {
-    let mut map = BTreeMap::new();
-    for item in items {
-        map.insert(id(item), item);
-    }
-    map.into_values().collect()
 }
 
 /// Deduplicates IAM User Groups by `group.id` (keeping the latest page's view) so duplicate group

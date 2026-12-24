@@ -9,6 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Days, Duration, NaiveDate, Utc};
+use open_compliance_connectors::connector_contract::latest_by_id;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -1408,14 +1409,6 @@ pub(crate) fn domain_covered(domain: &str, cert_domains: &[String]) -> bool {
         }
     }
     false
-}
-
-fn latest_by_id<T>(items: &[T], id: impl Fn(&T) -> &str) -> Vec<&T> {
-    let mut map = BTreeMap::new();
-    for item in items {
-        map.insert(id(item), item);
-    }
-    map.into_values().collect()
 }
 
 fn collection(

@@ -1619,7 +1619,7 @@
       },
       "KUBERNETES_AUTH_TOKEN_FILE": {
         "label": "ServiceAccount token",
-        "hint": "Bound to the view ClusterRole and the additional binding list rule"
+        "hint": "Bound to a ClusterRole that only lists namespaces, pods, NetworkPolicies and ClusterRoleBindings"
       },
       "SENTRY_URL": {
         "label": "Sentry address",

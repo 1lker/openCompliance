@@ -15,6 +15,7 @@ use base64::{
 };
 use chrono::{Duration, Utc};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
+use open_compliance_connectors::microsoft_graph::auth::pem_block;
 use reqwest::{Client, Response, StatusCode, header};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -367,24 +368,6 @@ pub(crate) fn entra_token_endpoint(tenant_id: &str) -> Option<Url> {
         segments.push("token");
     }
     Some(url)
-}
-
-/// Extracts the first PEM block whose label ends with `suffix` (e.g. `CERTIFICATE`, `PRIVATE KEY`).
-fn pem_block<'a>(pem: &'a str, suffix: &str) -> Option<&'a str> {
-    const BEGIN: &str = "-----BEGIN ";
-    let mut search = 0;
-    loop {
-        let start = search + pem[search..].find(BEGIN)?;
-        let label_start = start + BEGIN.len();
-        let label_end = label_start + pem[label_start..].find("-----")?;
-        let label = &pem[label_start..label_end];
-        let end_marker = format!("-----END {label}-----");
-        let end = label_end + pem[label_end..].find(&end_marker)? + end_marker.len();
-        if label.ends_with(suffix) {
-            return Some(&pem[start..end]);
-        }
-        search = end;
-    }
 }
 
 /// Base64url SHA-256 thumbprint (`x5t#S256`) of the certificate's DER encoding.

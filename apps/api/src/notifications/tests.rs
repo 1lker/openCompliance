@@ -536,7 +536,7 @@ fn no_message_contains_evidence_text_a_digest_or_a_credential() {
         secret.as_str(),
     ];
     for message in &messages {
-        let (subject, body) = message.email(ORIGIN);
+        let (subject, body) = message.email(ORIGIN, "en");
         let stored = serde_json::to_string(message).unwrap();
         let webhook =
             String::from_utf8(message.webhook(ORIGIN, "northwind", 9, Some("priya"))).unwrap();
