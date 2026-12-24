@@ -27,7 +27,7 @@ use crate::{
 
 use super::{
     clock::notification_deadline,
-    constants::{MAX_SELECTIONS, PAGE_SIZE, TEXT_MAX, TITLE_MAX},
+    constants::{MAX_SELECTIONS, TEXT_MAX, TITLE_MAX},
     exercise::{normalize_schedule, require_closable, schedule_status, withdraw_approval},
     store::{
         INCIDENT_OWNERS, Idempotency, ListFilters, Reader, append_system_timeline_entry,
@@ -151,17 +151,10 @@ pub async fn list(
     let (mut tx, member, reader) = incident_member(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let sort = query.sort.unwrap_or_default();
-    let before = query.before.as_deref().map(positive_id).transpose()?;
-    let page = query.page.as_deref().map(positive_id).transpose()?;
-    if before.is_some() && (page.is_some() || sort != IncidentSort::Newest) {
+    let (before, offset) = page_start(query.before.as_deref(), query.page.as_deref())?;
+    if before.is_some() && sort != IncidentSort::Newest {
         return Err(invalid());
     }
-    let offset = match page {
-        Some(number) => (number - 1)
-            .checked_mul(PAGE_SIZE as i64)
-            .ok_or_else(invalid)?,
-        None => 0,
-    };
     let search = query
         .search
         .as_deref()
