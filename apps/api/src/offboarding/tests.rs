@@ -20,6 +20,7 @@ use crate::{
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const OFFBOARDING: &str = "/api/program/offboarding";
 const NEW_HIRES: &str = "/api/program/new-hires";
+const OKTA_RULE: &str = "okta.leavers-deactivated";
 const GOOGLE_RULE: &str = "google-workspace.leavers-suspended";
 const BACKGROUND_CHECK_RULE: &str = "people-joins-background-check-before-start";
 const AWS_RULE: &str = "aws-identity-center-leavers-deactivated";
@@ -458,6 +459,30 @@ async fn an_incomplete_run_proves_nothing() {
     fixture.run(Utc::now(), true, &[(3, "1003")]).await;
     let record = fixture.record(departure).await;
     assert_eq!(google_item(&record)["evidence"], "observed", "{record}");
+
+    // A leaver test that arrives after the departure was finished asks nothing about it, unless
+    // it finds the account open.
+    for (hour, facts, expected) in [
+        (26, vec![], None),
+        (
+            27,
+            vec![("who-left-0-1003".to_owned(), "Leaver", "Leaver")],
+            Some("still_active"),
+        ),
+    ] {
+        let finished = at(left_on, hour);
+        fixture
+            .connector_run("northwind", finished, true, "okta", OKTA_RULE, &facts)
+            .await;
+        let record = fixture.record(departure).await;
+        let mut items = record["items"].as_array().unwrap().iter();
+        let okta = items.find(|item| item["provider"] == "okta");
+        assert_eq!(
+            okta.map(|item| item["evidence"].as_str().unwrap()),
+            expected,
+            "{record}"
+        );
+    }
 
     // A complete run proves it for a person from an identity provider, whom it lists by the bare
     // account ID, also when they left under an earlier HR system.

@@ -169,7 +169,13 @@ pub fn result(
         None => users
             .items
             .iter()
-            .map(|user| account(user).ok_or_else(|| unread(SourceError::Unavailable)))
+            .map(|user| {
+                account(user).ok_or_else(|| Unread {
+                    reason: SourceError::Unavailable.reason(),
+                    detail: "Microsoft Graph listed a user without an ID, so no person who left is judged."
+                        .to_owned(),
+                })
+            })
             .collect(),
     };
     Directory {

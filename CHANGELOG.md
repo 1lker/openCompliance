@@ -17,7 +17,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   **Settings** ([AWS account](docs/connectors/aws-account-setup.md#database-backups-and-access-keys)).
 - Two new tests check that people who left no longer have an open account in Okta or Microsoft Entra ID, with the
   permissions both connectors already ask for. Set **Leaver grace days** on each test's page: until then, a person whose
-  account is still open is not judged. The results also show under **People**, **Offboarding**
+  account is still open is not judged. The results also show under **People**, **Offboarding**, and an offboarding that
+  was finished before the first run stays finished unless a test finds the account open
   ([Okta](docs/connectors/okta-setup.md#checks-on-the-whole-org),
   [Microsoft Entra ID](docs/connectors/microsoft-entra-id-setup.md#people-who-left)).
 - Administrators can add or change a member's email under Members. Replacing an address signs the member out and ends the
