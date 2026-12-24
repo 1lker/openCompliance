@@ -1457,7 +1457,7 @@ pub async fn create_person(
 
 /// The external references of people who came from a roster: the provider's name, a colon and its
 /// own ID of the person.
-pub(crate) const ROSTER_REF_PATTERN: &str =
+pub const ROSTER_REF_PATTERN: &str =
     "^(rippling|bamboohr|deel|personio|google_workspace|okta|entra):";
 
 /// What applying a people roster changed in the directory.
@@ -1646,7 +1646,13 @@ pub(crate) async fn apply_roster_people_in_tx(
                                                  WHEN $8::text IS NOT NULL AND member_id IS NULL
                                                   AND (external_ref = $3
                                                        OR lower(display_name) = lower(email))
-                                                 THEN $8 ELSE display_name END,
+                                                 THEN $8
+                                                 -- Somebody whose details were erased came back.
+                                                 WHEN active AND member_id IS NULL
+                                                  AND details_erased_at IS NOT NULL
+                                                  AND email IS NULL
+                                                 THEN COALESCE($8, left($4, 160), display_name)
+                                                 ELSE display_name END,
                              email = COALESCE($4, email),
                              department = COALESCE($5, department),
                              -- What the source says stands beside the day recorded here, which it
@@ -1660,14 +1666,9 @@ pub(crate) async fn apply_roster_people_in_tx(
                              joined_on_known = joined_on_known OR COALESCE($9::date = joined_on, false)
                                  OR COALESCE($10::date = joined_on, false),
                              updated_at = statement_timestamp()
-                         -- A former member whose details were erased stays without them.
+                         -- Somebody who left and whose details were erased stays without them.
                          WHERE workspace_id = $1 AND id = $2
-                           AND (active OR NOT EXISTS (
-                               SELECT 1 FROM workspace_member_profiles erased
-                               WHERE erased.workspace_id = policy_directory_people.workspace_id
-                                 AND erased.member_id = policy_directory_people.member_id
-                                 AND erased.tombstoned_at IS NOT NULL
-                           ))",
+                           AND (active OR details_erased_at IS NULL OR details_erased_at < left_at)",
                     )
                     .bind(workspace_id)
                     .bind(person_id)
