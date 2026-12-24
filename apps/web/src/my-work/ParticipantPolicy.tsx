@@ -3,6 +3,7 @@ import { formatInlineCount } from "../i18n/workspaceAdmin";
 import { Icon } from "@astryxdesign/core/Icon";
 import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
+import { assignmentLanguage, assignmentTitle, textIn } from "../policies/secondText";
 import type { Assignment } from "../policy-acknowledgements/transport";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
@@ -24,13 +25,15 @@ export function ParticipantPolicy({ access, item, assignment, asOf }: {
   asOf: string;
 }) {
   const { t } = useTranslation("workspace-admin");
+  const title = assignment.languages ? assignmentTitle(assignment) : item.title;
+  const language = assignmentLanguage(assignment);
   const preview = useQuery({
-    queryKey: [...myWorkKeys.all(access), "policy-preview", assignment.id, assignment.revisionDigest],
+    queryKey: [...myWorkKeys.all(access), "policy-preview", assignment.id, assignment.revisionDigest, language],
     queryFn: async ({ signal }) => {
       const { readAssignedPolicy } = await import("../policy-acknowledgements/transport");
       const detail = await readAssignedPolicy(access, assignment, withRequestTimeout(signal));
       if (detail.assignment.acknowledgedAt || detail.policy.revisionDigest !== assignment.revisionDigest) return null;
-      const text = firstSentenceLine(withoutTitleHeading(detail.policy.content, item.title, { plainTemplateTitle: true }));
+      const text = firstSentenceLine(withoutTitleHeading(textIn(detail.policy, language).content, title, { plainTemplateTitle: true }));
       const chars = Array.from(text);
       return chars.length > PREVIEW_MAX ? chars.slice(0, PREVIEW_MAX).join("").trimEnd() + "…" : text;
     },
@@ -47,7 +50,7 @@ export function ParticipantPolicy({ access, item, assignment, asOf }: {
       <InlineRow wrap="nowrap" vAlign="start">
         <Icon icon="oc:policies" color="secondary" />
         <TightStack>
-          <WrittenText type="large" weight="semibold">{item.title}</WrittenText>
+          <WrittenText type="large" weight="semibold">{title}</WrittenText>
           <HomeNote>
             <Trans ns="workspace-admin" i18nKey="myWork.assigned"
               values={{ revision: formatInlineCount(assignment.revision) }}

@@ -19,6 +19,9 @@
     "noOwner": "No owner",
     "left": "Left the workspace",
     "formerOperator": "No longer an operator",
+    "cannotOpen": "Can't open this record",
+    "cannotOpenNamed": "{{name}} can't open this record.",
+    "ownerRefused": "Choose an active member of this workspace as owner.",
     "unnamed": "Name not set",
     "you": "You"
   },

@@ -19,6 +19,9 @@
     "noOwner": "責任者なし",
     "left": "ワークスペースから退出済み",
     "formerOperator": "オペレーターではなくなりました",
+    "cannotOpen": "この記録を開けません",
+    "cannotOpenNamed": "{{name}}さんはこの記録を開けません。",
+    "ownerRefused": "このワークスペースの有効なメンバーを責任者に選択してください。",
     "unnamed": "名前未設定",
     "you": "自分"
   },

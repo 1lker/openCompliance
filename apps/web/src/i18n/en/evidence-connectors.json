@@ -5769,10 +5769,8 @@
       "freeProOrBusiness": "Free, Pro or Business+",
       "install": "Install",
       "installTheAppOnTheWholeOrganizationAs": "Install the app on the whole organization as an Org Owner or Admin. It also reads each member's two-factor and SSO state, so the two-factor tests can fail.",
-      "leaveEmptyOrEnterAWholeNumberOf": "Leave empty, or enter a whole number of 0 or more.",
       "membersUseTwoFactorAuthentication": "Members use two-factor authentication",
       "membersWhoSignInThroughSSOThenCount": "Members who sign in through SSO then count as using two-factor authentication.",
-      "mostOwnersAndAdmins": "Most owners and admins",
       "openComplianceReadsTheMemberListOnlyAnd": "Open Compliance reads the member list only and writes nothing to Slack.",
       "noSSOInThisWorkspace": "We do not use SSO in this Slack workspace",
       "noSSOThenTwoFactorOffFails": "A member whose two-factor authentication is off then fails the two-factor tests. Without this, Slack cannot show whether they sign in through SSO, and the tests stay undecided.",
@@ -5815,10 +5813,9 @@
       "testsThatNeedMissingScopesRecordInsufficientEvidence": "Tests that need missing scopes record insufficient evidence until Slack grants them.",
       "theConnectionCouldNotBeReadTryAgain": "The connection could not be read. Try again.",
       "theConnectorSSlackTokenIsRevokedAnd": "The connector's Slack token is revoked and deleted. Scheduled Slack tests stop until you connect again. Recorded results stay.",
-      "theTestsReadTheMemberListOnlySlack": "The tests read the member list only. Slack states no number for owners and admins, so set the limit you accept.",
+      "theTestsReadTheMemberListOnlySlack": "The tests read the member list only.",
       "thisWorkspaceBelongsToAnEnterpriseOrganizationBut": "This workspace belongs to an Enterprise organization, but the connection cannot read two-factor and SSO state. Reconnect so the two-factor tests can fail on real facts.",
-      "twoFactorAndSSOStateCannotBeRead": "Two-factor and SSO state cannot be read yet, so the two-factor tests cannot fail on real facts.",
-      "withoutALimitTheCountTestRecordsInsufficient": "Without a limit, the count test records insufficient evidence."
+      "twoFactorAndSSOStateCannotBeRead": "Two-factor and SSO state cannot be read yet, so the two-factor tests cannot fail on real facts."
     },
     "snyk": {
       "aSnykRunIsAlreadyInProgress": "A Snyk run is already in progress.",

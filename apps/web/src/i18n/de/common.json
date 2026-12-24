@@ -19,6 +19,9 @@
     "noOwner": "Ohne Zuständigkeit",
     "left": "Hat den Arbeitsbereich verlassen",
     "formerOperator": "Kein Operator mehr",
+    "cannotOpen": "Kann diesen Eintrag nicht öffnen",
+    "cannotOpenNamed": "{{name}} kann diesen Eintrag nicht öffnen.",
+    "ownerRefused": "Wählen Sie ein aktives Mitglied dieses Arbeitsbereichs als verantwortliche Person aus.",
     "unnamed": "Kein Name festgelegt",
     "you": "Sie"
   },

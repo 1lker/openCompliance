@@ -11,7 +11,9 @@ use utoipa::{IntoParams, ToSchema};
 use super::{
     PolicyLifecycleState, PolicyReviewDecision, PolicyRevision, PolicyTemplateOrigin,
     pdf::{date, timestamp},
-    require_policy, revision, revision_number, summary,
+    require_policy, revision, revision_number,
+    second_text::whole,
+    summary,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -51,6 +53,10 @@ pub struct PolicyComparison {
     from: PolicyRevision,
     to: PolicyRevision,
     changes: Vec<PolicyTextChange>,
+    /// Line changes of the text in the second language; absent when neither revision has one. When both revisions have
+    /// two texts, each text of the later one is compared with the text in the same language.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    second_text_changes: Option<Vec<PolicyTextChange>>,
 }
 
 #[utoipa::path(
@@ -81,12 +87,13 @@ pub async fn compare(
     let from = revision(&mut tx, &member, id, from).await?;
     let to = revision(&mut tx, &member, id, to).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    let changes = line_changes(&from.content, &to.content);
+    let (changes, second_text_changes) = text_changes(&from, &to);
     Ok(Json(PolicyComparison {
         access: member,
         from,
         to,
         changes,
+        second_text_changes,
     }))
 }
 
@@ -137,6 +144,42 @@ pub async fn compare_with_template(
         template,
         changes,
     }))
+}
+
+/// The changes of the first and the second text between two revisions.
+fn text_changes(
+    from: &PolicyRevision,
+    to: &PolicyRevision,
+) -> (Vec<PolicyTextChange>, Option<Vec<PolicyTextChange>>) {
+    let second = |revision: &PolicyRevision| {
+        revision
+            .second_text
+            .as_ref()
+            .map_or("", |text| text.content.as_str())
+            .to_owned()
+    };
+    match (&from.second_text, &to.second_text) {
+        (None, None) => (line_changes(&from.content, &to.content), None),
+        (Some(before), Some(after)) => {
+            let earlier = |language: &str| {
+                if language == before.first_language {
+                    from.content.as_str()
+                } else if language == before.language {
+                    before.content.as_str()
+                } else {
+                    ""
+                }
+            };
+            (
+                line_changes(earlier(&after.first_language), &to.content),
+                Some(line_changes(earlier(&after.language), &after.content)),
+            )
+        }
+        _ => (
+            line_changes(&from.content, &to.content),
+            Some(line_changes(&second(from), &second(to))),
+        ),
+    }
 }
 
 fn line_changes(before: &str, after: &str) -> Vec<PolicyTextChange> {
@@ -265,10 +308,11 @@ fn document(saved: &PolicyRevision) -> String {
             );
         }
     }
+    let (title, content) = whole(&saved.title, &saved.content, saved.second_text.as_ref());
     format!(
         "# {}\n\n## Approval record\n\n{}\n\n## Policy text\n\n{}\n",
-        saved.title,
+        title,
         record.join("\n"),
-        saved.content
+        content
     )
 }

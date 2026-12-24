@@ -2216,6 +2216,21 @@
     "changeRole": "Modifier le rôle",
     "newRole": "Nouveau rôle",
     "changeRoleFor": "Modifier le rôle de {{name}}",
+    "editEmail": {
+      "action": "Modifier l’e-mail",
+      "add": "Ajouter un e-mail",
+      "title": "E-mail de {{name}}",
+      "save": "Enregistrer l’e-mail",
+      "saved": "L’e-mail de {{name}} est enregistré.",
+      "invalid": "Saisissez une adresse e-mail telle que name@example.com.",
+      "first": "Si ce serveur propose les mots de passe, un membre a besoin d’une adresse e-mail pour en définir un.",
+      "own": "Vos autres sessions et vos liens de connexion inutilisés prennent fin maintenant.",
+      "invited": "L’invitation envoyée à l’ancienne adresse ne fonctionnera plus. Envoyez-en une nouvelle après l’enregistrement.",
+      "effect": "{{name}} sera déconnecté et les liens inutilisés envoyés à l’ancienne adresse ne fonctionneront plus.",
+      "unlinked": "Un compte lié, comme Google, sera dissocié.",
+      "saml": "La connexion SAML est obligatoire pour {{domains}}. Avec une adresse de ce type, cette session prend fin aussi et vous vous connectez avec SAML.",
+      "taken": "Un autre membre ou une invitation en attente utilise déjà cette adresse e-mail."
+    },
     "roleNow": "Rôle actuel : {{role}}",
     "roleEffect": "{{name}} sera déconnecté et devra se reconnecter avec le nouveau rôle. Les droits d’examen, les accès aux missions d’audit, les attributions de constats et les demandes de confirmation de lecture des politiques réservés au rôle actuel prennent fin immédiatement.",
     "refusal": {
@@ -2225,6 +2240,8 @@
       "last_operator": "L’espace de travail doit compter au moins un administrateur. Accordez d’abord les droits d’administrateur à un autre opérateur.",
       "role_unchanged": "Ce membre a déjà ce rôle.",
       "identity_linked": "Cette identité ou ce membre est déjà lié.",
+      "person_managed_elsewhere": "Ce membre provient de votre fournisseur d’identité. Modifiez-y son e-mail.",
+      "member_email_unavailable": "Cette adresse e-mail ne peut pas être utilisée pour ce membre. Saisissez-en une autre.",
       "sign_in_method_unavailable": "Les liens de connexion ne sont pas utilisés dans cet espace de travail.",
       "request_id_reused": "Cette requête est en conflit avec une requête déjà enregistrée. Examinez les détails et réessayez."
     },
@@ -2810,10 +2827,12 @@
       "people_records": "Fiches personnelles",
       "activity_log": "Journal d’activité",
       "notices": "Notifications",
+      "cookie_consents": "Preuves de consentement aux cookies",
       "all": "Toutes les catégories"
     },
     "classesHint": {
       "notices": "Les notifications de la boîte de réception des membres et les nouvelles déjà envoyées dans les résumés par e-mail.",
+      "cookie_consents": "Les choix faits par les visiteurs dans le bandeau de cookies de votre site.",
       "connector_receipts": "Résultats des vérifications automatiques, enregistrements des connecteurs et reçus d’examen.",
       "uploaded_documents": "Documents de preuve importés et versions de fichiers.",
       "people_records": "Profils de membres désactivés, comptes d’annuaire, listes du personnel, identités sur les plateformes de code et contacts fournisseurs après retrait ou départ.",
@@ -2874,7 +2893,10 @@
       "limit": "Saisissez au maximum {{limit}} caractères."
     },
     "configure": {
-      "noticesHint": "Les notifications plus anciennes disparaissent de la boîte de réception de tous les membres. La trace des rappels envoyés reste.",
+      "olderHint": {
+        "notices": "Les notifications plus anciennes disparaissent de la boîte de réception de tous les membres. La trace des rappels envoyés reste.",
+        "cookie_consents": "Les choix plus anciens sont supprimés et ne peuvent pas être restaurés. Un gel juridique ne les couvre pas."
+      },
       "daysRequired": "Saisissez une durée de conservation en jours ou choisissez la conservation illimitée.",
       "wholeDays": "Saisissez un nombre entier de jours.",
       "positiveDays": "Saisissez un nombre entier de jours strictement positif.",

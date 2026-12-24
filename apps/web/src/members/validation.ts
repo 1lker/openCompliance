@@ -38,6 +38,11 @@ function hasControl(value: string) {
   });
 }
 
+/** The server's rule for a contact email, on a value without surrounding spaces. */
+export function isEmail(value: string) {
+  return /^[^\s@]+@[^\s@]+$/.test(value) && [...value].length <= EMAIL_MAX;
+}
+
 export function validateDraft(draft: MemberDraft & { memberId: string }, method: SignInMethod, message?: ValidationMessage):
   { input: NewMember & { newMemberId: string }; errors?: undefined } | { input?: undefined; errors: MemberFieldErrors };
 export function validateDraft(draft: MemberDraft, method: SignInMethod, message?: ValidationMessage):
@@ -61,7 +66,7 @@ export function validateDraft(
   } else if (hasControl(displayName) || [...displayName].length > TITLE_MAX) {
     errors.displayName = message("nameLimit");
   }
-  if (contactEmail && (!/^[^\s@]+@[^\s@]+$/.test(contactEmail) || [...contactEmail].length > EMAIL_MAX)) {
+  if (contactEmail && !isEmail(contactEmail)) {
     errors.contactEmail = message("email");
   }
   if (!draft.role || !validRoles.has(draft.role)) errors.role = message("role");

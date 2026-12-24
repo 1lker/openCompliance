@@ -17,6 +17,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -51,6 +52,8 @@ import {
 import { ParticipantField } from "./PolicyParticipants";
 import PolicyHistory from "./PolicyHistory";
 import { PolicySignOff } from "./PolicyRevisionView";
+import { OutdatedTextNotice, PolicyLanguageSwitch, usePolicyTextLanguage } from "./PolicyTextLanguage";
+import { textIn } from "./secondText";
 import PolicyRosterDrawer from "./PolicyRosterDrawer";
 import { policyLinkKeys, useLinkQuery } from "./queries";
 import { shippedPlaceholders } from "./templatePlaceholders";
@@ -133,6 +136,8 @@ export default function PolicyRecord({
   const [earlier, setEarlier] = useState<PolicyDetail["currentRevision"]>();
   const historical = tab === "revision" ? earlier : undefined;
   const shown = historical ?? currentRevision;
+  const { language, setLanguage } = usePolicyTextLanguage(shown.secondText);
+  const text = textIn(shown, language);
   const { tabId, panelId } = useTabPanelIds<PolicyRecordTab>();
   const [statusFilter, setStatusFilter] = useState<PolicyRecipientState | undefined>(initialStatus);
   const [assignOpen, setAssignOpen] = useState(false);
@@ -671,8 +676,11 @@ export default function PolicyRecord({
               ]}
             />
           )}
+          {shown.secondText && <PolicyLanguageSwitch second={shown.secondText} value={language} onChange={setLanguage} />}
           <PeekBlock isFramed>
-            <MarkdownText text={withoutTitleHeading(shown.content, shown.title)} placeholders={placeholders} />
+            {/* The page title is the first text's, so the other text brings its own. */}
+            {text.title !== shown.title && <Heading level={2}>{text.title}</Heading>}
+            <MarkdownText text={withoutTitleHeading(text.content, text.title)} placeholders={placeholders} />
           </PeekBlock>
         </ContentStack>
       </ProseMeasure>
@@ -723,7 +731,8 @@ export default function PolicyRecord({
       facts={facts}
       plainFacts
       leadFacts={[t("policies.owner"), t("policies.nextReview")]}
-      notice={historical ? undefined : pageNotice}
+      notice={(historical ? undefined : pageNotice) ?? (tab === "revision" && shown.outdatedLanguage
+        ? <OutdatedTextNotice revision={shown} /> : undefined)}
       overlays={overlays}
     >
       {tab === "revision" && !historical && (
@@ -745,7 +754,7 @@ export default function PolicyRecord({
             </Region>
           ) : revisionText}
           <PolicySignOff revision={shown} policy={policy} />
-          {shown.publication && <SignatureRequests access={access} policy={{ id: policy.id, title: shown.title, revision: shown.revision }}
+          {shown.publication && <SignatureRequests access={access} policy={{ id: policy.id, title: textIn(shown, shown.secondText?.prevailingLanguage).title, revision: shown.revision }}
             onAuthFailure={canManage ? vm.rejectScope : undefined} />}
           {!historical && hasNewerTemplate(policy.template) && (
             <TemplateComparison access={access} policyId={policy.id} template={policy.template} onScopeError={vm.rejectScope} />
@@ -756,6 +765,7 @@ export default function PolicyRecord({
               policyId={policy.id}
               from={inForceRevision.revision}
               to={currentRevision.revision}
+              secondText={currentRevision.secondText ?? inForceRevision.secondText}
               onScopeError={vm.rejectScope}
             />
           )}

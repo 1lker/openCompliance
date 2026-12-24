@@ -19,6 +19,9 @@
     "noOwner": "Pas de responsable",
     "left": "Départ de l’espace de travail",
     "formerOperator": "N’est plus opérateur",
+    "cannotOpen": "Ne peut pas ouvrir cette fiche",
+    "cannotOpenNamed": "{{name}} ne peut pas ouvrir cette fiche.",
+    "ownerRefused": "Choisissez un membre actif de cet espace de travail comme responsable.",
     "unnamed": "Nom non défini",
     "you": "Vous"
   },

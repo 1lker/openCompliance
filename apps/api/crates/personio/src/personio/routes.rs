@@ -224,6 +224,7 @@ async fn directory_people(
                 id: id.to_owned(),
                 display_name,
                 active: None,
+                can_open: None,
             })
         })
         .collect())

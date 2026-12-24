@@ -19,6 +19,9 @@
     "noOwner": "Nessun responsabile",
     "left": "Ha lasciato l’area di lavoro",
     "formerOperator": "Non è più operatore",
+    "cannotOpen": "Non può aprire questo record",
+    "cannotOpenNamed": "{{name}} non può aprire questo record.",
+    "ownerRefused": "Scegliere come responsabile un membro attivo dell’area di lavoro.",
     "unnamed": "Nome non impostato",
     "you": "Lei"
   },

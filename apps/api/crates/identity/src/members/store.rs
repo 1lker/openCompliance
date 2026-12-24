@@ -11,7 +11,10 @@ use crate::{
     AppError, ErrorCode,
     access::{self, Member, Role},
     capabilities::Preset,
-    errors, oidc_store,
+    errors,
+    my_name::managed_by_directory,
+    oidc_store,
+    password_sign_in::is_sign_in_email_shared,
     people::profile_display_name_sql,
     roles,
 };
@@ -487,21 +490,25 @@ fn escape_like_prefix(prefix: &str) -> String {
 }
 
 /// Whether a member who has not been deactivated already has this contact email, in any letter
-/// case: an invited member who has not signed in yet counts.
+/// case: an invited member who has not signed in yet counts. `except` is a member whose own
+/// address does not count: the one being changed.
 pub(crate) async fn email_taken(
     connection: &mut PgConnection,
     workspace: &str,
     email: &str,
+    except: Option<&str>,
 ) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar(
         "SELECT EXISTS (
              SELECT 1 FROM workspace_members m
              JOIN workspace_member_profiles p USING (workspace_id, member_id)
-             WHERE m.workspace_id = $1 AND lower(p.contact_email) = lower($2)
+             WHERE m.workspace_id = $1 AND lower(btrim(p.contact_email)) = lower(btrim($2))
+               AND m.member_id IS DISTINCT FROM $3
          )",
     )
     .bind(workspace)
     .bind(email)
+    .bind(except)
     .fetch_one(connection)
     .await
 }
@@ -702,6 +709,152 @@ pub async fn change_role(
     )
     .await
     .map_err(Into::into)
+}
+
+/// What a change of a member's email did.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EmailChange {
+    /// The member already had exactly this email.
+    Unchanged,
+    /// Their first email, or the same address written differently: it opens and ends nothing.
+    Written,
+    /// Another address took the place of the one they had, and everything sent to the old one or
+    /// started with it has ended. The caller ends the member's sessions.
+    Replaced,
+}
+
+/// Gives an open member another contact email, or their first. It is also what they sign in with
+/// when they use a password, so no other member may have it, and a member the identity provider
+/// provisions (SCIM) keeps the one it sends. Their password and second step stay as they are.
+/// Activity names who changed it for whom, without the addresses. Call after `lock_workspace` in
+/// the same transaction: two members given one address at once would each miss the other.
+/// `local_sign_in` says that this server signs members in itself, so that the accounts linked to
+/// them are those of the workspace's own providers (Google and the like).
+pub async fn change_email(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    email: &str,
+    actor: &Member,
+    local_sign_in: bool,
+) -> Result<EmailChange, MemberError> {
+    locked_role(connection, workspace, member).await?;
+    keep_to_own_rights(connection, workspace, member, actor).await?;
+    if managed_by_directory(connection, workspace, member).await? {
+        return Err(MemberError::ManagedByDirectory);
+    }
+    let previous = sqlx::query_scalar::<_, Option<String>>(
+        "SELECT contact_email FROM workspace_member_profiles
+         WHERE workspace_id = $1 AND member_id = $2 FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_optional(&mut *connection)
+    .await?
+    .flatten();
+    if previous.as_deref() == Some(email) {
+        return Ok(EmailChange::Unchanged);
+    }
+    if email_taken(connection, workspace, email, Some(member)).await? {
+        return Err(MemberError::MemberExists);
+    }
+    let replaced: bool = sqlx::query_scalar(
+        "SELECT COALESCE(NULLIF(lower(btrim($1)), '') <> lower(btrim($2)), false)",
+    )
+    .bind(&previous)
+    .bind(email)
+    .fetch_one(&mut *connection)
+    .await?;
+    // A member who signs in with a password keeps to the rule under which it was set.
+    if (replaced || previous.is_none())
+        && has_password(connection, workspace, member).await?
+        && is_sign_in_email_shared(connection, email, workspace, member).await?
+    {
+        return Err(MemberError::EmailUnavailable);
+    }
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles
+             (workspace_id, member_id, contact_email, created_by_member_id, created_at)
+         VALUES ($1, $2, $3, $4, statement_timestamp())
+         ON CONFLICT (workspace_id, member_id) DO UPDATE SET contact_email = EXCLUDED.contact_email",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(email)
+    .bind(&actor.member_id)
+    .execute(&mut *connection)
+    .await
+    .map_err(MemberError::InputDatabase)?;
+    // The person People lists for this member has the same address, as when SCIM changes it.
+    sqlx::query(
+        "UPDATE policy_directory_people SET email = $3, updated_at = statement_timestamp()
+         WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(email)
+    .execute(&mut *connection)
+    .await
+    .map_err(MemberError::InputDatabase)?;
+    record(
+        connection,
+        Event {
+            workspace,
+            member,
+            kind: "member_email_changed",
+            actor: Some(&actor.member_id),
+            check: None,
+            previous_role: None,
+            role: None,
+            previous_presets: None,
+            presets: None,
+        },
+    )
+    .await?;
+    if !replaced {
+        return Ok(EmailChange::Written);
+    }
+    // Whoever reads the old mailbox may hold an unused link, and a sign-in may have been started
+    // with the old address.
+    for ended in [
+        "DELETE FROM access_codes WHERE workspace_id = $1 AND member_id = $2",
+        "DELETE FROM identity_invitations WHERE workspace_id = $1 AND member_id = $2",
+        "DELETE FROM password_resets WHERE workspace_id = $1 AND member_id = $2",
+        "DELETE FROM sign_in_challenges WHERE workspace_id = $1 AND member_id = $2",
+        "DELETE FROM embed_links WHERE workspace_id = $1 AND member_id = $2",
+    ] {
+        sqlx::query(ended)
+            .bind(workspace)
+            .bind(member)
+            .execute(&mut *connection)
+            .await?;
+    }
+    // An account of a provider the workspace connected was linked because it has the old address.
+    // The one that has the new address is linked at its first sign-in. With shared sign-in the
+    // account is the member's only way in, and it was linked by an invitation: it stays.
+    if local_sign_in {
+        sqlx::query("DELETE FROM oidc_identities WHERE workspace_id = $1 AND member_id = $2")
+            .bind(workspace)
+            .bind(member)
+            .execute(&mut *connection)
+            .await?;
+    }
+    Ok(EmailChange::Replaced)
+}
+
+async fn has_password(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM member_passwords
+         WHERE workspace_id = $1 AND member_id = $2 AND confirmed_at IS NOT NULL)",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_one(connection)
+    .await
 }
 
 /// Those of `members` who may do more than `actor`, who therefore may not manage them. Nobody is
