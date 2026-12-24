@@ -15,6 +15,8 @@ use tempfile::NamedTempFile;
 use tracing::instrument::WithSubscriber;
 use tracing_subscriber::fmt::MakeWriter;
 
+use open_compliance_core::net_guard::is_forbidden_server_ip;
+
 use super::{
     Config,
     client::{
