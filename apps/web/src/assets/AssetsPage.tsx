@@ -21,7 +21,6 @@ import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ActionLink,
   ContentStack,
-  CursorPagination,
   FilterBar,
   FilterSelector,
   InlineFacts,
@@ -39,6 +38,7 @@ import { PageHeaderMenu } from "../ui/PageHeader";
 import { PersonFact } from "../ui/Person";
 import { PersonCell } from "../ui/layout/RowFacts";
 import { RegionSkeleton, SearchFacetsSkeleton } from "../ui/states/PageSkeleton";
+import { Pager } from "../ui/states/Pager";
 import { DueText } from "../ui/status/DueText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
@@ -373,11 +373,12 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
               factHeaders={factHeaders}
               isOneColumnList
               pagination={route.page > 1 || hasMore ? (
-                <CursorPagination
+                <Pager
                   label={t("assetPages")}
                   page={route.page}
+                  pageSize={ASSET_PAGE_SIZE}
+                  itemCount={page?.assets.length ?? 0}
                   hasMore={hasMore}
-                  onChange={() => undefined}
                   getPageHref={(target) => assetsHref({ ...route, openRecord: false, page: Math.min(Math.max(target, 1), pageCount) })}
                 />
               ) : undefined}
