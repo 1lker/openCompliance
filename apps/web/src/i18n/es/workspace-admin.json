@@ -869,6 +869,8 @@
     "hibobOfflineHint": "No se leyó nada. Compruebe que se pueda acceder a api.hibob.com desde este servidor y repita la ejecución.",
     "hibobNoLeavers": "HiBob no mostró a nadie que se haya ido",
     "hibobNoLeaversHint": "No se publicó ninguna lista de personas, así que las pruebas que buscan cuentas de quienes se fueron no pueden decidir. En el grupo de permisos del usuario de servicio, abra Access data for y quite la condición Lifecycle status equals Employed. Si nadie se ha ido todavía, confírmelo en la configuración de la prueba.",
+    "hibobNoLongerShown": "HiBob ya no muestra a personas que leyó una ejecución anterior",
+    "hibobNoLongerShownHint": "Es posible que se hayan ido. No se publicó ninguna lista de personas, así que las pruebas que buscan cuentas de quienes se fueron no pueden decidir. En el grupo de permisos del usuario de servicio, abra Access data for y quite la condición Lifecycle status equals Employed. Si nadie se ha ido, por ejemplo porque se eliminó un registro, cambie «Nadie se ha ido todavía» a «Falso» y después otra vez a «Verdadero» en la configuración de la prueba.",
     "members": "Miembros",
     "spaces": "Espacios",
     "space": "Espacio",

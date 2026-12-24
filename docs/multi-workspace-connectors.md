@@ -50,6 +50,7 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 | GitLab | `TOKEN_FILE`. Sealed in DB — token | `OPEN_COMPLIANCE_GITLAB_WORKSPACE` | No | Preserve the self-managed host and group scope on reconnect. |
 | Google Cloud | `ORGANIZATION_ID`, `PROJECTS`, `CREDENTIALS_FILE`. Extra `SERVICE_ACCOUNT`, `USE_HOST_IDENTITY` | `OPEN_COMPLIANCE_GCP_WORKSPACE` | No | Bind project or organization selection to an explicit identity. Exclude host credentials. |
 | Google Workspace | `CUSTOMER`, `CLIENT_ID`, `CLIENT_SECRET_FILE`. Extra `USER_IDS`, `ALERT_CENTER_CREDENTIALS_FILE`, `ALERT_CENTER_DELEGATED_ADMIN`. Sealed in DB — refresh token for unattended access | `OPEN_COMPLIANCE_GOOGLE_WORKSPACE` | No | Bind consent callbacks, customer, roster and delegated access to the same workspace. |
+| HiBob | `SERVICE_USER_ID`, `TOKEN_FILE` | `OPEN_COMPLIANCE_HIBOB_WORKSPACE` | No | Keep the service user ID with its token. |
 | Jamf Pro | `URL`, `CLIENT_ID`, `CLIENT_SECRET_FILE` | `OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE` | No | Pair the tenant URL with its client. |
 | Jira | `CLOUD_ID`, `TOKEN_FILE`, `ACCOUNT_EMAIL`, `SITE_URL` | `OPEN_COMPLIANCE_JIRA_WORKSPACE` | No | Scope site, cloud ID and token owner together. |
 | JumpCloud | `API_KEY_FILE`, `REGION`. Sealed in DB — API key | `OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE` in `single`, the administrator's own workspace in `multi` | In `multi`, [lists the workspaces that are due](../apps/api/crates/jumpcloud/src/jumpcloud_connector/store.rs) | None. A replacement key must open the same organization in the saved region. |
@@ -65,7 +66,6 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 | Notion | `NAME`, `TOKEN_FILE` | `OPEN_COMPLIANCE_NOTION_WORKSPACE` | No | Keep the Notion workspace name with its integration token. |
 | Okta | `ORG_URL`, `CLIENT_ID`, `PRIVATE_KEY_FILE`, `KEY_ID` | `OPEN_COMPLIANCE_OKTA_WORKSPACE` | No | Pair the signing key and key ID with the organization's client. |
 | PagerDuty | `REGION`, `API_KEY_FILE`, `SUBDOMAIN`, `CLIENT_ID`, `CLIENT_SECRET_FILE` | `OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE` | No | Keep region and subdomain with the selected key or OAuth client. |
-| HiBob | `SERVICE_USER_ID`, `TOKEN_FILE` | `OPEN_COMPLIANCE_HIBOB_WORKSPACE` | No | Keep the service user ID with its token. |
 | Personio | `CLIENT_ID`, `CLIENT_SECRET_FILE` | `OPEN_COMPLIANCE_PERSONIO_WORKSPACE` | No | Keep the client ID with the secret. |
 | Qualys VMDR | `PLATFORM`, `USERNAME_FILE`, `PASSWORD_FILE` | `OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE` | No | Rotate both files together for the selected platform. |
 | Render | `TOKEN_FILE`, `ORG_ID`, `ORG_AUDIT_TOKEN_FILE`. Sealed in DB — owner and optional audit tokens | `OPEN_COMPLIANCE_RENDER_WORKSPACE` in `single`, the administrator's own workspace in `multi` | In `multi`, [lists the workspaces that are due](../apps/api/crates/render/src/render_connector/store.rs) | None. A replacement key must open the same Render workspace, and a new audit log key the same organization. |

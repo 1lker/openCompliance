@@ -7,7 +7,7 @@ use sqlx::{PgConnection, PgPool, types::Json};
 
 use super::{
     COLLECTED, Collected, Config, Failure, Trigger,
-    rules::{self, ROSTER_PARAMETERS, ROSTER_RULE, RosterParameters},
+    rules::{self, Earlier, NO_ONE_LEFT, ROSTER_PARAMETERS, ROSTER_RULE, RosterParameters},
 };
 use crate::{
     access,
@@ -47,6 +47,41 @@ pub struct Claim {
 /// unset test setting do not mark the run incomplete.
 pub(crate) fn run_complete(collected: &Collected, check: &CheckResult) -> bool {
     collected.failure.is_none() && check.collection().coverage.complete_for_connection()
+}
+
+/// Who the latest run of `scope_id` that read everyone saw, for the next run to compare with. A
+/// run that stopped early or missed a field is passed over, so it cannot make the next one forget
+/// anyone.
+pub(crate) async fn latest_full_read(
+    connection: &mut PgConnection,
+    workspace: &str,
+    scope_id: &str,
+) -> Result<Earlier, sqlx::Error> {
+    let latest = sqlx::query_as::<_, (Json<Vec<String>>, Json<Vec<String>>, bool)>(
+        "SELECT jsonb_path_query_array(run.receipt, '$.inputs.people[*].id'),
+                run.receipt #> '{inputs,noLongerShown}',
+                EXISTS (SELECT 1 FROM test_settings
+                        WHERE workspace_id = $1 AND rule_id = $3 AND parameter = $4
+                          AND set_at > run.finished_at)
+         FROM hibob_runs run
+         WHERE run.workspace_id = $1 AND run.scope_id = $2 AND run.complete
+         ORDER BY run.id DESC LIMIT 1",
+    )
+    .bind(workspace)
+    .bind(scope_id)
+    .bind(ROSTER_RULE.id)
+    .bind(NO_ONE_LEFT.key)
+    .fetch_optional(connection)
+    .await?;
+    Ok(
+        latest.map_or_else(Earlier::default, |(people, gone, setting_saved_since)| {
+            Earlier {
+                people: people.0,
+                no_longer_shown: gone.0,
+                setting_saved_since,
+            }
+        }),
+    )
 }
 
 /// Persists a run's check, health, receipt, and optional manual Activity event in

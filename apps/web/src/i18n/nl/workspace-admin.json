@@ -860,6 +860,8 @@
     "hibobOfflineHint": "Er is niets uitgelezen. Controleer of api.hibob.com vanaf deze server bereikbaar is en voer opnieuw uit.",
     "hibobNoLeavers": "HiBob toonde niemand die uit dienst is",
     "hibobNoLeaversHint": "Er is geen personeelslijst gepubliceerd. Tests die zoeken naar accounts van mensen die uit dienst zijn, kunnen daarom niet beslissen. Open in de rechtengroep van de servicegebruiker Access data for en verwijder de voorwaarde Lifecycle status equals Employed. Is er nog niemand uit dienst, bevestig dat dan in de testinstellingen.",
+    "hibobNoLongerShown": "HiBob toont mensen niet meer die een eerdere uitvoering las",
+    "hibobNoLongerShownHint": "Ze zijn mogelijk uit dienst. Er is geen personeelslijst gepubliceerd. Tests die zoeken naar accounts van mensen die uit dienst zijn, kunnen daarom niet beslissen. Open in de rechtengroep van de servicegebruiker Access data for en verwijder de voorwaarde Lifecycle status equals Employed. Is er niemand uit dienst, bijvoorbeeld omdat een record is verwijderd, zet „Nog niemand is uit dienst” in de testinstellingen dan op „Onwaar” en daarna weer op „Waar”.",
     "members": "Leden",
     "spaces": "Spaces",
     "space": "Space",

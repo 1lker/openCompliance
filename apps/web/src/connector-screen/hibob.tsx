@@ -153,10 +153,17 @@ export const hibobScreen: ConnectorScreenDefinition<Connection> = {
       get description() { return translate("connections.hibobOfflineHint"); },
     },
   },
-  advisory: (connection) => (connection.latestRun?.assessment.leaversUnconfirmed ? {
-    title: translate("connections.hibobNoLeavers"),
-    description: translate("connections.hibobNoLeaversHint"),
-  } : null),
+  advisory: (connection) => {
+    const assessment = connection.latestRun?.assessment;
+    if (!assessment?.leaversUnconfirmed) return null;
+    return assessment.noLongerShown > 0 ? {
+      title: translate("connections.hibobNoLongerShown", { count: assessment.noLongerShown }),
+      description: translate("connections.hibobNoLongerShownHint"),
+    } : {
+      title: translate("connections.hibobNoLeavers"),
+      description: translate("connections.hibobNoLeaversHint"),
+    };
+  },
   secretSetting: TOKEN_FILE,
   parameterNames: {
     get noOneLeft() { return translate("connections.hibobNoOneLeft"); },

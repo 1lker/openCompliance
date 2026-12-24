@@ -860,6 +860,8 @@
     "hibobOfflineHint": "Hiçbir veri okunamadı. api.hibob.com adresine bu sunucudan erişilebildiğini doğrulayıp tekrar çalıştırın.",
     "hibobNoLeavers": "HiBob ayrılan kimseyi göstermedi",
     "hibobNoLeaversHint": "Kişi listesi yayımlanmadı. Bu yüzden ayrılan kişilerin hesaplarını arayan testler karar veremez. Hizmet kullanıcısının izin grubunda Access data for bölümünü açıp Lifecycle status equals Employed koşulunu kaldırın. Henüz kimse ayrılmadıysa bunu test ayarlarında onaylayın.",
+    "hibobNoLongerShown": "HiBob önceki bir çalıştırmada okunan kişileri artık göstermiyor",
+    "hibobNoLongerShownHint": "Bu kişiler ayrılmış olabilir. Kişi listesi yayımlanmadı. Bu yüzden ayrılan kişilerin hesaplarını arayan testler karar veremez. Hizmet kullanıcısının izin grubunda Access data for bölümünü açıp Lifecycle status equals Employed koşulunu kaldırın. Kimse ayrılmadıysa, örneğin bir kayıt silindiyse, test ayarlarında “Henüz kimse ayrılmadı” seçeneğini önce “Yanlış”, sonra yeniden “Doğru” yapın.",
     "members": "Üyeler",
     "spaces": "Alanlar",
     "space": "Alan",

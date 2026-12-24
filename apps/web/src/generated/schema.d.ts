@@ -31513,8 +31513,8 @@ export interface components {
              */
             inScope: number;
             /**
-             * @description Whether every person was read and none of them had left, and nobody confirmed that this is
-             *     right. No people roster was published then.
+             * @description Whether every person was read and none of them had left, and no confirmation that this is
+             *     right counts. No people roster was published then.
              */
             leaversUnconfirmed: boolean;
             /**
@@ -31524,6 +31524,12 @@ export interface components {
             left: number;
             /** Format: int32 */
             missingEmail: number;
+            /**
+             * Format: int32
+             * @description How many people an earlier run read no longer come back while nobody who left was read. A
+             *     confirmation that nobody has left does not count while this is above zero.
+             */
+            noLongerShown: number;
             /**
              * Format: int32
              * @description People who have not started yet.

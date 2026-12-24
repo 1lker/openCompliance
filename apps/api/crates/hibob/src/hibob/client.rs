@@ -13,7 +13,7 @@ use std::{
 };
 
 use chrono::{NaiveDate, Utc};
-use open_compliance_connectors::{http::retry_after_header, secret_file};
+use open_compliance_connectors::{http_support::rate_limit_wait, secret_file};
 use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{Client, StatusCode, header, redirect::Policy};
 use serde::Deserialize;
@@ -207,9 +207,9 @@ impl Hibob {
         })
     }
 
-    /// Sends one people search with bounded HTTP 429 retry honoring `Retry-After`, clamped to
-    /// `deadline`. Redirects are never followed, and a refusal is never tried again: HiBob
-    /// blocks an address that keeps sending refused requests.
+    /// Sends one people search with bounded HTTP 429 retry honoring `Retry-After`
+    /// and `X-RateLimit-Reset`, clamped to `deadline`. Redirects are never followed, and a refusal
+    /// is never tried again: HiBob blocks an address that keeps sending refused requests.
     async fn search(
         &self,
         token: &ServiceToken,
@@ -260,8 +260,7 @@ impl Hibob {
                     if retries > BACKOFF_DOUBLINGS {
                         return Err(SourceError::RateLimited);
                     }
-                    let wait = retry_after_header(response.headers(), Utc::now())
-                        .filter(|wait| !wait.is_zero())
+                    let wait = rate_limit_wait(response.headers(), Utc::now())
                         .unwrap_or_else(|| self.backoff_unit.saturating_mul(2u32.pow(retries)));
                     if wait >= deadline.saturating_duration_since(Instant::now()) {
                         return Err(SourceError::RateLimited);

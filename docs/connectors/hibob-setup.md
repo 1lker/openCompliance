@@ -22,6 +22,8 @@ The **Connect HiBob** form asks for **Service user ID** and **Service user token
    | **Start date** | `work.startDate` | Know when each person joined |
    | **Termination date** | `internal.terminationDate` | Know when each person left |
 
+   HiBob's public documentation does not list the ID of **Termination date**. If the connector keeps naming that field although the group may view it, the ID may be a different one in your company: please report it. The result stays insufficient evidence until then.
+
    Where HiBob grants a whole section instead of one field, allow **View** for the section that holds the field and nothing else. Do not allow **Edit**, and do not allow pay, health, personal or time off sections.
 5. In Open Compliance, open **Connectors** > **HiBob**, choose **Connect HiBob**, fill both values and choose **Save and connect**.
 
@@ -33,7 +35,8 @@ HiBob answers without an error when the service user may not see something, so t
 
 - **HiBob showed the service user no people.** The service user is not in a permission group yet, or **Access data for** selects nobody.
 - **HiBob did not show these fields.** The permission group lacks **View** for one of the four fields. The connector page shows which one.
-- **HiBob showed no one who left.** Either the condition in step 3 is still there, or nobody has left your company yet. If nobody has, open the settings of the roster test and set **Nobody has left yet** to yes. As soon as someone leaves, the setting makes no difference.
+- **HiBob showed no one who left.** Either the condition in step 3 is still there, or nobody has left your company yet. If nobody has, open the settings of the roster test and set **Nobody has left yet** to **True**. Once HiBob shows someone who left, the setting makes no difference.
+- **HiBob no longer shows people an earlier run read.** With the condition in step 3 still in place, HiBob drops a person who leaves without saying so. **Nobody has left yet** then no longer counts, on this run and the next ones, until you remove the condition and the person who left is read. If nobody has left, for example because a record was deleted in HiBob, set **Nobody has left yet** to **False** and then to **True** again.
 - **A lifecycle status the check does not recognize.** The check knows the statuses HiBob documents: Hired, Employed, Leave, Parental leave, Garden leave and Terminated.
 
 In all of these cases no roster is published for that run, except for an unrecognized status, where the person is published as neither active nor left. Tests that need the roster then record insufficient evidence instead of deciding on part of the people.

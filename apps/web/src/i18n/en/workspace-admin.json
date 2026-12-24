@@ -860,6 +860,8 @@
     "hibobOfflineHint": "Nothing was read. Confirm api.hibob.com is reachable from this server, then run again.",
     "hibobNoLeavers": "HiBob showed nobody who left",
     "hibobNoLeaversHint": "No people list was published, so tests that look for accounts of people who left cannot decide. In the service user's permission group, open Access data for and remove the condition Lifecycle status equals Employed. If nobody has left yet, confirm it in the test settings.",
+    "hibobNoLongerShown": "HiBob no longer shows people an earlier run read",
+    "hibobNoLongerShownHint": "They may have left. No people list was published, so tests that look for accounts of people who left cannot decide. In the service user's permission group, open Access data for and remove the condition Lifecycle status equals Employed. If nobody has left, for example because a record was deleted, set Nobody has left yet to False and then to True again in the test settings.",
     "members": "Members",
     "spaces": "Spaces",
     "space": "Space",

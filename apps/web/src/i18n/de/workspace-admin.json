@@ -860,6 +860,8 @@
     "hibobOfflineHint": "Keine Daten gelesen. Prüfen Sie, ob api.hibob.com von diesem Server aus erreichbar ist, und starten Sie den Lauf erneut.",
     "hibobNoLeavers": "HiBob hat keine ausgeschiedenen Personen gezeigt",
     "hibobNoLeaversHint": "Es wurde keine Personalliste veröffentlicht. Tests, die nach Konten ausgeschiedener Personen suchen, können daher nicht entscheiden. Öffnen Sie in der Berechtigungsgruppe des Dienstbenutzers Access data for und entfernen Sie die Bedingung Lifecycle status equals Employed. Ist bisher niemand ausgeschieden, bestätigen Sie das in den Testeinstellungen.",
+    "hibobNoLongerShown": "HiBob zeigt Personen nicht mehr, die ein früherer Lauf gelesen hat",
+    "hibobNoLongerShownHint": "Sie sind möglicherweise ausgeschieden. Es wurde keine Personalliste veröffentlicht. Tests, die nach Konten ausgeschiedener Personen suchen, können daher nicht entscheiden. Öffnen Sie in der Berechtigungsgruppe des Dienstbenutzers Access data for und entfernen Sie die Bedingung Lifecycle status equals Employed. Ist niemand ausgeschieden, etwa weil ein Datensatz gelöscht wurde, setzen Sie „Bisher ist niemand ausgeschieden“ in den Testeinstellungen auf „Falsch“ und dann wieder auf „Wahr“.",
     "members": "Mitglieder",
     "spaces": "Bereiche",
     "space": "Bereich",

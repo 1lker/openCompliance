@@ -8,7 +8,7 @@ use sqlx::PgPool;
 use super::{
     Config, Trigger, observe,
     rules::ROSTER_PARAMETERS,
-    store::{Claim, RunError, claim_due, lock_claim, release, write_run},
+    store::{Claim, RunError, claim_due, latest_full_read, lock_claim, release, write_run},
 };
 use crate::{
     connector_contract::{
@@ -48,8 +48,10 @@ pub async fn run(
         }
         let settings =
             test_settings::resolve(&mut connection, config.workspace(), &ROSTER_PARAMETERS).await?;
+        let earlier =
+            latest_full_read(&mut connection, config.workspace(), config.scope_id()).await?;
         drop(connection);
-        let collected = observe(config, &settings, deadline).await;
+        let collected = observe(config, &settings, earlier, deadline).await;
         let mut tx = pool.begin().await?;
         if !hr_roster::lock_connected_since(
             &mut tx,

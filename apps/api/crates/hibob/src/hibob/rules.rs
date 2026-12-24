@@ -6,7 +6,7 @@
 //! exact same outcome. Recorded checks carry compact judged inputs so portable connector-check
 //! exports replay offline and reject tampering.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -100,9 +100,9 @@ pub const ROSTER_CATALOG: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: ROSTER_RULE_VERSION,
         checks: "Reads the ID of every person from POST /v1/people/search, people who left included, then the work email, lifecycle status, start date and termination date of each of them, and publishes the people roster for the leaver and account-linking tests of other connectors. The search only reads. Never asks for names, pay, health, time off, documents, or any other field.",
-        passes_when: "Every person was read with the four fields, at least one person is active, every active person has a work email recorded, no person has an unrecognized lifecycle status, and at least one person who left was read or you confirmed that nobody has left yet.",
+        passes_when: "Every person was read with the four fields, at least one person is active, every active person has a work email recorded, no person has an unrecognized lifecycle status, and at least one person who left was read, or you confirmed that nobody has left yet and everyone an earlier run read still comes back.",
         fails_when: "Any active person has no work email recorded.",
-        insufficient_when: "The token file is unreadable, HiBob refused the service user (401 or 403), requests were rate limited or failed, a listed person could not be read, HiBob showed no people or left out one of the four fields, no person is active, a person has an unrecognized lifecycle status, or no person who left was read and you did not confirm that nobody has left yet.",
+        insufficient_when: "The token file is unreadable, HiBob refused the service user (401 or 403), requests were rate limited or failed, a listed person could not be read, HiBob showed no people or left out one of the four fields, no person is active, a person has an unrecognized lifecycle status, or no person who left was read and either you did not confirm that nobody has left yet or someone an earlier run read no longer comes back.",
         ..RuleVersion::BASE
     }],
 };
@@ -115,7 +115,7 @@ pub(crate) const COLLECTOR_VERSION: &str = "hibob-collector@1";
 pub const NO_ONE_LEFT: Parameter = Parameter {
     key: "no_one_left",
     label: "Nobody has left yet",
-    description: "Whether you confirm that nobody in HiBob has left the company yet. HiBob hides people who left from a new service user, so until one is read or this is confirmed, the check cannot tell a company without leavers from missing access.",
+    description: "Whether you confirm that nobody in HiBob has left the company yet. HiBob hides people who left from a new service user, so until one is read or this is confirmed, the check cannot tell a company without leavers from missing access. The confirmation stops counting when someone an earlier run read no longer comes back.",
     kind: Kind::Label,
     default: None,
     valid_name: test_settings::valid_bool_label,
@@ -290,6 +290,48 @@ pub struct Inputs {
     pub people: Vec<Person>,
     #[schema(required = true)]
     pub people_error: Option<SourceError>,
+    /// The IDs of people an earlier run read who no longer come back, while nobody who left was
+    /// read ([`no_longer_shown`]).
+    pub no_longer_shown: Vec<String>,
+}
+
+/// What the latest run that read everyone says about who should still come back.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Earlier {
+    /// The IDs of the people it read.
+    pub people: Vec<String>,
+    /// The people it reported as no longer shown ([`Inputs::no_longer_shown`]).
+    pub no_longer_shown: Vec<String>,
+    /// Whether an operator saved the check's setting after that run ended, so knowing its report.
+    pub setting_saved_since: bool,
+}
+
+/// The people HiBob stopped showing without showing anyone who left. With its default condition
+/// (**Lifecycle status equals Employed**) HiBob drops a person who leaves without an error, so
+/// each of them may have left. The list carries over from run to run until the person is back,
+/// someone who left is read, or an operator who saw it reported confirms again that nobody left.
+pub(crate) fn no_longer_shown(
+    earlier: Earlier,
+    people: &[Person],
+    parameters: &RosterParameters,
+) -> Vec<String> {
+    if people
+        .iter()
+        .any(|person| person.lifecycle() == Lifecycle::Terminated)
+    {
+        return Vec::new();
+    }
+    let confirmed_again = parameters.no_one_left && earlier.setting_saved_since;
+    let shown: BTreeSet<&str> = people.iter().map(|person| person.id.as_str()).collect();
+    let reported = earlier
+        .no_longer_shown
+        .into_iter()
+        .filter(|_| !confirmed_again);
+    let expected: BTreeSet<String> = earlier.people.into_iter().chain(reported).collect();
+    expected
+        .into_iter()
+        .filter(|id| !shown.contains(id.as_str()))
+        .collect()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -389,9 +431,12 @@ pub struct RosterAssessment {
     pub coverage_reasons: Vec<CoverageReason>,
     /// The fields HiBob left out for people the roster needs them for.
     pub hidden_fields: Vec<Field>,
-    /// Whether every person was read and none of them had left, and nobody confirmed that this is
-    /// right. No people roster was published then.
+    /// Whether every person was read and none of them had left, and no confirmation that this is
+    /// right counts. No people roster was published then.
     pub leavers_unconfirmed: bool,
+    /// How many people an earlier run read no longer come back while nobody who left was read. A
+    /// confirmation that nobody has left does not count while this is above zero.
+    pub no_longer_shown: u32,
     /// Active people and people whose status is unknown.
     pub in_scope: u32,
     pub complete: u32,
@@ -536,10 +581,30 @@ const NOBODY_REASON: &str = "HiBob showed the service user no people. Add it to 
 /// The reason a run gives when it read nobody who left.
 const NO_LEAVERS_REASON: &str = "HiBob showed no one who left. It hides people who left from a new service user: in the service user's permission group, open Access data for and remove the condition Lifecycle status equals Employed. If nobody has left yet, confirm it in this test's settings. No people roster was published.";
 
+/// The reason a run gives when people an earlier run read no longer come back.
+fn no_longer_shown_reason(count: usize) -> String {
+    let people = if count == 1 {
+        "1 person".to_owned()
+    } else {
+        format!("{count} people")
+    };
+    format!(
+        "HiBob no longer shows {people} an earlier run read, and showed no one who left, so they may have left. In the service user's permission group, open Access data for and remove the condition Lifecycle status equals Employed. If nobody has left, for example because a record was deleted, set Nobody has left yet to false and then to true again in this test's settings. No people roster was published."
+    )
+}
+
+/// Why the run cannot rely on having seen everyone who left.
+fn leavers_reason(inputs: &Inputs) -> String {
+    match inputs.no_longer_shown.len() {
+        0 => NO_LEAVERS_REASON.to_owned(),
+        count => no_longer_shown_reason(count),
+    }
+}
+
 /// Whether the run cannot tell a company nobody has left from a service user that may not see
 /// the people who did. A hidden lifecycle status is a gap of its own, reported as one.
 fn leavers_unconfirmed(inputs: &Inputs) -> bool {
-    !inputs.parameters.no_one_left
+    (!inputs.parameters.no_one_left || !inputs.no_longer_shown.is_empty())
         && inputs.people_error.is_none()
         && !inputs.people.is_empty()
         && !inputs.people.iter().any(|person| {
@@ -697,7 +762,7 @@ pub fn assess(inputs: &Inputs) -> RosterAssessment {
             "No active person was found in HiBob.".to_owned(),
         )
     } else if leavers_unconfirmed {
-        (Outcome::InsufficientEvidence, NO_LEAVERS_REASON.to_owned())
+        (Outcome::InsufficientEvidence, leavers_reason(inputs))
     } else {
         (
             Outcome::Passed,
@@ -712,6 +777,7 @@ pub fn assess(inputs: &Inputs) -> RosterAssessment {
         coverage_reasons: coverage.reasons().to_vec(),
         hidden_fields,
         leavers_unconfirmed,
+        no_longer_shown: u32::try_from(inputs.no_longer_shown.len()).unwrap_or(u32::MAX),
         in_scope,
         complete,
         missing_email,
@@ -767,11 +833,16 @@ struct RosterJudged {
     undecided: u32,
     /// People who left.
     left: u32,
+    /// People an earlier run read who no longer come back while nobody who left was read.
+    no_longer_shown: u32,
 }
 
 impl RosterJudged {
     fn of(inputs: &Inputs) -> Option<Self> {
-        let mut judged = Self::default();
+        let mut judged = Self {
+            no_longer_shown: u32::try_from(inputs.no_longer_shown.len()).ok()?,
+            ..Self::default()
+        };
         for person in latest_people_by_id(&inputs.people).values() {
             let count = match standing(person).0 {
                 RosterStanding::Complete => &mut judged.complete,
@@ -798,7 +869,10 @@ impl RosterJudged {
     fn outcome(&self, no_one_left: bool) -> ContractOutcome {
         if self.failing > 0 {
             ContractOutcome::Failed
-        } else if self.undecided > 0 || self.complete == 0 || (self.left == 0 && !no_one_left) {
+        } else if self.undecided > 0
+            || self.complete == 0
+            || (self.left == 0 && (!no_one_left || self.no_longer_shown > 0))
+        {
             ContractOutcome::InsufficientEvidence
         } else {
             ContractOutcome::Passed
@@ -816,6 +890,9 @@ fn judge_roster(judged: &Judged<'_>) -> Option<ContractOutcome> {
         .filter(RosterJudged::consistent)
         .map(|inputs| inputs.outcome(parameters.no_one_left))
 }
+
+/// How many people HiBob no longer shows a recorded check names; the receipt holds all of them.
+const NO_LONGER_SHOWN_LISTED: usize = 20;
 
 fn error_observations(inputs: &Inputs, finished_at: DateTime<Utc>) -> Vec<Observation> {
     let mut facts = Vec::new();
@@ -842,7 +919,16 @@ fn error_observations(inputs: &Inputs, finished_at: DateTime<Utc>) -> Vec<Observ
         facts.push(Observation {
             key: "leavers-not-shown".to_owned(),
             label: "Nobody who left was read".to_owned(),
-            detail: NO_LEAVERS_REASON.to_owned(),
+            detail: leavers_reason(inputs),
+            source: format!("{SOURCE} (POST {PEOPLE_PATH})"),
+            observed_at: finished_at,
+        });
+    }
+    for id in inputs.no_longer_shown.iter().take(NO_LONGER_SHOWN_LISTED) {
+        facts.push(Observation {
+            key: format!("no-longer-shown-{id}"),
+            label: format!("Person {id}"),
+            detail: "An earlier run read this person, and HiBob no longer shows them.".to_owned(),
             source: format!("{SOURCE} (POST {PEOPLE_PATH})"),
             observed_at: finished_at,
         });

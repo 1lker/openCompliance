@@ -158743,6 +158743,7 @@
           "coverageReasons",
           "hiddenFields",
           "leaversUnconfirmed",
+          "noLongerShown",
           "inScope",
           "complete",
           "missingEmail",
@@ -158781,7 +158782,7 @@
           },
           "leaversUnconfirmed": {
             "type": "boolean",
-            "description": "Whether every person was read and none of them had left, and nobody confirmed that this is\nright. No people roster was published then."
+            "description": "Whether every person was read and none of them had left, and no confirmation that this is\nright counts. No people roster was published then."
           },
           "left": {
             "type": "integer",
@@ -158792,6 +158793,12 @@
           "missingEmail": {
             "type": "integer",
             "format": "int32",
+            "minimum": 0
+          },
+          "noLongerShown": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many people an earlier run read no longer come back while nobody who left was read. A\nconfirmation that nobody has left does not count while this is above zero.",
             "minimum": 0
           },
           "notStarted": {
