@@ -2628,7 +2628,7 @@ pub(super) const TABLES: &[Table] = &[
             document_id, document_version, signed_on, renewal_on],
     ),
     table!(vendor_app_sightings, Export(Workspace),
-        Export(Portable) => [workspace_id, provider, app_key, name, is_custom, first_seen_at],
+        Export(Portable) => [workspace_id, provider, app_key, name, first_seen_at],
     ),
     table!(vendor_app_sources, Export(Workspace),
         Export(Portable) => [workspace_id, provider, state, checked_at],

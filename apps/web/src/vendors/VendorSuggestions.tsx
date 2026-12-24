@@ -176,6 +176,22 @@ export function VendorSuggestions({ access, tabs, primaryAction, secondaryAction
     >
       <ContentStack>
         {query.isPending && <PageSkeleton kind="register" label={t("suggestions.loading")} />}
+        {unread.map(({ provider, state }) => {
+          const page = APP_LIST_GUIDES[provider];
+          return (
+            <Text key={provider} as="p" type="supporting" color="secondary">
+              {t(`suggestions.appList.${state}`, { provider: providerDisplay[provider].label })}
+              {state === "not_granted" && page && (
+                <>{" "}<GuideTextLinks guide={guide(page, "vendor-suggestions")} label={t("suggestions.allowGuide")} /></>
+              )}
+            </Text>
+          );
+        })}
+        {data && data.unreadDomains.length > 0 && (
+          <Text as="p" type="supporting" color="secondary">
+            {t("suggestions.unreadDomains", { domains: listed(data.unreadDomains) })}
+          </Text>
+        )}
         {data && (data.suggestions.length > 0 ? (
           <RowSections aria-label={t("suggestions.list")}>
             {groups.map(({ reason, label, rows, facts }) => (
@@ -194,17 +210,6 @@ export function VendorSuggestions({ access, tabs, primaryAction, secondaryAction
             </Rows>
           </FoldedRows>
         )}
-        {unread.map(({ provider, state }) => {
-          const page = APP_LIST_GUIDES[provider];
-          return (
-            <Text key={provider} as="p" type="supporting" color="secondary">
-              {t(`suggestions.appList.${state}`, { provider: providerDisplay[provider].label })}
-              {state === "not_granted" && page && (
-                <>{" "}<GuideTextLinks guide={guide(page, "vendor-suggestions")} label={t("suggestions.allowGuide")} /></>
-              )}
-            </Text>
-          );
-        })}
       </ContentStack>
     </Page>
   );

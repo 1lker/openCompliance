@@ -789,7 +789,8 @@ function decodeSuggestion(value: unknown): VendorSuggestion {
 }
 
 function decodeVendorSuggestions(value: unknown): VendorSuggestions {
-  if (!isRecord(value) || !Array.isArray(value.suggestions) || !Array.isArray(value.dismissed) || !Array.isArray(value.appLists)) {
+  if (!isRecord(value) || !Array.isArray(value.suggestions) || !Array.isArray(value.dismissed) || !Array.isArray(value.appLists)
+    || !Array.isArray(value.unreadDomains) || !value.unreadDomains.every(isNonEmptyString)) {
     throw new ApiError(500);
   }
   return {
@@ -800,6 +801,7 @@ function decodeVendorSuggestions(value: unknown): VendorSuggestions {
       if (!isRecord(list) || !isProvider(list.provider) || !isOneOf(VALID_APP_LIST_STATES, list.state)) throw new ApiError(500);
       return { provider: list.provider, state: list.state };
     }),
+    unreadDomains: value.unreadDomains,
   };
 }
 

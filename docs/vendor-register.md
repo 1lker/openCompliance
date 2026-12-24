@@ -63,12 +63,12 @@ The starter vendor catalog is the data file [`apps/api/vendor-catalog/vendor-cat
 **Vendors** > **Suggested** lists vendors your organization seems to use that the register does not hold. It shows to the members who add vendors. Suggestions come from:
 
 - the services connected under **Connectors**,
-- the services your email domains let send email, read from the SPF record the email domain checks already keep,
+- the services your email domains let send email, read from the last SPF record the email domain checks could read,
 - the apps in Okta or Microsoft Entra ID, only where you granted the optional read permission: `okta.apps.read` ([Okta](connectors/okta-setup.md#vendor-suggestions)) or `Application.Read.All` ([Microsoft Entra ID](connectors/microsoft-entra-id-setup.md#vendor-suggestions)). Neither is asked for by default and nothing else uses them.
 
-An app is matched to the starter catalog by its name. One the catalog does not know is suggested under its own name, unless your organization set it up by hand.
+An app is matched to the starter catalog by its name. One the catalog does not know is suggested under its own name, unless your organization set it up by hand: such an app is not stored.
 
-A suggestion never becomes a vendor by itself. **Add** opens the vendor form with what the catalog knows; nothing is recorded until you save it. **Dismiss** takes the suggestion off the list for the whole workspace, also when its source is read again, until someone chooses **Restore** under the dismissed vendors. A vendor that is in the register, also one that ended, is not suggested. No list says who uses a service.
+A suggestion never becomes a vendor by itself. **Add** opens the vendor form with what the catalog knows; nothing is recorded until you save it. **Dismiss** takes the suggestion off the list for the whole workspace, also when its source is read again, until someone chooses **Restore** under the dismissed vendors. A vendor that is in the register, also one that ended, is not suggested. No list says who uses a service. Disconnecting Okta or Microsoft Entra ID deletes the app names read from it.
 
 The routes are `GET /api/vendors/suggestions`, `POST /api/vendors/suggestions/dismiss` and `POST /api/vendors/suggestions/restore`. `POST /api/vendors` takes an optional `suggestionKey`, which settles the suggestion a vendor is added from.
 

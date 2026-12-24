@@ -127,7 +127,7 @@ For an account that must stay without signing in, such as an emergency account, 
 
 Grant `okta.apps.read` on the app's **Okta API Scopes** tab to have **Vendors** > **Suggested** offer the apps your org uses that the vendor register does not hold. It is off until you grant it, and nothing else uses it.
 
-Each run then asks for this scope in a token request of its own and reads the name and status of every active app. It never asks who is assigned to an app or who signed in to it. Only the app's name, its key and the day it was first seen are stored. When you take the scope away, the next run deletes the stored apps. A suggestion never becomes a vendor by itself: see [Vendor suggestions](../vendor-register.md#vendor-suggestions).
+Each run then asks for this scope in a token request of its own and reads the name and status of every active app. It never asks who is assigned to an app or who signed in to it. Only the app's name, its key and the day it was first seen are stored. When you take the scope away, the next run deletes the stored apps, and disconnecting deletes them at once. A suggestion never becomes a vendor by itself: see [Vendor suggestions](../vendor-register.md#vendor-suggestions).
 
 ## Replay a run
 

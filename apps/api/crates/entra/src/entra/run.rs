@@ -4,7 +4,10 @@
 use chrono::Utc;
 use sqlx::{PgConnection, PgPool};
 
-use open_compliance_connectors::vendor_apps::{self, AppsRead};
+use open_compliance_connectors::{
+    connector_inventory,
+    vendor_apps::{self, AppsRead},
+};
 
 use super::{
     Config, apps,
@@ -584,14 +587,14 @@ pub async fn execute(
         };
     let summary = record_run_all(pool, config, claim, &results, sign_in).await?;
     if !summary.disconnected {
-        let mut connection = pool.acquire().await?;
-        vendor_apps::record(
-            &mut connection,
-            &config.workspace,
-            Provider::Entra,
-            &read_apps,
-        )
-        .await?;
+        let mut write = pool.begin().await?;
+        // A disconnect since the results were stored has removed the apps: they stay removed.
+        if !connector_inventory::disconnected_held(&mut write, &config.workspace, Provider::Entra)
+            .await?
+        {
+            vendor_apps::record(&mut write, &config.workspace, Provider::Entra, &read_apps).await?;
+        }
+        write.commit().await?;
     }
     Ok(summary)
 }

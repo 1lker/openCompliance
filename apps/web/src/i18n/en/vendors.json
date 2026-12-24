@@ -736,6 +736,7 @@
     "empty": "No vendors to suggest",
     "emptyHint": "Suggestions come from connected services, the services that send email for your domains and the apps your identity provider lists.",
     "allowGuide": "How to allow it",
+    "unreadDomains": "The SPF record of {{domains}} has not been read yet, so services that send email for it are not suggested.",
     "appList": {
       "not_granted": "{{provider}} can suggest more vendors from its list of apps. This needs one more read permission, which nothing else uses.",
       "failed": "The apps in {{provider}} could not be read in the last run. The next run tries again.",

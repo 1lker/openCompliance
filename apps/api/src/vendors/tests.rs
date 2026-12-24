@@ -6,7 +6,7 @@ use axum::{
     http::{Request, header},
 };
 use chrono::{Days, NaiveDate};
-use open_compliance_connectors::vendor_apps;
+use open_compliance_connectors::{connector_inventory, vendor_apps};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -1016,6 +1016,14 @@ async fn suggestions_stay_decided_and_in_their_workspace(fx: &Fixture, foreign: 
     .await
     .unwrap();
     read_apps(fx).await;
+    let mut connection = fx.pool.acquire().await.unwrap();
+    let stored = "SELECT name FROM vendor_app_sightings WHERE workspace_id = $1 ORDER BY name";
+    let kept: Vec<String> = sqlx::query_scalar(stored)
+        .bind(&fx.workspace)
+        .fetch_all(&mut *connection)
+        .await
+        .unwrap();
+    assert_eq!(kept, ["Northwind Dental", "Slack SSO", "Stripe"]);
 
     let (status, open) = call(&fx.app, SUGGESTIONS, Some(&fx.operator), None).await;
     assert_eq!(status, StatusCode::OK, "{open}");
@@ -1046,6 +1054,22 @@ async fn suggestions_stay_decided_and_in_their_workspace(fx: &Fixture, foreign: 
     let (_, decided) = call(&fx.app, SUGGESTIONS, Some(&fx.operator), None).await;
     assert_eq!(names(&decided["suggestions"]), ["Okta"]);
     assert_eq!(names(&decided["dismissed"]), ["Slack"]);
+
+    connector_inventory::store::set_connected(
+        &mut connection,
+        &fx.workspace,
+        Provider::Okta,
+        false,
+        "priya",
+    )
+    .await
+    .unwrap();
+    let kept: Vec<String> = sqlx::query_scalar(stored)
+        .bind(&fx.workspace)
+        .fetch_all(&mut *connection)
+        .await
+        .unwrap();
+    assert!(kept.is_empty());
 }
 
 /// A reviewer sees an examined document of a review only while that version is shared, and not

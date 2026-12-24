@@ -6,6 +6,7 @@ use std::{collections::HashSet, io, sync::OnceLock};
 
 use axum::{Json, extract::State, http::HeaderMap};
 use chrono::NaiveDate;
+use open_compliance_connectors::vendor_names::SHIPPED_CATALOG as SHIPPED;
 use serde::{Deserialize, Serialize};
 use url::Url;
 use utoipa::ToSchema;
@@ -18,10 +19,6 @@ use crate::{
     validation::text,
 };
 
-const SHIPPED: &str = include_str!(concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../vendor-catalog/vendor-catalog.json"
-));
 const FORMAT_VERSION: u32 = 1;
 
 /// The 14 vendor categories used by the shipped starter catalog.

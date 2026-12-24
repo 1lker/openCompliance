@@ -1,5 +1,5 @@
 -- Apps that a connected identity provider lists, kept only to suggest vendors the register does not
--- name yet. They hold no person, no account and no count of people.
+-- name yet, and deleted when the provider is disconnected. They hold no person, no account and no count of people.
 CREATE TABLE vendor_app_sources (
     workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
     provider text NOT NULL CHECK (provider IN ('okta', 'entra')),
@@ -16,8 +16,6 @@ CREATE TABLE vendor_app_sightings (
     -- The app's name reduced to its letters and digits: the same app under two spellings is one.
     app_key text NOT NULL CHECK (char_length(app_key) BETWEEN 1 AND 160),
     name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 160),
-    -- An app the organisation set up itself, which is suggested only when the starter catalog knows its name.
-    is_custom boolean NOT NULL,
     first_seen_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     PRIMARY KEY (workspace_id, provider, app_key),
     FOREIGN KEY (workspace_id, provider) REFERENCES vendor_app_sources (workspace_id, provider)

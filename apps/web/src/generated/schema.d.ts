@@ -50912,6 +50912,8 @@ export interface components {
             dismissed: components["schemas"]["VendorSuggestion"][];
             /** @description Waiting for a decision, by name. */
             suggestions: components["schemas"]["VendorSuggestion"][];
+            /** @description Domains that send mail and whose SPF record was never read, by name. */
+            unreadDomains: string[];
         };
         /** @enum {string} */
         VendorView: "all" | "subprocessors";

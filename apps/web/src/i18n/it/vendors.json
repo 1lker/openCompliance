@@ -751,6 +751,7 @@
     "empty": "Nessun fornitore da suggerire",
     "emptyHint": "I suggerimenti provengono dai servizi connessi, dai servizi che inviano email per i propri domini e dalle app del provider di identità.",
     "allowGuide": "Come consentirlo",
+    "unreadDomains": "Il record SPF di {{domains}} non è ancora stato letto, quindi i servizi che ne inviano le email non vengono suggeriti.",
     "appList": {
       "not_granted": "{{provider}} può suggerire altri fornitori dal proprio elenco di app. Serve un’autorizzazione di lettura in più, che non viene usata per altro.",
       "failed": "Non è stato possibile leggere le app di {{provider}} nell’ultima esecuzione. La prossima riproverà.",

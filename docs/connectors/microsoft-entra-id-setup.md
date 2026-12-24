@@ -113,7 +113,7 @@ Open **Microsoft Entra ID** in the evidence workspace as an operator. **Run now*
 
 Add `Application.Read.All` and grant admin consent to have **Vendors** > **Suggested** offer the applications your tenant uses that the vendor register does not hold. It is off until you grant it, and nothing else uses it.
 
-Each run then reads the name of every enabled enterprise application that people sign in to, without Microsoft's own. It never asks who is assigned to an application or who signed in to it, and it does not read application secrets. Only the application's name, its key and the day it was first seen are stored. When you take the permission away, the next run deletes the stored applications. A suggestion never becomes a vendor by itself: see [Vendor suggestions](../vendor-register.md#vendor-suggestions).
+Each run then reads the name of every enabled enterprise application that people sign in to, without Microsoft's own. It never asks who is assigned to an application or who signed in to it, and it does not read application secrets. Only the application's name, its key and the day it was first seen are stored. When you take the permission away, the next run deletes the stored applications, and disconnecting deletes them at once. A suggestion never becomes a vendor by itself: see [Vendor suggestions](../vendor-register.md#vendor-suggestions).
 
 ## Check it works
 

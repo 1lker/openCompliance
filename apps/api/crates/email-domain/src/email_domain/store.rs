@@ -542,47 +542,54 @@ pub(crate) async fn latest_results(
         .collect()
 }
 
-/// Each listed domain with the other domains its newest SPF record lets send its mail.
+/// Each listed domain that sends mail with the other domains its SPF record lets send it. The record
+/// is the newest one that could be read, so a failed read hides nothing; `None` when none was.
 pub(crate) async fn spf_targets(
     connection: &mut PgConnection,
     workspace: &str,
-) -> Result<Vec<(String, Vec<String>)>, sqlx::Error> {
-    let records = sqlx::query_as::<_, (String, String)>(
-        "SELECT newest.target_id, observation.detail
-         FROM (
-             SELECT DISTINCT ON (record.target_id) record.target_id, record.check_id
-             FROM email_domains listed
-             JOIN connector_check_records record
-               ON record.workspace_id = listed.workspace_id AND record.target_id = listed.name
+) -> Result<Vec<(String, Option<Vec<String>>)>, sqlx::Error> {
+    let records = sqlx::query_as::<_, (String, Option<Vec<String>>)>(
+        "SELECT listed.name, newest.texts
+         FROM email_domains listed
+         LEFT JOIN LATERAL (
+             SELECT ARRAY(
+                 SELECT observation.detail FROM observations observation
+                 WHERE observation.workspace_id = record.workspace_id
+                   AND observation.check_id = record.check_id
+                 ORDER BY observation.id
+             ) AS texts
+             FROM connector_check_records record
              JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
-             WHERE listed.workspace_id = $1 AND listed.sends_mail
+             WHERE record.workspace_id = listed.workspace_id AND record.target_id = listed.name
                AND record.provider = $2 AND record.rule_id = $3
-             ORDER BY record.target_id, checks.checked_at DESC, record.check_id DESC
-         ) newest
-         JOIN observations observation
-           ON observation.workspace_id = $1 AND observation.check_id = newest.check_id
-         ORDER BY newest.target_id",
+               AND checks.status IN ('passed', 'failed')
+             ORDER BY checks.checked_at DESC, record.check_id DESC
+             LIMIT 1
+         ) newest ON true
+         WHERE listed.workspace_id = $1 AND listed.sends_mail
+         ORDER BY listed.name",
     )
     .bind(workspace)
     .bind(Provider::EmailDomain.as_str())
     .bind(Rule::SpfPublished.identity().id)
     .fetch_all(connection)
     .await?;
+    let targets = |texts: Vec<String>| {
+        texts
+            .iter()
+            .flat_map(|text| text.split(TEXT_SEPARATOR))
+            .filter(|text| records::is_spf(text))
+            .flat_map(|text| {
+                records::parse_spf(text)
+                    .targets()
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    };
     Ok(records
         .into_iter()
-        .map(|(domain, texts)| {
-            let targets = texts
-                .split(TEXT_SEPARATOR)
-                .filter(|text| records::is_spf(text))
-                .flat_map(|text| {
-                    records::parse_spf(text)
-                        .targets()
-                        .into_iter()
-                        .map(str::to_owned)
-                        .collect::<Vec<_>>()
-                })
-                .collect();
-            (domain, targets)
-        })
+        .map(|(domain, texts)| (domain, texts.map(targets)))
         .collect())
 }

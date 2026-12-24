@@ -6,20 +6,22 @@ use std::{collections::BTreeMap, time::Duration};
 
 use sqlx::{Connection, PgConnection};
 
-use crate::connector_contract::Provider;
+use crate::{
+    connector_contract::Provider,
+    vendor_names::{NAME_MAX, name_key, named_vendor},
+};
 
 /// How long one run may spend listing apps, so a slow listing never costs the checks their lease.
 pub const READ_BUDGET: Duration = Duration::from_secs(30);
 /// The most apps kept of one provider.
 const APPS_MAX: usize = 2_000;
-/// The longest app name kept, as a vendor's name allows.
-const NAME_MAX: usize = 160;
 
 /// One app as the provider names it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct App {
     pub name: String,
-    /// Set up by the organisation itself, such as its own internal tool.
+    /// Set up by the organisation itself, such as its own internal tool. It is kept only when the
+    /// starter catalog knows its name.
     pub is_custom: bool,
 }
 
@@ -41,15 +43,6 @@ impl AppsRead {
             Self::Failed => "failed",
         }
     }
-}
-
-/// A name reduced to its lowercase letters and digits, by which names are compared.
-pub fn name_key(name: &str) -> String {
-    name.chars()
-        .filter(|ch| ch.is_alphanumeric())
-        .flat_map(char::to_lowercase)
-        .take(NAME_MAX)
-        .collect()
 }
 
 /// The name on one line, cut to what is kept; `None` when no letter or digit is in it.
@@ -86,25 +79,17 @@ pub async fn record(
         AppsRead::NotGranted => &[],
         AppsRead::Failed => return write.commit().await,
     };
-    // One app can be listed twice, once from the provider's directory and once set up by hand: the
-    // directory's entry says more about whether it is someone else's product.
-    let mut kept = BTreeMap::<String, (String, bool)>::new();
+    let mut kept = BTreeMap::<String, String>::new();
     for app in apps {
         let Some(name) = shown_name(&app.name) else {
             continue;
         };
-        kept.entry(name_key(&name))
-            .and_modify(|(_, is_custom)| *is_custom &= app.is_custom)
-            .or_insert((name, app.is_custom));
+        if app.is_custom && named_vendor(&name).is_none() {
+            continue;
+        }
+        kept.entry(name_key(&name)).or_insert(name);
     }
-    let mut keys = Vec::new();
-    let mut names = Vec::new();
-    let mut customs = Vec::new();
-    for (key, (name, is_custom)) in kept.into_iter().take(APPS_MAX) {
-        keys.push(key);
-        names.push(name);
-        customs.push(is_custom);
-    }
+    let (keys, names): (Vec<String>, Vec<String>) = kept.into_iter().take(APPS_MAX).unzip();
     sqlx::query(
         "DELETE FROM vendor_app_sightings
          WHERE workspace_id = $1 AND provider = $2 AND app_key <> ALL($3)",
@@ -115,18 +100,36 @@ pub async fn record(
     .execute(&mut *write)
     .await?;
     sqlx::query(
-        "INSERT INTO vendor_app_sightings (workspace_id, provider, app_key, name, is_custom)
-         SELECT $1, $2, app.key, app.name, app.is_custom
-         FROM unnest($3::text[], $4::text[], $5::boolean[]) AS app(key, name, is_custom)
+        "INSERT INTO vendor_app_sightings (workspace_id, provider, app_key, name)
+         SELECT $1, $2, app.key, app.name
+         FROM unnest($3::text[], $4::text[]) AS app(key, name)
          ON CONFLICT (workspace_id, provider, app_key)
-         DO UPDATE SET name = excluded.name, is_custom = excluded.is_custom",
+         DO UPDATE SET name = excluded.name",
     )
     .bind(workspace)
     .bind(provider.as_str())
     .bind(&keys)
     .bind(&names)
-    .bind(&customs)
     .execute(&mut *write)
     .await?;
     write.commit().await
+}
+
+/// Removes what was read of a provider's app list, for a connection that ended.
+pub(crate) async fn forget(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+) -> Result<(), sqlx::Error> {
+    for statement in [
+        "DELETE FROM vendor_app_sightings WHERE workspace_id = $1 AND provider = $2",
+        "DELETE FROM vendor_app_sources WHERE workspace_id = $1 AND provider = $2",
+    ] {
+        sqlx::query(statement)
+            .bind(workspace)
+            .bind(provider.as_str())
+            .execute(&mut *connection)
+            .await?;
+    }
+    Ok(())
 }

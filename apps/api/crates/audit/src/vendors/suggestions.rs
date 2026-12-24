@@ -10,7 +10,10 @@ use axum::{
     extract::{State, rejection::JsonRejection},
     http::HeaderMap,
 };
-use open_compliance_connectors::{connector_contract::Provider, vendor_apps::name_key};
+use open_compliance_connectors::{
+    connector_contract::Provider,
+    vendor_names::{name_key, named_vendor},
+};
 use open_compliance_email_domain::email_domain;
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
@@ -94,6 +97,8 @@ pub struct VendorSuggestions {
     dismissed: Vec<VendorSuggestion>,
     /// Each connected identity provider that can list the organisation's apps.
     app_lists: Vec<VendorAppList>,
+    /// Domains that send mail and whose SPF record was never read, by name.
+    unread_domains: Vec<String>,
 }
 
 /// Dismisses a suggestion, or restores a dismissed one.
@@ -137,6 +142,7 @@ async fn connected(
 /// What the sources name, by suggestion key.
 struct Seen {
     vendors: BTreeMap<String, VendorSuggestion>,
+    unread_domains: Vec<String>,
 }
 
 impl Seen {
@@ -182,6 +188,7 @@ async fn seen(
         .collect();
     let mut seen = Seen {
         vendors: BTreeMap::new(),
+        unread_domains: Vec::new(),
     };
     for provider in connected {
         if let Some(id) = matching::connected_vendor(*provider) {
@@ -197,6 +204,10 @@ async fn seen(
         .await
         .map_err(errors::database_unavailable)?
     {
+        let Some(senders) = senders else {
+            seen.unread_domains.push(domain);
+            continue;
+        };
         for id in senders
             .iter()
             .filter_map(|sender| matching::mail_vendor(sender))
@@ -209,15 +220,15 @@ async fn seen(
             seen.add_catalog(&names, id, source);
         }
     }
-    let apps = sqlx::query_as::<_, (String, String, String, bool)>(
-        "SELECT provider, app_key, name, is_custom FROM vendor_app_sightings
+    let apps = sqlx::query_as::<_, (String, String, String)>(
+        "SELECT provider, app_key, name FROM vendor_app_sightings
          WHERE workspace_id = $1 ORDER BY provider, app_key",
     )
     .bind(workspace)
     .fetch_all(connection)
     .await
     .map_err(errors::database_unavailable)?;
-    for (provider, app_key, name, is_custom) in apps {
+    for (provider, app_key, name) in apps {
         let Some(provider) = Provider::parse(&provider).filter(|known| connected.contains(known))
         else {
             continue;
@@ -227,9 +238,9 @@ async fn seen(
             provider,
             domain: None,
         };
-        if let Some(id) = matching::named_vendor(&name)? {
+        if let Some(id) = named_vendor(&name) {
             seen.add_catalog(&names, id, source);
-        } else if !is_custom {
+        } else {
             seen.add(format!("{APP_KEY}{app_key}"), &name, None, source);
         }
     }
@@ -255,7 +266,7 @@ async fn registered(
     let mut keys = HashSet::new();
     for (name, catalog_id) in vendors {
         keys.insert(format!("{APP_KEY}{}", name_key(&name)));
-        if let Some(id) = matching::named_vendor(&name)? {
+        if let Some(id) = named_vendor(&name) {
             keys.insert(format!("{CATALOG_KEY}{id}"));
         }
         if let Some(id) = catalog_id {
@@ -300,7 +311,10 @@ async fn respond(
 ) -> Result<VendorSuggestions, AppError> {
     let workspace = member.workspace_id.as_str();
     let connected = connected(connection, workspace).await?;
-    let mut seen = seen(connection, workspace, &connected).await?.vendors;
+    let Seen {
+        vendors: mut seen,
+        unread_domains,
+    } = seen(connection, workspace, &connected).await?;
     let registered = registered(connection, workspace).await?;
     seen.retain(|key, _| !registered.contains(key));
     let decisions = sqlx::query_as::<_, (String, String, bool)>(
@@ -335,6 +349,7 @@ async fn respond(
         suggestions,
         dismissed,
         app_lists,
+        unread_domains,
     })
 }
 
