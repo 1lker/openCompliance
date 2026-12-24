@@ -67,10 +67,12 @@ import {
   lastCompleteRun,
   NarrowEntryState,
   restOfChecks,
+  resultReason,
   runReason,
   setupActionLabel,
   versionLabel,
   whyItMatters,
+  testEntryNotNeeded,
   testEntryResult,
   testEntryWaitsForSource,
 } from "./display";
@@ -726,13 +728,24 @@ export default function TestRecord({
 
   const showConnection = entry.state === "disabled" && (!reviewer || entry.scopes.length > 0);
   // The first tab opens with the result; the others name it beside the page's other facts, so a failure stays in view.
+  const hasNoTarget = entry.scopes.length === 0 || entry.state === "never_run";
+  // Runs are listed but none counts any more, as when the only account it read is gone.
+  const lacksCurrentResult = hasNoTarget && loaded.runs.length > 0 && !entry.notApplicable
+    && !testEntryNotNeeded(entry, reviewer) && (reviewer || entry.state !== "disabled");
   const namesResult = activeTab !== "runs"
-    && (entry.notApplicable || !(testEntryWaitsForSource(entry) || (reviewer && entry.scopes.length === 0)));
+    && (entry.notApplicable || lacksCurrentResult || !(testEntryWaitsForSource(entry) || (reviewer && hasNoTarget)));
+  const exception = !entry.notApplicable && !testEntryNotNeeded(entry, reviewer) && testEntryResult(entry) === "failed"
+    ? resultReason(entry) : undefined;
   const facts = (
     <Facts placement="page">
       {namesResult && (
         <MetadataListItem label={t("tests.latestResult")}>
-          <NarrowEntryState entry={entry} reviewer={reviewer} />
+          {lacksCurrentResult ? <Text color="secondary">{t("tests.noCurrentResult")}</Text> : exception ? (
+            <TightStack>
+              <NarrowEntryState entry={entry} reviewer={reviewer} />
+              <Text type="supporting" color="secondary">{exception}</Text>
+            </TightStack>
+          ) : <NarrowEntryState entry={entry} reviewer={reviewer} />}
         </MetadataListItem>
       )}
       {showConnection && (
@@ -782,6 +795,7 @@ export default function TestRecord({
       facts={facts}
       plainFacts
       leadFacts={[t("tests.latestResult"), t("tests.lastCompleteRun")]}
+      keepsLeadFacts
       compactOnPhone
     >
       {activeTab === "runs" && (
