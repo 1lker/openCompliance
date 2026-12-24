@@ -129,7 +129,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: scripts
       - id: tag
-        name: Require an annotated tag on a verified commit of main
+        name: Require an annotated tag on a verified commit of main or its release branch
         # The builds above pushed by digest only: no image has a name or a signature before this passes.
         if: github.ref_type == 'tag'
         env:

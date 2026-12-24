@@ -1,9 +1,9 @@
 name: Release
-# Publishes the GitHub release for a signed tag on main, with the cloud install assets attached at
-# creation: the Oracle Resource Manager stack and the CloudFormation template, so the
-# "Deploy to Oracle Cloud" button (releases/latest/download/...) always installs the newest one.
-# Attaching them in the same step keeps releases compatible with immutable releases. Every file is
-# signed first (build provenance), and one of them lists the app's dependencies (SBOM).
+# Publishes the GitHub release for a tag on main or on the branch of its line (release-X.Y), with the
+# cloud install assets attached at creation: the Oracle Resource Manager stack and the CloudFormation
+# template, so the "Deploy to Oracle Cloud" button (releases/latest/download/...) always installs the
+# newest one. Attaching them in the same step keeps releases compatible with immutable releases. Every
+# file is signed first (build provenance), and one of them lists the app's dependencies (SBOM).
 on:
   push:
     tags: ["v*"]
@@ -54,7 +54,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Require an annotated tag on a verified commit of main
+      - name: Require an annotated tag on a verified commit of main or its release branch
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

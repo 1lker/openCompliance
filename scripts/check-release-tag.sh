@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Refuses a release tag unless it is annotated and points at a commit of main whose signature GitHub
-# verified (squash merges on github.com are signed by GitHub). A signed tag is welcome but not required.
+# Refuses a release tag unless it is annotated and points at a commit whose signature GitHub verified
+# (squash merges on github.com are signed by GitHub), on main or on the branch of the tag's own line:
+# release-0.3 for v0.3.1, and no other. A signed tag is welcome but not required.
 # Only repository admins can create v* tags (release-tags ruleset). The release and image workflows run it.
 #
 #   GH_TOKEN=... scripts/check-release-tag.sh OWNER/REPOSITORY vX.Y.Z
@@ -19,11 +20,16 @@ ref="$(gh api "repos/$repo/git/ref/tags/$tag")"
 commit="$(gh api "repos/$repo/git/tags/$(jq -r '.object.sha' <<<"$ref")" --jq '.object.sha')"
 [ "$(gh api "repos/$repo/commits/$commit" --jq '.commit.verification.verified')" = true ] \
     || refuse "$tag points at $commit, whose signature GitHub could not verify."
-status="$(gh api "repos/$repo/compare/main...$commit" --jq '.status')"
-case "$status" in
-    identical | behind) ;;
-    *) refuse "$tag points at $commit, which is not on main." ;;
-esac
+[[ "$tag" =~ ^v([0-9]+\.[0-9]+)\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || refuse "$tag is not a release tag such as v0.3.1."
+line_branch="release-${BASH_REMATCH[1]}"
+
+# Whether the branch holds the commit. The full ref, so a tag of the same name never stands in for it.
+holds() {
+    local status
+    status="$(gh api "repos/$repo/compare/refs/heads/$1...$commit" --jq '.status')" || return 1
+    [ "$status" = identical ] || [ "$status" = behind ]
+}
+holds main || holds "$line_branch" || refuse "$tag points at $commit, which is on neither main nor $line_branch."
 
 # matching-refs answers every tag that starts with v at once; a pre-release never takes a moving tag.
 tags="$(gh api --paginate "repos/$repo/git/matching-refs/tags/v" --jq '.[].ref | sub("^refs/tags/"; "")')"
