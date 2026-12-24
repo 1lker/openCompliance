@@ -23,8 +23,19 @@
     { "source": "/assets/docs/:file(development|maintainers|connector-and-check-plan).md", "destination": "https://raw.githubusercontent.com/1lker/openCompliance/main/docs/:file.md", "permanent": true },
     { "source": "/assets/docs/astryx-workflow-and-theme-audit.md", "destination": "https://raw.githubusercontent.com/1lker/openCompliance/main/DESIGN.md", "permanent": true },
     { "source": "/assets/docs/decisions/:file(0001-runtime|0002-authentication|0003-cloud-install).md", "destination": "https://raw.githubusercontent.com/1lker/openCompliance/main/docs/decisions/:file.md", "permanent": true },
+    {
+      "source": "/docs",
+      "has": [{ "type": "header", "key": "accept", "value": ".*text/markdown.*" }],
+      "destination": "/assets/docs/README.md",
+      "permanent": false
+    },
+    {
+      "source": "/docs/:guide(.*)",
+      "has": [{ "type": "header", "key": "accept", "value": ".*text/markdown.*" }],
+      "destination": "/assets/docs/:guide.md",
+      "permanent": false
+    },
     { "source": "/index", "destination": "/", "permanent": true },
-    { "source": "/dsalta-alternative", "destination": "/open-source-compliance-software", "permanent": true },
     { "source": "/github", "destination": "https://github.com/1lker/openCompliance", "permanent": false }
   ],
   "headers": [
@@ -41,6 +52,14 @@
         { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=(), interest-cohort=()" },
         { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" }
       ]
+    },
+    {
+      "source": "/docs(.*)",
+      "headers": [{ "key": "Vary", "value": "Accept" }]
+    },
+    {
+      "source": "/(assets/docs/.*\\.md|llms\\.txt|llms-full\\.txt)",
+      "headers": [{ "key": "X-Robots-Tag", "value": "googlebot: noindex" }]
     },
     {
       "source": "/assets/(site\\..*|docs\\..*|fonts/.*)",

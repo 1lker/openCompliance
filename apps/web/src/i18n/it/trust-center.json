@@ -28,6 +28,9 @@
   "done": "Fine",
   "requests": {
     "titles": "Richiesta per {{titles}}",
+    "unstamped": "I download non riportano il nome del richiedente perché il PDF è cifrato: {{titles}}",
+    "unstampedOne": "I download non riportano il nome del richiedente perché il PDF è cifrato.",
+    "unstampedAll": "I download non riportano il nome del richiedente perché i PDF sono cifrati.",
     "automatic": "Approvazione automatica per <value/>",
     "exempt": "Accordo non richiesto per <value/>",
     "accepted": "Accordo accettato",
@@ -218,6 +221,8 @@
     "withdraw": "Ritira documento",
     "missing": "Pubblicazione del Trust Center non trovata in questa area di lavoro.",
     "file": "File",
+    "requester": "Nome del richiedente",
+    "unstamped": "Non presente nei download. Il PDF è cifrato e viene inviato senza modifiche.",
     "publisher": "Pubblicato da",
     "editor": "Aggiornato da",
     "remover": "Ritirato da",
@@ -319,6 +324,11 @@
       "action": "Pubblica su richiesta",
       "renamed": "«{{documentTitle}}» (versione {{version}}, {{fileName}}) ha classificazione {{classificationLabel}} e sarà pubblicato come «{{publicTitle}}». Il Trust Center lo elenca e solo le persone la cui richiesta è approvata potranno scaricarlo. Sarà possibile ritirarlo in seguito.",
       "disclosure": "«{{documentTitle}}» (versione {{version}}, {{fileName}}) ha classificazione {{classificationLabel}}. Il Trust Center lo elenca e solo le persone la cui richiesta è approvata potranno scaricarlo. Sarà possibile ritirarlo in seguito."
+    },
+    "unstamped": {
+      "confirm": "Condividere questo PDF senza il nome del richiedente?",
+      "description": "Il PDF è cifrato, quindi i download non possono contenere la riga con il nome di ogni richiedente. Le persone con accesso approvato ricevono il file esattamente come è stato caricato. I loro download restano visibili nella richiesta di accesso.",
+      "action": "Condividi senza modifiche"
     }
   },
   "filter": {
@@ -479,7 +489,7 @@
     "gone": "La richiesta non esiste più.",
     "days": "Verificare il numero di giorni e riprovare.",
     "decision": "Impossibile salvare la decisione. Riprovare.",
-    "encrypted": "Il PDF è cifrato e non consente di aggiungere la riga con il nome di ogni richiedente. Caricare una copia non cifrata per condividerla su richiesta.",
+    "encrypted": "Il PDF è cifrato e non consente di aggiungere la riga con il nome di ogni richiedente. Riprovare e scegliere «Condividi senza modifiche», oppure caricare una copia non cifrata.",
     "unreadable": "Impossibile leggere il PDF per aggiungere la riga con il nome di ogni richiedente. Salvarlo di nuovo come PDF, caricarlo come nuova versione e riprovare.",
     "large": "Il PDF è troppo grande per aggiungere la riga con il nome di ogni richiedente. Caricare una copia più piccola per condividerla su richiesta.",
     "disclosure": "Prima della pubblicazione, confermare la divulgazione di questo documento di evidenza non pubblico.",

@@ -33,6 +33,7 @@ export const ENGLISH_SOURCE: readonly (readonly [namespace: string, path: string
   ["security-operations", "tests.expected"],
   ["security-operations", "vulnerabilities.csv*"],
   ["shell-home", "headline"],
+  ["test-titles", "*"],
   ["workspace-admin", "connections"],
   ["workspace-admin", "grants"],
   ["workspace-admin", "migrations.labels"],

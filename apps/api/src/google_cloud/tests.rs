@@ -866,7 +866,7 @@ fn insufficient(results: &[CheckResult], rule: RuleIdentity, reason: CoverageRea
 }
 
 #[tokio::test]
-async fn basic_roles_fail_and_unreadable_policy_is_insufficient() {
+async fn basic_roles_fail_here_or_above_and_unreadable_policy_is_insufficient() {
     let mut source = compliant();
     source.set(
         url("policy"),
@@ -882,10 +882,8 @@ async fn basic_roles_fail_and_unreadable_policy_is_insufficient() {
         rules::BASIC_ROLES,
         CoverageReason::MissingPermission
     ));
-}
 
-#[tokio::test]
-async fn a_basic_role_inherited_from_the_organization_fails_and_names_the_organization() {
+    // A basic role inherited from the organization fails and names the organization.
     let mut source = compliant();
     organization(&mut source);
     let listed = collect::projects(&source, &Scope::Organization("1234".into())).await;
@@ -971,17 +969,30 @@ async fn disabled_egress_and_private_rules_do_not_fail_and_ranges_are_a_paramete
         ));
     }
     let ipv6 = firewall(
-        json!({ "name": "v6", "sourceRanges": ["::/0"], "allowed": [{ "IPProtocol": "tcp", "ports": ["22"] }] }),
+        json!({ "name": "v6", "sourceRanges": ["::/0"], "allowed": [{ "IPProtocol": "tcp", "ports": ["22", "8080"] }] }),
     );
-    assert!(passed(
-        &run(&ipv6, &Parameters::default()).await,
-        rules::NO_PUBLIC_SSH
-    ));
-    let both = Parameters {
-        public_source_ranges: vec!["0.0.0.0/0".into(), "::/0".into()],
+    let by_default = run(&ipv6, &Parameters::default()).await;
+    assert!(failed(&by_default, rules::NO_PUBLIC_SSH));
+    assert!(failed(&by_default, rules::FW_NO_PUBLIC_ALL_PORTS));
+    // Two halves are every address too, and a lone half or a wide private range is not.
+    for (ranges, open) in [
+        (json!(["0.0.0.0/1", "128.0.0.0/1"]), true),
+        (json!(["8000::/1", "10.0.0.0/8", "::/1"]), true),
+        (json!(["203.0.113.9/0"]), true),
+        (json!(["0.0.0.0/1", "8000::/1"]), false),
+    ] {
+        let split = firewall(
+            json!({ "name": "split", "sourceRanges": ranges, "allowed": [{ "IPProtocol": "tcp", "ports": ["22"] }] }),
+        );
+        let results = run(&split, &Parameters::default()).await;
+        assert_eq!(failed(&results, rules::NO_PUBLIC_SSH), open);
+        assert_eq!(passed(&results, rules::NO_PUBLIC_SSH), !open);
+    }
+    let ipv4_only = Parameters {
+        public_source_ranges: vec!["0.0.0.0/0".into()],
         ..Parameters::default()
     };
-    assert!(failed(&run(&ipv6, &both).await, rules::NO_PUBLIC_SSH));
+    assert!(passed(&run(&ipv6, &ipv4_only).await, rules::NO_PUBLIC_SSH));
 
     // The rules inside a firewall policy are not judged, so an attached policy, or a policy
     // listing that is refused, keeps the firewall tests from passing. An unattached one does not.
@@ -2231,7 +2242,26 @@ fn critical_test_settings_parse_valid_values_and_refusals_name_each_setting() {
         ),
         ("SQL_MIN_RETAINED_BACKUPS", "14"),
     ]);
+    // A list that only repeats the former default reads as today's; a changed list stays.
+    valid_pairs.push(("PUBLIC_SOURCE_RANGES", "0.0.0.0/0"));
     let parsed = load(&valid_pairs).unwrap().unwrap();
+    assert_eq!(
+        parsed.parameters.public_source_ranges,
+        Parameters::default().public_source_ranges
+    );
+    let own_ranges = [
+        &base[..],
+        &[("PUBLIC_SOURCE_RANGES", "0.0.0.0/0, 10.0.0.0/8")],
+    ]
+    .concat();
+    assert_eq!(
+        load(&own_ranges)
+            .unwrap()
+            .unwrap()
+            .parameters
+            .public_source_ranges,
+        ["0.0.0.0/0", "10.0.0.0/8"]
+    );
     assert_eq!(
         parsed.parameters.required_audit_log_types,
         ["ADMIN_READ", "DATA_WRITE"]
@@ -3970,12 +4000,25 @@ mod routes {
             .await
             .unwrap()
         };
+        // What the connector is to read, so that a test without a result on one of them does not pass.
+        let to_read = || async {
+            sqlx::query_scalar::<_, String>(
+                "SELECT target_id FROM connector_read_targets
+                 WHERE workspace_id = $1 AND removed_at IS NULL ORDER BY target_id",
+            )
+            .bind(&workspace)
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+        };
         assert!(left().await.is_empty());
+        assert_eq!(to_read().await, [NEW_PROJECT, PROJECT]);
         let summary = run::collect_and_record(&pool, &config, &readable, None)
             .await
             .unwrap();
         finished_run(&pool, &config, &summary).await;
         assert_eq!(left().await, [NEW_PROJECT]);
+        assert_eq!(to_read().await, [PROJECT]);
 
         // An incomplete walk that cannot read the organization records nothing on the project that
         // is gone, and one that reads the project says it is back.
@@ -4044,12 +4087,17 @@ mod routes {
                     .await
                     .unwrap();
                 run::finish(pool, config, id, &summary).await.unwrap();
-                summary
             }
         };
         for (walk, gone) in [(&refused, true), (&incomplete, false)] {
-            let summary = walked(walk, claim().await).await;
+            let id = claim().await;
+            let summary = run::collect_and_record(&pool, &config, walk, Some(id))
+                .await
+                .unwrap();
             assert_eq!(summary.listed, None);
+            // Known before the run ends, which it may never do.
+            assert_eq!(to_read().await.contains(&NEW_PROJECT.to_owned()), !gone);
+            run::finish(&pool, &config, id, &summary).await.unwrap();
             assert_eq!(left().await.is_empty(), !gone);
             assert_eq!(records().await == before, gone);
             assert_eq!(failures_counted().await, !gone);
@@ -4073,6 +4121,7 @@ mod routes {
             );
             walked(late, id).await;
             assert_eq!(left().await.is_empty(), !gone);
+            assert_eq!(to_read().await.len(), reads.len());
             assert!(!failures_counted().await);
         }
     }
@@ -4348,10 +4397,13 @@ mod routes {
             &state.access,
             axum::http::Method::POST,
             "/connectors/google-cloud/verify",
-            verify(
-                State(state.clone()),
-                Some(Extension(verify_config)),
-                operator.clone(),
+            crate::google_cloud::auth::scope_token_uri(
+                refusing_token.url.clone(),
+                verify(
+                    State(state.clone()),
+                    Some(Extension(verify_config)),
+                    operator.clone(),
+                ),
             ),
         )
         .with_subscriber(make_subscriber())
@@ -5021,7 +5073,8 @@ mod routes {
         );
         assert!(host_direct_json.get("sourceIdentity").is_none());
 
-        // 5. KeyFile names the key file's client_email.
+        // 5. KeyFile names the key file's client_email. A key file sends nothing to a token address
+        // that is not Google's.
         let pem = super::fake_google::rsa_private_key_pem();
         let key_file = dir.path().join("sa-key.json");
         let token_url = format!("{origin}/oauth2/token");
@@ -5032,15 +5085,34 @@ mod routes {
             credentials: Credentials::KeyFile(key_file),
             parameters: Parameters::default(),
         });
-        let key_resp = crate::route_guard_app::serving(
+        let refused = crate::route_guard_app::serving(
             &state.access,
             axum::http::Method::POST,
             "/connectors/google-cloud/verify",
             crate::google_cloud::routes::verify_with_origin(
                 &state,
-                Some(Extension(key_cfg)),
+                Some(Extension(key_cfg.clone())),
                 &operator,
                 &origin,
+            ),
+        )
+        .await
+        .unwrap()
+        .0;
+        let refused = serde_json::to_value(&refused).unwrap();
+        assert_eq!(refused["credential"], "unreadable");
+        let key_resp = crate::route_guard_app::serving(
+            &state.access,
+            axum::http::Method::POST,
+            "/connectors/google-cloud/verify",
+            crate::google_cloud::auth::scope_token_uri(
+                token_url,
+                crate::google_cloud::routes::verify_with_origin(
+                    &state,
+                    Some(Extension(key_cfg)),
+                    &operator,
+                    &origin,
+                ),
             ),
         )
         .await

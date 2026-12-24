@@ -19,6 +19,14 @@ export function saveBlob(blob: Blob, filename: string): void {
   }
 }
 
+/** UTF-8 byte order mark: without it Excel on Windows garbles names outside ASCII. */
+const CSV_BOM = "\uFEFF";
+
+/** Hands CSV text to the browser as a downloaded file that spreadsheet programs read as UTF-8. */
+export function saveCsv(csv: string, filename: string): void {
+  saveBlob(new Blob([CSV_BOM, csv], { type: "text/csv;charset=utf-8" }), filename);
+}
+
 /** The file name a download response states in its Content-Disposition header, or `fallback`. */
 export function parseFilename(contentDisposition: string | null, fallback: string): string {
   if (!contentDisposition) return fallback;

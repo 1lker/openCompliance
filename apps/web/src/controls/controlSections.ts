@@ -48,7 +48,8 @@ export function controlSection(control: Control): ControlSectionKey {
 /**
  * The whole register, read in large pages from the same list endpoint with the same filters and order, so it can be
  * grouped by health: the API filters and sorts the list but does not group it. Reads only while `firstPage` says
- * more follow; its total says how many pages there are. `wholeRegister` drops the controls the first page holds.
+ * more follow; its total says how many pages there are, and they are read one after another, because together they
+ * keep a small server busy for everyone else. `wholeRegister` drops the controls the first page holds.
  */
 export function useRemainingControlPages(
   access: WorkspaceAccess,
@@ -62,14 +63,16 @@ export function useRemainingControlPages(
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }) => {
       const pageCount = Math.max(1, Math.ceil(totalCount / WHOLE_LIST_PAGE_SIZE));
-      const pages = await Promise.all(
-        Array.from({ length: pageCount }, (_, index) => listControlsPage(
+      const controls: Control[] = [];
+      for (let page = 1; page <= pageCount; page += 1) {
+        const { controls: pageControls } = await listControlsPage(
           access,
-          { ...filters, page: index + 1, pageSize: WHOLE_LIST_PAGE_SIZE },
+          { ...filters, page, pageSize: WHOLE_LIST_PAGE_SIZE },
           withRequestTimeout(signal),
-        )),
-      );
-      return pages.flatMap((page) => page.controls);
+        );
+        controls.push(...pageControls);
+      }
+      return controls;
     },
   });
 }

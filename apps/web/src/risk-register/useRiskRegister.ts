@@ -411,6 +411,8 @@ export function useRiskRegister(
         setErrorKey("risks.replaceDraft");
       } else if (initial && failure instanceof ApiError && failure.status === 409 && failure.code === "risk_closed") {
         setErrorKey("risks.closedBeforeSave");
+      } else if (failure instanceof ApiError && failure.code === "invalid_review_date") {
+        setErrorKey("risks.invalidReviewDate");
       } else {
         setErrorKey("risks.saveFailed");
       }

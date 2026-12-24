@@ -86,6 +86,8 @@ export function DsrDetailEngagementsSection({
     enabled: canList && (canManage || selectedIds.length > 0),
   });
 
+  const { showMissing, missingStatus } = useMissingInput(choice ? null : ["engagement", t("dsr.engagementRequired")], adding);
+
   // A reader who cannot change the selection has nothing to do in an empty section.
   if (selectedIds.length === 0 && !(canManage && canList)) return null;
 
@@ -130,7 +132,6 @@ export function DsrDetailEngagementsSection({
     <Button label={t("dsr.addToEngagement")} variant="secondary" onClick={() => { setErrorKey(""); setChoice(null); setAdding(true); }} />
   ) : undefined;
 
-  const { showMissing, missingStatus } = useMissingInput(choice ? null : ["engagement", t("dsr.engagementRequired")], adding);
   return (
     <Region title={t("dsr.engagements")} actions={actions}>
       {engagementsQuery.isLoading ? (
