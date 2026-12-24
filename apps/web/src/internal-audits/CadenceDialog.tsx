@@ -5,12 +5,18 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError } from "../shared/apiError";
+import {
+  hasSavedChanges, mergeSavedChanges, RecordChangedError, saveOverRead, type SavedChange, type SavedField,
+} from "../shared/savedChanges";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
+import { DateText } from "../ui/DateText";
 import { clearFieldProblem, fieldStatus, hasFieldProblems, type FieldProblems } from "../ui/feedback";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
+import { formatCount } from "../ui/format";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { updateGovernanceCadence } from "./transport";
+import { readGovernanceCadence, updateGovernanceCadence } from "./transport";
 import type { GovernanceCadence, UpdateCadenceInput } from "./types";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -28,6 +34,20 @@ function parseOptionalPositiveInt(raw: string): { value: number | null; valid: b
 }
 
 type CadenceField = "auditMonths" | "reviewMonths" | "effectDays";
+
+type CadenceFields = Record<CadenceField | "auditNextDue" | "reviewNextDue", string>;
+
+const CADENCE_FIELDS: readonly (keyof CadenceFields)[] = ["auditMonths", "auditNextDue", "reviewMonths", "reviewNextDue", "effectDays"];
+
+function cadenceFields(cadence: GovernanceCadence | undefined): CadenceFields {
+  return {
+    auditMonths: String(cadence?.internalAudit.intervalMonths ?? ""),
+    auditNextDue: cadence?.internalAudit.nextDueOn ?? "",
+    reviewMonths: String(cadence?.managementReview.intervalMonths ?? ""),
+    reviewNextDue: cadence?.managementReview.nextDueOn ?? "",
+    effectDays: String(cadence?.effectivenessCheckDays ?? ""),
+  };
+}
 
 function wholeNumberRule() { return auditText("enterAWholeNumberOf1OrGreater"); }
 
@@ -49,19 +69,15 @@ export default function CadenceDialog({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("audit-review");
-  const initialRef = useRef({
-    auditMonths: cadence?.internalAudit.intervalMonths != null ? String(cadence.internalAudit.intervalMonths) : "",
-    auditNextDue: cadence?.internalAudit.nextDueOn ?? "",
-    reviewMonths: cadence?.managementReview.intervalMonths != null ? String(cadence.managementReview.intervalMonths) : "",
-    reviewNextDue: cadence?.managementReview.nextDueOn ?? "",
-    effectDays: cadence?.effectivenessCheckDays != null ? String(cadence.effectivenessCheckDays) : "",
-  });
-
-  const [auditMonths, setAuditMonths] = useState(initialRef.current.auditMonths);
-  const [auditNextDue, setAuditNextDue] = useState(initialRef.current.auditNextDue);
-  const [reviewMonths, setReviewMonths] = useState(initialRef.current.reviewMonths);
-  const [reviewNextDue, setReviewNextDue] = useState(initialRef.current.reviewNextDue);
-  const [effectDays, setEffectDays] = useState(initialRef.current.effectDays);
+  // The cadences as the form opened them, not as a background refresh has them: a save must not replace a change unseen.
+  const [read, setRead] = useState(cadence);
+  const [savedChanges, setSavedChanges] = useState<SavedChange[]>([]);
+  const opened = cadenceFields(read);
+  const [auditMonths, setAuditMonths] = useState(opened.auditMonths);
+  const [auditNextDue, setAuditNextDue] = useState(opened.auditNextDue);
+  const [reviewMonths, setReviewMonths] = useState(opened.reviewMonths);
+  const [reviewNextDue, setReviewNextDue] = useState(opened.reviewNextDue);
+  const [effectDays, setEffectDays] = useState(opened.effectDays);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [problems, setProblems] = useState<FieldProblems<CadenceField>>({});
@@ -76,11 +92,8 @@ export default function CadenceDialog({
   const allValid = parsedAuditMonths.valid && parsedReviewMonths.valid && parsedEffectDays.valid
     && auditDateValid && reviewDateValid;
 
-  const isDirty = auditMonths !== initialRef.current.auditMonths
-    || auditNextDue !== initialRef.current.auditNextDue
-    || reviewMonths !== initialRef.current.reviewMonths
-    || reviewNextDue !== initialRef.current.reviewNextDue
-    || effectDays !== initialRef.current.effectDays;
+  const draft: CadenceFields = { auditMonths, auditNextDue, reviewMonths, reviewNextDue, effectDays };
+  const isDirty = hasSavedChanges(opened, draft, CADENCE_FIELDS);
 
   const numbers: Record<CadenceField, string> = { auditMonths, reviewMonths, effectDays };
 
@@ -97,8 +110,34 @@ export default function CadenceDialog({
     setProblems((current) => clearFieldProblem(current, field));
   }
 
+  /** Brings the form up to date after a refused save: what the person entered stays, and the changes are named. */
+  function showSavedChanges(saved: GovernanceCadence) {
+    const shown = (key: keyof CadenceFields, label: string): SavedField<CadenceFields> => ({
+      key,
+      label,
+      show: (values) => (!values[key]
+        ? t("notSet")
+        : ISO_DATE.test(values[key]) ? <DateText value={values[key]} /> : formatCount(Number(values[key]))),
+    });
+    const merged = mergeSavedChanges(opened, cadenceFields(saved), draft, [
+      shown("auditMonths", t("internalAuditIntervalMonths")),
+      shown("auditNextDue", t("nextInternalAuditDueUTC")),
+      shown("effectDays", t("effectivenessCheckTargetDays")),
+      shown("reviewMonths", t("managementReviewIntervalMonths")),
+      shown("reviewNextDue", t("nextManagementReviewDueUTC")),
+    ]);
+    setRead(saved);
+    setAuditMonths(merged.draft.auditMonths);
+    setAuditNextDue(merged.draft.auditNextDue);
+    setReviewMonths(merged.draft.reviewMonths);
+    setReviewNextDue(merged.draft.reviewNextDue);
+    setEffectDays(merged.draft.effectDays);
+    setSavedChanges(merged.changes);
+  }
+
   async function submit() {
     if (busy) return;
+    setSavedChanges([]);
     const found: FieldProblems<CadenceField> = {};
     for (const field of Object.keys(numbers) as CadenceField[]) {
       if (!parseOptionalPositiveInt(numbers[field]).valid) found[field] = wholeNumberRule();
@@ -109,7 +148,7 @@ export default function CadenceDialog({
     controllerRef.current = controller;
     setBusy(true);
     setError("");
-    const input: UpdateCadenceInput = {
+    const input: Omit<UpdateCadenceInput, "expectedUpdatedAt"> = {
       internalAuditIntervalMonths: parsedAuditMonths.value,
       internalAuditNextDueOn: auditNextDue || null,
       managementReviewIntervalMonths: parsedReviewMonths.value,
@@ -117,12 +156,23 @@ export default function CadenceDialog({
       effectivenessCheckDays: parsedEffectDays.value,
     };
     try {
-      const updated = await updateGovernanceCadence(access, input, withRequestTimeout(controller.signal));
+      const updated = await saveOverRead({
+        opened: read,
+        save: (last) => updateGovernanceCadence(
+          access, { ...input, expectedUpdatedAt: last?.updatedAt ?? null }, withRequestTimeout(controller.signal),
+        ),
+        reload: () => readGovernanceCadence(access, withRequestTimeout(controller.signal)),
+        changesForm: (saved) => hasSavedChanges(opened, cadenceFields(saved), CADENCE_FIELDS),
+      });
       if (!controller.signal.aborted) onSaved(updated);
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
         onAccessChange(failure);
+        return;
+      }
+      if (failure instanceof RecordChangedError) {
+        showSavedChanges(failure.saved);
         return;
       }
       if (failure instanceof ApiError && failure.status === 400) {
@@ -147,6 +197,10 @@ export default function CadenceDialog({
       isDirty={isDirty}
       error={error || undefined}
     >
+      {savedChanges.length > 0 && (
+        <SavedChangesNotice changes={savedChanges}
+          lastChange={read?.updatedBy ? { by: read.updatedBy, at: read.updatedAt ?? undefined } : undefined} />
+      )}
       <FormSection title={t("internalAudits")} description={t("intervalsStayUnsetUntilYourTeamSetsThem")}>
         <FieldPair>
           <TextInput

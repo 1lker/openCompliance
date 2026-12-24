@@ -313,7 +313,6 @@
     "confirm": "Rendere pubblico il documento {{classification}}?",
     "public": "Rendi pubblico",
     "retry": "Riprovare prima a caricare le versioni del documento.",
-    "new": "Caricare prima una nuova versione in Evidenze.",
     "which": "Scegliere la versione da pubblicare.",
     "newer": "Pubblica versione più recente",
     "current": "{{title}} · versione attuale {{version}}",

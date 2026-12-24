@@ -25,7 +25,7 @@ import CustomRuleRecord from "../custom-rules/CustomRuleRecord";
 import CustomRules, { customRulesCount } from "../custom-rules/CustomRules";
 import CustomTestDrawer from "../custom-rules/CustomTestDrawer";
 import DefineCustomRuleDrawer from "../custom-rules/DefineCustomRuleDrawer";
-import { useCustomCatalog } from "../custom-rules/queries";
+import { useCustomCatalog, useHasRetiredRules } from "../custom-rules/queries";
 import { useDefineCustomRule } from "../custom-rules/useDefineCustomRule";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { frameworkGroup, groupFrameworks } from "../framework-packs/frameworkFamilies";
@@ -293,6 +293,9 @@ function CatalogList({
   const read = useCallback((signal: AbortSignal) => readCatalog(access, signal), [access]);
   const catalog = useFrameworkResource<Catalog>(read, onAccessChange);
   const custom = useCustomCatalog(access, filters.q, filters.archived);
+  // With no rule in use and none retired there is nothing to search or filter, only the empty state's next step.
+  const noRuleInUse = !filters.archived && !custom.searching && !custom.searchedBefore && custom.data?.total === 0;
+  const hasRetiredRules = useHasRetiredRules(access, access.role !== "reviewer" && !custom.unavailable && noRuleInUse);
   const activeFrameworks = useActiveFrameworks(access, onAccessChange);
   const entries = catalog.data?.value.entries ?? [];
   const reviewer = access.role === "reviewer";
@@ -963,8 +966,9 @@ function CatalogList({
     />
   );
 
-  // Beside a peek, keep the count and display menu with the tabs so the filters get the full list width.
-  const splitToolbar = !narrow && peekRuleId !== null && activeTab === "built-in" && entries.length > 0;
+  // Beside a peek, keep the count and display menu with the tabs so the filters get the full list width. Without tabs
+  // (an auditor's list) there is no line above to keep them on, and they stay at the end of the filters.
+  const splitToolbar = hasTabs && !narrow && peekRuleId !== null && activeTab === "built-in" && entries.length > 0;
   const builtInFilterBar = searchable ? (
     <FilterBar
       committedSearch={filters.q}
@@ -990,10 +994,10 @@ function CatalogList({
     </FilterBar>
   ) : undefined;
 
-  // An operator can always reach the retired rules, even when none is in use. Without built-in tests there are no tabs,
+  // An operator can always reach a retired rule, even when none is in use. Without built-in tests there are no tabs,
   // and this bar takes the built-in bar's place.
-  const showCustomSearch = !custom.unavailable && (!reviewer || filters.archived || (custom.data?.total ?? 0) > 0
-    || custom.searching || custom.searchedBefore);
+  const showCustomSearch = !custom.unavailable && (filters.archived || (custom.data?.total ?? 0) > 0
+    || custom.searching || custom.searchedBefore || (!reviewer && (!noRuleInUse || hasRetiredRules)));
   const customFilterBar = showCustomSearch ? (
     <FilterBar committedSearch={filters.q} label={t("tests.filterTests")} count={hasTabs ? shownCount(customRulesCount(custom)) : undefined}>
       {/* On the Custom rules tab the search reads custom rules only, so it says so; alone it stays Search tests. */}
@@ -1044,7 +1048,7 @@ function CatalogList({
       currentId={activeTab}
       onSelect={selectCatalogTab}
       end={splitToolbar ? (
-        <Actions align="end" isFlush>
+        <Actions align="end">
           <Text type="supporting" color="secondary" role="status" hasTabularNumbers>{countText}</Text>
           {displayOptions}
         </Actions>

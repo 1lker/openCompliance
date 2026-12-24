@@ -18,6 +18,7 @@ use crate::{
     access::{self, Member},
     config::DueSoonWindow,
     errors::{self, conflict, invalid, invalid_code},
+    evidence_documents::names_as_seen_by,
     notices::{self, Change},
     people,
     route_guard::{ANY_INTERNAL_MEMBER, MANAGE_PROGRAM},
@@ -178,6 +179,7 @@ pub async fn list(
 
     tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, &mut vulnerabilities);
+    names_as_seen_by(&member, &mut vulnerabilities);
 
     Ok(Json(VulnerabilityPage {
         access: member,

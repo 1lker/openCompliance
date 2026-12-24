@@ -10,6 +10,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,
   on the record and in the lists. Anyone on the team can still be chosen as owner. New vulnerabilities from Snyk,
   Tenable and Qualys go to a member who can open them, and that member is told.
+- An incident counts the reports NIS2 and DORA ask for, next to the 72 hours for personal data breaches. A person says
+  whether each law applies and when the team became aware; the incident then shows every deadline with its article, and
+  the next report is in the owner's My work ([Incidents](docs/response.md#count-the-reports-nis2-and-dora-ask-for)).
 - Every risk can have a date for its next review, not only an accepted one. A review that is due shows on the risk, in
   the register and, from 30 days before, in the My work of the risk's owner. **Mark reviewed** records who looked at
   the risk, when and what they noted, without a new revision, so an approved acceptance stays in force. While a risk
@@ -43,8 +46,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - On Kubernetes an update of a large database has 30 minutes for its migrations, as with Docker Compose, instead of 10.
   Until now a single step that took longer was stopped and started over each time. Give `helm upgrade` a `--timeout`
   of 35 minutes.
-- Every file of a release is signed, and one lists the app's dependencies (`open-compliance-X.Y.Z-sbom.cdx.json`).
-  The image tags `latest` and `X.Y` only move to the newest release, never back to an older one.
 - On a new install the app's role in the bundled PostgreSQL is no superuser any more. An install you have already
   works as before; `scripts/restrict-database-role.sh` makes the same change there when you want it
   ([Rights of the app in the bundled database](docs/self-hosting.md#rights-of-the-app-in-the-bundled-database)).
@@ -101,7 +102,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   on the test's page, and no longer offers a second exception. Under Evidence > Exceptions a pending exception
   opens the check where it is decided. When the test passes again, its approved exception moves to Closed with the
   time of the passing run. "Choose verified retest" shows only when there is a verified retest to link.
-- In Task sync, the Asana, Slack commands and Tickets tabs open their own page; they opened Home.
 - More forms in the registers, Settings and the connectors' setup name the field they still need. Two of them
   answered an empty form as if it had saved: adding a Trust Center domain said that the domain was removed, and
   connecting Azure DevOps closed the form.
@@ -154,6 +154,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Three tests no longer fail for something that is in order: a PagerDuty incident merged into another judged one needs no
   acknowledgement or review of its own, DMARC reports may go to another subdomain of the same organisation without an
   authorisation record, and SPF terms after `all` no longer count toward the lookup limit.
+- The Rippling and Qualys setup guides say when a saved token or password can be changed in place and when the connection
+  has to be removed and set up again.
+- Two connectors ask for less access. Snowflake no longer needs the database roles `GOVERNANCE_VIEWER` and
+  `OBJECT_VIEWER`, and Jira no longer needs the scope `read:jira-user`. Existing connections keep working, and you can
+  take the extra access away ([Snowflake](docs/snowflake-setup.md), [Jira](docs/connectors/jira-cloud-setup.md)).
+- Azure DevOps keeps the rest of a run when the organization refuses only the optional question whether the account may
+  read the audit log. The whole run used to end as a refused sign-in.
 - Processing activities, privacy requests, the follow-ups of incidents, vulnerabilities and changes page by number, so
   **Previous** goes back one page after a reload too. `GET /api/processing-activities`, `/api/data-subject-requests` and
   `/api/incidents/follow-ups` also take `page`; the cursor keeps working.
@@ -161,6 +168,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **Erase contact details** on a Trust Center access request removes the person's name, email, stated purpose, your
   team's note on a decline and the signed agreement from every request of their address. Open access ends first. The
   organisation, the documents, and which agreement was accepted and when stay. Migration `0643_erase_trust_center_requester` erases nothing.
+- Trends and its PDF take about a third less time for a period of a month in a workspace with a million test results,
+  and somewhat less for longer periods. The figures do not change.
+- In a workspace with a million test results, Tests opens about five times as fast for an auditor. What an auditor sees
+  there does not change.
+- Evidence opens in about a second or less for an auditor or a task owner in a workspace with a million test
+  results, where a task owner waited ten seconds or more. For members who read every result, its connector,
+  repository and latest result filters are faster, and so is its search on a server with several processors.
 - In a workspace with a long history of test results, the coverage of Connectors opens several times as fast, and so
   does Evidence without a search or connector filter for members who read every result. Frameworks, ISO 27001 and
   Controls find the later failure that replaces an attached pass with fewer reads.
@@ -200,6 +214,166 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A risk form that was open while a colleague pressed **Mark reviewed** no longer replaces the new review date without
   a word: it shows the new date and keeps what you typed. API clients can send the date they read in
   `expectedNextReviewOn` and then get `409 revision_changed`.
+- The **GitHub** page names each repository once, with its scope entry, its test counts and why it is not covered in
+  full; press a repository for its tests. Repositories that wait for a decision come first. **Verify connection**,
+  **Record pull request**, **Date-window collection** and the schedule's actions are in the page's menu. The sections
+  **Not covered**, **Repository settings tests** and **Recorded GitHub coverage** are gone from this page.
+- **Change for AI assistants.** Two people working on one audit no longer replace each other's changes without a word.
+  This covers its type, framework, scope and auditor firm, the owner and internal due date of a request, and the dates
+  of its plan. The app shows what changed and keeps what you typed, so you can save again. API clients can send the
+  values they read in `expected` (`expectedPhases` for the plan) and then get `409 revision_changed` if one changed.
+  For an AI assistant this argument is required in `update_audit`, `assign_audit_request` and `update_audit_phases`.
+- Five more forms no longer replace a colleague's change without a word: the progress and the identity check of a
+  privacy request, the decision on an account in an access review, the export restrictions of an audit, and the review
+  cadences of internal audits. The form shows what changed and keeps what you entered. API clients can send what they
+  read (`expectedUpdatedAt`, `expectedDecidedAt`, `expectedExportClasses`) and then get `409 revision_changed`.
+- An access review keeps the decisions that a later one replaced, each with its reason, who made it and when. They show
+  on the account and in the exported evidence, whose CSV has a new column `earlier_decisions`. Decisions replaced
+  before this update were not kept.
+- On phones the two buttons of a read-only panel, such as Return and Accept on an audit request, share one row, and the
+  Google Workspace administrator roster keeps its text off its frame.
+- The checks for people who left say to choose a source of people under **People**, **Source**, when the workspace has
+  none, and link there. They used to ask for an HR system, though Google Workspace, Okta and Entra ID work as well.
+- The AWS password policy check starts with the settings below the standard. The backup checks for AWS and Google Cloud
+  say when backup is not in use there, instead of pointing at a missing setting or permission.
+- A corrective action can be opened from a scheduled GitHub check.
+- The page of a check says why its connection is broken and links to the connector.
+- Changing one item of a shared list keeps what a colleague added or removed meanwhile: the people and linked records of
+  task sync, the sites that may embed the app, the areas in the menu, the repositories a connector reads, and a test's
+  list settings. API clients can send what they read (`expectedUpdatedAt`, `expectedOrigins`, `expectedHidden`,
+  `expectedResources`, `expectedNames`) and then get `409 revision_changed`.
+- A document or check linked to a control by mistake can be unlinked: **Unlink document** and **Unlink check** in the
+  menu of its row on the control. It stops counting as evidence from then on. **Activity** records who unlinked it and
+  when, and who had linked it and when. An audit that already includes it keeps its copy, and past days of the readiness
+  history stay as they were. The document or check itself is not deleted, and it can be linked again. Members who may
+  change the control may unlink. API: `DELETE /api/controls/{id}/document-pins/{pin}` and
+  `DELETE /api/controls/{id}/evidence-links/{link}`. Upgrade applies migration `0647_control_evidence_removal`.
+- A second pass over Home, My work, Controls, Policies, Frameworks and Audits: names of checks, evidence and people are
+  no longer cut in panels, a list that failed to load says so and offers **Retry** instead of saying that it is
+  loading, and a page no longer reloads again and again when it cannot read an answer from the server.
+- Panels and forms of the program pages are tidier: a form's message comes into view together with its field, long menus
+  scroll, and a record's name, dates and owner are no longer said twice in the same panel.
+- A policy revision that is approved and not published yet has a **Put in force** button. It said "Schedule revision",
+  though it puts the revision in force the same day.
+- Small fixes across Program and Audits: a custom framework's draft can be saved with only a name and an ID; an audit
+  request that is too long says so while you type; evidence without a stored file says "Recorded" instead of
+  "Uploaded"; the dates in My work stay readable beside an open panel.
+- A link to an audit engagement, finding, questionnaire or document that no longer exists says so the same way
+  everywhere, with a way back, instead of an error whose **Retry** could not help. The side panels of an internal audit,
+  management review and corrective action say it too, and so does a link to a control revision that does not exist.
+- An auditor who opens a filtered link to Evidence sees the checks shared with them, not "No checks match".
+- The next step is named where you stand. A draft started from a template has **Edit draft** in its notice, a policy
+  nobody was asked to acknowledge has **Assign policy** on its Acknowledgements tab, **Send to audit team** says what
+  it still needs, and an open task on a check says when it closes. An audit's requests open on the group that has some.
+- The next step is easier to see. The main button of a control adds evidence to the first item that has none or whose
+  evidence is out of date, and **Add evidence item**, which defines a new one, is in the "..." menu. Once the controls are
+  in, Home's setup step asks for the first evidence. A policy in force that nobody is asked to acknowledge has **Assign
+  policy** as its main button, and **New draft revision** is in the menu.
+- SOC 2 documents: a save goes through when a colleague changed another section or detail meanwhile, and both are kept.
+  When both changed the same one, the form shows the newer text and keeps yours. The approval dialog loads the newer
+  revision behind it.
+- A document's panel names its current file once, on its version row. On phones the filters of a Prowler scan fold
+  behind one button, and a vendor assessment opens with how much is answered.
+- The activity log and its export name the processing activity or governance record an event is about, and so do the
+  answers of a connected AI assistant.
+- The form that decides on a risk acceptance shows the proposal, and **Execute erasure** in Privacy is red, because it
+  removes evidence for good.
+- The main button of the sign-in pages can always be pressed: an empty field is named and takes the focus, and a field
+  that a password manager filled counts as filled.
+- The HIPAA Security Rule shows the automated tests that support it: 206 tests for 18 of its 74 requirements, instead of
+  one test for one. They cover leavers, background checks, access requests, training, anti-malware, password rules,
+  incidents, backups and restores, access control, idle sessions, encryption, activity logs, sign-in and TLS. The other
+  56 requirements stay manual, among them the risk analysis, business associate contracts and physical safeguards. A
+  test supports a requirement only for the systems you connected; it cannot tell which of them hold health information.
+  In a workspace that uses HIPAA and counts only the tests its frameworks need, these tests now count, so failures that
+  already exist can appear on Home, in My work and as tasks of the tests' owners, and the readiness of every framework
+  that shares their controls can go up or down after the update. Trends draws earlier days with them too. An audit whose
+  period has ended keeps its figure. Results, evidence and controls do not change. Workspaces without HIPAA see no
+  change in their figures. To count every test or fewer, see **Settings > Workspace**, **Which tests count**. There is
+  no migration.
+- Members who sign in with their company's SAML service are no longer told to set a password before they sign out. When
+  that service sends someone who is no member of the workspace, the sign-in page now says so, as it does for other
+  providers.
+- User provisioning (SCIM) accepts the profile fields that Microsoft Entra ID sends with an update, such as department
+  or employee number, and a group renamed in Okta. Before, the whole update was refused when one of them was in it.
+- [Verify evidence offline](docs/offline-verification.md) uses the published image, so nobody has to build the
+  verifier. The [HTTPS guide](docs/self-hosting.md#run-shared-deployments-over-https) says how to move a server you
+  already have.
+- An AI assistant now sees the release of the server it is connected to. The `oc` command says when a command or option
+  is not valid, before it lists the commands.
+- A failed check says how to fix it, in its panel, on its page and first on its test's page. On the check, external
+  auditors do not get the instruction. API clients read it as `howToFix` on `GET /api/checks/{id}`.
+- **Confirm removals** in a leaver's panel confirms several systems with one day and one reference. Each system keeps
+  its own confirmation, and one that is refused is named.
+- A control's panel names its failed checks, a test's panel says its result once, and an AWS result in My work shows the
+  resource's name, with the full address on hover. Two resources with the same name also show their account.
+- Custom framework editor: when a colleague saves or publishes the same framework while you edit it, their entries and
+  yours are put together, and the form names what changed and what you both changed. If they discarded the draft, your
+  text stays and saving creates it again.
+- **Vendors** has a **Suggested** list for whoever adds vendors: services you connected, services your email domains let
+  send email, and, where you grant one optional read permission, the apps in Okta or Microsoft Entra ID. Each one is
+  added through the vendor form or dismissed, and a dismissed one is not suggested again. No permission is added to a
+  connection you have, and no list says who uses a service
+  ([Vendor suggestions](docs/vendor-register.md#vendor-suggestions)).
+- The three NIST frameworks show the automated tests that support them, instead of one test each: 345 tests for 23 of the
+  106 subcategories of NIST CSF 2.0, 341 tests for 50 of the 1,014 controls of SP 800-53 Rev. 5, and 290 tests for 31 of
+  the 97 requirements of SP 800-171 Rev. 3. The rest stay manual, among them policies, plans, risk assessments and
+  physical protection. A requirement often asks for more than a test reads, so a pass supports it and does not complete
+  it. In a workspace that uses one of these frameworks and counts only the tests its frameworks need, these tests now
+  count, so failures that already exist can appear on Home, in My work and as tasks of the tests' owners, and the
+  readiness of every framework that shares their controls can go up or down after the update. Trends draws earlier days
+  with them too. An audit whose period has ended keeps its figure. Results, evidence and controls do not change.
+  Workspaces without these frameworks see no change in their figures. There is no migration.
+- User provisioning (SCIM) accepts every user attribute a directory sends and keeps the ones the app has a field for.
+- A company whose identity provider signs people in on an address inside its own network can connect it for
+  [SAML](docs/saml.md#connect-a-workspace) by uploading the provider's XML.
+- Message templates and the AI drafting settings: when a colleague changed them while your form was open, both changes are
+  kept, and the form names what you both changed. A deleted template can be saved again as a new one. A typed API key is
+  never sent to an address that a colleague changed meanwhile.
+
+## 0.3.1 (2026-12-24)
+
+A small release with fixes only. If your workspace uses custom roles, or scripts that use the API, read the first part
+before you update. Everyone whose workspace uses custom roles should update.
+
+**What changes for custom roles**
+
+Members with the built-in roles, the Administrator permissions included, see no difference.
+
+- **Managing members.** An administrator by a custom role manages the members whose permissions they hold, and gives
+  only permissions they hold. For other members, **Members** offers no actions.
+- **Sign-in, email and SCIM.** Only members with the Administrator permissions change the sign-in providers, the SAML
+  connection and the email settings, and create SCIM tokens. A custom role still reads these settings. Existing
+  connections, tokens and group mappings keep working. If **SCIM provisioning** advises you to replace a token, create a
+  new one, use it at your identity provider, then revoke the old one.
+- **Linked documents.** A custom role without access to documents reads that a document is linked to a record, without
+  its title. The link itself stays.
+- **Deletion preview.** It lists due records only to members whose permissions cover them; everyone else sees
+  the counts.
+
+**Before you update**
+
+- Make sure at least one person who sets up sign-in, email or SCIM has the Administrator permissions, not only a custom
+  role.
+- Take a backup, as before every update ([Before an update](docs/updates.md#before-an-update)).
+- **Scripts that use the API.** `title` and `fileName` of a document linked to another record are now optional: they are
+  absent when the reader has no access to documents. Managing a member can answer `409` with `member_has_more_rights` or
+  `permissions_not_held`.
+
+**Migrations** the update applies: none.
+
+**Coming from 0.2.0 or older:** you can go straight to 0.3.1. Read the notes of 0.3.0 first, above all "Before you
+update".
+
+**Fixed**
+
+- *Task sync:* the tabs Asana, Slack commands and Tickets under **Connectors**, **Task sync** open again. In 0.3.0 a
+  click on them opened Home.
+
+**Releases**
+
+- Every file of a release is signed, and one lists the app's dependencies (`open-compliance-0.3.1-sbom.cdx.json`).
+- The image tags `latest` and `0.3` move only to a newer release, never back to an older one.
 
 ## 0.3.0 (2026-12-24)
 

@@ -8,7 +8,11 @@ use crate::{
     },
     validation,
 };
+use open_compliance_core::limits::{EMAIL_MAX, TITLE_MAX as NAME_MAX};
 use std::collections::BTreeSet;
+
+/// Longest identifier a directory gives a user or group, in characters.
+const EXTERNAL_ID_MAX: usize = 256;
 
 fn text(value: &Value, max: usize) -> Result<String, Failure> {
     validation::single_line_text(value.as_str().ok_or_else(invalid_value)?, max)
@@ -82,8 +86,14 @@ fn patch(kind: Kind, mut data: Value, body: Value) -> Result<Value, Failure> {
                 );
                 continue;
             }
-            // Profile attributes not represented in the workspace are accepted without
-            // persisting arbitrary directory data. Formatted names feed displayName.
+            // Formatted names feed displayName.
+            if kind == Kind::Groups && lower == "id" {
+                // Okta names the group it renames beside the new name. An ID never changes.
+                if *val != data["id"] {
+                    return Err(invalid_value());
+                }
+                continue;
+            }
             if kind == Kind::Users {
                 match lower.as_str() {
                     "name" if val.is_object() => {
@@ -92,13 +102,6 @@ fn patch(kind: Kind, mut data: Value, body: Value) -> Result<Value, Failure> {
                         }
                         continue;
                     }
-                    "name.givenname"
-                    | "name.familyname"
-                    | "name.middlename"
-                    | "title"
-                    | "preferredlanguage"
-                    | "phonenumbers"
-                    | "phonenumbers[type eq \"work\"].value" => continue,
                     _ => {}
                 }
             }
@@ -109,10 +112,14 @@ fn patch(kind: Kind, mut data: Value, body: Value) -> Result<Value, Failure> {
                 "active" if kind == Kind::Users => "active",
                 "emails" if kind == Kind::Users => "emails",
                 "name.formatted" if kind == Kind::Users => "displayName",
-                "emails[type eq \"work\"].value" if kind == Kind::Users && !remove => {
+                "emails[type eq \"work\"].value" | "emails[primary eq true].value"
+                    if kind == Kind::Users && !remove =>
+                {
                     data["emails"] = json!([{"value":val}]);
                     continue;
                 }
+                // Profile fields the workspace does not keep must not hold up the ones it does.
+                _ if kind == Kind::Users => continue,
                 _ => return Err(Failure(errors::invalid(), "invalidPath")),
             };
             if remove {
@@ -131,6 +138,123 @@ fn patch(kind: Kind, mut data: Value, body: Value) -> Result<Value, Failure> {
         }
     }
     Ok(data)
+}
+
+/// The address a user's values name: the primary email, the first one, or an email as the username.
+fn contact_email(data: &Value, user_name: &str) -> Result<String, Failure> {
+    let emails = &data["emails"];
+    let email = if emails.is_null() {
+        user_name.to_owned()
+    } else {
+        let list = emails.as_array().ok_or_else(invalid_value)?;
+        let item = list
+            .iter()
+            .find(|x| x["primary"] == true)
+            .or_else(|| list.first())
+            .ok_or_else(invalid_value)?;
+        text(&item["value"], EMAIL_MAX)?
+    };
+    validation::valid_email(&email).ok_or_else(invalid_value)
+}
+
+/// The name a user's values give: the display name, the full name, or the username.
+fn person_name(data: &Value, user_name: &str) -> Result<String, Failure> {
+    if let Some(name) = data
+        .get("displayName")
+        .or_else(|| data.pointer("/name/formatted"))
+    {
+        return text(name, NAME_MAX);
+    }
+    let full = format!(
+        "{} {}",
+        data["name"]["givenName"].as_str().unwrap_or(""),
+        data["name"]["familyName"].as_str().unwrap_or("")
+    );
+    validation::single_line_text(
+        if full.trim().is_empty() {
+            user_name
+        } else {
+            &full
+        },
+        NAME_MAX,
+    )
+    .ok_or_else(invalid_value)
+}
+
+/// Whether a value of `active` says the account is off.
+fn off(value: &Value) -> bool {
+    value == false
+        || value
+            .as_str()
+            .is_some_and(|text| text.eq_ignore_ascii_case("false"))
+}
+
+/// Whether a patch ends the account, whatever else it carries.
+fn switches_off(body: &Value) -> bool {
+    let active = |name: &str| {
+        name.strip_prefix(&format!("{}:", Kind::Users.schema()))
+            .unwrap_or(name)
+            .eq_ignore_ascii_case("active")
+    };
+    body.get("Operations")
+        .or_else(|| body.get("operations"))
+        .and_then(Value::as_array)
+        .is_some_and(|operations| {
+            operations
+                .iter()
+                .filter(|op| {
+                    op["op"].as_str().is_some_and(|op| {
+                        op.eq_ignore_ascii_case("replace") || op.eq_ignore_ascii_case("add")
+                    })
+                })
+                .filter_map(|op| match op["path"].as_str() {
+                    Some(path) => active(path).then(|| off(&op["value"])),
+                    None => op["value"]
+                        .as_object()?
+                        .iter()
+                        .rfind(|(name, _)| active(name))
+                        .map(|(_, value)| off(value)),
+                })
+                .next_back()
+                .unwrap_or(false)
+        })
+}
+
+/// Whether every value of a user that the workspace keeps can be stored, and no other user of the
+/// directory has its username or external ID.
+async fn storable(
+    db: &mut PgConnection,
+    workspace: &str,
+    id: Option<i64>,
+    data: &Value,
+) -> Result<bool, Failure> {
+    let Ok(user_name) = text(&data["userName"], EMAIL_MAX) else {
+        return Ok(false);
+    };
+    let Ok(external) = data
+        .get("externalId")
+        .map(|id| text(id, EXTERNAL_ID_MAX))
+        .transpose()
+    else {
+        return Ok(false);
+    };
+    if contact_email(data, &user_name).is_err() || person_name(data, &user_name).is_err() {
+        return Ok(false);
+    }
+    let taken: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+            SELECT 1 FROM scim_users
+            WHERE workspace_id = $1 AND id IS DISTINCT FROM $2
+              AND (lower(user_name) = lower($3) OR external_id = $4)
+         )",
+    )
+    .bind(workspace)
+    .bind(id)
+    .bind(&user_name)
+    .bind(&external)
+    .fetch_one(db)
+    .await?;
+    Ok(!taken)
 }
 
 pub(super) async fn write(
@@ -158,24 +282,50 @@ pub(super) async fn write(
         Value::Null
     };
     let deleting = matches!(action, Action::Delete);
-    let mut data = match action {
-        Action::Create(v) | Action::Replace(v) => v,
+    let mut ends = false;
+    let data = match action {
+        Action::Create(v) => Ok(v),
+        Action::Replace(v) => {
+            ends = kind == Kind::Users && v.get("active").is_some_and(off);
+            Ok(v)
+        }
         Action::Patch(v) => {
             // Only a patch that names it says whether the account is active.
             let mut unchanged = old.clone();
             if let Some(user) = unchanged.as_object_mut() {
                 user.remove("active");
             }
-            patch(kind, unchanged, v)?
+            ends = kind == Kind::Users && switches_off(&v);
+            patch(kind, unchanged, v)
         }
-        Action::Delete => old.clone(),
+        Action::Delete => Ok(old.clone()),
         _ => return Err(invalid_value()),
     };
+    // Ending an account never waits for the other values to be right.
+    let keeps_old_values = ends
+        && match &data {
+            Ok(data) => !storable(db, w, id, data).await?,
+            Err(_) => true,
+        };
+    let data = if keeps_old_values {
+        let mut ended = old.clone();
+        ended["active"] = Value::Bool(false);
+        ended
+    } else {
+        data?
+    };
     let source = Source::from(token);
-    let external = data.get("externalId").map(|v| text(v, 256)).transpose()?;
+    let external = data
+        .get("externalId")
+        .map(|v| text(v, EXTERNAL_ID_MAX))
+        .transpose()?;
     let key = text(
         &data[kind.key()],
-        if kind == Kind::Users { 254 } else { 160 },
+        if kind == Kind::Users {
+            EMAIL_MAX
+        } else {
+            NAME_MAX
+        },
     )?;
     let mut verb = if id.is_none() {
         "created"
@@ -201,33 +351,8 @@ pub(super) async fn write(
     } && !deleting;
     let previous = old["active"].as_bool().unwrap_or(false);
     let ends_account = deleting || data.get("active").is_some() && !active;
-    let name = if let Some(v) = data
-        .get("displayName")
-        .or_else(|| data.pointer("/name/formatted"))
-    {
-        text(v, 160)?
-    } else {
-        let full = format!(
-            "{} {}",
-            data["name"]["givenName"].as_str().unwrap_or(""),
-            data["name"]["familyName"].as_str().unwrap_or("")
-        );
-        validation::single_line_text(if full.trim().is_empty() { &key } else { &full }, 160)
-            .ok_or_else(invalid_value)?
-    };
-    let emails = data["emails"].take();
-    let email = if emails.is_null() {
-        key.clone()
-    } else {
-        let list = emails.as_array().ok_or_else(invalid_value)?;
-        let item = list
-            .iter()
-            .find(|x| x["primary"] == true)
-            .or_else(|| list.first())
-            .ok_or_else(invalid_value)?;
-        text(&item["value"], 254)?
-    };
-    let email = validation::valid_email(&email).ok_or_else(invalid_value)?;
+    let name = person_name(&data, &key)?;
+    let email = contact_email(&data, &key)?;
     let member = if let Some(id) = id {
         sqlx::query_scalar::<_, String>(
             "SELECT member_id FROM scim_users WHERE workspace_id=$1 AND id=$2",

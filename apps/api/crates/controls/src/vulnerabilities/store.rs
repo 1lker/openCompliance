@@ -23,6 +23,7 @@ use crate::{
     config::DueSoonWindow,
     control_register::TODAY_UTC,
     errors::{self, conflict, forbidden, invalid, not_found},
+    evidence_documents::names_as_seen_by,
     people::{self, PersonRef, owner_json, person_sql},
     route_guard::{self, APPROVE, Admits, OPENS_VULNERABILITIES},
     valid_id,
@@ -646,11 +647,25 @@ pub async fn load_vulnerabilities(
         .filter_map(|id| by_id.remove(&id.to_string()))
         .collect();
     people::as_seen_by(member.role, &mut vulnerabilities);
+    names_as_seen_by(member, &mut vulnerabilities);
     Ok(vulnerabilities)
 }
 
 /// Loads one vulnerability visible to `reader`. Unselected findings for reviewers answer 404.
 pub async fn load_vulnerability(
+    connection: &mut PgConnection,
+    member: &Member,
+    reader: Reader,
+    id: i64,
+    due_soon: Option<i32>,
+) -> Result<Vulnerability, AppError> {
+    let mut vulnerability = read_vulnerability(connection, member, reader, id, due_soon).await?;
+    names_as_seen_by(member, [&mut vulnerability]);
+    Ok(vulnerability)
+}
+
+/// [`load_vulnerability`] with its closure document named, for a package that carries it.
+async fn read_vulnerability(
     connection: &mut PgConnection,
     member: &Member,
     reader: Reader,
@@ -865,7 +880,8 @@ pub async fn for_handoff(
     id: i64,
 ) -> Result<VulnerabilityForHandoff, AppError> {
     let detail = load_detail(connection, member, Reader::Operator, id, None).await?;
-    let mut vulnerability = detail.vulnerability;
+    let mut vulnerability =
+        read_vulnerability(connection, member, Reader::Operator, id, None).await?;
     vulnerability.owner_active = None;
     let mut acceptances = detail.acceptances;
     let mut false_positive_proposals = detail.false_positive_proposals;

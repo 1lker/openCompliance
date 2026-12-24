@@ -12,6 +12,8 @@ export type NamedControl = Pick<Control, "id" | "title">;
 type SharedProps = {
   access: WorkspaceAccess;
   label: string;
+  /** The section's title already shows the same words: the label is then read out only. */
+  isLabelHidden?: boolean;
   isDisabled?: boolean;
   isRequired?: boolean;
   isOptional?: boolean;
@@ -55,6 +57,7 @@ export function ControlPicker(props: ControlPickerProps) {
   const shared = {
     access: props.access,
     label: props.label,
+    isLabelHidden: props.isLabelHidden,
     isDisabled: props.isDisabled,
     isRequired: props.isRequired,
     isOptional: props.isOptional,

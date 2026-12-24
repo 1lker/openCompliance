@@ -105,8 +105,8 @@ pub(super) async fn only_administrators_can_map_a_group_and_changes_keep_their_a
     )
     .await;
     assert_eq!(listed.body["members"][0]["invitationIssued"], false);
-    let rename =
-        json!({"Operations":[{"op":"replace","path":"displayName","value":"Compliance manager"}]});
+    // Okta names the group beside its new name.
+    let rename = json!({"Operations":[{"op":"replace","value":{"id":group,"displayName":"Compliance manager"}}]});
     assert_eq!(
         dir.call(
             &app,
@@ -175,17 +175,41 @@ pub(super) async fn only_administrators_can_map_a_group_and_changes_keep_their_a
             .status,
         StatusCode::OK
     );
-    for _ in 0..2 {
-        let result = dir
-            .call(
-                &app,
-                Method::PATCH,
-                &path,
-                Some(json!({"Operations":[{"op":"replace","path":"active","value":false}]})),
-            )
-            .await;
+    let other = json!({"userName":"other@example.org","externalId":"other"});
+    assert_eq!(
+        dir.call(&app, Method::POST, "Users", Some(other))
+            .await
+            .status,
+        StatusCode::CREATED
+    );
+    // Neither a field we do not keep nor a value we cannot use or that another user has holds up
+    // the end of access.
+    for (method, body) in [
+        (
+            Method::PATCH,
+            json!({"Operations":[
+                {"op":"Replace","path":"userName","value":"Other@example.org"},
+                {"op":"Replace","path":"active","value":"False"}
+            ]}),
+        ),
+        (
+            Method::PATCH,
+            json!({"Operations":[
+                {"op":"Replace","path":"urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:department","value":"Sales"},
+                {"op":"Replace","path":"displayName","value":""},
+                {"op":"Replace","path":"active","value":"False"}
+            ]}),
+        ),
+        (
+            Method::PUT,
+            json!({"userName":"person@example.org","externalId":"other","active":false}),
+        ),
+        (Method::PUT, json!({"userName":"","active":false})),
+    ] {
+        let result = dir.call(&app, method, &path, Some(body)).await;
         assert_eq!(result.status, StatusCode::OK, "{}", result.text);
         assert_eq!(result.body["active"], false);
+        assert_eq!(result.body["userName"], "person@example.org");
     }
     let count:i64=sqlx::query_scalar("SELECT count(*) FROM policy_directory_person_departures WHERE workspace_id=$1 AND rejoined_at IS NULL")
         .bind(&dir.workspace).fetch_one(&pool).await.unwrap();

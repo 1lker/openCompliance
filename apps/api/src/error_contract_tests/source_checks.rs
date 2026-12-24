@@ -537,7 +537,7 @@ fn source_uses_one_error_mapping_and_shared_helpers() {
 
     assert_eq!(
         valid_id_defs,
-        vec!["crates/core/src/validation.rs:10".to_owned()],
+        vec!["crates/core/src/validation.rs:12".to_owned()],
         "valid_id must have one definition used by both CLI and routes"
     );
     assert!(

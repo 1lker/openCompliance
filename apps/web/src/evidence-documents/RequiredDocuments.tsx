@@ -80,7 +80,7 @@ export function RequiredDocuments({ access, onUpload, empty, data }: {
     key: "document", header: t("evidence.document"), width: proportional(1, { minWidth: 0 }),
     renderCell: (item) => (
       <RegisterTitle name={item.name} action={upload(item)}
-        facts={[control(item), item.providingRole, due(item, true), ITEM_NEED_LABELS[item.need]]} />
+        facts={[control(item), item.providingRole, ...(item.dueOn ? [due(item, true)] : []), ITEM_NEED_LABELS[item.need]]} />
     ),
   }];
   const title = t("evidence.requiredDocuments");

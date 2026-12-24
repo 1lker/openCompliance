@@ -22,6 +22,7 @@ import {
   TightStack,
   type OutlineItem,
 } from "../ui/layout";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -137,6 +138,9 @@ export function InactivePackPreviewBody({
     [preview.data?.requirements, query],
   );
   const attribution = pack.origin === "shipped" ? packAttributions[pack.framework] : undefined;
+  // The page's facts name the same number beside the list. A phone shows them under the whole list, so it keeps the count.
+  const narrow = useIsNarrow();
+  const factsShowCount = !includeSummary && !narrow && totalCount === pack.requirementCount;
 
   return (
     <ContentStack>
@@ -191,7 +195,8 @@ export function InactivePackPreviewBody({
                   count={
                     query.trim()
                       ? t("filteredRequirements", { count: totalCount, value: formatInlineCount(totalCount), shown: formatInlineCount(matchCount) })
-                      : t("requirementCount", { count: totalCount, value: formatInlineCount(totalCount) })
+                      : factsShowCount ? undefined
+                        : t("requirementCount", { count: totalCount, value: formatInlineCount(totalCount) })
                   }
                 >
                   <TextInput

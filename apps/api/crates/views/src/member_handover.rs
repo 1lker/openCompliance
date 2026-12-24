@@ -1009,18 +1009,10 @@ async fn change_membership(
 ) -> Result<(), AppError> {
     match change {
         MemberChangeAfterHandover::Deactivate => {
-            store::deactivate(connection, &actor.workspace_id, member, &actor.member_id).await
+            store::deactivate_as(connection, actor, member).await
         }
         MemberChangeAfterHandover::ChangeRole { role, presets } => {
-            store::change_role(
-                connection,
-                &actor.workspace_id,
-                member,
-                *role,
-                presets,
-                &actor.member_id,
-            )
-            .await
+            store::change_role_as(connection, actor, member, *role, presets).await
         }
     }
     .map_err(Into::into)

@@ -9,6 +9,8 @@ use chrono::{DateTime, Duration, Utc};
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, PgPool};
 
+use open_compliance_connectors::vendor_apps::{self, App, AppsRead};
+
 use super::{WORKSPACE, roster};
 use crate::{
     connector_contract::{
@@ -161,7 +163,7 @@ fn recorded(
             key: "example-scope".to_owned(),
             label: "Read".to_owned(),
             detail: format!(
-                "{} of the example account {target_name}. Synthetic data: no real account was read.",
+                "{}. Example account: {target_name}. Synthetic data: no real account was read.",
                 rule.resource_scope.trim_end_matches('.')
             ),
             source: SOURCE.to_owned(),
@@ -255,6 +257,18 @@ async fn record_run(
     Ok(())
 }
 
+/// The apps the example's Okta org lists, which Vendors suggests.
+fn okta_apps() -> AppsRead {
+    AppsRead::Read(
+        ["Figma", "Zoom", "DocuSign", "Slack", "Northwind Travel"]
+            .map(|name| App {
+                name: name.to_owned(),
+                is_custom: false,
+            })
+            .into(),
+    )
+}
+
 /// Records each connector's health and, for every shipped rule but the scheduled GitHub change
 /// approval, three daily runs. The scheduled rule gets one run of the example's GitHub schedule
 /// that reads the bundled pull requests. Health goes last: it marks the part done.
@@ -271,6 +285,14 @@ pub(super) async fn seed(pool: &PgPool) -> Result<(), Box<dyn Error>> {
     }
     github_schedule(&mut connection, now).await?;
     email_domain(&mut connection, now).await?;
+    vendor_apps::record(&mut connection, WORKSPACE, Provider::Okta, &okta_apps()).await?;
+    vendor_apps::record(
+        &mut connection,
+        WORKSPACE,
+        Provider::Entra,
+        &AppsRead::NotGranted,
+    )
+    .await?;
     for provider in example::PROVIDERS {
         health::record(&mut connection, WORKSPACE, provider, health_of(provider)).await?;
     }

@@ -569,7 +569,6 @@
   "noFindingsWereRecordedOnTheRevisionsShared": "Aucun constat enregistré sur les révisions partagées avec vous.",
   "auditFindings": "Constats d’audit",
   "raiseCorrectiveAction": "Créer une action corrective",
-  "itMayNotExistOrMayNotBe": "Il peut ne pas exister ou ne pas être partagé avec vous.",
   "independenceWarningAcknowledged": "Avertissement d’indépendance reconnu",
   "loadingInternalAudits": "Chargement des audits internes",
   "searchingInternalAudits": "Recherche d’audits internes",

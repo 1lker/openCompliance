@@ -16,6 +16,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMemo, type ReactNode, type RefObject } from "react";
+import type { WorkspaceAccess } from "../api";
 import { commentColumn } from "../comments/CommentCount";
 import { type CommentCounts, commentFact } from "../comments/transport";
 import { personInSentence } from "../program-scope/ScopeRecords";
@@ -31,7 +32,6 @@ import {
   RowSummary,
   type RowColumn,
   SelectionToolbarSlot,
-  ViewTabs,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { personName } from "../ui/personName";
@@ -61,6 +61,7 @@ import {
   type VendorSort,
 } from "./transport";
 import type { Loaded } from "./useVendors";
+import { VendorTabs } from "./VendorTabs";
 import { CertificateFact, ReviewFact, SignalFact, VendorStatusText } from "./VendorFacts";
 import { ActionLink } from "../ui/layout/ActionLink";
 
@@ -73,6 +74,7 @@ const FIRST_PAGE = { page: 1 } as const;
  * order, by page number in every other order.
  */
 export function VendorList({
+  access,
   route,
   state,
   canManage,
@@ -94,6 +96,7 @@ export function VendorList({
 }: {
   /** Comment counts by vendor ID; a vendor not listed has none. */
   commentCounts?: ReadonlyMap<string, CommentCounts>;
+  access: WorkspaceAccess;
   route: VendorRoute;
   state: Loaded<VendorPage>;
   canManage: boolean;
@@ -331,29 +334,8 @@ export function VendorList({
     </FilterBar>
   );
 
-  const selectView = (value: string) => {
-    const nextView = value === "subprocessors" ? "subprocessors" : "all";
-    updateListRoute({
-      view: nextView,
-      ...(nextView === "subprocessors" ? { status: [] } : {}),
-      ...FIRST_PAGE,
-      peekId: null,
-    });
-  };
-
-  // The two lists are the tabs row; the list's search, filters and count sit at its right end (tabs.md, toolbar.md).
-  const tabs = (
-    <ViewTabs
-      label={tVendor("vendorLists")}
-      tabs={[
-        { id: "all", label: tVendor("allVendors"), href: vendorListHref(route, { view: "all", status: route.status, ...FIRST_PAGE, peekId: null }) },
-        { id: "subprocessors", label: tVendor("subprocessors"), href: vendorListHref(route, { view: "subprocessors", status: [], ...FIRST_PAGE, peekId: null }) },
-      ]}
-      currentId={route.view}
-      onSelect={selectView}
-      end={showListChrome ? toolbar : undefined}
-    />
-  );
+  // The lists are the tabs row; the list's search, filters and count sit at its right end (tabs.md, toolbar.md).
+  const tabs = <VendorTabs access={access} route={route} onRoute={updateListRoute} end={showListChrome ? toolbar : undefined} />;
 
   const failure = state.status === "failed" ? (
     <PageFailure

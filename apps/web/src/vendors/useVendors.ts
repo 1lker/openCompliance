@@ -33,7 +33,7 @@ export function useVendors(route: VendorRoute | null, onAccessChange: (error?: A
   const [generation, setGeneration] = useState(0);
   const pageRef = useRef<VendorPage | null>(null);
   const detailRef = useRef<VendorDetail | null>(null);
-  const view = route?.view ?? "all";
+  const view = route?.view === "subprocessors" ? "subprocessors" : "all";
   const search = route?.search ?? "";
   const statusKey = route && route.view !== "subprocessors" ? route.status.join(",") : "";
   const tierKey = route ? route.tier.join(",") : "";

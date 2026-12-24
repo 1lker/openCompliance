@@ -2,7 +2,6 @@ import { useTranslation } from "react-i18next";
 import { formatNumber } from "../i18n";
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -39,6 +38,7 @@ import {
   Rows,
 } from "../ui/layout";
 import { PersonCell } from "../ui/layout/RowFacts";
+import { TextLink } from "../ui/layout/TextLink";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
@@ -534,7 +534,8 @@ export default function TreatmentItemsSection({
     const title = item.controlTitle ?? t("risks.control");
     if (!canOpenControls) return <Text>{title}</Text>;
     return (
-      <Link
+      <TextLink
+        type="supporting"
         href={controlHref(item.controlId)}
         onClick={onPeekControl ? (event) => {
           if (!isPlainLinkClick(event)) return;
@@ -543,7 +544,7 @@ export default function TreatmentItemsSection({
         } : undefined}
       >
         {title}
-      </Link>
+      </TextLink>
     );
   }
 

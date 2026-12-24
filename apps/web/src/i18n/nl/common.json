@@ -26,7 +26,8 @@
   "record": {
     "properties": "Eigenschappen",
     "technicalDetails": "Technische details",
-    "sections": "Recordsecties"
+    "sections": "Recordsecties",
+    "linkedDocument": "Gekoppeld document"
   },
   "timeline": {
     "showFull": "Volledige versie tonen",

@@ -31,6 +31,51 @@
   }
 }
 
+/* On a record and in its side panel, a long name wraps inside the facts column and the trigger grows with it, instead of pushing the page sideways. */
+:is(.oc-facts, .oc-test-properties) .oc-owner-field {
+  max-inline-size: calc(100% + var(--spacing-3));
+  block-size: auto;
+  min-block-size: var(--size-element-md);
+  padding-block: 0;
+}
+
+:is(.oc-facts, .oc-test-properties) .oc-owner-field .oc-person-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Keep a wrapped name off the label above it and the line below it. One line fits the trigger's own height with it. */
+:is(.oc-facts, .oc-test-properties) .oc-owner-field .oc-person {
+  padding-block: var(--spacing-1);
+}
+
+:is(.oc-facts, .oc-test-properties) .astryx-field:has(.oc-owner-field) {
+  max-inline-size: 100%;
+}
+
+/* The touch target is taller, and its margins still leave the name on the line it would take as plain text. */
+@media (width < 40rem), (pointer: coarse) {
+  :is(.oc-facts, .oc-test-properties) .oc-owner-field {
+    min-block-size: var(--spacing-11);
+    margin-block: calc((1lh - var(--spacing-11)) / 2);
+  }
+
+  :is(.oc-facts, .oc-test-properties) .oc-owner-field .oc-person {
+    padding-block: var(--spacing-2);
+  }
+}
+
+/* With a note under it, the name still takes the label's line: the space above it is what the trigger hangs over. */
+:is(.oc-facts, .oc-test-properties) .oc-owner-field:has(.oc-fact) .oc-person {
+  padding-block: calc((var(--size-element-md) - 1lh) / 2);
+}
+
+@media (width < 40rem), (pointer: coarse) {
+  :is(.oc-facts, .oc-test-properties) .oc-owner-field:has(.oc-fact) .oc-person {
+    padding-block: calc((var(--spacing-11) - 1lh) / 2);
+  }
+}
+
 /*
  * In a table cell the trigger starts on the cell's padding edge and the cell clips, so its focus ring is drawn on the
  * trigger's own edge and stays whole.

@@ -26,7 +26,8 @@
   "record": {
     "properties": "Proprietà",
     "technicalDetails": "Dettagli tecnici",
-    "sections": "Sezioni del record"
+    "sections": "Sezioni del record",
+    "linkedDocument": "Documento collegato"
   },
   "timeline": {
     "showFull": "Mostra revisione completa",

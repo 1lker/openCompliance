@@ -291,6 +291,7 @@ pub(crate) async fn settle_membership(
         return Err(errors::invalid());
     }
     open_compliance_identity::members::routes::changeable(&state.access, actor, &member)?;
+    members::keep_to_own_rights(connection, workspace, &member, actor).await?;
     // The person is this member from now on, so the closed membership does not add a second leaver.
     sqlx::query(
         "UPDATE policy_directory_people SET member_id = $3
@@ -471,7 +472,7 @@ pub struct UndonePersonDeparture {
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or matching session required, and member management when the departure closed a membership", body = ApiError),
         (status = 404, description = "Person unavailable in this scope", body = ApiError),
-        (status = 409, description = "Somebody else has this person's email now, in People (person_email_taken) or as a member (member_exists), or the custom role holds more than the member may give (custom_role_beyond_member)", body = ApiError),
+        (status = 409, description = "Somebody else has this person's email now, in People (person_email_taken) or as a member (member_exists), or the custom role (custom_role_beyond_member) or the permissions (permissions_not_held) hold more than the member may give", body = ApiError),
         (status = 500, description = "Departure could not be undone", body = ApiError)
     )
 )]

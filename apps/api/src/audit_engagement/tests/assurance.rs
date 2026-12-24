@@ -457,6 +457,14 @@ async fn each_type_takes_its_dates_and_only_an_operator_states_them_from_this_wo
     assert_eq!(engagement["assuranceType"], "iso27001_surveillance");
     assert_eq!(engagement["scopeEntries"].as_array().unwrap().len(), 1);
     assert_eq!(engagement.get("frameworkPack"), None);
+    // Someone who read the engagement before that does not drop its scope unknowingly.
+    let unread =
+        json!({"assuranceType": "soc2_type2", "expected": {"assuranceType": "soc2_type2"}});
+    let (status, body) = w.post(&w.operator, "operator", &path, unread).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("revision_changed"))
+    );
     assert_eq!(engagement["periodFrom"], "2026-01-01");
     assert_eq!(w.events(type2, "audit_engagement_assurance_set").await, 1);
     let type1_path = format!("{ENGAGEMENTS}/{type1}/assurance");

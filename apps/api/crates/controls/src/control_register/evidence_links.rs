@@ -12,13 +12,14 @@ use sqlx::{FromRow, PgConnection, Postgres, Transaction, types::Json as SqlJson}
 use utoipa::ToSchema;
 
 use super::{
-    ControlActivity, ControlQuery, PAGE_SIZE, invalid, not_found, positive_id, record_activity,
+    ControlActivity, ControlQuery, PAGE_SIZE, RemovedEvidence, invalid, not_found, positive_id,
+    record_activity,
     retirement::require_not_retired,
-    revisions::{current_revision, require_control},
+    revisions::{current_revision, require_control, require_own_control},
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
-    access::Member,
+    access::{self, Member},
     check_review, check_review_store as reviews,
     checks::{CheckStatus, NewerResult, SelfReportedSource, newer_result_json, standing_failure},
     errors,
@@ -46,7 +47,7 @@ const LINK_SELECT: &str = concat!(
     " AS linked_by, ",
     pinned_self_reported!(),
     " AS self_reported
-     FROM control_evidence_links WHERE workspace_id=$1 AND control_id=$2"
+     FROM control_evidence_links WHERE workspace_id=$1 AND control_id=$2 AND removed_at IS NULL"
 );
 
 /// SQL: a `CROSS JOIN LATERAL` yielding `counted`: the `check_id`, `result` and `checked_at` the
@@ -138,6 +139,12 @@ struct EvidenceLink {
     newer_result: Option<SqlJson<NewerResult>>,
 }
 
+/// The answer to taking a document or a check off a control.
+#[derive(Serialize, ToSchema)]
+pub struct EvidenceRemovedResponse {
+    pub(super) access: Member,
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct EvidenceLinkResponse {
     access: Member,
@@ -204,7 +211,7 @@ pub async fn for_receipt(
          JOIN program_controls c ON (c.workspace_id,c.id)=(l.workspace_id,l.control_id)
          LEFT JOIN program_control_revisions r ON (r.workspace_id,r.control_id,r.revision)
                                                =(l.workspace_id,l.control_id,l.control_revision)
-         WHERE l.workspace_id=$1 AND l.check_id=$2 AND l.evidence_revision_digest=$3
+         WHERE l.workspace_id=$1 AND l.check_id=$2 AND l.evidence_revision_digest=$3 AND l.removed_at IS NULL
            AND ($4::bigint IS NULL OR l.id < $4)
          ORDER BY l.id DESC LIMIT $5",
     )
@@ -513,6 +520,88 @@ async fn existing_link(
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)
+}
+
+#[utoipa::path(
+    delete, path = "/api/controls/{id}/evidence-links/{link}", operation_id = "removeControlEvidenceLink",
+    params(("id" = String, Path, description = "Control ID"), ("link" = String, Path, description = "Evidence link ID")),
+    responses(
+        (status = 200, description = "The check no longer counts for the control or its evidence items; the link stays as history", body = EvidenceRemovedResponse),
+        (status = 400, description = "Invalid control or link ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin or role refused", body = ApiError),
+        (status = 404, description = "Control or link unavailable in this scope", body = ApiError),
+        (status = 409, description = "Control is retired, or the link was already removed (link_already_ended)", body = ApiError),
+        (status = 500, description = "The link could not be removed", body = ApiError)
+    )
+)]
+pub async fn remove(
+    State(state): State<AppState>,
+    Path((id, link)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Result<Json<EvidenceRemovedResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let id = positive_id(&id)?;
+    remove_evidence(
+        &mut tx,
+        &member,
+        id,
+        RemovedEvidence::Check(positive_id(&link)?),
+    )
+    .await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(EvidenceRemovedResponse { access: member }))
+}
+
+/// Takes a pinned document or a linked check off a control and records who did. The row stays, with
+/// who linked it: an audit or a signed statement that already holds the evidence keeps its own copy.
+pub(super) async fn remove_evidence(
+    connection: &mut PgConnection,
+    member: &Member,
+    control_id: i64,
+    evidence: RemovedEvidence,
+) -> Result<(), AppError> {
+    require_control(&mut *connection, member, control_id, true).await?;
+    require_own_control(&mut *connection, member, control_id).await?;
+    require_not_retired(&mut *connection, member, control_id).await?;
+    let (table, link) = match evidence {
+        RemovedEvidence::Document(pin) => ("control_document_pins", pin),
+        RemovedEvidence::Check(link) => ("control_evidence_links", link),
+    };
+    let is_removed: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT removed_at IS NOT NULL FROM {table}
+         WHERE workspace_id=$1 AND control_id=$2 AND id=$3 FOR UPDATE"
+    )))
+    .bind(&member.workspace_id)
+    .bind(control_id)
+    .bind(link)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+    if is_removed {
+        return Err(errors::conflict(ErrorCode::LinkAlreadyEnded));
+    }
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE {table} SET removed_at=statement_timestamp(), removed_by_member_id=$4
+         WHERE workspace_id=$1 AND control_id=$2 AND id=$3"
+    )))
+    .bind(&member.workspace_id)
+    .bind(control_id)
+    .bind(link)
+    .bind(&member.member_id)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_input)?;
+    let revision = current_revision(&mut *connection, member, control_id).await?;
+    record_activity(
+        connection,
+        member,
+        control_id,
+        revision,
+        ControlActivity::EvidenceRemoved(evidence),
+    )
+    .await
 }
 
 fn evidence_unavailable() -> AppError {

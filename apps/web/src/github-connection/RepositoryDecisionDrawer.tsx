@@ -335,7 +335,7 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
             </FormSection>
           )}
           <FormSection title={t("providers.common.decision")}>
-          <RadioList label={t("providers.common.decision")} status={submitted && decision === "" ? { type: "error", message: missing } : undefined} value={decision} isDisabled={busy}
+          <RadioList label={t("providers.common.decision")} isLabelHidden status={submitted && decision === "" ? { type: "error", message: missing } : undefined} value={decision} isDisabled={busy}
             onChange={(value) => { setDecision(value as RepositoryDecision); setFailure(undefined); }}>
             <RadioListItem value="selected" label={t("providers.common.selectThisRepository")} isDisabled={!repository.accessible}
               description={repository.accessible

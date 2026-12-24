@@ -40,7 +40,8 @@ use crate::{
     limits::{EMAIL_MAX, TEXT_MAX, TITLE_MAX},
     people::{self, NamesPeople, PersonRef, person_sql},
     route_guard::ANY_INTERNAL_MEMBER,
-    valid_id, validation,
+    valid_id,
+    validation::{self, stated},
 };
 
 /// Where a review's frozen list of accounts came from.
@@ -189,6 +190,9 @@ pub struct AccessReviewAccount {
     pub decided_by: Option<PersonRef>,
     #[schema(required = true)]
     pub decided_at: Option<DateTime<Utc>>,
+    /// The decisions this one replaced, oldest first.
+    #[sqlx(json)]
+    pub earlier_decisions: Vec<EarlierAccessDecision>,
     /// The day the access was removed in the system.
     #[schema(required = true)]
     pub removed_on: Option<NaiveDate>,
@@ -216,6 +220,17 @@ pub struct AccessReviewAccount {
     #[sqlx(json(nullable))]
     #[schema(required = true)]
     pub service_account: Option<AccessReviewServiceAccount>,
+}
+
+/// A decision on an account that a later one replaced.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct EarlierAccessDecision {
+    pub decision: AccessDecision,
+    #[schema(required = true)]
+    pub reason: Option<String>,
+    pub decided_by: PersonRef,
+    pub decided_at: DateTime<Utc>,
 }
 
 /// A service account frozen in a workspace members review. Its last use is the account's
@@ -263,6 +278,11 @@ impl NamesPeople for AccessReviewAccount {
             .chain(self.removal_recorded_by.iter_mut())
             .chain(self.change_recorded_by.iter_mut())
             .chain(service)
+            .chain(
+                self.earlier_decisions
+                    .iter_mut()
+                    .map(|earlier| &mut earlier.decided_by),
+            )
             .collect()
     }
 }
@@ -400,6 +420,11 @@ pub struct RecordAccessDecision {
     #[serde(default)]
     #[schema(required = false)]
     pub reason: Option<String>,
+    /// The account's `decidedAt` as the member read it, null when nobody had decided it. If someone decided it since,
+    /// nothing is saved and the answer is `revision_changed`.
+    #[serde(default, deserialize_with = "stated")]
+    #[schema(value_type = Option<DateTime<Utc>>, required = false)]
+    pub expected_decided_at: Option<Option<DateTime<Utc>>>,
 }
 
 /// Records the removal of one revoked account.
@@ -537,6 +562,16 @@ const ACCOUNT_SELECT: &str = concat!(
     person_sql!("account.workspace_id", "account.decided_by_member_id"),
     " AS decided_by,
             account.decided_at,
+            COALESCE((SELECT jsonb_agg(jsonb_build_object(
+                'decision', earlier.decision,
+                'reason', earlier.reason,
+                'decidedBy', ",
+    person_sql!("account.workspace_id", "earlier.decided_by_member_id"),
+    ",
+                'decidedAt', earlier.decided_at) ORDER BY earlier.decided_at)
+             FROM jsonb_to_recordset(account.earlier_decisions) AS earlier(
+                 decision text, reason text, decided_by_member_id text, decided_at timestamptz
+             )), '[]') AS earlier_decisions,
             account.removed_on,
             account.removal_reference, ",
     person_sql!(
@@ -906,6 +941,8 @@ struct LockedAccount {
     change_reference: Option<String>,
     decision: Option<AccessDecision>,
     decided_by_member_id: Option<String>,
+    decided_at: Option<DateTime<Utc>>,
+    reason: Option<String>,
     removed_on: Option<NaiveDate>,
     removal_reference: Option<String>,
 }
@@ -919,7 +956,8 @@ async fn lock_account(
     sqlx::query_as::<_, LockedAccount>(
         "SELECT (account.member_id IS NOT DISTINCT FROM $4 OR $4 = ANY(account.linked_members)) AS own,
                 (account.member_id IS NULL AND account.linked_members = '{}') AS unmatched,
-                account.decision, account.decided_by_member_id, account.removed_on,
+                account.decision, account.decided_by_member_id, account.decided_at, account.reason,
+                account.removed_on,
                 account.removal_reference, account.changed_on, account.change_reference
          FROM access_review_accounts account
          JOIN access_reviews review
@@ -1585,7 +1623,7 @@ async fn freeze_pasted_list(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "The viewer's own account (access_review_own_account), or the session does not match", body = ApiError),
         (status = 404, description = "Access review or account unavailable in this scope", body = ApiError),
-        (status = 409, description = "The review is signed off (access_review_completed), or the account's removal is already recorded (access_review_removal_recorded)", body = ApiError),
+        (status = 409, description = "The review is signed off (access_review_completed), the account's removal is already recorded (access_review_removal_recorded), or somebody decided the account since expectedDecidedAt (revision_changed)", body = ApiError),
         (status = 500, description = "Decision could not be stored", body = ApiError)
     )
 )]
@@ -1611,6 +1649,17 @@ pub async fn decide(
     }
     if account.removed_on.is_some() || account.changed_on.is_some() {
         return Err(errors::conflict(ErrorCode::AccessReviewRemovalRecorded));
+    }
+    // A repeat of a save whose answer got lost finds its own decision, not a colleague's.
+    let saved = account.decision == Some(input.decision)
+        && account.reason == reason
+        && account.decided_by_member_id.as_deref() == Some(member.member_id.as_str());
+    if !saved
+        && input
+            .expected_decided_at
+            .is_some_and(|read| read != account.decided_at)
+    {
+        return Err(errors::conflict(ErrorCode::RevisionChanged));
     }
     sqlx::query(
         "UPDATE access_review_accounts

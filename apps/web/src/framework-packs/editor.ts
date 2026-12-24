@@ -74,6 +74,14 @@ export function newVersion(): Version {
   } };
 }
 
+/** The document as it is sent: each child names its parent by the ID that the parent has now. */
+export function withParentIds(document: Document, parents: readonly (number | null)[]): Document {
+  return { ...document, items: document.items.map((item, i) => {
+    const position = parents[i];
+    return { ...item, parent: position == null ? null : document.items[position]?.identifier ?? null };
+  }) };
+}
+
 export function slug(value: string, max: number) {
   return value.length <= max && /^[a-z0-9]+([._-][a-z0-9]+)*$/.test(value);
 }

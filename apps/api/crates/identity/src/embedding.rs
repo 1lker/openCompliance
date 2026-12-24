@@ -22,9 +22,13 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 #[derive(Deserialize, Serialize, ToSchema)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FrameSettings {
     origins: Vec<String>,
+    /// The origins as they were read. If someone changed them since, nothing is saved and the answer is
+    /// `revision_changed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    expected_origins: Option<Vec<String>>,
 }
 #[derive(Serialize, ToSchema)]
 pub struct FrameSettingsView {
@@ -51,7 +55,7 @@ pub async fn read_origins(
 }
 
 #[utoipa::path(put,path="/api/workspace/frame-origins",operation_id="setFrameOrigins",request_body=FrameSettings,
- responses((status=200,body=FrameSettingsView,description="Saved origins"),(status=400,body=ApiError,description="Expected exact HTTPS origins"),(status=403,body=ApiError,description="Administrator required")))]
+ responses((status=200,body=FrameSettingsView,description="Saved origins"),(status=400,body=ApiError,description="Expected exact HTTPS origins"),(status=409,body=ApiError,description="The origins changed since expectedOrigins (revision_changed)"),(status=403,body=ApiError,description="Administrator required")))]
 pub async fn save_origins(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -64,6 +68,21 @@ pub async fn save_origins(
     }
     settings.origins.sort();
     settings.origins.dedup();
+    if let Some(mut read) = settings.expected_origins.take() {
+        read.sort();
+        read.dedup();
+        // `guard_locking_workspace` holds the row, so the comparison stands until the commit.
+        let mut current: Vec<String> =
+            sqlx::query_scalar("SELECT frame_origins FROM workspaces WHERE id=$1")
+                .bind(&actor.workspace_id)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(db)?;
+        current.sort();
+        if current != settings.origins && current != read {
+            return Err(errors::conflict(ErrorCode::RevisionChanged));
+        }
+    }
     let changed = sqlx::query(
         "UPDATE workspaces SET frame_origins=$2 WHERE id=$1 AND frame_origins IS DISTINCT FROM $2",
     )
@@ -159,6 +178,10 @@ async fn eligible(
     };
     Ok(crate::route_guard::ADMINISTER.admits(&actor)
         && members::routes::changeable(&state.access, &actor, member).is_ok()
+        && members::store::beyond_rights(conn, w, &[member], &actor)
+            .await
+            .map_err(db)?
+            .is_empty()
         && !access::ended::has_ended(conn, w, member)
             .await
             .map_err(db)?)

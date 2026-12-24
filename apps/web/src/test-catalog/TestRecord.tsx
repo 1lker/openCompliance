@@ -70,8 +70,10 @@ import {
   setupActionLabel,
   versionLabel,
   whyItMatters,
+  testEntryResult,
 } from "./display";
 import { ConnectionFact } from "./ConnectionFact";
+import { failureFix } from "./PeekGuidance";
 import { TestOutcome, TestTargets } from "./TestOutcome";
 import { formatPermission } from "./permissions";
 import {
@@ -610,6 +612,8 @@ export default function TestRecord({
   const settings = changed && changed.loadedAt === loadedAt ? changed.settings : loaded.settings;
   const owner = ownerChanged && ownerChanged.loadedAt === loadedAt ? ownerChanged.owner : entry.owner ?? null;
   const activeTab: TestTab = (tab === "settings" && settings.length === 0) ? "runs" : tab;
+  // The Details tab gives it with the rest of the test; a failure needs it first.
+  const fix = activeTab === "runs" && testEntryResult(entry) === "failed" ? failureFix(entry.howToFix) : undefined;
   const pagedRuns = runsPageState && runsPageState.loadedAt === loadedAt ? runsPageState : null;
   const activePageError = pageError && pageError.loadedAt === loadedAt ? pageError : null;
   const runsPage = pagedRuns?.page ?? 1;
@@ -777,8 +781,14 @@ export default function TestRecord({
         } : undefined}
       />
       {(!showConnection || reviewer) && <TestTargets access={access} entry={entry} />}
-      {(summary || why) && (
+      {(fix || summary || why) && (
         <ContentStack>
+          {fix && (
+            <TightStack>
+              <Text type="supporting" color="secondary">{t("tests.peekHowToFix")}</Text>
+              <WrittenText as="p">{fix}</WrittenText>
+            </TightStack>
+          )}
           {summary && (
             <TightStack>
               <Text type="supporting" color="secondary">{t("tests.whatItChecks")}</Text>

@@ -322,6 +322,9 @@ async fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(key) => {
+            if key == "usage" {
+                eprintln!("{}\n", messages["command"].as_str().unwrap_or_default());
+            }
             if !key.is_empty() {
                 eprintln!("{}", messages[key].as_str().unwrap_or(key));
             }

@@ -9,6 +9,7 @@
     "saved": "Allowed sites saved",
     "failed": "Could not load allowed sites.",
     "retry": "Retry",
+    "changed": "Someone else changed this list, so nothing was saved. These sites are allowed now. To block them all, clear the list and save again.",
     "saveFailed": "Could not save the sites. Try again.",
     "origins": "Allowed HTTPS origins",
     "hint": "Enter up to 16 origins, one per line, such as https://portal.example.org. Removing a site ends its embedded sessions. Leave blank to block all sites.",
@@ -36,7 +37,11 @@
     "removeFailed": "Could not remove the key. Close and check the latest settings.",
     "draftSaved": "Drafting settings saved",
     "encryption": "Configure server encryption before saving a key.",
-    "stale": "Settings changed. Close and reopen to load them.",
+    "notSaved": "The settings changed again while saving. Nothing was saved. Save again.",
+    "keyPresent": "A key is saved",
+    "keyAbsent": "No key is saved",
+    "keyCleared": "Nothing was saved yet. The newer values below are now in the form. The address changed, so your key was cleared. Enter it again, then save.",
+    "keyClearedReplaces": "Nothing was saved yet. The address changed, so your key was cleared. Enter it again, then save. Saving replaces the newer values listed first.",
     "checkModel": "Check the endpoint, network, model and key. Public endpoints require HTTPS.",
     "save": "Save changes",
     "enable": "Enable AI drafting",
@@ -69,7 +74,7 @@
     "deleteTemplate": "Delete template",
     "deleted": "Template deleted.",
     "saved": "Template saved.",
-    "templateChanged": "This template changed. Close and reopen it to see the latest version.",
+    "templateDeleted": "A colleague deleted this template. Nothing was saved, and your text is still here. Saving adds it as a new template.",
     "unique": "Use a unique name and check the message.",
     "updateFailed": "Could not update message templates. Try again.",
     "confirmTemplate": "Delete template?",
@@ -143,6 +148,7 @@
     "linkPasswordPasskey": "Sign-in link, password or passkey",
     "identity": "Workspace identity",
     "signInAndAccess": "Sign-in and access",
+    "signInAdministratorsOnly": "Only members with the Administrator permissions can change sign-in providers and SAML.",
     "signIn": "Sign-in method",
     "invalidSite": "Enter an address that starts with https://, such as https://example.com.",
     "siteFailed": "Could not save the website. Try again.",
@@ -507,7 +513,7 @@
         "datarecipient": "Datarecipient",
         "datatransfer": "Datatransfer",
         "filteringlabel": "Filteringlabel",
-        "organisationobjective": "Organisationobjective"
+        "organisationobjective": "Organization objective"
       },
       "reason": {
         "unmapped_framework": "Framework not matched to an active or shipped pack",
@@ -1047,9 +1053,9 @@
     "serviceUser": "Service user",
     "role": "Role",
     "warehouse": "Warehouse",
-    "snowflakeSetup": "Create a service user with a read-only role that holds the three SNOWFLAKE database roles below and USAGE on one warehouse. Never grant ACCOUNTADMIN, warehouse MODIFY or OPERATE, or SELECT on any table.",
+    "snowflakeSetup": "Create a service user with a read-only role that holds the SNOWFLAKE database role below and USAGE on one warehouse. Never grant ACCOUNTADMIN, warehouse MODIFY or OPERATE, or SELECT on any table.",
     "snowflakeAccess": "What the service user's role must hold, and whether the latest run found each one. It reads only account usage views, never your tables.",
-    "snowflakeRefused": "Both tests record insufficient evidence until the service user's role holds every database role listed under Access.",
+    "snowflakeRefused": "Both tests record insufficient evidence until the service user's role holds the database role listed under Access.",
     "snowflakeRequired": "Snowflake sign-in protection and leaver checks cannot run until an administrator connects a Snowflake account with a read-only key-pair service user.",
     "privateKey": "The private key file could not be read",
     "privateKeyHint": "Nothing was read. Check that the private key file on the server is a readable PEM file, then run again.",
@@ -1248,7 +1254,7 @@
       "granted": "Granted",
       "missing": "Missing",
       "unchecked": "Not checked yet",
-      "unread": "Not checked"
+      "unread": "Not confirmed"
     },
     "connector_run": {
       "running": "Run in progress"
@@ -1457,14 +1463,6 @@
     "snowflakeSecurity": {
       "label": "SNOWFLAKE.SECURITY_VIEWER",
       "purpose": "Read SNOWFLAKE.ACCOUNT_USAGE.USERS, GRANTS_TO_USERS, and LOGIN_HISTORY to verify MFA, disabled state, roles, and last login."
-    },
-    "snowflakeGovernance": {
-      "label": "SNOWFLAKE.GOVERNANCE_VIEWER",
-      "purpose": "Verify Snowflake governance viewer role membership alongside ACCOUNT_USAGE security views without touching customer tables."
-    },
-    "snowflakeObjects": {
-      "label": "SNOWFLAKE.OBJECT_VIEWER",
-      "purpose": "Verify Snowflake object metadata viewer role membership without granting SELECT on customer tables."
     },
     "snowflakeUsage": {
       "label": "USAGE on warehouse",
@@ -1684,6 +1682,7 @@
       "vulnerability": "Vulnerability",
       "change_record": "Change record",
       "security_incident": "Security incident",
+      "incident_report": "Report to an authority",
       "incident_follow_up": "Incident follow-up",
       "policy_acknowledgements_overdue": "Overdue acknowledgements",
       "policy_acknowledgement_renewal": "Acknowledgement renewal",
@@ -1954,7 +1953,7 @@
       "name": "Name",
       "expiry": "Expires on (UTC)",
       "expiryHint": "Access ends at the start of this day.",
-      "roleHint": "Your role limits what the assistant can do. Activity logs every read and change. Copy the token when it appears.",
+      "roleHint": "Your role limits what the assistant can do. The activity log records every read and change. Copy the token when it appears.",
       "new": "New AI assistant token",
       "done": "Done",
       "once": "This token is shown only once",
@@ -1966,8 +1965,8 @@
       "stored": "I stored this token",
       "created": "AI assistant token created",
       "revoked": "AI assistant token revoked",
-      "revokeChanges": "The assistant that uses it cannot read or change this workspace from now on. What it read and changed stays in Activity.",
-      "revokeRead": "The assistant that uses it cannot read this workspace from now on. What it read stays in Activity.",
+      "revokeChanges": "The assistant that uses it cannot read or change this workspace from now on. What it read and changed stays in the activity log.",
+      "revokeRead": "The assistant that uses it cannot read this workspace from now on. What it read stays in the activity log.",
       "retry": "Retry",
       "revokeToken": "Revoke token",
       "title": "Your tokens",
@@ -1997,10 +1996,9 @@
     "on": "On",
     "off": "Off",
     "address": "Server address",
-    "addressHint": "Streamable HTTP. Every tool call is recorded in Activity.",
+    "addressHint": "Streamable HTTP. Every tool call is recorded in the activity log.",
     "addressLabel": "server address",
     "connect": "Connect an assistant",
-    "turnHint": "Turn it on to let members connect Claude or Cursor to this workspace with their own access.",
     "adminHint": "An administrator of this workspace can turn it on.",
     "accessOff": "AI assistant access is off",
     "authorization": {
@@ -2025,8 +2023,8 @@
       "turnOnAndAllow": "Turn on and allow",
       "enable": "Turning it on lets every member connect their own assistant.",
       "enableAdmin": "An administrator of this workspace has to turn it on first.",
-      "revoke": "Activity logs every read and change. Revoke access anytime under Your tokens.",
-      "readOnly": "It cannot change anything, and Activity records every read. Disconnect it here at any time: it is listed under Your tokens.",
+      "revoke": "The activity log records every read and change. Revoke access anytime under Your tokens.",
+      "readOnly": "It cannot change anything, and the activity log records every read. Disconnect it here at any time: it is listed under Your tokens.",
       "back": "Return to {{clientName}}",
       "connect": "Connect {{clientName}}?",
       "redirect": "Returns to {{returnsTo}}",
@@ -2175,6 +2173,8 @@
     "roleEffect": "{{name}} is signed out and signs in again with the new role. Review grants, audit engagement access, finding assignments and policy acknowledgement requests that only the current role can hold end now.",
     "refusal": {
       "member_exists": "This person is already a member of this workspace, or has an invitation waiting.",
+      "member_has_more_rights": "This member has permissions that you do not have. Ask an administrator who has them.",
+      "permissions_not_held": "You can only give permissions that you have yourself. Ask an administrator who has them.",
       "last_operator": "The workspace needs at least one administrator. Give another operator Administrator permissions first.",
       "role_unchanged": "This member already has that role.",
       "identity_linked": "This identity or member is already linked.",
@@ -2841,7 +2841,7 @@
       "consequence_other": "Deletes {{eligible}} eligible records across {{scope}} ({{skipped}}). Removes stored files and personal details while keeping a verifiable deletion receipt.",
       "skipped_one": "{{value}} held record skipped",
       "skipped_other": "{{value}} held records skipped",
-      "note": "Optional note recorded in Activity log for this manual retention run",
+      "note": "Optional note recorded in the activity log for this manual retention run",
       "completed": "Retention run completed: {{deleted}} deleted, {{held}} held.",
       "failed": "Retention run could not be completed. Try again.",
       "unavailable": "Could not load evidence retention",
@@ -2867,6 +2867,8 @@
       "eligibleRecords": "Records eligible for deletion",
       "held": "Held records",
       "heldHint": "Expired records protected by an active hold appear here.",
+      "unlisted": "Records not listed",
+      "unlistedHint": "Your role shows how many there are, not which ones.",
       "noHeld": "No held records",
       "expectedAdmin": "Expected Google Workspace administrator",
       "expectedOktaAdmin": "Expected Okta administrator",
@@ -2929,7 +2931,7 @@
       "chooseOther": "Choose another record",
       "title": "Title",
       "titleHint": "Matter name or hold reference.",
-      "reasonHint": "Recorded in Activity log and shown wherever this hold blocks deletion."
+      "reasonHint": "Recorded in the activity log and shown wherever this hold blocks deletion."
     },
     "people": {
       "deactivated": "Deactivated",
@@ -3058,12 +3060,12 @@
     "saved": "Workspace branding saved",
     "name": "Product name",
     "nameHint": "Leave blank to use the usual name in the sidebar and browser tab.",
-    "accent": "Accent colour",
-    "accentHint": "Each colour has light and dark shades that keep text legible.",
+    "accent": "Accent color",
+    "accentHint": "Each color has light and dark shades that keep text legible.",
     "personal": "Use each member’s preference",
     "failed": "Could not save the branding. Try again.",
     "nameError": "Use one line of up to 64 characters.",
-    "contrast": "Choose a listed colour. Accent text needs at least 4.5 to 1 contrast in both light and dark modes.",
+    "contrast": "Choose a listed color. Accent text needs at least 4.5 to 1 contrast in both light and dark modes.",
     "green": "Green",
     "indigo": "Indigo",
     "monochrome": "Monochrome",

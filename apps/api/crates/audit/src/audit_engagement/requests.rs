@@ -33,6 +33,7 @@ use crate::{
     checks::reviewer_guard::deny_audit_record_access,
     config::DueSoonWindow,
     errors::{self, conflict, forbidden, invalid, not_found},
+    evidence_documents::require_nameable,
     limits,
     people::{self, NamesPeople, PersonRef, person_sql},
     route_guard::MANAGE_PROGRAM,
@@ -376,6 +377,20 @@ pub struct AssignAuditRequest {
     owner_member_id: Option<String>,
     #[serde(default)]
     internal_due_on: Option<NaiveDate>,
+    /// The owner and internal due date as the member read them. If someone changed either since, the assignment is
+    /// refused with `revision_changed`.
+    #[serde(default)]
+    expected: Option<ReadAssignment>,
+}
+
+/// An audit request's assignment as it was read, null where nothing was set.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReadAssignment {
+    #[serde(default)]
+    owner_member_id: Option<String>,
+    #[serde(default)]
+    internal_due_on: Option<NaiveDate>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -550,6 +565,7 @@ struct Locked {
     /// What its notices call it, see [`sent_title`].
     title: String,
     owner: Option<String>,
+    internal_due_on: Option<NaiveDate>,
     /// Whether the owner may still answer; one who no longer manages the program may not.
     owner_answers: bool,
 }
@@ -573,9 +589,9 @@ async fn lock_request(
     request_id: &str,
 ) -> Result<Locked, AppError> {
     let id = positive_id(request_id).map_err(|_| not_found())?;
-    let (state, title, owner, owner_answers): (String, String, Option<String>, bool) =
+    let (state, title, owner, internal_due_on, owner_answers): (String, String, Option<String>, Option<NaiveDate>, bool) =
         sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT state, {}, owner_member_id, {} FROM audit_engagement_requests request
+            "SELECT state, {}, owner_member_id, internal_due_on, {} FROM audit_engagement_requests request
          WHERE workspace_id = $1 AND engagement_id = $2 AND id = $3 FOR UPDATE",
             sent_title("request"),
             may_answer("owner_member_id")
@@ -594,6 +610,7 @@ async fn lock_request(
         state,
         title,
         owner,
+        internal_due_on,
         owner_answers,
     })
 }
@@ -1210,7 +1227,7 @@ pub async fn read(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Actor binding refused", body = ApiError),
         (status = 404, description = "Engagement, request or owner unavailable in this scope", body = ApiError),
-        (status = 409, description = "The engagement or the request is closed", body = ApiError)
+        (status = 409, description = "The engagement or the request is closed, or revision_changed when the assignment is no longer the expected one", body = ApiError)
     )
 )]
 pub async fn assign(
@@ -1230,6 +1247,16 @@ pub async fn assign(
     let (request, current) = (locked.id, locked.state);
     if current.closed() {
         return Err(conflict(ErrorCode::AuditRequestClosed));
+    }
+    // A repeat of a save whose answer got lost finds its own values, not a colleague's.
+    let saved =
+        locked.owner == input.owner_member_id && locked.internal_due_on == input.internal_due_on;
+    if !saved
+        && input.expected.as_ref().is_some_and(|read| {
+            read.owner_member_id != locked.owner || read.internal_due_on != locked.internal_due_on
+        })
+    {
+        return Err(conflict(ErrorCode::RevisionChanged));
     }
     // Naming an owner needs one who may answer; keeping the present one does not.
     let reassigned = locked.owner != input.owner_member_id;
@@ -1419,6 +1446,7 @@ pub async fn prepare_answer(
         return Err(conflict(ErrorCode::AuditRequestClosed));
     }
     if let Some((document, version)) = attachment {
+        require_nameable(&mut tx, &member, document).await?;
         let tombstoned: Option<Option<DateTime<Utc>>> = sqlx::query_scalar(
             "SELECT tombstoned_at FROM evidence_document_versions
              WHERE workspace_id = $1 AND document_id = $2 AND version = $3",
