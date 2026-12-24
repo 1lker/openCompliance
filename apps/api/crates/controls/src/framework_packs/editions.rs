@@ -41,9 +41,12 @@ pub(crate) enum EditionChange {
     Changed,
     /// The same words under another number or another section.
     Moved,
+    /// A section in the later edition, where the requirements inside it take the controls. Also a
+    /// section of the earlier one that still holds controls mapped before a release divided it.
+    Divided,
     /// Only in the later edition.
     New,
-    /// Only in the earlier edition, or a section in the later one.
+    /// Only in the earlier edition.
     Removed,
 }
 
@@ -87,10 +90,15 @@ struct Difference<'a> {
     later: Option<&'a Item>,
 }
 
-/// Every requirement of the later edition in its order, then those that only the earlier one has.
+/// Every requirement of the later edition in its order, then what only the earlier one has: its other
+/// requirements, and its sections that still hold `controls`.
 /// Words that stand once in each edition are followed to their new number before a number is taken
 /// to mean the same requirement, as an edition may give an old number to something else.
-fn compare<'a>(earlier: &'a [Item], later: &'a [Item]) -> Vec<Difference<'a>> {
+fn compare<'a>(
+    earlier: &'a [Item],
+    later: &'a [Item],
+    controls: &BTreeMap<String, Vec<MappedControl>>,
+) -> Vec<Difference<'a>> {
     fn requirements(items: &[Item]) -> impl Iterator<Item = &Item> {
         items.iter().filter(|item| !item.section)
     }
@@ -148,11 +156,27 @@ fn compare<'a>(earlier: &'a [Item], later: &'a [Item]) -> Vec<Difference<'a>> {
             later: Some(item),
         });
     }
+    let sections: HashSet<&str> = later
+        .iter()
+        .filter(|item| item.section)
+        .map(|item| item.identifier.as_str())
+        .collect();
     differences.extend(
-        requirements(earlier)
-            .filter(|item| !taken.contains(item.identifier.as_str()))
+        earlier
+            .iter()
+            .filter(|item| {
+                if item.section {
+                    controls.contains_key(&item.identifier)
+                } else {
+                    !taken.contains(item.identifier.as_str())
+                }
+            })
             .map(|item| Difference {
-                change: EditionChange::Removed,
+                change: if sections.contains(item.identifier.as_str()) {
+                    EditionChange::Divided
+                } else {
+                    EditionChange::Removed
+                },
                 earlier: Some(item),
                 later: None,
             }),
@@ -346,7 +370,7 @@ pub(crate) struct EditionDifference {
     /// The requirement in the earlier edition; null for a new one.
     #[schema(required = true)]
     earlier: Option<EditionRequirement>,
-    /// The requirement in the later edition; null for a removed one.
+    /// The requirement in the later edition; null for a divided or removed one.
     #[schema(required = true)]
     later: Option<EditionRequirement>,
     /// Controls in use that are mapped to the earlier requirement.
@@ -357,7 +381,7 @@ pub(crate) struct EditionDifference {
 #[serde(rename_all = "camelCase")]
 pub struct EditionComparison {
     access: Member,
-    /// The later edition's requirements in its order, then those only the earlier one has.
+    /// The later edition's requirements in its order, then what only the earlier one has.
     differences: Vec<EditionDifference>,
     /// The Trust Center states a status or a proof for the earlier edition, which the later one does not take over.
     stated_on_trust_center: bool,
@@ -414,7 +438,7 @@ pub async fn comparison(
         .await
         .map_err(database_unavailable)?;
     tx.commit().await.map_err(database_unavailable)?;
-    let differences = compare(&items, &later)
+    let differences = compare(&items, &later, &controls)
         .into_iter()
         .map(|difference| EditionDifference {
             change: difference.change,
@@ -592,7 +616,7 @@ pub async fn move_edition(
     let earlier_items = recorded_items(&mut tx, &member, earlier.id).await?;
     let later_items = recorded_items(&mut tx, &member, later.id).await?;
     let controls = mapped_controls(&mut tx, &member, earlier.id).await?;
-    let differences = compare(&earlier_items, &later_items);
+    let differences = compare(&earlier_items, &later_items, &controls);
     let pairs = placed(&differences, &controls, &input.placements)?;
     let (identifiers, ids): (Vec<&str>, Vec<i64>) = pairs.into_iter().unzip();
     let in_use = sqlx::query_scalar::<_, i64>(

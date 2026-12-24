@@ -1139,6 +1139,7 @@
   "editionUnchanged": "Unchanged",
   "editionChanged": "Changed",
   "editionMoved": "Moved",
+  "editionDivided": "Divided",
   "editionNew": "New",
   "editionRemoved": "Removed",
   "editionChangeCount": "{{label}}: {{value}}",

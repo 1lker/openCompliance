@@ -200,7 +200,7 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
         ]
     );
     // Moving from one edition to another. The new edition keeps A.1, rewords A.2, gives the words of A.3 to B.1 and
-    // the number A.3 to something else, and drops A.4.
+    // the number A.3 to something else, divides A.6 and drops A.4.
     let edition = |edition: &str, items: Value| {
         let requirements: Vec<Value> = items
             .as_array()
@@ -227,7 +227,8 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
             ["A.2", "Weekly check", "A"],
             ["A.3", "Yearly check", "A"],
             ["A.4", "Paper copies", "A"],
-            ["A.5", "Unused", "A"]
+            ["A.5", "Unused", "A"],
+            ["A.6", "Backups", "A"]
         ]),
     );
     let later = edition(
@@ -237,6 +238,8 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
             ["A.1", "Daily  check", "A"],
             ["A.2", "Weekly check by two people", "A"],
             ["A.3", "Alerts", "A"],
+            ["A.6", "Backups", "A"],
+            ["A.6.1", "Restore test", "A.6"],
             ["B", "Reviews"],
             ["B.1", "Yearly check", "B"]
         ]),
@@ -261,6 +264,20 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
         .await;
         assert_eq!(status, StatusCode::CREATED, "{mapped}");
     }
+    // A control that stayed on a section, as when a release divides a clause it was mapped to.
+    sqlx::query(
+        "INSERT INTO framework_requirement_mappings
+             (workspace_id, requirement_id, control_id, control_revision, mapped_by_member_id, request_id)
+         SELECT r.workspace_id, r.id, $2::text::bigint, 1, 'operator', 'map-section'
+         FROM framework_pack_requirements r
+         JOIN framework_packs p ON (p.workspace_id, p.id) = (r.workspace_id, r.pack_id)
+         WHERE r.workspace_id = $1 AND p.edition = '2024' AND r.identifier = 'A'",
+    )
+    .bind(&workspace)
+    .bind(control.as_str().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
     let compare = path("2026", "comparison?from=2024");
     let (status, comparison) = call(&app, &compare, Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK, "{comparison}");
@@ -283,9 +300,12 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
             ["unchanged", "A.1", "A.1", 1],
             ["changed", "A.2", "A.2", 1],
             ["new", null, "A.3", 0],
+            ["new", null, "A.6.1", 0],
             ["moved", "A.3", "B.1", 1],
+            ["divided", "A", null, 1],
             ["removed", "A.4", null, 1],
-            ["removed", "A.5", null, 0]
+            ["removed", "A.5", null, 0],
+            ["divided", "A.6", null, 0]
         ])
     );
     assert_eq!(comparison["differences"][0]["controls"][0]["id"], *control);
@@ -320,7 +340,8 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
     let target = path("2026", "move");
     let mut moving = json!({"workspaceId":workspace,"memberId":"operator","requestId":"move","from":"2024",
         "placements":[{"earlierIdentifier":"A.2","laterIdentifiers":["A.2"]},
-                      {"earlierIdentifier":"A.3","laterIdentifiers":["A.3", "B.1"]}]});
+                      {"earlierIdentifier":"A.3","laterIdentifiers":["A.3", "B.1"]},
+                      {"earlierIdentifier":"A","laterIdentifiers":["A.6.1"]}]});
     // A.4 has a control and no decision yet.
     let (status, undecided) = call(&app, &target, Some(&operator), Some(moving.clone())).await;
     assert_eq!(
@@ -351,7 +372,7 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
             &moved["pack"]["active"],
             &moved["pack"]["mappedRequirementCount"]
         ),
-        (&json!("2026"), &json!(true), &json!(4))
+        (&json!("2026"), &json!(true), &json!(5))
     );
     assert_eq!(
         call(&app, &target, Some(&operator), Some(moving.clone()))

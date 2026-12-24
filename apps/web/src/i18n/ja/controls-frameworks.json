@@ -1139,6 +1139,7 @@
   "editionUnchanged": "変更なし",
   "editionChanged": "変更",
   "editionMoved": "移動",
+  "editionDivided": "分割",
   "editionNew": "新規",
   "editionRemoved": "削除",
   "editionChangeCount": "{{label}}：{{value}}",

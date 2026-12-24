@@ -99,7 +99,7 @@ export async function readGaps(
   return payload as unknown as GapView;
 }
 
-const EDITION_CHANGES: readonly string[] = ["unchanged", "changed", "moved", "new", "removed"] satisfies EditionChange[];
+const EDITION_CHANGES: readonly string[] = ["unchanged", "changed", "moved", "divided", "new", "removed"] satisfies EditionChange[];
 
 function isEditionRequirement(value: unknown) {
   return isRecord(value) && typeof value.identifier === "string" && value.identifier !== "" && typeof value.title === "string";

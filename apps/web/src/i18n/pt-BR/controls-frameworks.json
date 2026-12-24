@@ -1150,6 +1150,7 @@
   "editionUnchanged": "Inalterado",
   "editionChanged": "Alterado",
   "editionMoved": "Movido",
+  "editionDivided": "Dividido",
   "editionNew": "Novo",
   "editionRemoved": "Removido",
   "editionChangeCount": "{{label}}: {{value}}",

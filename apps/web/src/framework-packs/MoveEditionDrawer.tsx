@@ -63,7 +63,8 @@ export default function MoveEditionDrawer({ access, pack, laterEdition, onClose,
   const targets = differences.flatMap(({ later }) => (later ? [later] : []));
   const edition = formatPackEdition({ framework: pack.framework, edition: laterEdition });
   const changeText: Record<EditionChange, string> = {
-    unchanged: t("editionUnchanged"), changed: t("editionChanged"), moved: t("editionMoved"), new: t("editionNew"), removed: t("editionRemoved"),
+    unchanged: t("editionUnchanged"), changed: t("editionChanged"), moved: t("editionMoved"), divided: t("editionDivided"), new: t("editionNew"),
+    removed: t("editionRemoved"),
   };
 
   async function submit() {
@@ -105,7 +106,7 @@ export default function MoveEditionDrawer({ access, pack, laterEdition, onClose,
       <TightStack>
         <Text as="p" color="secondary">{t("moveEditionExplained")}</Text>
         {comparison.data.statedOnTrustCenter && <Text as="p" color="secondary">{t("trustCenterListsNameOnly")}</Text>}
-        <InlineFacts items={(["unchanged", "changed", "moved", "new", "removed"] as const).map((change) => {
+        <InlineFacts items={(["unchanged", "changed", "moved", "divided", "new", "removed"] as const).map((change) => {
           const count = differences.filter((difference) => difference.change === change).length;
           return count > 0 && t("editionChangeCount", { label: changeText[change], value: formatCount(count) });
         })} />

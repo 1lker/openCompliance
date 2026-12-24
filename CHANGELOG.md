@@ -348,7 +348,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   they removed stays in your form and can be saved again as a new one.
 - A workspace can move from one edition of a framework to a later one. The framework's page compares the two, moves
   the controls of unchanged requirements and asks where the others go. The earlier edition stays readable with its
-  mappings, and an audit under way stays on it. Migration `0654_framework_edition_moves`.
+  mappings, and an audit under way stays on it. Migration `0655_framework_edition_moves`.
 
 ## 0.3.1 (2026-12-24)
 

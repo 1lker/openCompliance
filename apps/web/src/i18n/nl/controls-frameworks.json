@@ -1139,6 +1139,7 @@
   "editionUnchanged": "Ongewijzigd",
   "editionChanged": "Gewijzigd",
   "editionMoved": "Verplaatst",
+  "editionDivided": "Opgesplitst",
   "editionNew": "Nieuw",
   "editionRemoved": "Verwijderd",
   "editionChangeCount": "{{label}}: {{value}}",

@@ -1139,6 +1139,7 @@
   "editionUnchanged": "Değişmedi",
   "editionChanged": "Değişti",
   "editionMoved": "Taşındı",
+  "editionDivided": "Bölündü",
   "editionNew": "Yeni",
   "editionRemoved": "Kaldırıldı",
   "editionChangeCount": "{{label}}: {{value}}",
