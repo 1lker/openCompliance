@@ -24,12 +24,13 @@ use crate::{
 /// The most assets one file holds. A workspace with more filters first.
 const EXPORT_MAX: usize = 50_000;
 
-const HEADER: [&str; 17] = [
+const HEADER: [&str; 18] = [
     "Name",
     "Kind",
     "Source",
     "Service",
     "Cloud account",
+    "Cloud account name",
     "Region",
     "Provider ID",
     "State",
@@ -88,6 +89,7 @@ fn render(assets: &[Asset]) -> std::io::Result<Vec<u8>> {
                 asset.provider.as_deref().unwrap_or(super::MANUAL),
                 &detail(asset, "service"),
                 &detail(asset, "account"),
+                &detail(asset, "accountName"),
                 &detail(asset, "region"),
                 asset.provider_id.as_deref().unwrap_or_default(),
                 &asset.state,

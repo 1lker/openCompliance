@@ -6,9 +6,9 @@
 //! - an ID the inventory has never seen appears as a new asset, unowned and in no scope entry;
 //! - a new name or new details are recorded as a change, so a renamed repository keeps its record;
 //! - an asset seen again after it went missing returns;
-//! - an asset missing from the listing becomes `not_seen`, and (except for AWS) `removed` at the first complete
-//!   sync that finds it still missing [`REMOVED_AFTER_DAYS`] days after it was last seen. It keeps
-//!   its history, owner and scope either way.
+//! - an asset missing from the listing becomes `not_seen`, and (except for a cloud system) `removed`
+//!   at the first complete sync that finds it still missing [`REMOVED_AFTER_DAYS`] days after it was
+//!   last seen. It keeps its history, owner and scope either way.
 //!
 //! A sync that did not read the whole listing changes no asset: it only marks its source
 //! incomplete, beside the time of the last complete sync. Running the same complete sync twice
@@ -28,6 +28,8 @@ use utoipa::ToSchema;
 
 use crate::connector_contract::Provider;
 use crate::device_roster;
+
+pub mod systems;
 
 /// How long a missing asset stays `not_seen` before a complete sync marks it `removed`.
 pub const REMOVED_AFTER_DAYS: i64 = 30;
@@ -67,6 +69,8 @@ pub enum ResourceType {
     Storage,
     KubernetesCluster,
     Function,
+    WebApp,
+    KeyVault,
 }
 
 /// The product a system's `service` detail may name, and what it is. A new kind of cloud system is
@@ -78,6 +82,25 @@ pub const SERVICES: &[(&str, ResourceType)] = &[
     ("S3", ResourceType::Storage),
     ("Lambda", ResourceType::Function),
     ("EKS", ResourceType::KubernetesCluster),
+    ("Azure Virtual Machines", ResourceType::Server),
+    ("Azure SQL Database", ResourceType::Database),
+    ("Azure Storage", ResourceType::Storage),
+    ("Azure Key Vault", ResourceType::KeyVault),
+    ("Azure App Service", ResourceType::WebApp),
+    ("Azure Functions", ResourceType::Function),
+    ("Azure Kubernetes Service", ResourceType::KubernetesCluster),
+    ("Compute Engine", ResourceType::Server),
+    ("Cloud SQL", ResourceType::Database),
+    ("Cloud Storage", ResourceType::Storage),
+    ("BigQuery", ResourceType::Database),
+    ("Cloud Run", ResourceType::WebApp),
+    ("Cloud Functions", ResourceType::Function),
+    ("App Engine", ResourceType::WebApp),
+    ("Google Kubernetes Engine", ResourceType::KubernetesCluster),
+    ("DigitalOcean Droplets", ResourceType::Server),
+    ("DigitalOcean Managed Databases", ResourceType::Database),
+    ("DigitalOcean Kubernetes", ResourceType::KubernetesCluster),
+    ("DigitalOcean App Platform", ResourceType::WebApp),
 ];
 
 impl ResourceType {
@@ -145,14 +168,16 @@ fn clip(name: &str) -> String {
     trimmed.chars().take(NAME_LIMIT).collect()
 }
 
-// Tags belong on the current AWS record, never in immutable event snapshots.
-fn event_details(provider: Provider, details: &Value) -> Value {
+// Tags and the account's name belong on the current record of a cloud system, never in immutable
+// event snapshots.
+fn event_details(kind: Kind, details: &Value) -> Value {
     let mut snapshot = details.clone();
-    if provider == Provider::Aws
+    if kind == Kind::System
         && let Some(fields) = snapshot.as_object_mut()
     {
         fields.remove("tags");
         fields.remove("ownerTag");
+        fields.remove("accountName");
     }
     snapshot
 }
@@ -317,7 +342,7 @@ pub async fn reconcile(
                 at,
                 "appeared",
                 None,
-                Some(json!({ "name": name, "details": event_details(source.provider, &details) })),
+                Some(json!({ "name": name, "details": event_details(source.kind, &details) })),
             )
             .await?;
             reconciled.appeared += 1;
@@ -338,8 +363,8 @@ pub async fn reconcile(
             touched = true;
         }
         if existing.details != details {
-            let before = event_details(source.provider, &existing.details);
-            let after = event_details(source.provider, &details);
+            let before = event_details(source.kind, &existing.details);
+            let after = event_details(source.kind, &details);
             if before != after {
                 event(
                     connection,
@@ -397,11 +422,11 @@ pub async fn reconcile(
         let next = match existing.state.as_str() {
             "active" => "not_seen",
             "not_seen"
-                if source.provider != Provider::Aws && existing.last_seen_at <= removal_cutoff =>
+                if source.kind != Kind::System && existing.last_seen_at <= removal_cutoff =>
             {
                 "removed"
             }
-            "removed" if source.provider == Provider::Aws => "not_seen",
+            "removed" if source.kind == Kind::System => "not_seen",
             _ => continue,
         };
         event(

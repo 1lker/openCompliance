@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 
 use super::{
-    Config, Scope,
+    Config, Scope, assets,
     auth::{self, AuthError},
     collect::{self, AncestorPolicies, Project},
     essential_eight::EssentialEightSettings,
@@ -13,6 +13,7 @@ use super::{
     source::{Fetch, Google, SourceError},
 };
 use crate::{
+    asset_inventory::systems::{Account, keep_accounts, reconcile_systems},
     checks,
     connector_contract::{
         CoverageReason, Provider,
@@ -156,6 +157,15 @@ pub async fn collect_and_record(
             &results,
             opt_in_log_entries_denied,
             &mut summary,
+        )
+        .await?;
+        record_systems(
+            pool,
+            &config.workspace,
+            run,
+            &snapshot,
+            started_at,
+            summary.inventory_fence,
         )
         .await?;
     }
@@ -367,6 +377,39 @@ async fn record(
     Ok(())
 }
 
+/// Brings the asset inventory up to date with one project's systems. A run that was closed, or
+/// whose connector was disconnected, records nothing.
+async fn record_systems(
+    pool: &PgPool,
+    workspace: &str,
+    run: Option<i64>,
+    snapshot: &collect::Snapshot,
+    started_at: DateTime<Utc>,
+    fence: Option<Option<DateTime<Utc>>>,
+) -> Result<(), RunError> {
+    let mut tx = pool.begin().await?;
+    require_connected(&mut tx, workspace, fence).await?;
+    if let Some(run) = run
+        && !schedule::renew_lease(&mut tx, workspace, run).await?
+    {
+        return Err(RunError::Closed);
+    }
+    reconcile_systems(
+        &mut tx,
+        workspace,
+        Provider::GoogleCloud,
+        Account {
+            id: &snapshot.project.id,
+            name: &snapshot.project.name,
+        },
+        started_at,
+        &assets::listings(snapshot),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 /// Runs the tests once for the configured scope and records the run, checks and health.
 /// A run that cannot read records insufficient evidence; it never stops the schedule. A
 /// disconnected connector reads nothing.
@@ -482,6 +525,7 @@ pub async fn finish(
         Scope::Organization(_) => summary.listed.as_ref(),
     };
     if let Some(listed) = every {
+        keep_accounts(&mut tx, &config.workspace, Provider::GoogleCloud, listed).await?;
         checks::note_run_targets(
             &mut tx,
             &config.workspace,

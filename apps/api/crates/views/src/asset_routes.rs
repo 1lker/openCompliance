@@ -320,6 +320,8 @@ pub struct SourceFacet {
 pub struct AccountFacet {
     source: String,
     account: String,
+    /// The name the provider shows for it, when it has one.
+    name: Option<String>,
     count: i64,
 }
 
@@ -656,8 +658,15 @@ pub async fn list(
 }
 
 /// One value of one facet: its source, then the account, the region or the product it counts (none
-/// of them for the source itself).
-type FacetRow = (String, Option<String>, Option<String>, Option<String>, i64);
+/// of them for the source itself), and an account's name.
+type FacetRow = (
+    String,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    i64,
+);
 
 async fn facets(connection: &mut PgConnection, workspace: &str) -> Result<Facets, AppError> {
     let rows = sqlx::query_as::<_, FacetRow>(concat!(
@@ -666,10 +675,11 @@ async fn facets(connection: &mut PgConnection, workspace: &str) -> Result<Facets
         account!(),
         " AS account,
                     CASE WHEN asset.kind = 'system' THEN asset.details->>'region' END AS region,
-                    CASE WHEN asset.kind = 'system' THEN asset.details->>'service' END AS service
+                    CASE WHEN asset.kind = 'system' THEN asset.details->>'service' END AS service,
+                    asset.details->>'accountName' AS account_name
              FROM assets asset WHERE asset.workspace_id = $1 AND asset.state <> 'retired'
          )
-         SELECT source, account, region, service, count(*) FROM listed
+         SELECT source, account, region, service, max(account_name), count(*) FROM listed
          GROUP BY GROUPING SETS ((source), (source, account), (source, region), (source, service))
          HAVING GROUPING(account, region, service) = 7
              OR COALESCE(account, region, service) IS NOT NULL
@@ -682,17 +692,18 @@ async fn facets(connection: &mut PgConnection, workspace: &str) -> Result<Facets
     let mut facets = Facets::default();
     for row in rows {
         match row {
-            (source, Some(account), _, _, count) => facets.accounts.push(AccountFacet {
+            (source, Some(account), _, _, name, count) => facets.accounts.push(AccountFacet {
                 source,
                 account,
+                name,
                 count,
             }),
-            (source, _, Some(region), _, count) => facets.regions.push(RegionFacet {
+            (source, _, Some(region), _, _, count) => facets.regions.push(RegionFacet {
                 source,
                 region,
                 count,
             }),
-            (source, _, _, Some(service), count) => {
+            (source, _, _, Some(service), _, count) => {
                 let Some(of) = ResourceType::of(&service) else {
                     continue;
                 };
@@ -710,7 +721,9 @@ async fn facets(connection: &mut PgConnection, workspace: &str) -> Result<Facets
                     }),
                 }
             }
-            (source, None, None, None, count) => facets.sources.push(SourceFacet { source, count }),
+            (source, None, None, None, _, count) => {
+                facets.sources.push(SourceFacet { source, count })
+            }
         }
     }
     Ok(facets)
