@@ -32,6 +32,7 @@ use crate::{
     access::{self, Member, Role},
     checks::reviewer_guard::deny_audit_record_access,
     errors::{self, conflict, forbidden, invalid, not_found},
+    evidence_documents::require_nameable,
     limits,
     people::{self, NamesPeople, PersonRef, person_sql},
     route_guard::MANAGE_PROGRAM,
@@ -1377,6 +1378,7 @@ pub async fn prepare_answer(
         return Err(conflict(ErrorCode::AuditRequestClosed));
     }
     if let Some((document, version)) = attachment {
+        require_nameable(&mut tx, &member, document).await?;
         let tombstoned: Option<Option<DateTime<Utc>>> = sqlx::query_scalar(
             "SELECT tombstoned_at FROM evidence_document_versions
              WHERE workspace_id = $1 AND document_id = $2 AND version = $3",

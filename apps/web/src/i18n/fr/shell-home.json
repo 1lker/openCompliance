@@ -718,6 +718,7 @@
     "dueDays": "Échéance proche (jours)",
     "dueHelp": "Les récapitulatifs incluent les échéances à venir dans ce délai. Laissez le champ vide pour limiter la liste aux retards.",
     "emailSetup": {
+      "administratorsOnly": "Seuls les membres qui ont les autorisations Administrateur peuvent modifier les paramètres d’e-mail.",
       "title": "Envoi d’e-mails",
       "setUp": "Configurer",
       "edit": "Modifier",

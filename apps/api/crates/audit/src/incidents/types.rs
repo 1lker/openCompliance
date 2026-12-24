@@ -10,7 +10,7 @@ use super::exercise::{
 use crate::data_subject_requests::types::stated;
 use crate::{
     access::Member,
-    evidence_documents::Classification,
+    evidence_documents::{Classification, NamesDocuments},
     people::{NamesPeople, PersonRef},
 };
 
@@ -416,7 +416,10 @@ pub struct IncidentRiskRef {
 #[serde(rename_all = "camelCase")]
 pub struct IncidentDocumentRef {
     pub id: String,
-    pub title: String,
+    /// Absent when the member may not open the document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub title: Option<String>,
     pub classification: Classification,
 }
 
@@ -1101,4 +1104,13 @@ pub struct UpdateIncidentSettings {
     /// The exercise schedule to save; left out, the schedule stays as it is.
     #[serde(default)]
     pub exercise_schedule: Option<Vec<ExerciseScheduleSetting>>,
+}
+
+impl NamesDocuments for IncidentDetail {
+    fn document_names(&mut self) -> Vec<&mut Option<String>> {
+        self.linked_documents
+            .iter_mut()
+            .map(|document| &mut document.title)
+            .collect()
+    }
 }

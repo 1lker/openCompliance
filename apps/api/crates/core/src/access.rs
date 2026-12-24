@@ -223,6 +223,37 @@ impl Member {
             })
     }
 
+    /// Whether the member has the Administrator preset itself, not a custom role that grants as much.
+    pub fn has_administrator_preset(&self) -> bool {
+        self.is_internal() && self.presets.contains(&Preset::Administrator)
+    }
+
+    /// Whether this administrator may manage `other`, or give somebody what `other` holds: only
+    /// what they hold themselves. The Administrator preset is free to give out every role, so
+    /// only its holders manage or make another holder, whatever a custom role adds up to.
+    pub fn may_manage(&self, other: &Member) -> bool {
+        if self.has_administrator_preset() {
+            return true;
+        }
+        let held = other.capabilities();
+        !other.has_administrator_preset() && (held.is_empty() || self.may_delegate(&held))
+    }
+
+    /// The presets this administrator may give, as [`Self::may_manage`] compares them.
+    pub fn givable_presets(&self) -> Vec<Preset> {
+        capabilities::PRESETS
+            .into_iter()
+            .filter(|preset| {
+                self.may_manage(&Member::new(
+                    &self.workspace_id,
+                    &self.member_id,
+                    Role::Operator,
+                    &[*preset],
+                ))
+            })
+            .collect()
+    }
+
     /// The member's own ID when their contribution reaches only their assigned work, or only
     /// the controls they own: the narrow scope of a contribution route. `None` when it reaches
     /// the whole workspace.
@@ -322,6 +353,14 @@ impl Member {
     pub fn reads_uploaded_documents(&self) -> bool {
         self.reach(Capability::Contribution)
             .is_some_and(|reach| reach >= Reach::OwnControls)
+    }
+
+    /// Sees what a document linked to any record is called. Program management alone opens every
+    /// record that links documents, but no document. An approver also sees the names on the records
+    /// approval opens (`document_access::NamesDocuments::APPROVAL_OPENS`).
+    pub fn sees_document_names(&self) -> bool {
+        self.reads_uploaded_documents()
+            || self.reach(Capability::ProgramManagement) != Some(Reach::Workspace)
     }
 
     /// Reads all connector check receipts across the workspace.

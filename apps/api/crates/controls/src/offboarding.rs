@@ -67,6 +67,7 @@ use crate::{
         audience::ensure_workspace_members_present_in_tx, roster::csv_safe_cell,
     },
     errors,
+    evidence_documents::{NamesDocuments, names_as_seen_by},
     limits::TITLE_MAX,
     notification_events::{
         self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
@@ -221,7 +222,21 @@ pub struct OffboardingSettings {
 pub struct OffboardingDocument {
     /// The evidence document's ID.
     pub id: String,
-    pub title: String,
+    /// Absent when the member may not open the document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub title: Option<String>,
+}
+
+impl NamesDocuments for OffboardingRecord {
+    fn document_names(&mut self) -> Vec<&mut Option<String>> {
+        self.items
+            .iter_mut()
+            .filter_map(|item| item.confirmation.as_mut())
+            .flat_map(|confirmation| &mut confirmation.documents)
+            .map(|document| &mut document.title)
+            .collect()
+    }
 }
 
 /// A removal a member confirmed by hand.
@@ -1576,7 +1591,8 @@ pub async fn list(
     let start = usize::try_from(page - 1)
         .unwrap_or(usize::MAX)
         .saturating_mul(PAGE_SIZE);
-    let records = matching.into_iter().skip(start).take(PAGE_SIZE).collect();
+    let mut records: Vec<_> = matching.into_iter().skip(start).take(PAGE_SIZE).collect();
+    names_as_seen_by(&member, &mut records);
     let Evidence {
         settings,
         systems,
@@ -1633,7 +1649,8 @@ pub async fn detail(
     let row = departure(&mut tx, &member.workspace_id, id)
         .await?
         .ok_or_else(errors::not_found)?;
-    let record = record_of(&mut tx, &member.workspace_id, row).await?;
+    let mut record = record_of(&mut tx, &member.workspace_id, row).await?;
+    names_as_seen_by(&member, [&mut record]);
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(OffboardingRecordResponse {
         access: member,
@@ -2314,7 +2331,8 @@ pub async fn confirm(
         .await
         .map_err(errors::database_unavailable)?;
     }
-    let record = record_of(&mut tx, &member.workspace_id, row).await?;
+    let mut record = record_of(&mut tx, &member.workspace_id, row).await?;
+    names_as_seen_by(&member, [&mut record]);
     sync_overdue(&mut tx, &member.workspace_id, std::slice::from_ref(&record)).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
@@ -2371,7 +2389,8 @@ pub async fn withdraw(
     if withdrawn.rows_affected() == 0 {
         return Err(errors::not_found());
     }
-    let record = record_of(&mut tx, &member.workspace_id, row).await?;
+    let mut record = record_of(&mut tx, &member.workspace_id, row).await?;
+    names_as_seen_by(&member, [&mut record]);
     sync_overdue(&mut tx, &member.workspace_id, std::slice::from_ref(&record)).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(OffboardingRecordResponse {

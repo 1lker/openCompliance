@@ -1291,6 +1291,7 @@
     "emailTaken": "In Persone questa e-mail appartiene ora a qualcun altro. Correggere prima una delle due voci.",
     "memberExists": "Ora un altro membro usa questa e-mail. Modificarla prima in Membri.",
     "administratorOnly": "L’accesso all’app è stato chiuso con questa uscita. Un amministratore può annullarla.",
+    "permissionsBeyondYours": "L’accesso di questa persona consente più di quanto sia possibile concedere da questo account. Un amministratore con tali autorizzazioni può annullare l’uscita.",
     "roleBeyondYours": "Il ruolo personalizzato consente più di quanto sia possibile concedere da questo account. Un amministratore con tali autorizzazioni può annullare l’uscita.",
     "directOnly": "L’accesso all’app è stato chiuso con questa uscita. Per annullarla, accedere direttamente all’app.",
     "failed": "Impossibile annullare l’uscita. Riprovare.",

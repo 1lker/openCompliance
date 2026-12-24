@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
+import { documentName } from "../shared/documentName";
 import { TEXT_MAX } from "../shared/limits";
 import { characterCount } from "./catalog";
 import { vendorKeys, vendorQuestionnaireDraftQuery, vendorReviewQuestionsQuery } from "./queries";
@@ -46,7 +47,7 @@ function toDocumentChoice(draft: VendorQuestionnaireDraft | null): DocumentVersi
   return {
     documentId: doc.documentId,
     version: doc.version,
-    title: doc.title,
+    title: documentName(doc.title),
     ...(doc.uploadedThrough ? { uploadedThrough: doc.uploadedThrough } : {}),
   };
 }

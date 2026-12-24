@@ -32,6 +32,7 @@ use crate::{
     canonical_json::sha256_prefixed,
     connector_contract::CoverageReason,
     errors::{self, conflict, invalid, not_found},
+    evidence_documents::names_as_seen_by,
     new_hires::{self, NewHireGap, NewHireRecord},
     offboarding::{self, OffboardingRecord},
     people::{self, NamesPeople, PersonRef, person_sql},
@@ -1027,6 +1028,7 @@ pub async fn sampled_offboarding(
             .await?
             .ok_or_else(not_found)?;
     people::as_seen_by(member.role, [&mut record]);
+    names_as_seen_by(&member, [&mut record]);
     event(
         &mut tx,
         &member,
@@ -1084,6 +1086,7 @@ pub async fn sampled_new_hire(
     .await?
     .ok_or_else(not_found)?;
     people::as_seen_by(member.role, [&mut record]);
+    names_as_seen_by(&member, [&mut record]);
     event(
         &mut tx,
         &member,

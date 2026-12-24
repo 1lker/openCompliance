@@ -19,7 +19,8 @@
   "record": {
     "properties": "プロパティ",
     "technicalDetails": "技術的な詳細",
-    "sections": "記録のセクション"
+    "sections": "記録のセクション",
+    "linkedDocument": "リンク済みの文書"
   },
   "timeline": {
     "showFull": "版全体を表示",

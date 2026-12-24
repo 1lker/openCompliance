@@ -187,6 +187,9 @@ test("every view hides by the capability its route requires in the contract", ()
   expect(EVIDENCE_CLASS_READ_REQUIRES.uploaded_documents)
     .toBe(`${contractRequirement("GET /api/documents")} & program_management:workspace`);
   expect(EVIDENCE_CLASS_READ_REQUIRES.people_records).toBe(contractRequirement("GET /api/members"));
+  for (const route of ["PUT /api/workspace/saml", "PUT /api/workspace/sign-in-providers", "PUT /api/email-settings"]) {
+    expect(contractRequirement(route)).toBe("administrator_preset");
+  }
   expect(EVIDENCE_CLASS_READ_REQUIRES.activity_log).toBe(contractRequirement("GET /api/workspace/activity"));
 });
 

@@ -1263,6 +1263,7 @@
     "emailTaken": "Kişiler bölümünde bu e-posta artık başka birine ait. Önce ikisinden birini düzeltin.",
     "memberExists": "Bu e-posta artık başka bir üyeye ait. Önce Üyeler bölümünden değiştirin.",
     "administratorOnly": "Uygulama üyeliği bu ayrılışla birlikte kapatıldı. Ayrılışı bir yönetici geri alabilir.",
+    "permissionsBeyondYours": "Kişinin üyeliği, sizin verebileceğinizden fazla yetki içeriyor. Bu yetkilere sahip bir yönetici ayrılışı geri alabilir.",
     "roleBeyondYours": "Kişinin özel rolü, sizin verebileceğinizden fazla yetki içeriyor. Bu yetkilere sahip bir yönetici ayrılışı geri alabilir.",
     "directOnly": "Uygulama üyeliği bu ayrılışla birlikte kapatıldı. Geri almak için uygulamanın kendisinde oturum açın.",
     "failed": "Ayrılış geri alınamadı. Yeniden deneyin.",

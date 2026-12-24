@@ -725,6 +725,7 @@
     "dueDays": "Prazos próximos (dias)",
     "dueHelp": "Os resumos incluem tarefas com prazo dentro desse período. Deixe em branco para incluir apenas tarefas em atraso.",
     "emailSetup": {
+      "administratorsOnly": "Somente membros com as permissões de Administrador podem alterar as configurações de e-mail.",
       "title": "Envio de e-mail",
       "setUp": "Configurar",
       "edit": "Editar",
