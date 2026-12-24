@@ -8,7 +8,7 @@ use crate::{
     limits::{TEXT_MAX, TITLE_MAX},
     register_csv,
 };
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Utc};
 use open_compliance_core::canonical_json::hex_lower;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
