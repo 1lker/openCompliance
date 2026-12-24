@@ -129,7 +129,7 @@ On the page of a test or a check the result opens the page as an `OutcomePanel` 
 | A finding's Remediation tab | the record's header primary, by remediation state: `Assign remediation`, `Record fix` or `Verify fix` | The tab adds no primary of its own. `Send back` and `Replace fix` beside the Remediation region's heading, `Change owner` in its menu |
 | Frameworks / a framework | `Add starter controls` / `Map control` | `Import custom pack` in the `⋯` menu (product owner, 23 Dec 2026). The `Map control` inside the requirement panel is secondary |
 | Tests register | none | Result actions belong to the opened test. |
-| Test record or peek | `Open check` for a failure with an accessible check, or the relevant recovery action for a gap | Keep `Propose exception` secondary. If the header already has a primary, use secondary result actions. |
+| Test record or peek | `Open check` for a failure with an accessible check, or the relevant recovery action for a gap | Keep `Propose exception` secondary. If the header already has a primary, use secondary result actions. The record shows its result card on the first tab only (product owner, 24 Dec 2026). |
 | Members | `Add member` | |
 | Notifications | None: each choice saves on change | `Send test` secondary for administrators: per destination once destinations exist, in the header until then |
 | Setup check | `Run again` | |

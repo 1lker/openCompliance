@@ -611,12 +611,12 @@ export default function TestRecord({
   const applicability = applicabilityChanged?.loadedAt === loadedAt ? applicabilityChanged.value : loaded.applicability;
   const entry = { ...loaded.entry, notApplicable: applicability.notApplicable };
   const { current } = entry;
-  const summary = firstSentence(current.checks);
   const why = whyItMatters(current);
   const extraChecks = restOfChecks(current.checks);
   const settings = changed && changed.loadedAt === loadedAt ? changed.settings : loaded.settings;
   const owner = ownerChanged && ownerChanged.loadedAt === loadedAt ? ownerChanged.owner : entry.owner ?? null;
   const activeTab: TestTab = (tab === "settings" && settings.length === 0) ? "runs" : tab;
+  const summary = activeTab === "runs" || activeTab === "details" ? firstSentence(current.checks) : undefined;
   // The Details tab gives it with the rest of the test; a failure needs it first.
   const fix = activeTab === "runs" && testEntryResult(entry) === "failed" ? failureFix(entry.howToFix) : undefined;
   const pagedRuns = runsPageState && runsPageState.loadedAt === loadedAt ? runsPageState : null;
@@ -718,7 +718,7 @@ export default function TestRecord({
     </TabList>
   );
 
-  const settingsHref = activeTab !== "settings" && changesSettings(access) && settings.length > 0
+  const settingsHref = changesSettings(access) && settings.length > 0
     ? testRecordHref(entry.ruleId, "settings", filters)
     : undefined;
 
@@ -774,22 +774,24 @@ export default function TestRecord({
       leadFacts={[t("tests.lastCompleteRun")]}
       compactOnPhone
     >
-      <TestOutcome
-        access={access}
-        entry={entry}
-        reviewer={reviewer}
-        hasResult={!showConnection || reviewer}
-        hasRuns={loaded.runs.length > 0}
-        primary={!connectorAction}
-        settingsHref={settingsHref}
-        mark={!applicability.notApplicable && entry.scopes.some((scope) => hasUnanswerableGap(scope.coverageReasons))
-          && entry.scopes.every((scope) => scope.result !== "passed" && scope.result !== "failed")
-          ? <MarkNotApplicable access={access} ruleId={entry.ruleId} onChanged={decided} onAccessChange={onAccessChange} /> : undefined}
-        fix={connects && setup.href && !connectorAction ? {
-          href: setup.href,
-          label: entry.provider === "people_joins" ? setup.label : t("tests.openConnector"),
-        } : undefined}
-      />
+      {activeTab === "runs" && (
+        <TestOutcome
+          access={access}
+          entry={entry}
+          reviewer={reviewer}
+          hasResult={!showConnection || reviewer}
+          hasRuns={loaded.runs.length > 0}
+          primary={!connectorAction}
+          settingsHref={settingsHref}
+          mark={!applicability.notApplicable && entry.scopes.some((scope) => hasUnanswerableGap(scope.coverageReasons))
+            && entry.scopes.every((scope) => scope.result !== "passed" && scope.result !== "failed")
+            ? <MarkNotApplicable access={access} ruleId={entry.ruleId} onChanged={decided} onAccessChange={onAccessChange} /> : undefined}
+          fix={connects && setup.href && !connectorAction ? {
+            href: setup.href,
+            label: entry.provider === "people_joins" ? setup.label : t("tests.openConnector"),
+          } : undefined}
+        />
+      )}
       <TestApplicability access={access} ruleId={entry.ruleId} applicability={applicability} onChanged={decided} onAccessChange={onAccessChange} />
       {(!showConnection || reviewer) && <TestTargets access={access} entry={entry} />}
       {(fix || summary || why) && (
