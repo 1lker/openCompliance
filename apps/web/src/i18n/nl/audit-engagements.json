@@ -186,6 +186,8 @@
   "noReviewersInThisWorkspaceYet": "Nog geen beoordelaars in deze werkruimte",
   "restrictExportToRedactedCopies": "Export beperken tot afgeschermde kopieën",
   "optionalForTheChosenRecordTypesReviewersAndHandoff": "Optioneel. Voor de gekozen recordtypen krijgen beoordelaars en overdrachtspakketten alleen afgeschermde kopieën.",
+  "yes": "Ja",
+  "no": "Nee",
   "uploadedDocuments": "Geüploade documenten",
   "connectorCheckReceipts": "Ontvangstbewijzen van connectorcontroles",
   "optionalReviewersSeeTheVersionsYouPickHereEven": "Optioneel. Beoordelaars zien de versies die je hier kiest, ook na latere wijzigingen.",
