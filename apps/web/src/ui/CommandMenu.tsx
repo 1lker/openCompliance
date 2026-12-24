@@ -317,9 +317,10 @@ function LateRecords({ arrivals, onList }: { arrivals: number; onList: (keepsPla
 
 /**
  * Keeps the choice with its record: a list that is replaced under the chosen row does not hand the choice to whatever now
- * stands there. Also takes the arrow keys past the rows that hold no record.
+ * stands there, and one that is asked for again under the same words keeps it. Also takes the arrow keys past the rows
+ * that hold no record.
  */
-function ChosenRowGuard({ lost }: { lost: LostChoice }) {
+function ChosenRowGuard({ lost, askedAgain }: { lost: LostChoice; askedAgain: RefObject<boolean> }) {
   const palette = useCommandPaletteContext();
   const last = useRef<{ index: number; id?: string; list?: readonly unknown[] }>({ index: -1 });
   const highlighted = palette?.highlightedIndex ?? -1;
@@ -331,7 +332,10 @@ function ChosenRowGuard({ lost }: { lost: LostChoice }) {
     const items = (results ?? []) as readonly CommandItem[];
     const isRecord = (item: CommandItem | undefined) => item !== undefined && !item.auxiliaryData?.standIn;
     const { index, id, list } = last.current;
-    if (highlighted >= 0 && id !== undefined && list !== results && items[highlighted]?.id !== id) {
+    // Asking again, which a change in the app behind the menu does, clears the highlight before the answer is here.
+    const isCleared = highlighted < 0 && askedAgain.current;
+    if (id !== undefined && (isCleared || (highlighted >= 0 && list !== results && items[highlighted]?.id !== id))) {
+      askedAgain.current = false;
       const moved = items.findIndex((item) => item.id === id);
       last.current = { index: moved, id: moved >= 0 ? id : undefined, list: results };
       if (moved < 0) lost.current = typed;
@@ -346,7 +350,7 @@ function ChosenRowGuard({ lost }: { lost: LostChoice }) {
     const before = items.reduce((nearest, item, index) => (index < highlighted && isRecord(item) ? index : nearest), -1);
     const [first, second] = highlighted > index ? [after, before] : [before, after];
     highlight?.(first >= 0 ? first : second);
-  }, [highlighted, results, highlight, lost, typed]);
+  }, [highlighted, results, highlight, lost, askedAgain, typed]);
   return null;
 }
 
@@ -430,6 +434,13 @@ export function CommandMenu({
   const opening = useRef<Opening | null>(null);
   const keepsPlaces = useRef(false);
   const lostChoice = useRef<string | null>(null);
+  /** The words the list was last asked for, and whether the newest request repeated them. */
+  const askedQuery = useRef<string | null>(null);
+  const askedAgain = useRef(false);
+  const noteAsked = useCallback((query: string) => {
+    askedAgain.current = askedQuery.current === query;
+    askedQuery.current = query;
+  }, []);
   const [arrivals, setArrivals] = useState(0);
   // Once a row was chosen the places are kept until something is typed or the menu closes, however often it lists again.
   const onList = useCallback((keeps: boolean) => { keepsPlaces.current ||= keeps; }, []);
@@ -438,6 +449,8 @@ export function CommandMenu({
     opening.current = null;
     keepsPlaces.current = false;
     lostChoice.current = null;
+    askedQuery.current = null;
+    askedAgain.current = false;
   }, [isOpen]);
   /** The words the listed results answer: the list trails the typing while records are looked up. */
   const answeredQuery = useRef("");
@@ -462,10 +475,16 @@ export function CommandMenu({
     };
   }, [commands, items]);
   const source = useMemo<SearchSource<CommandItem>>(() => {
-    if (!searchRecords) return staticSource;
+    if (!searchRecords) {
+      return {
+        bootstrap: () => { noteAsked(""); return staticSource.bootstrap(); },
+        search: (query) => { noteAsked(query.trim()); return staticSource.search(query); },
+      };
+    }
     let controller: AbortController | null = null;
     return {
       async bootstrap() {
+        noteAsked("");
         const keeps = keepsPlaces.current;
         if (openingRecords && opening.current?.from !== openingRecords) {
           const started: Opening = startOpening(openingRecords, () => {
@@ -486,8 +505,9 @@ export function CommandMenu({
       },
       async search(query) {
         keepsPlaces.current = false;
-        const local = await Promise.resolve(staticSource.search(query));
         const needle = query.trim();
+        noteAsked(needle);
+        const local = await Promise.resolve(staticSource.search(query));
         if (needle.length < RECORD_SEARCH_MIN) {
           answeredQuery.current = needle;
           return local;
@@ -513,7 +533,7 @@ export function CommandMenu({
         ];
       },
     };
-  }, [staticSource, searchRecords, openingRecords, t]);
+  }, [staticSource, searchRecords, openingRecords, noteAsked, t]);
 
   const handleValueChange = useCallback((value: string) => {
     const command = byId.get(value);
@@ -568,7 +588,7 @@ export function CommandMenu({
         <>
           <FirstResultHighlight lost={lostChoice} />
           <LateRecords arrivals={arrivals} onList={onList} />
-          <ChosenRowGuard lost={lostChoice} />
+          <ChosenRowGuard lost={lostChoice} askedAgain={askedAgain} />
           <CommandPaletteInput
             // A phone has no room for the whole sentence beside the close button; the field's name still says it.
             placeholder={narrow ? t("shell.search") : fieldLabel}

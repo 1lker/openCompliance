@@ -202,7 +202,8 @@ export const recordKinds: readonly Kind[] = [
     read: async (access, id, signal) => {
       // As for vendors: a reviewer's read of one incident is recorded.
       if (access.role !== "reviewer") return incidentCommand((await loadIncidentDetail(access, id, signal)).incident);
-      const incident = (await listIncidents(access, { search: "" }, signal)).incidents.find((found) => found.id === id);
+      const page = await listIncidents(access, { search: "", exercises: "include" }, signal);
+      const incident = page.incidents.find((found) => found.id === id);
       return incident && incidentCommand(incident);
     },
   },
@@ -216,7 +217,7 @@ export const recordKinds: readonly Kind[] = [
       return page.findings.slice(0, PER_KIND).map(findingCommand);
     },
     read: async (access, id, signal) => {
-      // The list is ordered by id, so the page after all but the id's last character starts at this finding.
+      // The list is ordered by id, so the page after all but the id's last character starts at or next to this finding.
       const page = await listExternalFindings({ after: id.slice(0, -1) }, signal);
       if (!page.access || !sameMemberScope(access, page.access)) return undefined;
       const finding = page.findings.find((found) => found.id === id && found.workspaceId === access.workspaceId);
