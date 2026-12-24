@@ -6,7 +6,9 @@ import type { components, paths } from "../generated/schema";
 import { isClosedRole } from "../members/transport";
 import { isPersonOf, peopleOf, personOf, type OptionalPeople } from "../people/personRecord";
 import {
+  decodePolicyLanguages,
   decodeRosterCounts,
+  decodeSecondText,
   normalizePolicyDraft,
   parseContentDispositionFilename,
   type DownloadedExport,
@@ -15,6 +17,7 @@ import {
   type PolicyRosterCounts,
   type PolicyRosterSourceKind,
 } from "../policies/transport";
+import { assignmentLanguage, isPolicyLanguage } from "../policies/secondText";
 import { isPolicyRecipientState } from "../policies/recipientState";
 import { isProgramRecordId, listProgramRecords } from "../program-scope/transport";
 import { ALLOW_MISSING_CHARACTERS } from "../pdf-characters/missingCharacters";
@@ -190,7 +193,9 @@ function decodeAssignment(value: unknown): Assignment {
     revisionDigest,
     roundNumber,
     state,
+    acknowledgedLanguage,
   } = raw;
+  const languages = decodePolicyLanguages(raw.languages);
   const people = peopleOf(raw, { recipient: "recipientMemberId" });
   if (!people) throw new ControlScopeError();
   if (!isProgramRecordId(id) || !isProgramRecordId(policyId) || !isRevisionNumber(revision)
@@ -203,6 +208,10 @@ function decodeAssignment(value: unknown): Assignment {
   if (roundNumber !== undefined && !isNullableInt(roundNumber)) throw new ControlScopeError();
   if (revisionDigest !== undefined && revisionDigest !== "" && !isDigest(revisionDigest)) throw new ControlScopeError();
   if (state !== undefined && (typeof state !== "string" || !PARTICIPANT_STATES.has(state))) throw new ControlScopeError();
+
+  if (acknowledgedLanguage !== undefined && acknowledgedLanguage !== null && !isPolicyLanguage(acknowledgedLanguage)) {
+    throw new ControlScopeError();
+  }
 
   const resolvedState: ParticipantAcknowledgementState =
     state !== undefined
@@ -226,6 +235,8 @@ function decodeAssignment(value: unknown): Assignment {
     revisionDigest: typeof revisionDigest === "string" ? revisionDigest : "",
     roundNumber: roundNumber ?? null,
     state: resolvedState,
+    ...(languages ? { languages } : {}),
+    ...(acknowledgedLanguage ? { acknowledgedLanguage } : {}),
   };
 }
 
@@ -317,7 +328,11 @@ export function listAssignedPolicies(access: WorkspaceAccess, before: string | n
 async function matchesDigest(workspaceId: string, policy: AssignedPolicy["policy"]) {
   // The API encodes the ID as an i64 JSON number. Keep its validated decimal digits intact.
   const tuple = `[${JSON.stringify(workspaceId)},${policy.policyId},${policy.revision},${JSON.stringify(policy.title)},${JSON.stringify(policy.content)}]`;
-  const bytes = new TextEncoder().encode(`oc-policy-acknowledgement-v1\0${tuple}`);
+  const second = policy.secondText;
+  const text = second
+    ? `v2\0[${tuple},${JSON.stringify([second.firstLanguage, second.language, second.title, second.content, second.prevailingLanguage])}]`
+    : `v1\0${tuple}`;
+  const bytes = new TextEncoder().encode(`oc-policy-acknowledgement-${text}`);
   const hash = await crypto.subtle.digest("SHA-256", bytes);
   const hex = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
   return policy.revisionDigest === `sha256:${hex}`;
@@ -362,11 +377,13 @@ export async function readAssignedPolicy(
   }
   const fallbackEffective = publishedAt.slice(0, 10);
   if (effectiveFrom === undefined && !isControlDate(fallbackEffective)) throw new ControlScopeError();
+  const secondText = decodeSecondText(rawPolicy.secondText);
   const policy: AssignedPolicy["policy"] = {
     policyId,
     revision,
     title,
     content,
+    ...(secondText ? { secondText } : {}),
     publishedAt,
     revisionDigest,
     effectiveFrom: effectiveFrom ?? fallbackEffective,
@@ -378,9 +395,11 @@ export async function readAssignedPolicy(
   return { access, assignment, policy };
 }
 
+/** `readLanguage` is the language the member had open; a policy in one language has none. */
 export async function acknowledgePolicy(
   access: WorkspaceAccess,
   selected: AssignedPolicy,
+  readLanguage: string | undefined,
   requestId: string,
   signal: AbortSignal,
 ) {
@@ -389,6 +408,7 @@ export async function acknowledgePolicy(
     memberId: access.memberId,
     requestId,
     revisionDigest: selected.policy.revisionDigest,
+    ...(readLanguage ? { readLanguage } : {}),
   };
   const { payload, status } = await assignedPolicyRequest(
     `/api/policy-acknowledgements/${encodeURIComponent(selected.assignment.id)}/acknowledge`,
@@ -421,8 +441,13 @@ export async function downloadAssignedPolicyPdf(
   assignmentId: string,
   signal: AbortSignal,
   allowMissingCharacters = false,
+  language?: string,
 ): Promise<DownloadedExport> {
-  const query = allowMissingCharacters ? `?${ALLOW_MISSING_CHARACTERS}` : "";
+  const parameters = [
+    ...(allowMissingCharacters ? [ALLOW_MISSING_CHARACTERS] : []),
+    ...(language ? [`language=${encodeURIComponent(language)}`] : []),
+  ];
+  const query = parameters.length > 0 ? `?${parameters.join("&")}` : "";
   const response = await fetch(assignedPolicyPdfPath(assignmentId) + query, { method: "GET", cache: "no-store", signal });
   if (!response.ok) throw await readApiError(response, { includePayload: true });
   const blob = await response.blob();
@@ -468,7 +493,10 @@ export async function acknowledgeAllPolicies(
     workspaceId: access.workspaceId,
     memberId: access.memberId,
     requestId,
-    assignments: assignments.map(({ id, revisionDigest }) => ({ id, revisionDigest })),
+    assignments: assignments.map((assignment) => {
+      const readLanguage = assignmentLanguage(assignment);
+      return { id: assignment.id, revisionDigest: assignment.revisionDigest, ...(readLanguage ? { readLanguage } : {}) };
+    }),
   };
   const { payload, status } = await assignedPolicyRequest("/api/policy-acknowledgements/acknowledge-all", access, {
     method: "POST",
@@ -1152,6 +1180,7 @@ function decodeDistributionRecipient(value: unknown): PolicyDistributionRecipien
     closedAt,
     lastRemindedAt,
     reminderCount,
+    acknowledgedLanguage,
   } = raw;
   if (
     !isProgramRecordId(id) ||
@@ -1174,7 +1203,8 @@ function decodeDistributionRecipient(value: unknown): PolicyDistributionRecipien
     !isNullableString(closedReason) ||
     (closedAt !== null && !isTimestamp(closedAt)) ||
     (lastRemindedAt !== null && !isTimestamp(lastRemindedAt)) ||
-    !isNonNegativeSafeInteger(reminderCount)
+    !isNonNegativeSafeInteger(reminderCount) ||
+    (acknowledgedLanguage !== undefined && acknowledgedLanguage !== null && !isPolicyLanguage(acknowledgedLanguage))
   ) {
     throw new ControlScopeError();
   }
@@ -1198,6 +1228,7 @@ function decodeDistributionRecipient(value: unknown): PolicyDistributionRecipien
     closedAt,
     lastRemindedAt,
     reminderCount,
+    ...(acknowledgedLanguage ? { acknowledgedLanguage } : {}),
   };
 }
 

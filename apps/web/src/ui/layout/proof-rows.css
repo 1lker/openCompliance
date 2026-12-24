@@ -99,6 +99,11 @@
   line-height: 1.125rem;
 }
 
+/* A record the line names opens on its own, above the link that covers the row. */
+.oc-proof-detail a {
+  position: relative;
+}
+
 .oc-proof-body {
   position: relative;
   margin-block-start: var(--spacing-1);

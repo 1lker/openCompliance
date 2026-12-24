@@ -130,6 +130,7 @@ export interface VulnerabilityClosureDrawersProps {
   action: VulnerabilityClosureAction | null;
   onClose: () => void;
   onUpdated: (result: { vulnerability: Vulnerability; detail?: VulnerabilityDetail }) => void;
+  onAccessChange: (error?: ApiError) => void;
 }
 
 export interface VulnerabilityPolicyDrawerProps {

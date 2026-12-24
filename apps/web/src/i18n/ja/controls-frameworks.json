@@ -2054,5 +2054,19 @@
   "controlsLinkedToTheWholeSection": "これらの管理策は、それぞれが満たす細分箇条を選択するまで、どの細分箇条にも算入されません。",
   "chooseSubClauses": "細分箇条を選択",
   "chooseAtLeastOneSubClause": "細分箇条を1つ以上選択してください。",
-  "coveredByOwnControl": "自社の管理策で対応済み"
+  "coveredByOwnControl": "自社の管理策で対応済み",
+  "linkApprovedPolicy": "承認済みの方針を関連付ける",
+  "usePolicy": "方針を使用",
+  "policyOrStatement": "方針または宣言書",
+  "theItemAlwaysCountsTheApprovedVersion": "この項目は常に承認済みの版を証拠とし、その版が廃止されると再び不足になります。",
+  "noApprovedVersion": "承認済みの版なし",
+  "chooseAPolicyOrStatement": "方針または宣言書を選択してください",
+  "publishAPolicyFirst": "施行中の承認済みの方針がほかにありません。先に方針を公開してください。",
+  "couldNotLoadApprovedPolicies": "承認済みの方針を読み込めませんでした。",
+  "thatPolicyIsNoLongerInForce": "この方針は施行中ではなくなりました。別の方針を選択してください。",
+  "unlinkRecordQuestion": "{{value}}の関連付けを解除しますか？",
+  "theItemNoLongerCountsItAsEvidence": "この項目の証拠として数えられなくなります。記録自体は変わらず、関連付けは履歴に残ります。",
+  "alreadyOnThisControl": "この管理策に追加済み",
+  "chooseAnAttachedDocument": "文書を選択",
+  "documentOnThisControl": "この管理策の文書"
 }

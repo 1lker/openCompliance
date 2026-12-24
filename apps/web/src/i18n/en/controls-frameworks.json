@@ -2054,5 +2054,19 @@
   "controlsLinkedToTheWholeSection": "These controls count toward no sub-clause until you choose the ones each covers.",
   "chooseSubClauses": "Choose sub-clauses",
   "chooseAtLeastOneSubClause": "Choose at least one sub-clause.",
-  "coveredByOwnControl": "Covered by your own control"
+  "coveredByOwnControl": "Covered by your own control",
+  "linkApprovedPolicy": "Link approved policy",
+  "usePolicy": "Use policy",
+  "policyOrStatement": "Policy or statement",
+  "theItemAlwaysCountsTheApprovedVersion": "The item always counts the approved version, and is missing again once that is retired.",
+  "noApprovedVersion": "no approved version",
+  "chooseAPolicyOrStatement": "Choose a policy or statement",
+  "publishAPolicyFirst": "No other approved policy is in force. Publish one first.",
+  "couldNotLoadApprovedPolicies": "Could not load approved policies.",
+  "thatPolicyIsNoLongerInForce": "That policy is no longer in force. Choose another one.",
+  "unlinkRecordQuestion": "Unlink {{value}}?",
+  "theItemNoLongerCountsItAsEvidence": "The item no longer counts it as evidence. The record itself does not change, and the link stays in the history.",
+  "alreadyOnThisControl": "Already on this control",
+  "chooseAnAttachedDocument": "Choose a document",
+  "documentOnThisControl": "Document on this control"
 }
