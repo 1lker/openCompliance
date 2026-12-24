@@ -47261,6 +47261,11 @@ export interface components {
             kind: "document";
         });
         SubmitChangeRequest: {
+            /**
+             * Format: date-time
+             * @description The record's `updatedAt` as it was read; a record that changed since is refused.
+             */
+            expectedUpdatedAt: string;
             requestId: string;
         };
         SubmitEvidenceForm: {
@@ -61775,7 +61780,7 @@ export interface operations {
                     "application/json": components["schemas"]["ChangeRecordResponse"];
                 };
             };
-            /** @description Invalid requestId */
+            /** @description Invalid requestId, or expected_updated_at_required */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -61811,7 +61816,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description invalid_state_transition or request_id_reused */
+            /** @description invalid_state_transition, request_id_reused, or revision_changed when the record changed since it was read */
             409: {
                 headers: {
                     [name: string]: unknown;

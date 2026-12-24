@@ -1094,12 +1094,15 @@ pub(super) const EXTENDED: &[WriteTool] = &[
     WriteTool {
         name: "submit_change",
         title: "Submit change",
-        description: "Submit change.",
+        description: "Submit a draft change for approval. A standard change is approved at once. Send expected_updated_at: the updatedAt get_change shows. If the change was edited since, nothing is submitted.",
         put: false,
         record_change: true,
         extended: true,
         path: "/changes/{change_id}/submit",
-        arguments: &[path("change_id")],
+        arguments: &[
+            path("change_id"),
+            required("expected_updated_at", "expectedUpdatedAt", Line(LINE_MAX)),
+        ],
         filled: &[Filled::Request],
         idempotent: false,
         admits: &route_guard::MANAGE_PROGRAM.or(&[Role::Participant]),

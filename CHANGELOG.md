@@ -180,6 +180,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   meantime. The app says so and asks to decide again. `POST /api/incidents/{id}/state` takes the state you read in
   `expectedState` and answers `409 revision_changed` if the incident moved on. Reopening a closed incident without the
   field answers `400 expected_state_required`. For an AI assistant `expected_state` is required.
+- **Change for API clients.** A change can no longer be submitted in a version nobody read: someone may have edited it
+  after you opened it, and a standard change is approved at once. `POST /api/changes/{id}/submit` now needs the
+  `updatedAt` you read in `expectedUpdatedAt`, as updating, approving and rejecting a change already do. Without it the
+  answer is `400 expected_updated_at_required`, and `409 revision_changed` if the change was edited since.
 
 ## 0.3.0 (2026-12-24)
 

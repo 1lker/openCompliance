@@ -359,7 +359,7 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
     for (name, args) in [
         (
             "submit_change",
-            json!({"change_id":"systems","idempotency_key":"reserved"}),
+            json!({"change_id":"systems","expected_updated_at":"2027-01-15T10:00:00Z","idempotency_key":"reserved"}),
         ),
         ("retire_policy", json!({"policy_id":"templates"})),
         (

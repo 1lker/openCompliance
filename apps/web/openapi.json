@@ -12778,7 +12778,7 @@
             }
           },
           "400": {
-            "description": "Invalid requestId",
+            "description": "Invalid requestId, or expected_updated_at_required",
             "content": {
               "application/json": {
                 "schema": {
@@ -12818,7 +12818,7 @@
             }
           },
           "409": {
-            "description": "invalid_state_transition or request_id_reused",
+            "description": "invalid_state_transition, request_id_reused, or revision_changed when the record changed since it was read",
             "content": {
               "application/json": {
                 "schema": {
@@ -212707,9 +212707,15 @@
       "SubmitChangeRequest": {
         "type": "object",
         "required": [
-          "requestId"
+          "requestId",
+          "expectedUpdatedAt"
         ],
         "properties": {
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The record's `updatedAt` as it was read; a record that changed since is refused."
+          },
           "requestId": {
             "type": "string",
             "maxLength": 64,
