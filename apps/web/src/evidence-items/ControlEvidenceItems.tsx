@@ -16,7 +16,7 @@ import { flushSync } from "react-dom";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { DocumentPinDrawer } from "../controls/DocumentPinDrawer";
-import { listDocumentPins, type DocumentPin } from "../controls/documentPinsTransport";
+import { listAllDocumentPins, type DocumentPin } from "../controls/documentPinsTransport";
 import { UnlinkEvidenceDialog, unlinkItem, type LinkedEvidence } from "../controls/UnlinkEvidenceDialog";
 import type { ControlTest } from "../controls/controlTestsTransport";
 import { checkReading, controlTestRow, type ControlProof } from "../controls/useControlProof";
@@ -593,9 +593,8 @@ export default function ControlEvidenceItems({
   const linkedItemId = task?.kind === "link" ? task.item.id : undefined;
   const attached = useQuery({
     queryKey: [...evidenceItemKeys.control(access, controlId), "attached"],
-    queryFn: ({ signal }) => listDocumentPins(access, controlId, null, withRequestTimeout(signal)),
+    queryFn: ({ signal }) => listAllDocumentPins(access, controlId, withRequestTimeout(signal)),
     enabled: linkedItemId !== undefined,
-    select: ({ pins }) => pins,
   });
 
   const busy = mutation.isPending;

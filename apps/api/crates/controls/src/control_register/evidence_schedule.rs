@@ -619,7 +619,7 @@ pub(crate) fn recorded_test_results(
 }
 
 /// SQL: a control's evidence records (manual records, linked check results with `checks`, passing
-/// restore drills, pinned document versions and the approved records behind its items; a linked check that was not applicable is never
+/// restore drills and pinned document versions; a linked check that was not applicable is never
 /// evidence) with the control revision they were recorded on, the dates they cover, the date the
 /// activity happened and whether the record is still valid on `day`. `revision` limits them to one
 /// control revision; `None` reads every revision. Only records made before `on`'s cut-off count.
@@ -641,16 +641,6 @@ fn dated_evidence(
     let drill_revision = on_revision("drill_link") + &on.recorded("drill_link.attached_at");
     let pin_revision = on_revision("pin") + &on.recorded("pin.pinned_at") + &on.standing("pin");
     let link_result = checks.predicate();
-    // An approved record is no attachment of one revision: it stands behind the control as it is now.
-    let record_revision = revision.map_or_else(
-        || {
-            format!(
-                "COALESCE((SELECT max(r.revision) FROM program_control_revisions r
-                           WHERE (r.workspace_id,r.control_id)=({workspace},{control})),1)"
-            )
-        },
-        str::to_owned,
-    );
     format!(
         "SELECT manual.control_revision AS revision,
                 daterange(COALESCE(manual.covers_from,manual.evidence_on),
@@ -692,13 +682,8 @@ fn dated_evidence(
                 pin.evidence_on, TRUE
          FROM control_document_pins pin
          WHERE (pin.workspace_id,pin.control_id)=({workspace},{control}){pin_revision}
-           AND {applicable_pin}
-         UNION ALL
-         SELECT {record_revision},daterange(record.evidence_on,record.evidence_on,'[]'),
-                record.evidence_on, TRUE
-         FROM ({records}) record",
-        applicable_pin = super::APPLICABLE_PIN,
-        records = control_records_sql(workspace, control, on.recorded_before),
+           AND {}",
+        super::APPLICABLE_PIN
     )
 }
 
@@ -840,7 +825,8 @@ fn period_answer_counting(
 /// freshness and the period list give one answer per period. That answer decides first: a
 /// current-revision record is only read when neither period gives one. A control without
 /// recurring manual evidence is also current today while its own tests ([`control_test_results`])
-/// pass and none fails; such a test never settles a recurring period. This is the one
+/// pass and none fails, or while an approved policy or statement in force stands behind one of its
+/// items; neither ever settles a recurring period. This is the one
 /// rule for whether a control counts as evidenced: readiness, its counts and Needs attention all
 /// read it.
 pub fn freshness_join(workspace: &str, control: &str, revision: &str, definition: &str) -> String {
@@ -889,6 +875,8 @@ pub(crate) fn freshness_join_on(
          FROM ({own_results}) own
          WHERE NOT schedule.periodic"
     );
+    // An approved policy says what is done, not that it was done in a period.
+    let records = control_records_sql(workspace, control, on.recorded_before);
     format!(
         "LEFT JOIN LATERAL (
             SELECT CASE
@@ -924,7 +912,11 @@ pub(crate) fn freshness_join_on(
                        bool_or(dated.valid) AS any_valid,
                        {covers_current}='covered' AS covers_current,
                        {covers_previous}='covered' AS covers_previous
-                FROM ({dated}) dated
+                FROM (
+                    SELECT dated_on,valid FROM ({dated}) attached
+                    UNION ALL
+                    SELECT record.evidence_on,TRUE FROM ({records}) record WHERE NOT period.scheduled
+                ) dated
             ) evidence
             CROSS JOIN LATERAL ({own_tests}) own
         ) freshness ON TRUE",

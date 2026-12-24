@@ -448,16 +448,14 @@ pub(crate) fn standing_link(link: &str, before: Option<&str>) -> String {
     )
 }
 
-/// SQL predicate: an applicable document version is pinned to the given control revision, or an
-/// approved record in force stands behind one of the control's items.
+/// SQL predicate: an applicable document version is pinned to the given control revision.
 fn document_pin_evidence_on(workspace: &str, control: &str, revision: &str) -> String {
     format!(
-        "(EXISTS (
+        "EXISTS (
             SELECT 1 FROM control_document_pins pin
             WHERE (pin.workspace_id,pin.control_id,pin.control_revision)=({workspace},{control},{revision})
               AND pin.removed_at IS NULL AND {APPLICABLE_PIN}
-         ) OR EXISTS ({records}))",
-        records = evidence_items::records::control_records_sql(workspace, control, None),
+         )"
     )
 }
 

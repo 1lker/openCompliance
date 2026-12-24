@@ -274,7 +274,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   is retired. A policy made from the template an item asks for is linked when it is published; for any other, press
   **Use policy** on the item or choose **Link approved policy** in its menu. The link can be ended and stays in the
   history. Migration `0716_evidence_item_records` links the published policies and approved statement you already have,
-  so some items turn from Missing to Current after the update.
+  so some items turn from Missing to Current after the update. A control with recurring evidence still asks for the
+  record of each period.
 - A document already on a control can be linked to one of its evidence items without attaching it a second time.
 
 ## 0.3.0 (2026-12-24)

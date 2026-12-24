@@ -144,8 +144,8 @@ pub(super) fn record_evidence_on_sql(item_alias: &str, before: Option<&str>) -> 
 }
 
 /// SQL: a query of `evidence_on`, one row for each approved record in force that stands behind an
-/// active item of the control, today or before the cut-off `before`. The control counts it as it
-/// counts an attached document.
+/// active item of the control, today or before the cut-off `before`. A control without recurring
+/// evidence counts it as it counts an attached document; a recurring period never does.
 pub(in crate::control_register) fn control_records_sql(
     workspace: &str,
     control: &str,

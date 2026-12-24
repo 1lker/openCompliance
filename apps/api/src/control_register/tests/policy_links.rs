@@ -1,4 +1,5 @@
 use super::*;
+use crate::control_register::evidence_schedule::job;
 use crate::control_register::starter_controls::library::{self, Library};
 use crate::framework_packs::catalogue;
 use std::collections::BTreeSet;
@@ -247,10 +248,38 @@ impl Setup {
         let linked = post(base.clone(), "confirm", choice).await;
         assert_eq!(linked["item"]["state"], "current", "{linked}");
 
+        self.recurring_period_still_asks_for_its_record(control)
+            .await;
+
         post(format!("{POLICIES}/{policy}/retire"), "retire", json!({})).await;
         let retired = item().await;
         assert_eq!(retired["state"], "missing", "{retired}");
         assert!(retired["records"][0]["inForce"].is_null(), "{retired}");
+    }
+
+    /// The approved policy behind an item of `control` covers no period once the control asks for
+    /// recurring evidence: the period is open and its request is made and stays open.
+    async fn recurring_period_still_asks_for_its_record(&self, control: &str) {
+        let updated = sqlx::query(
+            "UPDATE program_controls SET evidence_cadence='periodic_manual',evidence_interval='monthly',
+                    created_at=statement_timestamp()-interval '1 year'
+             WHERE workspace_id=$1 AND id=$2::bigint",
+        )
+        .bind(&self.workspace)
+        .bind(control)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        assert_eq!(updated.rows_affected(), 1);
+        job::run_for(&self.pool, None, Some(&self.workspace))
+            .await
+            .unwrap();
+        let path = format!("/api/controls/{control}/evidence-periods");
+        let (_, page) = call(&self.app, &path, Some(&self.operator), None).await;
+        let period = &page["periods"][0];
+        assert_eq!(period["state"], "open", "{page}");
+        assert_eq!(period["evidenceCount"], 0, "{page}");
+        assert_eq!(period["request"]["covered"], false, "{page}");
     }
 
     async fn activity(&self, kind: &str) -> Vec<Value> {
