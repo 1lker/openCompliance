@@ -9,6 +9,7 @@ use axum::{
     http::HeaderMap,
 };
 use chrono::{DateTime, Utc};
+use open_compliance_connectors::vendor_apps;
 use open_compliance_google_workspace::{
     SCOPES,
     admins::{Administrator, DifferenceKind, Roles},
@@ -111,6 +112,9 @@ pub struct Status {
     pub(crate) grant: Option<grant::GrantView>,
     /// Requested scopes the stored grant lacks.
     pub(crate) missing_scopes: Vec<String>,
+    /// Whether the apps people sign in to with Google are read to suggest vendors: the optional
+    /// scope was granted at the latest consent.
+    pub(crate) suggests_vendors: bool,
     /// Connection health, separate from coverage and every check result.
     pub(crate) health: HealthState,
     #[schema(required = true)]
@@ -197,6 +201,12 @@ async fn read_status(
         requested_scopes: SCOPES.iter().map(|scope| (*scope).to_owned()).collect(),
         grant,
         missing_scopes,
+        suggests_vendors: vendor_apps::is_granted(
+            &mut *connection,
+            workspace,
+            Provider::GoogleWorkspace,
+        )
+        .await?,
         health: health::current(&mut *connection, workspace, Provider::GoogleWorkspace).await?,
         schedule: read_schedule(&mut *connection, workspace).await?,
         run_requested: sqlx::query_scalar(

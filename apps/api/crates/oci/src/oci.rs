@@ -1,4 +1,5 @@
 //! Oracle Cloud Infrastructure tenancy configuration and collection.
+mod assets;
 pub mod client;
 pub mod routes;
 pub mod rules;

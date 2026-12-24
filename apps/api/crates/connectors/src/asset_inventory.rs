@@ -6,9 +6,9 @@
 //! - an ID the inventory has never seen appears as a new asset, unowned and in no scope entry;
 //! - a new name or new details are recorded as a change, so a renamed repository keeps its record;
 //! - an asset seen again after it went missing returns;
-//! - an asset missing from the listing becomes `not_seen`, and (except for AWS) `removed` at the first complete
-//!   sync that finds it still missing [`REMOVED_AFTER_DAYS`] days after it was last seen. It keeps
-//!   its history, owner and scope either way.
+//! - an asset missing from the listing becomes `not_seen`, and (except for a cloud system) `removed`
+//!   at the first complete sync that finds it still missing [`REMOVED_AFTER_DAYS`] days after it was
+//!   last seen. It keeps its history, owner and scope either way.
 //!
 //! A sync that did not read the whole listing changes no asset: it only marks its source
 //! incomplete, beside the time of the last complete sync. Running the same complete sync twice
@@ -21,11 +21,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Duration, Utc};
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sqlx::{PgConnection, Row};
+use utoipa::ToSchema;
 
 use crate::connector_contract::Provider;
 use crate::device_roster;
+
+pub mod systems;
 
 /// How long a missing asset stays `not_seen` before a complete sync marks it `removed`.
 pub const REMOVED_AFTER_DAYS: i64 = 30;
@@ -54,8 +58,88 @@ impl Kind {
     }
 }
 
+/// What a cloud system is, in the words every provider's systems share, so one filter finds the
+/// databases of all of them.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = AssetResourceType)]
+pub enum ResourceType {
+    Server,
+    Database,
+    Storage,
+    KubernetesCluster,
+    Function,
+    WebApp,
+    KeyVault,
+    Domain,
+    Namespace,
+}
+
+/// The product a system's `service` detail may name, and what it is. A new kind of cloud system is
+/// one more line here.
+pub const SERVICES: &[(&str, ResourceType)] = &[
+    ("EC2", ResourceType::Server),
+    ("RDS", ResourceType::Database),
+    ("RDS cluster", ResourceType::Database),
+    ("S3", ResourceType::Storage),
+    ("Lambda", ResourceType::Function),
+    ("EKS", ResourceType::KubernetesCluster),
+    ("EFS", ResourceType::Storage),
+    ("ElastiCache", ResourceType::Database),
+    ("OpenSearch", ResourceType::Database),
+    ("Redshift", ResourceType::Database),
+    ("Azure Virtual Machines", ResourceType::Server),
+    ("Azure SQL Database", ResourceType::Database),
+    ("Azure Storage", ResourceType::Storage),
+    ("Azure Key Vault", ResourceType::KeyVault),
+    ("Azure App Service", ResourceType::WebApp),
+    ("Azure Functions", ResourceType::Function),
+    ("Azure Kubernetes Service", ResourceType::KubernetesCluster),
+    ("Compute Engine", ResourceType::Server),
+    ("Cloud SQL", ResourceType::Database),
+    ("Cloud Storage", ResourceType::Storage),
+    ("BigQuery", ResourceType::Database),
+    ("Cloud Run", ResourceType::WebApp),
+    ("Cloud Functions", ResourceType::Function),
+    ("App Engine", ResourceType::WebApp),
+    ("Google Kubernetes Engine", ResourceType::KubernetesCluster),
+    ("DigitalOcean Droplets", ResourceType::Server),
+    ("DigitalOcean Managed Databases", ResourceType::Database),
+    ("DigitalOcean Kubernetes", ResourceType::KubernetesCluster),
+    ("DigitalOcean App Platform", ResourceType::WebApp),
+    ("Cloudflare zones", ResourceType::Domain),
+    ("Supabase projects", ResourceType::Database),
+    ("Vercel projects", ResourceType::WebApp),
+    ("Render services", ResourceType::WebApp),
+    ("Render Postgres", ResourceType::Database),
+    ("Render Key Value", ResourceType::Database),
+    ("Netlify sites", ResourceType::WebApp),
+    ("Oracle Object Storage", ResourceType::Storage),
+    ("Kubernetes namespaces", ResourceType::Namespace),
+];
+
+impl ResourceType {
+    /// The products of this type.
+    pub fn services(self) -> Vec<&'static str> {
+        SERVICES
+            .iter()
+            .filter(|(_, of)| *of == self)
+            .map(|(service, _)| *service)
+            .collect()
+    }
+
+    /// What `service` is; `None` for a product this version does not list.
+    pub fn of(service: &str) -> Option<Self> {
+        SERVICES
+            .iter()
+            .find(|(name, _)| *name == service)
+            .map(|(_, of)| *of)
+    }
+}
+
 /// The listing a sync reconciles: one provider's assets of one kind inside one source, such as a
 /// GitHub App installation or a Google Workspace customer. A source without such a scope is `""`.
+/// The source of a system starts with the cloud account it belongs to: `account/...`.
 #[derive(Clone, Copy, Debug)]
 pub struct Source<'a> {
     pub provider: Provider,
@@ -99,16 +183,32 @@ fn clip(name: &str) -> String {
     trimmed.chars().take(NAME_LIMIT).collect()
 }
 
-// Tags belong on the current AWS record, never in immutable event snapshots.
-fn event_details(provider: Provider, details: &Value) -> Value {
+// Tags and the account's name belong on the current record of a cloud system, never in immutable
+// event snapshots.
+fn event_details(kind: Kind, details: &Value) -> Value {
     let mut snapshot = details.clone();
-    if provider == Provider::Aws
+    if kind == Kind::System
         && let Some(fields) = snapshot.as_object_mut()
     {
         fields.remove("tags");
         fields.remove("ownerTag");
+        fields.remove("accountName");
     }
     snapshot
+}
+
+/// Takes the workspace's turn at changing many assets, held until the transaction ends. A sync locks
+/// its assets one source after another and a batch across sources, so without it two of them could
+/// wait for each other.
+pub async fn lock_assets(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('asset-inventory:' || $1, 0))")
+        .bind(workspace)
+        .execute(connection)
+        .await?;
+    Ok(())
 }
 
 async fn event(
@@ -160,6 +260,7 @@ pub async fn reconcile(
         .execute(&mut *connection)
         .await?;
     }
+    lock_assets(&mut *connection, workspace).await?;
     sqlx::query(
         "INSERT INTO asset_syncs (workspace_id, provider, source, kind, attempted_at, complete)
          VALUES ($1, $2, $3, $4, $5, false)
@@ -271,7 +372,7 @@ pub async fn reconcile(
                 at,
                 "appeared",
                 None,
-                Some(json!({ "name": name, "details": event_details(source.provider, &details) })),
+                Some(json!({ "name": name, "details": event_details(source.kind, &details) })),
             )
             .await?;
             reconciled.appeared += 1;
@@ -292,8 +393,8 @@ pub async fn reconcile(
             touched = true;
         }
         if existing.details != details {
-            let before = event_details(source.provider, &existing.details);
-            let after = event_details(source.provider, &details);
+            let before = event_details(source.kind, &existing.details);
+            let after = event_details(source.kind, &details);
             if before != after {
                 event(
                     connection,
@@ -351,11 +452,11 @@ pub async fn reconcile(
         let next = match existing.state.as_str() {
             "active" => "not_seen",
             "not_seen"
-                if source.provider != Provider::Aws && existing.last_seen_at <= removal_cutoff =>
+                if source.kind != Kind::System && existing.last_seen_at <= removal_cutoff =>
             {
                 "removed"
             }
-            "removed" if source.provider == Provider::Aws => "not_seen",
+            "removed" if source.kind == Kind::System => "not_seen",
             _ => continue,
         };
         event(
@@ -406,6 +507,7 @@ pub async fn stop_reading_account(
     provider: Provider,
     account: &str,
 ) -> Result<(), sqlx::Error> {
+    lock_assets(&mut *connection, workspace).await?;
     sqlx::query(
         "WITH unread AS (
              UPDATE assets SET state = 'not_seen', changed_at = statement_timestamp()

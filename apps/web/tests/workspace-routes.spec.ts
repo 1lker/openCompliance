@@ -4,7 +4,7 @@ import { isRedirect } from "@tanstack/react-router";
 import { existsSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createServer, type Plugin, type ViteDevServer } from "vite";
+import { createServer, normalizePath, type Plugin, type ViteDevServer } from "vite";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import {
@@ -172,7 +172,8 @@ function expectRedirect(
 
 test("opens every workspace view at its own path", async () => {
   const webRoot = fileURLToPath(new URL("..", import.meta.url));
-  const screensDir = resolve(webRoot, "src/routes/screens");
+  // Vite names its modules with "/" on every system.
+  const screensDir = normalizePath(resolve(webRoot, "src/routes/screens"));
   let loadedScreens: string[] = [];
 
   const recordScreenLoads: Plugin = {
