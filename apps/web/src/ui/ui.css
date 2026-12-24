@@ -3815,6 +3815,11 @@ a:has(.oc-break-at-separators) {
   background: var(--color-accent);
 }
 
+/* A hint longer than its field ends in an ellipsis, not in half a letter: translated search hints on a phone. */
+input:placeholder-shown {
+  text-overflow: ellipsis;
+}
+
 /* Our own clear button is the only one: WebKit ignores the library's `appearance: none` here, and its hidden button cuts the placeholder. */
 input[type="search"]::-webkit-search-cancel-button {
   display: none;
