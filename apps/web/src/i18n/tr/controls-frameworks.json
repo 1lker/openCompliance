@@ -1963,6 +1963,7 @@
   "sayReviewLate": "İncelemesi gecikti.",
   "sayReviewSoon": "İncelemesi yaklaşıyor.",
   "sayNoReview": "İnceleme tarihi belirlenmemiş.",
+  "sayMissingOnly": "Gereken tek kanıt eksik veya güncel değil.",
   "sayMissing_one": "Gereken {{total}} kanıttan {{formattedCount}} tanesi eksik veya güncel değil.",
   "sayMissing_other": "Gereken {{total}} kanıttan {{formattedCount}} tanesi eksik veya güncel değil.",
   "sayNeedsWork_one": "{{formattedCount}} düzeltme işi hâlâ açık.",

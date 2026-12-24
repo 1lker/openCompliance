@@ -20,6 +20,7 @@ import { isAuthError, type ApiError } from "../shared/apiError";
 import { TITLE_MAX } from "../shared/limits";
 import { ENGAGEMENT_RECORDS_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { utcTodayIso } from "../policies/dateHelpers";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateField } from "../ui/DateField";
 import { formatDate } from "../ui/format";
 import { Actions, ContentStack, FormRow, InlineRow, PageFailure, TightStack } from "../ui/layout";
@@ -288,6 +289,7 @@ function CreateEngagementForm({
   const [title, setTitle] = useState("");
   const [leadMemberId, setLeadMemberId] = useState<string>();
   const reviewerDirectory = useReviewerDirectory(access, true);
+  const narrow = useIsNarrow();
   const [assurance, setAssurance] = useState<AssuranceInput>({ firm: "", scopeEntries: [] });
   const [asOfOn, setAsOfOn] = useState("");
   const [periodDates, setPeriodFrom, setPeriodUntil] = usePeriodDates();
@@ -1178,7 +1180,7 @@ function CreateEngagementForm({
 
           <FormSection>
             <ContentStack as="section" aria-labelledby="engagement-iso27001-heading">
-              <InlineRow justify="between">
+              <InlineRow justify="between" {...(!narrow && { wrap: "nowrap", fill: "start" })}>
                 <TightStack>
                   <Heading id="engagement-iso27001-heading" level={3} accessibilityLevel={2}>{auditT("iso27001StatementOfApplicabilityAndRiskSnapshots")}</Heading>
                   <Text as="p" color="secondary">{auditT("optionalReviewersSeeTheVersionsYouPickHereEven")}</Text>
@@ -1213,7 +1215,7 @@ function CreateEngagementForm({
 
           <FormSection>
             <ContentStack as="section" aria-labelledby="engagement-vendors-heading">
-              <InlineRow justify="between">
+              <InlineRow justify="between" {...(!narrow && { wrap: "nowrap", fill: "start" })}>
                 <TightStack>
                   <Heading id="engagement-vendors-heading" level={3} accessibilityLevel={2}>{auditT("vendors")}</Heading>
                   <Text as="p" color="secondary">

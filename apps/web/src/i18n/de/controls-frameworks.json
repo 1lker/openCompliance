@@ -1963,6 +1963,7 @@
   "sayReviewLate": "Die Überprüfung ist überfällig.",
   "sayReviewSoon": "Die Überprüfung steht bald an.",
   "sayNoReview": "Es ist kein Überprüfungstermin festgelegt.",
+  "sayMissingOnly": "Der einzige erforderliche Nachweis fehlt oder ist veraltet.",
   "sayMissing_one": "{{formattedCount}} von {{total}} erforderlichen Nachweisen fehlt oder ist veraltet.",
   "sayMissing_other": "{{formattedCount}} von {{total}} erforderlichen Nachweisen fehlen oder sind veraltet.",
   "sayNeedsWork_one": "{{formattedCount}} Korrekturaufgabe ist noch offen.",

@@ -125,7 +125,7 @@ Use a separate Compose project and a new empty database (and new evidence volume
 For a server installed with `scripts/setup.sh`, as the [quick start](install.md#start-a-local-server) does, clone the release that server ran, or a newer one, into a new folder. The folder's name becomes the project's name. `/secure/encryption-secret` stands for your copy of the original server's `secrets/encryption-secret`:
 
 ```sh
-git clone --depth 1 --branch v0.2.0 https://github.com/1lker/openCompliance.git open-compliance-recovered
+git clone --depth 1 --branch v0.3.0 https://github.com/1lker/openCompliance.git open-compliance-recovered
 cd open-compliance-recovered
 scripts/setup.sh --new
 echo 'OPEN_COMPLIANCE_PORT=3001' >> .env

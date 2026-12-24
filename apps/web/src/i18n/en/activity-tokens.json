@@ -563,6 +563,8 @@
     "risk_method_updated": "Risk assessment method updated",
     "risk_reopened": "Risk reopened",
     "risk_revised": "Risk revised",
+    "risk_reviewed": "Risk reviewed",
+    "risk_review_date_changed": "Risk review date changed",
     "risk_snapshot_created": "Risk assessment snapshot frozen",
     "risk_snapshot_exported": "Risk assessment snapshot exported",
     "risk_treatment_item_created": "Risk treatment plan item added",

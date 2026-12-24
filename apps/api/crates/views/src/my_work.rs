@@ -101,6 +101,8 @@ pub enum WorkKind {
     VulnerabilityDecision,
     /// An unfinished action of a risk's treatment plan.
     RiskTreatmentItem,
+    /// The periodic review of an open risk.
+    RiskReview,
     /// The periodic review of a policy in force.
     PolicyReview,
     /// An approved policy nobody published yet.
@@ -124,7 +126,7 @@ pub enum WorkKind {
 }
 
 impl WorkKind {
-    const ALL: [Self; 58] = [
+    const ALL: [Self; 59] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -173,6 +175,7 @@ impl WorkKind {
         Self::ChangeApproval,
         Self::VulnerabilityDecision,
         Self::RiskTreatmentItem,
+        Self::RiskReview,
         Self::PolicyReview,
         Self::PolicyPublication,
         Self::PolicyChanges,
@@ -235,6 +238,7 @@ impl WorkKind {
             Self::ChangeApproval => "change_approval",
             Self::VulnerabilityDecision => "vulnerability_decision",
             Self::RiskTreatmentItem => "risk_treatment_item",
+            Self::RiskReview => "risk_review",
             Self::PolicyReview => "policy_review",
             Self::PolicyPublication => "policy_publication",
             Self::PolicyChanges => "policy_changes",
@@ -332,6 +336,7 @@ pub(crate) enum WorkAction {
     DecideVulnerabilityAcceptance,
     ConfirmFalsePositive,
     OpenRiskTreatment,
+    ReviewRisk,
     RecordPolicyReview,
     RevisePolicy,
     SignDocument,
@@ -393,6 +398,7 @@ impl WorkAction {
             Self::DecideVulnerabilityAcceptance => "decide_vulnerability_acceptance",
             Self::ConfirmFalsePositive => "confirm_false_positive",
             Self::OpenRiskTreatment => "open_risk_treatment",
+            Self::ReviewRisk => "review_risk",
             Self::RecordPolicyReview => "record_policy_review",
             Self::RevisePolicy => "revise_policy",
             Self::SignDocument => "sign_document",
