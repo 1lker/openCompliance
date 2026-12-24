@@ -5,6 +5,8 @@
 use std::iter::Peekable;
 use std::str::Chars;
 
+use chrono::{Datelike, NaiveDate};
+
 /// The most records one file may hold. Each new row is written in one transaction, so a file is
 /// kept to what a person can still review; a longer list is split.
 pub const MAX_ROWS: usize = 1_000;
@@ -12,6 +14,18 @@ pub const MAX_ROWS: usize = 1_000;
 /// The separators a file may use. Spreadsheets write a semicolon where the comma is the decimal
 /// mark, as in Turkish and German.
 const DELIMITERS: [char; 3] = [',', ';', '\t'];
+
+/// The dates that read one way everywhere: year first, and the dotted form with the day first, into
+/// which spreadsheets turn the first in many countries. A date with slashes could be either order.
+const DATE_FORMATS: [&str; 2] = ["%Y-%m-%d", "%d.%m.%Y"];
+
+/// The day a cell names in one of [`DATE_FORMATS`], with its year in full.
+pub fn day(value: &str) -> Option<NaiveDate> {
+    DATE_FORMATS
+        .iter()
+        .find_map(|format| NaiveDate::parse_from_str(value, format).ok())
+        .filter(|day| (1000..=9999).contains(&day.year()))
+}
 
 /// A column a register reads.
 #[derive(Debug)]
@@ -166,7 +180,7 @@ pub fn read(content: &str, columns: &'static [Column]) -> Result<Table, FileProb
 /// The separator the header line uses most, outside quotes; a comma when it uses none.
 pub fn delimiter(content: &str) -> char {
     let header = content
-        .lines()
+        .split(['\n', '\r'])
         .find(|line| !line.trim().is_empty())
         .unwrap_or_default();
     let mut counts = [0_usize; DELIMITERS.len()];

@@ -19,6 +19,11 @@ export interface VulnerabilityCsvColumn {
   example: string;
 }
 
+/** The score with the reader's decimal mark: a spreadsheet set to 7,5 turns 7.5 into a date. */
+function exampleScore(): string {
+  return new Intl.NumberFormat(navigator.language, { numberingSystem: "latn" }).format(7.5);
+}
+
 export const VULNERABILITY_CSV_COLUMNS: readonly VulnerabilityCsvColumn[] = [
   { header: "Title", required: true, get example() { return translate("vulnerabilities.exampleTitle"); } },
   { header: "Severity", required: true, example: "high" },
@@ -26,7 +31,7 @@ export const VULNERABILITY_CSV_COLUMNS: readonly VulnerabilityCsvColumn[] = [
   { header: "External key", required: false, example: "SCAN-001" },
   { header: "Description", required: false, get example() { return translate("vulnerabilities.exampleDescription"); } },
   { header: "Severity scale", required: false, example: "cvss_v3" },
-  { header: "CVSS score", required: false, example: "7.5" },
+  { header: "CVSS score", required: false, get example() { return exampleScore(); } },
   { header: "CVSS vector", required: false, example: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N" },
   { header: "Affected scope", required: false, example: "" },
   { header: "Owner", required: false, example: "" },

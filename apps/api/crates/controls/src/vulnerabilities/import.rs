@@ -472,7 +472,9 @@ async fn build_import_plan(
         let cvss_score_tenths = if raw_score.is_empty() {
             None
         } else {
+            // A spreadsheet that separates cells with semicolons writes the decimal as a comma.
             match raw_score
+                .replace(',', ".")
                 .parse::<f64>()
                 .ok()
                 .and_then(|value| normalize_cvss_score(Some(value)).ok())
@@ -498,10 +500,7 @@ async fn build_import_plan(
             };
 
         let raw_found = cell_of(&columns, row, Column::FoundAt).trim();
-        let found_at = match NaiveDate::parse_from_str(raw_found, "%Y-%m-%d")
-            .ok()
-            .and_then(|day| valid_day(day).ok())
-        {
+        let found_at = match register_csv::day(raw_found).and_then(|day| valid_day(day).ok()) {
             Some(day) if day <= max_day => Some(day),
             Some(_) => {
                 errors.push("Found date cannot be in the future.".to_owned());

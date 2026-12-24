@@ -138,7 +138,7 @@ pub fn parse_flexible_timestamp(raw: &str) -> Option<DateTime<Utc>> {
     if let Ok(dt) = DateTime::parse_from_rfc3339(trimmed) {
         return valid_timestamp(dt.with_timezone(&Utc)).ok();
     }
-    if let Ok(day) = NaiveDate::parse_from_str(trimmed, "%Y-%m-%d") {
+    if let Some(day) = register_csv::day(trimmed) {
         let day = valid_day(day).ok()?;
         let dt = day.and_hms_opt(0, 0, 0)?.and_utc();
         return valid_timestamp(dt).ok();
