@@ -902,6 +902,9 @@ pub struct SetDirectoryManager {
     #[serde(deserialize_with = "Deserialize::deserialize")]
     #[schema(required = true)]
     pub manager_id: Option<String>,
+    /// The manager when the person was read, empty for none. When it is somebody else by now, nothing
+    /// changes and the answer is 409 `revision_changed`. Without it, any manager is replaced.
+    pub expected_manager_id: Option<String>,
 }
 
 #[utoipa::path(
@@ -916,6 +919,7 @@ pub struct SetDirectoryManager {
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or matching session required", body = ApiError),
         (status = 404, description = "Active person or manager unavailable", body = ApiError),
+        (status = 409, description = "The person has another manager than the expected one", body = ApiError),
         (status = 500, description = "Manager could not be saved", body = ApiError)
     )
 )]
@@ -946,14 +950,24 @@ pub async fn set_manager(
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
-    let before = sqlx::query_scalar::<_, Option<i64>>(
-        "SELECT manager_id FROM policy_directory_people WHERE workspace_id = $1 AND id = $2",
+    let before = sqlx::query_as::<_, (Option<i64>, bool)>(
+        "SELECT p.manager_id, COALESCE(m.active, false)
+         FROM policy_directory_people p
+         LEFT JOIN policy_directory_people m ON (m.workspace_id, m.id) = (p.workspace_id, p.manager_id)
+         WHERE p.workspace_id = $1 AND p.id = $2",
     )
     .bind(&member.workspace_id)
     .bind(id)
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
+    if let (Some((current, active)), Some(expected)) = (before, &input.expected_manager_id) {
+        // The register shows no manager for a person whose manager left.
+        let shown = current.filter(|_| active);
+        if shown.map(|id| id.to_string()).unwrap_or_default() != *expected && shown != manager {
+            return Err(errors::conflict(ErrorCode::RevisionChanged));
+        }
+    }
     let changed = sqlx::query(
         "UPDATE policy_directory_people SET manager_id = $3, updated_at = statement_timestamp()
          WHERE workspace_id = $1 AND id = $2 AND active
@@ -980,7 +994,7 @@ pub async fn set_manager(
     if changed.rows_affected() == 0 {
         return Err(errors::not_found());
     }
-    if let Some(previous) = before
+    if let Some((previous, _)) = before
         && previous != manager
     {
         program_activity::program_record(

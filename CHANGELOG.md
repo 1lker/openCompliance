@@ -516,6 +516,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A new starter policy template, **Use of Artificial Intelligence Policy**, in English and Turkish: which AI tools may be
   used, what may be entered into them, how output is checked, who decides about people, and rules for AI features in
   your own product. It is mapped to ISO/IEC 42001, the EU AI Act, NIST AI RMF and four other frameworks.
+- AI assistants: `update_finding`, `assign_remediation`, `update_evidence_request`, `change_test_owner` and
+  `set_person_manager` now need the values the assistant read, and change nothing when someone changed them since. The
+  same check is optional in the web API.
+- A check's page and side panel name the connection it was read through only when that connection is not
+  working. One that needs attention says why. A working connection is no longer listed beside the result.
+- The search window opens with the work that waits for you and the records you opened last, above the commands.
 
 ## 0.3.1 (2026-12-24)
 

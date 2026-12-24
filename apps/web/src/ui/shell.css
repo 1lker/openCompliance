@@ -192,6 +192,20 @@ dialog.oc-command-menu.astryx-dialog .astryx-layout-footer {
   min-inline-size: 0;
 }
 
+/* A row whose record is still being read, or one that only keeps its place: neither can be chosen. */
+.oc-command-menu [role="option"]:has([data-stand-in]) {
+  pointer-events: none;
+}
+
+.oc-command-menu [role="option"]:has([data-stand-in="blank"]),
+.oc-command-menu [role="group"]:not(:has(.oc-command-row:not([data-stand-in="blank"]))) {
+  visibility: hidden;
+}
+
+.oc-command-stand-in {
+  inline-size: 40%;
+}
+
 /* A destructive action reads as it does in the menu it comes from. */
 .oc-command-row[data-destructive] :is(.oc-command-label, .astryx-icon) {
   color: var(--color-error);
