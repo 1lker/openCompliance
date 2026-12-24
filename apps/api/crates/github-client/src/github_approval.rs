@@ -14,7 +14,7 @@ pub const KNOWN_VERSIONS: [&str; 2] = [RULE_VERSION, RULE_VERSION_V1];
 
 /// One merged pull request with submitted review and dismissal-event coverage.
 /// Collectors mark coverage complete after exhausting the corresponding pages.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ApprovalSnapshot {
     pub author_id: Option<NonZeroU64>,
@@ -154,7 +154,7 @@ pub fn emergency_state(snapshot: &ApprovalSnapshot) -> Option<EmergencyState> {
     })
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Review {
     pub id: Option<NonZeroU64>,
@@ -258,7 +258,7 @@ pub enum ReviewDecision {
     Commented,
 }
 
-#[derive(Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Dismissal {
     pub event_id: Option<NonZeroU64>,
