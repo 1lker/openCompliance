@@ -258,6 +258,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   evidence is out of date, and **Add evidence item**, which defines a new one, is in the "..." menu. Once the controls are
   in, Home's setup step asks for the first evidence. A policy in force that nobody is asked to acknowledge has **Assign
   policy** as its main button, and **New draft revision** is in the menu.
+- SOC 2 documents: a save goes through when a colleague changed another section or detail meanwhile, and both are kept.
+  When both changed the same one, the form shows the newer text and keeps yours. The approval dialog loads the newer
+  revision behind it.
 
 ## 0.3.0 (2026-12-24)
 
