@@ -783,6 +783,8 @@
   "readStatus": "Read status",
   "readStatusHint": "How many checks passed, failed or lack evidence, and when the latest ran. No evidence or records.",
   "reason": "Reason",
+  "projectOrFolder": "Project or folder",
+  "leftOutReason": "Reason it was left out",
   "reasonPrefix": "Reason:",
   "record": "Record",
   "recordAndDetails": "Record and details",

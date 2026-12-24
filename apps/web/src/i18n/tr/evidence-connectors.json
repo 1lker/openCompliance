@@ -751,6 +751,7 @@
     "notInUse": "Bu testin okuduğu özellik kaynakta kullanılmıyor",
     "tooEarly": "Karar vermek için henüz erken",
     "contradictory": "Kaynağın verdiği bilgiler birbiriyle çelişiyor",
+    "everythingLeftOut": "Her şey dışarıda bırakıldı",
     "noCompleteRun": "Tam çalıştırma yok",
     "lastRunIncomplete": "Son çalıştırma tamamlanmadı",
     "theSecretFileCannotBeRead": "Gizli bilgi dosyası okunamıyor.",
@@ -4246,6 +4247,7 @@
         "scope_one": "Kuruluştaki tüm projeler, {{amount}} proje hariç",
         "scope_other": "Kuruluştaki tüm projeler, {{amount}} proje hariç",
         "scopeRest": "Kuruluştaki projeler, dışarıda bırakılanlar hariç",
+        "notFound": "Artık kuruluşta değil",
         "scheduleHint": "Her zamanlanmış çalıştırmada, dışarıda bırakılanlar hariç tüm projeler salt okunur hizmet hesabıyla okunur.",
         "permissionsGranted": "Dışarıda bırakılanlar hariç her proje testlerin gerektirdiği tüm izinleri veriyor."
       }

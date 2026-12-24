@@ -783,6 +783,8 @@
   "readStatus": "Durumu oku",
   "readStatusHint": "Kaç doğrulamanın başarılı veya başarısız olduğunu, kaçında kanıt eksik olduğunu ve son doğrulamanın ne zaman çalıştığını gösterir. Kanıtlara veya kayıtlara erişmez.",
   "reason": "Gerekçe",
+  "projectOrFolder": "Proje veya klasör",
+  "leftOutReason": "Dışarıda bırakma gerekçesi",
   "reasonPrefix": "Gerekçe:",
   "record": "Kayıt",
   "recordAndDetails": "Kayıt ve ayrıntılar",

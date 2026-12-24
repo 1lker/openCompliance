@@ -751,6 +751,7 @@
     "notInUse": "De functie die deze test leest, wordt in de bron niet gebruikt",
     "tooEarly": "Het is te vroeg om te beslissen",
     "contradictory": "Het antwoord van de bron spreekt zichzelf tegen",
+    "everythingLeftOut": "Alles is weggelaten",
     "noCompleteRun": "Geen volledige uitvoering",
     "lastRunIncomplete": "Laatste uitvoering onvolledig",
     "theSecretFileCannotBeRead": "Het bestand met het geheim kan niet worden gelezen.",
@@ -4246,6 +4247,7 @@
         "scope_one": "Alle projecten in de organisatie, met {{amount}} weggelaten",
         "scope_other": "Alle projecten in de organisatie, met {{amount}} weggelaten",
         "scopeRest": "Alle projecten in de organisatie die niet zijn weggelaten",
+        "notFound": "Niet meer in de organisatie",
         "scheduleHint": "Bij elke geplande uitvoering leest het serviceaccount met alleen leesrechten alle projecten uit die niet zijn weggelaten.",
         "permissionsGranted": "Elk project dat niet is weggelaten, verleent alle vereiste testmachtigingen."
       }

@@ -17408,6 +17408,13 @@ export interface components {
             githubRepositoryName?: string | null;
             /** @description The Google administrator a roster decision is about: the primary email, else the user ID. */
             googleAdministrator?: string | null;
+            /** @description Why that project or folder was left out. */
+            googleCloudExclusionReason?: string | null;
+            /**
+             * @description The project or folder left out of the Google Cloud connection, or read again: its name and
+             *     its resource name (`projects/<project ID>` or `folders/<folder number>`).
+             */
+            googleCloudResource?: string | null;
             /** @description The roster decision: added, removed, excluded or returned. */
             googleRosterDecision?: string | null;
             /** @description The reason the operator gave for the roster decision. */
@@ -22570,7 +22577,7 @@ export interface components {
         /** @enum {string} */
         ConnectorCoverage: "complete" | "partial" | "unknown";
         /** @enum {string} */
-        ConnectorCoverageReason: "missing_permission" | "pagination_gap" | "rate_limit" | "source_unavailable" | "credential_refused" | "out_of_licence" | "unconfirmed_roster" | "setting_not_set" | "overlapping_settings" | "no_people_roster" | "not_stated" | "not_in_use" | "too_early" | "contradictory";
+        ConnectorCoverageReason: "missing_permission" | "pagination_gap" | "rate_limit" | "source_unavailable" | "credential_refused" | "out_of_licence" | "unconfirmed_roster" | "setting_not_set" | "overlapping_settings" | "no_people_roster" | "not_stated" | "not_in_use" | "too_early" | "contradictory" | "everything_left_out";
         ConnectorCoverageView: {
             access: components["schemas"]["Member"];
             /** @description Every connector the release supports, in catalog order. */
@@ -22748,6 +22755,11 @@ export interface components {
             lastRunCoverage: components["schemas"]["ConnectorRunCoverage"] | null;
             /** Format: date-time */
             nextRunAt: string | null;
+            /**
+             * @description Whether an administrator left out part of what `resources` name, as projects of a Google
+             *     Cloud organization, so that the connector does not read all of it.
+             */
+            partLeftOut: boolean;
             /** @description The reference replaced by the last rotation, kept until the new one completes a run. */
             previousSecretReference: string | null;
             provider: components["schemas"]["ConnectorProvider"];
@@ -30611,6 +30623,8 @@ export interface components {
             /** Format: date-time */
             addedAt: string;
             addedBy: components["schemas"]["PersonRef"];
+            /** @description False once a run listed the whole organization without it: it was deleted or moved away. */
+            found: boolean;
             name: string;
             /**
              * @description The projects left out for it: those the latest run found, or, before one did, those it held

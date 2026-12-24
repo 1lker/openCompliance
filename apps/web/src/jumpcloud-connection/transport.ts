@@ -57,6 +57,7 @@ const COVERAGE_REASONS = new Set<string>([
   "not_in_use",
   "too_early",
   "contradictory",
+  "everything_left_out",
 ]);
 const SOURCE_ERRORS = new Set<string>([
   "authentication",

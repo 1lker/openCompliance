@@ -789,6 +789,8 @@
   "readStatus": "Lire le statut",
   "readStatusHint": "Afficher le nombre de vérifications réussies, en échec ou avec des preuves insuffisantes, ainsi que la date de la dernière exécution. Aucun accès aux preuves ni aux fiches.",
   "reason": "Motif",
+  "projectOrFolder": "Projet ou dossier",
+  "leftOutReason": "Motif de l’exclusion",
   "reasonPrefix": "Motif :",
   "record": "Fiche",
   "recordAndDetails": "Fiche et détails",

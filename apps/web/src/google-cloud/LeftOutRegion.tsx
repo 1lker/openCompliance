@@ -30,7 +30,7 @@ export default function LeftOutRegion({ leftOut, disconnected, busy, onLeaveOut,
       empty={t("providers.googleCloud.leftOut.empty")}
       action={disconnected ? undefined : <Button label={t("providers.googleCloud.leftOut.action")} variant="secondary" onClick={onLeaveOut} />}
     >
-      {leftOut.map(({ resource, name, reason, addedBy, addedAt, projects }) => {
+      {leftOut.map(({ resource, name, reason, addedBy, addedAt, projects, found }) => {
         const folder = isFolder(resource);
         return (
           <ProofRow
@@ -45,7 +45,8 @@ export default function LeftOutRegion({ leftOut, disconnected, busy, onLeaveOut,
                     {" "}
                     <MachineText as="span" type="inherit" color="inherit">{resourceId(resource)}</MachineText>
                   </Fragment>,
-                  folder && t("providers.googleCloud.leftOut.unread", { count: projects.length, amount: connectorCount(projects.length) }),
+                  !found && t("providers.googleCloud.leftOut.notFound"),
+                  folder && found && t("providers.googleCloud.leftOut.unread", { count: projects.length, amount: connectorCount(projects.length) }),
                   <bdi key="reason">{reason}</bdi>,
                   personFact(addedBy),
                 ]}

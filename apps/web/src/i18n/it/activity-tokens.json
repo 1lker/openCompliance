@@ -789,6 +789,8 @@
   "readStatus": "Leggi stato",
   "readStatusHint": "Mostra quante verifiche sono state superate, quante non sono state superate, quante sono prive di evidenze e quando è stata eseguita l’ultima. Non consente di leggere evidenze o record.",
   "reason": "Motivo",
+  "projectOrFolder": "Progetto o cartella",
+  "leftOutReason": "Motivo dell’esclusione",
   "reasonPrefix": "Motivo:",
   "record": "Record",
   "recordAndDetails": "Record e dettagli",

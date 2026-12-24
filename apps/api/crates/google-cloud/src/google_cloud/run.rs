@@ -9,7 +9,7 @@ use super::{
     auth::{self, AuthError},
     collect::{self, AncestorPolicies, Project},
     essential_eight::EssentialEightSettings,
-    exclusions::{self, LeftOut},
+    exclusions::{self, Exclusion, LeftOut},
     rules, schedule,
     source::{Fetch, Google, SourceError},
 };
@@ -41,6 +41,8 @@ pub struct Summary {
     pub read: Vec<String>,
     /// Organization scope: what an administrator left out and the walk found.
     pub(crate) left_out: Option<Vec<LeftOut>>,
+    /// Organization scope: what an administrator left out and the organization no longer lists.
+    pub(crate) left_out_missing: Vec<Exclusion>,
     /// The connector's inventory change time when the run started. Every write checks the
     /// connector is still connected and unchanged since, so a disconnect and a reconnect during
     /// one project's read still stop the run. `None` before the run claimed one (only the
@@ -140,6 +142,7 @@ pub async fn collect_and_record(
             .map(|project| project.id.clone())
             .collect(),
         left_out: matches!(config.scope, Scope::Organization(_)).then(|| listed.left_out.clone()),
+        left_out_missing: listed.missing.clone(),
         inventory_fence: Some(inventory_fence),
     };
     if let (Scope::Organization(_), Some(run)) = (&config.scope, run) {
@@ -187,8 +190,15 @@ pub async fn collect_and_record(
                 .first()
                 .copied()
                 .unwrap_or(SourceError::NotFound);
-            summary.gap.get_or_insert(reason.reason());
-            summary.health_gap.get_or_insert(reason.reason());
+            // Google answered, and an administrator left out all it listed: nothing is unreachable.
+            let all_left_out =
+                listed.gaps.is_empty() && !exclusions::project_ids(&listed.left_out).is_empty();
+            let run_reason = match all_left_out {
+                true => CoverageReason::EverythingLeftOut,
+                false => reason.reason(),
+            };
+            summary.gap.get_or_insert(run_reason);
+            summary.health_gap.get_or_insert(run_reason);
             record_unread(
                 pool,
                 &config.workspace,
@@ -470,6 +480,7 @@ pub async fn execute(
                 listed: None,
                 read: Vec::new(),
                 left_out: None,
+                left_out_missing: Vec::new(),
                 inventory_fence: Some(claim_fence(pool, &config.workspace).await?),
             };
             match &config.scope {
@@ -540,7 +551,12 @@ pub async fn finish(
     .bind(i32::try_from(summary.projects).unwrap_or(i32::MAX))
     .bind(summary.complete())
     .bind(summary.listed.as_deref())
-    .bind(summary.left_out.as_deref().map(exclusions::recorded))
+    .bind(
+        summary
+            .left_out
+            .as_deref()
+            .map(|left_out| exclusions::recorded(left_out, &summary.left_out_missing)),
+    )
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(RunError::Closed)?;

@@ -11,12 +11,9 @@ export function resourceId(resource: string): string {
   return resource.slice(resource.indexOf("/") + 1);
 }
 
-/** How many projects go unread, each counted once; null when none was found. */
+/** How many projects go unread, each counted once; null when there is none. One the organization no longer lists is not counted. */
 export function leftOutProjectCount(leftOut: readonly GoogleCloudExclusion[]): number | null {
   const projects = new Set<string>();
-  for (const { resource, projects: found } of leftOut) {
-    if (!isFolder(resource)) projects.add(resourceId(resource));
-    else found.forEach((project) => projects.add(project));
-  }
+  for (const { projects: unread } of leftOut) unread.forEach((project) => projects.add(project));
   return projects.size || null;
 }

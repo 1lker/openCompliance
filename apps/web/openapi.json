@@ -111187,6 +111187,20 @@
             ],
             "description": "The Google administrator a roster decision is about: the primary email, else the user ID."
           },
+          "googleCloudExclusionReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why that project or folder was left out."
+          },
+          "googleCloudResource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project or folder left out of the Google Cloud connection, or read again: its name and\nits resource name (`projects/<project ID>` or `folders/<folder number>`)."
+          },
           "googleRosterDecision": {
             "type": [
               "string",
@@ -128500,7 +128514,8 @@
           "not_stated",
           "not_in_use",
           "too_early",
-          "contradictory"
+          "contradictory",
+          "everything_left_out"
         ]
       },
       "ConnectorCoverageView": {
@@ -128889,6 +128904,7 @@
           "healthReason",
           "resources",
           "resourceName",
+          "partLeftOut",
           "secretReference",
           "previousSecretReference",
           "rotatedAt",
@@ -128974,6 +128990,10 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "partLeftOut": {
+            "type": "boolean",
+            "description": "Whether an administrator left out part of what `resources` name, as projects of a Google\nCloud organization, so that the connector does not read all of it."
           },
           "previousSecretReference": {
             "type": [
@@ -156005,7 +156025,8 @@
           "reason",
           "addedBy",
           "addedAt",
-          "projects"
+          "projects",
+          "found"
         ],
         "properties": {
           "addedAt": {
@@ -156014,6 +156035,10 @@
           },
           "addedBy": {
             "$ref": "#/components/schemas/PersonRef"
+          },
+          "found": {
+            "type": "boolean",
+            "description": "False once a run listed the whole organization without it: it was deleted or moved away."
           },
           "name": {
             "type": "string"

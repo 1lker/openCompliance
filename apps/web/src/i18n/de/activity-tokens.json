@@ -783,6 +783,8 @@
   "readStatus": "Status lesen",
   "readStatusHint": "Zeigt an, wie viele Prüfungen bestanden wurden, fehlgeschlagen sind oder noch Nachweise benötigen und wann die letzte Prüfung lief. Kein Zugriff auf Nachweise oder Datensätze.",
   "reason": "Grund",
+  "projectOrFolder": "Projekt oder Ordner",
+  "leftOutReason": "Grund für das Auslassen",
   "reasonPrefix": "Grund:",
   "record": "Datensatz",
   "recordAndDetails": "Datensatz und Details",

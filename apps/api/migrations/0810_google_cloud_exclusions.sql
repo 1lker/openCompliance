@@ -20,7 +20,8 @@ CREATE TABLE google_cloud_exclusions (
 CREATE UNIQUE INDEX google_cloud_exclusions_standing
     ON google_cloud_exclusions (workspace_id, organization_id, resource) WHERE removed_at IS NULL;
 
--- What each run left out: the resource, its reason, and the projects that went unread for it. Null on a
+-- What each run left out: the resource, its reason, the projects that went unread for it, and whether
+-- the organization no longer lists it. Null on a
 -- run recorded before, and on one that never listed the organization.
 ALTER TABLE google_cloud_runs ADD COLUMN left_out jsonb CHECK (jsonb_typeof(left_out) = 'array');
 
@@ -52,5 +53,20 @@ BEGIN
     EXECUTE format(
         'ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check CHECK ((%s) OR kind IN (%L, %L))',
         installed, 'google_cloud_exclusion_added', 'google_cloud_exclusion_removed'
+    );
+END $$;
+
+-- A connection whose every project is left out reads nothing, though the source answers.
+DO $$
+DECLARE
+    installed text;
+BEGIN
+    SELECT pg_get_expr(conbin, conrelid) INTO STRICT installed FROM pg_constraint
+    WHERE conrelid = 'connector_health_events'::regclass
+      AND conname = 'connector_health_events_reason_check';
+    ALTER TABLE connector_health_events DROP CONSTRAINT connector_health_events_reason_check;
+    EXECUTE format(
+        'ALTER TABLE connector_health_events ADD CONSTRAINT connector_health_events_reason_check CHECK ((%s) OR reason = %L)',
+        installed, 'everything_left_out'
     );
 END $$;

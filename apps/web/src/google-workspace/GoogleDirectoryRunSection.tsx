@@ -94,6 +94,7 @@ export const COVERAGE_REASONS: Record<GoogleAdminCoverageReason, string> = {
   get not_in_use() { return connectorText("connectors.notInUse"); },
   get too_early() { return connectorText("connectors.tooEarly"); },
   get contradictory() { return connectorText("connectors.contradictory"); },
+  get everything_left_out() { return connectorText("connectors.everythingLeftOut"); },
 };
 
 function partDetail(part: GoogleTwoStepPart): string {

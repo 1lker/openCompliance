@@ -4195,6 +4195,18 @@ mod routes {
         .unwrap();
         assert_eq!(silent, 0);
 
+        // Deleted or moved away, it is named as gone and counts as left out no more. A later walk
+        // that lists it says it is back.
+        for (walk, found, projects) in [
+            (&readable, false, json!([])),
+            (&incomplete, true, json!([NEW_PROJECT])),
+        ] {
+            walked(walk, claim().await).await;
+            let connection = shown(&state, &config, &operator).await;
+            assert_eq!(connection["leftOut"][0]["found"], found);
+            assert_eq!(connection["leftOut"][0]["projects"], projects);
+        }
+
         // Read again, it is waited for at once, before any run has read it.
         let request =
             serde_json::from_value(json!({ "resource": format!("projects/{NEW_PROJECT}") }));
@@ -4214,6 +4226,56 @@ mod routes {
         .unwrap();
         assert!(left().await.is_empty());
         assert_eq!(to_read().await, [NEW_PROJECT, PROJECT]);
+
+        // The folder that holds the last project is left out too. A folder it does not list could own
+        // a firewall policy above a project that is read, so that listing's failure is a gap of the
+        // run. Listed whole, nothing is left to read, and health says why.
+        let walk = collect::projects(&readable, &config.scope).await;
+        let mut tx = pool.begin().await.unwrap();
+        exclusions::leave_out_found(
+            &mut tx,
+            &member,
+            &config,
+            &walk,
+            &std::collections::BTreeSet::from(["folders/77".to_owned()]),
+            "Not in use",
+        )
+        .await
+        .ok()
+        .unwrap();
+        tx.commit().await.unwrap();
+        for (walk, reason) in [
+            (&refused, "missing_permission"),
+            (&readable, "everything_left_out"),
+        ] {
+            walked(walk, claim().await).await;
+            let (complete, health): (bool, String) = sqlx::query_as(
+                "SELECT run.complete, health.reason
+                 FROM google_cloud_runs run, connector_health_events health
+                 WHERE run.workspace_id = $1 AND health.workspace_id = $1
+                 ORDER BY run.id DESC, health.id DESC LIMIT 1",
+            )
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert!(!complete);
+            assert_eq!(health, reason);
+        }
+        // Activity can say what was left out or read again, and why.
+        let named: Vec<String> = sqlx::query_scalar(
+            "SELECT excluded.resource FROM access_events event
+             JOIN google_cloud_exclusions excluded
+               ON (excluded.workspace_id, excluded.id::text) = (event.workspace_id, event.audit_item_id)
+             WHERE event.workspace_id = $1 AND event.kind LIKE 'google_cloud_exclusion_%'
+             ORDER BY event.occurred_at",
+        )
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let new_project = format!("projects/{NEW_PROJECT}");
+        assert_eq!(named, [&new_project, &new_project, "folders/77"]);
     }
 
     #[tokio::test]

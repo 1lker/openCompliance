@@ -751,6 +751,7 @@
     "notInUse": "このテストが読み取る機能は取得元で使われていません",
     "tooEarly": "判定するにはまだ早すぎます",
     "contradictory": "取得元の回答に矛盾があります",
+    "everythingLeftOut": "すべて除外されています",
     "noCompleteRun": "完了した実行なし",
     "lastRunIncomplete": "前回の実行が未完了",
     "theSecretFileCannotBeRead": "シークレットファイルを読み取れません。",
@@ -4246,6 +4247,7 @@
         "scope_one": "組織内の全プロジェクト（{{amount}}件を除外）",
         "scope_other": "組織内の全プロジェクト（{{amount}}件を除外）",
         "scopeRest": "組織内の全プロジェクト（除外対象を除く）",
+        "notFound": "組織内に見つかりません",
         "scheduleHint": "定期実行のたびに、除外対象を除く全プロジェクトを読み取り専用サービスアカウントで読み取ります。",
         "permissionsGranted": "除外対象を除くすべてのプロジェクトで、テストに必要な権限がすべて付与されています。"
       }

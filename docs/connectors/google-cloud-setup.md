@@ -107,9 +107,11 @@ With **Organization ID**, the connector reads every active project the service a
 - Every check of the other projects says what was left out, since when and why. It names up to ten projects and folders and counts the rest. An auditor can see that the organization was not read in full.
 - Firewall policies that a left out folder owns are still read, because such a policy can apply to a project that is read.
 - What you leave out belongs to the organization it was left out of. If you change the **Organization ID**, it does not apply to the new one. It applies again if you change back.
+- If Google cannot list everything inside a left out folder, the run counts as incomplete, because such a policy could go unseen.
+- A project or folder that was deleted or moved out of the organization shows as **No longer in the organization** and is not counted as left out.
 - When you stop leaving something out, the next run reads it again, and its results count from that run.
 
-Both changes are recorded in Activity. If a schedule is on, they make the next run due right away. Otherwise choose **Run now**.
+Both changes are recorded in Activity with the project or folder and the reason. If a schedule is on, they make the next run due right away. Otherwise choose **Run now**.
 
 This needs no new permission. With **Projects** there is nothing to leave out: the list itself says what is read.
 

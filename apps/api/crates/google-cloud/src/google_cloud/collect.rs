@@ -74,6 +74,8 @@ pub struct Projects {
     pub(crate) folders: Vec<Folder>,
     /// What an administrator left out and the walk found, with the projects that go unread for it.
     pub(crate) left_out: Vec<LeftOut>,
+    /// What an administrator left out and the organization no longer lists: deleted, or moved away.
+    pub(crate) missing: Vec<Exclusion>,
 }
 
 /// A folder of the organization.
@@ -138,8 +140,9 @@ pub async fn projects(fetch: &impl Fetch, scope: &Scope) -> Projects {
 }
 
 /// [`projects`] without the projects and folders of the organization that `exclusions` name. The
-/// walk still lists them, so that what goes unread has a name; a listing that fails inside one is
-/// no gap in what the tests read.
+/// walk still lists them, so that what goes unread has a name. A listing that fails inside one is a
+/// gap all the same: a folder it hides can own a firewall policy that applies to a project that is
+/// read, and nobody would see that the policy is missing.
 pub(crate) async fn projects_leaving_out(
     fetch: &impl Fetch,
     scope: &Scope,
@@ -252,17 +255,20 @@ pub(crate) async fn projects_leaving_out(
                     });
                     parents.push((folder.to_owned(), above, excluded));
                 }
-                if excluded.is_empty() {
-                    for gap in gaps {
-                        if !result.gaps.contains(&gap) {
-                            result.gaps.push(gap);
-                        }
-                    }
-                } else if !gaps.is_empty() {
+                if !gaps.is_empty() {
                     for index in excluded {
                         left_out.cut_short(index);
                     }
                 }
+                for gap in gaps {
+                    if !result.gaps.contains(&gap) {
+                        result.gaps.push(gap);
+                    }
+                }
+            }
+            // Only a walk that listed everything, and found something, can say what is gone.
+            if result.gaps.is_empty() && !(result.projects.is_empty() && left_out.is_empty()) {
+                result.missing = left_out.missing();
             }
             result.left_out = left_out.finish();
             result.containers = visited_folders.into_iter().collect();

@@ -751,6 +751,7 @@
     "notInUse": "The feature this test reads isn’t in use in the source",
     "tooEarly": "It’s too early to decide",
     "contradictory": "The source’s answer contradicts itself",
+    "everythingLeftOut": "Everything is left out",
     "noCompleteRun": "No complete run",
     "lastRunIncomplete": "Last run incomplete",
     "theSecretFileCannotBeRead": "The secret file cannot be read.",
@@ -4246,6 +4247,7 @@
         "scope_one": "Every project in the organization, with {{amount}} left out",
         "scope_other": "Every project in the organization, with {{amount}} left out",
         "scopeRest": "Every project in the organization that is not left out",
+        "notFound": "No longer in the organization",
         "scheduleHint": "Each scheduled run reads every project that is not left out, with the read-only service account.",
         "permissionsGranted": "Every project that is not left out grants each permission the tests need."
       }

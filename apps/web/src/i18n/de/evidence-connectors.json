@@ -751,6 +751,7 @@
     "notInUse": "Die Funktion, die dieser Test liest, wird in der Quelle nicht genutzt",
     "tooEarly": "Für eine Entscheidung ist es noch zu früh",
     "contradictory": "Die Angaben der Quelle widersprechen sich",
+    "everythingLeftOut": "Alles ist ausgelassen",
     "noCompleteRun": "Kein vollständiger Lauf",
     "lastRunIncomplete": "Letzter Lauf unvollständig",
     "theSecretFileCannotBeRead": "Die Datei mit dem Geheimnis kann nicht gelesen werden.",
@@ -4246,6 +4247,7 @@
         "scope_one": "Alle Projekte der Organisation, {{amount}} ausgelassen",
         "scope_other": "Alle Projekte der Organisation, {{amount}} ausgelassen",
         "scopeRest": "Alle Projekte der Organisation, die nicht ausgelassen sind",
+        "notFound": "Nicht mehr in der Organisation",
         "scheduleHint": "Jeder geplante Lauf liest alle nicht ausgelassenen Projekte über das Dienstkonto mit reinem Lesezugriff aus.",
         "permissionsGranted": "Jedes nicht ausgelassene Projekt gewährt alle für die Tests nötigen Berechtigungen."
       }

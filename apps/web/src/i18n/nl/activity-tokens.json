@@ -783,6 +783,8 @@
   "readStatus": "Status lezen",
   "readStatusHint": "Bekijk hoeveel controles zijn geslaagd, hoeveel er zijn mislukt, voor hoeveel er bewijs ontbreekt en wanneer de laatste controle is uitgevoerd. Geen toegang tot bewijs of records.",
   "reason": "Reden",
+  "projectOrFolder": "Project of map",
+  "leftOutReason": "Reden van weglaten",
   "reasonPrefix": "Reden:",
   "record": "Record",
   "recordAndDetails": "Record en details",

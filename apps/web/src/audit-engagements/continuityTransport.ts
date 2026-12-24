@@ -17,6 +17,7 @@ const REASONS: ReadonlySet<unknown> = new Set<ContinuityInterval["reason"]>([
   "not_in_use",
   "too_early",
   "contradictory",
+  "everything_left_out",
 ]);
 
 function isInterval(value: unknown): value is ContinuityInterval {

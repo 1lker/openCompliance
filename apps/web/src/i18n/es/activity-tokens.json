@@ -789,6 +789,8 @@
   "readStatus": "Consultar estado",
   "readStatusHint": "Indica cuántas comprobaciones se superaron, fallaron o carecen de evidencia y cuándo se ejecutó la última. No permite consultar evidencias ni registros.",
   "reason": "Motivo",
+  "projectOrFolder": "Proyecto o carpeta",
+  "leftOutReason": "Motivo de la exclusión",
   "reasonPrefix": "Motivo:",
   "record": "Registro",
   "recordAndDetails": "Registro y detalles",

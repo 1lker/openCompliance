@@ -81,6 +81,9 @@ struct RecordedLeftOut {
     reason: String,
     projects: Vec<String>,
     cut_short: bool,
+    /// The organization no longer lists the resource.
+    #[serde(default)]
+    missing: bool,
 }
 
 /// Collects what a walk leaves out. What is inside two exclusions, or is one inside another, counts
@@ -124,6 +127,21 @@ impl LeftOutProjects {
         self.entry(index).cut_short = true;
     }
 
+    /// Whether the walk found none of what is left out.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.found.iter().all(Option::is_none)
+    }
+
+    /// What is left out that the walk did not find.
+    pub(crate) fn missing(&self) -> Vec<Exclusion> {
+        self.exclusions
+            .iter()
+            .zip(&self.found)
+            .filter(|(_, found)| found.is_none())
+            .map(|(exclusion, _)| exclusion.clone())
+            .collect()
+    }
+
     pub(crate) fn finish(self) -> Vec<LeftOut> {
         self.found
             .into_iter()
@@ -147,9 +165,10 @@ pub(crate) fn project_ids(left_out: &[LeftOut]) -> Vec<String> {
     ids.into_iter().map(str::to_owned).collect()
 }
 
-/// `left_out` as the run's record keeps it.
+/// `left_out`, and what is left out but `missing` from the organization, as the run's record keeps it.
 pub(crate) fn recorded(
     left_out: &[LeftOut],
+    missing: &[Exclusion],
 ) -> impl sqlx::Type<sqlx::Postgres> + for<'q> sqlx::Encode<'q, sqlx::Postgres> + Send + 'static {
     Stored(
         left_out
@@ -163,7 +182,15 @@ pub(crate) fn recorded(
                     .map(|project| project.id.clone())
                     .collect(),
                 cut_short: item.cut_short,
+                missing: false,
             })
+            .chain(missing.iter().map(|exclusion| RecordedLeftOut {
+                resource: exclusion.resource.clone(),
+                reason: exclusion.reason.clone(),
+                projects: Vec::new(),
+                cut_short: false,
+                missing: true,
+            }))
             .collect::<Vec<_>>(),
     )
 }
@@ -301,9 +328,12 @@ pub(crate) struct ExclusionView {
     /// The projects left out for it: those the latest run found, or, before one did, those it held
     /// when it was left out.
     projects: Vec<String>,
+    /// False once a run listed the whole organization without it: it was deleted or moved away.
+    found: bool,
 }
 
-/// What `workspace` leaves out of `organization`, with the projects its latest run left out for each.
+/// What `workspace` leaves out of `organization`, each with what the latest run that could tell says
+/// of it.
 pub(crate) async fn views(
     connection: &mut PgConnection,
     workspace: &str,
@@ -317,9 +347,15 @@ pub(crate) async fn views(
         added_by: Stored<PersonRef>,
         added_at: DateTime<Utc>,
         projects: Vec<String>,
+        latest: Option<Stored<RecordedLeftOut>>,
     }
     let rows: Vec<Row> = sqlx::query_as(concat!(
-        "SELECT resource, name, reason, added_at, projects, ",
+        "SELECT resource, name, reason, added_at, projects,
+             (SELECT item FROM google_cloud_runs run
+              CROSS JOIN LATERAL jsonb_array_elements(run.left_out) item
+              WHERE run.workspace_id = excluded.workspace_id AND run.started_at >= excluded.added_at
+                AND item->>'resource' = excluded.resource
+              ORDER BY run.id DESC LIMIT 1) AS latest, ",
         person_sql!("excluded.workspace_id", "excluded.added_by_member_id"),
         " AS added_by FROM google_cloud_exclusions excluded
          WHERE workspace_id = $1 AND organization_id = $2 AND removed_at IS NULL
@@ -327,30 +363,24 @@ pub(crate) async fn views(
     ))
     .bind(workspace)
     .bind(organization)
-    .fetch_all(&mut *connection)
+    .fetch_all(connection)
     .await?;
-    let latest: Option<Stored<Vec<RecordedLeftOut>>> = sqlx::query_scalar(
-        "SELECT left_out FROM google_cloud_runs
-         WHERE workspace_id = $1 AND left_out IS NOT NULL ORDER BY id DESC LIMIT 1",
-    )
-    .bind(workspace)
-    .fetch_optional(connection)
-    .await?;
-    let mut found: HashMap<String, Vec<String>> = latest
-        .map(|Stored(items)| items)
-        .unwrap_or_default()
-        .into_iter()
-        .map(|item| (item.resource, item.projects))
-        .collect();
     Ok(rows
         .into_iter()
-        .map(|row| ExclusionView {
-            projects: found.remove(&row.resource).unwrap_or(row.projects),
-            resource: row.resource,
-            name: row.name,
-            reason: row.reason,
-            added_by: row.added_by.0,
-            added_at: row.added_at,
+        .map(|row| {
+            let (projects, found) = match row.latest {
+                Some(Stored(latest)) => (latest.projects, !latest.missing),
+                None => (row.projects, true),
+            };
+            ExclusionView {
+                resource: row.resource,
+                name: row.name,
+                reason: row.reason,
+                added_by: row.added_by.0,
+                added_at: row.added_at,
+                projects,
+                found,
+            }
         })
         .collect())
 }
@@ -475,6 +505,27 @@ fn listed(walk: &Projects, exclusions: &[Exclusion]) -> Vec<ResourceView> {
     resources
 }
 
+/// Records in Activity what `member` did with the exclusion `id`, whose name and reason the entry shows.
+async fn record_event(
+    connection: &mut PgConnection,
+    member: &Member,
+    kind: &str,
+    id: i64,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, audit_item_id)
+         VALUES ($1, $2, $3, $4::text)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(kind)
+    .bind(id)
+    .execute(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
+}
+
 /// Leaves `picked` out for `reason`, each named as `walk` of the organization of `config` found it.
 pub async fn leave_out_found(
     connection: &mut PgConnection,
@@ -500,11 +551,12 @@ pub async fn leave_out_found(
     }
     for resource in picked {
         let projects = inside_of(walk, resource);
-        let added = sqlx::query(
+        let added: Option<i64> = sqlx::query_scalar(
             "INSERT INTO google_cloud_exclusions
                  (workspace_id, resource, name, reason, added_by_member_id, projects, organization_id)
              VALUES ($1, $2, $3, $4, $5, $6, $7)
-             ON CONFLICT (workspace_id, organization_id, resource) WHERE removed_at IS NULL DO NOTHING",
+             ON CONFLICT (workspace_id, organization_id, resource) WHERE removed_at IS NULL DO NOTHING
+             RETURNING id",
         )
         .bind(&member.workspace_id)
         .bind(resource)
@@ -513,24 +565,15 @@ pub async fn leave_out_found(
         .bind(&member.member_id)
         .bind(&projects)
         .bind(organization)
-        .execute(&mut *connection)
+        .fetch_optional(&mut *connection)
         .await
-        .map_err(errors::database_input)?
-        .rows_affected();
+        .map_err(errors::database_input)?;
         // Their last results stop counting now, not at the next run.
         leave_out(connection, &member.workspace_id, &projects)
             .await
             .map_err(errors::database_unavailable)?;
-        if added > 0 {
-            access::event(
-                connection,
-                &member.workspace_id,
-                &member.member_id,
-                ADDED,
-                None,
-            )
-            .await
-            .map_err(errors::database_unavailable)?;
+        if let Some(id) = added {
+            record_event(connection, member, ADDED, id).await?;
         }
     }
     let standing = standing(connection, config)
@@ -675,32 +718,22 @@ pub async fn remove(
     let before = views(&mut tx, &member.workspace_id, &organization)
         .await
         .map_err(errors::database_unavailable)?;
-    let removed = sqlx::query(
+    let removed: Option<i64> = sqlx::query_scalar(
         "UPDATE google_cloud_exclusions
          SET removed_at = statement_timestamp(), removed_by_member_id = $3
          WHERE workspace_id = $1 AND resource = $2 AND organization_id = $4
-           AND removed_at IS NULL",
+           AND removed_at IS NULL
+         RETURNING id",
     )
     .bind(&member.workspace_id)
     .bind(&payload.resource)
     .bind(&member.member_id)
     .bind(&organization)
-    .execute(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?
-    .rows_affected();
-    if removed == 0 {
-        return Err(errors::not_found());
-    }
-    access::event(
-        &mut tx,
-        &member.workspace_id,
-        &member.member_id,
-        REMOVED,
-        None,
-    )
+    .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
+    let removed = removed.ok_or_else(errors::not_found)?;
+    record_event(&mut tx, &member, REMOVED, removed).await?;
     // Until a run has read them, the tests wait for them instead of passing on the others alone.
     let (again, others): (Vec<_>, Vec<_>) = before
         .into_iter()

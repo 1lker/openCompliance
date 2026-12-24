@@ -789,6 +789,8 @@
   "readStatus": "Ler status",
   "readStatusHint": "Quantas verificações passaram, falharam ou estão sem evidências e quando ocorreu a última execução. Sem acesso a evidências ou registros.",
   "reason": "Motivo",
+  "projectOrFolder": "Projeto ou pasta",
+  "leftOutReason": "Motivo da exclusão",
   "reasonPrefix": "Motivo:",
   "record": "Registro",
   "recordAndDetails": "Registro e detalhes",

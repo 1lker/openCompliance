@@ -1002,6 +1002,12 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
   if (event.kind === rosterDecisionKind && event.googleRosterReason !== null) {
     named.push({ label: translate("reason"), value: event.googleRosterReason, supporting: true });
   }
+  if (event.googleCloudResource !== null) {
+    named.push({ label: translate("projectOrFolder"), value: event.googleCloudResource });
+  }
+  if (event.googleCloudExclusionReason !== null) {
+    named.push({ label: translate("leftOutReason"), value: event.googleCloudExclusionReason, supporting: true });
+  }
   // A pushed result's check carries its rule's title, so the rule names it once.
   if (event.checkTitle !== null && event.customRuleTitle === null) {
     named.push({
@@ -1408,6 +1414,7 @@ export function idTargets(event: ActivityEvent): IdTarget[] {
       if (reviewerEventKinds.has(event.kind)) return [];
       if (event.kind === controlReviewed) return [];
       if (event.kind === rosterDecisionKind) return [];
+      if (event.googleCloudResource !== null) return [];
       if (event.kind === oktaRosterDecisionKind) return [];
       if (event.kind === entraRosterDecisionKind) return [];
       if (checkExceptionEventLabels.has(event.kind)) return [];

@@ -783,6 +783,8 @@
   "readStatus": "状態を読み取る",
   "readStatusHint": "合格、不合格、証拠不足のチェック件数と直近のチェックの実行日時を取得します。証拠や記録は読み取りません。",
   "reason": "理由",
+  "projectOrFolder": "プロジェクトまたはフォルダー",
+  "leftOutReason": "除外の理由",
   "reasonPrefix": "理由：",
   "record": "記録",
   "recordAndDetails": "記録と詳細",
