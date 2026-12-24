@@ -187,6 +187,8 @@
   "noReviewersInThisWorkspaceYet": "Noch keine Prüfer in diesem Arbeitsbereich",
   "restrictExportToRedactedCopies": "Export auf geschwärzte Kopien beschränken",
   "optionalForTheChosenRecordTypesReviewersAndHandoff": "Optional. Bei den gewählten Datensatztypen erhalten Prüfer und Übergabepakete nur geschwärzte Kopien.",
+  "yes": "Ja",
+  "no": "Nein",
   "uploadedDocuments": "Hochgeladene Dokumente",
   "connectorCheckReceipts": "Prüfbelege der Konnektoren",
   "optionalReviewersSeeTheVersionsYouPickHereEven": "Optional. Prüfer sehen die hier ausgewählten Versionen auch nach späteren Änderungen.",

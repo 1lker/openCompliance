@@ -134,6 +134,10 @@ pub struct SaveEngagementPhases {
     member_id: String,
     /// Every phase of the engagement, in plan order.
     phases: Vec<PhaseDates>,
+    /// The dates of every phase as the member read them. If someone changed any since, the save is refused with
+    /// `revision_changed`.
+    #[serde(default)]
+    expected_phases: Option<Vec<PhaseDates>>,
 }
 
 /// How many days each phase of an assurance type takes; the observation period is the
@@ -369,6 +373,13 @@ impl AuditPhaseChange {
     }
 }
 
+fn dates_of(phases: &[PhaseDates]) -> Vec<(PhaseKind, NaiveDate, NaiveDate)> {
+    phases
+        .iter()
+        .map(|phase| (phase.kind, phase.starts_on, phase.ends_on))
+        .collect()
+}
+
 /// The same baseline for display and edits, including a legacy plan's first save.
 async fn current_dates(
     connection: &mut PgConnection,
@@ -528,7 +539,7 @@ pub async fn list(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or actor binding required", body = ApiError),
         (status = 404, description = "Engagement unavailable in this scope", body = ApiError),
-        (status = 409, description = "The engagement is completed or revoked", body = ApiError)
+        (status = 409, description = "The engagement is completed or revoked, or revision_changed when the dates are no longer the expected ones", body = ApiError)
     )
 )]
 pub async fn save(
@@ -567,13 +578,18 @@ pub async fn save(
     if !(named && dated && ordered) {
         return Err(invalid());
     }
-    let dates: Vec<_> = input
-        .phases
-        .iter()
-        .map(|phase| (phase.kind, phase.starts_on, phase.ends_on))
-        .collect();
+    let dates = dates_of(&input.phases);
     // The engagement row is locked for update through both writes.
     let previous = current_dates(&mut tx, &engagement).await?;
+    // A repeat of a save whose answer got lost finds its own dates, not a colleague's.
+    if previous != dates
+        && input
+            .expected_phases
+            .as_deref()
+            .is_some_and(|read| dates_of(read) != previous)
+    {
+        return Err(conflict(ErrorCode::RevisionChanged));
+    }
     insert(&mut tx, &engagement, &dates, Some(&member)).await?;
     for (kind, previous_starts_on, previous_ends_on) in previous {
         let Some(&(_, starts_on, ends_on)) = dates.iter().find(|date| date.0 == kind) else {

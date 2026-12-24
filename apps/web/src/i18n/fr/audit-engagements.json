@@ -187,6 +187,8 @@
   "noReviewersInThisWorkspaceYet": "Aucun examinateur dans cet espace de travail",
   "restrictExportToRedactedCopies": "Limiter l’export aux copies expurgées",
   "optionalForTheChosenRecordTypesReviewersAndHandoff": "Facultatif. Pour les types de fiches choisis, seules des copies expurgées seront partagées avec les examinateurs et incluses dans les dossiers de transmission.",
+  "yes": "Oui",
+  "no": "Non",
   "uploadedDocuments": "Documents importés",
   "connectorCheckReceipts": "Reçus de vérification des connecteurs",
   "optionalReviewersSeeTheVersionsYouPickHereEven": "Facultatif. Les examinateurs verront les versions choisies ici, même si elles changent ensuite.",

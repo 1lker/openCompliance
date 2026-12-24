@@ -1,19 +1,23 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { translate, inlineCount } from "../i18n/auditEngagements";
 import { isAuthError, type ApiError } from "../shared/apiError";
+import type { SavedChange, SavedField } from "../shared/savedChanges";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField, toDateValue } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
+import { useNewerRecord } from "../ui/forms/useNewerRecord";
 import { PageFailure, PhasePlan, TightStack, type PlanPhase } from "../ui/layout";
 import type { OutcomeStep } from "../ui/layout/OutcomePanel";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { PhaseStatusText } from "../ui/status/PhaseStatusText";
@@ -122,34 +126,70 @@ export function planPhases(plan: EngagementPhases, engagement: PlannedEngagement
   });
 }
 
-function EditDatesDrawer({ access, engagement, plan, isOpen, onClose, onSaved, onAuthFailure }: {
+/** A date of the plan in the drawer: the phase and which end of it. */
+type DateKey = `${PhaseKind}.${"startsOn" | "endsOn"}`;
+type DateValues = Partial<Record<DateKey, string>>;
+
+function EditDatesDrawer({ access, engagement, plan, onStale, onClose, onSaved, onAuthFailure }: {
   access: WorkspaceAccess;
   engagement: AuditEngagement;
   plan: EngagementPhases;
-  isOpen: boolean;
+  /** The dates changed since the drawer opened: reads the plan again beneath it, and settles either way. */
+  onStale: () => Promise<unknown>;
   onClose: () => void;
   onSaved: (plan: EngagementPhases) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
   const { t: auditT } = useTranslation("audit-engagements");
-  const initial = (): PhaseDates[] => plan.phases.map(({ kind, startsOn, endsOn }) => ({ kind, startsOn, endsOn }));
-  const [dates, setDates] = useState(initial);
+  const read: PhaseDates[] = plan.phases.map(({ kind, startsOn, endsOn }) => ({ kind, startsOn, endsOn }));
+  const valuesOf = (): DateValues =>
+    Object.fromEntries(read.flatMap(({ kind, startsOn, endsOn }) => [[`${kind}.startsOn`, startsOn], [`${kind}.endsOn`, endsOn]]));
+  const [values, setValues] = useState(valuesOf);
+  const dates = read.map((phase): PhaseDates => ({
+    kind: phase.kind,
+    startsOn: values[`${phase.kind}.startsOn`] ?? phase.startsOn,
+    endsOn: values[`${phase.kind}.endsOn`] ?? phase.endsOn,
+  }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  /** The dates a save was refused over; the notice takes this message's place once the newer ones are read. */
+  const [refusedOver, setRefusedOver] = useState<string>();
   const [submitted, setSubmitted] = useState(false);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
-  const [openKey, setOpenKey] = useState(isOpen);
-  if (openKey !== isOpen) {
-    setOpenKey(isOpen);
-    if (isOpen) {
-      setDates(initial());
-      setError("");
-      setSubmitted(false);
-    }
-  }
-  const isDirty = dates.some((phase, index) =>
-    phase.startsOn !== plan.phases[index]?.startsOn || phase.endsOn !== plan.phases[index]?.endsOn);
+  const revision = JSON.stringify(read);
+  const dateLabel = (kind: PhaseKind, field: "startsOn" | "endsOn") =>
+    `${phaseName(kind, engagement.assuranceType)} · ${auditT(field === "startsOn" ? "plan.firstDay" : "plan.lastDay")}`;
+  const newer = useNewerRecord<DateValues>({
+    record: { revision },
+    valuesOf,
+    draft: values,
+    fields: read.flatMap(({ kind }) => (["startsOn", "endsOn"] as const).map((field): SavedField<DateValues> => {
+      const key: DateKey = `${kind}.${field}`;
+      return {
+        key,
+        label: dateLabel(kind, field),
+        show: (shown) => (shown[key] ? <DateText value={shown[key]} /> : auditT("notSet")),
+      };
+    })),
+    apply: setValues,
+    isBusy: busy,
+    hasError: error !== "",
+    resend: () => void submit(),
+  });
+  // A phase whose two dates both moved, neither touched here, reads as one line: a plan can move as a whole. Kept
+  // between renders, because a new list moves focus to the notice.
+  const changes = useMemo(() => newer.changes.flatMap((item): SavedChange[] => {
+    const phase = read.find(({ kind }) => item.label === dateLabel(kind, "startsOn") || item.label === dateLabel(kind, "endsOn"));
+    const pair = phase && newer.changes.filter(({ label }) =>
+      label === dateLabel(phase.kind, "startsOn") || label === dateLabel(phase.kind, "endsOn"));
+    const [first, last] = pair ?? [];
+    if (!phase || !first || !last || first.yours !== undefined || last.yours !== undefined) return [item];
+    return item === first
+      ? [{ label: phaseName(phase.kind, engagement.assuranceType), saved: <>{first.saved}{" – "}{last.saved}</> }]
+      : [];
+  }), [newer.changes]);
+  const isDirty = JSON.stringify(dates) !== revision;
   // The first thing wrong with each phase, on the date it is about: its own range first, then its place after the phases
   // before it. Planning and the observation period start in either order, as the server allows.
   const problems = dates.map((phase, index): { field: "startsOn" | "endsOn"; message: string } | undefined => {
@@ -170,8 +210,8 @@ function EditDatesDrawer({ access, engagement, plan, isOpen, onClose, onSaved, o
     return submitted && problem?.field === field ? { type: "error" as const, message: problem.message } : undefined;
   };
 
-  function change(index: number, field: "startsOn" | "endsOn", value: string) {
-    setDates((current) => current.map((phase, at) => (at === index ? { ...phase, [field]: value } : phase)));
+  function change(kind: PhaseKind, field: "startsOn" | "endsOn", value: string) {
+    setValues((current) => ({ ...current, [`${kind}.${field}`]: value }));
     setError("");
   }
 
@@ -183,8 +223,10 @@ function EditDatesDrawer({ access, engagement, plan, isOpen, onClose, onSaved, o
     controller.current = current;
     setBusy(true);
     setError("");
+    setRefusedOver(undefined);
+    newer.onSave();
     try {
-      const saved = await savePhases(access, engagement.id, dates, withRequestTimeout(current.signal));
+      const saved = await savePhases(access, engagement.id, read, dates, withRequestTimeout(current.signal));
       if (current.signal.aborted) return;
       onSaved(saved);
     } catch (failure: unknown) {
@@ -194,6 +236,11 @@ function EditDatesDrawer({ access, engagement, plan, isOpen, onClose, onSaved, o
         return;
       }
       const code = failure instanceof EngagementApiError ? failure.code : undefined;
+      if (code === "revision_changed") {
+        setRefusedOver(revision);
+        await onStale();
+        return;
+      }
       setError(code === "engagement_closed" ? auditT("plan.closedCannotChange") : auditT("plan.couldNotSave"));
     } finally {
       if (!current.signal.aborted) setBusy(false);
@@ -202,7 +249,6 @@ function EditDatesDrawer({ access, engagement, plan, isOpen, onClose, onSaved, o
 
   return (
     <FormDrawer
-      isOpen={isOpen}
       title={auditT("plan.editDates")}
       subtitle={engagement.title}
       size="wide"
@@ -211,15 +257,16 @@ function EditDatesDrawer({ access, engagement, plan, isOpen, onClose, onSaved, o
       submitLabel={auditT("plan.saveDates")}
       isSubmitting={busy}
       isDirty={isDirty}
-      error={error || undefined}
+      error={error || (refusedOver === revision ? auditT("shell-home:savedChanges.decideAgain") : undefined)}
     >
+      {changes.length > 0 && <SavedChangesNotice changes={changes} />}
       {dates.map((phase, index) => (
         <FormSection key={phase.kind} title={phaseName(phase.kind, engagement.assuranceType)}>
           <FieldPair>
             <DateField
               label={auditT("plan.firstDay")}
               value={toDateValue(phase.startsOn)}
-              onChange={(value) => change(index, "startsOn", value ?? "")}
+              onChange={(value) => change(phase.kind, "startsOn", value ?? "")}
               isDisabled={busy}
               isRequired
               status={statusOf(index, "startsOn")}
@@ -227,7 +274,7 @@ function EditDatesDrawer({ access, engagement, plan, isOpen, onClose, onSaved, o
             <DateField
               label={auditT("plan.lastDay")}
               value={toDateValue(phase.endsOn)}
-              onChange={(value) => change(index, "endsOn", value ?? "")}
+              onChange={(value) => change(phase.kind, "endsOn", value ?? "")}
               isDisabled={busy}
               isRequired
               status={statusOf(index, "endsOn")}
@@ -301,19 +348,21 @@ export function EditPlanDates({ access, engagement, plan, onAuthFailure }: {
   return (
     <>
       <Button label={auditT("plan.editDates")} variant="secondary" onClick={() => setEditing(true)} />
-      <EditDatesDrawer
-        access={access}
-        engagement={engagement}
-        plan={plan}
-        isOpen={editing}
-        onClose={() => setEditing(false)}
-        onAuthFailure={onAuthFailure}
-        onSaved={(saved) => {
-          queryClient.setQueriesData({ queryKey: auditEngagementKeys.phases(access, engagement.id) }, saved);
-          setEditing(false);
-          toast.done(auditT("plan.datesSaved"));
-        }}
-      />
+      <OverlayPresence value={editing}>
+        <EditDatesDrawer
+          access={access}
+          engagement={engagement}
+          plan={plan}
+          onStale={() => queryClient.invalidateQueries({ queryKey: auditEngagementKeys.phases(access, engagement.id) })}
+          onClose={() => setEditing(false)}
+          onAuthFailure={onAuthFailure}
+          onSaved={(saved) => {
+            queryClient.setQueriesData({ queryKey: auditEngagementKeys.phases(access, engagement.id) }, saved);
+            setEditing(false);
+            toast.done(auditT("plan.datesSaved"));
+          }}
+        />
+      </OverlayPresence>
     </>
   );
 }

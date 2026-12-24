@@ -160,6 +160,8 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
     ...(canEdit && !process ? [{ key: "links", label: t(ai ? "risks" : "controls") }] : []),
   ];
   const filtered = q || page > 1 || Object.values(filters).some(Boolean);
+  // Nothing recorded, or nothing shared with the reader: there is nothing to search, so the list starts under the tabs.
+  const hasNothing = !filtered && query.data?.items.length === 0;
   function facet(key: keyof Pick<Filters, "owner" | "status" | "due">, options: { value: string; label: string }[]) {
     const label = key === "owner" ? t("owner") : g(key);
     return <FilterSelector label={label} isLabelHidden placeholder={label} hasClear
@@ -175,12 +177,12 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
     <Page type="register" title={t("title")}
       primaryAction={canEdit && <Button data-create-action="true" label={t("add_" + kind)} variant="primary" icon={<Icon icon="oc:add" />} onClick={() => setForm(null)} />}
       tabs={<AreaNav label={t("title")} currentId={kind} items={kinds.map(id => ({ id, label: t(id), href: workspaceHref("governance", tabParams(id)) }))} />}>
-      <FilterBar label={t("search_" + kind)}>
+      {!hasNothing && <FilterBar label={t("search_" + kind)}>
         <TextInput label={t("search_" + kind)} isLabelHidden placeholder={t("search_" + kind)}
           type="search" enterKeyHint="search" startIcon="search" hasClear value={search.draft}
           onChange={value => search.onChange(Array.from(value).slice(0, TITLE_MAX).join(""))} onKeyDown={search.onKeyDown} />
         {narrow ? <NarrowFilters activeCount={Object.values(filters).filter(Boolean).length}>{facets}</NarrowFilters> : facets}
-      </FilterBar>
+      </FilterBar>}
       {query.isError ? <PageFailure kind="load" title={query.error instanceof ApiError && query.error.status === 403 ? g("denied") : t("load")}
         onRetry={() => void query.refetch()} />
         : !query.data ? <RegionSkeleton label={t("loading")} rows={4} /> : (
@@ -192,7 +194,7 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
                 action={<Button variant="secondary" label={g("clear")} onClick={() => navigate(list(1, "", {}))} />}>
                 {t("noResults")}
               </EmptyState>
-            ) : <EmptyState variant="first-use" placement="region" hint={canEdit ? t("hint_" + kind) : undefined}>{canEdit ? t("empty_" + kind) : g("unshared_" + kind)}</EmptyState>} />
+            ) : <EmptyState variant="first-use" hint={canEdit ? t("hint_" + kind) : undefined}>{canEdit ? t("empty_" + kind) : g("unshared_" + kind)}</EmptyState>} />
         )}
       <OverlayPresence value={form === undefined ? peek : null}>{id => detail(id, false)}</OverlayPresence>
       {editor}

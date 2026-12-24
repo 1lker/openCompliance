@@ -187,6 +187,8 @@
   "noReviewersInThisWorkspaceYet": "このワークスペースにはまだレビュー担当者がいません",
   "restrictExportToRedactedCopies": "エクスポートをマスキング済みのコピーに限定",
   "optionalForTheChosenRecordTypesReviewersAndHandoff": "任意。選択した種類の記録はレビュー担当者と引き継ぎパッケージにマスキング済みのコピーのみ提供します。",
+  "yes": "はい",
+  "no": "いいえ",
   "uploadedDocuments": "アップロード済みの文書",
   "connectorCheckReceipts": "コネクタのチェック受領証",
   "optionalReviewersSeeTheVersionsYouPickHereEven": "任意。後で変更があっても、レビュー担当者にはここで選んだ版が表示されます。",

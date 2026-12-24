@@ -187,6 +187,8 @@
   "noReviewersInThisWorkspaceYet": "Bu çalışma alanında henüz denetçi yok",
   "restrictExportToRedactedCopies": "Dışa aktarımı maskelenmiş kopyalarla sınırla",
   "optionalForTheChosenRecordTypesReviewersAndHandoff": "İsteğe bağlı. Seçilen kayıt türlerinde denetçilere ve teslim paketlerine yalnızca maskelenmiş kopyalar sunulur.",
+  "yes": "Evet",
+  "no": "Hayır",
   "uploadedDocuments": "Yüklenen belgeler",
   "connectorCheckReceipts": "Entegrasyon doğrulama makbuzları",
   "optionalReviewersSeeTheVersionsYouPickHereEven": "İsteğe bağlı. Sürümler daha sonra değişse bile denetçiler burada seçtiğiniz sürümleri görür.",

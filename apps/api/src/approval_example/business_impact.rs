@@ -3,10 +3,7 @@
 
 use std::{error::Error, io};
 
-use axum::{
-    Router,
-    http::Method,
-};
+use axum::{Router, http::Method};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -101,7 +98,12 @@ pub(super) async fn seeded(pool: &PgPool) -> Result<bool, sqlx::Error> {
 async fn ids(pool: &PgPool, sql: &'static str, names: &[&str]) -> Result<Vec<String>, sqlx::Error> {
     sqlx::query_scalar(sql)
         .bind(WORKSPACE)
-        .bind(names.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>())
+        .bind(
+            names
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect::<Vec<_>>(),
+        )
         .fetch_all(pool)
         .await
 }

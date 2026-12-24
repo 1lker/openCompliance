@@ -317,14 +317,29 @@ async fn governance_registers_isolate_links_and_reject_stale_revisions() {
         })
     };
     for (body, expected) in [
-        (process("late", &workspace, &own, 241), StatusCode::BAD_REQUEST),
-        (process("foreign", &workspace, &theirs, 60), StatusCode::NOT_FOUND),
-        (process("process", &workspace, &own, 60), StatusCode::CREATED),
+        (
+            process("late", &workspace, &own, 241),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            process("foreign", &workspace, &theirs, 60),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            process("process", &workspace, &own, 60),
+            StatusCode::CREATED,
+        ),
     ] {
         let (status, answer) = post(&app, path, &owner, body).await;
         assert_eq!(status, expected, "{answer}");
     }
-    let (status, foreign) = post(&app, path, &outsider, process("theirs", &other, &theirs, 60)).await;
+    let (status, foreign) = post(
+        &app,
+        path,
+        &outsider,
+        process("theirs", &other, &theirs, 60),
+    )
+    .await;
     assert_eq!(status, StatusCode::CREATED, "{foreign}");
     let list = format!("{path}?kind=process");
     let (_, page) = get(&app, &list, &owner).await;
@@ -367,5 +382,25 @@ async fn governance_registers_isolate_links_and_reject_stale_revisions() {
         assert_eq!(status, expected, "{answer}");
     }
     let (_, page) = get(&app, &list, &owner).await;
-    assert_eq!(page["records"][0]["exercises"][0]["recoveryTimeMinutes"], 90);
+    assert_eq!(
+        page["records"][0]["exercises"][0]["recoveryTimeMinutes"],
+        90
+    );
+
+    let cadence = "/api/governance/cadence";
+    let input = |days: i32, expected: Value| {
+        json!({
+            "workspaceId": workspace, "memberId": "owner", "effectivenessCheckDays": days,
+            "expectedUpdatedAt": expected,
+        })
+    };
+    let (status, set) = put(&app, cadence, &owner, input(30, Value::Null)).await;
+    assert_eq!(status, StatusCode::OK, "{set}");
+    let (status, refused) = put(&app, cadence, &owner, input(60, Value::Null)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["error"], "revision_changed");
+    let read = set["cadence"]["updatedAt"].clone();
+    let (status, set) = put(&app, cadence, &owner, input(60, read)).await;
+    assert_eq!(status, StatusCode::OK, "{set}");
+    assert_eq!(set["cadence"]["effectivenessCheckDays"], 60);
 }

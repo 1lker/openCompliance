@@ -1054,9 +1054,9 @@
     "serviceUser": "Usuário de serviço",
     "role": "Função",
     "warehouse": "Warehouse",
-    "snowflakeSetup": "Crie um usuário de serviço com função somente leitura que tenha as três funções de banco de dados SNOWFLAKE abaixo e USAGE em um warehouse. Nunca conceda ACCOUNTADMIN, MODIFY ou OPERATE no warehouse, nem SELECT em qualquer tabela.",
+    "snowflakeSetup": "Crie um usuário de serviço com função somente leitura que tenha a função de banco de dados SNOWFLAKE abaixo e USAGE em um warehouse. Nunca conceda ACCOUNTADMIN, MODIFY ou OPERATE no warehouse, nem SELECT em qualquer tabela.",
     "snowflakeAccess": "O que a função do usuário de serviço deve ter e se cada item foi encontrado na última execução. São lidas apenas as visões de uso da conta, nunca suas tabelas.",
-    "snowflakeRefused": "Ambos os testes registram evidência insuficiente até que a função do usuário de serviço tenha todas as funções de banco de dados listadas em Acesso.",
+    "snowflakeRefused": "Ambos os testes registram evidência insuficiente até que a função do usuário de serviço tenha a função de banco de dados listada em Acesso.",
     "snowflakeRequired": "As verificações de proteção de login e desligamentos do Snowflake exigem que um administrador conecte uma conta Snowflake com um usuário de serviço somente leitura que use um par de chaves.",
     "privateKey": "Não foi possível ler o arquivo de chave privada",
     "privateKeyHint": "Nada foi lido. Verifique se o arquivo de chave privada no servidor é um arquivo PEM legível e execute novamente.",
@@ -1478,14 +1478,6 @@
     "snowflakeSecurity": {
       "label": "SNOWFLAKE.SECURITY_VIEWER",
       "purpose": "Ler SNOWFLAKE.ACCOUNT_USAGE.USERS, GRANTS_TO_USERS e LOGIN_HISTORY para verificar MFA, desativação, funções e último login."
-    },
-    "snowflakeGovernance": {
-      "label": "SNOWFLAKE.GOVERNANCE_VIEWER",
-      "purpose": "Verificar a associação à função de visualização de governança do Snowflake junto com as visões de segurança de ACCOUNT_USAGE sem acessar tabelas de clientes."
-    },
-    "snowflakeObjects": {
-      "label": "SNOWFLAKE.OBJECT_VIEWER",
-      "purpose": "Verificar a associação à função de visualização de metadados de objetos do Snowflake sem conceder SELECT em tabelas de clientes."
     },
     "snowflakeUsage": {
       "label": "USAGE no warehouse",

@@ -360,6 +360,8 @@ export async function withdrawAuditDocumentVersion(
 export async function updateAuditEngagementExportRestrictions(
   engagementId: string,
   actor: EngagementActor,
+  /** The restrictions as they were read: the server refuses with `revision_changed` when they are others by now. */
+  expectedExportClasses: readonly RestrictedExportClass[],
   restrictedExportClasses: readonly RestrictedExportClass[],
   reason: string,
   signal?: AbortSignal,
@@ -372,6 +374,7 @@ export async function updateAuditEngagementExportRestrictions(
       workspaceId: actor.workspaceId,
       memberId: actor.memberId,
       restrictedExportClasses: [...restrictedExportClasses],
+      expectedExportClasses: [...expectedExportClasses],
       reason,
     }),
     signal,

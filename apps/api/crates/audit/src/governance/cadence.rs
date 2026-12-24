@@ -13,11 +13,12 @@ use utoipa::ToSchema;
 
 use super::{bind_session, due_soon_days, record_event, today_utc, valid_date, valid_opt_date};
 use crate::{
-    ApiError, AppError, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     config::DueSoonWindow,
-    errors::{self, invalid},
+    errors::{self, conflict, invalid},
     people::{PersonRef, person_json},
+    validation::stated,
 };
 
 /// Time state of a governance review schedule against the UTC calendar and deployment due-soon setting.
@@ -80,6 +81,15 @@ pub struct UpdateGovernanceCadence {
     pub management_review_next_due_on: Option<NaiveDate>,
     #[serde(default)]
     pub effectiveness_check_days: Option<i32>,
+    /// The cadences' `updatedAt` as the member read it, null when nobody had set any. If they changed since, nothing
+    /// is saved and the answer is `revision_changed`.
+    #[serde(
+        default,
+        deserialize_with = "stated",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schema(value_type = Option<DateTime<Utc>>, required = false)]
+    pub expected_updated_at: Option<Option<DateTime<Utc>>>,
 }
 
 impl UpdateGovernanceCadence {
@@ -363,6 +373,7 @@ pub async fn read(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or program management refused", body = ApiError),
         (status = 404, description = "Workspace unavailable", body = ApiError),
+        (status = 409, description = "The cadences changed since expectedUpdatedAt (revision_changed)", body = ApiError),
         (status = 500, description = "Governance cadence could not be updated", body = ApiError)
     )
 )]
@@ -377,8 +388,9 @@ pub async fn update(
     bind_session(&member, &input.workspace_id, &input.member_id)?;
     let today = today_utc(&mut tx).await?;
     input.validate(today)?;
-    sqlx::query(
-        "INSERT INTO program_governance_cadences
+    // A repeat of a save whose answer got lost finds its own values, not a colleague's.
+    let saved = sqlx::query(
+        "INSERT INTO program_governance_cadences AS cadence
              (workspace_id, internal_audit_interval_months, internal_audit_next_due_on,
               management_review_interval_months, management_review_next_due_on,
               effectiveness_check_days, updated_by_member_id, updated_at)
@@ -390,7 +402,12 @@ pub async fn update(
              management_review_next_due_on = EXCLUDED.management_review_next_due_on,
              effectiveness_check_days = EXCLUDED.effectiveness_check_days,
              updated_by_member_id = EXCLUDED.updated_by_member_id,
-             updated_at = statement_timestamp()",
+             updated_at = statement_timestamp()
+         WHERE NOT $8 OR cadence.updated_at IS NOT DISTINCT FROM $9
+            OR (cadence.internal_audit_interval_months, cadence.internal_audit_next_due_on,
+                cadence.management_review_interval_months, cadence.management_review_next_due_on,
+                cadence.effectiveness_check_days)
+               IS NOT DISTINCT FROM ($2, $3, $4, $5, $6)",
     )
     .bind(&member.workspace_id)
     .bind(input.internal_audit_interval_months)
@@ -399,9 +416,14 @@ pub async fn update(
     .bind(input.management_review_next_due_on)
     .bind(input.effectiveness_check_days)
     .bind(&member.member_id)
+    .bind(input.expected_updated_at.is_some())
+    .bind(input.expected_updated_at.flatten())
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
+    if saved.rows_affected() == 0 {
+        return Err(conflict(ErrorCode::RevisionChanged));
+    }
     record_event(
         &mut tx,
         &member.workspace_id,

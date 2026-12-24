@@ -13,16 +13,21 @@ import { formatNumber } from "../i18n";
 import { formatInlineCount, translate } from "../i18n/privacy";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError } from "../shared/apiError";
+import {
+  hasSavedChanges, mergeSavedChanges, RecordChangedError, saveOverRead, type SavedChange, type SavedField,
+} from "../shared/savedChanges";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
 import { FormSection } from "../ui/forms/FormSection";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import {
   anonymiseDataSubjectRequest,
   dsrReasonKey,
   extendDataSubjectRequestDeadline,
+  getDataSubjectRequest,
   pauseDataSubjectRequestClock,
   recordDataSubjectRequestResponse,
   resumeDataSubjectRequestClock,
@@ -79,6 +84,7 @@ function useDialogMutation(onAccessChange: (error?: ApiError) => void) {
     fallbackKey: string,
     onSuccess: (result: T) => void,
     fieldReasonCodes: readonly string[] = [],
+    onChanged?: (failure: RecordChangedError<DataSubjectRequestDetail>) => void,
   ) {
     setBusy(true);
     setErrorKey("");
@@ -93,6 +99,10 @@ function useDialogMutation(onAccessChange: (error?: ApiError) => void) {
       if (next.signal.aborted) return;
       if (isAuthError(failure)) {
         onAccessChange(failure);
+        return;
+      }
+      if (onChanged && failure instanceof RecordChangedError) {
+        onChanged(failure);
         return;
       }
       const code = failure instanceof ApiError ? (failure.reason ?? null) : null;
@@ -137,20 +147,32 @@ export function VerifyIdentityDialog(props: VerifyIdentityDialogProps) {
   );
 }
 
-function VerifyIdentityDialogBody({ access, request, onClose, onSaved, onAccessChange }: VerifyIdentityDialogProps) {
-  const { t } = useTranslation("privacy");
-  const initialStatus: DsrVerificationStatus = request.identityVerificationStatus;
-  const initialMethod = request.identityVerificationMethod ?? "";
-  const initialVerifiedOn = request.identityVerifiedOn ?? "";
+type IdentityFields = { status: DsrVerificationStatus; method: string; verifiedOn: string };
 
-  const [status, setStatus] = useState<DsrVerificationStatus>(initialStatus);
-  const [method, setMethod] = useState(initialMethod);
-  const [verifiedOn, setVerifiedOn] = useState(initialVerifiedOn);
+const IDENTITY_FIELDS: readonly (keyof IdentityFields)[] = ["status", "method", "verifiedOn"];
+
+function identityFields(request: DataSubjectRequestDetail): IdentityFields {
+  return {
+    status: request.identityVerificationStatus,
+    method: request.identityVerificationMethod ?? "",
+    verifiedOn: request.identityVerifiedOn ?? "",
+  };
+}
+
+function VerifyIdentityDialogBody({ access, request: current, onClose, onSaved, onAccessChange }: VerifyIdentityDialogProps) {
+  const { t } = useTranslation("privacy");
+  // The request as the form opened it, not as a background refresh has it: a save must not write over a change unseen.
+  const [request, setRequest] = useState(current);
+  const [savedChanges, setSavedChanges] = useState<SavedChange[]>([]);
+  const opened = identityFields(request);
+  const [status, setStatus] = useState<DsrVerificationStatus>(opened.status);
+  const [method, setMethod] = useState(opened.method);
+  const [verifiedOn, setVerifiedOn] = useState(opened.verifiedOn);
   const [submitted, setSubmitted] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const mutation = useDialogMutation(onAccessChange);
 
-  const isDirty = status !== initialStatus || method !== initialMethod || verifiedOn !== initialVerifiedOn;
+  const isDirty = hasSavedChanges(opened, { status, method, verifiedOn }, IDENTITY_FIELDS);
 
   const verifiedDateError = status === "verified" && !isIsoDate(verifiedOn)
     ? t("dsr.verificationDateRequired")
@@ -158,25 +180,49 @@ function VerifyIdentityDialogBody({ access, request, onClose, onSaved, onAccessC
       ? t("dsr.verificationBefore", { date: formatDate(request.receivedOn) })
       : "";
 
+  /** Brings the form up to date after a refused save: what the person entered stays, and the changes are named. */
+  function showSavedChanges({ saved }: RecordChangedError<DataSubjectRequestDetail>) {
+    const shown: SavedField<IdentityFields>[] = [
+      { key: "status", label: t("dsr.verificationStatus"), show: (values) => VERIFICATION_STATUS_LABELS[values.status] },
+      { key: "method", label: t("dsr.verificationMethod"), show: (values) => values.method || t("dsr.notSet") },
+      { key: "verifiedOn", label: t("dsr.verifiedOn"), show: (values) => (values.verifiedOn ? <DateText value={values.verifiedOn} /> : t("dsr.notSet")) },
+    ];
+    const merged = mergeSavedChanges(opened, identityFields(saved), { status, method, verifiedOn }, shown);
+    setRequest(saved);
+    setStatus(merged.draft.status);
+    setMethod(merged.draft.method);
+    setVerifiedOn(merged.draft.verifiedOn);
+    setSavedChanges(merged.changes);
+  }
+
   function submit() {
     setSubmitted(true);
+    setSavedChanges([]);
     if (verifiedDateError) {
       focusFirstInvalidNextFrame(formRef.current);
       return;
     }
     void mutation.run(
-      (signal) => updateDataSubjectRequestIdentity(
-        access,
-        request.id,
-        {
-          status,
-          method: method.trim() || null,
-          verifiedOn: status === "verified" ? verifiedOn : null,
-        },
-        signal,
-      ),
+      (signal) => saveOverRead({
+        opened: request,
+        save: (read) => updateDataSubjectRequestIdentity(
+          access,
+          read.id,
+          {
+            expectedUpdatedAt: read.updatedAt,
+            status,
+            method: method.trim() || null,
+            verifiedOn: status === "verified" ? verifiedOn : null,
+          },
+          signal,
+        ),
+        reload: async () => (await getDataSubjectRequest(request.id, signal)).request,
+        changesForm: (saved) => hasSavedChanges(opened, identityFields(saved), IDENTITY_FIELDS),
+      }),
       "dsr.identitySaveFailed",
       (response) => onSaved(response.request, translate("dsr.identitySaved")),
+      [],
+      showSavedChanges,
     );
   }
 
@@ -194,6 +240,9 @@ function VerifyIdentityDialogBody({ access, request, onClose, onSaved, onAccessC
       error={mutation.error}
       formRef={formRef}
     >
+      {savedChanges.length > 0 && (
+        <SavedChangesNotice changes={savedChanges} lastChange={request.updatedBy ? { by: request.updatedBy, at: request.updatedAt } : undefined} />
+      )}
       <Selector
         label={t("dsr.verificationStatus")}
         labelTooltip={t("dsr.verifyDescription")}
