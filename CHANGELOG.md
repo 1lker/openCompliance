@@ -7,6 +7,18 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- What you typed stays when a colleague saved the same record first. Vendors, risks, controls, governance records,
+  audits, corrective actions, ISO 27001 records, treatment items, answers of the library, policy texts and program
+  scope entries show what changed since you opened them and keep your text in the form, so you can save again.
+- Text typed on a page, not only in a dialog, is asked about before Back or a reload drops it, and comes back when
+  your session ended and you sign in again as the same person. A save without a connection says that it failed, a form
+  is sent once when its button is pressed twice, and a connector, sign-in or signature read that failed no longer looks
+  empty.
+- **Change for API clients.** An API token or AI assistant that saves a policy draft in place can no longer replace
+  newer text without a word. A save with `inPlace` must now name the draft it read in `expectedDraftEdits`
+  (`expected_draft_edits` for an assistant). If the draft was saved since, the answer is `409 revision_changed`.
+  Without the field only the first in-place save of a revision, by anyone, still works. Later ones answer
+  `400 expected_draft_edits_required` and change nothing ([Create and update records](docs/api.md#create-and-update-records)).
 - Every risk can have a date for its next review, not only an accepted one. A review that is due shows on the risk, in
   the register and, from 30 days before, in the My work of the risk's owner. **Mark reviewed** records who looked at
   the risk, when and what they noted, without a new revision, so an approved acceptance stays in force. While a risk

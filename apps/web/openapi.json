@@ -200760,6 +200760,14 @@
             "description": "Plain text, up to 16,000 Unicode characters.",
             "maxLength": 16000
           },
+          "expectedDraftEdits": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The revision's `draftEdits` as the editor read it. An in-place save keeps the revision number, so this shows\nthat someone saved the draft in between: the save is then refused with `revision_changed`. Required for an\nin-place save once the draft was saved in place, unless `startedFrom` names the text that was read."
+          },
           "expectedRevision": {
             "type": "integer",
             "format": "int32"
@@ -200778,7 +200786,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/StartedFrom",
-                "description": "The draft the editor started from. An in-place save keeps the revision number, so only this shows that\nsomeone else saved the draft in between; the save is then refused with `revision_changed`."
+                "description": "The title and text the editor started from, for clients that do not send `expectedDraftEdits`. A change to only\nthe change class or its reason in between goes unnoticed."
               },
               {
                 "type": "null"
@@ -211803,7 +211811,7 @@
       },
       "StartedFrom": {
         "type": "object",
-        "description": "A draft as its editor read it.",
+        "description": "Title and content of a draft as its editor read them.",
         "required": [
           "title",
           "content"
@@ -211812,15 +211820,6 @@
           "content": {
             "type": "string",
             "maxLength": 16000
-          },
-          "draftEdits": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "The revision's `draftEdits` as the editor read it. Without it, a change to only the change class or its\nreason in between goes unnoticed.",
-            "minimum": 0
           },
           "title": {
             "type": "string",
@@ -217752,6 +217751,14 @@
           },
           "content": {
             "type": "string"
+          },
+          "expectedDraftEdits": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The revision's `draftEdits` as you read it. Required with `inPlace` once the draft was saved in place\n(`400 expected_draft_edits_required`). If the draft was saved since, the answer is `409 revision_changed`:\nread the policy again, then save on the newer text."
           },
           "expectedVersion": {
             "type": "integer",

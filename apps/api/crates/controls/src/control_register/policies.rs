@@ -255,13 +255,18 @@ pub struct RevisePolicy {
     /// When true, updates the current unpublished draft revision in place without bumping the revision number.
     #[serde(default)]
     in_place: bool,
-    /// The draft the editor started from. An in-place save keeps the revision number, so only this shows that
-    /// someone else saved the draft in between; the save is then refused with `revision_changed`.
+    /// The revision's `draftEdits` as the editor read it. An in-place save keeps the revision number, so this shows
+    /// that someone saved the draft in between: the save is then refused with `revision_changed`. Required for an
+    /// in-place save once the draft was saved in place, unless `startedFrom` names the text that was read.
+    #[serde(default)]
+    expected_draft_edits: Option<i32>,
+    /// The title and text the editor started from, for clients that do not send `expectedDraftEdits`. A change to only
+    /// the change class or its reason in between goes unnoticed.
     #[serde(default)]
     started_from: Option<StartedFrom>,
 }
 
-/// A draft as its editor read it.
+/// Title and content of a draft as its editor read them.
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StartedFrom {
@@ -269,11 +274,6 @@ pub struct StartedFrom {
     title: String,
     #[schema(max_length = 16000)]
     content: String,
-    /// The revision's `draftEdits` as the editor read it. Without it, a change to only the change class or its
-    /// reason in between goes unnoticed.
-    #[serde(default)]
-    #[schema(minimum = 0)]
-    draft_edits: Option<i32>,
 }
 
 #[derive(Deserialize, Serialize, PartialEq, Eq, ToSchema, Clone, Copy, Debug)]
@@ -1041,14 +1041,15 @@ pub async fn revise(
             if current.state != PolicyLifecycleState::Draft {
                 return Err(errors::conflict(ErrorCode::RevisionNotDraft));
             }
-            if input.started_from.as_ref().is_some_and(|read| {
-                read.title != current.title
-                    || read.content != current.content
-                    || read
-                        .draft_edits
-                        .is_some_and(|edits| edits != current.draft_edits)
-            }) {
-                return Err(errors::conflict(ErrorCode::RevisionChanged));
+            require_read_edits(input.expected_draft_edits, &current)?;
+            match &input.started_from {
+                Some(read) if read.title != current.title || read.content != current.content => {
+                    return Err(errors::conflict(ErrorCode::RevisionChanged));
+                }
+                None if input.expected_draft_edits.is_none() && current.draft_edits > 0 => {
+                    return Err(errors::invalid_code(ErrorCode::ExpectedDraftEditsRequired));
+                }
+                _ => {}
             }
             if current.revision == 1 && optional_change.is_some() {
                 return Err(invalid());
@@ -1141,6 +1142,10 @@ pub async fn revise(
         (StatusCode::OK, saved)
     } else {
         require_current(&mut tx, &member, id, input.expected_revision).await?;
+        if input.expected_draft_edits.is_some() {
+            let current = revision(&mut tx, &member, id, input.expected_revision).await?;
+            require_read_edits(input.expected_draft_edits, &current)?;
+        }
         let has_published: bool = sqlx::query_scalar(
             "SELECT EXISTS (
                  SELECT 1 FROM program_policy_publications
@@ -1187,6 +1192,14 @@ pub async fn revise(
             revision,
         }),
     ))
+}
+
+/// Refuses a save based on a draft that was saved in place since it was read.
+fn require_read_edits(read: Option<i32>, current: &PolicyRevision) -> Result<(), AppError> {
+    if read.is_some_and(|edits| edits != current.draft_edits) {
+        return Err(errors::conflict(ErrorCode::RevisionChanged));
+    }
+    Ok(())
 }
 
 fn normalize(title: &str, content: &str) -> Result<(String, String), AppError> {

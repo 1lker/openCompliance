@@ -431,6 +431,10 @@ pub struct TokenUpdatePolicy {
     change_reason: Option<String>,
     /// Edit an unpublished draft without incrementing its revision.
     in_place: Option<bool>,
+    /// The revision's `draftEdits` as you read it. Required with `inPlace` once the draft was saved in place
+    /// (`400 expected_draft_edits_required`). If the draft was saved since, the answer is `409 revision_changed`:
+    /// read the policy again, then save on the newer text.
+    expected_draft_edits: Option<i32>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]

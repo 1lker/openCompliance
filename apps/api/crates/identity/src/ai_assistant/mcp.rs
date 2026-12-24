@@ -121,6 +121,19 @@ fn refusal_code(body: &[u8]) -> String {
         .unwrap_or_else(|| "invalid_request".to_owned())
 }
 
+/// What to do after a refusal that reading the record again resolves.
+fn next_step(code: &str) -> &'static str {
+    match code {
+        "revision_changed" | "stale_revision" => {
+            " The record is no longer at the version you sent. Read it again, then make the change on the current version."
+        }
+        "expected_draft_edits_required" => {
+            " This draft was already saved in place. Read the policy again and send its draftEdits as expected_draft_edits."
+        }
+        _ => "",
+    }
+}
+
 /// What a tool's call answered, as the assistant reads it.
 fn answer(answered: InternalAnswer, call: Call) -> Value {
     if answered.too_large {
@@ -157,10 +170,13 @@ fn answer(answered: InternalAnswer, call: Call) -> Value {
         (
             StatusCode::BAD_REQUEST | StatusCode::CONFLICT | StatusCode::UNPROCESSABLE_ENTITY,
             Call::Change,
-        ) => tool_failure(&format!(
-            "The workspace refused the change ({}). Nothing changed.",
-            refusal_code(&answered.body)
-        )),
+        ) => {
+            let code = refusal_code(&answered.body);
+            tool_failure(&format!(
+                "The workspace refused the change ({code}). Nothing changed.{}",
+                next_step(&code)
+            ))
+        }
         (StatusCode::UNAUTHORIZED, Call::Read) => tool_failure(
             "The member can no longer read this workspace: their membership or audit access has ended.",
         ),
