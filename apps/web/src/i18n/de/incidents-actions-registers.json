@@ -2274,6 +2274,7 @@
   "tooManyAssetsToDownload": "Zu viele Assets für eine Datei. Filtern Sie die Liste und laden Sie sie erneut herunter.",
   "assetsNotDownloaded": "Die Assets konnten nicht heruntergeladen werden. Versuchen Sie es erneut.",
   "chooseAScopeEntry": "Wählen Sie einen Eintrag zum Geltungsbereich aus.",
+  "scopeEntryPlaceholder": "Wählen Sie einen Eintrag zum Geltungsbereich aus",
   "assetsOrScopeUnavailable": "Der Eintrag zum Geltungsbereich oder eines der Assets ist nicht mehr verfügbar. Laden Sie die Seite neu und versuchen Sie es erneut.",
   "couldNotSetScope": "Der Geltungsbereich konnte nicht festgelegt werden. Versuchen Sie es erneut.",
   "chooseTheirOwner_one": "Wählen Sie für {{number}} ausgewähltes Asset eine neue verantwortliche Person. Bei gleicher Zuständigkeit oder Stilllegung bleibt es unverändert.",

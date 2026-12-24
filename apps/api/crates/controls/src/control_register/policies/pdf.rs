@@ -216,6 +216,30 @@ pub struct Report {
     pub footer: String,
 }
 
+/// The bytes of `report` as a PDF, written away from the request threads. A character no bundled
+/// face carries prints as U+FFFD.
+pub async fn report_bytes(report: Report) -> Result<Vec<u8>, AppError> {
+    let Report {
+        title,
+        facts,
+        content,
+        footer,
+    } = report;
+    tokio::task::spawn_blocking(move || {
+        let document = Document {
+            title: title.clone(),
+            facts,
+            content,
+            footer,
+        };
+        render::render(&title, &[document], None)
+    })
+    .await
+    .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?
+    .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))
+    .map(Rendered::into_bytes)
+}
+
 /// Sends `report` as a PDF attachment named `file_name`, with the workspace's logo when it has one.
 /// A report with characters the PDF cannot show is refused unless `allow_missing_characters`.
 pub async fn report_response(

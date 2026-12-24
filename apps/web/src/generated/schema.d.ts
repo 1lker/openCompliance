@@ -21460,6 +21460,12 @@ export interface components {
         };
         /** @description Request body for `PUT /api/test-catalog/{ruleId}/owner`. */
         ChangeTestOwner: {
+            /**
+             * @description The test's owner when it was read, whether chosen or its main control's, empty for none. When
+             *     it is somebody else by now, nothing changes and the answer is 409 `revision_changed`. Without
+             *     it, any owner is replaced.
+             */
+            expectedOwnerMemberId?: string | null;
             /** @description A member who may own remediation work; null returns the test to its main control's owner. */
             ownerMemberId: string | null;
         };
@@ -29130,6 +29136,13 @@ export interface components {
         };
         /** @enum {string} */
         ExerciseType: "tabletop" | "technical_restore" | "failover";
+        /** @description The values of a finding that an edit was made on. */
+        ExpectedFinding: {
+            remediationOwnerMemberId: string;
+            scope: string;
+            testerMemberId: string;
+            title: string;
+        };
         ExportAccessReview: {
             memberId: string;
             workspaceId: string;
@@ -42646,6 +42659,11 @@ export interface components {
         ReassignEvidenceRequest: {
             /** @description An active operator or participant other than the current assignee. */
             assigneeMemberId: string;
+            /**
+             * @description The assignee when the request was read. When somebody else has it by now, nothing changes and
+             *     the answer is 409 `revision_changed`. Without it, the request moves whoever has it.
+             */
+            expectedAssigneeMemberId?: string | null;
             memberId: string;
             reason: string;
             requestId: string;
@@ -47106,6 +47124,11 @@ export interface components {
             workspaceId: string;
         };
         SetDirectoryManager: {
+            /**
+             * @description The manager when the person was read, empty for none. When it is somebody else by now, nothing
+             *     changes and the answer is 409 `revision_changed`. Without it, any manager is replaced.
+             */
+            expectedManagerId?: string | null;
             /** @description Explicit null removes the current assignment. Omission is invalid. */
             managerId: string | null;
             memberId: string;
@@ -51185,6 +51208,7 @@ export interface components {
          *     the remediation owner change at any time. A recorded report revision never changes.
          */
         UpdateFinding: components["schemas"]["FindingRequestBinding"] & {
+            expected?: components["schemas"]["ExpectedFinding"] | null;
             /**
              * @description An operator who owns the finding's remediation. The finding's open remediation task moves with it while
              *     the previous owner holds it and no fix is recorded on it.
@@ -84763,7 +84787,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Request ID reused, or the request does not wait for a submission */
+            /** @description Request ID reused, another assignee than the expected one, or the request does not wait for a submission */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -91950,7 +91974,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Title or scope changed after the original report, or request ID already used for different inputs */
+            /** @description Title or scope changed after the original report, a field to change no longer has its expected value, or request ID already used for different inputs */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -109440,6 +109464,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description The person has another manager than the expected one */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description Manager could not be saved */
             500: {
                 headers: {
@@ -126411,6 +126444,15 @@ export interface operations {
             };
             /** @description No such test, or the owner may not own remediation work in this workspace */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The test has another owner than the expected one */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

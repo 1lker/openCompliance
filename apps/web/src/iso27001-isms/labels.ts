@@ -49,7 +49,8 @@ export const GAP_KIND_LABELS: Record<IsmsGapKind, string> = {
   get annex_a_unlinked() { return translate("annexAUnlinked"); },
   get annex_a_evidence_not_defined() { return translate("evidenceNotDefined"); },
   get annex_a_evidence_missing_or_stale() { return translate("missingOrStaleEvidence"); },
-  get annex_a_check_failed() { return translate("failedCheck"); },
+  // Also a check with insufficient evidence, so the kind does not call it a failure.
+  get annex_a_check_failed() { return translate("checkNotPassing"); },
   get required_policy_not_in_force() { return translate("policyNotInForce"); },
   get risk_no_treatment() { return translate("untreatedRisk"); },
   get risk_accepted_unapproved() { return translate("unapprovedAcceptedRisk"); },

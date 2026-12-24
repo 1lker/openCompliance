@@ -16,7 +16,7 @@ export function RegisterTitle({ name, note, facts, action }: {
     <CompactRow
       title={<bdi className="oc-register-name">{name}</bdi>}
       actions={action}
-      meta={facts ? <InlineFacts items={facts} /> : <span className="oc-register-note">{note}</span>}
+      meta={facts ? <InlineFacts items={facts} /> : note && <span className="oc-register-note">{note}</span>}
     />
   );
 }

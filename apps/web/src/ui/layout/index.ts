@@ -55,7 +55,7 @@ export {
   type RowsKind,
   type RowsProps,
 } from "./Rows";
-export { SettingControlPair, SettingRow, SettingRows, type SettingRowProps } from "./SettingRow";
+export { SettingControlPair, SettingFold, SettingRow, SettingRows, type SettingRowProps } from "./SettingRow";
 export { SettingsGroup, type SettingsGroupProps } from "./SettingsGroup";
 export { SplitView, type SplitViewProps } from "./SplitView";
 export { useTabPanelIds, type TabPanelIds } from "./tabPanelIds";

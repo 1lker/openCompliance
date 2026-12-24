@@ -27,6 +27,7 @@ import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   Facts,
+  FoldedRows,
   ListRow,
   MachineText,
   PageFailure,
@@ -198,12 +199,14 @@ function OptionalAppControlPolicyRegion({ roleName }: { roleName: string | null 
       )}
     >
       <ActionLink isFlush href={testRecordHref(ISM_1660_RULE_ID, "settings")} label={t("providers.aws.openISM1660CloudWatchLoggingSettings")} />
-      <CodeBlock
-        title={ISM_1660_POLICY_NAME}
-        language="json"
-        isWrapped
-        code={ISM_1660_SCOPED_POLICY}
-      />
+      <FoldedRows label={t("providers.aws.policyText")}>
+        <CodeBlock
+          title={ISM_1660_POLICY_NAME}
+          language="json"
+          isWrapped
+          code={ISM_1660_SCOPED_POLICY}
+        />
+      </FoldedRows>
     </ConnectorHelpRegion>
   );
 }
