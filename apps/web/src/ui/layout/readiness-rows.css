@@ -267,7 +267,9 @@
   gap: var(--spacing-1-5);
 }
 
+/* The rows keep room beside their words for the row's fill, so the words stand on the panel's edge. */
 .oc-peek-band:has(.oc-mapped-control-facts) > div {
+  margin-inline: calc(-1 * var(--spacing-3));
   padding-inline: 0;
 }
 
@@ -277,7 +279,6 @@
 
 .oc-requirement-summary {
   margin: 0;
-  padding-inline: var(--spacing-3);
   line-height: 1.375rem;
   overflow-wrap: anywhere;
   white-space: pre-line;
