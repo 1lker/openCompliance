@@ -5,11 +5,8 @@ import { queueRows, rowTitle, workKindLabel, WorkUrgency } from "../my-work/Work
 import type { RecordCommand } from "../ui/CommandMenu";
 import { workGlyph } from "../ui/MyWorkLayout";
 import { isRoleRestricted } from "../workspace-session/selectors";
-import { asRecent, readRecent, recordAtHref } from "./recent";
+import { asRecent, OPENING_ROWS, readRecent, recordAtHref } from "./recent";
 import { recordKinds } from "./recordKinds";
-
-/** How many rows each of the two lists shows, so `Create` stays in sight under them. */
-const OPENING_ROWS = 3;
 
 /** The groups of My work that wait on the member now, the most urgent first. Later and undated work stays in My work. */
 const WAITING_GROUPS: readonly WorkGroupKey[] = ["overdue", "waiting", "dueToday", "dueSoon"];
@@ -33,6 +30,7 @@ export function waitingRecords(work: MyWork, access: WorkspaceAccess, openId: st
       hint: workKindLabel(row.kind),
       note: <WorkUrgency item={row} asOf={work.asOf} />,
       href,
+      opens: recordAtHref(href),
     }));
 }
 

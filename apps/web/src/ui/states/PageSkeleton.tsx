@@ -760,6 +760,20 @@ export function InlineTextSkeleton({ label }: { label: string }) {
   );
 }
 
+/** One row of the command menu while its record is read, or `isBlank`, which only keeps the row's place. */
+export function CommandRowSkeleton({ label, isBlank }: { label: string; isBlank: boolean }) {
+  return (
+    <HStack gap={3} vAlign="center" className="oc-command-row" data-stand-in={isBlank ? "blank" : "loading"}>
+      <VisuallyHidden>{label}</VisuallyHidden>
+      <Skeleton width="var(--spacing-4)" height="var(--spacing-4)" radius={1} />
+      <VStack gap={1} className="oc-command-stand-in">
+        <Line />
+        <Line isNarrowOnly />
+      </VStack>
+    </HStack>
+  );
+}
+
 /** Decorative loading bar for an individual cell inside a table that already announces busy state. */
 export function CellPendingSkeleton() {
   return (

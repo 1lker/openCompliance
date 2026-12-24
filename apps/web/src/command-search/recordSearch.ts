@@ -1,13 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { myWorkQuery } from "../my-work/queries";
 import { sessionScopeKey } from "../shared/access";
 import { STALE_TIME } from "../shared/queryTiming";
 import { withRequestTimeout } from "../shared/timeouts";
-import type { RecordCommand } from "../ui/CommandMenu";
+import type { OpeningSection, RecordCommand } from "../ui/CommandMenu";
 import { isRoleRestricted } from "../workspace-session/selectors";
-import { groupRecent, readRecent, recordAtHref, useRecentKey } from "./recent";
+import { groupRecent, OPENING_ROWS, readRecent, useRecentKey } from "./recent";
 
 /**
  * Record search for the command menu: asks each register the member may open for records matching the
@@ -33,9 +34,6 @@ function useRecordSearch(access: WorkspaceAccess | undefined, recent: ReturnType
   }, [access, queryClient, recentKey]);
 }
 
-/** The menu opens with what the server answered by then, so its rows never move once they are shown. */
-const OPENING_WAIT_MS = 500;
-
 /** After a full load the shell and the page load first; the menu's code follows once those had this long. */
 const WARM_UP_DELAY_MS = 2_000;
 
@@ -46,31 +44,31 @@ const openingWorkQuery = (access: WorkspaceAccess) => ({ ...myWorkQuery(access),
 
 /**
  * What the command menu lists before anything is typed, above its commands: the work that waits on the member, then the
- * records they opened last. Both are asked for again as the menu opens. When the queue answers too late, the one read
- * before stands in, unless a change has outdated it or the server refused; any other part that fails, is refused or is late is left out.
+ * records they opened last. Calling it starts both reads, and an answer from the last half minute is used again. A part
+ * that fails or is refused is empty.
  */
 function useOpeningRecords(access: WorkspaceAccess | undefined, recent: ReturnType<typeof useRecentKey>) {
+  const { t } = useTranslation("shell-home");
+  const { t: workLabel } = useTranslation("workspace-admin");
   const queryClient = useQueryClient();
   const { key: recentKey, openId } = recent;
   const isSignedIn = access !== undefined;
 
-  // Only the code is loaded ahead. The records are read when the menu opens, so a member who never searches costs none.
+  // Only the code is loaded ahead. The records are read when the member reaches for the menu, so others cost none.
   useEffect(() => {
     if (!isSignedIn) return;
     const timer = window.setTimeout(() => void loadOpeningParts().catch(() => undefined), WARM_UP_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [isSignedIn]);
 
-  return useCallback(async (): Promise<RecordCommand[]> => {
+  return useCallback((): OpeningSection[] => {
     if (!access || !recentKey) return [];
-    const tooLate = new Promise<undefined>((resolve) => window.setTimeout(resolve, OPENING_WAIT_MS));
-    const inTime = <T>(answer: Promise<T>) => Promise.race([answer.catch(() => undefined), tooLate]);
     const readWork = async () => {
-      const query = openingWorkQuery(access);
-      const work = await inTime(queryClient.fetchQuery({ ...query, staleTime: STALE_TIME.short }));
-      if (work) return work;
-      const earlier = queryClient.getQueryState(query.queryKey);
-      return earlier?.status === "success" && !earlier.isInvalidated ? earlier.data : undefined;
+      const [{ waitingRecords }, work] = await Promise.all([
+        loadOpeningParts(),
+        queryClient.fetchQuery({ ...openingWorkQuery(access), staleTime: STALE_TIME.short }),
+      ]);
+      return waitingRecords(work, access, openId);
     };
     const readRecentRecords = async () => {
       const { recentRecords } = await loadOpeningParts();
@@ -82,16 +80,17 @@ function useOpeningRecords(access: WorkspaceAccess | undefined, recent: ReturnTy
         meta: { shellBackground: true },
       });
     };
-    const [parts, work, recentlyOpened = []] = await Promise.all([
-      inTime(loadOpeningParts()),
-      isRoleRestricted(access, "my-work") ? undefined : readWork(),
-      inTime(readRecentRecords()),
-    ]);
-    const waiting = parts && work ? parts.waitingRecords(work, access, openId) : [];
-    // A record whose work already stands above is not listed twice. Titles may repeat, so its id tells.
-    const listed = new Set(waiting.map(({ href }) => recordAtHref(href)));
-    return [...waiting, ...recentlyOpened.filter(({ id }) => !listed.has(id))];
-  }, [access, queryClient, recentKey, openId]);
+    const orNone = (records: Promise<RecordCommand[]>) => records.catch((): RecordCommand[] => []);
+    const recentCount = readRecent(recentKey).filter((id) => id !== openId).length;
+    return [
+      ...(isRoleRestricted(access, "my-work") ? [] : [
+        { id: "waiting", group: workLabel("myWork.group.waitingForYou"), rows: OPENING_ROWS, records: orNone(readWork()) },
+      ]),
+      ...(recentCount === 0 ? [] : [
+        { id: "recent", group: t("states.recentlyOpened"), rows: Math.min(OPENING_ROWS, recentCount), records: orNone(readRecentRecords()) },
+      ]),
+    ];
+  }, [access, queryClient, recentKey, openId, t, workLabel]);
 }
 
 /** The two ways the command menu finds records: for the typed words, and as it opens. */

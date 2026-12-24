@@ -344,6 +344,7 @@ export function AppSidebar({
   isCollapsed,
   onCollapsedChange,
   onOpenCommandMenu,
+  onReachForCommandMenu,
   onNavigate,
   pending,
 }: {
@@ -360,6 +361,8 @@ export function AppSidebar({
   isCollapsed: boolean;
   onCollapsedChange: (collapsed: boolean) => void;
   onOpenCommandMenu?: () => void;
+  /** Runs as the pointer or the focus comes to the search button, so what the menu opens with is on its way early. */
+  onReachForCommandMenu?: () => void;
   onNavigate?: (event: MouseEvent) => void;
   pending?: boolean;
 }) {
@@ -422,7 +425,14 @@ export function AppSidebar({
         </div>
         {openSearch && (
           <ShortcutTooltip label={t("shell.search")} keys={shortcuts.search.text} placement="end">
-            <button type="button" className="oc-sb-search" onClick={openSearch} aria-keyshortcuts={shortcuts.search.aria}>
+            <button
+              type="button"
+              className="oc-sb-search"
+              onClick={openSearch}
+              onPointerEnter={onReachForCommandMenu}
+              onFocus={onReachForCommandMenu}
+              aria-keyshortcuts={shortcuts.search.aria}
+            >
               <Glyph icon={Search} />
               <span className="oc-sb-body">
                 <span className="oc-sb-search-label">{t("shell.search")}</span>

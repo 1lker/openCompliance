@@ -15,6 +15,7 @@ import {
   followRailHref,
   ShortcutsDialog,
   useCommandMenuShortcut,
+  type OpeningSection,
   type RecordCommand,
   type ShellCommand,
 } from "../CommandMenu";
@@ -158,7 +159,7 @@ export function WorkspaceShellFrame({
   /** Finds records for the command menu's typed words; without it the menu lists pages and commands only. */
   searchRecords?: (query: string, signal: AbortSignal) => Promise<RecordCommand[]>;
   /** The records the menu lists before anything is typed. */
-  openingRecords?: () => Promise<RecordCommand[]>;
+  openingRecords?: () => OpeningSection[];
   children: ReactNode;
 }) {
   const { t } = useTranslation("shell-home");
@@ -321,6 +322,7 @@ export function WorkspaceShellFrame({
       isCollapsed={!isCompact && isRailCollapsed}
       onCollapsedChange={handleRailCollapsedChange}
       onOpenCommandMenu={hasCommandMenu ? openCommandMenu : undefined}
+      onReachForCommandMenu={openingRecords}
       onNavigate={onNavigate}
       pending={railPending}
     />

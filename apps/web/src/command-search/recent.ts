@@ -15,6 +15,9 @@ const t = i18n.getFixedT(null, "shell-home");
 
 const LIMIT = 8;
 
+/** How many rows each of the menu's two opening lists shows, so `Create` stays in sight under them. */
+export const OPENING_ROWS = 3;
+
 // Remember visits from register rows and deep links as well as command selections.
 function openedRecord(search: string): string | undefined {
   const params = new URLSearchParams(search);
