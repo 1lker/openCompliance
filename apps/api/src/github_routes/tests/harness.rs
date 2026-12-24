@@ -177,7 +177,7 @@ pub(super) async fn github_source() -> (Url, tokio::task::JoinHandle<()>) {
                     "user": {"id": 1},
                     "labels": [{"name": "Emergency"}],
                     "merged": true,
-                    "merged_at": Utc::now() - TimeDelta::hours(1)
+                    "merged_at": Utc::now() - chrono::TimeDelta::hours(1)
                 }))
             }),
         )
@@ -191,7 +191,7 @@ pub(super) async fn github_source() -> (Url, tokio::task::JoinHandle<()>) {
         )
         .route(
             "/repos/example/app/collaborators/{login}/permission",
-            get(|Path(login): Path<String>| async move {
+            get(|axum::extract::Path(login): axum::extract::Path<String>| async move {
                 let id = if login == "author" { 1 } else { 2 };
                 Json(json!({"permission": "write", "user": {"id": id, "login": login}}))
             }),

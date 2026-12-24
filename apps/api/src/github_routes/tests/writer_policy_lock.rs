@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use super::harness::{
-    FIXTURE_REPOSITORY_ID, backend, github_connection, github_source, router, scratch_pool,
+    FIXTURE_PULL_REQUEST, FIXTURE_REPOSITORY_ID, backend, github_connection, github_source, router, scratch_pool,
     signed_in_operator, waiting_for,
 };
 use super::*;
@@ -73,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 290] {
+fn writers() -> [Writer; 291] {
     [
         Writer {
             name: "remove the ticket connection",
