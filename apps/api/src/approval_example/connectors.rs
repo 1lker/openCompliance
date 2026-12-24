@@ -57,6 +57,12 @@ fn outcome(rule_id: &str, run: i64) -> (Outcome, Coverage) {
             Coverage::complete().and(false, CoverageReason::SourceUnavailable),
         );
     }
+    // The same reason as the connector's health, so its page tells one story.
+    let read_partly = if rule_id.starts_with("kandji") {
+        CoverageReason::MissingPermission
+    } else {
+        CoverageReason::RateLimit
+    };
     let spread = spread(rule_id);
     let latest = run == RUNS - 1;
     if spread.is_multiple_of(11) {
@@ -64,7 +70,7 @@ fn outcome(rule_id: &str, run: i64) -> (Outcome, Coverage) {
     } else if spread % 17 == 3 {
         (
             Outcome::InsufficientEvidence,
-            Coverage::complete().and(true, CoverageReason::RateLimit),
+            Coverage::complete().and(true, read_partly),
         )
     } else if !latest && spread % 5 == 1 {
         (Outcome::Failed, Coverage::complete())
