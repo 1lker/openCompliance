@@ -368,6 +368,7 @@
     "addEvidenceItems": "Añadir evidencias",
     "publishPolicies": "Publicar políticas",
     "collectEvidence": "Recopilar evidencias",
+    "noRequiredEvidence": "Aún no se ha recopilado ningún documento de evidencia requerido",
     "recordProgramScope": "Registrar el alcance del programa",
     "recordApplicability": "Registrar aplicabilidad",
     "nameWhoIsAccountable": "Designar responsables",

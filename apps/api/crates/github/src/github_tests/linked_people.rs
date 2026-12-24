@@ -1065,7 +1065,7 @@ fn roster_fact(recorded: &Recorded) -> (String, String, String) {
 
 fn roster_gap_fact(roster: crate::hr_roster::LatestRef<'_>) -> (String, String, String) {
     let detail = match roster {
-        crate::hr_roster::LatestRef::None => "No HR connector has read a people roster for this workspace yet. Connect an HR system such as Rippling, run it, and run this check again.".to_owned(),
+        crate::hr_roster::LatestRef::None => "This workspace has no people list. Choose a source of people under People, Source, and run this check again.".to_owned(),
         crate::hr_roster::LatestRef::Multiple(providers) => {
             crate::hr_roster::multiple_sources_detail(providers)
         }

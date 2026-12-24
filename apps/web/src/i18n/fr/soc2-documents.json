@@ -119,6 +119,7 @@
     "number": "Révision {{revision}}",
     "earlier": "Vous lisez la révision {{revision}}, une version antérieure",
     "openCurrent": "Ouvrir la version actuelle",
+    "approvedMeanwhile": "Un collègue a approuvé ce document entre-temps. Rien n’a encore été enregistré et votre saisie est toujours là.",
     "newDraft": "L’enregistrement crée un nouveau brouillon",
     "newDraftHint": "La révision {{revision}} approuvée reste dans l’historique. Le nouveau brouillon exige sa propre approbation."
   },
@@ -153,7 +154,6 @@
     "sectionTooLong": "Utilisez {{limit}} caractères au maximum."
   },
   "refusal": {
-    "changed": "Quelqu’un a modifié ce document entre-temps. Copiez votre texte, fermez ce formulaire et rechargez la page.",
     "invalid": "Les informations n’ont pas été acceptées. Vérifiez les dates et le texte, puis réessayez.",
     "incomplete": "Le document comporte encore des lacunes. Comblez-les avant de l’approuver.",
     "recordsChanged": "Vos enregistrements ont changé depuis la rédaction. Fermez cette fenêtre et rechargez la page pour les comparer.",

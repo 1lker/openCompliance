@@ -368,6 +368,7 @@
     "addEvidenceItems": "Adicionar itens de evidência",
     "publishPolicies": "Publicar políticas",
     "collectEvidence": "Coletar evidências",
+    "noRequiredEvidence": "Nenhum documento de evidência obrigatório coletado ainda",
     "recordProgramScope": "Registrar escopo do programa",
     "recordApplicability": "Registrar aplicabilidade",
     "nameWhoIsAccountable": "Indicar quem responde pelo programa",

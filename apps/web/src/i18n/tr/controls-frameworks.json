@@ -1689,7 +1689,7 @@
   "undecidedRosterDifference": "karara bağlanmamış liste farkı",
   "testSettingNotSet": "test ayarı yapılmamış",
   "overlappingTestSettings": "çakışan test ayarları",
-  "noPeopleRoster": "İK sisteminden çalışan listesi yok",
+  "noPeopleRoster": "karşılaştırılacak kişi listesi yok",
   "notStated": "kaynak, karar vermeye yetecek bilgi vermedi",
   "notInUse": "bu testin okuduğu özellik kaynakta kullanılmıyor",
   "tooEarly": "karar vermek için henüz erken",

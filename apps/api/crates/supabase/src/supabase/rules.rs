@@ -374,7 +374,7 @@ pub const CATALOG: [CatalogRule; 15] = [
     CatalogRule {
         rule: ORG_LEAVERS_REMOVED,
         resource_scope: "Every person the latest people roster of an HR connector records as having left, matched against active members of the connected Supabase organization.",
-        how_to_fix: "Remove departed personnel from the Supabase organization under Organization Settings -> Team (including both SSO and legacy non-SSO accounts sharing the leaver's email). When evidence is insufficient, connect an HR system such as Rippling, ensure leavers have work emails and end dates recorded, set Leaver grace days in this test's Settings section, and run the check again.",
+        how_to_fix: "Remove departed personnel from the Supabase organization under Organization Settings -> Team (including both SSO and legacy non-SSO accounts sharing the leaver's email). When evidence is insufficient, choose a source of people (People, Source), ensure leavers have work emails and end dates recorded, set Leaver grace days in this test's Settings section, and run the check again.",
         versions: &[RuleVersion {
             version: ORG_LEAVERS_REMOVED.version,
             checks: "Reads every Supabase organization member and the latest complete people roster recorded by an HR connector, matching each leaver's work email against member primary emails without regard to case. Multiple Supabase accounts (such as SSO and non-SSO) sharing one leaver's email all count as unremoved access for that leaver. When nobody who left is due yet, the result is not applicable.",
@@ -1893,7 +1893,7 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
     }
     let Some(recorded) = inputs.hr_roster.as_ref().filter(|r| r.roster.complete) else {
         let detail = match &inputs.hr_roster {
-            None => "No HR connector has read a people roster for this workspace yet. Connect an HR system such as Rippling, run it, and run this check again."
+            None => "This workspace has no people list. Choose a source of people under People, Source, and run this check again."
                 .to_owned(),
             Some(recorded) if !recorded.roster.sources.is_empty() => {
                 crate::hr_roster::incomplete_roster_detail(&crate::hr_roster::Recorded {

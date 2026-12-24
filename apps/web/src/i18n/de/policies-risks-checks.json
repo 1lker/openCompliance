@@ -390,6 +390,7 @@
     "replaceInDraft": "Vor der Einreichung zur Überprüfung müssen Sie alle Platzhalter im Entwurf ersetzen.",
     "replaceInNewDraft": "Vor der Einreichung zur Überprüfung müssen Sie alle Platzhalter in einer neuen Entwurfsfassung ersetzen.",
     "assignPolicy": "Richtlinie zuweisen",
+    "assignShort": "Zuweisen",
     "policyStatus": "Richtlinienstatus",
     "backToLatest": "Zurück zur neuesten Version",
     "earlierRevision": "Frühere Version",
