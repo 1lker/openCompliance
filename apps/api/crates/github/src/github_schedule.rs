@@ -1,3 +1,4 @@
+use std::num::NonZeroU64;
 use std::{ops::Range, time::Duration};
 
 use axum::{
@@ -32,7 +33,8 @@ use crate::{
     },
     github_store, github_tests,
     github_transport::{
-        CaptureError, RATE_LIMIT_FALLBACK_WAIT, Repository, SOURCE_TIME_RESOLUTION, SourceError, WindowCaptures,
+        CaptureError, RATE_LIMIT_FALLBACK_WAIT, Repository, SOURCE_TIME_RESOLUTION, SourceError,
+        WindowCaptures,
     },
     github_window_store::{self as windows, WindowStoreError},
     oidc_store, validation,

@@ -109,15 +109,17 @@ async fn approval(
     .bind(number.to_string())
     .fetch_optional(connection)
     .await?;
-    row.map(|(id, approver_login, approved_at, reason, recorded_by_member_id)| {
-        Ok(RetrospectiveApproval {
-            approver_id: stored_number(&id)?,
-            approver_login,
-            approved_at,
-            reason,
-            recorded_by_member_id,
-        })
-    })
+    row.map(
+        |(id, approver_login, approved_at, reason, recorded_by_member_id)| {
+            Ok(RetrospectiveApproval {
+                approver_id: stored_number(&id)?,
+                approver_login,
+                approved_at,
+                reason,
+                recorded_by_member_id,
+            })
+        },
+    )
     .transpose()
 }
 

@@ -121,9 +121,7 @@ pub async fn record(
     .await
     .map_err(|_| AppError::bad_gateway(ErrorCode::SourceTimeout))?;
     let (full_name, approver, mut capture) = read.map_err(|error| match error {
-        CaptureError::PullRequestNotFound => {
-            AppError::bad_gateway(ErrorCode::PullRequestNotFound)
-        }
+        CaptureError::PullRequestNotFound => AppError::bad_gateway(ErrorCode::PullRequestNotFound),
         CaptureError::Source(error) => source_error(error),
     })?;
     if let Some(error) = capture.review_failure.or(capture.dismissal_failure) {

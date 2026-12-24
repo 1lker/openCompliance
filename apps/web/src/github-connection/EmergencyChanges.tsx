@@ -85,7 +85,6 @@ export function EmergencyChangesRegion({ access, canRecord, onRecord }: {
           label={t("providers.common.recordApproval")}
           aria-label={`${t("providers.common.recordApproval")}: ${row.repository ?? ""} #${row.pullRequest}`}
           variant="secondary"
-          size="sm"
           onClick={() => onRecord({ repositoryId: row.repositoryId, pullRequest: row.pullRequest })}
         />
       </Actions>
