@@ -2748,23 +2748,29 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
     .execute(&mut *db)
     .await
     .unwrap();
-    let reader = Reader::open(
-        &mut db,
-        &fixture.workspace,
-        Provider::Doppler,
-        Some(vec!["test".into()]),
-        false,
+    // Nor are those read before the settings came to name an account that may be another one.
+    sqlx::query(
+        "INSERT INTO connector_settings_removals (workspace_id, provider, restored_at)
+         VALUES ($1, 'notion', statement_timestamp())",
     )
+    .bind(&fixture.workspace)
+    .execute(&mut *db)
     .await
-    .unwrap()
     .unwrap();
-    assert!(
-        reader
-            .receipt(&mut db, &fixture.workspace)
-            .await
-            .unwrap()
-            .is_none()
-    );
+    for provider in [Provider::Doppler, Provider::Notion] {
+        let reader = Reader::open(
+            &mut db,
+            &fixture.workspace,
+            provider,
+            Some(vec!["test".into()]),
+            false,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let receipt = reader.receipt(&mut db, &fixture.workspace).await.unwrap();
+        assert!(receipt.is_none(), "{provider:?}");
+    }
 }
 
 /// The reviewer of a system reads and decides its accounts and cannot sign the review off; the

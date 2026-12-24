@@ -112,6 +112,9 @@ impl AccountSource {
 pub struct Reader {
     pub source: AccountSource,
     fence: Option<DateTime<Utc>>,
+    /// When the settings last came to name an account that may be another one. Not every system
+    /// names the account behind a key, so what was read before counts no more.
+    renewed_at: Option<DateTime<Utc>>,
     binding: Option<Binding>,
     target: Option<String>,
     pub example: bool,
@@ -135,6 +138,14 @@ impl Reader {
         else {
             return Ok(None);
         };
+        let renewed_at: Option<DateTime<Utc>> = sqlx::query_scalar(
+            "SELECT max(COALESCE(restored_at, removed_at)) FROM connector_settings_removals
+             WHERE (workspace_id, provider) = ($1, $2)",
+        )
+        .bind(workspace)
+        .bind(provider.as_str())
+        .fetch_one(&mut *db)
+        .await?;
         let mut resources = configured.unwrap_or_default();
         let binding = if example {
             None
@@ -172,7 +183,9 @@ impl Reader {
                     false,
                 )
                 .await?;
-                let since = fence.max(binding.as_ref().map(|b| b.connected_at));
+                let since = fence
+                    .max(renewed_at)
+                    .max(binding.as_ref().map(|b| b.connected_at));
                 (
                     run.as_ref()
                         .map(|r| r.complete && since.is_none_or(|change| r.started_at >= change)),
@@ -218,6 +231,7 @@ impl Reader {
                 expired: expires_at.is_some_and(|deadline| deadline <= Utc::now()),
             },
             fence,
+            renewed_at,
             binding,
             target: resources.into_iter().next(),
             example,
@@ -275,11 +289,11 @@ impl Reader {
         serde_json::json!([self.scope(), self.fence, connected_at])
     }
 
-    /// What the connection reads: the account and the parts of it that are selected. A new secret
-    /// for the same account leaves it as it is.
+    /// What the connection reads: the account, since when it is known to be that one, and the parts
+    /// of it that are selected. A new secret for the same account leaves it as it is.
     pub fn scope(&self) -> serde_json::Value {
         let selection = self.binding.as_ref().map(|b| &b.selection);
-        serde_json::json!([self.target, selection])
+        serde_json::json!([self.target, self.renewed_at, selection])
     }
 
     pub fn recorded(&self) -> bool {
@@ -298,6 +312,7 @@ impl Reader {
         }
         let since = self
             .fence
+            .max(self.renewed_at)
             .max(self.binding.as_ref().map(|b| b.connected_at));
         let provider = self.source.provider;
         Ok(

@@ -6,7 +6,6 @@
 use std::time::Duration;
 
 use axum::http::Extensions;
-use chrono::{DateTime, Utc};
 use open_compliance_connectors::{
     connector_contract::{Provider, schedule::POLL_INTERVAL},
     connector_inventory::accounts::{self, READERS},
@@ -109,19 +108,16 @@ pub(super) async fn connection(
     } else {
         Vec::new()
     };
-    // Not every system names the account behind a key, so the settings record when it may have changed.
-    let since: (i64, Option<DateTime<Utc>>) = sqlx::query_as(
-        "SELECT COALESCE((SELECT connection_generation FROM connector_inventory
-                          WHERE (workspace_id, provider) = ($1, $2)), 0),
-                (SELECT max(removed_at) FROM connector_settings_removals
-                 WHERE (workspace_id, provider) = ($1, $2))",
+    let generation: Option<i64> = sqlx::query_scalar(
+        "SELECT connection_generation FROM connector_inventory
+         WHERE (workspace_id, provider) = ($1, $2)",
     )
     .bind(workspace)
     .bind(provider.as_str())
-    .fetch_one(db)
+    .fetch_optional(db)
     .await
     .map_err(database_unavailable)?;
-    let scope = serde_json::json!([reader.scope(), account, since]);
+    let scope = serde_json::json!([reader.scope(), account, generation.unwrap_or_default()]);
     let whole = serde_json::json!([scope, reader.connection(), aws_accounts]);
     aws_accounts.push(account);
     Ok(Connection {
