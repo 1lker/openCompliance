@@ -97,7 +97,8 @@ type Opening = {
   from: () => OpeningSection[];
   sections: OpeningSection[];
   records: Map<string, RecordCommand[]>;
-  listed: Set<string>;
+  /** What each section with records showed last: those records, and how many rows it took with its blank ones. */
+  listed: Map<string, { shown: RecordCommand[]; height: number }>;
   /** Resolves when every section is here or the grace is over. */
   isDue: Promise<void>;
 };
@@ -112,28 +113,30 @@ function startOpening(from: () => OpeningSection[], onLateRecords: () => void): 
   }));
   const grace = new Promise<void>((resolve) => window.setTimeout(resolve, OPENING_GRACE_MS));
   const isDue = Promise.race([reads.then(() => undefined), grace]).then(() => { isLate = true; });
-  return { from, sections, records, listed: new Set(), isDue };
+  return { from, sections, records, listed: new Map(), isDue };
 }
 
 /**
- * The rows of an opening as it stands. A record is listed once, told by its id. With `keepsPlaces` every section stays as
- * tall as it was, so the row the member has chosen does not move.
+ * The rows of an opening as it stands. A record is listed once, told by its id. With `keepsPlaces` every section keeps the
+ * height it was last shown at and the records it had, so the row the member has chosen does not move or change.
  */
 function openingItems({ sections, records, listed }: Opening, keepsPlaces: boolean): CommandItem[] {
   const opened = new Set<string>();
   return sections.flatMap(({ id: sectionId, group, rows }) => {
-    const standIns = (from: number, standIn: StandIn) => Array.from({ length: Math.max(0, rows - from) }, (_, index): CommandItem => ({
+    const standIns = (from: number, to: number, standIn: StandIn) => Array.from({ length: Math.max(0, to - from) }, (_, index): CommandItem => ({
       id: `${standIn}:${sectionId}:${from + index}`,
       label: "",
       auxiliaryData: { group, standIn, keywords: [] },
     }));
     const found = records.get(sectionId);
-    if (!found) return standIns(0, "loading");
-    const isKept = keepsPlaces && listed.has(sectionId);
-    listed.add(sectionId);
-    const shown = isKept ? found : found.filter(({ id, opens = id }) => !opened.has(opens));
+    if (!found) return standIns(0, rows, "loading");
+    const last = keepsPlaces ? listed.get(sectionId) : undefined;
+    const shown = last?.shown ?? found.filter(({ id, opens = id }) => !opened.has(opens));
+    // A section that had no records yet stood as tall as its placeholders.
+    const height = keepsPlaces ? last?.height ?? rows : shown.length;
+    listed.set(sectionId, { shown, height });
     for (const { id, opens = id } of shown) opened.add(opens);
-    return [...shown.map(recordItem), ...(keepsPlaces ? standIns(shown.length, "blank") : [])];
+    return [...shown.map(recordItem), ...standIns(shown.length, height, "blank")];
   });
 }
 
