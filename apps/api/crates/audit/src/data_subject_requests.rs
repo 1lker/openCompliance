@@ -1176,7 +1176,7 @@ pub async fn execute_erasure(
     let retained_legal_bases = types::normalize_retained_legal_bases(&input.retained_legal_bases)?;
     let digest = types::erasure_request_digest(dsr_id, &targets, &retained_legal_bases)?;
 
-    let outcome = store::execute_erasure(
+    let outcome = match store::execute_erasure(
         &mut tx,
         &member,
         dsr_id,
@@ -1185,7 +1185,16 @@ pub async fn execute_erasure(
         &targets,
         &retained_legal_bases,
     )
-    .await?;
+    .await
+    {
+        Ok(outcome) => outcome,
+        Err(error) => {
+            // A dropped transaction rolls back later and holds the retention lock until then, so the
+            // member's next retention run could be refused as already running.
+            let _ = tx.rollback().await;
+            return Err(error);
+        }
+    };
 
     tx.commit().await.map_err(errors::database_unavailable)?;
     cleanup_unreferenced_blobs(
