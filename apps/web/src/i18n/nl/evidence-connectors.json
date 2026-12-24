@@ -3862,7 +3862,19 @@
       "viewTests": "Tests bekijken",
       "windowRange": "Datumbereik",
       "windowStatus": "Periodestatus",
-      "workspaceID": "werkruimte-ID"
+      "workspaceID": "werkruimte-ID",
+      "emergencyChanges": "Spoedwijzigingen",
+      "approvalWindowNotSet": "Termijn voor goedkeuring achteraf nog niet ingesteld",
+      "emergencyChangesHint": "Samengevoegd zonder onafhankelijke goedkeuring en gemarkeerd met het spoedlabel. De test voor wijzigingsgoedkeuring wacht tot iemand anders dan de auteur de wijziging goedkeurt.",
+      "approveBy": "Goedkeuren vóór",
+      "githubUsername": "GitHub-gebruikersnaam",
+      "enterTheApproverSGitHubUsername": "Voer de GitHub-gebruikersnaam van de goedkeurder in.",
+      "approverHasNoAccess": "Volgens GitHub heeft deze gebruiker geen toegang tot de repository.",
+      "approverOpenedThePullRequest": "Deze gebruiker heeft de pull request geopend en kan die dus niet goedkeuren.",
+      "noEmergencyChangeIsWaiting": "Voor deze pull request wacht geen spoedwijziging op goedkeuring. Controleer het spoedlabel, beide spoedinstellingen van de test voor wijzigingsgoedkeuring en de termijn.",
+      "couldNotLoadEmergencyChanges": "Kan spoedwijzigingen niet laden",
+      "unlistedRepository": "Niet-vermelde repository",
+      "recordedBy": "Vastgelegd door"
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "Er worden al gegevens uit GitLab verzameld.",

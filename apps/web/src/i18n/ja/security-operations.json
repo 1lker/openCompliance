@@ -457,7 +457,7 @@
       "github-accounts-linked-to-current-people@1": "退職後も残ったアカウントを通じて第三者に非公開コードを読まれるおそれがあります。",
       "github-default-code-security-configuration@1": "チームの設定が適用されないリポジトリでは重要なセキュリティチェックが抜けるおそれがあります。",
       "github-security-issues-resolved-within-time@1": "報告されたセキュリティ問題への対応が遅れると、利用者が危険にさらされます。",
-      "github-change-approval@1": "最終レビューで、前回の承認後に追加された危険な変更を見つけられます。"
+      "github-change-approval@2": "最終レビューで、前回の承認後に追加された危険な変更を見つけられます。"
     },
     "passesWhen": "合格条件",
     "failsWhen": "不合格条件",

@@ -399,6 +399,7 @@
     "gitlab_connected": "GitLab conectado",
     "gitlab_disconnected": "GitLab desconectado",
     "gitlab_project_decided": "Decisão sobre o projeto do GitLab registrada",
+    "github_retrospective_approved": "Aprovação retrospectiva de GitHub registrada",
     "gitlab_retrospective_approved": "Aprovação retrospectiva de GitLab registrada",
     "gitlab_schedule_configured": "Agendamento de GitLab atualizado",
     "google_cloud_schedule_configured": "Agendamento de Google Cloud atualizado",

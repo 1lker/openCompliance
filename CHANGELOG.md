@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- On GitHub, an emergency change can be approved after the merge. Set the label that marks one and how many days the
+  approval may take on the change approval test's page under **Settings**; the GitHub page then lists the changes that
+  wait, and an operator records who approved each. With neither setting, nothing changes. The App needs no new permission
+  ([GitHub App](docs/connectors/github-app-setup.md#emergency-changes-approved-after-the-merge)). Migration
+  `0661_github_emergency_changes`.
 - Two new AWS tests, with the permissions the connector already has: every RDS database keeps automated backups for at
   least 7 days, and no active access key of an IAM user is older than 90 days. Both limits are on the test's page under
   **Settings** ([AWS account](docs/connectors/aws-account-setup.md#database-backups-and-access-keys)).

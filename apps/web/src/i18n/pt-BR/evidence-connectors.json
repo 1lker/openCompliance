@@ -3943,7 +3943,19 @@
       "viewTests": "Ver testes",
       "windowRange": "Intervalo da janela",
       "windowStatus": "Status da janela",
-      "workspaceID": "ID do espaço de trabalho"
+      "workspaceID": "ID do espaço de trabalho",
+      "emergencyChanges": "Mudanças emergenciais",
+      "approvalWindowNotSet": "Prazo de aprovação retroativa ainda não definido",
+      "emergencyChangesHint": "Mescladas sem aprovação independente e marcadas com o rótulo de emergência. O teste de aprovação de mudanças aguarda até que alguém que não seja o autor aprove a mudança.",
+      "approveBy": "Aprovar até",
+      "githubUsername": "Nome de usuário do GitHub",
+      "enterTheApproverSGitHubUsername": "Informe o nome de usuário do aprovador no GitHub.",
+      "approverHasNoAccess": "Segundo o GitHub, este usuário não tem acesso ao repositório.",
+      "approverOpenedThePullRequest": "Este usuário abriu o pull request e, por isso, não pode aprová-lo.",
+      "noEmergencyChangeIsWaiting": "Este pull request não tem mudança emergencial aguardando aprovação. Verifique o rótulo de emergência, as duas configurações de emergência do teste de aprovação de mudanças e o prazo.",
+      "couldNotLoadEmergencyChanges": "Não foi possível carregar as mudanças emergenciais",
+      "unlistedRepository": "Repositório não listado",
+      "recordedBy": "Registrado por"
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "Já há uma coleta do GitLab em andamento.",

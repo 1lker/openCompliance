@@ -3862,7 +3862,19 @@
       "viewTests": "View tests",
       "windowRange": "Window range",
       "windowStatus": "Window status",
-      "workspaceID": "workspace ID"
+      "workspaceID": "workspace ID",
+      "emergencyChanges": "Emergency changes",
+      "approvalWindowNotSet": "Retrospective approval window is not set yet",
+      "emergencyChangesHint": "Merged without an independent approval and marked with the emergency label. The change approval test waits until someone other than the author approves the change.",
+      "approveBy": "Approve by",
+      "githubUsername": "GitHub username",
+      "enterTheApproverSGitHubUsername": "Enter the approver's GitHub username.",
+      "approverHasNoAccess": "GitHub does not list this user as having access to the repository.",
+      "approverOpenedThePullRequest": "This user opened the pull request, so they cannot approve it.",
+      "noEmergencyChangeIsWaiting": "This pull request has no emergency change waiting for approval. Check the emergency label, both emergency settings of the change approval test, and the deadline.",
+      "couldNotLoadEmergencyChanges": "Could not load emergency changes",
+      "unlistedRepository": "Unlisted repository",
+      "recordedBy": "Recorded by"
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "A GitLab collection run is already in progress.",

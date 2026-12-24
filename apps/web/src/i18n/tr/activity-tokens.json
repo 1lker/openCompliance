@@ -398,6 +398,7 @@
     "gitlab_connected": "GitLab bağlantısı kuruldu",
     "gitlab_disconnected": "GitLab bağlantısı kesildi",
     "gitlab_project_decided": "GitLab proje kararı kaydedildi",
+    "github_retrospective_approved": "GitHub geriye dönük onayı kaydedildi",
     "gitlab_retrospective_approved": "GitLab geriye dönük onayı kaydedildi",
     "gitlab_schedule_configured": "GitLab zamanlaması güncellendi",
     "google_cloud_schedule_configured": "Google Cloud zamanlaması güncellendi",
