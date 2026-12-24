@@ -142,7 +142,7 @@ export function RecordReportDrawer({
             value="file"
             label={t("attachTheFile")}
             isDisabled={fileLimits === null}
-            description={fileLimits === null ? undefined : t("storedPrivately")}
+            description={fileLimits === null ? t("fileStorageIsNotSetUpHere") : t("storedPrivately")}
           />
           <RadioListItem
             value="custodian"

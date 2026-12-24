@@ -285,7 +285,9 @@ function GitlabProjectDecisionDrawerInner({
       </FormSection>
       <FormSection title={t("providers.common.decision")} description={t("providers.gitlab.verifiesLiveTokenReachabilityAndSavesYourDecision", { v0: project.pathWithNamespace })}>
       <RadioList
-        label={t("providers.common.decision")} status={submitted && decision === "" ? { type: "error", message: t("providers.gitlab.chooseWhetherThisProjectIsSelectedOrOut") } : undefined}
+        label={t("providers.common.decision")}
+        isLabelHidden
+        status={submitted && decision === "" ? { type: "error", message: t("providers.gitlab.chooseWhetherThisProjectIsSelectedOrOut") } : undefined}
         value={decision}
         isDisabled={busy}
         onChange={(value) => setDecision(value as DecisionChoice)}
