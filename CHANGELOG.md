@@ -158,8 +158,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **Erase contact details** on a Trust Center access request removes the person's name, email, stated purpose, your
   team's note on a decline and the signed agreement from every request of their address. Open access ends first. The
   organisation, the documents, and which agreement was accepted and when stay. Migration `0643_erase_trust_center_requester` erases nothing.
-- Evidence opens in about a second or less for an auditor, a task owner or an approver in a workspace with a million
-  test results, where a task owner waited ten seconds or more. For members who read every result, its connector,
+- Evidence opens in about a second or less for an auditor or a task owner in a workspace with a million test
+  results, where a task owner waited ten seconds or more. For members who read every result, its connector,
   repository and latest result filters are faster, and so is its search on a server with several processors.
 - In a workspace with a long history of test results, the coverage of Connectors opens several times as fast, and so
   does Evidence without a search or connector filter for members who read every result. Frameworks, ISO 27001 and
