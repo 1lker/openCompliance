@@ -2028,5 +2028,8 @@
   "controlsLinkedToTheWholeSection": "Diese Maßnahmen zählen für keinen Unterabschnitt, bis Sie für jede die abgedeckten auswählen.",
   "chooseSubClauses": "Unterabschnitte auswählen",
   "chooseAtLeastOneSubClause": "Wählen Sie mindestens einen Unterabschnitt aus.",
-  "coveredByOwnControl": "Durch eigene Maßnahme abgedeckt"
+  "coveredByOwnControl": "Durch eigene Maßnahme abgedeckt",
+  "thatScopeEntry": "diesen Eintrag zum Geltungsbereich",
+  "changeScope": "den Geltungsbereich nicht ändern",
+  "scopeDecidedOnGitHub": "Der Geltungsbereich wird auf der GitHub-Seite festgelegt: {{value}}."
 }

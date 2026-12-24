@@ -2,9 +2,12 @@ import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import type { WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import type { ConnectorProvider } from "../connectors/transport";
-import { requestControlResponse } from "../controls/transport";
+import { postRecordBatch } from "../controls/ownerBatchTransport";
+import { ControlScopeError, requestControlResponse } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { readApiError } from "../shared/apiError";
 import { isRecord, isTimestamp } from "../shared/decoders";
+import { parseFilename } from "../shared/download";
 import { hasSavedChanges, saveOverRead } from "../shared/savedChanges";
 
 export type Asset = components["schemas"]["Asset"];
@@ -14,11 +17,16 @@ export type AssetCounts = components["schemas"]["AssetCounts"];
 export type AssetEvent = components["schemas"]["AssetEvent"];
 export type AssetList = components["schemas"]["AssetList"];
 export type AssetDetail = components["schemas"]["AssetDetail"];
+export type AssetFacets = components["schemas"]["AssetFacets"];
+export type AssetType = components["schemas"]["AssetResourceType"];
 export type AssetAttention = "unowned" | "unscoped" | "review_due";
 type RecordBody = components["schemas"]["AssetRecordRequest"];
 type UpdateBody = components["schemas"]["AssetUpdateRequest"];
 
-export const ASSET_SOURCES = ["aws", "manual", "other"] as const;
+/** The source filter's value for systems recorded by hand; every other value is a connector. */
+export const MANUAL_SOURCE = "manual";
+/** What a cloud system is, in the order the filter offers it. */
+export const ASSET_TYPES = ["server", "database", "storage", "kubernetes_cluster", "function"] as const satisfies readonly AssetType[];
 export const ASSET_KINDS = ["repository", "account", "device", "system"] as const satisfies readonly AssetKind[];
 export const ASSET_STATES = ["active", "not_seen", "removed", "retired"] as const satisfies readonly AssetState[];
 export const ASSET_ATTENTIONS = ["unowned", "unscoped", "review_due"] as const satisfies readonly AssetAttention[];
@@ -40,6 +48,14 @@ export const kindPluralLabels: Record<AssetKind, string> = {
   get account() { return translate("accounts"); },
   get device() { return translate("devices"); },
   get system() { return translate("systems"); },
+};
+
+export const typeLabels: Record<AssetType, string> = {
+  get server() { return translate("assetType.server"); },
+  get database() { return translate("assetType.database"); },
+  get storage() { return translate("assetType.storage"); },
+  get kubernetes_cluster() { return translate("assetType.kubernetes_cluster"); },
+  get function() { return translate("assetType.function"); },
 };
 
 export const stateLabels: Record<AssetState, string> = {
@@ -82,8 +98,12 @@ export function eventLabel(event: string, provider?: string | null): string {
 
 /** The connector that lists an asset, by its display name, or null for a system recorded by hand. */
 export function sourceLabel(asset: Pick<Asset, "provider">): string | null {
-  if (!asset.provider) return null;
-  return providerDisplay[asset.provider as ConnectorProvider]?.label ?? asset.provider;
+  return asset.provider ? providerLabel(asset.provider) : null;
+}
+
+/** A connector's display name. */
+export function providerLabel(provider: string): string {
+  return providerDisplay[provider as ConnectorProvider]?.label ?? provider;
 }
 
 /**
@@ -110,8 +130,13 @@ export function isManual(asset: Pick<Asset, "provider">): boolean {
 
 export type AssetListQuery = {
   q: string;
-  source: typeof ASSET_SOURCES[number] | null;
+  /** A connector, or `MANUAL_SOURCE`. */
+  source: string | null;
   kind: AssetKind | null;
+  type: AssetType | null;
+  /** The cloud account, subscription or project, by its ID. */
+  account: string | null;
+  region: string | null;
   state: AssetState | null;
   attention: AssetAttention | null;
   page: number;
@@ -121,6 +146,9 @@ export function assetListParams(query: AssetListQuery): URLSearchParams {
   const params = new URLSearchParams();
   if (query.source) params.set("source", query.source);
   if (query.kind) params.set("kind", query.kind);
+  if (query.type) params.set("type", query.type);
+  if (query.account) params.set("account", query.account);
+  if (query.region) params.set("region", query.region);
   if (query.state) params.set("state", query.state);
   if (query.attention) params.set("attention", query.attention);
   const q = query.q.trim();
@@ -141,6 +169,10 @@ function isAsset(value: unknown): value is Asset {
     && isTimestamp(value.lastSeenAt);
 }
 
+function isFacets(value: unknown): value is AssetFacets {
+  return isRecord(value) && [value.sources, value.accounts, value.regions, value.types].every(Array.isArray);
+}
+
 function isEvent(value: unknown): value is AssetEvent {
   return isRecord(value) && typeof value.id === "string" && typeof value.event === "string" && isTimestamp(value.at);
 }
@@ -158,7 +190,7 @@ export async function listAssets(access: WorkspaceAccess, query: AssetListQuery,
   const suffix = params.toString();
   const { payload } = await requestControlResponse(`/api/assets${suffix ? `?${suffix}` : ""}`, access, { signal });
   if (!Array.isArray(payload.assets) || !payload.assets.every(isAsset) || !isRecord(payload.counts)
-    || typeof payload.matching !== "number") {
+    || typeof payload.matching !== "number" || !isFacets(payload.facets)) {
     throw new Error("Invalid asset list");
   }
   return payload as unknown as AssetList;
@@ -186,6 +218,54 @@ export async function recordSystem(
     signal,
   });
   return decodeDetail(payload);
+}
+
+/** The filtered list as CSV, every page of it, with the file name the server chose. */
+export async function exportAssets(
+  access: WorkspaceAccess,
+  query: AssetListQuery,
+  signal: AbortSignal,
+): Promise<{ blob: Blob; filename: string }> {
+  if (access.role !== "operator") throw new ControlScopeError();
+  const suffix = assetListParams({ ...query, page: 1 }).toString();
+  const response = await fetch(`/api/assets/export${suffix ? `?${suffix}` : ""}`, { cache: "no-store", signal });
+  if (!response.ok) throw await readApiError(response);
+  return {
+    blob: await response.blob(),
+    filename: parseFilename(response.headers.get("Content-Disposition"), "assets.csv"),
+  };
+}
+
+export type AssetSkipReason = components["schemas"]["AssetBatchSkipReason"];
+const OWNER_SKIP_REASONS = ["unchanged", "retired"] as const satisfies readonly AssetSkipReason[];
+const SCOPE_SKIP_REASONS = ["unchanged", "retired", "decided_on_github"] as const satisfies readonly AssetSkipReason[];
+
+/** Gives up to one page of assets one owner; retired assets and ones already theirs are skipped. */
+export function reassignAssetOwners(
+  access: WorkspaceAccess,
+  ids: readonly string[],
+  ownerMemberId: string,
+  requestId: string,
+  signal: AbortSignal,
+) {
+  return postRecordBatch({
+    path: "/api/assets/reassign-owner", idsField: "assetIds", reasons: OWNER_SKIP_REASONS,
+    access, ids, change: { ownerMemberId }, requestId, signal,
+  });
+}
+
+/** Puts up to one page of assets in one scope entry; the GitHub screen decides a repository's scope, so those are skipped. */
+export function assignAssetScope(
+  access: WorkspaceAccess,
+  ids: readonly string[],
+  scopeEntryId: string,
+  requestId: string,
+  signal: AbortSignal,
+) {
+  return postRecordBatch({
+    path: "/api/assets/assign-scope", idsField: "assetIds", reasons: SCOPE_SKIP_REASONS,
+    access, ids, change: { scopeEntryId }, requestId, signal,
+  });
 }
 
 type Decisions = Omit<UpdateBody, "expectedChangedAt">;

@@ -327,6 +327,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Message templates and the AI drafting settings: when a colleague changed them while your form was open, both changes are
   kept, and the form names what you both changed. A deleted template can be saved again as a new one. A typed API key is
   never sent to an address that a colleague changed meanwhile.
+- Assets can be filtered by the connector that lists them, cloud account, region and type of resource, and the filtered
+  list downloads as CSV. Select rows to give up to 200 assets one owner or one scope entry at once; each keeps the
+  decision in its own history. For scripts: `source` of `GET /api/assets` now takes the name of any connector or
+  `manual`, no longer `other`. Migration `0800`.
 
 ## 0.3.1 (2026-12-24)
 

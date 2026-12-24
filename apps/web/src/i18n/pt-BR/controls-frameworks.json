@@ -2079,5 +2079,8 @@
   "controlsLinkedToTheWholeSection": "Estes controles não contam para nenhuma subseção até que você escolha as que cada um atende.",
   "chooseSubClauses": "Escolher subseções",
   "chooseAtLeastOneSubClause": "Escolha pelo menos uma subseção.",
-  "coveredByOwnControl": "Coberto por um controle próprio"
+  "coveredByOwnControl": "Coberto por um controle próprio",
+  "thatScopeEntry": "esse item de escopo",
+  "changeScope": "alterar o escopo",
+  "scopeDecidedOnGitHub": "O escopo é decidido na tela do GitHub: {{value}}."
 }

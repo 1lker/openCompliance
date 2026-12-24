@@ -2028,5 +2028,8 @@
   "controlsLinkedToTheWholeSection": "Siz karşıladıkları alt maddeleri seçene kadar bu kontroller hiçbirine sayılmaz.",
   "chooseSubClauses": "Alt madde seç",
   "chooseAtLeastOneSubClause": "En az bir alt madde seçin.",
-  "coveredByOwnControl": "Kendi kontrolünüz karşılıyor"
+  "coveredByOwnControl": "Kendi kontrolünüz karşılıyor",
+  "thatScopeEntry": "bu kapsam kaydı",
+  "changeScope": "kapsamı değiştir",
+  "scopeDecidedOnGitHub": "Kapsamı GitHub ekranında belirlenir: {{value}}."
 }

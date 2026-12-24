@@ -8,24 +8,41 @@
 
 use axum::{
     Json,
-    extract::{Path, Query, State, rejection::JsonRejection},
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use open_compliance_connectors::asset_inventory::ResourceType;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::{FromRow, PgConnection, types::Json as SqlJson};
+use sqlx::{
+    FromRow, PgConnection, Postgres, postgres::PgArguments, query::QueryAs, types::Json as SqlJson,
+};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
+    connector_contract::Provider,
     errors,
     people::PersonRef,
     route_guard::ANY_INTERNAL_MEMBER,
     valid_id,
 };
 
+/// Whether the asset is a GitHub repository, whose scope the GitHub repositories screen decides:
+/// selected into a scope entry, or out of scope with a reason. The inventory only reads it.
+macro_rules! scoped_on_github {
+    () => {
+        "(asset.provider = 'github' AND asset.kind = 'repository')"
+    };
+}
+
+pub mod bulk;
+pub mod export;
 pub mod import;
 
 /// The OpenAPI tag the published contract groups these routes under.
@@ -99,29 +116,95 @@ pub enum Attention {
     ReviewDue,
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum AssetSource {
-    Aws,
-    Manual,
-    Other,
-}
+/// The `source` of systems recorded by hand.
+const MANUAL: &str = "manual";
+/// The longest filter value, in characters.
+const FILTER_MAX: usize = 200;
 
+/// The filters the list and its CSV share.
 #[derive(Debug, Deserialize, IntoParams)]
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
-pub struct ListQuery {
-    /// Filter by AWS, manual entry or other connectors.
-    #[param(inline)]
-    source: Option<AssetSource>,
+pub struct FilterQuery {
+    /// The connector that lists the asset, such as `aws`, or `manual` for systems recorded by hand.
+    source: Option<String>,
     kind: Option<Kind>,
+    /// What a cloud system is.
+    #[param(inline)]
+    r#type: Option<ResourceType>,
+    /// The cloud account, subscription or project a system belongs to, by its ID.
+    account: Option<String>,
+    /// The region a cloud system runs in, as its provider names it.
+    region: Option<String>,
     state: Option<AssetState>,
     #[param(inline)]
     attention: Option<Attention>,
     /// Part of the name, any case.
     q: Option<String>,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PageQuery {
     /// Where the page starts, from the previous page's `nextOffset`.
     offset: Option<u32>,
+}
+
+/// [`FilterQuery`], checked, as [`FILTERS`] binds it.
+struct Filters {
+    kind: Option<&'static str>,
+    state: Option<&'static str>,
+    search: Option<String>,
+    attention: Option<&'static str>,
+    source: Option<String>,
+    account: Option<String>,
+    region: Option<String>,
+    services: Option<Vec<&'static str>>,
+}
+
+impl Filters {
+    fn new(query: FilterQuery) -> Result<Self, AppError> {
+        let value = |raw: Option<String>| text(raw, FILTER_MAX);
+        let source = value(query.source)?;
+        if source
+            .as_deref()
+            .is_some_and(|source| source != MANUAL && Provider::parse(source).is_none())
+        {
+            return Err(errors::invalid());
+        }
+        Ok(Self {
+            kind: query.kind.map(Kind::as_str),
+            state: query.state.map(AssetState::as_str),
+            search: value(query.q)?.as_deref().map(like_escaped),
+            attention: query.attention.map(|attention| match attention {
+                Attention::Unowned => "unowned",
+                Attention::Unscoped => "unscoped",
+                Attention::ReviewDue => "review_due",
+            }),
+            source,
+            account: value(query.account)?,
+            region: value(query.region)?,
+            services: query.r#type.map(ResourceType::services),
+        })
+    }
+
+    /// Binds the workspace and the filters to `$1` to `$9`.
+    fn bind<'q, O>(
+        &'q self,
+        query: QueryAs<'q, Postgres, O, PgArguments>,
+        workspace: &'q str,
+    ) -> QueryAs<'q, Postgres, O, PgArguments> {
+        query
+            .bind(workspace)
+            .bind(self.kind)
+            .bind(self.state)
+            .bind(&self.search)
+            .bind(self.attention)
+            .bind(&self.source)
+            .bind(&self.account)
+            .bind(&self.region)
+            .bind(&self.services)
+    }
 }
 
 /// A scope entry an asset sits in.
@@ -223,6 +306,52 @@ pub struct Counts {
     review_due: i64,
 }
 
+/// A connector that lists assets, or `manual`, and how many.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = AssetSourceFacet)]
+pub struct SourceFacet {
+    source: String,
+    count: i64,
+}
+
+/// A cloud account, subscription or project with systems in the inventory.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = AssetAccountFacet)]
+pub struct AccountFacet {
+    source: String,
+    account: String,
+    count: i64,
+}
+
+/// A region with systems in the inventory.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = AssetRegionFacet)]
+pub struct RegionFacet {
+    source: String,
+    region: String,
+    count: i64,
+}
+
+/// What some systems of a source are.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = AssetTypeFacet)]
+pub struct TypeFacet {
+    source: String,
+    r#type: ResourceType,
+    count: i64,
+}
+
+/// The values the list can be filtered by, each with how many assets that are not retired have it,
+/// whatever filters are on.
+#[derive(Debug, Default, Serialize, ToSchema)]
+#[schema(as = AssetFacets)]
+pub struct Facets {
+    sources: Vec<SourceFacet>,
+    accounts: Vec<AccountFacet>,
+    regions: Vec<RegionFacet>,
+    types: Vec<TypeFacet>,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = AssetList)]
@@ -234,6 +363,7 @@ pub struct List {
     /// The offset of the next page, when there is one.
     next_offset: Option<i64>,
     counts: Counts,
+    facets: Facets,
     syncs: Vec<Sync>,
 }
 
@@ -301,14 +431,6 @@ pub struct UpdateRequest {
     expected_changed_at: Option<DateTime<Utc>>,
 }
 
-/// Whether the asset is a GitHub repository, whose scope the GitHub repositories screen decides:
-/// selected into a scope entry, or out of scope with a reason. The inventory only reads it.
-macro_rules! scoped_on_github {
-    () => {
-        "(asset.provider = 'github' AND asset.kind = 'repository')"
-    };
-}
-
 /// A subquery over `asset` that returns `$columns` of the GitHub repositories screen's decision
 /// on it as `repo`: no row for any other asset, or before that screen decided.
 macro_rules! github_decision {
@@ -355,6 +477,30 @@ macro_rules! unowned {
     };
 }
 
+/// The cloud account a system belongs to, the first part of its source; NULL for any other asset.
+macro_rules! account {
+    () => {
+        "CASE WHEN asset.kind = 'system' THEN NULLIF(split_part(asset.source, '/', 1), '') END"
+    };
+}
+
+/// What the provider reports about an asset, with the account of a cloud system.
+macro_rules! details {
+    ($details:literal) => {
+        concat!(
+            "CASE WHEN asset.provider IS NOT NULL AND asset.kind = 'system' THEN ",
+            $details,
+            " || jsonb_build_object('account', ",
+            account!(),
+            ") ELSE asset.details END AS details"
+        )
+    };
+}
+
+/// The details a list row shows. The tags of a system can be many, so only its own record has them.
+const LIST_DETAILS: &str = details!("(asset.details - 'tags')");
+const RECORD_DETAILS: &str = details!("asset.details");
+
 const ASSET_COLUMNS: &str = concat!(
     "asset.id::text AS id, asset.kind, asset.provider, asset.provider_id,
     asset.name, asset.state, asset.classification,
@@ -382,17 +528,18 @@ const ASSET_COLUMNS: &str = concat!(
     ") AS connector_scope"
 );
 
-/// The filters of the list as SQL over `asset`, from `$2` on.
+/// The filters of the list as SQL over `asset`; [`Filters::bind`] fills `$1` to `$9`.
 const FILTERS: &str = concat!(
     "asset.workspace_id = $1
     AND ($2::text IS NULL OR asset.kind = $2)
     AND ($3::text IS NULL OR asset.state = $3)
     AND ($4::text IS NULL OR asset.name ILIKE '%' || $4 || '%')
-    AND CASE $6::text
-        WHEN 'manual' THEN asset.provider IS NULL
-        WHEN 'aws' THEN asset.provider = 'aws'
-        WHEN 'other' THEN asset.provider <> 'aws'
-        ELSE true END
+    AND ($6::text IS NULL OR COALESCE(asset.provider, 'manual') = $6)
+    AND ($7::text IS NULL OR ",
+    account!(),
+    " = $7)
+    AND ($8::text IS NULL OR asset.details->>'region' = $8)
+    AND ($9::text[] IS NULL OR asset.kind = 'system' AND asset.details->>'service' = ANY($9))
     AND CASE $5::text
         WHEN 'unowned' THEN asset.state = 'active' AND ",
     unowned!(),
@@ -416,7 +563,7 @@ fn like_escaped(value: &str) -> String {
     path = "/api/assets",
     operation_id = "listAssets",
     tag = OPENAPI_TAG,
-    params(ListQuery),
+    params(FilterQuery, PageQuery),
     responses(
         (status = 200, description = "One page of the asset inventory, how many assets need each decision, and the last sync of every source", body = List),
         (status = 400, description = "A filter is not one the list knows", body = ApiError),
@@ -426,68 +573,40 @@ fn like_escaped(value: &str) -> String {
 )]
 pub async fn list(
     State(state): State<AppState>,
-    query: Result<Query<ListQuery>, axum::extract::rejection::QueryRejection>,
+    filters: Result<Query<FilterQuery>, QueryRejection>,
+    page: Result<Query<PageQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Json<List>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Query(query) = query.map_err(|_| errors::invalid())?;
-    let search = query
-        .q
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(like_escaped);
-    if search
-        .as_ref()
-        .is_some_and(|value| value.chars().count() > 200)
-    {
-        return Err(errors::invalid());
-    }
-    let attention = query.attention.map(|attention| match attention {
-        Attention::Unowned => "unowned",
-        Attention::Unscoped => "unscoped",
-        Attention::ReviewDue => "review_due",
-    });
-    let source = query.source.map(|source| match source {
-        AssetSource::Aws => "aws",
-        AssetSource::Manual => "manual",
-        AssetSource::Other => "other",
-    });
-    let offset = i64::from(query.offset.unwrap_or(0));
-    let kind = query.kind.map(Kind::as_str);
-    let state_filter = query.state.map(AssetState::as_str);
+    let Query(filters) = filters.map_err(|_| errors::invalid())?;
+    let Query(page) = page.map_err(|_| errors::invalid())?;
+    let filters = Filters::new(filters)?;
+    let offset = i64::from(page.offset.unwrap_or(0));
     let sql = format!(
-        "SELECT {ASSET_COLUMNS},
-                CASE WHEN asset.provider = 'aws' THEN (asset.details - 'tags') ||
-                     jsonb_build_object('account', split_part(asset.source, '/', 1))
-                     ELSE asset.details END AS details
+        "SELECT {ASSET_COLUMNS}, {LIST_DETAILS}
          FROM assets asset WHERE {FILTERS}
-         ORDER BY lower(asset.name), asset.id LIMIT $7 OFFSET $8"
+         ORDER BY lower(asset.name), asset.id LIMIT $10 OFFSET $11"
     );
-    let assets = sqlx::query_as::<_, Asset>(sqlx::AssertSqlSafe(sql))
-        .bind(&member.workspace_id)
-        .bind(kind)
-        .bind(state_filter)
-        .bind(&search)
-        .bind(attention)
-        .bind(source)
+    let assets = filters
+        .bind(
+            sqlx::query_as::<_, Asset>(sqlx::AssertSqlSafe(sql)),
+            &member.workspace_id,
+        )
         .bind(PAGE_SIZE)
         .bind(offset)
         .fetch_all(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
-    let matching = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
-        "SELECT count(*) FROM assets asset WHERE {FILTERS}"
-    )))
-    .bind(&member.workspace_id)
-    .bind(kind)
-    .bind(state_filter)
-    .bind(&search)
-    .bind(attention)
-    .bind(source)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
+    let (matching,) = filters
+        .bind(
+            sqlx::query_as::<_, (i64,)>(sqlx::AssertSqlSafe(format!(
+                "SELECT count(*) FROM assets asset WHERE {FILTERS}"
+            ))),
+            &member.workspace_id,
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
     let counts = sqlx::query_as::<_, Counts>(concat!(
         "SELECT count(*) FILTER (WHERE asset.state <> 'retired') AS total,
                 count(*) FILTER (WHERE asset.state <> 'retired' AND asset.kind = 'repository')
@@ -514,6 +633,7 @@ pub async fn list(
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
+    let facets = facets(&mut tx, &member.workspace_id).await?;
     let syncs = sqlx::query_as::<_, Sync>(
         "SELECT provider, source, kind, attempted_at, complete, completed_at FROM asset_syncs
          WHERE workspace_id = $1 ORDER BY provider, kind, source",
@@ -530,8 +650,70 @@ pub async fn list(
         matching,
         next_offset,
         counts,
+        facets,
         syncs,
     }))
+}
+
+/// One value of one facet: its source, then the account, the region or the product it counts (none
+/// of them for the source itself).
+type FacetRow = (String, Option<String>, Option<String>, Option<String>, i64);
+
+async fn facets(connection: &mut PgConnection, workspace: &str) -> Result<Facets, AppError> {
+    let rows = sqlx::query_as::<_, FacetRow>(concat!(
+        "WITH listed AS (
+             SELECT COALESCE(asset.provider, 'manual') AS source, ",
+        account!(),
+        " AS account,
+                    CASE WHEN asset.kind = 'system' THEN asset.details->>'region' END AS region,
+                    CASE WHEN asset.kind = 'system' THEN asset.details->>'service' END AS service
+             FROM assets asset WHERE asset.workspace_id = $1 AND asset.state <> 'retired'
+         )
+         SELECT source, account, region, service, count(*) FROM listed
+         GROUP BY GROUPING SETS ((source), (source, account), (source, region), (source, service))
+         HAVING GROUPING(account, region, service) = 7
+             OR COALESCE(account, region, service) IS NOT NULL
+         ORDER BY source, account, region, service"
+    ))
+    .bind(workspace)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let mut facets = Facets::default();
+    for row in rows {
+        match row {
+            (source, Some(account), _, _, count) => facets.accounts.push(AccountFacet {
+                source,
+                account,
+                count,
+            }),
+            (source, _, Some(region), _, count) => facets.regions.push(RegionFacet {
+                source,
+                region,
+                count,
+            }),
+            (source, _, _, Some(service), count) => {
+                let Some(of) = ResourceType::of(&service) else {
+                    continue;
+                };
+                // Two products of a source can be the same thing, such as two kinds of database.
+                match facets
+                    .types
+                    .iter_mut()
+                    .find(|facet| facet.source == source && facet.r#type == of)
+                {
+                    Some(facet) => facet.count += count,
+                    None => facets.types.push(TypeFacet {
+                        source,
+                        r#type: of,
+                        count,
+                    }),
+                }
+            }
+            (source, None, None, None, count) => facets.sources.push(SourceFacet { source, count }),
+        }
+    }
+    Ok(facets)
 }
 
 fn asset_id(raw: &str) -> Result<i64, AppError> {
@@ -548,10 +730,7 @@ async fn asset(
     lock: bool,
 ) -> Result<Asset, AppError> {
     let sql = format!(
-        "SELECT {ASSET_COLUMNS},
-                CASE WHEN asset.provider = 'aws' THEN asset.details ||
-                     jsonb_build_object('account', split_part(asset.source, '/', 1))
-                     ELSE asset.details END AS details
+        "SELECT {ASSET_COLUMNS}, {RECORD_DETAILS}
          FROM assets asset WHERE asset.workspace_id = $1 AND asset.id = $2{}",
         if lock { " FOR UPDATE OF asset" } else { "" }
     );

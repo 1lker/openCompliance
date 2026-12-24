@@ -21,8 +21,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Duration, Utc};
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sqlx::{PgConnection, Row};
+use utoipa::ToSchema;
 
 use crate::connector_contract::Provider;
 use crate::device_roster;
@@ -54,8 +56,52 @@ impl Kind {
     }
 }
 
+/// What a cloud system is, in the words every provider's systems share, so one filter finds the
+/// databases of all of them.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = AssetResourceType)]
+pub enum ResourceType {
+    Server,
+    Database,
+    Storage,
+    KubernetesCluster,
+    Function,
+}
+
+/// The product a system's `service` detail may name, and what it is. A new kind of cloud system is
+/// one more line here.
+pub const SERVICES: &[(&str, ResourceType)] = &[
+    ("EC2", ResourceType::Server),
+    ("RDS", ResourceType::Database),
+    ("RDS cluster", ResourceType::Database),
+    ("S3", ResourceType::Storage),
+    ("Lambda", ResourceType::Function),
+    ("EKS", ResourceType::KubernetesCluster),
+];
+
+impl ResourceType {
+    /// The products of this type.
+    pub fn services(self) -> Vec<&'static str> {
+        SERVICES
+            .iter()
+            .filter(|(_, of)| *of == self)
+            .map(|(service, _)| *service)
+            .collect()
+    }
+
+    /// What `service` is; `None` for a product this version does not list.
+    pub fn of(service: &str) -> Option<Self> {
+        SERVICES
+            .iter()
+            .find(|(name, _)| *name == service)
+            .map(|(_, of)| *of)
+    }
+}
+
 /// The listing a sync reconciles: one provider's assets of one kind inside one source, such as a
 /// GitHub App installation or a Google Workspace customer. A source without such a scope is `""`.
+/// The source of a system starts with the cloud account it belongs to: `account/...`.
 #[derive(Clone, Copy, Debug)]
 pub struct Source<'a> {
     pub provider: Provider,

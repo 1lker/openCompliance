@@ -2028,5 +2028,8 @@
   "controlsLinkedToTheWholeSection": "These controls count toward no sub-clause until you choose the ones each covers.",
   "chooseSubClauses": "Choose sub-clauses",
   "chooseAtLeastOneSubClause": "Choose at least one sub-clause.",
-  "coveredByOwnControl": "Covered by your own control"
+  "coveredByOwnControl": "Covered by your own control",
+  "thatScopeEntry": "that scope entry",
+  "changeScope": "change scope",
+  "scopeDecidedOnGitHub": "Scope is decided on the GitHub screen: {{value}}."
 }

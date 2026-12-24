@@ -87,6 +87,19 @@ async fn sync(pool: &PgPool, workspace: &str, repositories: &[(&str, &str)]) {
     tx.commit().await.unwrap();
 }
 
+/// The CSV of the assets that match `filters`.
+async fn export(app: &Router, filters: &str, cookie: &str) -> String {
+    let request = Request::builder()
+        .uri(format!("{ASSETS}/export{filters}"))
+        .header(header::COOKIE, cookie)
+        .body(Body::empty())
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    String::from_utf8(bytes.to_vec()).unwrap()
+}
+
 fn names(list: &Value) -> Vec<&str> {
     list["assets"]
         .as_array()
@@ -289,7 +302,10 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
     let mut bucket = Observed {
         provider_id: "arn:aws:s3:::example-archive".into(),
         name: "example-archive".into(),
-        details: Map::new(),
+        details: Map::from_iter([
+            ("service".into(), json!("S3")),
+            ("region".into(), json!("eu-central-1")),
+        ]),
     };
     for days in [0, 1] {
         bucket
@@ -343,16 +359,83 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
     assert_eq!(detail["history"].as_array().unwrap().len(), 3);
     let change = &detail["history"][1];
     assert_eq!(change["event"], "changed");
-    assert_eq!(change["before"]["details"], json!({}));
+    assert_eq!(
+        change["before"]["details"],
+        json!({"service": "S3", "region": "eu-central-1"})
+    );
     assert_eq!(
         change["after"]["details"],
-        json!({"resourceId": "example-archive"})
+        json!({"service": "S3", "region": "eu-central-1", "resourceId": "example-archive"})
     );
     let (_, other) = call(&app, &path, Some(&foreign), None).await;
     assert_eq!(other["matching"], 0);
     let (status, hidden) = call(&app, &format!("{ASSETS}/{id}"), Some(&foreign), None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(hidden, missing);
+
+    // The filters and the file read one workspace, and find a system by its cloud account and type.
+    let place = "?account=210987654321&region=eu-central-1&type=storage";
+    let (_, stored) = call(&app, &format!("{ASSETS}{place}"), Some(&operator), None).await;
+    assert_eq!(names(&stored), vec!["example-archive"]);
+    assert_eq!(
+        stored["facets"]["types"],
+        json!([{"source": "aws", "type": "storage", "count": 1}])
+    );
+    let file = export(&app, place, &operator).await;
+    assert_eq!(file.lines().count(), 2, "{file}");
+    assert!(file.contains("example-archive"), "{file}");
+    assert_eq!(export(&app, "", &foreign).await.lines().count(), 1);
+
+    // A batch changes nothing when one of its assets is missing or another workspace's. It skips
+    // what a single change would refuse, and a retry gets the first answer.
+    let batch = |field: &str, value: &str, request: &str, ids: &[&str]| {
+        json!({"workspaceId": workspace, "memberId": "priya", "requestId": request,
+            "assetIds": ids, field: value})
+    };
+    let owners = format!("{ASSETS}/reassign-owner");
+    let mut taken = batch("ownerMemberId", "fay", "taken", &[id]);
+    taken["workspaceId"] = json!(foreign_workspace);
+    taken["memberId"] = json!("fay");
+    let (status, refused) = call(&app, &owners, Some(&foreign), Some(taken)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(refused, missing);
+    let partly = batch("ownerMemberId", "omar", "partly", &[id, "999999999"]);
+    let (status, _) = call(&app, &owners, Some(&operator), Some(partly)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (_, untouched) = call(&app, &format!("{ASSETS}/{id}"), Some(&operator), None).await;
+    assert_eq!(untouched, detail);
+    let owned = batch("ownerMemberId", "omar", "owners", &[&api, &web, id]);
+    let (status, first) = call(&app, &owners, Some(&operator), Some(owned.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    assert_eq!(first["updated"], json!([{"id": id}]));
+    assert_eq!(
+        first["skipped"],
+        json!([{"id": api, "reason": "unchanged"}, {"id": web, "reason": "retired"}])
+    );
+    let (status, again) = call(&app, &owners, Some(&operator), Some(owned)).await;
+    assert_eq!((status, &again), (StatusCode::OK, &first));
+    let scopes = batch(
+        "scopeEntryId",
+        &scope_id,
+        "scopes",
+        &[&api, &web, &system, id],
+    );
+    let scope_path = format!("{ASSETS}/assign-scope");
+    let (status, placed) = call(&app, &scope_path, Some(&operator), Some(scopes)).await;
+    assert_eq!(status, StatusCode::CREATED, "{placed}");
+    assert_eq!(placed["updated"], json!([{"id": id}]));
+    assert_eq!(
+        placed["skipped"],
+        json!([{"id": api, "reason": "decided_on_github"}, {"id": web, "reason": "retired"},
+            {"id": system, "reason": "unchanged"}])
+    );
+    let (_, decided) = call(&app, &format!("{ASSETS}/{id}"), Some(&operator), None).await;
+    assert_eq!(decided["asset"]["owner"]["id"], "omar");
+    assert_eq!(decided["asset"]["scopeEntry"]["id"], scope_id);
+    let events = decided["history"].as_array().unwrap();
+    assert_eq!(events.len(), 5);
+    assert_eq!(events[0]["event"], "scope_assigned");
+    assert_eq!(events[1]["event"], "owner_assigned");
 
     // An imported file adds the systems that are missing, names what is wrong with a row by its
     // line, and leaves what is recorded, retired or listed by a connector as it is.

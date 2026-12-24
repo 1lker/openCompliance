@@ -2028,5 +2028,8 @@
   "controlsLinkedToTheWholeSection": "これらの管理策は、それぞれが満たす細分箇条を選択するまで、どの細分箇条にも算入されません。",
   "chooseSubClauses": "細分箇条を選択",
   "chooseAtLeastOneSubClause": "細分箇条を1つ以上選択してください。",
-  "coveredByOwnControl": "自社の管理策で対応済み"
+  "coveredByOwnControl": "自社の管理策で対応済み",
+  "thatScopeEntry": "指定した適用範囲の項目",
+  "changeScope": "適用範囲の変更",
+  "scopeDecidedOnGitHub": "適用範囲は GitHub 画面で決定します：{{value}}。"
 }

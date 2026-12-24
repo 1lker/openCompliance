@@ -9,12 +9,21 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { ApiError as ApiRequestError, isAuthError } from "../shared/apiError";
+import { saveBlob } from "../shared/download";
+import { withRequestTimeout } from "../shared/timeouts";
+import type { OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
+import { SCOPE_CHANGE } from "../controls/ownerBatch";
+import type { OwnerBatchOutcome } from "../controls/ownerBatchTransport";
+import { ControlScopeError } from "../controls/transport";
+import { useOwnerBatchSelection } from "../controls/useOwnerBatchSelection";
 import { connectorsViewTabs } from "../connectors/ConnectorsShell";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { RegisterImportDrawer } from "../register-import/RegisterImportDrawer";
-import { useIsNarrow } from "../ui/breakpoints";
+import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
+import { useActionToast } from "../ui/feedback";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
@@ -30,6 +39,7 @@ import {
   PageFailure,
   RegisterTable,
   RowSummary,
+  SelectionToolbarSlot,
   TightStack,
 } from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
@@ -43,6 +53,7 @@ import { DueText } from "../ui/status/DueText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import { AssetScopeDialog } from "./AssetScopeDialog";
 import { RecordSystemDrawer } from "./RecordSystemDrawer";
 import { assetKeys, useAssetList } from "./queries";
 import { EmptyState as OcEmptyState } from "../ui/states";
@@ -50,6 +61,7 @@ import {
   assetHref,
   assetsHref,
   buildAssetsSearch,
+  assetFilterCount,
   hasAssetFilters,
   parseAssetsRoute,
   type AssetsRoute,
@@ -59,11 +71,16 @@ import {
   ASSET_KINDS,
   ASSET_PAGE_SIZE,
   ASSET_STATES,
-  ASSET_SOURCES,
+  ASSET_TYPES,
+  MANUAL_SOURCE,
   attentionLabels,
   kindLabels,
   kindPluralLabels,
+  exportAssets,
+  providerLabel,
+  reassignAssetOwners,
   sourceLabel,
+  typeLabels,
   stateLabels,
   type Asset,
   type AssetAttention,
@@ -75,6 +92,35 @@ import {
 
 const ALL = "all";
 const FIRST_PAGE = { page: 1 } as const;
+
+/** A region and an account belong to one source, so another source starts without them. */
+const ANY_PLACE = { account: null, region: null } as const;
+
+/**
+ * The options of a filter whose values come from the list, each with its count over every source it is in. The value in
+ * the address stays offered when no asset has it any more, so its filter can still be read and cleared.
+ */
+function facetOptions<T extends string>(
+  items: readonly { value: T; count: number }[],
+  chosen: T | null,
+  label: (value: T) => string = (value) => value,
+) {
+  const counts = new Map<T, number>();
+  for (const { value, count } of items) counts.set(value, (counts.get(value) ?? 0) + count);
+  if (chosen && !counts.has(chosen)) counts.set(chosen, 0);
+  return [...counts]
+    .map(([value, count]) => ({ value, label: label(value), description: formatCount(count) }))
+    .sort((left, right) => left.label.localeCompare(right.label));
+}
+
+/** Reassign owner for the selected assets: each keeps the change in its own history. */
+const assetOwnerBatch: OwnerBatchRegister<OwnerBatchOutcome<"unchanged" | "retired">> = {
+  noun: { get one() { return translate("assetNoun"); }, get many() { return translate("assetsNoun"); } },
+  requestPrefix: "asset-owner",
+  limit: ASSET_PAGE_SIZE,
+  describe: (count) => translate("chooseTheirOwner", { count, number: formatCount(count) }),
+  reassign: reassignAssetOwners,
+};
 
 const kindCount: Record<AssetKind, keyof AssetCounts> = {
   repository: "repositories",
@@ -133,6 +179,48 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
   const assets = page?.assets ?? [];
   const filtered = hasAssetFilters(route);
 
+  const toast = useActionToast();
+  const isAutoHeight = useIsAutoHeightViewport();
+  const [exporting, setExporting] = useState(false);
+  const tableRef = useRef<HTMLTableElement>(null);
+  const batch = useOwnerBatchSelection<Asset>({
+    access,
+    rows: assets,
+    getLabel: (asset) => asset.name,
+    canReassign: true,
+    register: assetOwnerBatch,
+    toolbarLabel: t("bulkAssetActions"),
+    scopeKey: JSON.stringify([access.workspaceId, access.memberId, access.role]),
+    tableRef,
+    onAccessChange,
+    onReassigned: () => void queryClient.invalidateQueries({ queryKey: assetKeys.lists(access) }),
+    secondAction: {
+      label: t("setScope"),
+      change: SCOPE_CHANGE,
+      doneMessage: (count) => t("scopeSetFor", { count, number: formatCount(count) }),
+      renderDialog: (dialog) => (
+        <AssetScopeDialog {...dialog} access={access} onAccessChange={onAccessChange} returnFocusFallbackRef={tableRef} />
+      ),
+    },
+  });
+
+  function downloadCsv() {
+    if (exporting || !page) return;
+    const count = page.matching;
+    setExporting(true);
+    void exportAssets(access, route, withRequestTimeout(new AbortController().signal)).then(
+      ({ blob, filename }) => {
+        saveBlob(blob, filename);
+        toast.done(t("assetsDownloaded", { count, number: formatCount(count) }));
+      },
+      (failure: unknown) => {
+        if (isAuthError(failure)) onAccessChange(failure);
+        else if (failure instanceof ControlScopeError) onAccessChange();
+        else toast.failed(t(failure instanceof ApiRequestError && failure.code === "export_too_large" ? "tooManyAssetsToDownload" : "assetsNotDownloaded"));
+      },
+    ).finally(() => setExporting(false));
+  }
+
   const navigate = (next: AssetsRoute, replace = true) =>
     onNavigateSearch(buildAssetsSearch(next), replace ? { replace: true, settled: true } : { settled: true });
 
@@ -154,8 +242,56 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
       : t("assetCount", { count: page.matching, matching: formatCount(page.matching) })
     : undefined;
 
+  const values = page?.facets;
+  const ofSource = <T extends { source: string }>(items: readonly T[] | undefined) =>
+    (items ?? []).filter((item) => !route.source || item.source === route.source);
+  const sourceOptions = facetOptions(
+    (values?.sources ?? []).map((item) => ({ value: item.source, count: item.count })),
+    route.source,
+    (source) => (source === MANUAL_SOURCE ? t("recordedByHand") : providerLabel(source)),
+  );
+  const accountOptions = facetOptions(
+    ofSource(values?.accounts).map((item) => ({ value: item.account, count: item.count })), route.account,
+  );
+  const regionOptions = facetOptions(
+    ofSource(values?.regions).map((item) => ({ value: item.region, count: item.count })), route.region,
+  );
+  const typeOptions = facetOptions(
+    ofSource(values?.types).map((item) => ({ value: item.type, count: item.count })),
+    route.type,
+    (type) => typeLabels[type],
+  );
+
   const facets = (
     <>
+      <FilterSelector
+        label={t("source")}
+        isLabelHidden
+        defaultValue={ALL}
+        value={route.source ?? ALL}
+        options={[{ value: ALL, label: t("allAssetSources") }, ...sourceOptions]}
+        onChange={(value) => updateFilters({ source: value === ALL ? null : value, ...ANY_PLACE })}
+      />
+      {(accountOptions.length > 0) && (
+        <FilterSelector
+          label={t("cloudAccount")}
+          isLabelHidden
+          defaultValue={ALL}
+          value={route.account ?? ALL}
+          options={[{ value: ALL, label: t("allCloudAccounts") }, ...accountOptions]}
+          onChange={(value) => updateFilters({ account: value === ALL ? null : value })}
+        />
+      )}
+      {(regionOptions.length > 0) && (
+        <FilterSelector
+          label={t("awsRegion")}
+          isLabelHidden
+          defaultValue={ALL}
+          value={route.region ?? ALL}
+          options={[{ value: ALL, label: t("allRegions") }, ...regionOptions]}
+          onChange={(value) => updateFilters({ region: value === ALL ? null : value })}
+        />
+      )}
       <FilterSelector
         label={t("kind")}
         isLabelHidden
@@ -171,19 +307,16 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
         ]}
         onChange={(value) => updateFilters({ kind: (ASSET_KINDS as readonly string[]).includes(value) ? value as AssetKind : null })}
       />
-      <FilterSelector
-        label={t("source")}
-        isLabelHidden
-        defaultValue={ALL}
-        value={route.source ?? ALL}
-        options={[
-          { value: ALL, label: t("allAssetSources") },
-          { value: "aws", label: t("awsSource") },
-          { value: "manual", label: t("recordedByHand") },
-          { value: "other", label: t("otherConnectors") },
-        ]}
-        onChange={(value) => updateFilters({ source: ASSET_SOURCES.find((item) => item === value) ?? null })}
-      />
+      {(typeOptions.length > 0) && (
+        <FilterSelector
+          label={t("awsResourceType")}
+          isLabelHidden
+          defaultValue={ALL}
+          value={route.type ?? ALL}
+          options={[{ value: ALL, label: t("allResourceTypes") }, ...typeOptions]}
+          onChange={(value) => updateFilters({ type: ASSET_TYPES.find((type) => type === value) ?? null })}
+        />
+      )}
       <FilterSelector
         label={t("state")}
         isLabelHidden
@@ -219,7 +352,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
       />
     </>
   );
-  const activeCount = [route.source, route.kind, route.state, route.attention].filter(Boolean).length;
+  const activeCount = assetFilterCount(route);
 
   const filterBar = (
     <FilterBar overflowLabels={overflowLabels}
@@ -329,9 +462,11 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
 
   const closeDrawer = () => navigate({ ...route, openRecord: false });
   const tools = showFilters ? filterBar : list.isLoading ? <SearchFacetsSkeleton /> : undefined;
+  // While assets are selected, their toolbar takes the place of the tabs row, as on the other registers.
+  const tabs = connectorsViewTabs(access, "assets", tools);
 
   return (
-    <PageHostProvider areaTabs={connectorsViewTabs(access, "assets", tools)}>
+    <PageHostProvider areaTabs={<SelectionToolbarSlot filterBar={tabs} selectionToolbar={isAutoHeight ? undefined : batch.selectionToolbar} />}>
       <Page
         type="register"
         primaryAction={(
@@ -339,9 +474,12 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
         )}
         secondaryActions={(
           <PageHeaderMenu label={t("register-import:more.assets")}
-            items={[{ label: t("register-import:open"), onClick: () => setImportOpen(true) }]} />
+            items={[
+              { label: t("register-import:open"), onClick: () => setImportOpen(true) },
+              ...(page && page.matching > 0 ? [{ label: t("downloadCSV"), isDisabled: exporting, onClick: downloadCsv }] : []),
+            ]} />
         )}
-        notice={notice}
+        notice={notice && batch.notice ? <ContentStack>{notice}{batch.notice}</ContentStack> : notice ?? batch.notice}
         overlays={(<>
           <RecordSystemDrawer
             access={access}
@@ -357,14 +495,18 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
           <RegisterImportDrawer access={access} register="assets" isOpen={importOpen} onClose={() => setImportOpen(false)}
             onChanged={() => void queryClient.invalidateQueries({ queryKey: assetKeys.lists(access) })}
             onAccessChange={onAccessChange} />
+          {batch.dialog}
         </>)}
       >
         <ContentStack>
           {!page && list.isLoading ? (
             <RegionSkeleton label={t("loadingAssets")} rows={5} />
           ) : assets.length > 0 ? (
+            <>
             <RegisterTable
               kind="records"
+              tableRef={tableRef}
+              plugins={batch.plugins}
               aria-label={t("assets")}
               aria-busy={list.isFetching}
               data={assets}
@@ -383,6 +525,8 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
                 />
               ) : undefined}
             />
+            {isAutoHeight && batch.selectionToolbar}
+            </>
           ) : page && route.page > 1 && page.matching > 0 ? (
             <EmptyState
               isCompact
@@ -400,7 +544,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
                 <Button
                   label={t("clearFilters")}
                   variant="secondary"
-                  onClick={() => updateFilters({ q: "", source: null, kind: null, state: null, attention: null })}
+                  onClick={() => updateFilters({ q: "", source: null, kind: null, type: null, ...ANY_PLACE, state: null, attention: null })}
                 />
               )}
             />
