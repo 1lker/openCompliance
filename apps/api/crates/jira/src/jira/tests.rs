@@ -11,7 +11,7 @@ use super::{
     rules::{self, ACCESS_JUDGE, ACCESS_RULE, JUDGE, Outcome, RULE, TicketStanding},
     test_support::{
         ACCOUNT_EMAIL, API_TOKEN, APPROVER_ID, CLOUD_ID, FakeJira, SITE_URL, default_settings,
-        token_file, token_file_with,
+        settings_with, token_file, token_file_with,
     },
 };
 use crate::connector_contract::{health::HealthState, portable};
@@ -93,6 +93,39 @@ async fn approved_fixture_passes_replays_offline_and_uses_get_metadata_only() {
     );
     assert_eq!(verify_portable("northwind", &result), Outcome::Passed);
     assert!(result.failing_resources().is_empty());
+
+    // A project the account cannot browse is named, the other one is still read, and the run
+    // never passes.
+    fake.hide_project("OPS");
+    let two_projects = settings_with(
+        Some(vec!["CHG", "OPS"]),
+        Some(vec!["Change", "Access Request"]),
+        Some(vec!["Done", "Implemented"]),
+        Some(30),
+    );
+    let collected = observe(&config, &two_projects, super::deadline()).await;
+    assert_eq!(collected.receipt.inputs.unseen_projects, ["OPS"]);
+    assert_eq!(collected.receipt.assessment.approved, 1);
+    assert_eq!(collected.health.state, HealthState::Degraded);
+    let result = rules::result(
+        "northwind",
+        config.cloud_id(),
+        &config.target_name(),
+        &collected.receipt.inputs,
+        &collected.receipt.assessment,
+        &collected.settings,
+        collected.started_at,
+    );
+    assert_eq!(
+        verify_portable("northwind", &result),
+        Outcome::InsufficientEvidence
+    );
+    assert!(
+        result
+            .observations()
+            .iter()
+            .any(|fact| fact.key == "projects-not-visible" && fact.detail.contains(": OPS."))
+    );
 
     fake.serve_self_approved(Utc::now());
     let collected = observe(&config, &settings, super::deadline()).await;

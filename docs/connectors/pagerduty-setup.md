@@ -74,6 +74,10 @@ Configure PagerDuty rule parameters on each test's **Settings** page under **Tes
 | `pagerduty-incident-acknowledgement-and-resolution`, `pagerduty-post-incident-reviews-completed` | `incident_lookback_days` | Whole number of days of incidents and reviews examined in each run (`1` to `180` days). | **30 days**, from PagerDuty's [REST API v2 `GET /incidents` reference](https://docs.pagerduty.com/developer/api/reference) (1-month default range; 6-month maximum). |
 | `pagerduty-post-incident-reviews-completed` | `major_incident_priorities` | PagerDuty priority names (for example `P1`, `SEV1`, matched case-insensitively against `priority.name` falling back to `priority.summary`) classifying resolved incidents as major incidents. | None: unset or confirmed empty uses PagerDuty's built-in `urgency == "high"`. |
 
+PagerDuty resolves an incident that was merged into another one without an acknowledgement of its own. When the incident it went into is judged by the same test, only that one counts. Otherwise the merged incident is judged like any other.
+
+The run does not read the priorities of your account, so it cannot tell a mistyped name in `major_incident_priorities` from one that no incident had. With "0 resolved major incidents" in the result, compare the names with those in PagerDuty.
+
 ## Scheduling, pagination, rate limits, and offline replay
 
 - **Scheduling and on-demand runs:** Nothing runs on a schedule until an operator enables it on the **PagerDuty** screen (`POST /api/connectors/pagerduty/schedule`, 1 to 168 hours). Choose **Run now** (`POST /api/connectors/pagerduty/runs`) for an on-demand run.
