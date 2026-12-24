@@ -173,6 +173,7 @@ function sectionRows({ section, rows }: { section: CatalogSection; rows: TestCat
 }
 
 function resultSection(entry: TestCatalogEntry, reviewer: boolean): CatalogSection {
+  if (entry.notApplicable) return "not_applicable";
   if (testEntryNotNeeded(entry, reviewer)) return NOT_NEEDED;
   return testEntryResult(entry) ?? (testEntryLapsed(entry) ? LAPSED : "disabled");
 }

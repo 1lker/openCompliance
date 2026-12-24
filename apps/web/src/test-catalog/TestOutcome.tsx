@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { asSentence } from "../connectors/connectorText";
@@ -64,6 +65,7 @@ type Opening = {
 function useOpening(props: Parameters<typeof useRunOpening>[0]): Opening {
   const { t } = useTranslation("security-operations");
   const opening = useRunOpening(props);
+  if (props.entry.notApplicable) return { lead: t("applicability.lead"), rest: t("applicability.uncounted") };
   if (!testEntryNotNeeded(props.entry, props.reviewer)) return opening;
   return { ...opening, rest: [opening.rest, t("tests.say.notNeeded")].filter(Boolean).join(" ") };
 }
@@ -230,7 +232,7 @@ export function TestTargets({ access, entry }: { access: WorkspaceAccess; entry:
  * The first thing on a test's page: what its last run found, in one sentence, the share of its targets when it reads
  * several (`TestTargets` lists them under it), then what can be done about it.
  */
-export function TestOutcome({ access, entry, reviewer, hasResult, hasRuns, primary, settingsHref, fix }: {
+export function TestOutcome({ access, entry, reviewer, hasResult, hasRuns, primary, settingsHref, fix, mark }: {
   access: WorkspaceAccess;
   entry: TestCatalogEntry;
   reviewer: boolean;
@@ -241,6 +243,8 @@ export function TestOutcome({ access, entry, reviewer, hasResult, hasRuns, prima
   primary: boolean;
   settingsHref?: string;
   fix?: { href: string; label: string };
+  /** The way to say that the test does not apply. */
+  mark?: ReactNode;
 }) {
   const { t } = useTranslation("security-operations");
   const { lead, rest, isLeadSaid, isStepsSaid, isReasonSaid } = useOpening({ access, entry, reviewer, hasRuns });
@@ -255,7 +259,7 @@ export function TestOutcome({ access, entry, reviewer, hasResult, hasRuns, prima
   ].filter(({ count }) => count > 0);
   const total = segments.reduce((sum, { count }) => sum + count, 0);
   const showsResult = hasResult && entry.state !== "never_run" && entry.scopes.length > 0;
-  const isGap = !reviewer && testEntryResult(entry) === "insufficient_evidence" && !heldBackByUnsharedAccounts(entry);
+  const isGap = !reviewer && !entry.notApplicable && testEntryResult(entry) === "insufficient_evidence" && !heldBackByUnsharedAccounts(entry);
   return (
     <OutcomePanel isSlim lead={lead} rest={rest}>
       {showsResult && total > 1 && !entry.scopes.some(isUnshared) && <SegmentedBar isLead tone="solid" total={total} segments={segments} />}
@@ -271,7 +275,8 @@ export function TestOutcome({ access, entry, reviewer, hasResult, hasRuns, prima
             guidance={isGap && <GapGuidance entry={entry} stepsSaid={isStepsSaid} />}
             primary={primary}
             settingsHref={settingsHref}
-            fix={fix}
+            fix={entry.notApplicable ? undefined : fix}
+            mark={mark}
           />
         </OutcomeDetails>
       )}

@@ -2699,5 +2699,29 @@
     "google_cloud_credential_refused": "Google weigerde de toegangsgegevens. Als de standaardaanmelding van de toepassing is verlopen of ingetrokken, meld je dan op deze host opnieuw aan met gcloud auth application-default login. Geef anders de aangemelde identiteit de rol Service Account Token Creator voor het serviceaccount van de connector of vervang het sleutelbestand.",
     "google_cloud_google_unreachable": "De tokeneindpunten van Google zijn onbereikbaar. Controleer uitgaande HTTPS-toegang vanaf deze host tot oauth2.googleapis.com en iamcredentials.googleapis.com.",
     "response_too_large": "Het antwoord was groter dan deze installatie toestaat."
+  },
+  "applicability": {
+    "mark": "Markeren als niet van toepassing",
+    "title": "Toepasselijkheid",
+    "marked": "Gemarkeerd als niet van toepassing",
+    "takenBack": "Beslissing teruggedraaid",
+    "takeBack": "Terugdraaien",
+    "answered": "Geëindigd op <date/>, toen een uitvoering slaagde of faalde",
+    "reason": "Reden",
+    "placeholder": "Bijvoorbeeld: ons abonnement bevat deze functie niet.",
+    "consequence": "De test blijft draaien, maar telt niet meer mee en telt nooit als geslaagd. De beslissing eindigt zodra een uitvoering slaagt of faalt.",
+    "takeBackTitle": "Deze beslissing terugdraaien?",
+    "takeBackBody": "De test telt weer mee, met het resultaat van de laatste uitvoering. De beslissing blijft in de geschiedenis.",
+    "saved": "Test gemarkeerd als niet van toepassing.",
+    "savedBack": "De test telt weer mee.",
+    "reasonMissing": "Geef aan waarom de test niet van toepassing is.",
+    "couldNotSave": "De beslissing kon niet worden opgeslagen. Probeer het opnieuw.",
+    "gaveAnswer": "Deze test is op ten minste één doel geslaagd of mislukt en is dus van toepassing. Stel voor een fout die u accepteert een uitzondering voor.",
+    "canAnswer": "Deze test wacht alleen op een instelling, een machtiging of een personenlijst en is dus van toepassing. Vul eerst aan wat ontbreekt.",
+    "lead": "Deze test is hier niet van toepassing.",
+    "uncounted": "De test blijft draaien en de resultaten tellen niet mee.",
+    "loadError": "De beslissingen achter deze controle konden niet worden geladen",
+    "peopleList": "Personenlijst",
+    "listConfirmed": "Met de hand bijgehouden en bevestigd"
   }
 }

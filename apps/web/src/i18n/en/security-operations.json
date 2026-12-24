@@ -2699,5 +2699,29 @@
     "google_cloud_credential_refused": "Google refused the credential. If the application default login expired or was revoked, sign in again with gcloud auth application-default login on this host. Otherwise give the signed-in identity the Service Account Token Creator role on the connector's service account, or replace the key file.",
     "google_cloud_google_unreachable": "Google's token endpoints could not be reached. Check outbound HTTPS access to oauth2.googleapis.com and iamcredentials.googleapis.com from this host.",
     "response_too_large": "The response was larger than the deployment allows."
+  },
+  "applicability": {
+    "mark": "Mark as not applicable",
+    "title": "Applicability",
+    "marked": "Marked as not applicable",
+    "takenBack": "Decision taken back",
+    "takeBack": "Take back",
+    "answered": "Ended <date/>, when a run passed or failed",
+    "reason": "Reason",
+    "placeholder": "For example, our plan does not include this feature.",
+    "consequence": "The test keeps running, but it stops counting and never counts as passed. The decision ends when a run passes or fails.",
+    "takeBackTitle": "Take this decision back?",
+    "takeBackBody": "The test counts again, with the result of its last run. The decision stays in the history.",
+    "saved": "Test marked as not applicable.",
+    "savedBack": "The test counts again.",
+    "reasonMissing": "Say why the test does not apply.",
+    "couldNotSave": "Could not save the decision. Try again.",
+    "gaveAnswer": "This test passed or failed on at least one target, so it applies. For a failure you accept, propose an exception.",
+    "canAnswer": "This test only waits for a setting, a permission or a list of people, so it applies. Close that gap instead.",
+    "lead": "This test does not apply here.",
+    "uncounted": "It keeps running, and its results do not count.",
+    "loadError": "Could not load the decisions behind this check",
+    "peopleList": "People list",
+    "listConfirmed": "Kept by hand and confirmed"
   }
 }

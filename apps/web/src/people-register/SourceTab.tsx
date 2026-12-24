@@ -44,6 +44,7 @@ import { Notice } from "../ui/states/Notice";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import ChooseSourceDrawer from "./ChooseSourceDrawer";
 import DecideAccountsDialog from "./DecideAccountsDialog";
+import { ListByHand } from "./ListByHand";
 import { peopleKeys, peopleSourceQuery, sourceAccountsQuery } from "./queries";
 import { peopleHref, type PeopleRoute } from "./route";
 import {
@@ -246,6 +247,9 @@ export default function SourceTab({
           action={<Button label={t("source.choose")} variant="secondary" onClick={() => setChoosing(true)} />}>
           {t("source.none")}
         </EmptyState>
+      )}
+      {!source && data.hrSystems.length === 0 && data.byHand.people > 0 && (
+        <ListByHand access={access} list={data.byHand} onChanged={changed} onScopeError={onScopeError} />
       )}
       {source?.readAt && (
         <SourceAccounts key={source.provider} access={access} source={source} route={route} onNavigate={onNavigate}
