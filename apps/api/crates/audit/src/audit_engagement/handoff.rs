@@ -26,7 +26,7 @@ use super::{
     handoff_records::{
         self, Carried, HandoffRecord, PackagedDocument, PackagedDocuments, SelectedRecords,
     },
-    iso27001_soa, manual_evidence,
+    handoff_summary, iso27001_soa, manual_evidence,
     not_included::{self, NotIncluded},
     policies, policy_rosters, populations, prowler, receipt_error, requests, risk_snapshots, risks,
     selected_check_meta, selected_report, selected_report_withdrawal, selections, team,
@@ -54,6 +54,7 @@ use crate::{
     },
     external_findings::Report,
     handoff_package::{
+        format::SUMMARY_FILE,
         manifest::{EngagementHeader, Exporter},
         package::{self, Header, PackageArtifact, PackageDocument, PackageError, Selected, Signer},
         routes::{active_failure, not_configured},
@@ -1560,7 +1561,7 @@ pub async fn export(
     let AssembledHandoff {
         handoff,
         text,
-        artifacts,
+        mut artifacts,
         documents,
         header,
         selected_sections,
@@ -1622,6 +1623,24 @@ pub async fn export(
     let key = signing::active(&mut tx, &secret, &member.workspace_id)
         .await
         .map_err(active_failure)?;
+    let summary = handoff_summary::write(
+        &text,
+        &handoff_summary::Facts {
+            engagement: &header,
+            exported_at,
+            exported_by: display_name.as_deref().unwrap_or(&member.member_id),
+            not_included: selected_sections.not_included_note.as_deref(),
+        },
+    )
+    .await?;
+    // First after handoff.json, so it is among the first files a person sees.
+    artifacts.insert(
+        0,
+        PackageArtifact {
+            path: SUMMARY_FILE.to_owned(),
+            bytes: summary,
+        },
+    );
     let signed = package::sign(
         Header {
             exported_at,

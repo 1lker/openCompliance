@@ -19,6 +19,7 @@ import { accountRisk, gapNote, systemGaps } from "./accountRisk";
 import { reviewSentence } from "./reviewSentence";
 import { systemLabel } from "./systems";
 import type { AccessReviewDetail } from "./transport";
+import { unlistedAccounts } from "./unlistedAccounts";
 
 /** Sections the panel's steps go to. */
 const SECTION = { changed: "review-changed", high: "review-kept-high", flagged: "review-kept-flagged", kept: "review-kept", about: "review-about" } as const;
@@ -38,6 +39,7 @@ export function FinishedReviewFacts({ detail, onAddEvidence }: {
   const { review, accounts, evidence } = detail;
   const controls = evidence?.controls ?? [];
   const systems = [...new Set(accounts.flatMap((account) => account.provider ?? []))];
+  const unlisted = unlistedAccounts(detail);
   return (
     <Facts placement="page">
       <MetadataListItem label={t("reviewer")}><Person person={review.reviewer} inline /></MetadataListItem>
@@ -59,6 +61,7 @@ export function FinishedReviewFacts({ detail, onAddEvidence }: {
           </TightStack>
         </MetadataListItem>
       )}
+      {unlisted && <MetadataListItem label={t("notInList")}>{unlisted}</MetadataListItem>}
       {onAddEvidence && (
         <MetadataListItem label={t("evidenceFor")}>
           <TightStack>

@@ -37,6 +37,8 @@ const fn optional(name: &'static str, field: &'static str, kind: Kind) -> Argume
     }
 }
 
+/// A member or person as a read tool showed them, or empty when it showed nobody.
+const SHOWN_NOW: Kind = Alternatives(&[OneOf(&[""]), Line(LINE_MAX)]);
 const EVIDENCE_CADENCE: Kind = OneOf(&[
     "continuous_automated",
     "periodic_manual",
@@ -783,12 +785,17 @@ pub(super) const TOOLS: &[WriteTool] = &[
     WriteTool {
         name: "update_evidence_request",
         title: "Update evidence request",
-        description: "Reassign an evidence request and explain why.",
+        description: "Reassign an evidence request and explain why. Send expected_assignee_member_id: the assignee get_evidence_request shows. If someone reassigned it since, nothing changes.",
         path: "/controls/{control_id}/evidence-requests/{evidence_request_id}/reassign",
         arguments: &[
             path("control_id"),
             path("evidence_request_id"),
             required("assignee_member_id", "assigneeMemberId", Line(LINE_MAX)),
+            required(
+                "expected_assignee_member_id",
+                "expectedAssigneeMemberId",
+                Line(LINE_MAX),
+            ),
             required("reason", "reason", Text(TEXT_MAX)),
         ],
         filled: REQUEST,
@@ -1436,13 +1443,27 @@ pub(super) const EXTENDED: &[WriteTool] = &[
     WriteTool {
         name: "update_finding",
         title: "Update finding",
-        description: "Update finding.",
+        description: "Update finding. Send the four values get_finding shows now in expected. If someone changed a field you are changing since, nothing changes.",
         put: true,
         record_change: true,
         extended: true,
         path: "/external-findings/{finding_id}",
         arguments: &[
             path("finding_id"),
+            required(
+                "expected",
+                "expected",
+                Object(&[
+                    required(
+                        "remediation_owner_member_id",
+                        "remediationOwnerMemberId",
+                        Line(LINE_MAX),
+                    ),
+                    required("scope", "scope", Text(TEXT_MAX)),
+                    required("tester_member_id", "testerMemberId", Line(LINE_MAX)),
+                    required("title", "title", Line(TITLE_MAX)),
+                ]),
+            ),
             optional(
                 "remediation_owner_member_id",
                 "remediationOwnerMemberId",
@@ -2170,13 +2191,14 @@ pub(super) const EXTENDED: &[WriteTool] = &[
     WriteTool {
         name: "set_person_manager",
         title: "Set person manager",
-        description: "Set person manager.",
+        description: "Set person manager. Send expected_manager_id: the ID of the manager get_person shows, or empty text if it shows none. If someone changed the manager since, nothing changes.",
         put: true,
         record_change: true,
         extended: true,
         path: "/program/people/{person_id}/manager",
         arguments: &[
             path("person_id"),
+            required("expected_manager_id", "expectedManagerId", SHOWN_NOW),
             required("manager_id", "managerId", Line(LINE_MAX)),
         ],
         filled: &[Filled::Workspace, Filled::Member],
@@ -2527,7 +2549,7 @@ pub(super) const EXTENDED: &[WriteTool] = &[
     WriteTool {
         name: "assign_remediation",
         title: "Assign remediation",
-        description: "Assign remediation.",
+        description: "Assign remediation, or give an open task to another owner. Send expected_owner_member_id: the ID of the owner list_remediations shows for the open task of this source, or empty text if there is no open task or owner. If someone assigned it since, nothing changes.",
         put: false,
         record_change: true,
         extended: true,
@@ -2535,6 +2557,11 @@ pub(super) const EXTENDED: &[WriteTool] = &[
         arguments: &[
             optional("due_on", "dueOn", Date),
             optional("due_reason", "dueReason", Text(TEXT_MAX)),
+            required(
+                "expected_owner_member_id",
+                "expectedOwnerMemberId",
+                SHOWN_NOW,
+            ),
             required("owner_member_id", "ownerMemberId", Line(LINE_MAX)),
             optional(
                 "severity",
@@ -2648,13 +2675,18 @@ pub(super) const EXTENDED: &[WriteTool] = &[
     WriteTool {
         name: "change_test_owner",
         title: "Change test owner",
-        description: "Change test owner.",
+        description: "Change test owner. Send expected_owner_member_id: the ID of the owner get_test shows, or get_custom_rule for a custom test, or empty text if it shows none. If someone changed the owner since, nothing changes.",
         put: true,
         record_change: true,
         extended: true,
         path: "/test-catalog/{rule_id}/owner",
         arguments: &[
             path("rule_id"),
+            required(
+                "expected_owner_member_id",
+                "expectedOwnerMemberId",
+                SHOWN_NOW,
+            ),
             required("owner_member_id", "ownerMemberId", Line(LINE_MAX)),
         ],
         filled: &[],
