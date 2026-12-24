@@ -284,6 +284,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   already have.
 - An AI assistant now sees the release of the server it is connected to. The `oc` command says when a command or option
   is not valid, before it lists the commands.
+- The three NIST frameworks show the automated tests that support them, instead of one test each: 349 tests for 23 of the
+  106 subcategories of NIST CSF 2.0, 345 tests for 50 of the 1,014 controls of SP 800-53 Rev. 5, and 291 tests for 31 of
+  the 97 requirements of SP 800-171 Rev. 3. The rest stay manual, among them policies, plans, risk assessments and
+  physical protection. A requirement often asks for more than a test reads, so a pass supports it and does not complete
+  it. In a workspace that uses one of these frameworks and counts only the tests its frameworks need, these tests now
+  count, so failures that already exist can appear on Home, in My work and as tasks of the tests' owners, and the
+  readiness of every framework that shares their controls can go up or down after the update. Trends draws earlier days
+  with them too. An audit whose period has ended keeps its figure. Results, evidence and controls do not change.
+  Workspaces without these frameworks see no change in their figures. There is no migration.
 
 ## 0.3.0 (2026-12-24)
 
