@@ -194,13 +194,18 @@ function OnlyResult({ entry, isReasonSaid }: { entry: TestCatalogEntry; isReason
  * What the last run said about each target of a test that reads several, the ones that need someone first. The check the
  * panel's buttons act on says what it found on its own row.
  */
-export function TestTargets({ access, entry }: { access: WorkspaceAccess; entry: TestCatalogEntry }) {
+export function TestTargets({ access, entry, isUnderOutcome }: {
+  access: WorkspaceAccess;
+  entry: TestCatalogEntry;
+  /** The list stands under `TestOutcome`, whose opening sentence can hold the finding. */
+  isUnderOutcome: boolean;
+}) {
   const { t } = useTranslation("security-operations");
   if (entry.state === "never_run" || entry.scopes.length < 2) return null;
   const deciding = decidingScope(entry);
   // The opening sentence holds the finding when exactly one target failed, unless it says that the source is not
   // connected; the target's row then adds only what is left out.
-  const isLeadSaid = entry.state !== "disabled" && entry.scopes.filter((scope) => scope.result === "failed" && !scope.lapsed).length === 1;
+  const isLeadSaid = isUnderOutcome && entry.state !== "disabled" && entry.scopes.filter((scope) => scope.result === "failed" && !scope.lapsed).length === 1;
   const order = (scope: TestScopeState) => (scope.lapsed ? BAR.length : BAR.findIndex(([result]) => result === scope.result));
   return (
     <DecisionGroup title={t("tests.testResults")} count={entry.scopes.length}>

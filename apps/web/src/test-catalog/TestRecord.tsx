@@ -65,12 +65,14 @@ import {
   cadenceText,
   firstSentence,
   lastCompleteRun,
+  NarrowEntryState,
   restOfChecks,
   runReason,
   setupActionLabel,
   versionLabel,
   whyItMatters,
   testEntryResult,
+  testEntryWaitsForSource,
 } from "./display";
 import { ConnectionFact } from "./ConnectionFact";
 import { failureFix } from "./PeekGuidance";
@@ -604,7 +606,7 @@ export default function TestRecord({
         </Page>
       );
     }
-    return <PageSkeleton kind="record" label={t("tests.loadingTest")} hasOutcome hasTabs breadcrumbs={crumbs(t("tests.test"))} />;
+    return <PageSkeleton kind="record" label={t("tests.loadingTest")} hasOutcome={tab === "runs"} hasTabs breadcrumbs={crumbs(t("tests.test"))} />;
   }
 
   const loadedAt = detail.data!.loadedAt;
@@ -723,8 +725,16 @@ export default function TestRecord({
     : undefined;
 
   const showConnection = entry.state === "disabled" && (!reviewer || entry.scopes.length > 0);
+  // The first tab opens with the result; the others name it beside the page's other facts, so a failure stays in view.
+  const namesResult = activeTab !== "runs"
+    && (entry.notApplicable || !(testEntryWaitsForSource(entry) || (reviewer && entry.scopes.length === 0)));
   const facts = (
     <Facts placement="page">
+      {namesResult && (
+        <MetadataListItem label={t("tests.latestResult")}>
+          <NarrowEntryState entry={entry} reviewer={reviewer} />
+        </MetadataListItem>
+      )}
       {showConnection && (
         <MetadataListItem label={t("tests.connection")}>
           <ConnectionFact state={entry.connectorHealth} since={loaded.sourceDisconnectedAt} />
@@ -771,7 +781,7 @@ export default function TestRecord({
       tabPanel={{ id: panelId(activeTab), labelledBy: tabId(activeTab) }}
       facts={facts}
       plainFacts
-      leadFacts={[t("tests.lastCompleteRun")]}
+      leadFacts={[t("tests.latestResult"), t("tests.lastCompleteRun")]}
       compactOnPhone
     >
       {activeTab === "runs" && (
@@ -793,7 +803,7 @@ export default function TestRecord({
         />
       )}
       <TestApplicability access={access} ruleId={entry.ruleId} applicability={applicability} onChanged={decided} onAccessChange={onAccessChange} />
-      {(!showConnection || reviewer) && <TestTargets access={access} entry={entry} />}
+      {(!showConnection || reviewer) && <TestTargets access={access} entry={entry} isUnderOutcome={activeTab === "runs"} />}
       {(fix || summary || why) && (
         <ContentStack>
           {fix && (
