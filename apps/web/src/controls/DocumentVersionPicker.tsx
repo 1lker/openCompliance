@@ -628,7 +628,8 @@ export function DocumentSearchField({ picker, containerRef, label, isOptional = 
       <Typeahead<SearchableItem>
         label={label}
         placeholder={documentPlaceholder}
-        description={picker.documentId ? picker.documentDetail(picker.documentId) : picker.olderDocuments ? t("typePartOfTheTitleToNarrowThe") : undefined}
+        description={(picker.documentId && picker.documentDetail(picker.documentId))
+          || (picker.olderDocuments ? t("typePartOfTheTitleToNarrowThe") : undefined)}
         searchSource={searchSource}
         value={selectedDocItem}
         onChange={(item) => {

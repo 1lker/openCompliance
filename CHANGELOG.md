@@ -324,6 +324,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Message templates and the AI drafting settings: when a colleague changed them while your form was open, both changes are
   kept, and the form names what you both changed. A deleted template can be saved again as a new one. A typed API key is
   never sent to an address that a colleague changed meanwhile.
+- The answer to an audit request and **Mark vulnerability fixed** search all evidence documents and load older ones.
+  Until now they offered only the newest 30.
 
 ## 0.3.0 (2026-12-24)
 
