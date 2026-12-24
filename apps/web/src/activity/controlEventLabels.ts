@@ -14,6 +14,7 @@ export const controlEventLabels = new Map([
   ["control_retired", () => translate("controlRetiredText")],
   [controlReviewed, () => translate("controlReviewed")],
   ["control_evidence_attached", () => translate("evidenceLinkedToControl")],
+  ["control_evidence_unlinked", () => translate("evidenceUnlinkedFromControl")],
   ["control_manual_evidence_recorded", () => translate("manualEvidenceRecordedForControl")],
   ["control_evidence_requested", () => translate("evidenceRequestedForControl")],
   ["control_evidence_submitted", () => translate("evidenceSubmittedForControl")],

@@ -176,6 +176,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   (`expected_draft_edits` for an assistant). If the draft was saved since, the answer is `409 revision_changed`.
   Without the field only the first in-place save of a revision, by anyone, still works. Later ones answer
   `400 expected_draft_edits_required` and change nothing ([Create and update records](docs/api.md#create-and-update-records)).
+- An approved policy counts as evidence without uploading it again. An evidence item that asks for a policy or for the
+  Statement of Applicability rests on the approved one, always in the version in force, and is missing again once it
+  is retired. A policy made from the template an item asks for is linked when it is published; for any other, press
+  **Use policy** on the item or choose **Link approved policy** in its menu. The link can be ended and stays in the
+  history. Migration `0716_evidence_item_records` links the published policies and approved statement you already have,
+  so some items turn from Missing to Current after the update.
+- A document already on a control can be linked to one of its evidence items without attaching it a second time.
 
 ## 0.3.0 (2026-12-24)
 

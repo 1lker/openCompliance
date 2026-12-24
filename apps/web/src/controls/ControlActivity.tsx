@@ -26,6 +26,7 @@ import { TextLink } from "../ui/layout/TextLink";
 const eventLabels = new Map([
   ...controlEventLabels,
   ["control_evidence_attached", () => translate("evidenceLinked")],
+  ["control_evidence_unlinked", () => translate("evidenceUnlinked")],
   ["control_manual_evidence_recorded", () => translate("manualEvidenceRecorded")],
   ["control_evidence_requested", () => translate("evidenceRequested")],
   ["control_evidence_submitted", () => translate("evidenceSubmitted")],

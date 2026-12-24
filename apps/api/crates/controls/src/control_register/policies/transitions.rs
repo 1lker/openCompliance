@@ -17,7 +17,10 @@ use super::{
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::Member,
-    control_register::{invalid, policy_templates, positive_id, text},
+    control_register::{
+        evidence_items::records::{MatchScope, match_templates},
+        invalid, policy_templates, positive_id, text,
+    },
     errors, limits,
     notices::{self, Approvers, Change},
     notification_events::NotificationEventKind,
@@ -714,6 +717,7 @@ async fn put_in_force(
     .await
     .map_err(errors::database_input)?;
     record_event(connection, member, id, number, "policy_revision_published").await?;
+    match_templates(connection, member, MatchScope::Policy(id)).await?;
     maybe_distribute_material_revision(connection, member, id, number).await
 }
 

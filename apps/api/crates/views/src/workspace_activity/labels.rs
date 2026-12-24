@@ -325,6 +325,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ),
     ("control_evidence_attached", "Evidence linked to control"),
     (
+        "control_evidence_unlinked",
+        "Evidence unlinked from control",
+    ),
+    (
         "control_manual_evidence_recorded",
         "Manual evidence recorded for control",
     ),

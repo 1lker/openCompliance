@@ -35075,6 +35075,88 @@
         "x-required-capability": "contribution:own_controls"
       }
     },
+    "/api/controls/{id}/evidence-items/record-choices": {
+      "get": {
+        "tags": [
+          "control_register::evidence_items::records"
+        ],
+        "operationId": "listControlEvidenceRecordChoices",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The policies in force and the approved Statement of Applicability the member can link to an item of the control",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceRecordChoices"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The records could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
     "/api/controls/{id}/evidence-items/{item}/checks": {
       "post": {
         "tags": [
@@ -35234,7 +35316,7 @@
         },
         "responses": {
           "200": {
-            "description": "The link already recorded for this request ID",
+            "description": "The link already recorded for this request ID or this attached version",
             "content": {
               "application/json": {
                 "schema": {
@@ -35244,7 +35326,7 @@
             }
           },
           "201": {
-            "description": "The exact document version pinned to the control's current revision and linked to the item",
+            "description": "The exact document version linked to the item: the version already attached to the control's current revision for that date, or a new attachment",
             "content": {
               "application/json": {
                 "schema": {
@@ -35315,6 +35397,247 @@
           },
           "500": {
             "description": "The link could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
+    "/api/controls/{id}/evidence-items/{item}/records": {
+      "post": {
+        "tags": [
+          "control_register::evidence_items::records"
+        ],
+        "operationId": "linkControlEvidenceItemRecord",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "description": "Evidence item ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkItemRecord"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The record is already linked to the item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceItemResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The record linked to the item, which follows its version in force",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceItemResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control or item unavailable in this scope, or the record has no approved version in force",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The item was retired or the request ID was reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The link could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
+    "/api/controls/{id}/evidence-items/{item}/records/{link}/unlink": {
+      "post": {
+        "tags": [
+          "control_register::evidence_items::records"
+        ],
+        "operationId": "unlinkControlEvidenceItemRecord",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "description": "Evidence item ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "link",
+            "in": "path",
+            "description": "Record link ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnlinkItemRecord"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The link is ended and kept as history; the record itself does not change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceItemResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control, item or link unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The link was already ended or the request ID was reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The link could not be ended",
             "content": {
               "application/json": {
                 "schema": {
@@ -144745,6 +145068,7 @@
               "dueOn",
               "latestDocument",
               "documentCount",
+              "records",
               "latestCheck",
               "checkCount",
               "revisedBy",
@@ -144831,6 +145155,13 @@
                   "null"
                 ],
                 "description": "Why the item does not apply, while it is not applicable."
+              },
+              "records": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/LinkedEvidenceRecord"
+                },
+                "description": "The approved policies and Statement of Applicability linked to the item. One with a version in\nforce is evidence for the item."
               },
               "revisedAt": {
                 "type": "string",
@@ -145631,6 +145962,91 @@
           },
           "policies": {
             "$ref": "#/components/schemas/EvidenceCount"
+          }
+        }
+      },
+      "EvidenceRecordChoice": {
+        "type": "object",
+        "description": "An approved record a member can link to an item of the control.",
+        "required": [
+          "kind",
+          "policyId",
+          "title",
+          "version",
+          "evidenceOn"
+        ],
+        "properties": {
+          "evidenceOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EvidenceRecordKind"
+          },
+          "policyId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The policy to link; absent for the statement."
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "EvidenceRecordChoices": {
+        "type": "object",
+        "required": [
+          "access",
+          "choices"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceRecordChoice"
+            },
+            "description": "Policies in force that support the control first, then the others and the approved\nStatement of Applicability, by title."
+          }
+        }
+      },
+      "EvidenceRecordKind": {
+        "type": "string",
+        "description": "What kind of record stands behind an item.",
+        "enum": [
+          "policy",
+          "statement"
+        ]
+      },
+      "EvidenceRecordVersion": {
+        "type": "object",
+        "description": "The approved version of a record that counts today.",
+        "required": [
+          "recordId",
+          "version",
+          "evidenceOn"
+        ],
+        "properties": {
+          "evidenceOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The day a policy's version took effect or was last reviewed, or a statement was approved."
+          },
+          "recordId": {
+            "type": "string",
+            "description": "The policy, or the approved version of the statement."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -165501,6 +165917,31 @@
           }
         ]
       },
+      "LinkItemRecord": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WriteBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "$ref": "#/components/schemas/EvidenceRecordKind"
+              },
+              "policyId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The policy to link; absent for the statement."
+              }
+            }
+          }
+        ]
+      },
       "LinkPolicyControls": {
         "type": "object",
         "required": [
@@ -165766,6 +166207,64 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "LinkedEvidenceRecord": {
+        "type": "object",
+        "description": "An approved record linked to an item.",
+        "required": [
+          "linkId",
+          "kind",
+          "policyId",
+          "title",
+          "inForce",
+          "linkedAt",
+          "linkedBy"
+        ],
+        "properties": {
+          "inForce": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceRecordVersion",
+                "description": "Absent while no approved version is in force, as for a retired policy: the record then\ndoes not count for the item."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EvidenceRecordKind"
+          },
+          "linkId": {
+            "type": "string"
+          },
+          "linkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "linkedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Absent when the shipped template made the match."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "policyId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The policy a policy link names; absent for the statement."
+          },
+          "title": {
+            "type": "string",
+            "description": "The title of the version in force, or of the newest version while none is."
           }
         }
       },
@@ -220678,6 +221177,13 @@
             }
           }
         }
+      },
+      "UnlinkItemRecord": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WriteBinding"
+          }
+        ]
       },
       "UnlinkPolicyControl": {
         "type": "object",

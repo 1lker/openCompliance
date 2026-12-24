@@ -438,14 +438,16 @@ const APPLICABLE_PIN: &str = "NOT EXISTS (
       AND deleted.tombstoned_at IS NOT NULL
 )";
 
-/// SQL predicate: an applicable document version is pinned to the given control revision.
+/// SQL predicate: an applicable document version is pinned to the given control revision, or an
+/// approved record in force stands behind one of the control's items.
 fn document_pin_evidence_on(workspace: &str, control: &str, revision: &str) -> String {
     format!(
-        "EXISTS (
+        "(EXISTS (
             SELECT 1 FROM control_document_pins pin
             WHERE (pin.workspace_id,pin.control_id,pin.control_revision)=({workspace},{control},{revision})
               AND {APPLICABLE_PIN}
-         )"
+         ) OR EXISTS ({records}))",
+        records = evidence_items::records::control_records_sql(workspace, control, None),
     )
 }
 
@@ -1209,6 +1211,7 @@ pub(crate) enum ControlActivity {
     ScopeUnlinked,
     FrameworkRequirementUnmapped,
     EvidenceAttached,
+    EvidenceUnlinked,
     ManualEvidenceRecorded,
     EvidenceRequested,
     EvidenceSubmitted,
@@ -1245,6 +1248,7 @@ async fn record_activity_through(
         ControlActivity::ScopeUnlinked => "control_scope_unlinked",
         ControlActivity::FrameworkRequirementUnmapped => "framework_requirement_unmapped",
         ControlActivity::EvidenceAttached => "control_evidence_attached",
+        ControlActivity::EvidenceUnlinked => "control_evidence_unlinked",
         ControlActivity::ManualEvidenceRecorded => "control_manual_evidence_recorded",
         ControlActivity::EvidenceRequested => "control_evidence_requested",
         ControlActivity::EvidenceSubmitted => "control_evidence_submitted",

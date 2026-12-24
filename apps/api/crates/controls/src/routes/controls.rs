@@ -291,6 +291,29 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
+            "/controls/{id}/evidence-items/record-choices",
+            route_guard::get(
+                Members(OWN_CONTROLS),
+                control_register::evidence_items::records::list_choices,
+            ),
+        )
+        .route(
+            "/controls/{id}/evidence-items/{item}/records",
+            route_guard::post(
+                Members(OWN_CONTROLS),
+                control_register::evidence_items::records::link,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/controls/{id}/evidence-items/{item}/records/{link}/unlink",
+            route_guard::post(
+                Members(OWN_CONTROLS),
+                control_register::evidence_items::records::unlink,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
             "/controls/{id}/evidence-items/{item}/checks",
             route_guard::post(
                 Members(OWN_CONTROLS),

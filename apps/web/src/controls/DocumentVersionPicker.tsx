@@ -55,6 +55,9 @@ export interface DocumentVersionChoice {
 /** Whether the picker chooses an existing Evidence document or uploads a new file in place. */
 export type DocumentPickerMode = "existing" | "upload";
 
+/** The source that offers what the record already holds; it is the caller's, not a mode of the picker. */
+const ATTACHED_SOURCE = "attached";
+
 type PickerLoadError =
   | { kind: "documents"; message: string; before: string | null }
   | { kind: "versions"; message: string; documentId: string; before: string | null };
@@ -555,11 +558,13 @@ export type DocumentVersionPickerState = ReturnType<typeof useDocumentVersionPic
  * `FormDrawer`, so picking or uploading never stacks a second drawer or detours to Evidence.
  * `children` are the caller's own fields, kept in the same stack below these.
  */
-export function DocumentVersionPickerFields({ picker, containerRef, isDisabled = false, children }: {
+export function DocumentVersionPickerFields({ picker, containerRef, isDisabled = false, attached, children }: {
   picker: DocumentVersionPickerState;
   containerRef: RefObject<HTMLDivElement | null>;
   /** Locks every field, such as while the caller sends the chosen version. */
   isDisabled?: boolean;
+  /** A first source beside the picker's own: documents the record already holds, chosen in the caller's `field`. */
+  attached?: { isChosen: boolean; onChoose: (isChosen: boolean) => void; field: ReactNode };
   children?: ReactNode;
 }) {
   const { t } = useTranslation("controls-frameworks");
@@ -597,19 +602,23 @@ export function DocumentVersionPickerFields({ picker, containerRef, isDisabled =
 
   return (
     <ContentStack containerRef={containerRef} tabIndex={-1}>
-      {picker.canUpload && (
+      {(picker.canUpload || attached) && (
         <RadioList
           label={t("documentSource")}
-          value={picker.mode}
+          value={attached?.isChosen ? ATTACHED_SOURCE : picker.mode}
           orientation={narrow ? "vertical" : "horizontal"}
           isDisabled={locked}
-          onChange={(value) => picker.setMode(value as DocumentPickerMode)}
+          onChange={(value) => {
+            attached?.onChoose(value === ATTACHED_SOURCE);
+            if (value !== ATTACHED_SOURCE) picker.setMode(value as DocumentPickerMode);
+          }}
         >
+          {attached && <RadioListItem value={ATTACHED_SOURCE} label={t("alreadyOnThisControl")} />}
           <RadioListItem value="existing" label={t("chooseExistingDocument")} />
-          <RadioListItem value="upload" label={t("uploadAFile")} />
+          {picker.canUpload && <RadioListItem value="upload" label={t("uploadAFile")} />}
         </RadioList>
       )}
-      {picker.mode === "upload" ? (
+      {attached?.isChosen ? attached.field : picker.mode === "upload" ? (
         picker.storageSetUp === false ? (
           <NotSetUp
             capability={t("documentStorage")}

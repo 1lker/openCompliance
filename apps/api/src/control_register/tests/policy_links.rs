@@ -178,6 +178,77 @@ impl Setup {
         .await
     }
 
+    /// The item that asks for a policy rests on the approved policy made from its template, until a
+    /// member ends that link or the policy is retired.
+    async fn published_policy_stands_behind_its_item(&self, control: &str) {
+        const ITEM: &str = "access-control-rules/access-control-policy";
+        let items = format!("/api/controls/{control}/evidence-items");
+        let item = async || {
+            let (status, page) = call(&self.app, &items, Some(&self.operator), None).await;
+            assert_eq!(status, StatusCode::OK, "{page}");
+            let found = page["items"].as_array().unwrap().iter();
+            found
+                .into_iter()
+                .find(|item| item["libraryItemId"] == ITEM)
+                .unwrap()
+                .clone()
+        };
+        let post = async |path: String, request: &str, extra: Value| {
+            let mut body = self.actor("operator", request);
+            for (key, value) in extra.as_object().unwrap() {
+                body[key] = value.clone();
+            }
+            let (status, answer) = call(&self.app, &path, Some(&self.operator), Some(body)).await;
+            assert!(status.is_success(), "{path} {answer}");
+            answer
+        };
+        let created = post(
+            POLICIES.to_owned(),
+            "from-template",
+            json!({"title": "Access control policy", "content": "Access follows the role.",
+                   "template": {"id": "access-control-policy", "version": 1}}),
+        )
+        .await;
+        let policy = created["revision"]["policyId"].as_str().unwrap().to_owned();
+        assert_eq!(item().await["state"], "missing", "a draft is no evidence");
+        post(
+            format!("{POLICIES}/{policy}/revisions/1/review"),
+            "approve",
+            json!({"decision": "approved", "reason": "Ready.", "singleOperator": true}),
+        )
+        .await;
+        post(
+            format!("{POLICIES}/{policy}/revisions/1/publish"),
+            "publish",
+            json!({}),
+        )
+        .await;
+        let matched = item().await;
+        assert_eq!(matched["state"], "current", "{matched}");
+        assert_eq!(matched["records"][0]["policyId"], policy.as_str());
+        assert_eq!(matched["records"][0]["inForce"]["version"], 1);
+        assert!(matched["records"][0]["linkedBy"].is_null());
+
+        let base = format!("{items}/{}/records", matched["id"].as_str().unwrap());
+        let unlink = |item: &Value| {
+            format!(
+                "{base}/{}/unlink",
+                item["records"][0]["linkId"].as_str().unwrap()
+            )
+        };
+        let ended = post(unlink(&matched), "end-match", json!({})).await;
+        assert_eq!(ended["item"]["state"], "missing", "{ended}");
+        assert_eq!(self.events("control_evidence_unlinked").await, 1);
+        let choice = json!({"kind": "policy", "policyId": policy});
+        let linked = post(base.clone(), "confirm", choice).await;
+        assert_eq!(linked["item"]["state"], "current", "{linked}");
+
+        post(format!("{POLICIES}/{policy}/retire"), "retire", json!({})).await;
+        let retired = item().await;
+        assert_eq!(retired["state"], "missing", "{retired}");
+        assert!(retired["records"][0]["inForce"].is_null(), "{retired}");
+    }
+
     async fn activity(&self, kind: &str) -> Vec<Value> {
         let (status, activity) = call(
             &self.app,
@@ -367,6 +438,7 @@ async fn undoing_an_unlink_restores_the_same_link_and_is_refused_once_the_link_c
         .collect();
     assert_eq!(ended.len(), 1);
     assert!(ended[0]["unlinkedAt"].is_string(), "{page}");
+    setup.published_policy_stands_behind_its_item(&rules).await;
 }
 
 #[tokio::test]

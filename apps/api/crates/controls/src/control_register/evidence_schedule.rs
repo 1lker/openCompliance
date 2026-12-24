@@ -13,7 +13,7 @@ use utoipa::{
     },
 };
 
-use super::TODAY_UTC;
+use super::{TODAY_UTC, evidence_items::records::control_records_sql};
 use crate::{
     AppError, ErrorCode, access,
     checks::standing_failure,
@@ -614,7 +614,7 @@ pub(crate) fn recorded_test_results(
 }
 
 /// SQL: a control's evidence records (manual records, linked check results with `checks`, passing
-/// restore drills and pinned document versions; a linked check that was not applicable is never
+/// restore drills, pinned document versions and the approved records behind its items; a linked check that was not applicable is never
 /// evidence) with the control revision they were recorded on, the dates they cover, the date the
 /// activity happened and whether the record is still valid on `day`. `revision` limits them to one
 /// control revision; `None` reads every revision. Only records made before `on`'s cut-off count.
@@ -636,6 +636,16 @@ fn dated_evidence(
     let drill_revision = on_revision("drill_link") + &on.recorded("drill_link.attached_at");
     let pin_revision = on_revision("pin") + &on.recorded("pin.pinned_at");
     let link_result = checks.predicate();
+    // An approved record is no attachment of one revision: it stands behind the control as it is now.
+    let record_revision = revision.map_or_else(
+        || {
+            format!(
+                "COALESCE((SELECT max(r.revision) FROM program_control_revisions r
+                           WHERE (r.workspace_id,r.control_id)=({workspace},{control})),1)"
+            )
+        },
+        str::to_owned,
+    );
     format!(
         "SELECT manual.control_revision AS revision,
                 daterange(COALESCE(manual.covers_from,manual.evidence_on),
@@ -677,8 +687,13 @@ fn dated_evidence(
                 pin.evidence_on, TRUE
          FROM control_document_pins pin
          WHERE (pin.workspace_id,pin.control_id)=({workspace},{control}){pin_revision}
-           AND {}",
-        super::APPLICABLE_PIN
+           AND {applicable_pin}
+         UNION ALL
+         SELECT {record_revision},daterange(record.evidence_on,record.evidence_on,'[]'),
+                record.evidence_on, TRUE
+         FROM ({records}) record",
+        applicable_pin = super::APPLICABLE_PIN,
+        records = control_records_sql(workspace, control, on.recorded_before),
     )
 }
 
