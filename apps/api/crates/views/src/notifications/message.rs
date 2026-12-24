@@ -853,12 +853,15 @@ impl Message {
         let header_text = clamp_chars(&title, SLACK_HEADER_MAX);
         let summary = sanitize_single_line(&self.summary());
         let link = self.link(origin);
-        let fallback = format!("{title} — {summary} ({link})");
-        let section_text = format!(
-            "{}\n<{}|Open in {PRODUCT}>",
-            escape_slack_mrkdwn(&summary),
-            escape_slack_mrkdwn(&link),
-        );
+        let open = format!("<{}|Open in {PRODUCT}>", escape_slack_mrkdwn(&link));
+        let (fallback, section_text) = if says_the_same(&header_text, &summary) {
+            (format!("{title} ({link})"), open)
+        } else {
+            (
+                format!("{title} — {summary} ({link})"),
+                format!("{}\n{open}", escape_slack_mrkdwn(&summary)),
+            )
+        };
         let context_text = format!(
             "{PRODUCT} · Workspace `{}` · Event `{}`",
             escape_slack_mrkdwn(workspace),
@@ -900,9 +903,30 @@ impl Message {
     /// Microsoft Teams Workflows (Power Automate) Adaptive Card v1.4 envelope. Never emits the
     /// retired legacy Office 365 Connector `MessageCard` format.
     pub fn teams(&self, origin: &str, workspace: &str) -> Vec<u8> {
-        let title = escape_card_markdown(&sanitize_single_line(&self.title()));
-        let summary = escape_card_markdown(&sanitize_single_line(&self.summary()));
+        let title = sanitize_single_line(&self.title());
+        let summary = sanitize_single_line(&self.summary());
         let link = self.link(origin);
+        let mut body = vec![json!({
+            "type": "TextBlock",
+            "size": "Medium",
+            "weight": "Bolder",
+            "text": escape_card_markdown(&title),
+            "wrap": true,
+        })];
+        if !says_the_same(&title, &summary) {
+            body.push(json!({
+                "type": "TextBlock",
+                "text": escape_card_markdown(&summary),
+                "wrap": true,
+            }));
+        }
+        body.push(json!({
+            "type": "FactSet",
+            "facts": [
+                { "title": "Workspace", "value": workspace },
+                { "title": "Event", "value": self.event() },
+            ],
+        }));
         json!({
             "type": "message",
             "attachments": [
@@ -913,27 +937,7 @@ impl Message {
                         "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
                         "type": "AdaptiveCard",
                         "version": "1.4",
-                        "body": [
-                            {
-                                "type": "TextBlock",
-                                "size": "Medium",
-                                "weight": "Bolder",
-                                "text": title,
-                                "wrap": true,
-                            },
-                            {
-                                "type": "TextBlock",
-                                "text": summary,
-                                "wrap": true,
-                            },
-                            {
-                                "type": "FactSet",
-                                "facts": [
-                                    { "title": "Workspace", "value": workspace },
-                                    { "title": "Event", "value": self.event() },
-                                ],
-                            },
-                        ],
+                        "body": body,
                         "actions": [
                             {
                                 "type": "Action.OpenUrl",
@@ -948,6 +952,15 @@ impl Message {
         .to_string()
         .into_bytes()
     }
+}
+
+/// Whether a chat message's heading already says its summary: one event is its own headline, so the
+/// message would read the same sentence twice.
+fn says_the_same(heading: &str, summary: &str) -> bool {
+    heading
+        .strip_prefix(PRODUCT)
+        .and_then(|rest| rest.strip_prefix(": "))
+        .is_some_and(|rest| rest.trim_end_matches('.') == summary.trim_end_matches('.'))
 }
 
 /// Strips CR, LF, NUL, C0/C1 control characters, and Unicode line/paragraph separators
