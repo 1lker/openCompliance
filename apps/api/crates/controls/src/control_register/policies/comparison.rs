@@ -125,10 +125,12 @@ pub async fn compare_with_template(
     require_policy(&mut tx, &member, id, false).await?;
     let policy = summary(&mut tx, &member, id).await?;
     let template = policy.template.ok_or_else(not_found)?;
-    let shipped = policy_templates::find(&template.id)?.ok_or_else(not_found)?;
+    let shipped = policy_templates::find(&template.id)?
+        .and_then(|shipped| shipped.text(&template.language))
+        .ok_or_else(not_found)?;
     let current = revision(&mut tx, &member, id, policy.current_revision).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    let changes = line_changes(&current.content, &shipped.content);
+    let changes = line_changes(&current.content, shipped.content);
     Ok(Json(PolicyTemplateComparison {
         access: member,
         revision: current,

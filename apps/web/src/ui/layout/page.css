@@ -1677,6 +1677,11 @@ ol.oc-rows {
   block-size: var(--text-body-leading);
 }
 
+/* In a peek the rows' checkboxes start on the panel's edge, under the block's own "Select all". */
+.oc-peek-block .oc-list-row-select {
+  justify-content: flex-start;
+}
+
 .oc-list-row {
   display: flex;
   flex-direction: column;

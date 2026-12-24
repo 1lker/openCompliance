@@ -8,13 +8,14 @@ use axum::{
     },
     http::{HeaderMap, StatusCode},
 };
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
     CreateProgramRisk, FIELDS, ProgramRisk, ProgramRiskResponse, RiskLevel, RiskTreatment,
-    RiskTreatmentStrategy, SCOPE_JOIN, closure, require_active_scope, settle_exceptions,
+    RiskTreatmentStrategy, SCOPE_JOIN, closure, require_active_scope, reviews, settle_exceptions,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -23,6 +24,7 @@ use crate::{
         ControlQuery, PAGE_SIZE,
         handover::{self, HandedOver},
         invalid, not_found, positive_id,
+        reviews::stated,
         revisions::{
             OwnerBatchResult, batch_ids, owner_batch_digest, record_owner_batch, replay_owner_batch,
         },
@@ -78,6 +80,11 @@ pub struct ReviseProgramRisk {
     #[serde(default)]
     #[schema(max_items = 93)]
     annex_a_codes: Vec<String>,
+    /// UTC date after today on which the risk is reviewed next, or null for no planned review. A
+    /// reassessment that sends the key counts as a review; leaving it out keeps the date.
+    #[serde(default, deserialize_with = "stated")]
+    #[schema(value_type = Option<NaiveDate>)]
+    next_review_on: Option<Option<NaiveDate>>,
 }
 
 impl From<ReviseProgramRisk> for CreateProgramRisk {
@@ -101,6 +108,7 @@ impl From<ReviseProgramRisk> for CreateProgramRisk {
             residual_impact_score: revision.residual_impact_score,
             treatment: revision.treatment,
             annex_a_codes: revision.annex_a_codes,
+            next_review_on: revision.next_review_on,
         }
     }
 }
@@ -117,6 +125,8 @@ pub struct ProgramRiskRevisionPage {
     /// Why the risk was handed to its new owner, for each revision in this page a member handover
     /// wrote, newest first.
     handovers: Vec<RiskRevisionHandover>,
+    /// Reviews and changes of the review date recorded on the revisions in this page, newest first.
+    reviews: Vec<reviews::RiskReviewRecord>,
 }
 
 /// The reason a member handover gave for the owner change a risk revision records.
@@ -191,6 +201,7 @@ pub async fn list(
     let lifecycle_events =
         closure::list_lifecycle_events(&mut tx, &member.workspace_id, id, min_revision, before)
             .await?;
+    let reviews = reviews::list(&mut tx, &member.workspace_id, id, min_revision, before).await?;
     let numbers: Vec<i32> = revisions.iter().map(|risk| risk.revision).collect();
     let handovers = handover::revision_notes(
         &mut tx,
@@ -215,6 +226,7 @@ pub async fn list(
         next_before,
         lifecycle_events,
         handovers,
+        reviews,
     }))
 }
 
@@ -281,7 +293,13 @@ pub async fn append(
         }
     }
     let (status, mut risk) = if let Some(saved) = saved {
-        if saved.revision - 1 != expected_revision || !saved.matches(&input, &scope_ids) {
+        let reviewed = reviews::by_request(&mut tx, &member, id, &input.request_id)
+            .await?
+            .map(|entry| entry.next_review_on);
+        if saved.revision - 1 != expected_revision
+            || !saved.matches(&input, &scope_ids)
+            || reviewed != input.next_review_on
+        {
             return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         (StatusCode::OK, saved)
@@ -323,6 +341,16 @@ pub async fn append(
             &input.request_id,
         )
         .await?;
+        if let Some(next_review_on) = input.next_review_on {
+            reviews::require_future(&mut tx, next_review_on).await?;
+            let entry = reviews::Entry {
+                risk_revision: revision,
+                kind: reviews::RiskReviewKind::Reviewed,
+                note: None,
+                next_review_on,
+            };
+            reviews::insert(&mut tx, &member, id, &input.request_id, &entry).await?;
+        }
         // A risk adopted from the starter library stops being a draft at its first reassessment.
         sqlx::query(
             "UPDATE starter_risk_adoption_entries SET reassessed_revision = $3

@@ -2003,6 +2003,7 @@
   "sayReviewLate": "A análise está em atraso.",
   "sayReviewSoon": "A análise vence em breve.",
   "sayNoReview": "Nenhuma data de análise definida.",
+  "sayMissingOnly": "A única evidência exigida está ausente ou desatualizada.",
   "sayMissing_one": "{{formattedCount}} de {{total}} evidências exigidas está ausente ou desatualizada.",
   "sayMissing_other": "{{formattedCount}} de {{total}} evidências exigidas estão ausentes ou desatualizadas.",
   "sayMissing_many": "{{formattedCount}} de {{total}} evidências exigidas estão ausentes ou desatualizadas.",

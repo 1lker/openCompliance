@@ -322,6 +322,7 @@ pub(super) const TOOLS: &[WriteTool] = &[
             optional("impact_score", "impactScore", Integer),
             optional("likelihood", "likelihood", RISK_LEVEL),
             optional("likelihood_score", "likelihoodScore", Integer),
+            optional("next_review_on", "nextReviewOn", Date),
             required("owner_member_id", "ownerMemberId", Line(LINE_MAX)),
             optional("residual_impact", "residualImpact", RISK_LEVEL),
             optional("residual_impact_score", "residualImpactScore", Integer),
@@ -346,7 +347,7 @@ pub(super) const TOOLS: &[WriteTool] = &[
     WriteTool {
         name: "update_risk",
         title: "Update risk",
-        description: "Append a full risk revision including assessment, treatment and scope links.",
+        description: "Append a full risk revision including assessment, treatment and scope links. A next review date records the risk as reviewed; without one the date stays.",
         path: "/program/risks/{risk_id}/revisions",
         arguments: &[
             path("risk_id"),
@@ -356,6 +357,7 @@ pub(super) const TOOLS: &[WriteTool] = &[
             optional("impact_score", "impactScore", Integer),
             optional("likelihood", "likelihood", RISK_LEVEL),
             optional("likelihood_score", "likelihoodScore", Integer),
+            optional("next_review_on", "nextReviewOn", Date),
             required("owner_member_id", "ownerMemberId", Line(LINE_MAX)),
             optional("residual_impact", "residualImpact", RISK_LEVEL),
             optional("residual_impact_score", "residualImpactScore", Integer),

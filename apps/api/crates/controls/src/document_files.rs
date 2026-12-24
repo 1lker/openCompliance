@@ -11,7 +11,15 @@
 pub mod docx;
 pub mod pdf;
 
-use crate::control_register::policies::pdf::markdown;
+use chrono::{DateTime, NaiveDate, Utc};
+
+use crate::{
+    control_register::policies::pdf::{isolated, markdown},
+    people::PersonRef,
+};
+
+/// The content type of a DOCX file.
+pub const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 /// One document: its title, then blocks in reading order.
 pub struct Document {
@@ -51,4 +59,31 @@ fn markdown_blocks(text: &str) -> Vec<markdown::Block> {
 /// breaks are left out.
 fn printable(c: char) -> bool {
     !c.is_control() || matches!(c, '\t' | '\n' | '\r')
+}
+
+/// A date as documents print it.
+#[must_use]
+pub fn day(date: NaiveDate) -> String {
+    date.format("%-d %b %Y").to_string()
+}
+
+/// A moment as documents print it, in UTC.
+#[must_use]
+pub fn instant(at: DateTime<Utc>) -> String {
+    at.format("%-d %b %Y, %H:%M UTC").to_string()
+}
+
+/// A person's display name, with a note when they left the workspace.
+#[must_use]
+pub fn person_name(person: &PersonRef) -> String {
+    let name = if person.display_name.trim().is_empty() {
+        "Name not set"
+    } else {
+        &person.display_name
+    };
+    if person.active == Some(false) {
+        format!("{} (left the workspace)", isolated(name))
+    } else {
+        name.to_owned()
+    }
 }

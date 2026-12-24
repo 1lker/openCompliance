@@ -1669,6 +1669,7 @@
       "connector_attention": "Connection",
       "risk_acceptance_decision": "Risk acceptance",
       "risk_acceptance_review": "Risk acceptance review",
+      "risk_review": "Risk review",
       "risk_owner_acceptance": "Residual risk acceptance",
       "management_review": "Management review",
       "internal_audit": "Internal audit",

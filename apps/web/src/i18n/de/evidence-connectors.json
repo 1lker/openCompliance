@@ -3052,7 +3052,7 @@
       "couldNotLoadTheCrowdStrikeFalconConnection": "Verbindung zu CrowdStrike Falcon konnte nicht geladen werden",
       "covered": "Abgedeckt",
       "crowdStrikeThresholds": "CrowdStrike gibt keine Standardschwellenwerte vor. Legen Sie die Parameter unter <part0/> fest und starten Sie den Lauf erneut.",
-      "crowdstrikeFalconAlertsAreTriagedWithinTheOperator": "Warnungen von CrowdStrike Falcon werden innerhalb der SLA-Frist des Operators priorisiert",
+      "crowdstrikeFalconAlertsAreTriagedWithinTheOperator": "Warnungen von CrowdStrike Falcon werden innerhalb der SLA des Operators gesichtet",
       "crowdstrikeFalconChecksCannotRunUntilAnAdministrator": "Prüfungen für CrowdStrike Falcon sind erst möglich, wenn ein Administrator einen Mandanten über einen API-Client mit reinem Lesezugriff verbindet.",
       "crowdstrikeFalconConnectionActions": "Aktionen für die Verbindung zu CrowdStrike Falcon",
       "crowdstrikeFalconConnectionDetailsAreShownBelowBut": "Die Verbindungsdetails für CrowdStrike Falcon sehen Sie unten. Die Links zum Testkatalog konnten nicht gelesen werden. Versuchen Sie es erneut.",

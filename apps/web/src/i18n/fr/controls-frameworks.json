@@ -2003,6 +2003,7 @@
   "sayReviewLate": "L’examen est en retard.",
   "sayReviewSoon": "L’examen est bientôt prévu.",
   "sayNoReview": "Aucune date d’examen n’est définie.",
+  "sayMissingOnly": "La seule preuve requise est manquante ou périmée.",
   "sayMissing_one": "{{formattedCount}} preuve requise sur {{total}} est manquante ou périmée.",
   "sayMissing_other": "{{formattedCount}} preuves requises sur {{total}} sont manquantes ou périmées.",
   "sayMissing_many": "{{formattedCount}} preuves requises sur {{total}} sont manquantes ou périmées.",
