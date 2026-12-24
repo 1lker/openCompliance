@@ -31,6 +31,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   together could leave no database connection for anyone else.
 - The log shortens a slow database statement to its first 1,000 characters. One could take 125 KB and push everything
   else out of a log with a size limit.
+- On Kubernetes an update of a large database has 30 minutes for its migrations, as with Docker Compose, instead of 10.
+  Until now a single step that took longer was stopped and started over each time. Give `helm upgrade` a `--timeout`
+  of 35 minutes.
 
 ## 0.3.0 (2026-12-24)
 
