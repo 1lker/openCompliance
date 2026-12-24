@@ -538,7 +538,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Trends and audits whose period has ended. Migrations `0662_shipped_starter_control_tests`
   and `0663_starter_control_tests_removed`.
 - Every email has a new look, on a computer and on a phone, light and dark: a drawing and a heading that say what it is
-  about, one button, and for failed checks and the digest a list with the source or the due date. The end says why it
+  about, one button, and for failed checks and the digest a list with the connection or the due date. The end says why it
   came, from which workspace, and how to turn it off. An email about failed checks groups them by test. Pictures come with the
   email, so nothing is loaded from a server, and the plain text for other mail programs stays
   ([Notifications](docs/notifications.md#what-an-email-looks-like)).
