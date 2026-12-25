@@ -6515,6 +6515,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/{id}/evidence-archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readControlEvidenceArchive"];
+        put?: never;
+        post: operations["downloadControlEvidenceArchive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/controls/{id}/evidence-items": {
         parameters: {
             query?: never;
@@ -8143,6 +8159,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["setFrameworkPackActivation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/framework-packs/{origin}/{framework}/{edition}/evidence-archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readFrameworkEvidenceArchive"];
+        put?: never;
+        post: operations["downloadFrameworkEvidenceArchive"];
         delete?: never;
         options?: never;
         head?: never;
@@ -27587,6 +27619,20 @@ export interface components {
             /** @description Whether SCIM provisioning is set up; null when Doppler did not say. */
             scimEnabled: boolean | null;
         };
+        DownloadEvidenceArchive: {
+            /**
+             * Format: date
+             * @description First day of the period. Requires `to`; without both, the evidence in use now.
+             */
+            from?: string;
+            memberId: string;
+            /**
+             * Format: date
+             * @description Last day of the period, included.
+             */
+            to?: string;
+            workspaceId: string;
+        };
         /**
          * @description Optional download/read variant for engagement documents and checks.
          * @enum {string}
@@ -28813,6 +28859,31 @@ export interface components {
             reviewedAt: string;
             /** @description The reviewer by display name. */
             reviewedBy: components["schemas"]["PersonRef"];
+        };
+        /** @description What the archive would hold for this member now. */
+        EvidenceArchiveSummary: {
+            access: components["schemas"]["Member"];
+            /** @description Attached check results with their stored facts. */
+            checks: number;
+            /** @description Controls the archive lists, with or without evidence. */
+            controls: number;
+            /** Format: int64 */
+            documentBytes: number;
+            /** @description Stored files, each version once. */
+            documents: number;
+            /**
+             * @description Files, policies, pictures of policies and the statement the archive names as left out: deleted,
+             *     without a version in force, not open to this member or too large.
+             */
+            leftOut: number;
+            /** @description Policy revisions in force. */
+            policies: number;
+            /** @description Evidence recorded without a stored file; the archive lists it. */
+            records: number;
+            /** @description Approved Statements of Applicability: one when an evidence item is linked to it, or none. */
+            statements: number;
+            /** @description Automated test results; the archive lists them. */
+            tests: number;
         };
         /** @enum {string} */
         EvidenceCadence: "continuous_automated" | "periodic_manual" | "event_driven" | "policy" | "one_time_design";
@@ -85474,6 +85545,169 @@ export interface operations {
             };
         };
     };
+    readControlEvidenceArchive: {
+        parameters: {
+            query?: {
+                /** @description First day of the period. Requires `to`. */
+                from?: string;
+                /** @description Last day of the period, included. Requires `from`. */
+                to?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What a ZIP of the control's evidence would hold for this member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceArchiveSummary"];
+                };
+            };
+            /** @description Invalid control or period */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description More evidence than one archive holds (export_too_large) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Evidence could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    downloadControlEvidenceArchive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DownloadEvidenceArchive"];
+            };
+        };
+        responses: {
+            /** @description ZIP archive with the same files as a framework's, for one control */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": number[];
+                };
+            };
+            /** @description Invalid control, period or actor binding */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description More evidence than one archive holds (export_too_large) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Evidence or a stored file unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listControlEvidenceItems: {
         parameters: {
             query?: {
@@ -95357,6 +95591,195 @@ export interface operations {
                 };
             };
             /** @description The activation could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readFrameworkEvidenceArchive: {
+        parameters: {
+            query?: {
+                /** @description First day of the period. Requires `to`. */
+                from?: string;
+                /** @description Last day of the period, included. Requires `from`. */
+                to?: string;
+            };
+            header?: never;
+            path: {
+                /** @description shipped or custom */
+                origin: components["schemas"]["Origin"];
+                /** @description Pack framework identifier */
+                framework: string;
+                /** @description Pack edition */
+                edition: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What a ZIP of the framework's evidence would hold for this member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceArchiveSummary"];
+                };
+            };
+            /** @description Invalid period */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Pack unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The pack is not active in this workspace */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description More evidence than one archive holds (export_too_large) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Evidence could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    downloadFrameworkEvidenceArchive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description shipped or custom */
+                origin: components["schemas"]["Origin"];
+                /** @description Pack framework identifier */
+                framework: string;
+                /** @description Pack edition */
+                edition: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DownloadEvidenceArchive"];
+            };
+        };
+        responses: {
+            /** @description ZIP archive: README.txt, controls.csv, evidence.csv, tests.csv, the stored files, the attached check results, the policies in force and the approved Statement of Applicability. It is not signed and holds only what the member may open. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": number[];
+                };
+            };
+            /** @description Invalid period or actor binding */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Pack unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The pack is not active in this workspace */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description More evidence than one archive holds (export_too_large) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Evidence or a stored file unavailable */
             500: {
                 headers: {
                     [name: string]: unknown;

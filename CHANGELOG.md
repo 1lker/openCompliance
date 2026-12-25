@@ -113,6 +113,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   governance record, a management review, a personal data breach assessment and a change without an implementation record.
 - **External findings** and **Prowler** scans explain less. What cannot be undone, and what does not count as passing, is
   still said, in fewer words.
+- **Export evidence** on a framework's page, and in the menu of a control you may change, downloads the evidence on
+  those controls as a ZIP without an audit engagement, as it stands now or for a period. It holds only what you may
+  open, says what it left out and why, and is not signed: a signed package still belongs to an audit
+  ([Export the evidence](docs/framework-packs.md#export-the-evidence)). Migration `0690_evidence_archive_activity`.
 
 ## 0.4.0 (2026-12-25)
 
