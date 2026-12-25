@@ -205,6 +205,7 @@
     "takeOff": "Bu listeden çıkar",
     "takenOff": "Tedarikçi listeden çıkarıldı.",
     "takeOffFailed": "Tedarikçi listeden çıkarılamadı. Tekrar deneyin.",
+    "ownList": "Kendi listenizden tedarikçi çıkaramazsınız. Başka birinden isteyin.",
     "vendors": "Tedarikçiler",
     "vendor": "Tedarikçi",
     "status": "Durum",
@@ -215,7 +216,10 @@
     "addFailed": "Tedarikçiler eklenemedi. Tekrar deneyin.",
     "readFailed": "Tedarikçiler yüklenemedi.",
     "none": "Kayıtlı tedarikçilerin hepsi bu listede.",
-    "noMatch": "Aramanızla eşleşen tedarikçi yok."
+    "noMatch": "Aramanızla eşleşen tedarikçi yok.",
+    "history": "Tedarikçi geçmişi",
+    "putOnBy": "{{person}} ekledi",
+    "takenOffBy": "{{person}} çıkardı"
   },
   "newHires": {
     "title": "Yeni çalışanlar",

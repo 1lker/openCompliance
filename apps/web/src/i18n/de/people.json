@@ -205,6 +205,7 @@
     "takeOff": "Von dieser Liste nehmen",
     "takenOff": "Anbieter von der Liste genommen.",
     "takeOffFailed": "Der Anbieter konnte nicht von der Liste genommen werden. Versuchen Sie es erneut.",
+    "ownList": "Sie können keinen Anbieter von Ihrer eigenen Liste nehmen. Bitten Sie jemand anderen.",
     "vendors": "Anbieter",
     "vendor": "Anbieter",
     "status": "Status",
@@ -215,7 +216,10 @@
     "addFailed": "Die Anbieter konnten nicht hinzugefügt werden. Versuchen Sie es erneut.",
     "readFailed": "Die Anbieter konnten nicht geladen werden.",
     "none": "Alle erfassten Anbieter stehen in dieser Liste.",
-    "noMatch": "Kein Anbieter passt zu Ihrer Suche."
+    "noMatch": "Kein Anbieter passt zu Ihrer Suche.",
+    "history": "Anbieterverlauf",
+    "putOnBy": "Hinzugefügt von {{person}}",
+    "takenOffBy": "Entfernt von {{person}}"
   },
   "newHires": {
     "title": "Neueinstellungen",

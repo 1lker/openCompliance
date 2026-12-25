@@ -211,6 +211,7 @@
     "takeOff": "Retirer de cette liste",
     "takenOff": "Fournisseur retiré de la liste.",
     "takeOffFailed": "Impossible de retirer le fournisseur de la liste. Réessayez.",
+    "ownList": "Vous ne pouvez pas retirer un fournisseur de votre propre liste. Demandez à quelqu'un d'autre.",
     "vendors": "Fournisseurs",
     "vendor": "Fournisseur",
     "status": "Statut",
@@ -224,7 +225,10 @@
     "noMatch": "Aucun fournisseur ne correspond à votre recherche.",
     "addCount_many": "Ajouter {{value}} fournisseurs",
     "added_many": "{{value}} fournisseurs ajoutés à la liste.",
-    "offered_many": "{{value}} fournisseurs enregistrés ne figurent pas dans cette liste. Ajoutez ceux chez qui cette personne avait un compte."
+    "offered_many": "{{value}} fournisseurs enregistrés ne figurent pas dans cette liste. Ajoutez ceux chez qui cette personne avait un compte.",
+    "history": "Historique des fournisseurs",
+    "putOnBy": "Ajouté par {{person}}",
+    "takenOffBy": "Retiré par {{person}}"
   },
   "newHires": {
     "title": "Nouvelles recrues",

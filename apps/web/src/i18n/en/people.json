@@ -205,6 +205,7 @@
     "takeOff": "Take off this list",
     "takenOff": "Vendor taken off the list.",
     "takeOffFailed": "Could not take the vendor off the list. Try again.",
+    "ownList": "You cannot take a vendor off your own list. Ask someone else.",
     "vendors": "Vendors",
     "vendor": "Vendor",
     "status": "Status",
@@ -215,7 +216,10 @@
     "addFailed": "Could not add the vendors. Try again.",
     "readFailed": "Could not load the vendors.",
     "none": "Every recorded vendor is on this list.",
-    "noMatch": "No vendor matches your search."
+    "noMatch": "No vendor matches your search.",
+    "history": "Vendor history",
+    "putOnBy": "Added by {{person}}",
+    "takenOffBy": "Taken off by {{person}}"
   },
   "newHires": {
     "title": "New hires",

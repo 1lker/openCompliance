@@ -58,11 +58,13 @@ export function isAuthError(error: unknown): error is ApiError {
 /** Refusals of one record or one choice. The member's role still includes the view. */
 const RECORD_LEVEL_REFUSALS = new Set([
   "audit_record_withdrawn", "unredacted_export_restricted", "independent_approver_required", "not_named_approver",
+  "offboarding_self_confirmation", "new_hire_self_confirmation", "new_hire_own_checklist",
 ]);
 
 /**
  * Whether `error` is a record-level refusal (`403 audit_record_withdrawn`, `403 unredacted_export_restricted`, or one of
- * who may approve a record: `403 independent_approver_required`, `403 not_named_approver`) that renders inline without revalidating or ending the session.
+ * who may approve a record: `403 independent_approver_required`, `403 not_named_approver`, or confirm a step about themselves:
+ * `403 offboarding_self_confirmation`, `403 new_hire_self_confirmation`, `403 new_hire_own_checklist`) that renders inline without revalidating or ending the session.
  */
 export function isRecordLevelForbiddenError(error: unknown): error is ApiError {
   return error instanceof ApiError

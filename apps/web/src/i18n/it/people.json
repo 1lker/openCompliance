@@ -211,6 +211,7 @@
     "takeOff": "Togli da questo elenco",
     "takenOff": "Fornitore tolto dall’elenco.",
     "takeOffFailed": "Impossibile togliere il fornitore dall’elenco. Riprovare.",
+    "ownList": "Non può togliere un fornitore dal Suo elenco. Chieda a un'altra persona.",
     "vendors": "Fornitori",
     "vendor": "Fornitore",
     "status": "Stato",
@@ -224,7 +225,10 @@
     "noMatch": "Nessun fornitore corrisponde alla ricerca.",
     "addCount_many": "Aggiungi {{value}} fornitori",
     "added_many": "{{value}} fornitori aggiunti all’elenco.",
-    "offered_many": "{{value}} fornitori registrati non sono in questo elenco. Aggiungere quelli presso cui questa persona aveva un account."
+    "offered_many": "{{value}} fornitori registrati non sono in questo elenco. Aggiungere quelli presso cui questa persona aveva un account.",
+    "history": "Cronologia dei fornitori",
+    "putOnBy": "Aggiunto da {{person}}",
+    "takenOffBy": "Tolto da {{person}}"
   },
   "newHires": {
     "title": "Nuovi assunti",
