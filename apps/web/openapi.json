@@ -196742,6 +196742,7 @@
           "tls_certificate",
           "evidence_directory",
           "clock_skew",
+          "database_role",
           "active_operator"
         ]
       },

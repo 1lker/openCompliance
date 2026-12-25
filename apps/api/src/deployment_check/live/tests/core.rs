@@ -603,7 +603,27 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
     );
 
     let report = run(&target(&existing), Some(&pool), Scope::Workspace(&existing)).await;
-    let ids: Vec<_> = report.probes.iter().map(|probe| probe.id).collect();
+    // The test's database role decides whether the report warns about its rights.
+    let role_is_broad: bool = sqlx::query_scalar(
+        "SELECT rolsuper OR rolcreaterole FROM pg_roles WHERE rolname = current_user",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let role = report
+        .probes
+        .iter()
+        .find(|probe| probe.id == ProbeId::DatabaseRole);
+    assert_eq!(
+        role.map(|probe| probe.status),
+        role_is_broad.then_some(Status::Warning)
+    );
+    let ids: Vec<_> = report
+        .probes
+        .iter()
+        .map(|probe| probe.id)
+        .filter(|id| *id != ProbeId::DatabaseRole)
+        .collect();
     assert_eq!(
         ids,
         [
