@@ -3302,18 +3302,17 @@ a:has(.oc-break-at-separators) {
 }
 
 .oc-segment-track {
+  display: flex;
+  gap: var(--spacing-0-5);
   overflow: hidden;
   border-radius: var(--radius-full);
 }
 
+/* The share is the part's flex-grow; the smallest width keeps a part of a few in thousands in sight. */
 .oc-segment {
-  display: block;
+  flex: 0 1 0;
   block-size: var(--spacing-2);
-  min-inline-size: 0;
-}
-
-.oc-segment-track > :not(:last-child) > .oc-segment {
-  margin-inline-end: var(--spacing-0-5);
+  min-inline-size: var(--spacing-1-5);
 }
 
 .oc-segment-legend {
