@@ -13,6 +13,15 @@
 # the README's quick start of an earlier release started from this folder, it keeps the running
 # database's password and adds what is missing. In every other case it stops before it writes, and
 # lists what it found. `scripts/setup.sh --new` makes one more server beside those.
+#
+# Chosen here, for a new server or later for one this script set up:
+#
+#   --https HOST                        serve https://HOST with a certificate that renews itself. HOST
+#                                       must lead to this server, and ports 80 and 443 must be open to
+#                                       the internet. It is free and needs no account and no email.
+#   --https HOST --certificate FILE --key FILE
+#                                       the same with a certificate of your own, for a server the
+#                                       internet does not reach.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -36,11 +45,32 @@ fail() {
     exit 1
 }
 
-case "$*" in
-    "") new_server=false ;;
-    --new) new_server=true ;;
-    *) fail "Usage: scripts/setup.sh [--new]" ;;
-esac
+usage="Usage: scripts/setup.sh [--new] [--https HOST [--certificate FILE --key FILE]]"
+new_server=false https_host="" certificate="" certificate_key=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --new) new_server=true; shift; continue ;;
+        --https | --certificate | --key) [ -n "${2:-}" ] || fail "$usage" ;;
+        *) fail "$usage" ;;
+    esac
+    case "$1" in
+        --https) https_host=$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]') ;;
+        --certificate) certificate=$2 ;;
+        --key) certificate_key=$2 ;;
+    esac
+    shift 2
+done
+host_name='^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$'
+if [ -n "$https_host" ] && { ! [[ $https_host =~ $host_name ]] || [ "${#https_host}" -gt 253 ]; }; then
+    fail "--https takes the host name people will open, such as compliance.example.com, without https:// or a port."
+fi
+if [ -n "$certificate$certificate_key" ]; then
+    [ -n "$https_host" ] && [ -n "$certificate" ] && [ -n "$certificate_key" ] || fail "$usage"
+    for file in "$certificate" "$certificate_key"; do
+        case "$file" in /*) ;; *) fail "Give the full path of $file, starting with a slash." ;; esac
+        [ -f "$file" ] || fail "$file is not there."
+    done
+fi
 
 # Sets $value to a setting's value in .env. Compose takes the last line when a name repeats, and also
 # reads `export NAME=value` and `NAME = value`. A value it would change (a variable, an escape) stops
@@ -71,7 +101,7 @@ read_saved() {
 }
 
 # A setting as a line of .env that Compose reads back unchanged.
-additions=""
+additions="" added_https=false replace_env=false
 add() {
     case "$2" in
         *[\'\\]* | *$'\n'* | *$'\r'*) fail "$1 has a quote, a backslash or a line break, which .env cannot hold safely. $by_hand" ;;
@@ -94,6 +124,8 @@ read_saved COMPOSE_FILE; files=$value
 read_saved OPEN_COMPLIANCE_VERSION; version=$value
 read_saved OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE; saved_secret=$value
 read_saved COMPOSE_PROJECT_NAME; saved_project=$value
+read_saved OPEN_COMPLIANCE_HTTPS_AUTHORITY; saved_host=$value
+read_saved OPEN_COMPLIANCE_AUTH_MODE; saved_sign_in=$value
 read_saved OPEN_COMPLIANCE_DATABASE_URL; own_database=${value:-${OPEN_COMPLIANCE_DATABASE_URL:-}}
 read_saved OPEN_COMPLIANCE_DATABASE_URL_FILE; own_database=$own_database${value:-${OPEN_COMPLIANCE_DATABASE_URL_FILE:-}}
 saved_password=$password
@@ -264,6 +296,35 @@ if [ -n "$files" ] && [ "$uses_own_file" = true ] && [ ! -e "$secret_file" ]; th
     fail "$secret_file is missing, although .env says this server uses it. Put your copy of it back; a new one could not open the saved credentials."
 fi
 
+# --- What was chosen: Compose files of their own, at the end of the list ------------------------------
+
+all_files=${files:-$new_files}
+if [ -n "$https_host" ]; then
+    https_file=compose.auto-https.yaml
+    [ -z "$certificate" ] || https_file=compose.https.yaml
+    case ":$all_files:" in
+        *":$https_file:"*)
+            [ "$saved_host" = "$https_host" ] \
+                || fail "This server has HTTPS at $saved_host already. To change the address, change OPEN_COMPLIANCE_HTTPS_AUTHORITY in .env." ;;
+        *:compose.https.yaml:* | *:compose.auto-https.yaml:*)
+            fail "This server has HTTPS already, with its certificate from another place. See \"Run shared deployments over HTTPS\" in docs/self-hosting.md." ;;
+        *)
+            # Settings from an earlier try by hand would win or lose by their place in .env.
+            [ -z "$saved_host" ] || [ "$saved_host" = "$https_host" ] \
+                || fail ".env has OPEN_COMPLIANCE_HTTPS_AUTHORITY=$saved_host already. Remove that line, then run this again."
+            all_files="$all_files:$https_file"
+            [ -n "$saved_host" ] || add OPEN_COMPLIANCE_HTTPS_AUTHORITY "$https_host"
+            # Behind HTTPS the server starts only with this choice made. It stands for invitation links,
+            # passwords and passkeys; a server with shared sign-in has its own value here already.
+            [ -n "$saved_sign_in" ] || add OPEN_COMPLIANCE_AUTH_MODE preview
+            if [ -n "$certificate" ]; then
+                add OPEN_COMPLIANCE_TLS_CERT_FILE "$certificate"
+                add OPEN_COMPLIANCE_TLS_KEY_FILE "$certificate_key"
+            fi
+            added_https=true ;;
+    esac
+fi
+
 # --- Nothing was written up to here -----------------------------------------------------------------
 
 if [ -z "$saved_password" ] && [ -z "$files" ]; then
@@ -281,7 +342,13 @@ if [ -z "$version" ] && [ -z "$files" ]; then
 elif [ -n "$tag" ] && [ "$version" != "$tag" ]; then
     say "Note: .env runs Open Compliance ${version:-latest}, and this checkout is v$tag. To run $tag, change OPEN_COMPLIANCE_VERSION in .env."
 fi
-[ -n "$files" ] || add COMPOSE_FILE "$new_files"
+if [ -n "$files" ] && [ "$all_files" != "$files" ]; then
+    # The one saved value this script changes, and it only makes the list longer.
+    [ ! -L .env ] || fail ".env is a link to another file. Set COMPOSE_FILE=$all_files there yourself."
+    grep -vE '^[[:space:]]*(export[[:space:]]+)?COMPOSE_FILE[[:space:]]*[=:]' .env >.env.new || true
+    replace_env=true
+fi
+[ "$all_files" = "$files" ] || add COMPOSE_FILE "$all_files"
 [ -n "$saved_project" ] || [ -z "${COMPOSE_PROJECT_NAME:-}" ] || add COMPOSE_PROJECT_NAME "$COMPOSE_PROJECT_NAME"
 [ "$own_secret" = "$saved_secret" ] || add OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE "$own_secret"
 
@@ -302,13 +369,28 @@ fi
 if [ -z "$additions" ]; then
     say "This checkout is set up already; no setting was changed."
 else
-    if [ -s .env ] && [ -n "$(tail -c 1 .env)" ]; then additions=$'\n'$additions; fi
-    printf '%s' "$additions" >>.env
+    env_file=.env
+    [ "$replace_env" = false ] || env_file=.env.new
+    if [ -s "$env_file" ] && [ -n "$(tail -c 1 "$env_file")" ]; then additions=$'\n'$additions; fi
+    printf '%s' "$additions" >>"$env_file"
+    if [ "$replace_env" = true ]; then mv .env.new .env; fi
     say "Saved the settings: .env (Open Compliance ${version:-latest})"
 fi
 build=""
-case ":${files:-$new_files}:" in *:compose.image.yaml:*) ;; *) build=" --build" ;; esac
+case ":$all_files:" in *:compose.image.yaml:*) ;; *) build=" --build" ;; esac
 # It holds the database password.
 chmod 0600 .env
 say "Keep a copy of .env and ${own_secret:-$secret_file} in your password manager: a backup cannot be opened without the secret." \
     "Start the server with: docker compose up$build -d --wait"
+if [ "$added_https" = true ]; then
+    say "The app will answer at https://$https_host only."
+    if [ -z "$certificate" ]; then
+        say "Before you start it, point $https_host at this server in your DNS and let the internet reach ports 80 and 443."
+        say "Let's Encrypt then issues the certificate within a minute. If it does not: docker compose logs proxy"
+    fi
+    if [ -n "$app$db" ] || [ "$own_volume" = true ]; then
+        say "At a new address the server first takes itself for a copy and pauses connectors and email." \
+            "After the start, confirm that it is the same server:"
+        say "docker compose exec -T app open-compliance-api confirm-instance production"
+    fi
+fi
