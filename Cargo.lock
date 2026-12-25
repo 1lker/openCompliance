@@ -3990,6 +3990,7 @@ dependencies = [
  "chrono",
  "csv",
  "flate2",
+ "futures-util",
  "harfrust",
  "icu_segmenter",
  "image",
