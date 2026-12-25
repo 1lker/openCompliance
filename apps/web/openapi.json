@@ -178045,7 +178045,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Netlify team configured in deployment settings."
+            "description": "Whether this workspace has a Netlify team configured: in the deployment settings or, on a\nserver that hosts several workspaces, with the team slug and token it saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -219714,7 +219714,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Supabase organization connected in the deployment settings."
+            "description": "Whether this workspace has a Supabase organization connected: in the deployment settings or,\non a server that hosts several workspaces, with the organization slug and token it saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -232325,7 +232325,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Vercel team configured in the deployment settings."
+            "description": "Whether this workspace has a Vercel team configured: in the deployment settings or, on a\nserver that hosts several workspaces, with the team ID and token it saved."
           },
           "disconnected": {
             "type": "boolean",

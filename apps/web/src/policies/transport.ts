@@ -687,8 +687,8 @@ export async function decidePolicyRevision(
 }
 
 /**
- * Reads one Markdown or Word file into a new policy draft. The server titles it by its first heading, or else by the
- * file name, and answers the draft it saved.
+ * Reads one Markdown or Word file into a new policy draft; a PDF comes as the Markdown read from it. The server titles
+ * the draft by its first heading, or else by the file name, and answers the draft it saved.
  */
 export async function importPolicyFile(
   access: WorkspaceAccess,

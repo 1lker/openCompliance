@@ -14,6 +14,8 @@ The **Connect Supabase** form asks for **Organization slug** and **Scoped access
 4. Copy the token into **Connectors** > **Supabase** > **Connect Supabase** along with the organization slug. Choose **Save and connect**. Confirm the project scope, permissions and results after the first run.
 5. For server configuration instead, put the token in a file outside the checkout readable only by the application user (for example mode `0400`). The connector reads this file at the start of each run.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own organization with its own token, and no other workspace can see or use them. To connect another organization, remove the settings and connect again.
+
 ## Supabase settings
 
 | Setting | Value |

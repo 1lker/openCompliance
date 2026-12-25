@@ -7,7 +7,7 @@ publish.workspace = true
 
 [features]
 # Test helpers other crates' tests use. Enabled only through [dev-dependencies].
-test-support = ["dep:tempfile"]
+test-support = ["dep:tempfile", "open-compliance-connectors/test-support"]
 
 [dependencies]
 axum.workspace = true
@@ -25,5 +25,6 @@ open-compliance-connectors.workspace = true
 tempfile = { workspace = true, optional = true }
 
 [dev-dependencies]
+open-compliance-connectors = { workspace = true, features = ["test-support"] }
 open-compliance-google-workspace.workspace = true
 tempfile.workspace = true
