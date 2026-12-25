@@ -20,6 +20,7 @@ import {
   importRequests,
   listStarterLists,
   readStarterList,
+  type AuditRequestListSummary,
   type ReadyRequest,
 } from "./requestsTransport";
 import type { AuditEngagement } from "./types";
@@ -60,6 +61,16 @@ function countsFacts(requests: readonly ReadyRequest[]) {
   });
 }
 
+/** The ISO/IEC 27001 pack's framework, which an engagement of that type may leave unnamed. */
+const ISO_27001_FRAMEWORK = "iso-iec-27001";
+
+/** The list to open on: the one for the engagement's framework or type, else the first. */
+function suggestedList(lists: readonly AuditRequestListSummary[] | undefined, engagement: AuditEngagement) {
+  const framework = engagement.frameworkPack?.framework
+    ?? (engagement.assuranceType?.startsWith("iso27001_") ? ISO_27001_FRAMEWORK : undefined);
+  return lists?.find((list) => framework !== undefined && list.frameworks.includes(framework)) ?? lists?.[0];
+}
+
 /**
  * Add requests an auditor commonly makes, from a list this build ships, to the engagement before the audit team
  * sends theirs. Each request shows how ready the workspace's evidence is to answer it.
@@ -80,7 +91,7 @@ export function StarterRequestListDrawer({ access, engagement, existingKeys, isO
     queryFn: ({ signal }) => listStarterLists(withRequestTimeout(signal)),
   });
   const [listId, setListId] = useState<string | null>(null);
-  const chosenId = listId ?? lists.data?.[0]?.id ?? null;
+  const chosenId = listId ?? suggestedList(lists.data, engagement)?.id ?? null;
   const list = useQuery({
     queryKey: auditEngagementKeys.starterList(access, chosenId ?? ""),
     queryFn: ({ signal }) => readStarterList(chosenId ?? "", withRequestTimeout(signal)),

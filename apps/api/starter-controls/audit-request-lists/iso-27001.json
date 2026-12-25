@@ -1,0 +1,695 @@
+{
+  "formatVersion": 1,
+  "id": "iso-27001",
+  "version": "2026.12",
+  "name": "ISO 27001 certification audit",
+  "note": "Requests an auditor commonly makes for an ISO/IEC 27001:2022 certification or surveillance audit, written in this project's words: first the management system, then the Annex A controls. It does not reproduce the standard. Kinds: point_in_time (one document or setting), population (a complete list the auditor samples from), sample (records for the rows the auditor picked).",
+  "frameworks": [
+    "iso-iec-27001"
+  ],
+  "requests": [
+    {
+      "id": "isms-scope",
+      "title": "Scope of the information security management system",
+      "detail": "The boundaries, locations, systems and teams covered, and what is left out and why.",
+      "kind": "point_in_time",
+      "items": [
+        "program-scope-and-context/scope-statement",
+        "asset-inventory/system-diagrams"
+      ]
+    },
+    {
+      "id": "context-and-parties",
+      "title": "Business context and interested parties",
+      "detail": "The issues that affect security, and who expects what from the company.",
+      "kind": "point_in_time",
+      "items": [
+        "program-scope-and-context/context-issues",
+        "program-scope-and-context/interested-parties"
+      ]
+    },
+    {
+      "id": "isms-processes",
+      "title": "How the management system runs through the year",
+      "detail": "Its processes, how they connect, and the calendar of recurring work.",
+      "kind": "point_in_time",
+      "items": [
+        "program-operation/program-process-map",
+        "program-operation/program-calendar",
+        "operational-planning/process-criteria"
+      ]
+    },
+    {
+      "id": "security-policies",
+      "title": "Information security policy and topic policies, with approvals",
+      "detail": "The versions in force, when management approved them and where staff read them.",
+      "kind": "point_in_time",
+      "items": [
+        "security-policy/information-security-policy",
+        "security-policy/topic-policies",
+        "security-policy/policy-approval-history",
+        "security-policy/policy-publication"
+      ]
+    },
+    {
+      "id": "roles",
+      "title": "Security roles and who holds them",
+      "detail": "Who runs the management system, who reports on it to management, and the main security duties.",
+      "kind": "point_in_time",
+      "items": [
+        "roles-and-responsibilities/roles-matrix",
+        "roles-and-responsibilities/role-appointments",
+        "leadership-oversight/organisation-chart"
+      ]
+    },
+    {
+      "id": "management-commitment",
+      "title": "How management directs and supports security",
+      "detail": "Decisions, budget and people given to security.",
+      "kind": "point_in_time",
+      "items": [
+        "leadership-oversight/leadership-commitment",
+        "program-resources/resource-plan"
+      ]
+    },
+    {
+      "id": "risk-method",
+      "title": "Risk assessment method",
+      "detail": "How risks are found and rated, and the level the company accepts.",
+      "kind": "point_in_time",
+      "items": [
+        "risk-assessment/risk-method",
+        "risk-management-policy/risk-management-policy"
+      ]
+    },
+    {
+      "id": "risk-register",
+      "title": "Latest risk assessment results",
+      "detail": "The risks with their ratings and owners, and the date of the assessment.",
+      "kind": "point_in_time",
+      "items": [
+        "risk-assessment/risk-register"
+      ]
+    },
+    {
+      "id": "risk-treatment",
+      "title": "Risk treatment plan and accepted risks",
+      "detail": "What is done about each risk, how far it is, and the owner's approval of what remains.",
+      "kind": "point_in_time",
+      "items": [
+        "risk-assessment/risk-treatment-plan",
+        "risk-assessment/risk-acceptance"
+      ]
+    },
+    {
+      "id": "statement-of-applicability",
+      "title": "Statement of Applicability",
+      "detail": "The approved version: every Annex A control, whether it applies, why, and whether it is in place.",
+      "kind": "point_in_time",
+      "items": [
+        "risk-assessment/statement-of-applicability"
+      ]
+    },
+    {
+      "id": "program-risks",
+      "title": "Risks and opportunities of the management system itself",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "program-risks-and-opportunities/program-risk-list",
+        "program-risks-and-opportunities/action-results"
+      ]
+    },
+    {
+      "id": "security-objectives",
+      "title": "Security objectives and progress against them",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "security-objectives/objectives-plan",
+        "security-objectives/objectives-progress"
+      ]
+    },
+    {
+      "id": "planned-changes",
+      "title": "Planned changes to the management system",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "planned-program-changes/program-change-records"
+      ]
+    },
+    {
+      "id": "competence",
+      "title": "Competence of people with security duties",
+      "detail": "The skills each role needs and the proof that its holder has them.",
+      "kind": "sample",
+      "items": [
+        "security-competence/skills-matrix",
+        "security-competence/competence-proof",
+        "security-competence/gap-actions"
+      ]
+    },
+    {
+      "id": "awareness-training",
+      "title": "Security awareness training and who completed it",
+      "detail": "",
+      "kind": "population",
+      "items": [
+        "awareness-training/training-material",
+        "awareness-training/training-completion-records"
+      ]
+    },
+    {
+      "id": "communication-plan",
+      "title": "What is communicated about security, to whom and when",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "awareness-training/communication-plan"
+      ]
+    },
+    {
+      "id": "document-control",
+      "title": "Control of documents and records",
+      "detail": "How documents are approved, versioned and kept, and the list of current ones.",
+      "kind": "point_in_time",
+      "items": [
+        "documented-information-control/document-control-procedure",
+        "documented-information-control/document-register"
+      ]
+    },
+    {
+      "id": "measurement",
+      "title": "Security measurements and their results",
+      "detail": "What is measured, how often, and what the results showed.",
+      "kind": "point_in_time",
+      "items": [
+        "security-measurement/measurement-plan",
+        "security-measurement/measurement-results"
+      ]
+    },
+    {
+      "id": "internal-audit",
+      "title": "Internal audit programme and reports",
+      "detail": "The plan, the latest reports, and how the auditors stayed independent of the work they checked.",
+      "kind": "point_in_time",
+      "items": [
+        "internal-audit/internal-audit-programme",
+        "internal-audit/internal-audit-reports",
+        "internal-audit/auditor-independence"
+      ]
+    },
+    {
+      "id": "management-review",
+      "title": "Management review records",
+      "detail": "The latest review: what was looked at and what was decided.",
+      "kind": "point_in_time",
+      "items": [
+        "leadership-oversight/management-review-records"
+      ]
+    },
+    {
+      "id": "nonconformities",
+      "title": "Nonconformities and corrective actions",
+      "detail": "Each finding with its cause, the action taken and the check that it worked. Include the findings of the last external audit.",
+      "kind": "population",
+      "items": [
+        "corrective-action/corrective-action-log",
+        "corrective-action/effectiveness-verification"
+      ]
+    },
+    {
+      "id": "improvements",
+      "title": "Improvements made to the management system",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "continual-improvement/improvement-log"
+      ]
+    },
+    {
+      "id": "legal-requirements",
+      "title": "Legal, regulatory and contract requirements",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "legal-requirements/legal-requirements-register",
+        "legal-requirements/customer-contract-commitments"
+      ]
+    },
+    {
+      "id": "outside-contacts",
+      "title": "Contacts with authorities and security groups",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "external-contacts/authority-contacts",
+        "external-contacts/specialist-group-memberships"
+      ]
+    },
+    {
+      "id": "threat-intelligence",
+      "title": "Threat information collected and how it is used",
+      "detail": "",
+      "kind": "sample",
+      "items": [
+        "threat-intelligence/threat-sources",
+        "threat-intelligence/threat-reviews"
+      ]
+    },
+    {
+      "id": "security-in-projects",
+      "title": "Security considered in sampled projects",
+      "detail": "",
+      "kind": "sample",
+      "items": [
+        "security-in-projects/project-method",
+        "security-in-projects/project-security-assessment"
+      ]
+    },
+    {
+      "id": "asset-inventory",
+      "title": "Inventory of information and assets with owners",
+      "detail": "",
+      "kind": "population",
+      "items": [
+        "asset-inventory/asset-inventory",
+        "asset-inventory/inventory-review"
+      ]
+    },
+    {
+      "id": "classification",
+      "title": "Classification and handling of information",
+      "detail": "The levels used, examples of labelling, and the rules for sharing information.",
+      "kind": "point_in_time",
+      "items": [
+        "information-classification/classification-scheme",
+        "information-classification/labelling-examples",
+        "information-transfer/transfer-policy"
+      ]
+    },
+    {
+      "id": "acceptable-use",
+      "title": "Acceptable use rules and staff acknowledgements",
+      "detail": "",
+      "kind": "sample",
+      "items": [
+        "acceptable-use/acceptable-use-policy",
+        "acceptable-use/acceptable-use-acknowledgements"
+      ]
+    },
+    {
+      "id": "separation-of-duties",
+      "title": "Separation of conflicting duties",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "separation-of-duties/sod-matrix",
+        "separation-of-duties/sod-enforcement"
+      ]
+    },
+    {
+      "id": "access-control",
+      "title": "Access control rules and who can reach what",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "access-control-rules/access-control-policy",
+        "access-control-rules/role-permission-matrix"
+      ]
+    },
+    {
+      "id": "user-accounts",
+      "title": "Accounts on in-scope systems",
+      "detail": "A complete list with roles, for sampling. Include administrator and service accounts.",
+      "kind": "population",
+      "items": [
+        "access-requests/unique-account-list",
+        "privileged-access/privileged-account-list",
+        "access-requests/service-account-register"
+      ]
+    },
+    {
+      "id": "access-approvals",
+      "title": "Access approvals for sampled accounts",
+      "detail": "",
+      "kind": "sample",
+      "items": [
+        "access-requests/access-request-approvals",
+        "privileged-access/privileged-grant-approvals"
+      ]
+    },
+    {
+      "id": "access-reviews",
+      "title": "Access reviews and the changes they led to",
+      "detail": "",
+      "kind": "sample",
+      "items": [
+        "access-review/access-review-records",
+        "access-review/review-removals",
+        "privileged-access/privileged-access-review"
+      ]
+    },
+    {
+      "id": "authentication",
+      "title": "Sign-in rules and two-step verification settings",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "authentication-standard/authentication-standard",
+        "authentication-standard/authentication-settings",
+        "admin-two-step-verification/2sv-enforcement-setting"
+      ]
+    },
+    {
+      "id": "suppliers",
+      "title": "Suppliers that affect information security",
+      "detail": "A complete list, for sampling. Include cloud services.",
+      "kind": "population",
+      "items": [
+        "supplier-security/vendor-register",
+        "cloud-services/cloud-service-register"
+      ]
+    },
+    {
+      "id": "supplier-reviews",
+      "title": "Agreements with and reviews of sampled suppliers",
+      "detail": "The security terms agreed, the check before signing and the latest review.",
+      "kind": "sample",
+      "items": [
+        "supplier-security/supplier-agreements",
+        "supplier-security/supplier-due-diligence",
+        "supplier-security/supplier-reviews"
+      ]
+    },
+    {
+      "id": "incident-procedure",
+      "title": "How security events are reported and handled",
+      "detail": "The plan, how staff report an event, and the latest exercise.",
+      "kind": "point_in_time",
+      "items": [
+        "incident-response/incident-response-plan",
+        "incident-response/event-reporting-channel",
+        "incident-response/incident-exercises"
+      ]
+    },
+    {
+      "id": "incidents",
+      "title": "Security incidents and what was learned from them",
+      "detail": "",
+      "kind": "population",
+      "items": [
+        "incident-response/incident-register",
+        "incident-review/post-incident-reviews"
+      ]
+    },
+    {
+      "id": "continuity",
+      "title": "Continuity of security and systems during a disruption",
+      "detail": "The plan and the results of its latest test.",
+      "kind": "point_in_time",
+      "items": [
+        "business-continuity/business-continuity-plan",
+        "business-continuity/security-during-disruption",
+        "business-continuity/continuity-test-reports"
+      ]
+    },
+    {
+      "id": "privacy",
+      "title": "Protection of personal data",
+      "detail": "The record of processing activities and the agreements with processors.",
+      "kind": "point_in_time",
+      "items": [
+        "processing-records/records-of-processing-controller",
+        "processing-records/records-of-processing-processor",
+        "processing-arrangements/data-processing-agreements"
+      ]
+    },
+    {
+      "id": "records-protection",
+      "title": "Retention and protection of records",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "records-protection/retention-schedule",
+        "records-protection/records-protection-settings"
+      ]
+    },
+    {
+      "id": "independent-reviews",
+      "title": "Independent reviews of security and checks against policy",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "internal-audit/independent-reviews",
+        "internal-audit/compliance-checks"
+      ]
+    },
+    {
+      "id": "joiners-and-leavers",
+      "title": "People who joined, changed role or left",
+      "detail": "A complete list with dates, for sampling.",
+      "kind": "population",
+      "items": [
+        "leavers-and-movers/leaver-mover-list"
+      ]
+    },
+    {
+      "id": "joiner-records",
+      "title": "Screening, contract terms and confidentiality for sampled joiners",
+      "detail": "",
+      "kind": "sample",
+      "items": [
+        "background-checks/screening-results",
+        "confidentiality-terms/employment-terms",
+        "confidentiality-terms/signed-confidentiality-agreements"
+      ]
+    },
+    {
+      "id": "leaver-records",
+      "title": "Access removal and returned equipment for sampled leavers",
+      "detail": "",
+      "kind": "sample",
+      "items": [
+        "leavers-and-movers/access-removal-evidence",
+        "leavers-and-movers/asset-return-records"
+      ]
+    },
+    {
+      "id": "disciplinary-process",
+      "title": "Disciplinary process for security breaches",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "code-of-conduct/disciplinary-process"
+      ]
+    },
+    {
+      "id": "remote-working",
+      "title": "Rules and settings for remote work",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "remote-working/remote-working-policy",
+        "remote-working/remote-access-settings"
+      ]
+    },
+    {
+      "id": "physical-security",
+      "title": "Physical security of offices and equipment",
+      "detail": "Entry controls, a clear desk and screen, and the hosting providers' own assurance.",
+      "kind": "point_in_time",
+      "items": [
+        "physical-access/site-perimeters",
+        "physical-access/physical-access-review",
+        "physical-access/provider-physical-assurance",
+        "acceptable-use/clear-desk-checks"
+      ]
+    },
+    {
+      "id": "equipment",
+      "title": "Protection and upkeep of equipment and utilities",
+      "detail": "Hosting providers can answer this for equipment the company does not run.",
+      "kind": "point_in_time",
+      "items": [
+        "equipment-protection/environmental-protections",
+        "equipment-protection/utility-protections",
+        "equipment-protection/maintenance-log"
+      ]
+    },
+    {
+      "id": "devices",
+      "title": "Managed devices: encryption, updates and malware protection",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "endpoint-management/managed-device-list",
+        "endpoint-management/disk-encryption-status",
+        "endpoint-management/os-update-status",
+        "malware-protection/anti-malware-coverage"
+      ]
+    },
+    {
+      "id": "vulnerabilities",
+      "title": "Technical vulnerabilities found and how they were fixed",
+      "detail": "",
+      "kind": "sample",
+      "items": [
+        "vulnerability-management/scan-results",
+        "vulnerability-management/remediation-tracking"
+      ]
+    },
+    {
+      "id": "configuration",
+      "title": "Secure configurations and operating procedures",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "configuration-management/configuration-baselines",
+        "configuration-management/operating-procedures",
+        "configuration-management/software-installation-restrictions"
+      ]
+    },
+    {
+      "id": "deletion",
+      "title": "Deletion of information and disposal of media",
+      "detail": "",
+      "kind": "sample",
+      "items": [
+        "deletion-and-disposal/retention-and-deletion-procedure",
+        "deletion-and-disposal/deletion-records",
+        "deletion-and-disposal/media-disposal-records"
+      ]
+    },
+    {
+      "id": "data-leakage",
+      "title": "Masking of data and prevention of leaks",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "data-leakage-prevention/masking-rules",
+        "data-leakage-prevention/leakage-prevention-settings"
+      ]
+    },
+    {
+      "id": "backups",
+      "title": "Backups and restore tests",
+      "detail": "",
+      "kind": "sample",
+      "items": [
+        "backups/backup-policy",
+        "backups/backup-settings",
+        "backups/restore-tests"
+      ]
+    },
+    {
+      "id": "capacity",
+      "title": "Capacity and redundancy of systems",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "capacity-and-redundancy/capacity-monitoring",
+        "capacity-and-redundancy/redundancy-design"
+      ]
+    },
+    {
+      "id": "logging",
+      "title": "Logs, monitoring and how alerts were handled",
+      "detail": "",
+      "kind": "sample",
+      "items": [
+        "logging-and-monitoring/logging-standard",
+        "logging-and-monitoring/audit-log-settings",
+        "logging-and-monitoring/alert-triage-records",
+        "logging-and-monitoring/clock-synchronisation"
+      ]
+    },
+    {
+      "id": "network-security",
+      "title": "Network security and separation",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "network-security/network-diagram",
+        "network-security/firewall-rules",
+        "network-security/firewall-rule-review"
+      ]
+    },
+    {
+      "id": "encryption",
+      "title": "Use of encryption and management of keys",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "encryption/cryptography-policy",
+        "encryption/encryption-at-rest-settings",
+        "encryption/encryption-in-transit-settings",
+        "encryption/key-management-records"
+      ]
+    },
+    {
+      "id": "secure-development",
+      "title": "Secure development rules and code access",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "secure-development/secure-development-policy",
+        "secure-development/secure-coding-standard",
+        "source-code-access/repository-access-list"
+      ]
+    },
+    {
+      "id": "outsourced-development",
+      "title": "Development done by outside parties",
+      "detail": "",
+      "kind": "sample",
+      "items": [
+        "outsourced-development/outsourced-development-contracts",
+        "outsourced-development/outsourced-code-review"
+      ]
+    },
+    {
+      "id": "security-testing",
+      "title": "Security testing before release",
+      "detail": "",
+      "kind": "sample",
+      "items": [
+        "security-testing/release-security-tests",
+        "security-testing/acceptance-test-records",
+        "security-testing/penetration-test-report"
+      ]
+    },
+    {
+      "id": "environments",
+      "title": "Separation of development, test and production, and protection of test data",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "environment-separation/environment-map",
+        "environment-separation/separation-settings",
+        "security-testing/test-data-rules"
+      ]
+    },
+    {
+      "id": "changes",
+      "title": "Changes to production systems",
+      "detail": "A complete list, for sampling.",
+      "kind": "population",
+      "items": [
+        "change-approval/deployment-log",
+        "change-approval/change-management-procedure"
+      ]
+    },
+    {
+      "id": "change-approvals",
+      "title": "Approval and testing for sampled changes",
+      "detail": "",
+      "kind": "sample",
+      "items": [
+        "change-approval/change-approval-check",
+        "change-approval/emergency-changes"
+      ]
+    }
+  ]
+}
