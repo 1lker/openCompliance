@@ -14,7 +14,7 @@ import type { MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { useTranslation } from "react-i18next";
 import { RecordNavigation, type PanelSection } from "../ui/layout/RecordNavigation";
 import { Text } from "@astryxdesign/core/Text";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import RecordComments from "../comments/RecordComments";
@@ -39,6 +39,7 @@ import {
   PageHeaderMenu,
   Region,
   Rows,
+  SettingRows,
   TightStack,
   type FactItem,
 } from "../ui/layout";
@@ -52,7 +53,7 @@ import { meets, reachesSection, READ_VENDOR_CATALOG_REQUIRES } from "../workspac
 import { isHttpsLink, vendorMark } from "./catalog";
 import { CatalogFacts } from "./CatalogFacts";
 import { FindingRemediation } from "./FindingRemediation";
-import { catalogQuery, vendorKeys } from "./queries";
+import { catalogQuery, vendorKeys, vendorSectionQuery } from "./queries";
 import { canReadReviewQuestions } from "./questionnaireRules";
 import { buildVendorSearch, vendorRecordHref, vendorQuestionnaireHref, type VendorRoute, type VendorTab } from "./route";
 import {
@@ -705,6 +706,20 @@ function Details({ onAccessChange, access, vendor, tiering, linkedSection, onAss
       }]
       : []),
   ];
+  const keepsSections = reachesSection(access, "manageVendors");
+  const sectionReads = useQueries({
+    queries: sectionNames.map((section) => ({ ...vendorSectionQuery(access, vendor.id, section), enabled: keepsSections })),
+  });
+  // A section with nothing in it is one row of a single list; the one the address names keeps its place and heading.
+  const isEmptySection = (section: SectionName) => {
+    const read = sectionReads[sectionNames.indexOf(section)];
+    return section !== linkedSection && !read?.isError && read?.data?.items.length === 0;
+  };
+  const vendorRecords = (section: SectionName, isRow: boolean) => (
+    <VendorSection key={`${vendor.id}:${section}`} section={section} vendor={vendor} access={access} isRow={isRow}
+      isLinked={section === linkedSection} onAccessChange={onAccessChange} />
+  );
+  const emptySections = keepsSections ? sectionNames.filter(isEmptySection) : [];
   // Grouped the way a reviewer reads a vendor: what it does with our data and how risky that is, what is agreed with it,
   // its agreements, services, subprocessors and stakeholders, how its tier was answered, then where its own pages are (DESIGN.md "Record page": headed regions, long text at a reading measure).
   return (
@@ -731,10 +746,7 @@ function Details({ onAccessChange, access, vendor, tiering, linkedSection, onAss
       <Region title={tVendor("approvalAndContracts")}>
         <Facts placement="pane" aria-label={tVendor("approvalAndContracts")} items={agreementItems} />
       </Region>
-      {reachesSection(access, "manageVendors") && sectionNames.map((section) => (
-        <VendorSection key={`${vendor.id}:${section}`} section={section} vendor={vendor} access={access}
-          isLinked={section === linkedSection} onAccessChange={onAccessChange} />
-      ))}
+      {keepsSections && sectionNames.filter((section) => !isEmptySection(section)).map((section) => vendorRecords(section, false))}
       {answers.length > 0 && (
         <Region title={tVendor("tierAnswers")}>
           <Facts placement="stack" aria-label={tVendor("tierAnswers")} items={answers} />
@@ -742,6 +754,11 @@ function Details({ onAccessChange, access, vendor, tiering, linkedSection, onAss
       )}
       <VendorLinks vendor={vendor} />
       {vendor.catalogVendorId && <CatalogReference access={access} catalogVendorId={vendor.catalogVendorId} />}
+      {emptySections.length > 0 && (
+        <Region title={tVendor("notRecordedYet")}>
+          <SettingRows aria-label={tVendor("notRecordedYet")}>{emptySections.map((section) => vendorRecords(section, true))}</SettingRows>
+        </Region>
+      )}
     </ContentStack>
   );
 }

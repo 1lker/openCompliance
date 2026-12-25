@@ -305,6 +305,7 @@
   "previousReason": ". Daha önce sözleşme olmamasının nedeni:",
   "noAgreementRecorded": "Kayıtlı veri işleme sözleşmesi yok",
   "notRecorded": "Kaydedilmedi",
+  "notRecordedYet": "Henüz kaydedilmedi",
   "approval": "Onay",
   "approved": "Onaylandı",
   "notApprovedYet": "Henüz onaylanmadı",

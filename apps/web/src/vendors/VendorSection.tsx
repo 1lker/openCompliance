@@ -15,7 +15,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { WrittenText } from "../ui/WrittenText";
 import { useActionToast } from "../ui/feedback";
-import { InlineFacts, ListRow, PageFailure, Region, Rows, TextLink, TightStack } from "../ui/layout";
+import { InlineFacts, ListRow, PageFailure, Region, Rows, SettingRow, TextLink, TightStack } from "../ui/layout";
 import { goToSection } from "../ui/layout/OutcomePanel";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { EmptyState } from "../ui/states/EmptyState";
@@ -59,6 +59,8 @@ type Props = {
   section: SectionName;
   /** The page was opened at this section. */
   isLinked: boolean;
+  /** The section holds nothing: one row of the list of what is not recorded yet, with its button, not a headed section. */
+  isRow?: boolean;
   onAccessChange: (error?: ApiError) => void;
 };
 
@@ -84,7 +86,7 @@ function placeIn(action: Action, saved: Section, item?: Item) {
 const readerMoves = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
 
 /** One kind of record on the vendor's details tab, with the button that adds to it. */
-export function VendorSection({ access, vendor, section, isLinked, onAccessChange }: Props) {
+export function VendorSection({ access, vendor, section, isLinked, isRow, onAccessChange }: Props) {
   const { t } = useTranslation("vendors");
   const client = useQueryClient();
   const toast = useActionToast();
@@ -193,7 +195,7 @@ export function VendorSection({ access, vendor, section, isLinked, onAccessChang
           : (code && reasonMessages[code]) || t("writeFailed");
   return (
     <>
-      <Region title={title} headingId={headingId} isFocusTarget actions={add}>
+      {isRow ? <SettingRow label={title} description={t(`records.${section}.hint`)} value={add} /> : <Region title={title} headingId={headingId} isFocusTarget actions={add}>
         {query.isError && failure}
         {rows.length === 0 ? (
           <EmptyState variant="first-use" hint={t(`records.${section}.hint`)}>
@@ -210,7 +212,7 @@ export function VendorSection({ access, vendor, section, isLinked, onAccessChang
             ))}
           </Rows>
         )}
-      </Region>
+      </Region>}
       {editable && action && (action.remove ? (
         <ConfirmDialog title={t("records.confirm", { name: action.remove })}
           description={t(section === "agreements" ? "records.removeAgreement" : "records.removeRow", { name: vendor.name })}
