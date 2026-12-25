@@ -24,6 +24,8 @@ pub struct EvidenceStore {
     root: PathBuf,
 }
 
+type RemovalError = Box<dyn std::error::Error + Send + Sync>;
+
 /// Digests read at once from the list of objects that wait for removal.
 const REMOVALS_PAGE: i64 = 1_000;
 
@@ -98,12 +100,23 @@ pub async fn remove_queued_blobs(
 }
 
 /// Removes one object unless a live record of any workspace uses it, and takes it off the list of
-/// removals either way. The lock waits for every upload of the same bytes to commit or roll back.
+/// removals either way. It runs in a task of its own: a dropped request would release the lock while
+/// the file is still being deleted, and an upload of the same bytes could lose its file.
 async fn remove_unreferenced(
     pool: &sqlx::PgPool,
     store: &EvidenceStore,
     digest: &str,
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+) -> Result<(), RemovalError> {
+    let (pool, store, digest) = (pool.clone(), store.clone(), digest.to_owned());
+    tokio::spawn(async move { remove_under_lock(&pool, &store, &digest).await }).await?
+}
+
+/// The lock waits for every upload of the same bytes to commit or roll back.
+async fn remove_under_lock(
+    pool: &sqlx::PgPool,
+    store: &EvidenceStore,
+    digest: &str,
+) -> Result<(), RemovalError> {
     let mut tx = pool.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('evidence-object:' || $1, 0))")
         .bind(digest)

@@ -9,7 +9,7 @@ CREATE TABLE evidence_object_removals (
 );
 CREATE INDEX evidence_object_removals_digest ON evidence_object_removals (digest);
 
--- Files of records deleted earlier. Most are gone already, and each is checked again before it is
+-- Files of documents, scans and redacted copies deleted earlier, whose tombstones keep the digest. Most are gone already, and each is checked again before it is
 -- removed, so a file another record still uses stays.
 INSERT INTO evidence_object_removals (digest)
 SELECT digest FROM evidence_object_references

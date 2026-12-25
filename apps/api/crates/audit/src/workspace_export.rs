@@ -106,6 +106,8 @@ pub async fn assert_inventory(pool: &sqlx::PgPool) {
         );
     }
 
+    assert_evidence_files_are_referenced(pool).await;
+
     for (&name, table) in &inventory {
         let mut remaining = schema
             .get(name)
@@ -176,6 +178,38 @@ pub async fn assert_inventory(pool: &sqlx::PgPool) {
             "missing workspace path for {name}"
         );
     }
+}
+
+/// Tables that describe a file by name and digest but keep only what was read from it.
+const FILES_NOT_KEPT: [&str; 3] = [
+    "migration_imports",
+    "people_joins_screening_imports",
+    "people_joins_training_imports",
+];
+
+/// A stored file is removed once `evidence_object_references` names no live record for it. A table
+/// that describes a file and is missing there would lose its files.
+async fn assert_evidence_files_are_referenced(pool: &sqlx::PgPool) {
+    let missing: Vec<String> = sqlx::query_scalar(
+        "SELECT c.relname::text FROM pg_class c
+         WHERE c.relnamespace='public'::regnamespace AND c.relkind IN ('r','p')
+           AND EXISTS (SELECT FROM pg_attribute a WHERE a.attrelid=c.oid AND NOT a.attisdropped
+                       AND a.attname ~ '(file_name|original_name|content_type|size_bytes)$')
+           AND EXISTS (SELECT FROM pg_attribute a WHERE a.attrelid=c.oid AND NOT a.attisdropped
+                       AND a.atttypid='text'::regtype AND a.attname ~ '(digest|sha256|hash)$')
+           AND NOT EXISTS (SELECT FROM pg_rewrite r JOIN pg_depend d
+                           ON d.classid='pg_rewrite'::regclass AND d.objid=r.oid
+                           WHERE r.ev_class='evidence_object_references'::regclass
+                             AND d.refclassid='pg_class'::regclass AND d.refobjid=c.oid)
+         ORDER BY 1",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        missing, FILES_NOT_KEPT,
+        "add a table that keeps files to the view evidence_object_references, or here if it keeps none"
+    );
 }
 
 async fn assert_parent_key(pool: &sqlx::PgPool, name: &str, parent: &str, keys: &[&str]) {

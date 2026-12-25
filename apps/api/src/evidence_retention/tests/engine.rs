@@ -852,27 +852,51 @@ async fn retention_run_and_scheduled_job(pool: PgPool) {
     .await
     .unwrap();
 
-    // The server stopped before it removed the deleted document's file, and a file that another
-    // record still uses is listed too: the job removes the first and keeps the second.
-    let left_behind = store.write(eligible_doc_bytes.clone()).await.unwrap();
-    assert_eq!(left_behind, eligible_doc_hex);
-    let mut connection = pool.acquire().await.unwrap();
-    queue_removals(&mut connection, &[left_behind, tc_hex.clone()])
+    // A pass that deletes a document but, like a server stopped in between, never reaches its file
+    // leaves the file listed. The next pass removes it, and keeps a listed file still in use.
+    let interrupted_bytes = format!("%PDF-1.7 interrupted removal {workspace}").into_bytes();
+    let interrupted_doc = upload_document(
+        &app,
+        &workspace,
+        "operator",
+        &operator,
+        "doc-interrupted",
+        "InterruptedDoc",
+        "interrupted.pdf",
+        "application/pdf",
+        &interrupted_bytes,
+    )
+    .await;
+    let interrupted_hex = sha256_hex_bytes(&interrupted_bytes);
+    sqlx::query(
+        "UPDATE evidence_document_versions
+         SET uploaded_at = '2025-01-01T00:00:00Z', retention_due_at = '2025-01-02T00:00:00Z'
+         WHERE workspace_id = $1 AND document_id = $2",
+    )
+    .bind(&workspace)
+    .bind(interrupted_doc.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let listed = async || -> Vec<String> {
+        sqlx::query_scalar("SELECT digest FROM evidence_object_removals")
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+    };
+    let scheduled_deleted = job::run_once(&pool, None).await.unwrap();
+    assert!(store.read(&interrupted_hex).await.is_ok());
+    assert_eq!(listed().await, [interrupted_hex.clone()]);
+    queue_removals(&mut pool.acquire().await.unwrap(), &[tc_hex.clone()])
         .await
         .unwrap();
-    drop(connection);
-
-    let scheduled_deleted = job::run_once(&pool, Some(&store)).await.unwrap();
-    assert!(store.read(&eligible_doc_hex).await.is_err());
+    job::run_once(&pool, Some(&store)).await.unwrap();
+    assert!(store.read(&interrupted_hex).await.is_err());
     assert!(store.read(&tc_hex).await.is_ok());
-    let waiting: i64 = sqlx::query_scalar("SELECT count(*) FROM evidence_object_removals")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(waiting, 0);
+    assert!(listed().await.is_empty());
     assert!(
-        scheduled_deleted >= 2,
-        "scheduled job must tombstone re-collected hr_roster and re-deactivated member without unique-key crash"
+        scheduled_deleted >= 3,
+        "scheduled job must tombstone the document, re-collected hr_roster and re-deactivated member without unique-key crash"
     );
 }
 

@@ -8,8 +8,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 ## Unreleased
 
 - The evidence files of deleted records are removed also when the server stopped during the clean-up or the disk refused
-  it: the server tries again every ten minutes until they are gone, and checks each file for other uses first. After the
-  update it does this for records deleted earlier too. Migration `0860_evidence_object_removals`
+  it: the server tries again every ten minutes until they are gone, and checks each file for other uses first. The update
+  also finds such files of documents, scans and redacted copies deleted earlier; files left by comments, questionnaires,
+  workspaces and GitHub captures deleted before the update cannot be found. Migration `0860_evidence_object_removals`
   ([Privacy](docs/privacy.md)).
 - **Fixed: some backups could not be restored into Docker Compose.** The affected backups were taken with
   `scripts/workspace-recovery.sh backup --database-url-file … --evidence-dir …`, in every release up to 0.3.1. The restore
