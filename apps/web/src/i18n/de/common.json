@@ -33,6 +33,7 @@
   },
   "timeline": {
     "showFull": "Vollständige Version anzeigen",
+    "showFullNumbered": "Vollständige Version {{number}} anzeigen",
     "changedFields": "Geänderte Felder",
     "was": "Vorher",
     "now": "Jetzt",

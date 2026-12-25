@@ -752,7 +752,6 @@
     "revisionTitle": "{{name}} · Révision {{number}}",
     "revisionNumber": "Révision {{number}}",
     "revisionEvent": "Révision {{number}} · {{change}}",
-    "fullRevisionHint": "Afficher la révision complète {{number}}",
     "versionNumber": "Version {{number}}",
     "screeningEvent": "Évaluation préalable à la DPIA · {{outcome}}",
     "dpiaEvent": "DPIA version {{number}} · {{decision}}",

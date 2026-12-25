@@ -167,7 +167,7 @@ function RevisionEntry({
           isProse: row.isProse,
         }))
         : undefined}
-      fullLabel={t("processing.fullRevisionHint", { number: formatInlineCount(revision.revision) })}
+      revision={revision.revision}
       full={snapshotRows.length > 0 && (
         <Facts placement="stack" aria-label={t("processing.fullRevision")}>
           {snapshotRows.map((row) => (

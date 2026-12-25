@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Text } from "@astryxdesign/core/Text";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
@@ -101,14 +102,14 @@ export function TestApplicability({ applicability, ...props }: Partial<Omit<Deci
             icon={decision.applies ? "oc:withdrawn" : "oc:notApplicable"}
             title={t(decision.applies ? "applicability.takenBack" : "applicability.marked")}
             at={<DateText value={decision.decidedAt} />}
-            by={[
-              personName(decision.decidedBy),
-              decision.answeredAt && (
-                <Trans key="end" ns="security-operations" i18nKey="applicability.answered" components={{ date: <DateText value={decision.answeredAt} /> }} />
-              ),
-            ]}
+            by={[personName(decision.decidedBy)]}
           >
             {decision.reason && <WrittenText as="p">{decision.reason}</WrittenText>}
+            {decision.answeredAt && (
+              <Text as="p" color="secondary">
+                <Trans ns="security-operations" i18nKey="applicability.answered" components={{ date: <DateText value={decision.answeredAt} /> }} />
+              </Text>
+            )}
           </TimelineEntry>
         ))}
       </Timeline>
