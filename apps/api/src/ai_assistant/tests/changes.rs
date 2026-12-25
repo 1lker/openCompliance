@@ -253,6 +253,24 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
     )
     .await;
     assert!(failed && text.starts_with("Not found"), "{text}");
+    // The register's search goes by the names the grant shows.
+    sqlx::query(
+        "INSERT INTO assets (workspace_id, kind, provider, source, provider_id, name, state,
+                             details, first_seen_at, last_seen_at, changed_at)
+         VALUES ($1, 'account', 'google_workspace', 'example', 'one', 'person@example.test',
+                 'active', '{}', now(), now(), now())",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (token, matching) in [(key, 0), (writer, 1)] {
+        let (failed, text) = call(&app, token, "list_assets", json!({"query": "person@"})).await;
+        assert!(!failed, "{text}");
+        let page: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(page["matching"], matching, "{text}");
+        assert_eq!(page["assets"].as_array().unwrap().len(), matching, "{text}");
+    }
     let public_update = json!({"title":"Example","body":"Example text"});
     let (failed, text) = call(&app, writer, "publish_trust_center_update", public_update).await;
     assert!(failed && text.contains("idempotency_key"), "{text}");
