@@ -1,3 +1,4 @@
+use std::num::NonZeroU64;
 use std::{ops::Range, time::Duration};
 
 use axum::{
@@ -25,14 +26,15 @@ use crate::{
     errors,
     evidence_store::EvidenceStore,
     github_approval::Outcome,
-    github_inventory, github_repositories,
+    github_emergency, github_inventory, github_repositories,
     github_routes::{self, Connection},
     github_schedule_store::{
         self as schedules, Completion, Job, ScheduleRun, ScheduleSettings, Scope,
     },
-    github_tests,
+    github_store, github_tests,
     github_transport::{
-        RATE_LIMIT_FALLBACK_WAIT, Repository, SOURCE_TIME_RESOLUTION, SourceError, WindowCaptures,
+        CaptureError, RATE_LIMIT_FALLBACK_WAIT, Repository, SOURCE_TIME_RESOLUTION, SourceError,
+        WindowCaptures,
     },
     github_window_store::{self as windows, WindowStoreError},
     oidc_store, validation,
@@ -612,7 +614,14 @@ async fn collect_repository(
         check_ids: Vec::new(),
         results: Vec::new(),
     };
-    let (from, progress) = if !readable {
+    // Listed before the windows, so a pull request they collect is not read twice.
+    let open_emergencies = if readable {
+        let mut database = state.pool.acquire().await?;
+        github_emergency::open_changes(&mut database, &job.workspace, scope.repository_id).await?
+    } else {
+        Vec::new()
+    };
+    let (from, mut progress) = if !readable {
         (
             job.from,
             incomplete_progress(job.from, "source_authentication_failed"),
@@ -626,6 +635,23 @@ async fn collect_repository(
         };
         (from, progress)
     };
+    // Reading on after GitHub asked to wait would only prolong the wait.
+    if !open_emergencies.is_empty() && progress.resume == Resume::Interval {
+        let Some((missed, resume)) = collector
+            .rejudge(&open_emergencies, settings.backoff_min)
+            .await?
+        else {
+            return Ok(None);
+        };
+        progress.resume = later(progress.resume, resume);
+        // A change that could not be read again still waits, so the run is not complete.
+        if let Some(reason) = missed
+            && progress.complete
+        {
+            progress.complete = false;
+            progress.reason = Some(reason);
+        }
+    }
     let ScheduledWindows {
         check_ids, results, ..
     } = collector;
@@ -668,6 +694,143 @@ pub struct ScheduledWindows<'a> {
     pub generation: Option<i64>,
     pub check_ids: Vec<String>,
     pub results: Vec<Outcome>,
+}
+
+impl ScheduledWindows<'_> {
+    /// Reads the repository's open emergency changes again and records their results. Returns why
+    /// one could not be read and when to resume, or `None` when the claim was lost.
+    async fn rejudge(
+        &mut self,
+        numbers: &[NonZeroU64],
+        backoff: Duration,
+    ) -> Result<Option<(Option<&'static str>, Resume)>, sqlx::Error> {
+        let mut tx = self.state.pool.begin().await?;
+        // Collecting the windows may have used up the lease.
+        if !schedules::renew_lease(&mut tx, self.job).await? {
+            return Ok(None);
+        }
+        tx.commit().await?;
+        self.connection.take_rate_limit_wait();
+        let mut captures = Vec::with_capacity(numbers.len());
+        let mut tried = Vec::with_capacity(numbers.len());
+        let mut unread = None;
+        let read = tokio::time::timeout(CAPTURE_TIMEOUT, async {
+            let source = self
+                .connection
+                .prepare_selected(self.scope.repository_id)
+                .await?;
+            for number in numbers {
+                tried.push(*number);
+                match self
+                    .connection
+                    .transport()
+                    .capture_from(&source, *number)
+                    .await
+                {
+                    Ok(capture) => {
+                        captures.push((*number, source.full_name().to_owned(), capture));
+                    }
+                    // What is wrong with one pull request says nothing about the others.
+                    Err(CaptureError::PullRequestNotFound) => {
+                        unread = Some(SourceError::InvalidResponse);
+                    }
+                    Err(CaptureError::Source(
+                        error @ (SourceError::InvalidResponse
+                        | SourceError::ResponseTooLarge
+                        | SourceError::PageLimit),
+                    )) => unread = Some(error),
+                    Err(error) => return Err(error),
+                }
+            }
+            Ok::<_, CaptureError>(())
+        })
+        .await;
+        let mut missed = match read {
+            Ok(Ok(())) => unread.map(|error| github_routes::source_status(error).1),
+            Ok(Err(CaptureError::PullRequestNotFound)) => {
+                Some(github_routes::source_status(SourceError::InvalidResponse).1)
+            }
+            Ok(Err(CaptureError::Source(error))) => Some(github_routes::source_status(error).1),
+            Err(_) => Some("source_timeout"),
+        };
+        let rate_limited = github_routes::source_status(SourceError::RateLimited).1;
+
+        let mut tx = self.state.pool.begin().await?;
+        if !policy_current(&mut tx, self.generation).await?
+            || !schedules::lock_claim(&mut tx, self.job).await?
+        {
+            return Ok(None);
+        }
+        if !github_repositories::still_selected(
+            &mut tx,
+            &self.job.workspace,
+            self.scope.installation_id,
+            self.scope.repository_id,
+        )
+        .await?
+        {
+            return Ok(Some((Some(NOT_SELECTED), Resume::Interval)));
+        }
+        let batch_key = self.job.alert_batch_key();
+        let mut limited = missed == Some(rate_limited);
+        let mut recorded = Vec::with_capacity(captures.len());
+        for (number, full_name, capture) in captures {
+            let Some((owner, name)) = full_name
+                .split_once('/')
+                .filter(|_| capture.repository_id == Some(self.scope.repository_id))
+            else {
+                missed = Some(github_routes::source_status(SourceError::InvalidResponse).1);
+                continue;
+            };
+            if let Some(error) = capture.review_failure.or(capture.dismissal_failure) {
+                missed = Some(github_routes::source_status(error).1);
+                limited |= error == SourceError::RateLimited;
+            }
+            let stored = github_store::store_judged(
+                &mut tx,
+                self.state.evidence_store.as_ref(),
+                &self.job.workspace,
+                &Repository { owner, name },
+                number,
+                capture,
+                Some(&batch_key),
+            )
+            .await;
+            match stored {
+                Ok(stored) => recorded.push((stored.check_id, stored.outcome)),
+                // The failed write was undone alone; the other changes are still recorded.
+                Err(
+                    github_store::StoreError::Artifact
+                    | github_store::StoreError::ConflictingRecord,
+                ) => {
+                    missed = Some("evidence_unavailable");
+                }
+                Err(_) => {
+                    tx.rollback().await?;
+                    return Ok(Some((Some("evidence_unavailable"), Resume::Interval)));
+                }
+            }
+        }
+        // After the checks, in the order a capture by hand locks the same rows.
+        github_emergency::tried(
+            &mut tx,
+            &self.job.workspace,
+            self.scope.repository_id,
+            &tried,
+        )
+        .await?;
+        tx.commit().await?;
+        for (check_id, outcome) in recorded {
+            self.check_ids.push(check_id);
+            self.results.push(outcome);
+        }
+        let resume = if limited {
+            Resume::After(self.connection.take_rate_limit_wait().unwrap_or(backoff))
+        } else {
+            Resume::Interval
+        };
+        Ok(Some((missed, resume)))
+    }
 }
 
 impl WindowCollector for ScheduledWindows<'_> {

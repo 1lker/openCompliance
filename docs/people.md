@@ -12,7 +12,7 @@ Suspended and deleted accounts wait under **To confirm** until someone answers w
 
 You can also use **Add person**, or **Import from CSV** in the page's menu on a computer or tablet. An import matches people by work email and only adds: see [Add records from a CSV file](migrations.md#add-records-from-a-csv-file).
 
-A person's side panel has **Open full record**: what they still owe, and the accounts the newest access review of each system lists for them, also after they left.
+A person's side panel has **Open full record**: what they still owe, and their accounts, also after they left. An account shows as its connected system listed it at the last daily read, with its role and MFA, and with the decision of the newest access review of that system. Accounts that only a review lists, such as those of a pasted list, are there too. Only an account a system lists as open counts as open; one that only a review knows is counted apart. When a removal was recorded but the system still listed the account at its last read, the page gives both dates. When a system could not be read, the page names it.
 
 ## See every account in one list
 
