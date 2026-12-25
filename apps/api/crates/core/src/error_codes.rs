@@ -450,6 +450,7 @@ define_error_codes! {
     InvalidResumeDate => "invalid_resume_date",
     InvalidRetestProof => "invalid_retest_proof",
     InvalidRetrospectiveApproval => "invalid_retrospective_approval",
+    InvalidRetrospectiveApprovalLink => "invalid_retrospective_approval_link",
     InvalidRetrospectiveApprovalReason => "invalid_retrospective_approval_reason",
     InvalidRetrospectiveApprover => "invalid_retrospective_approver",
     InvalidReviewDate => "invalid_review_date",

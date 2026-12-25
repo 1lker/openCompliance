@@ -108,7 +108,7 @@ const RISK_NOUN = {
 const riskOwnerBatch: OwnerBatchRegister<BulkRiskOwnerOutcome> = {
   noun: RISK_NOUN,
   requestPrefix: "risk-owner",
-  describe: (count) => translate("risks.chooseOwner", { count, value: formatInlineCount(count) }),
+  describe: () => translate("risks.ownedStayUnchanged"),
   reassign: reassignRiskOwners,
 };
 
@@ -1128,7 +1128,6 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
               <EmptyState
                 headingLevel={2}
                 variant="first-use"
-                hint={t("risks.closedHint")}
               >
                 {t("risks.noClosed")}
               </EmptyState>
@@ -1137,7 +1136,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
                 headingLevel={2}
                 variant="first-use"
                 hint={canManage
-                  ? t("risks.startHint")
+                  ? undefined
                   : canDecideAcceptance
                     ? t("risks.approverHint")
                     : t("risks.ownerHint")}

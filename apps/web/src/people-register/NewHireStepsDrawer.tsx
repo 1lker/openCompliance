@@ -242,7 +242,6 @@ export default function NewHireStepsDrawer({ access, isOpen, steps, onClose, onS
           <DateField label={t("newHires.appliesFrom")} status={missingStatus("appliesFrom")} labelTooltip={t("newHires.appliesFromHint")} value={appliesFrom}
             onChange={change(setAppliesFrom)} isDisabled={save.isPending} />
           <CheckboxInput label={t("offboardingSetupDrawer.requireEvidence")}
-            description={t("offboardingSetupDrawer.requireATicketLinkOrOtherReference")}
             value={required} onChange={change(setRequired)} isDisabled={save.isPending} />
         </FormDrawer>
       </OverlayPresence>
