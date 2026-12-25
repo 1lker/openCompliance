@@ -540,8 +540,8 @@ export default function VulnerabilitiesView({
       : t("vulnerabilities.listedOfTotal", { number: formatInlineCount(listedCount), total: formatInlineCount(pageData.summary.total) }))
     : undefined;
   // An open vulnerability past its policy deadline is counted across every page, in ink, when there is one; the link
-  // narrows the list to them.
-  const openPastDue = pageData && !hasFilters ? pageData.summary.openPastDue : 0;
+  // narrows the list to them. The Past due section states the same count, so the link stands only without it.
+  const openPastDue = pageData && !hasFilters && !drawnSections.some((section) => section.key === "past_due") ? pageData.summary.openPastDue : 0;
   const openExploited = pageData && !hasFilters ? pageData.summary.openExploited : 0;
   const filterLink = (key: string, label: string, filter: Partial<VulnerabilityListFilters>) => (
     <Link

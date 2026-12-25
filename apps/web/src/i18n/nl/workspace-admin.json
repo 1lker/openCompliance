@@ -408,8 +408,6 @@
     "compact": "{{summary}} · {{number}} onopgelost",
     "unresolvedCount_one": "{{number}} onopgelost item",
     "unresolvedCount_other": "{{number}} onopgeloste items",
-    "imports_one": "{{number}} import · nieuwste eerst",
-    "imports_other": "{{number}} imports · nieuwste eerst",
     "importsShown_one": "{{number}} import getoond · nieuwste eerst",
     "importsShown_other": "{{number}} imports getoond · nieuwste eerst",
     "labels": {

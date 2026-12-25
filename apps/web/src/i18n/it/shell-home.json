@@ -828,7 +828,6 @@
     "couldNotMarkTheNotificationAs": "Impossibile segnare la notifica come letta. Riprovare.",
     "hideChecks": "Nascondi verifiche",
     "showChecks": "Mostra verifiche",
-    "showAllChecks": "Mostra tutti ({{value}})",
     "markAllAsRead": "Segna tutto come letto",
     "inboxMarkedAsRead": "Posta in arrivo segnata come letta",
     "couldNotMarkTheInboxAs": "Impossibile segnare la posta in arrivo come letta. Riprovare.",

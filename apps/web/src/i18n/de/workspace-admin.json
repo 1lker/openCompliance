@@ -408,8 +408,6 @@
     "compact": "{{summary}} · {{number}} ungeklärt",
     "unresolvedCount_one": "{{number}} ungeklärter Eintrag",
     "unresolvedCount_other": "{{number}} ungeklärte Einträge",
-    "imports_one": "{{number}} Import · neueste zuerst",
-    "imports_other": "{{number}} Importe · neueste zuerst",
     "importsShown_one": "{{number}} Import angezeigt · neueste zuerst",
     "importsShown_other": "{{number}} Importe angezeigt · neueste zuerst",
     "labels": {

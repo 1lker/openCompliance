@@ -695,7 +695,6 @@
   "withAuditor": "Chez l’auditeur",
   "toReview": "À examiner",
   "closedClosed": "Closes ({{closed}})",
-  "allAll": "Toutes ({{all}})",
   "requestColumn": "Demande",
   "requests": "Demandes",
   "whatTheAuditTeamAskedForAssignEachRequest": "Préparez chaque réponse, puis faites-la envoyer par une autre personne.",

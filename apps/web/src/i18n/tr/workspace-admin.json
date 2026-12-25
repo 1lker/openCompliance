@@ -408,8 +408,6 @@
     "compact": "{{summary}} · {{number}} çözülemedi",
     "unresolvedCount_one": "{{number}} çözülemeyen öğe",
     "unresolvedCount_other": "{{number}} çözülemeyen öğe",
-    "imports_one": "{{number}} içe aktarma · en yeniden eskiye",
-    "imports_other": "{{number}} içe aktarma · en yeniden eskiye",
     "importsShown_one": "{{number}} içe aktarma gösteriliyor · en yeniden eskiye",
     "importsShown_other": "{{number}} içe aktarma gösteriliyor · en yeniden eskiye",
     "labels": {

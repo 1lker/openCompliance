@@ -749,7 +749,7 @@ function CatalogList({
                 <Actions isFlush>
                   <ActionLink
                     href={catalogHref({ ...filters, status: [section], page: 1 })}
-                    label={t("tests.showAll", { number: formatInlineCount(rows.length) })}
+                    label={t("showMoreRows", { ns: "shell-home", value: formatInlineCount(rows.length - listed.length) })}
                     onClick={(event) => {
                       if (!isPlainLinkClick(event)) return;
                       event.preventDefault();
@@ -852,9 +852,10 @@ function CatalogList({
       count: filtered.length, start: formatInlineCount(pageStart + 1),
       end: formatInlineCount(pageStart + pageRows.length), total: formatInlineCount(filtered.length),
     })
-    : t("tests.filtered", {
-      count: entries.length, shown: formatInlineCount(filtered.length), total: formatInlineCount(entries.length),
-    });
+    : filtered.length === entries.length ? t("tests.count", { count: entries.length, total: formatInlineCount(entries.length) })
+      : t("tests.filtered", {
+        count: entries.length, shown: formatInlineCount(filtered.length), total: formatInlineCount(entries.length),
+      });
 
   const statusOptions = (reviewer
     ? TEST_STATUS_OPTIONS.filter((option) => option.value !== "disabled")

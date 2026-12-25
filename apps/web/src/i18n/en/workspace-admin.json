@@ -408,8 +408,6 @@
     "compact": "{{summary}} · {{number}} unresolved",
     "unresolvedCount_one": "{{number}} unresolved item",
     "unresolvedCount_other": "{{number}} unresolved items",
-    "imports_one": "{{number}} import · newest first",
-    "imports_other": "{{number}} imports · newest first",
     "importsShown_one": "{{number}} import shown · newest first",
     "importsShown_other": "{{number}} imports shown · newest first",
     "labels": {

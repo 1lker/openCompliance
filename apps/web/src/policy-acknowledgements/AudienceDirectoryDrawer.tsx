@@ -895,7 +895,8 @@ export default function AudienceDirectoryDrawer({
       : undefined;
 
   const peopleCountText =
-    peopleError || (!peopleHasLoaded && peopleLoading)
+    // The tab already counts a whole directory.
+    peopleTotal !== undefined || peopleError || (!peopleHasLoaded && peopleLoading)
       ? undefined
       : t("ack.peopleCount", { count: people.length, value: formatInlineCount(people.length) });
 
