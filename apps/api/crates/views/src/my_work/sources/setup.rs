@@ -521,7 +521,8 @@ fn derive_program_steps(
             ),
         });
     }
-    if counted.controls > 0 && counted.in_statement < counted.controls {
+    if counted.needs_statement() && counted.controls > 0 && counted.in_statement < counted.controls
+    {
         steps.push(OpenStep {
             key: StepKey::ApplicabilityRecorded,
             parent_id: None,

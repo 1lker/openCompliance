@@ -1,13 +1,15 @@
 //! Device posture per person: every managed device the connected device managers (Fleet, Intune,
-//! Jamf Pro, Kandji, JumpCloud) list, with whether its disk is encrypted and the person of the
-//! people directory it is assigned to.
+//! Jamf Pro, Kandji, JumpCloud) list, with whether its disk is encrypted, its screen locks and its
+//! firewall and antivirus are on, and the person of the people directory it is assigned to.
 //!
 //! A device's assigned user is stored only as the digest of their email
 //! (`device_roster::owner_digest`); a device is a person's when that digest equals the digest of
 //! the person's email. Disk encryption is what the connector's own disk encryption check decides
 //! for the device: a device it does not decide (not seen within the operator's window, out of
 //! scope, not reported) is not met, and a device of a source whose last read was incomplete never
-//! counts as meeting its checks.
+//! counts as meeting its checks. Few device managers state all four settings. A device is judged on
+//! those its manager is able to state, and one of them left out is never read as met; the register
+//! says on each device which settings are not reported.
 
 use std::collections::BTreeMap;
 
@@ -17,7 +19,10 @@ use axum::{
     http::HeaderMap,
 };
 use chrono::{DateTime, Utc};
-use open_compliance_connectors::{connector_contract::Provider, device_roster};
+use open_compliance_connectors::{
+    connector_contract::Provider,
+    device_roster::{self, Setting},
+};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json as SqlJson};
 use utoipa::{IntoParams, ToSchema};
@@ -37,10 +42,13 @@ const PAGE_SIZE: usize = 50;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DeviceStanding {
-    /// Every reported setting is met, at least one is reported, and its source read in full.
+    /// Every setting the device manager is able to state is reported and met, and its source read in
+    /// full. A setting it cannot state is null and is not judged.
     Meets,
     /// A reported setting is not met.
     Attention,
+    /// Every reported setting is met, but one the device manager is able to state is missing.
+    PartlyReported,
     /// No setting is reported, or the source's last read was incomplete.
     NotReported,
 }
@@ -52,6 +60,7 @@ pub enum DeviceFilter {
     #[default]
     All,
     Attention,
+    PartlyReported,
     NotReported,
     Meets,
     /// Devices whose assigned user is no one in the people directory.
@@ -98,6 +107,18 @@ pub struct PostureDevice {
     /// the device (not seen within the operator's window, out of scope, or not reported).
     #[schema(required = true)]
     pub disk_encrypted: Option<bool>,
+    /// Whether the device locks itself after inactivity as its device manager requires; false also
+    /// when it locks later than required. Null when the manager does not state it or has not seen the
+    /// device within the operator's window. The same holds for the next two.
+    #[schema(required = true)]
+    pub screen_lock: Option<bool>,
+    #[schema(required = true)]
+    pub firewall: Option<bool>,
+    /// Whether an antivirus is in place as required; false also when it is out of date.
+    #[schema(required = true)]
+    pub antivirus: Option<bool>,
+    /// The settings that are null because the device reported them before the operator's window.
+    pub outdated: Vec<Setting>,
     pub standing: DeviceStanding,
     /// False when the source's last read was incomplete: the device is as of its last full read.
     pub source_complete: bool,
@@ -120,6 +141,7 @@ pub struct DeviceSummary {
     pub total: i64,
     pub meets: i64,
     pub attention: i64,
+    pub partly_reported: i64,
     pub not_reported: i64,
     pub unassigned: i64,
 }
@@ -143,7 +165,7 @@ pub struct DeviceRegisterPage {
 pub struct DeviceRegisterQuery {
     /// Search a device name, serial number, OS version, or its person's name or email.
     pub q: Option<String>,
-    /// `all` (default), `attention`, `not_reported`, `meets` or `unassigned`.
+    /// `all` (default), `attention`, `partly_reported`, `not_reported`, `meets` or `unassigned`.
     #[param(inline)]
     pub standing: Option<DeviceFilter>,
     /// Only the devices of this directory person.
@@ -177,11 +199,28 @@ struct PersonRow {
     digest: String,
 }
 
-fn standing(device: &PostureDevice) -> DeviceStanding {
-    match device.disk_encrypted {
-        Some(false) => DeviceStanding::Attention,
-        Some(true) if device.source_complete => DeviceStanding::Meets,
-        _ => DeviceStanding::NotReported,
+/// Where a device stands on its disk encryption and the settings its manager is able to state
+/// (`reportable`). Any setting reported as off needs attention, whoever reports it.
+fn standing(device: &PostureDevice, reportable: &[Setting]) -> DeviceStanding {
+    let every = [
+        device.disk_encrypted,
+        device.screen_lock,
+        device.firewall,
+        device.antivirus,
+    ];
+    let expected = reportable.iter().map(|setting| match setting {
+        Setting::ScreenLock => device.screen_lock,
+        Setting::Firewall => device.firewall,
+        Setting::Antivirus => device.antivirus,
+    });
+    if every.contains(&Some(false)) {
+        DeviceStanding::Attention
+    } else if !device.source_complete || every.iter().all(Option::is_none) {
+        DeviceStanding::NotReported
+    } else if device.disk_encrypted.is_none() || expected.into_iter().any(|value| value.is_none()) {
+        DeviceStanding::PartlyReported
+    } else {
+        DeviceStanding::Meets
     }
 }
 
@@ -240,10 +279,17 @@ pub(crate) async fn read_devices(
                     .and_then(|digest| people.get(digest).cloned()),
                 user_named: digest.is_some(),
                 disk_encrypted: posture.and_then(|posture| posture.disk_encrypted),
+                screen_lock: posture.and_then(|posture| posture.screen_lock),
+                firewall: posture.and_then(|posture| posture.firewall),
+                antivirus: posture.and_then(|posture| posture.antivirus),
+                outdated: posture.map_or_else(Vec::new, |posture| posture.outdated.clone()),
                 standing: DeviceStanding::NotReported,
                 source_complete: row.complete,
             };
-            entry.standing = standing(&entry);
+            entry.standing = standing(
+                &entry,
+                posture.map_or(&[], |posture| posture.reportable.as_slice()),
+            );
             devices.push((entry, digest));
         }
     }
@@ -366,6 +412,7 @@ pub async fn list(
         match device.standing {
             DeviceStanding::Meets => summary.meets += 1,
             DeviceStanding::Attention => summary.attention += 1,
+            DeviceStanding::PartlyReported => summary.partly_reported += 1,
             DeviceStanding::NotReported => summary.not_reported += 1,
         }
         if device.owner.is_none() {
@@ -378,6 +425,7 @@ pub async fn list(
         .filter(|device| match filter {
             DeviceFilter::All => true,
             DeviceFilter::Attention => device.standing == DeviceStanding::Attention,
+            DeviceFilter::PartlyReported => device.standing == DeviceStanding::PartlyReported,
             DeviceFilter::NotReported => device.standing == DeviceStanding::NotReported,
             DeviceFilter::Meets => device.standing == DeviceStanding::Meets,
             DeviceFilter::Unassigned => device.owner.is_none(),

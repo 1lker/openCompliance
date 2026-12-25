@@ -731,7 +731,9 @@ pub async fn read(
     .fetch_all(&mut *tx)
     .await
     .map_err(database_unavailable)?;
-    event(&mut tx, &member, "external_finding_read", Some(&id)).await?;
+    record_read(&mut tx, &member, &id)
+        .await
+        .map_err(database_unavailable)?;
     tx.commit().await.map_err(database_unavailable)?;
     people::as_seen_by(member.role, [&mut finding]);
     people::as_seen_by(member.role, &mut reports);
@@ -1190,6 +1192,26 @@ async fn event(
     kind: &str,
     finding: Option<&str>,
 ) -> Result<(), AppError> {
+    insert_event(connection, member, kind, finding)
+        .await
+        .map_err(database_unavailable)
+}
+
+/// Records that `member` read what the finding is about, on the finding or through their task.
+pub async fn record_read(
+    connection: &mut PgConnection,
+    member: &Member,
+    finding: &str,
+) -> Result<(), sqlx::Error> {
+    insert_event(connection, member, "external_finding_read", Some(finding)).await
+}
+
+async fn insert_event(
+    connection: &mut PgConnection,
+    member: &Member,
+    kind: &str,
+    finding: Option<&str>,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO access_events (workspace_id, member_id, kind, external_finding_id)
          VALUES ($1, $2, $3, $4)",
@@ -1199,7 +1221,6 @@ async fn event(
     .bind(kind)
     .bind(finding)
     .execute(connection)
-    .await
-    .map_err(database_unavailable)?;
+    .await?;
     Ok(())
 }
