@@ -11,7 +11,7 @@ use axum::{
     },
     http::{HeaderMap, StatusCode},
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
@@ -39,7 +39,47 @@ pub struct QuestionnaireAnswer {
     #[sqlx(json)]
     pub updated_by: PersonRef,
     pub updated_at: DateTime<Utc>,
+    /// The questionnaire the answer was first given in, when it was imported from one.
+    #[sqlx(json(nullable))]
+    #[schema(required = true)]
+    pub origin: Option<AnswerOrigin>,
 }
+
+/// The earlier questionnaire a library answer came from.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AnswerOrigin {
+    /// The customer or prospect it was given to.
+    pub given_to: String,
+    /// The day it was given.
+    pub answered_on: NaiveDate,
+    pub file_name: String,
+    /// Whether someone edited the entry since the import.
+    pub is_edited: bool,
+}
+
+/// The [`AnswerOrigin`] of the library entry with this alias; null for one that was not imported.
+macro_rules! origin_sql {
+    ($entry:literal) => {
+        concat!(
+            "(SELECT jsonb_build_object('givenTo', origin.given_to,
+                                        'answeredOn', origin.answered_on,
+                                        'fileName', origin.file_name,
+                                        'isEdited', ",
+            $entry,
+            ".revision > ",
+            $entry,
+            ".import_revision)
+              FROM questionnaire_answer_imports origin
+              WHERE origin.workspace_id = ",
+            $entry,
+            ".workspace_id AND origin.id = ",
+            $entry,
+            ".import_id)"
+        )
+    };
+}
+pub(super) use origin_sql;
 
 impl NamesPeople for QuestionnaireAnswer {
     fn people(&mut self) -> Vec<&mut PersonRef> {
@@ -114,7 +154,9 @@ const ANSWER_SELECT: &str = concat!(
             entry.revision, ",
     person_sql!("entry.workspace_id", "entry.updated_by_member_id"),
     " AS updated_by,
-            entry.updated_at
+            entry.updated_at, ",
+    origin_sql!("entry"),
+    " AS origin
      FROM questionnaire_answers entry
      WHERE entry.workspace_id = $1 AND entry.archived_at IS NULL"
 );
@@ -142,6 +184,24 @@ async fn read_answer(
     .ok_or_else(errors::not_found)?;
     people::as_seen_by(member.role, [&mut answer]);
     Ok(answer)
+}
+
+/// The entries with these IDs that are not archived, in no order.
+pub(super) async fn read_answers(
+    connection: &mut PgConnection,
+    member: &Member,
+    ids: &[i64],
+) -> Result<Vec<QuestionnaireAnswer>, AppError> {
+    let mut answers = sqlx::query_as::<_, QuestionnaireAnswer>(sqlx::AssertSqlSafe(format!(
+        "{ANSWER_SELECT} AND entry.id = ANY($2)"
+    )))
+    .bind(&member.workspace_id)
+    .bind(ids)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    people::as_seen_by(member.role, &mut answers);
+    Ok(answers)
 }
 
 /// Holds an entry until the transaction ends and checks the revision the change was written

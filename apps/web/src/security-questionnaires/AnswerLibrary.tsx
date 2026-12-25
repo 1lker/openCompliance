@@ -22,13 +22,21 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import LibraryAnswerDrawer from "./LibraryAnswerDrawer";
+import { OriginName } from "./AnswerSource";
 import { questionnaireKeys, refreshAnswers } from "./queries";
 import { questionnairesHref, questionnairesSearch, type QuestionnaireRoute } from "./route";
 import { archiveAnswer, listAnswers, type QuestionnaireAnswer } from "./transport";
 
+/** When an answer was last known to be right: the day an imported one was given, until someone edits it. */
+function AnswerAge({ entry }: { entry: QuestionnaireAnswer }) {
+  return entry.origin && !entry.origin.isEdited
+    ? <Trans ns="privacy" i18nKey="questionnaires.answeredAt" components={{ date: <DateText value={entry.origin.answeredOn} /> }} />
+    : <Trans ns="privacy" i18nKey="questionnaires.updatedAt" components={{ date: <DateText value={entry.updatedAt} /> }} />;
+}
+
 /**
  * DESIGN.md pattern 1 (register list) with pattern 11 (confirm): the answer library, one row per approved answer
- * (the question, the answer as the muted line, when it last changed), searched by words in either. A row opens the
+ * (the question, the answer as the muted line, who an imported one was given to, when it was given or last changed), searched by words in either. A row opens the
  * answer to edit; its menu also archives it, after a confirmation.
  */
 export default function AnswerLibrary({
@@ -60,6 +68,7 @@ export default function AnswerLibrary({
     { numbered: true, page: route.page, onPageChange: (page) => navigate({ page }) },
   );
   const answers = records.page?.items ?? [];
+  const hasOrigins = answers.some((entry) => entry.origin);
 
   function archive() {
     if (!archiving || archiveBusy) return;
@@ -103,11 +112,12 @@ export default function AnswerLibrary({
         )}
         columns={[
           { key: "answer", size: "time", content: <bdi>{entry.answer}</bdi> },
-          { key: "updated", size: "date", content: <Trans ns="privacy" i18nKey="questionnaires.updatedAt" components={{ date: <DateText value={entry.updatedAt} /> }} /> },
+          ...(hasOrigins ? [{ key: "origin", size: "text" as const, content: entry.origin && <OriginName origin={entry.origin} /> }] : []),
+          { key: "updated", size: "date", content: <AnswerAge entry={entry} /> },
         ]}
-        meta={<InlineFacts items={[<bdi key="answer">{entry.answer}</bdi>]} />}
+        meta={<InlineFacts items={[<bdi key="answer">{entry.answer}</bdi>, entry.origin && <OriginName key="origin" origin={entry.origin} />]} />}
         metaTitle={entry.answer}
-        date={<Trans ns="privacy" i18nKey="questionnaires.updatedAt" components={{ date: <DateText value={entry.updatedAt} /> }} />}
+        date={<AnswerAge entry={entry} />}
         menu={(
           <MoreMenu
             alignment="end"

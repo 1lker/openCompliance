@@ -84385,6 +84385,208 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/questionnaire-answers/import": {
+      "post": {
+        "tags": [
+          "security_questionnaires::library_import"
+        ],
+        "operationId": "importQuestionnaireAnswers",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportQuestionnaireAnswers"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What this requestId already imported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAnswersImported"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The accepted answers are in the library with who they were given to and when",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAnswersImported"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields, a file that cannot be read, or accepted answers that the library has already or that answer one question twice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The library changed since the preview (import_preview_changed), or requestId was already used for a different import",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is larger than an import may be, or holds more than 2,000 answers (import_too_large)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The answers could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/questionnaire-answers/import/preview": {
+      "post": {
+        "tags": [
+          "security_questionnaires::library_import"
+        ],
+        "operationId": "previewQuestionnaireAnswersImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnsweredQuestionnaireFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every question of the chosen sheets with the answer beside it, how the library stands to each, and the questions that give no answer; nothing is stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAnswersPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or sheets, a file that is not an Excel workbook, a Word document or CSV (questionnaire_file_unreadable), or one with no questions (questionnaire_has_no_questions)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is larger than an import may be, or holds more than 2,000 answers (import_too_large)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The file could not be compared with the library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/questionnaire-answers/{id}": {
       "put": {
         "tags": [
@@ -113529,6 +113731,34 @@
         },
         "additionalProperties": false
       },
+      "AnswerOrigin": {
+        "type": "object",
+        "description": "The earlier questionnaire a library answer came from.",
+        "required": [
+          "givenTo",
+          "answeredOn",
+          "fileName",
+          "isEdited"
+        ],
+        "properties": {
+          "answeredOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The day it was given."
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "givenTo": {
+            "type": "string",
+            "description": "The customer or prospect it was given to."
+          },
+          "isEdited": {
+            "type": "boolean",
+            "description": "Whether someone edited the entry since the import."
+          }
+        }
+      },
       "AnswerPlace": {
         "oneOf": [
           {
@@ -113844,6 +114074,40 @@
           "date",
           "document_or_url"
         ]
+      },
+      "AnsweredQuestionnaireFile": {
+        "type": "object",
+        "description": "An answered questionnaire and where its answers stand.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "file",
+          "fileName",
+          "sheets"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "The file, base64-encoded: an Excel workbook (.xlsx), a Word document (.docx) or CSV text."
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "sheets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionnaireSheetChoice"
+            },
+            "description": "The sheets to read, each with its answer column."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "AnthropicAssessment": {
         "type": "object",
@@ -160967,6 +161231,51 @@
           }
         }
       },
+      "ImportQuestionnaireAnswers": {
+        "type": "object",
+        "description": "Adds the accepted answers of a previewed file to the library.",
+        "required": [
+          "questionnaire",
+          "requestId",
+          "givenTo",
+          "answeredOn",
+          "previewDigest",
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "The positions of the answers to add. One whose question the library answers differently\ntakes the place of the library's answer.",
+            "uniqueItems": true
+          },
+          "answeredOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The day they were given."
+          },
+          "givenTo": {
+            "type": "string",
+            "description": "The customer or prospect the answers were given to."
+          },
+          "previewDigest": {
+            "type": "string",
+            "description": "The `digest` of the preview the person looked through."
+          },
+          "questionnaire": {
+            "$ref": "#/components/schemas/AnsweredQuestionnaireFile"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "Makes a retry import the answers once."
+          }
+        },
+        "additionalProperties": false
+      },
       "ImportRowAction": {
         "type": "string",
         "description": "Preview action for one CSV row.",
@@ -170441,6 +170750,44 @@
           }
         }
       },
+      "LeftOutQuestion": {
+        "type": "object",
+        "description": "A question of the file that gives no answer.",
+        "required": [
+          "sheet",
+          "row",
+          "question",
+          "reason"
+        ],
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/LeftOutReason"
+          },
+          "row": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "sheet": {
+            "type": "string"
+          }
+        }
+      },
+      "LeftOutReason": {
+        "type": "string",
+        "description": "Why a question of the file gives no answer.",
+        "enum": [
+          "no_answer",
+          "too_long",
+          "theirs"
+        ]
+      },
       "LeftOutResource": {
         "type": "object",
         "description": "A resource a run did not test, with the decision it followed.",
@@ -170654,6 +171001,40 @@
           }
         },
         "additionalProperties": false
+      },
+      "LibraryMatch": {
+        "type": "object",
+        "description": "The library's entry for a question that was read.",
+        "required": [
+          "kind",
+          "entry"
+        ],
+        "properties": {
+          "entry": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuestionnaireAnswer",
+                "description": "The entry; null for an archived one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LibraryMatchKind"
+          }
+        }
+      },
+      "LibraryMatchKind": {
+        "type": "string",
+        "description": "How the library stands to a question that was read.",
+        "enum": [
+          "same_answer",
+          "other_answer",
+          "similar",
+          "archived"
+        ]
       },
       "LibraryPack": {
         "type": "object",
@@ -193984,6 +194365,10 @@
           "file"
         ],
         "properties": {
+          "answered": {
+            "type": "boolean",
+            "description": "The questionnaire was answered before and is read for its answers. A PDF is refused then."
+          },
           "file": {
             "type": "string",
             "description": "The file, base64-encoded: an Excel workbook (.xlsx), a Word document (.docx), a PDF with\nform fields or CSV text."
@@ -198629,7 +199014,8 @@
           "answer",
           "revision",
           "updatedBy",
-          "updatedAt"
+          "updatedAt",
+          "origin"
         ],
         "properties": {
           "answer": {
@@ -198637,6 +199023,17 @@
           },
           "id": {
             "type": "string"
+          },
+          "origin": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnswerOrigin",
+                "description": "The questionnaire the answer was first given in, when it was imported from one."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "question": {
             "type": "string"
@@ -198694,6 +199091,61 @@
           },
           "answer": {
             "$ref": "#/components/schemas/QuestionnaireAnswer"
+          }
+        }
+      },
+      "QuestionnaireAnswersImported": {
+        "type": "object",
+        "description": "What an import changed; the same for a retry.",
+        "required": [
+          "access",
+          "added",
+          "replaced"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "added": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Entries added to the library."
+          },
+          "replaced": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Entries whose answer was replaced."
+          }
+        }
+      },
+      "QuestionnaireAnswersPreview": {
+        "type": "object",
+        "description": "What a file would add to the library as it is now. Nothing is stored.",
+        "required": [
+          "access",
+          "digest",
+          "answers",
+          "leftOut"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReadQuestionnaireAnswer"
+            }
+          },
+          "digest": {
+            "type": "string",
+            "description": "Names this preview when it is imported: another file or a library that changed since gives\nanother digest."
+          },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutQuestion"
+            }
           }
         }
       },
@@ -198847,6 +199299,7 @@
           "columns",
           "questionCount",
           "withoutCell",
+          "answerCount",
           "problem",
           "readByDefault"
         ],
@@ -198858,6 +199311,11 @@
             ],
             "format": "int32",
             "description": "The column the answers go into, when one was found.",
+            "minimum": 0
+          },
+          "answerCount": {
+            "type": "integer",
+            "description": "How many of them have an answer beside them, in a file read for its answers.",
             "minimum": 0
           },
           "columns": {
@@ -199121,6 +199579,86 @@
           }
         },
         "additionalProperties": false
+      },
+      "ReadQuestionnaireAnswer": {
+        "type": "object",
+        "description": "A question of the file with the answer that stands beside it.",
+        "required": [
+          "position",
+          "sheet",
+          "row",
+          "section",
+          "question",
+          "answer",
+          "isUnsure",
+          "library",
+          "repeats",
+          "otherAnswers"
+        ],
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "isUnsure": {
+            "type": "boolean",
+            "description": "The row may be no question with its answer, or has boxes to tick in place of an answer."
+          },
+          "library": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LibraryMatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "otherAnswers": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "The positions that answer the same question differently. Only one of them can be added."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its place among the answers that were read, from 1.",
+            "minimum": 0
+          },
+          "question": {
+            "type": "string"
+          },
+          "repeats": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The earlier position with the same question and answer. Such an answer is not added again.",
+            "minimum": 0
+          },
+          "row": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "section": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sheet": {
+            "type": "string",
+            "description": "The sheet or table; empty for CSV text and for the questions in a document's text."
+          }
+        }
       },
       "ReadVendorSignals": {
         "type": "object",
@@ -211905,6 +212443,7 @@
           "sourcePolicyId",
           "sourcePolicyRevision",
           "sourceTitle",
+          "sourceOrigin",
           "matchedTopics",
           "draftSources",
           "answerLanguage",
@@ -212003,6 +212542,17 @@
               "null"
             ],
             "description": "The library entry the answer came from."
+          },
+          "sourceOrigin": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnswerOrigin",
+                "description": "The earlier questionnaire the library entry came from, when it was imported from one."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sourcePolicyId": {
             "type": [

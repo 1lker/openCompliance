@@ -52,6 +52,7 @@ pub mod draft;
 pub mod form;
 mod language;
 pub mod library;
+pub mod library_import;
 pub mod original;
 pub mod parse;
 pub mod suggest;
@@ -187,6 +188,10 @@ pub struct SecurityQuestion {
     /// The library entry's question, or the policy revision's title.
     #[schema(required = true)]
     pub source_title: Option<String>,
+    /// The earlier questionnaire the library entry came from, when it was imported from one.
+    #[sqlx(json(nullable))]
+    #[schema(required = true)]
+    pub source_origin: Option<library::AnswerOrigin>,
     /// Why the source was suggested: the topics (IDs of the server's topic list) the question and
     /// its source share. Empty when they matched on their words, or a person chose the answer.
     pub matched_topics: Vec<String>,
@@ -333,6 +338,10 @@ pub struct PreviewSecurityQuestionnaire {
     /// The file, base64-encoded: an Excel workbook (.xlsx), a Word document (.docx), a PDF with
     /// form fields or CSV text.
     pub file: String,
+    /// The questionnaire was answered before and is read for its answers. A PDF is refused then.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub answered: bool,
 }
 
 /// Why a sheet gives no questions.
@@ -390,6 +399,8 @@ pub struct QuestionnaireSheetPreview {
     pub question_count: usize,
     /// How many of them have no cell for their answer in the file, when it can be given back.
     pub without_cell: usize,
+    /// How many of them have an answer beside them, in a file read for its answers.
+    pub answer_count: usize,
     /// Why the sheet reads no questions.
     #[schema(required = true)]
     pub problem: Option<QuestionnaireSheetProblem>,
@@ -524,6 +535,9 @@ const QUESTION_SELECT: &str = concat!(
                 WHEN 'library' THEN library.question
                 WHEN 'policy' THEN policy_revision.title
             END AS source_title,
+            CASE WHEN question.source = 'library' THEN ",
+    library::origin_sql!("library"),
+    " END AS source_origin,
             question.matched_topics,
             question.draft_sources,
             question.revision, ",
@@ -943,6 +957,9 @@ pub async fn preview(
         .map_err(|_| errors::invalid_code(ErrorCode::QuestionnaireFileUnreadable))?;
     let keeps_files = state.evidence_store.is_some();
     if form::is_pdf(&bytes) {
+        if input.answered {
+            return Err(errors::invalid_code(ErrorCode::QuestionnaireFileUnreadable));
+        }
         let form = read_form(bytes).await?;
         form::questions(&form).map_err(parse_error)?;
         return Ok(Json(SecurityQuestionnairePreview {
@@ -964,8 +981,14 @@ pub async fn preview(
     let turn = file_turns::workbook().await?;
     let (sheets, file_problem, is_document) = tokio::task::spawn_blocking(move || {
         let _turn = turn;
-        let problem = original::problem(&bytes, false, keeps_files);
         let is_document = document::is_document(&bytes);
+        if input.answered {
+            // Nothing is written into this file, so no cell is looked for.
+            let sheets = parse::preview_answered(bytes)?;
+            let sheets = sheets.into_iter().map(|sheet| (sheet, 0)).collect();
+            return Ok((sheets, None, is_document));
+        }
+        let problem = original::problem(&bytes, false, keeps_files);
         let mut sheets = parse::preview(bytes.clone())?;
         let found: Vec<_> = sheets
             .iter_mut()
@@ -1024,6 +1047,12 @@ pub async fn preview(
                     Err(_) => (0, Some(QuestionnaireSheetProblem::NoQuestions)),
                 };
                 QuestionnaireSheetPreview {
+                    answer_count: sheet
+                        .found
+                        .iter()
+                        .filter_map(|asked| asked.written.as_ref())
+                        .filter(|written| written.answer.is_ok())
+                        .count(),
                     table_number: document::table_number(&sheet.name).filter(|_| is_document),
                     name: sheet.name,
                     header_row: sheet.layout.header_row,
@@ -1459,6 +1488,7 @@ mod tests {
             source_policy_id: None,
             source_policy_revision: None,
             source_title: None,
+            source_origin: None,
             matched_topics: Vec::new(),
             draft_sources: None,
             answer_language: None,

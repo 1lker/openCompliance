@@ -20,6 +20,12 @@ export type FileProblem = Schemas["QuestionnaireFileProblem"];
 export type SheetPreview = Schemas["QuestionnaireSheetPreview"];
 export type FormPreview = Schemas["QuestionnaireFormPreview"];
 export type SheetChoice = Schemas["QuestionnaireSheetChoice"];
+export type AnswerOrigin = Schemas["AnswerOrigin"];
+export type ReadAnswer = Schemas["ReadQuestionnaireAnswer"];
+export type LeftOutQuestion = Schemas["LeftOutQuestion"];
+export type AnswersPreview = Omit<Schemas["QuestionnaireAnswersPreview"], "access">;
+/** An answered questionnaire as both steps of an import send it. */
+export type AnsweredFile = Omit<Schemas["AnsweredQuestionnaireFile"], "workspaceId" | "memberId">;
 
 /** Whether the text beside a dropdown's choice has a place of its own. */
 export function hasCommentPlace(place: SecurityQuestion["answerPlace"]): boolean {
@@ -42,6 +48,9 @@ const STATES = ["open", "suggested", "drafted", "approved"] as const satisfies r
 const SHEET_PROBLEMS = ["unreadable", "no_questions", "text_too_long"] as const satisfies readonly NonNullable<SheetPreview["problem"]>[];
 const FILE_PROBLEMS = ["not_excel", "unsafe", "no_answer_cells", "no_storage"] as const satisfies readonly FileProblem[];
 const SOURCES = ["library", "policy", "draft"] as const satisfies readonly NonNullable<SecurityQuestion["source"]>[];
+
+const LIBRARY_MATCHES = ["same_answer", "other_answer", "similar", "archived"] as const satisfies readonly NonNullable<ReadAnswer["library"]>["kind"][];
+const LEFT_OUT_REASONS = ["no_answer", "too_long", "theirs"] as const satisfies readonly LeftOutQuestion["reason"][];
 
 /** The type of the customer's file when it is a PDF. */
 export const PDF_TYPE = "application/pdf";
@@ -113,6 +122,7 @@ function isQuestion(value: unknown): value is SecurityQuestion {
     && (isAbsent(value.sourcePolicyId) || isId(value.sourcePolicyId))
     && (isAbsent(value.sourcePolicyRevision) || isPositiveSafeInteger(value.sourcePolicyRevision))
     && (isAbsent(value.sourceTitle) || isNonBlankString(value.sourceTitle))
+    && isOrigin(value.sourceOrigin)
     && Array.isArray(value.matchedTopics) && value.matchedTopics.every(isNonBlankString)
     && (value.source === "draft"
       ? Array.isArray(value.draftSources) && value.draftSources.every(isDraftingSource)
@@ -125,7 +135,31 @@ function isQuestion(value: unknown): value is SecurityQuestion {
 
 function isAnswer(value: unknown): value is QuestionnaireAnswer {
   return isRecord(value) && isId(value.id) && isNonBlankString(value.question) && isNonBlankString(value.answer)
-    && isNonNegativeSafeInteger(value.revision) && isPerson(value.updatedBy) && isTimestamp(value.updatedAt);
+    && isNonNegativeSafeInteger(value.revision) && isPerson(value.updatedBy) && isTimestamp(value.updatedAt)
+    && isOrigin(value.origin);
+}
+
+function isOrigin(value: unknown): value is AnswerOrigin | null {
+  return value === null || (isRecord(value) && isNonBlankString(value.givenTo) && isControlDate(value.answeredOn)
+    && isNonBlankString(value.fileName) && typeof value.isEdited === "boolean");
+}
+
+/** Where a question of an answered file stands. */
+function hasPlace(value: Record<string, unknown>) {
+  return typeof value.sheet === "string" && (value.row === null || isPositiveSafeInteger(value.row));
+}
+
+function isReadAnswer(value: unknown): value is ReadAnswer {
+  return isRecord(value) && isPositiveSafeInteger(value.position) && hasPlace(value)
+    && isShownText(value.section) && isCustomerText(value.question) && isCustomerText(value.answer)
+    && typeof value.isUnsure === "boolean" && (value.repeats === null || isPositiveSafeInteger(value.repeats))
+    && Array.isArray(value.otherAnswers) && value.otherAnswers.every(isPositiveSafeInteger)
+    && (value.library === null || (isRecord(value.library) && isOneOf(LIBRARY_MATCHES, value.library.kind)
+      && (value.library.kind === "archived" ? value.library.entry === null : isAnswer(value.library.entry))));
+}
+
+function isLeftOut(value: unknown): value is LeftOutQuestion {
+  return isRecord(value) && hasPlace(value) && isCustomerText(value.question) && isOneOf(LEFT_OUT_REASONS, value.reason);
 }
 
 function isColumn(value: unknown): value is number {
@@ -147,6 +181,7 @@ function isSheetPreview(value: unknown): value is SheetPreview {
     && Array.isArray(value.columns) && value.columns.every((column) => isRecord(column) && isColumn(column.column)
       && (column.header === null || isCustomerText(column.header)) && (column.sample === null || isCustomerText(column.sample)))
     && isNonNegativeSafeInteger(value.questionCount) && isNonNegativeSafeInteger(value.withoutCell) && value.withoutCell <= value.questionCount
+    && isNonNegativeSafeInteger(value.answerCount) && value.answerCount <= value.questionCount
     && (value.problem === null || isOneOf(SHEET_PROBLEMS, value.problem))
     && typeof value.readByDefault === "boolean";
 }
@@ -198,10 +233,13 @@ export async function createQuestionnaire(access: WorkspaceAccess, input: NewQue
   return decodeDetail(await requestControlPayload(questionnairesPath, access, body(access, "POST", { ...input, requestId }, signal)));
 }
 
-/** Reads a file's sheets and where their questions are, or what the fields of a PDF ask; nothing is stored. */
-export async function previewQuestionnaire(access: WorkspaceAccess, file: string, signal: AbortSignal,
+/**
+ * Reads a file's sheets and where their questions are, or what the fields of a PDF ask; nothing is stored. A
+ * questionnaire that was `answered` before is read for its answers too.
+ */
+export async function previewQuestionnaire(access: WorkspaceAccess, file: string, signal: AbortSignal, answered = false,
 ): Promise<{ sheets: SheetPreview[]; form: FormPreview | null; fileProblem: FileProblem | null }> {
-  const { sheets, form, fileProblem } = await requestControlPayload(`${questionnairesPath}/preview`, access, body(access, "POST", { file }, signal));
+  const { sheets, form, fileProblem } = await requestControlPayload(`${questionnairesPath}/preview`, access, body(access, "POST", { file, answered }, signal));
   if (!Array.isArray(sheets) || !sheets.every(isSheetPreview) || !(form === null || isFormPreview(form)) || !isFileProblem(fileProblem)) {
     throw new Error("Invalid questionnaire preview");
   }
@@ -280,6 +318,28 @@ function decodeAnswer(payload: Record<string, unknown>): QuestionnaireAnswer {
 export async function createAnswer(access: WorkspaceAccess, input: { question: string; answer: string }, requestId: string,
   signal: AbortSignal): Promise<QuestionnaireAnswer> {
   return decodeAnswer(await requestControlPayload(answersPath, access, body(access, "POST", { ...input, requestId }, signal)));
+}
+
+/** The answers of a questionnaire the company answered before, compared with the library; nothing is stored. */
+export async function previewAnswers(access: WorkspaceAccess, file: AnsweredFile, signal: AbortSignal): Promise<AnswersPreview> {
+  const { answers, leftOut, digest } = await requestControlPayload(`${answersPath}/import/preview`, access, body(access, "POST", file, signal));
+  if (!Array.isArray(answers) || !answers.every(isReadAnswer) || !Array.isArray(leftOut) || !leftOut.every(isLeftOut) || !isNonBlankString(digest)) {
+    throw new Error("Invalid answers preview");
+  }
+  return { answers, leftOut, digest };
+}
+
+/** Puts the accepted answers of a previewed questionnaire into the library; returns how many. */
+export async function importAnswers(access: WorkspaceAccess, file: AnsweredFile,
+  input: Omit<Schemas["ImportQuestionnaireAnswers"], "questionnaire">, signal: AbortSignal): Promise<number> {
+  const { added, replaced } = await requestControlPayload(`${answersPath}/import`, access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ questionnaire: { workspaceId: access.workspaceId, memberId: access.memberId, ...file }, ...input }),
+    signal,
+  });
+  if (!isNonNegativeSafeInteger(added) || !isNonNegativeSafeInteger(replaced)) throw new Error("Invalid answers import");
+  return added + replaced;
 }
 
 export async function reviseAnswer(access: WorkspaceAccess, id: string,

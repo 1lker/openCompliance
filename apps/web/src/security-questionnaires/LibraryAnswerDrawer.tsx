@@ -14,6 +14,8 @@ import { useActionToast, useServerError } from "../ui/feedback";
 import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
 import { rereadFailure, useNewerRecord } from "../ui/forms/useNewerRecord";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { InlineFacts } from "../ui/layout";
+import { OriginText } from "./AnswerSource";
 import { createAnswer, listAnswers, reviseAnswer, type QuestionnaireAnswer } from "./transport";
 import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
@@ -130,6 +132,7 @@ export default function LibraryAnswerDrawer({
   return (
     <FormDrawer
       title={entry ? t("questionnaires.editAnswer") : t("questionnaires.addAnswer")}
+      subtitle={entry?.origin && <InlineFacts items={[<OriginText key="origin" origin={entry.origin} />, <bdi key="file">{entry.origin.fileName}</bdi>]} />}
       size="wide"
       onClose={() => { if (!mutation.current) onClose(); }}
       onSubmit={submit}

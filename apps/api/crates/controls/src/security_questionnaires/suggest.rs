@@ -180,13 +180,28 @@ async fn open_questions(
         .collect())
 }
 
-/// Library entries, the latest change first.
+/// When a library entry was last known to be right: for one that was imported and not edited since,
+/// the day it was given to a customer, so an old answer does not come before a newer one.
+macro_rules! last_known_sql {
+    () => {
+        "(CASE WHEN questionnaire_answers.revision = questionnaire_answers.import_revision
+               THEN (SELECT origin.answered_on::timestamptz
+                     FROM questionnaire_answer_imports origin
+                     WHERE origin.workspace_id = questionnaire_answers.workspace_id
+                       AND origin.id = questionnaire_answers.import_id)
+               ELSE questionnaire_answers.updated_at END)"
+    };
+}
+
+/// Library entries, the latest known first.
 async fn library(db: &mut PgConnection, workspace: &str) -> Result<Vec<Entry>, AppError> {
-    let rows: Vec<(i64, String, String)> = sqlx::query_as(
+    let rows: Vec<(i64, String, String)> = sqlx::query_as(concat!(
         "SELECT id, question, answer FROM questionnaire_answers
          WHERE workspace_id = $1 AND archived_at IS NULL
-         ORDER BY updated_at DESC, id DESC",
-    )
+         ORDER BY ",
+        last_known_sql!(),
+        " DESC, id DESC",
+    ))
     .bind(workspace)
     .fetch_all(db)
     .await
@@ -249,14 +264,16 @@ async fn library_by_words(
     questions: &[&Question],
 ) -> Result<Vec<(i32, i64)>, AppError> {
     let (positions, texts) = columns(questions);
-    sqlx::query_as(
-        // Materialized, so each text is read once rather than once for every pair.
+    // Materialized, so each text is read once rather than once for every pair.
+    sqlx::query_as(concat!(
         "WITH asked AS MATERIALIZED (
              SELECT position, plainto_tsquery('english', text) AS terms,
                     to_tsvector('english', text) AS words
              FROM unnest($2::integer[], $3::text[]) AS open(position, text)
          ), entry AS MATERIALIZED (
-             SELECT id, search, updated_at, plainto_tsquery('english', question) AS terms,
+             SELECT id, search, ",
+        last_known_sql!(),
+        " AS last_known, plainto_tsquery('english', question) AS terms,
                     to_tsvector('english', question) AS words
              FROM questionnaire_answers
              WHERE workspace_id = $1 AND archived_at IS NULL
@@ -265,8 +282,8 @@ async fn library_by_words(
          FROM asked
          JOIN entry ON entry.words @@ asked.terms OR asked.words @@ entry.terms
          ORDER BY asked.position, ts_rank_cd(entry.search, asked.terms) DESC,
-                  entry.updated_at DESC, entry.id DESC",
-    )
+                  entry.last_known DESC, entry.id DESC",
+    ))
     .bind(workspace)
     .bind(positions)
     .bind(texts)

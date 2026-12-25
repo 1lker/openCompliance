@@ -1368,6 +1368,25 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   border-inline-start: var(--border-width) solid var(--color-border);
 }
 
+/* CheckLines: the text under a checkbox starts where its label does (an 18 px box and an 8 px gap). */
+.oc-check-lines-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  padding-inline-start: calc(18px + var(--spacing-2));
+}
+
+.oc-check-lines label,
+.oc-check-lines label span {
+  font-weight: var(--font-weight-medium);
+}
+
+/* KeptLines: text somebody wrote, with its line breaks. */
+.oc-kept-lines {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
 /* NestedWorkItemRow: state, person and due on one wrapping line; stacked in reading order on a phone. */
 .oc-nested-work-item-facts {
   display: flex;

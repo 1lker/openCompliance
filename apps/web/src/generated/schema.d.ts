@@ -13148,6 +13148,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/questionnaire-answers/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["importQuestionnaireAnswers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/questionnaire-answers/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewQuestionnaireAnswersImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/questionnaire-answers/{id}": {
         parameters: {
             query?: never;
@@ -18041,6 +18073,19 @@ export interface components {
             note?: string;
             status: components["schemas"]["SafeguardStatus"];
         };
+        /** @description The earlier questionnaire a library answer came from. */
+        AnswerOrigin: {
+            /**
+             * Format: date
+             * @description The day it was given.
+             */
+            answeredOn: string;
+            fileName: string;
+            /** @description The customer or prospect it was given to. */
+            givenTo: string;
+            /** @description Whether someone edited the entry since the import. */
+            isEdited: boolean;
+        };
         /** @description Where one answer goes in the customer's file. */
         AnswerPlace: {
             /** @description The cell, such as D5. */
@@ -18146,6 +18191,16 @@ export interface components {
         };
         /** @enum {string} */
         AnswerType: "short_text" | "yes_no" | "yes_no_na" | "single_choice" | "multi_choice" | "date" | "document_or_url";
+        /** @description An answered questionnaire and where its answers stand. */
+        AnsweredQuestionnaireFile: {
+            /** @description The file, base64-encoded: an Excel workbook (.xlsx), a Word document (.docx) or CSV text. */
+            file: string;
+            fileName: string;
+            memberId: string;
+            /** @description The sheets to read, each with its answer column. */
+            sheets: components["schemas"]["QuestionnaireSheetChoice"][];
+            workspaceId: string;
+        };
         AnthropicAssessment: {
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
@@ -32045,6 +32100,26 @@ export interface components {
             /** @description True when this workspace already holds the identical custom pack. */
             unchanged: boolean;
         };
+        /** @description Adds the accepted answers of a previewed file to the library. */
+        ImportQuestionnaireAnswers: {
+            /**
+             * @description The positions of the answers to add. One whose question the library answers differently
+             *     takes the place of the library's answer.
+             */
+            accepted: number[];
+            /**
+             * Format: date
+             * @description The day they were given.
+             */
+            answeredOn: string;
+            /** @description The customer or prospect the answers were given to. */
+            givenTo: string;
+            /** @description The `digest` of the preview the person looked through. */
+            previewDigest: string;
+            questionnaire: components["schemas"]["AnsweredQuestionnaireFile"];
+            /** @description Makes a retry import the answers once. */
+            requestId: string;
+        };
         /**
          * @description Preview action for one CSV row.
          * @enum {string}
@@ -34575,6 +34650,19 @@ export interface components {
             /** @description The newest release, such as `0.1.6`. */
             version: string;
         };
+        /** @description A question of the file that gives no answer. */
+        LeftOutQuestion: {
+            question: string;
+            reason: components["schemas"]["LeftOutReason"];
+            /** Format: int32 */
+            row: number | null;
+            sheet: string;
+        };
+        /**
+         * @description Why a question of the file gives no answer.
+         * @enum {string}
+         */
+        LeftOutReason: "no_answer" | "too_long" | "theirs";
         /** @description A resource a run did not test, with the decision it followed. */
         LeftOutResource: {
             assetId: string;
@@ -34637,6 +34725,16 @@ export interface components {
             scope: string;
             title: string;
         };
+        /** @description The library's entry for a question that was read. */
+        LibraryMatch: {
+            entry: components["schemas"]["QuestionnaireAnswer"] | null;
+            kind: components["schemas"]["LibraryMatchKind"];
+        };
+        /**
+         * @description How the library stands to a question that was read.
+         * @enum {string}
+         */
+        LibraryMatchKind: "same_answer" | "other_answer" | "similar" | "archived";
         LibraryPack: {
             /** @description Active in this workspace; only active packs can be chosen for adoption. */
             active: boolean;
@@ -41462,6 +41560,8 @@ export interface components {
         };
         /** @description Reads a questionnaire file and shows its sheets before anything is stored. */
         PreviewSecurityQuestionnaire: {
+            /** @description The questionnaire was answered before and is read for its answers. A PDF is refused then. */
+            answered?: boolean;
             /**
              * @description The file, base64-encoded: an Excel workbook (.xlsx), a Word document (.docx), a PDF with
              *     form fields or CSV text.
@@ -42760,6 +42860,7 @@ export interface components {
         QuestionnaireAnswer: {
             answer: string;
             id: string;
+            origin: components["schemas"]["AnswerOrigin"] | null;
             question: string;
             /**
              * Format: int32
@@ -42780,6 +42881,31 @@ export interface components {
         QuestionnaireAnswerResponse: {
             access: components["schemas"]["Member"];
             answer: components["schemas"]["QuestionnaireAnswer"];
+        };
+        /** @description What an import changed; the same for a retry. */
+        QuestionnaireAnswersImported: {
+            access: components["schemas"]["Member"];
+            /**
+             * Format: int32
+             * @description Entries added to the library.
+             */
+            added: number;
+            /**
+             * Format: int32
+             * @description Entries whose answer was replaced.
+             */
+            replaced: number;
+        };
+        /** @description What a file would add to the library as it is now. Nothing is stored. */
+        QuestionnaireAnswersPreview: {
+            access: components["schemas"]["Member"];
+            answers: components["schemas"]["ReadQuestionnaireAnswer"][];
+            /**
+             * @description Names this preview when it is imported: another file or a library that changed since gives
+             *     another digest.
+             */
+            digest: string;
+            leftOut: components["schemas"]["LeftOutQuestion"][];
         };
         /** @description A column of a sheet: its header and the first value below it. */
         QuestionnaireColumnPreview: {
@@ -42847,6 +42973,8 @@ export interface components {
              * @description The column the answers go into, when one was found.
              */
             answerColumn: number | null;
+            /** @description How many of them have an answer beside them, in a file read for its answers. */
+            answerCount: number;
             columns: components["schemas"]["QuestionnaireColumnPreview"][];
             /**
              * Format: int32
@@ -42943,6 +43071,31 @@ export interface components {
         ReadPeopleSource: {
             memberId: string;
             workspaceId: string;
+        };
+        /** @description A question of the file with the answer that stands beside it. */
+        ReadQuestionnaireAnswer: {
+            answer: string;
+            /** @description The row may be no question with its answer, or has boxes to tick in place of an answer. */
+            isUnsure: boolean;
+            library: components["schemas"]["LibraryMatch"] | null;
+            /** @description The positions that answer the same question differently. Only one of them can be added. */
+            otherAnswers: number[];
+            /**
+             * Format: int32
+             * @description Its place among the answers that were read, from 1.
+             */
+            position: number;
+            question: string;
+            /**
+             * Format: int32
+             * @description The earlier position with the same question and answer. Such an answer is not added again.
+             */
+            repeats: number | null;
+            /** Format: int32 */
+            row: number | null;
+            section: string | null;
+            /** @description The sheet or table; empty for CSV text and for the questions in a document's text. */
+            sheet: string;
         };
         /** @description Reads every listed domain of a vendor again. */
         ReadVendorSignals: {
@@ -46742,6 +46895,7 @@ export interface components {
             source: components["schemas"]["AnswerSourceKind"] | null;
             /** @description The library entry the answer came from. */
             sourceAnswerId: string | null;
+            sourceOrigin: components["schemas"]["AnswerOrigin"] | null;
             /** @description The policy the answer came from, with the in-force revision it was taken from. */
             sourcePolicyId: string | null;
             /** Format: int32 */
@@ -121359,6 +121513,180 @@ export interface operations {
                 };
             };
             /** @description Entry could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    importQuestionnaireAnswers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportQuestionnaireAnswers"];
+            };
+        };
+        responses: {
+            /** @description What this requestId already imported */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionnaireAnswersImported"];
+                };
+            };
+            /** @description The accepted answers are in the library with who they were given to and when */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionnaireAnswersImported"];
+                };
+            };
+            /** @description Invalid fields, a file that cannot be read, or accepted answers that the library has already or that answer one question twice */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The library changed since the preview (import_preview_changed), or requestId was already used for a different import */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The file is larger than an import may be, or holds more than 2,000 answers (import_too_large) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The answers could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    previewQuestionnaireAnswersImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnsweredQuestionnaireFile"];
+            };
+        };
+        responses: {
+            /** @description Every question of the chosen sheets with the answer beside it, how the library stands to each, and the questions that give no answer; nothing is stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionnaireAnswersPreview"];
+                };
+            };
+            /** @description Invalid fields or sheets, a file that is not an Excel workbook, a Word document or CSV (questionnaire_file_unreadable), or one with no questions (questionnaire_has_no_questions) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The file is larger than an import may be, or holds more than 2,000 answers (import_too_large) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The file could not be compared with the library */
             500: {
                 headers: {
                     [name: string]: unknown;

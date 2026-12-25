@@ -1,11 +1,12 @@
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { formatNumber, i18n } from "../i18n";
 import { translate } from "../i18n/privacy";
+import { DateText } from "../ui/DateText";
 import { InlineFacts, RowGroup, RowGroups, Rows } from "../ui/layout";
-import type { SecurityQuestion } from "./transport";
+import type { AnswerOrigin, SecurityQuestion } from "./transport";
 
 /** Why the source was suggested: the topics it shares with the question, or its words. */
 function reasonText(question: SecurityQuestion): string {
@@ -23,12 +24,25 @@ export function languageName(code: string): string {
   return new Intl.DisplayNames(i18n.language, { type: "language" }).of(code) ?? code;
 }
 
+/** The earlier questionnaire a library answer was imported from: who it was given to and when. */
+export function OriginText({ origin }: { origin: AnswerOrigin }) {
+  return (
+    <Trans ns="privacy" i18nKey={origin.isEdited ? "questionnaires.originEdited" : "questionnaires.origin"}
+      values={{ name: origin.givenTo }} components={{ name: <bdi />, date: <DateText value={origin.answeredOn} /> }} />
+  );
+}
+
+/** Only who it was given to, where the day stands elsewhere in the row. */
+export function OriginName({ origin }: { origin: AnswerOrigin }) {
+  return <Trans ns="privacy" i18nKey="questionnaires.originName" values={{ name: origin.givenTo }} components={{ name: <bdi /> }} />;
+}
+
 /** Under an answer the person just took from the library: the question it was written for. */
-export function LibrarySource({ title }: { title: string }) {
+export function LibrarySource({ title, origin }: { title: string; origin: AnswerOrigin | null }) {
   const { t } = useTranslation("privacy");
   return (
     <Sources heading={t("questionnaires.fromLibrary")}>
-      <ListItem label={<Text dir="auto">{title}</Text>} />
+      <ListItem label={<Text dir="auto">{title}</Text>} description={origin && <OriginText origin={origin} />} />
     </Sources>
   );
 }
@@ -57,7 +71,7 @@ export function AnswerSource({ question }: { question: SecurityQuestion }) {
     <Sources heading={t(question.source === "library" ? "questionnaires.fromLibrary" : "questionnaires.fromPolicy")}>
       {question.sourceTitle && (
         <ListItem label={<Text dir="auto">{question.sourceTitle}</Text>}
-          description={<InlineFacts items={[revision, reason]} />} />
+          description={<InlineFacts items={[question.sourceOrigin && <OriginText key="origin" origin={question.sourceOrigin} />, revision, reason]} />} />
       )}
     </Sources>
   );
