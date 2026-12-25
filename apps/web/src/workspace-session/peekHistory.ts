@@ -143,8 +143,9 @@ export function listSearchWithoutPeek(canonicalSearch: string): { hasPeek: boole
 
 /**
  * The list a peek opened from, as the peek's own address names it. Opening a requirement from a framework's list of what
- * is missing drops `missing`, and `period` too, because a requirement is judged today. Any other list, or a control
- * opened over that same list, comes back as it is.
+ * is missing drops `missing`, and `period` too, because a requirement is judged today; on ISO 27001 it also drops the
+ * `section` that choosing a period had added. Any other list, or a control opened over that same list, comes back as
+ * it is.
  */
 export function listSearchAsPeekNamesIt(canonicalListSearch: string, canonicalPeekSearch: string): string {
   const list = new URLSearchParams(canonicalListSearch);
@@ -153,6 +154,7 @@ export function listSearchAsPeekNamesIt(canonicalListSearch: string, canonicalPe
   if (!peek.has("requirement") || peek.has("missing")) return canonicalListSearch;
   list.delete("missing");
   if (!peek.has("period")) list.delete("period");
+  if (!peek.has("section") && list.get("section") === "requirements") list.delete("section");
   return canonicalViewSearch(`?${list.toString()}`);
 }
 
