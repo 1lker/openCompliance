@@ -818,7 +818,7 @@
     "changeStatus": "Change status",
     "add": "Add vulnerability",
     "moreActions": "More vulnerability register actions",
-    "importCsv": "Import from CSV",
+    "importCsv": "Import CSV",
     "deadlinePolicy": "Deadline policy",
     "refreshFailed": "Could not refresh vulnerabilities",
     "lastList": "Showing the last loaded list.",

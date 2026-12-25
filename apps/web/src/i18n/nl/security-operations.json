@@ -818,7 +818,7 @@
     "changeStatus": "Status wijzigen",
     "add": "Kwetsbaarheid toevoegen",
     "moreActions": "Meer acties voor het kwetsbaarhedenregister",
-    "importCsv": "Importeren uit CSV",
+    "importCsv": "CSV importeren",
     "deadlinePolicy": "Termijnbeleid",
     "refreshFailed": "Kan kwetsbaarheden niet vernieuwen",
     "lastList": "Je ziet de laatst geladen lijst.",
