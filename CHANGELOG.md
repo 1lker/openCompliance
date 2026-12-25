@@ -18,7 +18,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Members can get their own notices as **direct Slack messages**. An administrator sets it up under **Settings >
   Notifications** with a Slack app of its own, which can find a person by email address and write to them, and reads no
   messages. The Slack connector keeps its permissions. Each member turns it on or off per kind of event. Without one
-  certain match in Slack nothing is sent, and the delivery log says so. Migration `1260_slack_direct_messages`
+  certain match in Slack nothing is sent, and the delivery log says so. Migration `0708_slack_direct_messages`
   ([Notifications](docs/notifications.md#direct-slack-messages)).
 - **Policies** and policy acknowledgements explain less: helper texts that repeated a title or a button are gone, and the
   rest are shorter.
