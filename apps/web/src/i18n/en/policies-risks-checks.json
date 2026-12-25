@@ -950,7 +950,6 @@
     "confirmAll": "Acknowledge all?",
     "noOutstanding": "Nothing is waiting for your acknowledgement.",
     "confirmRevisions": "You confirm you have read and understood each revision.",
-    "assignedRevision": "Assigned policy revision",
     "downloadPdf": "Download PDF",
     "assignedMetadata": "Assigned policy metadata",
     "status": "Status",

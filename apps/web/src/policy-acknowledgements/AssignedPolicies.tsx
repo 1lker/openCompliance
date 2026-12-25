@@ -133,11 +133,10 @@ function AssignmentDetail({
   return (
     <ContentStack as="section" aria-labelledby="assigned-revision-heading">
       <TightStack>
-        <VisuallyHidden as="h2" id="assigned-revision-heading" ref={heading} tabIndex={-1}>
-          {t("ack.assignedRevision")}
-        </VisuallyHidden>
         <InlineRow wrap="nowrap" fill="start" justify="between">
-          <Heading level={3}>{text.title}</Heading>
+          <Heading id="assigned-revision-heading" level={3} accessibilityLevel={2} ref={heading} tabIndex={-1}>
+            {text.title}
+          </Heading>
           <Actions align="end">
             <IconButton
               label={t("ack.downloadPdf")}
